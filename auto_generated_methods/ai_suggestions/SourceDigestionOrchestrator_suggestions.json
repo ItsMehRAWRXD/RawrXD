@@ -1,9 +1,3 @@
-{
-    "SourceFile":  "SourceDigestionOrchestrator",
-    "MethodStub":  "D:\\lazy init ide\\auto_generated_methods\\SourceDigestionOrchestrator_AutoMethod.ps1",
-    "Timestamp":  "2026-01-23T23:41:58.5907265-05:00",
-    "Suggestions":  [
-                        "Replace `Write-Host` with `Write-StructuredLog` for structured logging and observability.",
-                        "Error handling present. Ensure exceptions are logged and rethrown where appropriate."
-                    ]
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:762fc6512bf4f3628f5932705e129ec43cc3e529916b6daa1dcc198bbb49ead2
+size 489

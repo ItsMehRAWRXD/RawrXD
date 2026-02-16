@@ -1,34 +1,3 @@
-{
-  "results": {
-    "bytes": 38873223392,
-    "pages": 580
-  },
-  "testDurationMinutes": 0.31,
-  "success": true,
-  "version": "1.0.0",
-  "thermal": {
-    "sampleCount": 4,
-    "maxTemp": 43,
-    "driveSwitches": 0,
-    "criticals": 0,
-    "warnings": 0
-  },
-  "model": {
-    "requiredPages": 580.0,
-    "path": "E:\\Everything\\BigDaddyG-40GB-Torrent\\bigdaddyg-40gb-model.gguf",
-    "sizeGB": 36.2
-  },
-  "driveUtilization": {
-    "0": {
-      "bytes": 38873223392,
-      "pages": 580
-    }
-  },
-  "timestamp": "2026-01-26T21:54:36",
-  "configuration": {
-    "pageSizeMB": 64,
-    "arrayMode": "STRIPED_THERMAL_AWARE",
-    "activeDrives": 5,
-    "thermalThrottling": true
-  }
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:b64dd04cfff4fabc8d7e046176dcc2b9626b7666a1a05b96eb424b1266a584e5
+size 681

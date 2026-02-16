@@ -1,20 +1,3 @@
-{
-  "id": "rawer.core.react",
-  "name": "React Server Generator",
-  "version": "1.0.0",
-  "author": "ItsMehRAWRXD",
-  "description": "Generates React projects with Agentic logic.",
-  "commands": [
-    "/react-server",
-    "/optimize"
-  ],
-  "dependencies": [],
-  "configuration": {
-    "default_template": "typescript",
-    "strict_mode": true
-  },
-  "engines": {
-    "local_llm": "C:\\Engines\\llama-3-8b.dll"
-  },
-  "is_memory_module": false
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:dacf918cf64c0638716d45d83c86fbd26ba379b76702e4b7da11d7b8c2d200c2
+size 445
