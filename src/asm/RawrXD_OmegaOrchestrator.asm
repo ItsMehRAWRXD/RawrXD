@@ -8,13 +8,10 @@
 ; Architecture: x64 AVX-512
 ; ============================================================
 
-; Assembler directives
-.686p
-.xmm
-.model flat, stdcall
-.option casemap:none
-.option frame:auto
-.option win64:3
+; Assembler directives (x64)
+option casemap:none
+option frame:auto
+option win64:3
 
 ; ============================================================
 ; EXTERNAL IMPORTS
