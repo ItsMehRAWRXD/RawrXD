@@ -1,26 +1,3 @@
-{
-  "schemaVersion": 1,
-  "fixtures": [
-    {
-      "id": "compile_errors_50",
-      "path": "compile_errors_50",
-      "description": "50-file codebase with compile errors — autonomous bulk fix",
-      "tag": "smoke",
-      "enabled": false
-    },
-    {
-      "id": "refactor_rename",
-      "path": "refactor_rename",
-      "description": "Cross-file symbol rename refactor — 20 files, 3 symbols",
-      "tag": "full",
-      "enabled": false
-    },
-    {
-      "id": "stub_implementation",
-      "path": "stub_implementation",
-      "description": "Implement 30 function stubs from header declarations",
-      "tag": "full",
-      "enabled": false
-    }
-  ]
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:601d605a1f4d183e6dda988d83901d3f2076cefd9757160db19073bda357876a
+size 664
