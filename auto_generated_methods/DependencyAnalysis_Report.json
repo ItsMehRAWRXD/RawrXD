@@ -1,18 +1,3 @@
-{
-  "Nodes": {},
-  "Metadata": {
-    "ExcludePatterns": null,
-    "FilesAnalyzed": 0,
-    "Version": "1.0.0",
-    "IncludePatterns": null,
-    "GeneratedAt": "2026-01-24T00:28:50.8884025-05:00",
-    "SourceDir": ""
-  },
-  "Edges": [],
-  "Summary": {
-    "CircularDependencies": [],
-    "TotalNodes": 0,
-    "TotalEdges": 0,
-    "OrphanedFiles": 0
-  }
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:d85bc144c28a0151b178d601727249e012d0680cc4cfdc4c73a339ca04f8ad17
+size 353

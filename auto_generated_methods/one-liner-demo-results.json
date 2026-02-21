@@ -1,11 +1,3 @@
-{
-    "Analysis":  null,
-    "GeneratedAt":  {
-                        "value":  "\/Date(1769245107931)\/",
-                        "DisplayHint":  2,
-                        "DateTime":  "Saturday, January 24, 2026 3:58:27 AM"
-                    },
-    "HardenedOneLiner":  null,
-    "BasicOneLiner":  null,
-    "AdvancedOneLiner":  null
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:6effe317b4d177f0e620be6302e8d5695eb6eca5de98c4326f8f65e531e5c816
+size 342

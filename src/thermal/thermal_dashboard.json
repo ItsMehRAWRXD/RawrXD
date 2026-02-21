@@ -1,22 +1,3 @@
-{
-  "Keys": [
-    "thermal_dashboard"
-  ],
-  "Name": "RawrXD Thermal Dashboard",
-  "Version": "1.2.0-H",
-  "Description": "Hot-injectable thermal monitoring and burst governor UI",
-  "Author": "RawrXD Team",
-  "License": "Proprietary",
-  "Dependencies": [],
-  "Category": "System Monitoring",
-  "Features": [
-    "Real-time NVMe temperature polling",
-    "GPU/CPU thermal monitoring",
-    "Burst mode toggling (Sovereign/Thermal/Hybrid)",
-    "Adaptive throttle visualization",
-    "Hot-injection without IDE restart"
-  ],
-  "Exports": [
-    "IThermalDashboardPlugin"
-  ]
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:a7a5c99b0b4eb3772c2b8ae464d7f3e68c9659f89a9cb43b40f90395b9491455
+size 573

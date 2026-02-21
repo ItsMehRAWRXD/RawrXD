@@ -1,20 +1,3 @@
-{
-  "generated": "2026-01-26T20:28:40",
-  "entropy": {
-    "rdrand": true,
-    "rdseed": true
-  },
-  "simd": {
-    "avx512": false,
-    "avx": true,
-    "avx2": true
-  },
-  "compute": {
-    "cuda": false,
-    "vulkan": true
-  },
-  "crypto": {
-    "aesni": true
-  },
-  "version": "2.0.0"
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:3009912a08a3722e8844614788ccdbb96bcdbacb4e862231dff54070035cb4f8
+size 289
