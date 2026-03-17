@@ -16,10 +16,10 @@
 //   0x02  AVX-512 Premium       Pro          22      Implemented
 //   0x04  Distributed Swarm     Enterprise   21      Implemented
 //   0x08  GPU Quant 4-bit       Pro          23      Partial
-//   0x10  Enterprise Support    Enterprise   22      Implemented
+//   0x10  Enterprise Support    Enterprise   22      Stub
 //   0x20  Unlimited Context     Enterprise   22      Implemented
 //   0x40  Flash Attention       Pro          23      Implemented
-//   0x80  Multi-GPU             Enterprise   25      Implemented
+//   0x80  Multi-GPU             Enterprise   25      Stub
 // ============================================================================
 
 #pragma once

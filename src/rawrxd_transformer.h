@@ -1,6 +1,13 @@
 #pragma once
 #include <vector>
+#ifdef RAWR_ENABLE_VULKAN
 #include <vulkan/vulkan.h>
+#else
+// Standard Win32/CPU build - Vulkan handles not needed
+#ifndef VK_NULL_HANDLE
+#define VK_NULL_HANDLE 0
+#endif
+#endif
 #include "rawrxd_model_loader.h"
 
 class RawrXDTransformer {

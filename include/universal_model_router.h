@@ -9,8 +9,6 @@
 #include <vector>
 #include <stdexcept>
 
-#include "project_context.h"
-
 class QuantizationAwareInferenceEngine;
 class CloudApiClient;
 
@@ -68,7 +66,7 @@ public:
     using OnErrorCallback = std::function<void(const std::string&)>;
 
     UniversalModelRouter();
-    ~UniversalModelRouter();  // defined in .cpp for unique_ptr incomplete types
+    ~UniversalModelRouter();
 
     // Delete copy operations
     UniversalModelRouter(const UniversalModelRouter&) = delete;
@@ -105,7 +103,7 @@ public:
     // Unified inference entry point
     void routeRequest(const std::string& model_name, 
                       const std::string& prompt,
-                      const RawrXD::ProjectContext& context,
+                      const class ProjectContext& context,
                       std::function<void(const std::string& chunk, bool complete)> callback);
 
     // Backend helper for UI

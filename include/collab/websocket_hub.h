@@ -1,14 +1,16 @@
 #ifndef WEBSOCKET_HUB_H
 #define WEBSOCKET_HUB_H
 
-Please ensure everything is correct and present without lacking any source regardless if its supposed to not be in the repo or not IE keygen for unlock 800b kernel along with others IE titan agents that arent wired and toggable
-// C++20 / Win32. WebSocket server; no Qt. Use platform WS API in impl.
+// C++20 / Win32. WebSocket server; no Qt. Uses Winsock in impl.
 
 #include <string>
 #include <functional>
 #include <vector>
+#include <mutex>
+#include <atomic>
+#include <thread>
 
-struct WebSocketClient;  // Opaque per-client handle
+struct WebSocketClient;  // Opaque: wraps SOCKET + state
 
 class WebSocketHub
 {
@@ -20,16 +22,26 @@ public:
 
     void setOnMessageReceived(MessageReceivedFn f) { m_onMessageReceived = std::move(f); }
     bool startServer(uint16_t port = 5173);
+    void stopServer();
     void broadcastMessage(const std::string& messageJson);
+    bool isRunning() const { return m_running.load(); }
+    uint16_t getPort() const { return m_port; }
 
 private:
-    void onNewConnection();
-    void onTextMessageReceived(const std::string& message, void* client);
-    void onSocketDisconnected(void* client);
+    static void serverThreadFn(WebSocketHub* self);
+    void serverLoop();
+    void acceptOne();
+    void handleClient(void* clientContext);
+    bool sendTextToClient(void* clientContext, const std::string& text);
+    static std::string makeWebSocketAcceptKey(const std::string& key);
 
-    void* m_server = nullptr;
+    std::mutex m_clientsMutex;
     std::vector<void*> m_clients;
     MessageReceivedFn m_onMessageReceived;
+    void* m_listenSocket = nullptr;  // SOCKET
+    std::atomic<bool> m_running{false};
+    std::thread m_serverThread;
+    uint16_t m_port = 0;
 };
 
 #endif // WEBSOCKET_HUB_H

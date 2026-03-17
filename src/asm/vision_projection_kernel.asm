@@ -854,7 +854,8 @@ Titan_InitializeDMA PROC FRAME
     .PUSHREG RSI
     push rdi
     .PUSHREG RDI
-    
+    .ENDPROLOG
+
     ; Check if already initialized
     mov al, g_Initialized
     test al, al
@@ -910,6 +911,7 @@ Titan_InitializeDMA ENDP
 ; PUBLIC: Titan_ShutdownDMA
 ; ============================================================
 Titan_ShutdownDMA PROC FRAME
+    .ENDPROLOG
     ; Memory fence to ensure all operations complete
     mfence
     
@@ -928,7 +930,8 @@ Titan_GetDMAStats PROC FRAME
     .PUSHREG RBX
     push rsi
     .PUSHREG RSI
-    
+    .ENDPROLOG
+
     mov rbx, rcx                            ; Stats pointer
     
     ; Validate
