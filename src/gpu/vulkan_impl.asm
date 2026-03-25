@@ -18961,22 +18961,25 @@ AI_MultiHead_Attention ENDP
 ;------------------------------------------------------------------------------
 
 ; Vulkan function pointers (dynamically loaded)
-g_vkCreateInstance          QWORD 0
-g_vkEnumeratePhysicalDevices QWORD 0
+g_vkCreateInstance              QWORD 0
+g_vkEnumeratePhysicalDevices    QWORD 0
 g_vkGetPhysicalDeviceProperties QWORD 0
-g_vkCreateDevice            QWORD 0
-g_vkGetDeviceQueue          QWORD 0
-g_vkCreateCommandPool       QWORD 0
-g_vkCreateDescriptorPool    QWORD 0
-g_vkCreateShaderModule      QWORD 0
-g_vkCreatePipelineLayout    QWORD 0
-g_vkCreateComputePipelines  QWORD 0
-g_vkCmdBindPipeline         QWORD 0
-g_vkCmdBindDescriptorSets   QWORD 0
-g_vkCmdDispatch             QWORD 0
-g_vkQueueSubmit             QWORD 0
-g_vkDeviceWaitIdle          QWORD 0
-g_vkQueueBindSparse         QWORD 0
+g_vkCreateDevice                QWORD 0
+g_vkGetDeviceQueue              QWORD 0
+g_vkCreateCommandPool           QWORD 0
+g_vkCreateDescriptorPool        QWORD 0
+g_vkCreateDescriptorSetLayout   QWORD 0
+g_vkAllocateDescriptorSets      QWORD 0
+g_vkUpdateDescriptorSets        QWORD 0
+g_vkCreateShaderModule          QWORD 0
+g_vkCreatePipelineLayout        QWORD 0
+g_vkCreateComputePipelines      QWORD 0
+g_vkCmdBindPipeline             QWORD 0
+g_vkCmdBindDescriptorSets       QWORD 0
+g_vkCmdDispatch                 QWORD 0
+g_vkQueueSubmit                 QWORD 0
+g_vkDeviceWaitIdle              QWORD 0
+g_vkQueueBindSparse             QWORD 0
 
 ;------------------------------------------------------------------------------
 ; Titan_Vulkan_Init - Real Vulkan initialization
@@ -19070,6 +19073,21 @@ Titan_Vulkan_Init PROC FRAME
     lea rdx, szVkCmdBindDescriptorSets
     call GetProcAddress
     mov g_vkCmdBindDescriptorSets, rax
+    
+    mov rcx, r12
+    lea rdx, szVkCreateDescriptorSetLayout
+    call GetProcAddress
+    mov g_vkCreateDescriptorSetLayout, rax
+    
+    mov rcx, r12
+    lea rdx, szVkAllocateDescriptorSets
+    call GetProcAddress
+    mov g_vkAllocateDescriptorSets, rax
+    
+    mov rcx, r12
+    lea rdx, szVkUpdateDescriptorSets
+    call GetProcAddress
+    mov g_vkUpdateDescriptorSets, rax
     
     mov rcx, r12
     lea rdx, szVkCmdDispatch
@@ -21618,6 +21636,9 @@ szVkCreateDevice            BYTE "vkCreateDevice", 0
 szVkGetDeviceQueue          BYTE "vkGetDeviceQueue", 0
 szVkCreateCommandPool       BYTE "vkCreateCommandPool", 0
 szVkCreateDescriptorPool    BYTE "vkCreateDescriptorPool", 0
+szVkCreateDescriptorSetLayout BYTE "vkCreateDescriptorSetLayout", 0
+szVkAllocateDescriptorSets  BYTE "vkAllocateDescriptorSets", 0
+szVkUpdateDescriptorSets    BYTE "vkUpdateDescriptorSets", 0
 szVkCreateShaderModule      BYTE "vkCreateShaderModule", 0
 szVkCreatePipelineLayout    BYTE "vkCreatePipelineLayout", 0
 szVkCreateComputePipelines  BYTE "vkCreateComputePipelines", 0
@@ -21640,12 +21661,14 @@ szPostMethod                BYTE "POST", 0
 szTelemetryPath             BYTE "/api/telemetry", 0
 
 ; Global variables
-g_vulkan_instance           QWORD 0
-g_vulkan_physical_device    QWORD 0
-g_vulkan_device             QWORD 0
-g_vulkan_queue              QWORD 0
-g_vulkan_command_pool       QWORD 0
-g_pPreviousExceptionFilter  QWORD 0
+g_vulkan_instance              QWORD 0
+g_vulkan_physical_device       QWORD 0
+g_vulkan_device                QWORD 0
+g_vulkan_queue                 QWORD 0
+g_vulkan_command_pool          QWORD 0
+g_vulkan_descriptor_set_layout QWORD 0   ; layout for 3-SSBO compute shaders
+g_vulkan_pipeline_layout       QWORD 0   ; layout with descriptor set + push constants
+g_pPreviousExceptionFilter     QWORD 0
 
 TELEMETRY_MAX_DATA_SIZE     EQU 256
 
@@ -21656,6 +21679,7 @@ PUBLIC AI_Inference_Execute
 PUBLIC AI_MatMul_QKV
 PUBLIC AI_MultiHead_Attention
 PUBLIC Titan_Vulkan_Init
+PUBLIC Titan_CreatePipelineLayout
 PUBLIC Titan_Dispatch_Nitro_Shader
 PUBLIC Titan_Queue_Submit
 PUBLIC Titan_Vulkan_BindSparseMemory
@@ -40568,6 +40592,11 @@ Titan_Vulkan_Init_Real PROC FRAME
     test eax, eax
     jnz @@vk_fail
 
+    ; --- Step 8: Create shared pipeline layout (3 SSBOs + push constants) ---
+    call Titan_CreatePipelineLayout
+    test eax, eax
+    jnz @@vk_fail
+
     ; Mark as initialized
     lea rax, [g_vk_initialized]
     mov dword ptr [rax], 1
@@ -41070,18 +41099,18 @@ Titan_Dispatch_Nitro_Shader_Real PROC FRAME
 
     ; --- Bind descriptor sets ---
     ; vkCmdBindDescriptorSets(cmd, bindPoint, layout, firstSet, setCount, pSets, dynOffsetCount, pDynOffsets)
-    ; For simplicity, assume pipeline layout is stored or use NULL
-    mov rcx, rsi                ; commandBuffer
+    mov rcx, rsi                    ; commandBuffer
     mov edx, VK_PIPELINE_BIND_POINT_COMPUTE
-    xor r8, r8                  ; pipelineLayout (would need to pass)
-    xor r9d, r9d                ; firstSet = 0
-    mov qword ptr [rsp+32], 1   ; descriptorSetCount
-    lea rax, [r13]
-    mov qword ptr [rsp+40], rax ; pDescriptorSets (address of set handle)
-    mov qword ptr [rsp+48], 0   ; dynamicOffsetCount
-    mov qword ptr [rsp+56], 0   ; pDynamicOffsets
-    ; Skip for now - would need proper layout
-    ; call vkCmdBindDescriptorSets
+    mov r8, [g_vulkan_pipeline_layout] ; pipelineLayout (global, set by Titan_CreatePipelineLayout)
+    xor r9d, r9d                    ; firstSet = 0
+    mov qword ptr [rsp+32], 1       ; descriptorSetCount
+    lea rax, [r13]                  ; address of descriptor set handle
+    mov qword ptr [rsp+40], rax     ; pDescriptorSets
+    mov qword ptr [rsp+48], 0       ; dynamicOffsetCount
+    mov qword ptr [rsp+56], 0       ; pDynamicOffsets
+    call vkCmdBindDescriptorSets
+    test eax, eax
+    jnz @@disp_free_cmd
 
     ; --- Dispatch compute ---
     mov rcx, rsi                ; commandBuffer
@@ -41170,7 +41199,130 @@ Titan_Dispatch_Nitro_Shader_Real ENDP
 
 
 ; ============================================================
-; Titan_Shutdown_Real
+; Titan_CreatePipelineLayout
+;
+; Creates VkDescriptorSetLayout (3 SSBOs, bindings 0-2) and
+; VkPipelineLayout (1 descriptor set + 12-byte push constant range
+; for uvec3 {M, K, N}). Stores results in
+; g_vulkan_descriptor_set_layout / g_vulkan_pipeline_layout.
+;
+; Must be called once after device creation, before first dispatch.
+;
+; Parameters: none
+; Returns:    EAX = VK_SUCCESS (0) or error code
+; Clobbers:   standard caller-saved regs
+; ============================================================
+align 16
+Titan_CreatePipelineLayout PROC FRAME
+    push rbp
+    .pushreg rbp
+    mov rbp, rsp
+    .setframe rbp, 0
+    push rbx
+    .pushreg rbx
+    sub rsp, 256
+    .allocstack 256
+    .endprolog
+
+    ; ----------------------------------------------------------
+    ; Bail early if already initialised
+    ; ----------------------------------------------------------
+    mov rbx, [g_vulkan_pipeline_layout]
+    test rbx, rbx
+    jnz @@cpl_success
+
+    ; ----------------------------------------------------------
+    ; Build 3x VkDescriptorSetLayoutBinding on the stack
+    ;   struct { uint32 binding; uint32 descriptorType;
+    ;            uint32 descriptorCount; uint32 stageFlags;
+    ;            pImmutableSamplers QWORD; }
+    ; descriptorType = 7  (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+    ; stageFlags     = 32 (VK_SHADER_STAGE_COMPUTE_BIT)
+    ; ----------------------------------------------------------
+    lea rbx, [rbp - 72]         ; &bindings[0]
+    ; binding 0
+    mov dword ptr [rbx +  0], 0     ; binding
+    mov dword ptr [rbx +  4], 7     ; VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+    mov dword ptr [rbx +  8], 1     ; descriptorCount
+    mov dword ptr [rbx + 12], 32    ; VK_SHADER_STAGE_COMPUTE_BIT
+    mov qword ptr [rbx + 16], 0     ; pImmutableSamplers
+    ; binding 1
+    mov dword ptr [rbx + 24], 1
+    mov dword ptr [rbx + 28], 7
+    mov dword ptr [rbx + 32], 1
+    mov dword ptr [rbx + 36], 32
+    mov qword ptr [rbx + 40], 0
+    ; binding 2
+    mov dword ptr [rbx + 48], 2
+    mov dword ptr [rbx + 52], 7
+    mov dword ptr [rbx + 56], 1
+    mov dword ptr [rbx + 60], 32
+    mov qword ptr [rbx + 64], 0
+
+    ; ----------------------------------------------------------
+    ; VkDescriptorSetLayoutCreateInfo
+    ;   sType = 32 (VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO)
+    ; ----------------------------------------------------------
+    lea rax, [rbp - 104]
+    mov dword ptr [rax],     32     ; sType
+    mov qword ptr [rax + 8],  0     ; pNext
+    mov dword ptr [rax + 16], 0     ; flags
+    mov dword ptr [rax + 20], 3     ; bindingCount
+    mov [rax + 24], rbx             ; pBindings
+
+    lea rcx, [g_vk_device]
+    mov rcx, [rcx]
+    mov rdx, rax                    ; pCreateInfo
+    xor r8, r8                      ; pAllocator
+    lea r9, [g_vulkan_descriptor_set_layout]
+    call [g_vkCreateDescriptorSetLayout]
+    test eax, eax
+    jnz @@cpl_fail
+
+    ; ----------------------------------------------------------
+    ; VkPushConstantRange: stageFlags=32, offset=0, size=12
+    ; ----------------------------------------------------------
+    lea rbx, [rbp - 120]
+    mov dword ptr [rbx],     32     ; stageFlags = COMPUTE
+    mov dword ptr [rbx + 4],  0     ; offset
+    mov dword ptr [rbx + 8], 12     ; size = 3 x uint32 (M, K, N)
+
+    ; ----------------------------------------------------------
+    ; VkPipelineLayoutCreateInfo
+    ;   sType = 30 (VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO)
+    ; ----------------------------------------------------------
+    lea rax, [rbp - 152]
+    mov dword ptr [rax],     30     ; sType
+    mov qword ptr [rax + 8],  0     ; pNext
+    mov dword ptr [rax + 16], 0     ; flags
+    mov dword ptr [rax + 20], 1     ; setLayoutCount
+    lea rcx, [g_vulkan_descriptor_set_layout]
+    mov [rax + 24], rcx             ; pSetLayouts
+    mov dword ptr [rax + 32], 1     ; pushConstantRangeCount
+    mov [rax + 40], rbx             ; pPushConstantRanges
+
+    lea rcx, [g_vk_device]
+    mov rcx, [rcx]
+    mov rdx, rax                    ; pCreateInfo
+    xor r8, r8                      ; pAllocator
+    lea r9, [g_vulkan_pipeline_layout]
+    call [g_vkCreatePipelineLayout]
+    test eax, eax
+    jnz @@cpl_fail
+
+@@cpl_success:
+    xor eax, eax                    ; VK_SUCCESS
+    jmp @@cpl_exit
+
+@@cpl_fail:
+    ; eax already holds the Vulkan error code
+
+@@cpl_exit:
+    add rsp, 256
+    pop rbx
+    pop rbp
+    ret
+Titan_CreatePipelineLayout ENDP
 ;
 ; Cleanup all Vulkan resources
 ; ============================================================
