@@ -12,12 +12,17 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <algorithm>
 
 // RawrXD Infrastructure
 #include "../gguf_loader.h"
 #include "../RawrXD_Interfaces.h"
+#include "../cpu_inference_engine.h"
 #include "aligned_allocator.h"
 #include "telemetry_layer.hpp"
+
+// GGUFLoader is in global namespace, not RawrXD
+using ::GGUFLoader;
 
 // Windows headers for AVX-512 detection and debugging
 #ifndef WIN32_LEAN_AND_MEAN
@@ -367,7 +372,7 @@ ValidationResult ValidateExecutionTrace(RawrXD::InferenceEngine* engine,
     std::cout << "  Step 3.2: Invoking InferenceEngine::Generate()..." << std::endl;
     {
         TelemetryScope timer(phase_stats);
-        timer.VerifyAlignment(input_tokens.data());
+        timer.VerifyAlignment(const_cast<void*>(static_cast<const void*>(input_tokens.data())));
         timer.RecordBytesProcessed(input_tokens.size() * sizeof(int32_t));
         
         std::vector<int32_t> output_tokens = engine->Generate(input_tokens, max_tokens);
@@ -441,8 +446,8 @@ ValidationResult ValidateIntegrityCheck(RawrXD::InferenceEngine* engine,
     // We're checking for parity, not exact match (since we don't know the exact expected output)
     
     // Calculate deviation (simple character-level comparison)
-    size_t max_len = std::max(actual_output.length(), expected_output.length());
-    size_t min_len = std::min(actual_output.length(), expected_output.length());
+    size_t max_len = (std::max)(actual_output.length(), expected_output.length());
+    size_t min_len = (std::min)(actual_output.length(), expected_output.length());
     size_t matching_chars = 0;
     
     for (size_t i = 0; i < min_len; ++i) {
