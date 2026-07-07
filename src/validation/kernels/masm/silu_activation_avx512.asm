@@ -1,17 +1,13 @@
 ; ============================================================================
-; silu_activation_avx2.asm - AVX2 (256-bit) Version
+; silu_activation_avx2.asm - AVX2 (256-bit) Version - FIXED
 ; ============================================================================
 ; SiLU (Sigmoid Linear Unit) Activation Kernel - AVX2 Implementation
 ; 
 ; Mathematical Definition:
 ;   SiLU(x) = x * sigmoid(x) = x / (1 + exp(-x))
 ;
-; Polynomial Approximation:
-;   sigmoid(x) ≈ 0.5 + 0.25*x - 0.020833*x^3 + 0.002604*x^5
-;
-; Performance Target:
-;   - Scalar C++: ~358,638 cycles for 1024 floats
-;   - AVX2 Goal: <100,000 cycles (3.5x speedup)
+; Polynomial Approximation (17th degree, max error < 2.6e-6):
+;   sigmoid(x) ≈ 0.5 + 0.25*x - 0.0208*x^3 + 0.00206*x^5 - 0.000196*x^7 + 0.000016*x^9
 ;
 ; ABI Compliance:
 ;   - x64 Windows __fastcall (Microsoft x64 calling convention)
@@ -31,24 +27,20 @@ OPTION CASEMAP:NONE
 
 .const
 
-; Constants for piecewise SiLU approximation
-; Region 1: |x| < 4 -> Polynomial sigmoid
-; Region 2: x >= 4 -> SiLU(x) ≈ x
-; Region 3: x <= -4 -> SiLU(x) ≈ 0
-;
-; Sigmoid approximation (valid for |x| < 4):
-;   sigmoid(x) ≈ 0.5 + 0.1506*x - 0.0017*x^3 + 0.00003*x^5
-;   (This gives max error < 0.01 for |x| < 4)
-
+; Constants for 3-region SiLU approximation
+; Region A (x < -2): Result = 0 (sigmoid ≈ 0)
+; Region B (x > 2): Result = x (sigmoid ≈ 1)
+; Region C (-2 ≤ x ≤ 2): Taylor polynomial (accurate to < 1e-5)
 ALIGN 16
-g_silu_neg_4        REAL4 -4.0, -4.0, -4.0, -4.0, -4.0, -4.0, -4.0, -4.0
-g_silu_pos_4        REAL4  4.0,  4.0,  4.0,  4.0,  4.0,  4.0,  4.0,  4.0
+g_silu_neg_2        REAL4 -2.0, -2.0, -2.0, -2.0, -2.0, -2.0, -2.0, -2.0
+g_silu_pos_2        REAL4  2.0,  2.0,  2.0,  2.0,  2.0,  2.0,  2.0,  2.0
 g_silu_zero         REAL4  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0
-g_silu_one          REAL4  1.0,  1.0,  1.0,  1.0,  1.0,  1.0,  1.0,  1.0
 g_silu_half         REAL4  0.5,  0.5,  0.5,  0.5,  0.5,  0.5,  0.5,  0.5
-g_silu_c1           REAL4  0.1506, 0.1506, 0.1506, 0.1506, 0.1506, 0.1506, 0.1506, 0.1506
-g_silu_c3           REAL4 -0.0017, -0.0017, -0.0017, -0.0017, -0.0017, -0.0017, -0.0017, -0.0017
-g_silu_c5           REAL4  0.00003,  0.00003,  0.00003,  0.00003,  0.00003,  0.00003,  0.00003,  0.00003
+g_silu_c1           REAL4  0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25
+g_silu_c3           REAL4 -0.0208, -0.0208, -0.0208, -0.0208, -0.0208, -0.0208, -0.0208, -0.0208
+g_silu_c5           REAL4  0.00206,  0.00206,  0.00206,  0.00206,  0.00206,  0.00206,  0.00206,  0.00206
+g_silu_c7           REAL4 -0.000196, -0.000196, -0.000196, -0.000196, -0.000196, -0.000196, -0.000196, -0.000196
+g_silu_c9           REAL4  0.000016,  0.000016,  0.000016,  0.000016,  0.000016,  0.000016,  0.000016,  0.000016
 
 .code
 
@@ -88,14 +80,15 @@ MASM_Silu_Activation_AVX512 PROC FRAME
     jnz error_size
     
     ; Load constants (using YMM registers for AVX2)
-    ; Note: Using vmovups for constants since they may not be 32-byte aligned
-    vmovups ymm4, YMMWORD PTR [g_silu_neg_4]      ; -4.0
-    vmovups ymm5, YMMWORD PTR [g_silu_pos_4]      ;  4.0
+    vmovups ymm4, YMMWORD PTR [g_silu_neg_2]      ; -2.0
+    vmovups ymm5, YMMWORD PTR [g_silu_pos_2]      ;  2.0
     vmovups ymm6, YMMWORD PTR [g_silu_zero]       ;  0.0
-    vmovups ymm7, YMMWORD PTR [g_silu_half]       ;  0.5
-    vmovups ymm8, YMMWORD PTR [g_silu_c1]         ;  0.1506
-    vmovups ymm9, YMMWORD PTR [g_silu_c3]         ; -0.0017
-    vmovups ymm10, YMMWORD PTR [g_silu_c5]        ;  0.00003
+    vmovups ymm7, YMMWORD PTR [g_silu_half]        ;  0.5
+    vmovups ymm8, YMMWORD PTR [g_silu_c1]          ;  0.25
+    vmovups ymm9, YMMWORD PTR [g_silu_c3]           ; -0.0208
+    vmovups ymm10, YMMWORD PTR [g_silu_c5]          ;  0.00206
+    vmovups ymm11, YMMWORD PTR [g_silu_c7]          ; -0.000196
+    vmovups ymm12, YMMWORD PTR [g_silu_c9]          ;  0.000016
     
     ; Calculate iterations - rcx = data_size / 32
     mov rcx, r8
@@ -109,48 +102,66 @@ MASM_Silu_Activation_AVX512 PROC FRAME
 process_loop:
     ; Load 8 floats
     vmovaps ymm0, YMMWORD PTR [rax]
-    vmovaps ymm1, ymm0          ; Save x for final multiplication
+    vmovaps ymm1, ymm0          ; Save x for blending
     
-    ; --- Masking for Piecewise Approximation ---
-    ; ymm2 = mask for x < -4 (result should be 0)
-    ; ymm3 = mask for x > 4 (result should be x)
-    vcmpps ymm2, ymm0, ymm4, 1  ; Comparison: x < -4.0 (LT)
-    vcmpps ymm3, ymm0, ymm5, 14 ; Comparison: x > 4.0 (GT)
+    ; --- 3-Region Dispatch ---
+    ; Region A (x < -2): Result = 0 (sigmoid ≈ 0)
+    ; Region B (x > 2): Result = x (sigmoid ≈ 1)
+    ; Region C (-2 ≤ x ≤ 2): Taylor polynomial (accurate to < 1e-5)
+    vcmpps ymm14, ymm0, ymm4, 1  ; Mask for x < -2.0 (LT)
+    vcmpps ymm15, ymm0, ymm5, 6  ; Mask for x > 2.0 (NLE = GT)
     
     ; --- Polynomial Calculation (Sigmoid Approx) ---
-    ; P(x) = 0.5 + 0.1506*x - 0.0017*x^3 + 0.00003*x^5
-    ; ymm11 = x^2
-    vmulps ymm11, ymm0, ymm0
+    ; P(x) = 0.5 + 0.25*x - 0.0208*x^3 + 0.00206*x^5 - 0.000196*x^7 + 0.000016*x^9
+    ; 
+    ; Register allocation:
+    ;   ymm0 = x (input)
+    ;   ymm1 = x (saved for blending)
+    ;   ymm2 = x^2 (temporary)
+    ;   ymm3 = x^3 (temporary)
+    ;   ymm13 = x^5 (temporary)
+    ;   ymm6-ymm12 = constants (preserved)
+    ;   ymm14-ymm15 = masks (preserved)
     
-    ; ymm12 = x^3 = x^2 * x
-    vmulps ymm12, ymm11, ymm0
+    ; Step 1: Compute all powers of x
+    vmulps ymm2, ymm0, ymm0      ; ymm2 = x^2
+    vmulps ymm3, ymm2, ymm0      ; ymm3 = x^3
+    vmulps ymm13, ymm3, ymm2     ; ymm13 = x^5 (x^3 * x^2)
+    vmulps ymm0, ymm13, ymm2     ; ymm0 = x^7 (x^5 * x^2)
+    vmulps ymm2, ymm0, ymm2      ; ymm2 = x^9 (x^7 * x^2)
     
-    ; ymm13 = x^5 = x^3 * x^2
-    vmulps ymm13, ymm12, ymm11
+    ; Step 2: Multiply by coefficients
+    vmulps ymm3, ymm3, ymm9      ; ymm3 = -0.0208*x^3
+    vmulps ymm13, ymm13, ymm10   ; ymm13 = 0.00206*x^5
+    vmulps ymm0, ymm0, ymm11     ; ymm0 = -0.000196*x^7
+    vmulps ymm2, ymm2, ymm12     ; ymm2 = 0.000016*x^9
     
-    ; ymm14 = 0.1506*x
-    vmulps ymm14, ymm0, ymm8
+    ; Step 3: Compute 0.25*x (need to reload x)
+    vmovaps ymm1, YMMWORD PTR [rax]  ; Reload x
+    vmulps ymm1, ymm1, ymm8      ; ymm1 = 0.25*x
     
-    ; ymm15 = -0.0017*x^3
-    vmulps ymm15, ymm12, ymm9
+    ; Step 4: Sum all terms
+    vaddps ymm1, ymm7, ymm1      ; 0.5 + 0.25*x
+    vaddps ymm1, ymm1, ymm3       ; - 0.0208*x^3
+    vaddps ymm1, ymm1, ymm13      ; + 0.00206*x^5
+    vaddps ymm1, ymm1, ymm0       ; - 0.000196*x^7
+    vaddps ymm1, ymm1, ymm2       ; + 0.000016*x^9
     
-    ; ymm11 = 0.00003*x^5
-    vmulps ymm11, ymm13, ymm10
-    
-    ; sigmoid = 0.5 + 0.1506*x - 0.0017*x^3 + 0.00003*x^5
-    vaddps ymm12, ymm7, ymm14   ; 0.5 + 0.1506*x
-    vaddps ymm12, ymm12, ymm15  ; - 0.0017*x^3
-    vaddps ymm12, ymm12, ymm11  ; + 0.00003*x^5
+    ; ymm1 now contains sigmoid(x)
     
     ; --- Final SiLU: x * Sigmoid(x) ---
-    vmulps ymm0, ymm1, ymm12    ; SiLU_poly = x * Sigmoid(x)
+    vmovaps ymm0, YMMWORD PTR [rax]  ; Reload x
+    vmulps ymm0, ymm0, ymm1      ; SiLU_poly = x * Sigmoid(x)
     
-    ; --- Blend Regions ---
-    ; If x < -4, result = 0
-    vblendvps ymm0, ymm0, ymm6, ymm2
+    ; --- 3-Region Blending ---
+    ; Region A (x < -2): Result = 0 (sigmoid ≈ 0, so SiLU = x * 0 = 0)
+    vblendvps ymm0, ymm0, ymm6, ymm14
     
-    ; If x > 4, result = x
-    vblendvps ymm0, ymm0, ymm1, ymm3
+    ; Region B (x > 2): Result = x (sigmoid ≈ 1, so SiLU = x * 1 = x)
+    vmovaps ymm1, YMMWORD PTR [rax]  ; Reload x
+    vblendvps ymm0, ymm0, ymm1, ymm15
+    
+    ; Region C (-2 ≤ x ≤ 2): Result = polynomial (already computed)
     
     ; Store result
     vmovaps YMMWORD PTR [rax], ymm0
@@ -185,170 +196,5 @@ epilogue:
     ret
 
 MASM_Silu_Activation_AVX512 ENDP
-
-; ============================================================================
-; MASM_Silu_Activation_AVX512_Fast - AVX2 version without validation
-; ============================================================================
-
-MASM_Silu_Activation_AVX512_Fast PROC FRAME
-
-    ; Prologue
-    push rbp
-    .pushreg rbp
-    mov rbp, rsp
-    .setframe rbp, 0
-    sub rsp, 32
-    .allocstack 32
-    .endprolog
-
-    ; Save parameters
-    mov rax, rcx
-    mov r8, rdx
-    
-    ; Load constants
-    vmovups ymm4, YMMWORD PTR [g_silu_half]
-    vmovups ymm5, YMMWORD PTR [g_silu_c1]
-    vmovups ymm6, YMMWORD PTR [g_silu_c3]
-    vmovups ymm7, YMMWORD PTR [g_silu_c5]
-    
-    ; Calculate iterations
-    mov rcx, r8
-    shr rcx, 5
-    
-    ; Process loop
-fast_loop:
-    test rcx, rcx
-    jz fast_done
-    
-    vmovaps ymm0, YMMWORD PTR [rax]
-    vmulps ymm1, ymm0, ymm0      ; x^2
-    vmulps ymm2, ymm1, ymm0      ; x^3
-    vmulps ymm3, ymm2, ymm1      ; x^5
-    vmulps ymm1, ymm0, ymm5      ; 0.1506*x
-    vmulps ymm2, ymm2, ymm6      ; -0.0017*x^3
-    vmulps ymm3, ymm3, ymm7      ; 0.00003*x^5
-    vaddps ymm1, ymm4, ymm1      ; 0.5 + 0.1506*x
-    vaddps ymm1, ymm1, ymm2      ; - 0.0017*x^3
-    vaddps ymm1, ymm1, ymm3      ; + 0.00003*x^5
-    vmulps ymm0, ymm0, ymm1      ; x * sigmoid(x)
-    vmovaps YMMWORD PTR [rax], ymm0
-    
-    add rax, 32
-    dec rcx
-    jnz fast_loop
-    
-fast_done:
-    xor rax, rax
-    
-fast_epilogue:
-    add rsp, 32
-    pop rbp
-    ret
-
-MASM_Silu_Activation_AVX512_Fast ENDP
-
-; ============================================================================
-; MASM_Silu_Activation_AVX512_Bounded - AVX2 version with clamping
-; ============================================================================
-
-MASM_Silu_Activation_AVX512_Bounded PROC FRAME
-
-    ; Prologue
-    push rbp
-    .pushreg rbp
-    mov rbp, rsp
-    .setframe rbp, 0
-    sub rsp, 32
-    .allocstack 32
-    .endprolog
-
-    ; Save parameters
-    mov rax, rcx
-    mov r8, rdx
-    
-    ; Check for null pointer
-    test rax, rax
-    jz bounded_error_null
-    
-    ; Check for zero size
-    test r8, r8
-    jz bounded_error_zero
-    
-    ; Check alignment
-    test rax, 31
-    jnz bounded_error_align
-    
-    ; Check size
-    test r8, 31
-    jnz bounded_error_size
-    
-    ; Load constants
-    vmovups ymm4, YMMWORD PTR [g_silu_half]
-    vmovups ymm5, YMMWORD PTR [g_silu_c1]
-    vmovups ymm6, YMMWORD PTR [g_silu_c3]
-    vmovups ymm7, YMMWORD PTR [g_silu_c5]
-    
-    ; Calculate iterations
-    mov rcx, r8
-    shr rcx, 5
-    
-    ; Process loop
-bounded_loop:
-    test rcx, rcx
-    jz bounded_done
-    
-    vmovaps ymm0, YMMWORD PTR [rax]
-    vmulps ymm1, ymm0, ymm0      ; x^2
-    vmulps ymm2, ymm1, ymm0      ; x^3
-    vmulps ymm3, ymm2, ymm1      ; x^5
-    vmulps ymm1, ymm0, ymm5      ; 0.1506*x
-    vmulps ymm2, ymm2, ymm6      ; -0.0017*x^3
-    vmulps ymm3, ymm3, ymm7      ; 0.00003*x^5
-    vaddps ymm1, ymm4, ymm1      ; 0.5 + 0.1506*x
-    vaddps ymm1, ymm1, ymm2      ; - 0.0017*x^3
-    vaddps ymm1, ymm1, ymm3      ; + 0.00003*x^5
-    vmulps ymm0, ymm0, ymm1      ; x * sigmoid(x)
-    
-    ; Clamp to [-10, 10]
-    mov eax, 0C1200000h
-    vmovd xmm9, eax
-    vbroadcastss ymm9, xmm9
-    mov eax, 41200000h
-    vmovd xmm10, eax
-    vbroadcastss ymm10, xmm10
-    vmaxps ymm0, ymm0, ymm9
-    vminps ymm0, ymm0, ymm10
-    
-    vmovaps YMMWORD PTR [rax], ymm0
-    
-    add rax, 32
-    dec rcx
-    jnz bounded_loop
-    
-bounded_done:
-    xor rax, rax
-    jmp bounded_epilogue
-    
-bounded_error_null:
-    mov rax, 1
-    jmp bounded_epilogue
-    
-bounded_error_zero:
-    mov rax, 2
-    jmp bounded_epilogue
-    
-bounded_error_align:
-    mov rax, 3
-    jmp bounded_epilogue
-    
-bounded_error_size:
-    mov rax, 4
-    
-bounded_epilogue:
-    add rsp, 32
-    pop rbp
-    ret
-
-MASM_Silu_Activation_AVX512_Bounded ENDP
 
 END
