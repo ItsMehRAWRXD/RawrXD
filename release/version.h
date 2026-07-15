@@ -1,6 +1,6 @@
 /*
  * RawrXD Version Information
- * Auto-generated version header
+ * Auto-generated: 2026-07-15T13:46:23.119087
  */
 
 #ifndef RAWRXD_VERSION_H
@@ -8,11 +8,11 @@
 
 #define RAWRXD_VERSION_MAJOR 15
 #define RAWRXD_VERSION_MINOR 0
-#define RAWRXD_VERSION_PATCH 0
+#define RAWRXD_VERSION_PATCH 1
 #define RAWRXD_VERSION_BUILD 0
 
-#define RAWRXD_VERSION_STRING "15.0.0"
-#define RAWRXD_VERSION_FULL "v15.0.0-dev"
+#define RAWRXD_VERSION_STRING "15.0.1"
+#define RAWRXD_VERSION_FULL "v15.0.1"
 
 #define RAWRXD_NAME "RawrXD"
 #define RAWRXD_DESCRIPTION "High-Performance Inference Engine"
