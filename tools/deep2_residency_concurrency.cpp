@@ -42,6 +42,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -52,6 +53,18 @@
 using namespace RawrXD::Deep2::QuantDot;
 
 namespace {
+
+std::atomic<uint64_t> g_checkpoint_seq{0};
+void Checkpoint(const char* name, size_t index = static_cast<size_t>(-1)) {
+    const uint64_t seq = g_checkpoint_seq.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (index == static_cast<size_t>(-1))
+        std::printf("CHECKPOINT seq=%llu tid=%zu %s\n", (unsigned long long)seq,
+                    std::hash<std::thread::id>{}(std::this_thread::get_id()), name);
+    else
+        std::printf("CHECKPOINT seq=%llu tid=%zu %s index=%zu\n", (unsigned long long)seq,
+                    std::hash<std::thread::id>{}(std::this_thread::get_id()), name, index);
+    std::fflush(stdout);
+}
 
 // ---------------------------------------------------------------------------
 // Independent CPU reference for Q4_K x Q8_K (mirrors ggml's block layout).
@@ -263,6 +276,7 @@ int main(int argc, char** argv) {
     SetWeightCacheBudget(forced_budget);
     std::printf("bank_bytes=%zu forced_budget=%lld (%.1f banks)\n",
                 bank_bytes, (long long)forced_budget, double(forced_budget) / double(bank_bytes));
+    Checkpoint("SERIAL_REFERENCE_BEGIN");
 
     // ---- serial reference: one GPU dot per bank -----------------------------
     std::vector<std::vector<float>> ref(n_banks);
@@ -270,6 +284,7 @@ int main(int argc, char** argv) {
         uint64_t gpu_before = GetCacheStats().submits;
         bool all_ok = true, all_gpu = true;
         for (size_t i = 0; i < n_banks; ++i) {
+            Checkpoint("SERIAL_DOT_BEGIN", i);
             std::vector<float> y(n_out, 0.0f);
             const CpuDot cpu = MakeCpuRef(banks[i]);
             const bool ok = DotBlocked(0, banks[i].bytes.data(), banks[i].packedBytes(),
@@ -278,6 +293,7 @@ int main(int argc, char** argv) {
             if (!ok) { all_ok = false; break; }
             if (!LastReceipt().used_gpu) all_gpu = false;
             ref[i] = y;
+            Checkpoint("SERIAL_DOT_COMPLETE", i);
         }
         const uint64_t gpu_after = GetCacheStats().submits;
         std::printf("serial reference: ok=%s gpu=%s submits=%llu\n",
@@ -291,11 +307,13 @@ int main(int argc, char** argv) {
         Check(all_gpu, "serial reference dispatched on the GPU (receipt used_gpu)");
         Check(gpu_after > gpu_before, "serial reference produced real submits");
     }
+    Checkpoint("SERIAL_REFERENCE_COMPLETE");
 
     // =========================================================================
     // A. Concurrent steering under eviction pressure.
     // =========================================================================
     std::printf("\n--- A. concurrent steering under eviction pressure ---\n");
+    Checkpoint("SECTION_A_BEGIN");
     const Snap a0 = Take();
     std::atomic<size_t> a_dispatch{0}, a_prefetch{0}, a_lease{0};
     std::atomic<bool> a_bad{false};
