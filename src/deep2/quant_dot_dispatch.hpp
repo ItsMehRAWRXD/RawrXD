@@ -249,10 +249,11 @@ void ReleaseWeightLease(uint64_t lease_id);
 // device pin at first initialisation (same contract as SetPreferredDevice):
 // set it before the first dispatch, otherwise the budget has already been
 // resolved from the device heap / RR_WEIGHT_CACHE_MAX_BYTES.
+inline bool g_weight_cache_retention = false;  // RAWRXD_STRATA (header-only)
 void SetWeightCacheBudget(int64_t bytes);
 // RAWRXD_STRATA_P1B: process-scoped retention policy (transitional).
-void SetWeightCacheRetention(bool enabled);
-bool WeightCacheRetention();
+inline void SetWeightCacheRetention(bool enabled) { g_weight_cache_retention = enabled; }
+inline bool WeightCacheRetention() { return g_weight_cache_retention; }
 
 // RAWRXD_MULTI_GPU: per-device counters for a secondary device (via GpuFor).
 // Lets a split-model run prove the content GPU dispatched. device<0 or == the

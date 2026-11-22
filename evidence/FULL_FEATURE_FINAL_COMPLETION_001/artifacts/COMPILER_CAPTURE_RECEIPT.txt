@@ -2593,3 +2593,1024 @@ PROCESS_EXIT pid=19388 exit=0 disposition=success transport=1 stdout_bytes=0 std
 BUILD_RESULT=success
 PROCESS_EXIT pid=23184 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
 BUILD_RESULT=success
+PROCESS_EXIT pid=34788 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=32592 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=24844 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=32128 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=17008 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=7716 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=18784 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=9284 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=18340 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=14744 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=32096 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=33580 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=16352 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=12628 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=4916 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=29460 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=32024 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=13792 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=21516 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   Checking File Globs
+STDOUT_LINE   RawrXD-ExtensionHost.vcxproj -> F:\rawrxd\build\bin\Release\RawrXD-ExtensionHost.exe
+STDOUT_LINE   ggml-base.vcxproj -> F:\rawrxd\build\3rdparty\ggml\src\Release\ggml-base.lib
+STDOUT_LINE   ggml-cpu.vcxproj -> F:\rawrxd\build\3rdparty\ggml\src\Release\ggml-cpu.lib
+STDOUT_LINE   1>Performing build step for 'vulkan-shaders-gen'
+STDOUT_LINE   MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE     vulkan-shaders-gen.vcxproj -> F:\rawrxd\build\3rdparty\ggml\src\ggml-vulkan\vulkan-shaders-gen-prefix\src\vulkan-sh
+STDOUT_LINE   aders-gen-build\Release\vulkan-shaders-gen.exe
+STDOUT_LINE   Performing install step for 'vulkan-shaders-gen'
+STDOUT_LINE   -- Up-to-date: F:/rawrxd/build/Release/vulkan-shaders-gen.exe
+STDOUT_LINE   Completed 'vulkan-shaders-gen'
+STDOUT_LINE   ggml-vulkan.vcxproj -> F:\rawrxd\build\3rdparty\ggml\src\ggml-vulkan\Release\ggml-vulkan.lib
+STDOUT_LINE   ggml.vcxproj -> F:\rawrxd\build\3rdparty\ggml\src\Release\ggml.lib
+STDOUT_LINE   rawrxd_gpu_compute.vcxproj -> F:\rawrxd\build\Release\rawrxd_gpu_compute.lib
+STDOUT_LINE   Deep2Engine.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine.cpp')
+STDOUT_LINE F:\rawrxd\src\telemetry\DoubleBufferedHistogram.hpp(130,40): warning C4324: 'DoubleBufferedHistogram': structure was pa
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\telemetry\DoubleBufferedHistogram.hpp line=130 sev=1 msg=C4324: 'DoubleBufferedHistogram': structure was pa
+PROBLEM_ADDED
+STDOUT_LINE dded due to alignment specifier [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine.cpp')
+STDOUT_LINE F:\rawrxd\src\telemetry\LockFreeLatencyTracker.hpp(99,1): warning C4324: 'rawrxd::telemetry::LockFreeLatencyTracker<655
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\telemetry\LockFreeLatencyTracker.hpp line=99 sev=1 msg=C4324: 'rawrxd::telemetry::LockFreeLatencyTracker<655
+PROBLEM_ADDED
+STDOUT_LINE 36>': structure was padded due to alignment specifier [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine.cpp')
+STDOUT_LINE       F:\rawrxd\src\telemetry\LockFreeLatencyTracker.hpp(99,1):
+STDOUT_LINE       the template instantiation context (the oldest one first) is
+STDOUT_LINE           F:\rawrxd\src\deep2\Deep2Telemetry.hpp(60,46):
+STDOUT_LINE           see reference to class template instantiation 'rawrxd::telemetry::LockFreeLatencyTracker<65536>' being compil
+STDOUT_LINE   ed
+STDOUT_LINE F:\rawrxd\src\telemetry\LockFreeLatencyTracker.hpp(101,51): warning C4324: 'rawrxd::telemetry::LockFreeLatencyTracker<6
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\telemetry\LockFreeLatencyTracker.hpp line=101 sev=1 msg=C4324: 'rawrxd::telemetry::LockFreeLatencyTracker<6
+PROBLEM_ADDED
+STDOUT_LINE 5536>': structure was padded due to alignment specifier [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1266,31): warning C4310: cast truncates constant value [F:\rawrxd\build\deep2_engin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1266 sev=1 msg=C4310: cast truncates constant value [F:\rawrxd\build\deep2_engin
+PROBLEM_ADDED
+STDOUT_LINE e_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1267,31): warning C4310: cast truncates constant value [F:\rawrxd\build\deep2_engin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1267 sev=1 msg=C4310: cast truncates constant value [F:\rawrxd\build\deep2_engin
+PROBLEM_ADDED
+STDOUT_LINE e_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(2285,12): warning C4458: declaration of 'vocabSize' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=2285 sev=1 msg=C4458: declaration of 'vocabSize' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1272,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::vocabSize'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(2295,12): warning C4458: declaration of 'headDim' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=2295 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(2299,12): warning C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\buil
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=2299 sev=1 msg=C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\buil
+PROBLEM_ADDED
+STDOUT_LINE d\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1271,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::ffnDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(2359,22): warning C4458: declaration of 'numHeads' hides class member [F:\rawrxd\bu
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=2359 sev=1 msg=C4458: declaration of 'numHeads' hides class member [F:\rawrxd\bu
+PROBLEM_ADDED
+STDOUT_LINE ild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1264,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(2296,12): warning C4189: 'kvHeads': local variable is initialized but not reference
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=2296 sev=1 msg=C4189: 'kvHeads': local variable is initialized but not reference
+PROBLEM_ADDED
+STDOUT_LINE d [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(2950,36): warning C4244: '=': conversion from 'const uint32_t' to 'float', possible
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=2950 sev=1 msg=C4244: '=': conversion from 'const uint32_t' to 'float', possible
+PROBLEM_ADDED
+STDOUT_LINE  loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(3939,33): warning C4456: declaration of 'mib' hides previous local declaration [F:\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=3939 sev=1 msg=C4456: declaration of 'mib' hides previous local declaration [F:\
+PROBLEM_ADDED
+STDOUT_LINE rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(3937,28):
+STDOUT_LINE       see declaration of 'mib'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4389,20): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4389 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 1 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4389,20):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4389,20): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4389 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 2 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4389,20):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4389,20): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4389 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 3 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4389,20):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4434,16): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4434 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 1 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4434,16):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4434,16): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4434 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 2 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4434,16):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4434,16): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4434 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 3 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4434,16):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(4491,24): warning C4477: 'printf' : format string '%u' requires an argument of type
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=4491 sev=1 msg=C4477: 'printf' : format string '%u' requires an argument of type
+PROBLEM_ADDED
+STDOUT_LINE  'unsigned int', but variadic argument 3 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(4491,24):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5015,62): warning C4458: declaration of 'weightSize' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5015 sev=1 msg=C4458: declaration of 'weightSize' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1156,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::weightSize'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5143,16): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5143 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5156,16): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5156 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5192,16): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5192 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5224,16): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5224 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5655,12): warning C4458: declaration of 'vocabSize' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5655 sev=1 msg=C4458: declaration of 'vocabSize' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1272,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::vocabSize'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(5656,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=5656 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6217,56): warning C4458: declaration of 'headDim' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6217 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6217,72): warning C4458: declaration of 'numHeads' hides class member [F:\rawrxd\bu
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6217 sev=1 msg=C4458: declaration of 'numHeads' hides class member [F:\rawrxd\bu
+PROBLEM_ADDED
+STDOUT_LINE ild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1264,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6217,89): warning C4458: declaration of 'numKVHeads' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6217 sev=1 msg=C4458: declaration of 'numKVHeads' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1265,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numKVHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6656,15): warning C4189: 'scale': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6656 sev=1 msg=C4189: 'scale': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6655,15): warning C4189: 'diff': local variable is initialized but not referenced [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6655 sev=1 msg=C4189: 'diff': local variable is initialized but not referenced [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6965,31): warning C4267: 'initializing': conversion from 'size_t' to 'int', possibl
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6965 sev=1 msg=C4267: 'initializing': conversion from 'size_t' to 'int', possibl
+PROBLEM_ADDED
+STDOUT_LINE e loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(7371,54): warning C4244: 'argument': conversion from 'uint64_t' to 'double', possib
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=7371 sev=1 msg=C4244: 'argument': conversion from 'uint64_t' to 'double', possib
+PROBLEM_ADDED
+STDOUT_LINE le loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(7570,19): warning C4477: 'snprintf' : format string '%u' requires an argument of ty
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=7570 sev=1 msg=C4477: 'snprintf' : format string '%u' requires an argument of ty
+PROBLEM_ADDED
+STDOUT_LINE pe 'unsigned int', but variadic argument 9 has type 'size_t' [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(7570,19):
+STDOUT_LINE       consider using '%zu' in the format string
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(8523,31): warning C4244: 'argument': conversion from 'uint64_t' to 'unsigned int',
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=8523 sev=1 msg=C4244: 'argument': conversion from 'uint64_t' to 'unsigned int',
+PROBLEM_ADDED
+STDOUT_LINE possible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(8746,23): warning C4267: 'initializing': conversion from 'size_t' to 'int', possibl
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=8746 sev=1 msg=C4267: 'initializing': conversion from 'size_t' to 'int', possibl
+PROBLEM_ADDED
+STDOUT_LINE e loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(9498,35): warning C4244: 'argument': conversion from 'uint64_t' to 'unsigned int',
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=9498 sev=1 msg=C4244: 'argument': conversion from 'uint64_t' to 'unsigned int',
+PROBLEM_ADDED
+STDOUT_LINE possible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(9509,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=9509 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(9994,31): warning C4244: 'argument': conversion from 'uint64_t' to 'unsigned int',
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=9994 sev=1 msg=C4244: 'argument': conversion from 'uint64_t' to 'unsigned int',
+PROBLEM_ADDED
+STDOUT_LINE possible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10015,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10015 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10016,12): warning C4458: declaration of 'numHeads' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10016 sev=1 msg=C4458: declaration of 'numHeads' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1264,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10017,12): warning C4458: declaration of 'numKVHeads' hides class member [F:\rawrxd
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10017 sev=1 msg=C4458: declaration of 'numKVHeads' hides class member [F:\rawrxd
+PROBLEM_ADDED
+STDOUT_LINE \build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1265,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numKVHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10018,12): warning C4458: declaration of 'headDim' hides class member [F:\rawrxd\bu
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10018 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\rawrxd\bu
+PROBLEM_ADDED
+STDOUT_LINE ild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10093,22): warning C4456: declaration of 'headDim' hides previous local declaration
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10093 sev=1 msg=C4456: declaration of 'headDim' hides previous local declaration
+PROBLEM_ADDED
+STDOUT_LINE  [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(10018,12):
+STDOUT_LINE       see declaration of 'headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10094,22): warning C4456: declaration of 'numHeads' hides previous local declaratio
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10094 sev=1 msg=C4456: declaration of 'numHeads' hides previous local declaratio
+PROBLEM_ADDED
+STDOUT_LINE n [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(10016,12):
+STDOUT_LINE       see declaration of 'numHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10349,16): warning C4456: declaration of 'kvDim' hides previous local declaration [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10349 sev=1 msg=C4456: declaration of 'kvDim' hides previous local declaration [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(10019,18):
+STDOUT_LINE       see declaration of 'kvDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10480,22): warning C4456: declaration of 'kvDim' hides previous local declaration [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10480 sev=1 msg=C4456: declaration of 'kvDim' hides previous local declaration [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(10019,18):
+STDOUT_LINE       see declaration of 'kvDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10744,24): warning C4456: declaration of 'kvDim' hides previous local declaration [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10744 sev=1 msg=C4456: declaration of 'kvDim' hides previous local declaration [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(10019,18):
+STDOUT_LINE       see declaration of 'kvDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10853,22): warning C4456: declaration of 'kvDim' hides previous local declaration [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10853 sev=1 msg=C4456: declaration of 'kvDim' hides previous local declaration [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(10019,18):
+STDOUT_LINE       see declaration of 'kvDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(11178,20): warning C4458: declaration of 'numLayers' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=11178 sev=1 msg=C4458: declaration of 'numLayers' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1273,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numLayers'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10179,21): warning C4189: 'scale': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10179 sev=1 msg=C4189: 'scale': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE  [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10177,22): warning C4189: 'attnOutSize': local variable is initialized but not refe
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10177 sev=1 msg=C4189: 'attnOutSize': local variable is initialized but not refe
+PROBLEM_ADDED
+STDOUT_LINE renced [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10224,34): warning C4189: 'Q_h': local variable is initialized but not referenced [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10224 sev=1 msg=C4189: 'Q_h': local variable is initialized but not referenced [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10231,38): warning C4189: 'K_t': local variable is initialized but not referenced [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10231 sev=1 msg=C4189: 'K_t': local variable is initialized but not referenced [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10279,30): warning C4189: 'V_h': local variable is initialized but not referenced [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10279 sev=1 msg=C4189: 'V_h': local variable is initialized but not referenced [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10278,30): warning C4189: 'K_h': local variable is initialized but not referenced [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10278 sev=1 msg=C4189: 'K_h': local variable is initialized but not referenced [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10277,30): warning C4189: 'Q_h': local variable is initialized but not referenced [
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10277 sev=1 msg=C4189: 'Q_h': local variable is initialized but not referenced [
+PROBLEM_ADDED
+STDOUT_LINE F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(10357,16): warning C4189: 'q': local variable is initialized but not referenced [F:
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=10357 sev=1 msg=C4189: 'q': local variable is initialized but not referenced [F:
+PROBLEM_ADDED
+STDOUT_LINE \rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(11477,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=11477 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(11542,12): warning C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=11542 sev=1 msg=C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1271,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::ffnDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(11686,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=11686 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(11762,18): warning C4458: declaration of 'headDim' hides class member [F:\rawrxd\bu
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=11762 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\rawrxd\bu
+PROBLEM_ADDED
+STDOUT_LINE ild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12064,18): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12064 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12133,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12133 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12258,16): warning C4456: declaration of 'hiddenDim' hides previous local declarati
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12258 sev=1 msg=C4456: declaration of 'hiddenDim' hides previous local declarati
+PROBLEM_ADDED
+STDOUT_LINE on [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\deep2\Deep2Engine.cpp(12133,12):
+STDOUT_LINE       see declaration of 'hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12748,109): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12748 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd
+PROBLEM_ADDED
+STDOUT_LINE \build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12759,12): warning C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12759 sev=1 msg=C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1271,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::ffnDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12818,12): warning C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12818 sev=1 msg=C4458: declaration of 'hiddenDim' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1263,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::hiddenDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12846,16): warning C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12846 sev=1 msg=C4458: declaration of 'ffnDim' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1271,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::ffnDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(12940,66): warning C4458: declaration of 'logits' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=12940 sev=1 msg=C4458: declaration of 'logits' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1168,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::logits'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(13051,43): warning C4458: declaration of 'logits' hides class member [F:\rawrxd\bui
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=13051 sev=1 msg=C4458: declaration of 'logits' hides class member [F:\rawrxd\bui
+PROBLEM_ADDED
+STDOUT_LINE ld\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1168,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::logits'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(13906,16): warning C4458: declaration of 'headDim' hides class member [F:\rawrxd\bu
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=13906 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\rawrxd\bu
+PROBLEM_ADDED
+STDOUT_LINE ild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(13907,16): warning C4458: declaration of 'numHeads' hides class member [F:\rawrxd\b
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=13907 sev=1 msg=C4458: declaration of 'numHeads' hides class member [F:\rawrxd\b
+PROBLEM_ADDED
+STDOUT_LINE uild\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1264,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(13908,16): warning C4458: declaration of 'numLayers' hides class member [F:\rawrxd\
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=13908 sev=1 msg=C4458: declaration of 'numLayers' hides class member [F:\rawrxd\
+PROBLEM_ADDED
+STDOUT_LINE build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1273,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numLayers'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(14247,99): warning C4100: 'outDim': unreferenced parameter [F:\rawrxd\build\deep2_e
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=14247 sev=1 msg=C4100: 'outDim': unreferenced parameter [F:\rawrxd\build\deep2_e
+PROBLEM_ADDED
+STDOUT_LINE ngine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(15106,110): warning C4100: 'seqLen': unreferenced parameter [F:\rawrxd\build\deep2_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=15106 sev=1 msg=C4100: 'seqLen': unreferenced parameter [F:\rawrxd\build\deep2_
+PROBLEM_ADDED
+STDOUT_LINE engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1014,13): warning C4505: 'Deep2::fp32GEMV': unreferenced function with internal lin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1014 sev=1 msg=C4505: 'Deep2::fp32GEMV': unreferenced function with internal lin
+PROBLEM_ADDED
+STDOUT_LINE kage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1059,13): warning C4505: 'Deep2::q4kGEMV': unreferenced function with internal link
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1059 sev=1 msg=C4505: 'Deep2::q4kGEMV': unreferenced function with internal link
+PROBLEM_ADDED
+STDOUT_LINE age has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1183,13): warning C4505: 'Deep2::dequantizeQ5KBlock': unreferenced function with in
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1183 sev=1 msg=C4505: 'Deep2::dequantizeQ5KBlock': unreferenced function with in
+PROBLEM_ADDED
+STDOUT_LINE ternal linkage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1214,13): warning C4505: 'Deep2::q5kGEMV': unreferenced function with internal link
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1214 sev=1 msg=C4505: 'Deep2::q5kGEMV': unreferenced function with internal link
+PROBLEM_ADDED
+STDOUT_LINE age has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1452,13): warning C4505: 'Deep2::q2kGEMV': unreferenced function with internal link
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1452 sev=1 msg=C4505: 'Deep2::q2kGEMV': unreferenced function with internal link
+PROBLEM_ADDED
+STDOUT_LINE age has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1540,13): warning C4505: 'Deep2::q3kGEMV': unreferenced function with internal link
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1540 sev=1 msg=C4505: 'Deep2::q3kGEMV': unreferenced function with internal link
+PROBLEM_ADDED
+STDOUT_LINE age has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1604,13): warning C4505: 'Deep2::q4_1GEMV': unreferenced function with internal lin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1604 sev=1 msg=C4505: 'Deep2::q4_1GEMV': unreferenced function with internal lin
+PROBLEM_ADDED
+STDOUT_LINE kage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1670,13): warning C4505: 'Deep2::q5_0GEMV': unreferenced function with internal lin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1670 sev=1 msg=C4505: 'Deep2::q5_0GEMV': unreferenced function with internal lin
+PROBLEM_ADDED
+STDOUT_LINE kage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1737,13): warning C4505: 'Deep2::q5_1GEMV': unreferenced function with internal lin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1737 sev=1 msg=C4505: 'Deep2::q5_1GEMV': unreferenced function with internal lin
+PROBLEM_ADDED
+STDOUT_LINE kage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1796,13): warning C4505: 'Deep2::q8kGEMV': unreferenced function with internal link
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1796 sev=1 msg=C4505: 'Deep2::q8kGEMV': unreferenced function with internal link
+PROBLEM_ADDED
+STDOUT_LINE age has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(1843,13): warning C4505: 'Deep2::fp16GEMV': unreferenced function with internal lin
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=1843 sev=1 msg=C4505: 'Deep2::fp16GEMV': unreferenced function with internal lin
+PROBLEM_ADDED
+STDOUT_LINE kage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6571,13): warning C4505: 'Deep2::`anonymous-namespace'::Q6KAsmEnabled': unreference
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6571 sev=1 msg=C4505: 'Deep2::`anonymous-namespace'::Q6KAsmEnabled': unreference
+PROBLEM_ADDED
+STDOUT_LINE d function with internal linkage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(6594,13): warning C4505: 'Deep2::`anonymous-namespace'::ValidateQ6KAsm': unreferenc
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=6594 sev=1 msg=C4505: 'Deep2::`anonymous-namespace'::ValidateQ6KAsm': unreferenc
+PROBLEM_ADDED
+STDOUT_LINE ed function with internal linkage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(7653,14): warning C4505: 'Deep2::`anonymous-namespace'::B3_MinValue': unreferenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=7653 sev=1 msg=C4505: 'Deep2::`anonymous-namespace'::B3_MinValue': unreferenced
+PROBLEM_ADDED
+STDOUT_LINE function with internal linkage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(7658,14): warning C4505: 'Deep2::`anonymous-namespace'::B3_MaxValue': unreferenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=7658 sev=1 msg=C4505: 'Deep2::`anonymous-namespace'::B3_MaxValue': unreferenced
+PROBLEM_ADDED
+STDOUT_LINE function with internal linkage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine.cpp(14519,12): warning C4505: 'Deep2::GetToolCallLimit_Patched': unreferenced function
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine.cpp line=14519 sev=1 msg=C4505: 'Deep2::GetToolCallLimit_Patched': unreferenced function
+PROBLEM_ADDED
+STDOUT_LINE with internal linkage has been removed [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   ReapRuntime.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/reap/ReapRuntime.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/reap/ReapRuntime.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/reap/ReapRuntime.cpp')
+STDOUT_LINE   Deep2CLIBridge.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2CLIBridge.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2CLIBridge.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2CLIBridge.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2CLIBridge.cpp(38,25): warning C4267: '=': conversion from 'size_t' to 'uint32_t', possible los
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2CLIBridge.cpp line=38 sev=1 msg=C4267: '=': conversion from 'size_t' to 'uint32_t', possible los
+PROBLEM_ADDED
+STDOUT_LINE s of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2CLIBridge.cpp(58,38): warning C4267: 'return': conversion from 'size_t' to 'unsigned int', pos
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2CLIBridge.cpp line=58 sev=1 msg=C4267: 'return': conversion from 'size_t' to 'unsigned int', pos
+PROBLEM_ADDED
+STDOUT_LINE sible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2CLIBridge.cpp(63,44): warning C4267: 'return': conversion from 'size_t' to 'unsigned int', pos
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2CLIBridge.cpp line=63 sev=1 msg=C4267: 'return': conversion from 'size_t' to 'unsigned int', pos
+PROBLEM_ADDED
+STDOUT_LINE sible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   Deep2InferenceService.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2InferenceService.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2InferenceService.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2InferenceService.cpp')
+STDOUT_LINE   AgentOrchestrator.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/agentic/AgentOrchestrator.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/agentic/AgentOrchestrator.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/agentic/AgentOrchestrator.cpp')
+STDOUT_LINE F:\rawrxd\src\agentic\tool_core.hpp(97,13): warning C4996: 'std::filesystem::u8path': warning STL4021: The std::filesys
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\tool_core.hpp line=97 sev=1 msg=C4996: 'std::filesystem::u8path': warning STL4021: The std::filesys
+PROBLEM_ADDED
+STDOUT_LINE tem::u8path() overloads are deprecated in C++20. The constructors of std::filesystem::path provide equivalent functiona
+STDOUT_LINE lity via construction from u8string, u8string_view, or iterators with value_type char8_t. You can define _SILENCE_CXX20
+STDOUT_LINE _U8PATH_DEPRECATION_WARNING or _SILENCE_ALL_CXX20_DEPRECATION_WARNINGS to suppress this warning. [F:\rawrxd\build\deep2
+STDOUT_LINE _engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/agentic/AgentOrchestrator.cpp')
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(159,56): warning C4267: 'argument': conversion from 'size_t' to 'int', poss
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=159 sev=1 msg=C4267: 'argument': conversion from 'size_t' to 'int', poss
+PROBLEM_ADDED
+STDOUT_LINE ible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(186,56): warning C4267: 'argument': conversion from 'size_t' to 'int', poss
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=186 sev=1 msg=C4267: 'argument': conversion from 'size_t' to 'int', poss
+PROBLEM_ADDED
+STDOUT_LINE ible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(210,56): warning C4267: 'argument': conversion from 'size_t' to 'int', poss
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=210 sev=1 msg=C4267: 'argument': conversion from 'size_t' to 'int', poss
+PROBLEM_ADDED
+STDOUT_LINE ible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(233,56): warning C4267: 'argument': conversion from 'size_t' to 'int', poss
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=233 sev=1 msg=C4267: 'argument': conversion from 'size_t' to 'int', poss
+PROBLEM_ADDED
+STDOUT_LINE ible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(221,48): warning C4100: 'r': unreferenced parameter [F:\rawrxd\build\deep2_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=221 sev=1 msg=C4100: 'r': unreferenced parameter [F:\rawrxd\build\deep2_
+PROBLEM_ADDED
+STDOUT_LINE engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(256,56): warning C4267: 'argument': conversion from 'size_t' to 'int', poss
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=256 sev=1 msg=C4267: 'argument': conversion from 'size_t' to 'int', poss
+PROBLEM_ADDED
+STDOUT_LINE ible loss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(244,48): warning C4100: 'r': unreferenced parameter [F:\rawrxd\build\deep2_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=244 sev=1 msg=C4100: 'r': unreferenced parameter [F:\rawrxd\build\deep2_
+PROBLEM_ADDED
+STDOUT_LINE engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(411,68): warning C4244: '=': conversion from '_Rep' to 'double', possible l
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=411 sev=1 msg=C4244: '=': conversion from '_Rep' to 'double', possible l
+PROBLEM_ADDED
+STDOUT_LINE oss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(411,68): warning C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=411 sev=1 msg=C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+PROBLEM_ADDED
+STDOUT_LINE roj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(411,68): warning C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=411 sev=1 msg=C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(411,68): warning C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=411 sev=1 msg=C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+PROBLEM_ADDED
+STDOUT_LINE ine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(411,68): warning C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=411 sev=1 msg=C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(419,69): warning C4244: '=': conversion from '_Rep' to 'double', possible l
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=419 sev=1 msg=C4244: '=': conversion from '_Rep' to 'double', possible l
+PROBLEM_ADDED
+STDOUT_LINE oss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(419,69): warning C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=419 sev=1 msg=C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+PROBLEM_ADDED
+STDOUT_LINE roj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(419,69): warning C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=419 sev=1 msg=C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(419,69): warning C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=419 sev=1 msg=C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+PROBLEM_ADDED
+STDOUT_LINE ine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(419,69): warning C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=419 sev=1 msg=C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(429,68): warning C4244: '=': conversion from '_Rep' to 'double', possible l
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=429 sev=1 msg=C4244: '=': conversion from '_Rep' to 'double', possible l
+PROBLEM_ADDED
+STDOUT_LINE oss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(429,68): warning C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=429 sev=1 msg=C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+PROBLEM_ADDED
+STDOUT_LINE roj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(429,68): warning C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=429 sev=1 msg=C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(429,68): warning C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=429 sev=1 msg=C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+PROBLEM_ADDED
+STDOUT_LINE ine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(429,68): warning C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=429 sev=1 msg=C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(447,64): warning C4244: '=': conversion from '_Rep' to 'double', possible l
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=447 sev=1 msg=C4244: '=': conversion from '_Rep' to 'double', possible l
+PROBLEM_ADDED
+STDOUT_LINE oss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(447,64): warning C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=447 sev=1 msg=C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+PROBLEM_ADDED
+STDOUT_LINE roj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(447,64): warning C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=447 sev=1 msg=C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(447,64): warning C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=447 sev=1 msg=C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+PROBLEM_ADDED
+STDOUT_LINE ine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(447,64): warning C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=447 sev=1 msg=C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(463,61): warning C4244: '=': conversion from '_Rep' to 'double', possible l
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=463 sev=1 msg=C4244: '=': conversion from '_Rep' to 'double', possible l
+PROBLEM_ADDED
+STDOUT_LINE oss of data [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(463,61): warning C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=463 sev=1 msg=C4244:         with [F:\rawrxd\build\deep2_engine_lib.vcxp
+PROBLEM_ADDED
+STDOUT_LINE roj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(463,61): warning C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=463 sev=1 msg=C4244:         [ [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(463,61): warning C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=463 sev=1 msg=C4244:             _Rep=__int64 [F:\rawrxd\build\deep2_eng
+PROBLEM_ADDED
+STDOUT_LINE ine_lib.vcxproj]
+STDOUT_LINE F:\rawrxd\src\agentic\AgentOrchestrator.cpp(463,61): warning C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\agentic\AgentOrchestrator.cpp line=463 sev=1 msg=C4244:         ] [F:\rawrxd\build\deep2_engine_lib.vcxproj
+PROBLEM_ADDED
+STDOUT_LINE ]
+STDOUT_LINE   Deep2Engine_ModelFit.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine_ModelFit.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine_ModelFit.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/Deep2Engine_ModelFit.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp(633,18): warning C4458: declaration of 'numHeads' hides class member [F:\r
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp line=633 sev=1 msg=C4458: declaration of 'numHeads' hides class member [F:\r
+PROBLEM_ADDED
+STDOUT_LINE awrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1264,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp(634,18): warning C4458: declaration of 'numKVHeads' hides class member [F:
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp line=634 sev=1 msg=C4458: declaration of 'numKVHeads' hides class member [F:
+PROBLEM_ADDED
+STDOUT_LINE \rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1265,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::numKVHeads'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp(635,18): warning C4458: declaration of 'headDim' hides class member [F:\ra
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp line=635 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\ra
+PROBLEM_ADDED
+STDOUT_LINE wrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp(963,18): warning C4458: declaration of 'headDim' hides class member [F:\ra
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp line=963 sev=1 msg=C4458: declaration of 'headDim' hides class member [F:\ra
+PROBLEM_ADDED
+STDOUT_LINE wrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1266,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::headDim'
+STDOUT_LINE F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp(993,24): warning C4458: declaration of 'logits' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Deep2Engine_ModelFit.cpp line=993 sev=1 msg=C4458: declaration of 'logits' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE       F:\rawrxd\src\Deep2Engine.h(1168,16):
+STDOUT_LINE       see declaration of 'Deep2::Deep2Engine::logits'
+STDOUT_LINE   vulkan_compute_engine_adapter.cpp
+STDOUT_LINE   QwenGdnHost.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\Tokenizer.hpp(72,24): warning C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\Tokenizer.hpp line=72 sev=1 msg=C4100: 'token': unreferenced parameter [F:\rawrxd\build\deep2_engine_
+PROBLEM_ADDED
+STDOUT_LINE lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/QwenGdnHost.cpp')
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/QwenGdnHost.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\ModelFit.hpp(613,22): warning C4189: 'cpuLayers': local variable is initialized but not referenced
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\ModelFit.hpp line=613 sev=1 msg=C4189: 'cpuLayers': local variable is initialized but not referenced
+PROBLEM_ADDED
+STDOUT_LINE [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/QwenGdnHost.cpp')
+STDOUT_LINE   MoEWeightProxy.cpp
+STDOUT_LINE   K2GpuStreamCopy.cpp
+STDOUT_LINE   K2MLA_GpuGemv.cpp
+STDOUT_LINE   K2NativeStreamGate.cpp
+STDOUT_LINE F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(77,40): warning C4458: declaration of 'expertId' hides class member [F:\raw
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp line=77 sev=1 msg=C4458: declaration of 'expertId' hides class member [F:\raw
+PROBLEM_ADDED
+STDOUT_LINE rxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/K2NativeStreamGate.cpp')
+STDOUT_LINE       F:\rawrxd\src\deep2\K2GlobalTensorIndex.hpp(46,14):
+STDOUT_LINE       see declaration of 'Deep2::GlobalTensorRef::expertId'
+STDOUT_LINE F:\rawrxd\src\deep2\lavapath\ProductE2EBlocker.hpp(16,15): warning C4566: character represented by universal-character-
+DIAGNOSTIC_PARSED file=F:\rawrxd\src\deep2\lavapath\ProductE2EBlocker.hpp line=16 sev=1 msg=C4566: character represented by universal-character-
+PROBLEM_ADDED
+STDOUT_LINE name '\u2260' cannot be represented in the current code page (1252) [F:\rawrxd\build\deep2_engine_lib.vcxproj]
+STDOUT_LINE   (compiling source file '../src/deep2/K2NativeStreamGate.cpp')
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   main.cpp
+STDOUT_LINE F:\rawrxd\evidence\g52_fixture\invalid\main.cpp(2,12): error C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+DIAGNOSTIC_PARSED file=F:\rawrxd\evidence\g52_fixture\invalid\main.cpp line=2 sev=0 msg=C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+PROBLEM_ADDED
+STDOUT_LINE d\evidence\g52_fixture\invalid\build\g52invalid.vcxproj]
+STDOUT_LINE [RAWRXD_BUILD_RESULT] EXIT=1
+STDOUT_LINE $ErrorActionPreference='Continue'; Set-Location -LiteralPath 'F:\rawrxd'; Write-Output '[RAWRXD_BUILD_START]';
+STDOUT_LINE $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"; $vcvars=$null; if(Test-Path
+STDOUT_LINE -LiteralPath $vswhere){ $installPath=& $vswhere -latest -products * -requires
+STDOUT_LINE Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null; if($installPath){
+STDOUT_LINE $vcvars=Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat" } }; if(-not $vcvars){ $vcvars=@('C:\Program Files
+STDOUT_LINE (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat','C:\Program Files\Microsoft Visual
+STDOUT_LINE Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object
+STDOUT_LINE -First 1 }; if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { cmd.exe /d /s /c
+STDOUT_LINE ('call "' + $vcvars + '" && cmake --build "' + 'F:\rawrxd\evidence\g52_fixture\invalid\build' + '" --target g52invalid
+STDOUT_LINE --config Release'); $rc=$LASTEXITCODE }; Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); if($rc -ne 0){
+STDOUT_LINE Write-Error ('Native IDE build failed with exit code ' + $rc) }
+STDOUT_LINE  : Native IDE build failed with exit code 1
+STDOUT_LINE     + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+STDOUT_LINE     + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+PROCESS_EXIT pid=24204 exit=1 disposition=success transport=2 stdout_bytes=2142 stderr_bytes=0
+BUILD_RESULT=success
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   main.cpp
+STDOUT_LINE F:\rawrxd\evidence\g52_fixture\invalid\main.cpp(2,12): error C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+DIAGNOSTIC_PARSED file=F:\rawrxd\evidence\g52_fixture\invalid\main.cpp line=2 sev=0 msg=C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+PROBLEM_ADDED
+STDOUT_LINE d\evidence\g52_fixture\invalid\build\g52invalid.vcxproj]
+STDOUT_LINE [RAWRXD_BUILD_RESULT] EXIT=1
+STDOUT_LINE $ErrorActionPreference='Continue'; Set-Location -LiteralPath 'F:\rawrxd'; Write-Output '[RAWRXD_BUILD_START]';
+STDOUT_LINE $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"; $vcvars=$null; if(Test-Path
+STDOUT_LINE -LiteralPath $vswhere){ $installPath=& $vswhere -latest -products * -requires
+STDOUT_LINE Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null; if($installPath){
+STDOUT_LINE $vcvars=Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat" } }; if(-not $vcvars){ $vcvars=@('C:\Program Files
+STDOUT_LINE (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat','C:\Program Files\Microsoft Visual
+STDOUT_LINE Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object
+STDOUT_LINE -First 1 }; if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { cmd.exe /d /s /c
+STDOUT_LINE ('call "' + $vcvars + '" && cmake --build "' + 'F:\rawrxd\evidence\g52_fixture\invalid\build' + '" --target g52invalid
+STDOUT_LINE --config Release'); $rc=$LASTEXITCODE }; Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); if($rc -ne 0){
+STDOUT_LINE Write-Error ('Native IDE build failed with exit code ' + $rc) }
+STDOUT_LINE  : Native IDE build failed with exit code 1
+STDOUT_LINE     + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+STDOUT_LINE     + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+PROCESS_EXIT pid=25640 exit=1 disposition=success transport=2 stdout_bytes=2142 stderr_bytes=0
+BUILD_RESULT=success
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   main.cpp
+STDOUT_LINE F:\rawrxd\evidence\g52_fixture\invalid\main.cpp(2,12): error C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+DIAGNOSTIC_PARSED file=F:\rawrxd\evidence\g52_fixture\invalid\main.cpp line=2 sev=0 msg=C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+PROBLEM_ADDED
+STDOUT_LINE d\evidence\g52_fixture\invalid\build\g52invalid.vcxproj]
+STDOUT_LINE [RAWRXD_BUILD_RESULT] EXIT=1
+STDOUT_LINE $ErrorActionPreference='Continue'; Set-Location -LiteralPath 'F:\rawrxd'; Write-Output '[RAWRXD_BUILD_START]';
+STDOUT_LINE $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"; $vcvars=$null; if(Test-Path
+STDOUT_LINE -LiteralPath $vswhere){ $installPath=& $vswhere -latest -products * -requires
+STDOUT_LINE Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null; if($installPath){
+STDOUT_LINE $vcvars=Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat" } }; if(-not $vcvars){ $vcvars=@('C:\Program Files
+STDOUT_LINE (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat','C:\Program Files\Microsoft Visual
+STDOUT_LINE Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object
+STDOUT_LINE -First 1 }; if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { cmd.exe /d /s /c
+STDOUT_LINE ('call "' + $vcvars + '" && cmake --build "' + 'F:\rawrxd\evidence\g52_fixture\invalid\build' + '" --target g52invalid
+STDOUT_LINE --config Release'); $rc=$LASTEXITCODE }; Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); if($rc -ne 0){
+STDOUT_LINE Write-Error ('Native IDE build failed with exit code ' + $rc) }
+STDOUT_LINE  : Native IDE build failed with exit code 1
+STDOUT_LINE     + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+STDOUT_LINE     + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+PROCESS_EXIT pid=22784 exit=1 disposition=success transport=2 stdout_bytes=2142 stderr_bytes=0
+BUILD_RESULT=success
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   main.cpp
+STDOUT_LINE F:\rawrxd\evidence\g52_fixture\invalid\main.cpp(2,12): error C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+DIAGNOSTIC_PARSED file=F:\rawrxd\evidence\g52_fixture\invalid\main.cpp line=2 sev=0 msg=C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+PROBLEM_ADDED
+STDOUT_LINE d\evidence\g52_fixture\invalid\build\g52invalid.vcxproj]
+STDOUT_LINE [RAWRXD_BUILD_RESULT] EXIT=1
+STDOUT_LINE $ErrorActionPreference='Continue'; Set-Location -LiteralPath 'F:\rawrxd'; Write-Output '[RAWRXD_BUILD_START]';
+STDOUT_LINE $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"; $vcvars=$null; if(Test-Path
+STDOUT_LINE -LiteralPath $vswhere){ $installPath=& $vswhere -latest -products * -requires
+STDOUT_LINE Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null; if($installPath){
+STDOUT_LINE $vcvars=Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat" } }; if(-not $vcvars){ $vcvars=@('C:\Program Files
+STDOUT_LINE (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat','C:\Program Files\Microsoft Visual
+STDOUT_LINE Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object
+STDOUT_LINE -First 1 }; if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { cmd.exe /d /s /c
+STDOUT_LINE ('call "' + $vcvars + '" && cmake --build "' + 'F:\rawrxd\evidence\g52_fixture\invalid\build' + '" --target g52invalid
+STDOUT_LINE --config Release'); $rc=$LASTEXITCODE }; Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); if($rc -ne 0){
+STDOUT_LINE Write-Error ('Native IDE build failed with exit code ' + $rc) }
+STDOUT_LINE  : Native IDE build failed with exit code 1
+STDOUT_LINE     + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+STDOUT_LINE     + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+PROCESS_EXIT pid=34688 exit=1 disposition=success transport=2 stdout_bytes=2142 stderr_bytes=0
+BUILD_RESULT=success
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   main.cpp
+STDOUT_LINE F:\rawrxd\evidence\g52_fixture\invalid\main.cpp(2,12): error C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+DIAGNOSTIC_PARSED file=F:\rawrxd\evidence\g52_fixture\invalid\main.cpp line=2 sev=0 msg=C2065: 'undefined_symbol': undeclared identifier [F:\rawrx
+PROBLEM_ADDED
+STDOUT_LINE d\evidence\g52_fixture\invalid\build\g52invalid.vcxproj]
+STDOUT_LINE [RAWRXD_BUILD_RESULT] EXIT=1
+STDOUT_LINE $ErrorActionPreference='Continue'; Set-Location -LiteralPath 'F:\rawrxd'; Write-Output '[RAWRXD_BUILD_START]';
+STDOUT_LINE $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"; $vcvars=$null; if(Test-Path
+STDOUT_LINE -LiteralPath $vswhere){ $installPath=& $vswhere -latest -products * -requires
+STDOUT_LINE Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null; if($installPath){
+STDOUT_LINE $vcvars=Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat" } }; if(-not $vcvars){ $vcvars=@('C:\Program Files
+STDOUT_LINE (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat','C:\Program Files\Microsoft Visual
+STDOUT_LINE Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object
+STDOUT_LINE -First 1 }; if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { cmd.exe /d /s /c
+STDOUT_LINE ('call "' + $vcvars + '" && cmake --build "' + 'F:\rawrxd\evidence\g52_fixture\invalid\build' + '" --target g52invalid
+STDOUT_LINE --config Release'); $rc=$LASTEXITCODE }; Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); if($rc -ne 0){
+STDOUT_LINE Write-Error ('Native IDE build failed with exit code ' + $rc) }
+STDOUT_LINE  : Native IDE build failed with exit code 1
+STDOUT_LINE     + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+STDOUT_LINE     + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+PROCESS_EXIT pid=25692 exit=1 disposition=success transport=2 stdout_bytes=2142 stderr_bytes=0
+BUILD_RESULT=success
+STDOUT_LINE [RAWRXD_BUILD_START]
+STDOUT_LINE **********************************************************************
+STDOUT_LINE ** Visual Studio 2022 Developer Command Prompt v17.14.39
+STDOUT_LINE ** Copyright (c) 2025 Microsoft Corporation
+STDOUT_LINE **********************************************************************
+STDOUT_LINE [vcvarsall.bat] Environment initialized for: 'x64'
+STDOUT_LINE MSBuild version 17.14.51+25f168cee for .NET Framework
+STDOUT_LINE   main.cpp
+STDOUT_LINE   g52invalid.vcxproj -> F:\rawrxd\evidence\g52_fixture\invalid\build\Release\g52invalid.exe
+STDOUT_LINE [RAWRXD_BUILD_RESULT] EXIT=0
+PROCESS_EXIT pid=7240 exit=0 disposition=success transport=2 stdout_bytes=629 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=22928 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=21292 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success
+PROCESS_EXIT pid=34132 exit=0 disposition=success transport=1 stdout_bytes=0 stderr_bytes=0
+BUILD_RESULT=success

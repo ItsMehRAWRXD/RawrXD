@@ -105,6 +105,56 @@ struct CertificationReceipt {
     double reference_max_abs = 0.0;
 };
 
+static std::string g_opsDir;
+static bool g_opsFailed = false;
+
+// Per-op tensor capture. The executor records each op's full output host-side
+// when SetOpTrace(true, true) is set, so no Vulkan fence handling is needed.
+// Both backends go through this one function, so identity and naming match.
+// Fail closed: an unopenable, short-written or empty capture sets a flag that
+// overrides every certification verdict at completion.
+static void DumpOps(const std::string& backend, size_t pos, size_t from,
+                    const RuntimeGraph::Executor& ex) {
+    if (g_opsDir.empty()) return;
+    const auto& tr = ex.OpTraces();
+    const std::filesystem::path base =
+        std::filesystem::path(g_opsDir) / backend / ("pos" + std::to_string(pos));
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    if (ec) { std::printf("OP_TRACE_DIR_FAIL %s\n", base.string().c_str()); g_opsFailed = true; return; }
+    size_t written = 0;
+    size_t skipped = 0;
+    for (size_t i = from; i < tr.size(); ++i) {
+        const auto& t = tr[i];
+        if (t.values.empty()) { ++skipped; continue; }
+        char stem[32];
+        std::snprintf(stem, sizeof(stem), "op%04zu", i);
+        const std::filesystem::path fpath = base / (std::string(stem) + ".f32");
+        std::ofstream f(fpath, std::ios::binary);
+        if (!f) { std::printf("OP_TRACE_OPEN_FAIL %s\n", fpath.string().c_str()); g_opsFailed = true; continue; }
+        const std::streamsize bytes = static_cast<std::streamsize>(t.values.size() * sizeof(float));
+        f.write(reinterpret_cast<const char*>(t.values.data()), bytes);
+        if (!f || f.tellp() != bytes) { std::printf("OP_TRACE_SHORT_WRITE %s\n", fpath.string().c_str()); g_opsFailed = true; }
+        std::ofstream j(base / (std::string(stem) + ".meta"));
+        if (!j) {
+            g_opsFailed = true;
+        } else {
+            j << "backend=" << backend << "\npos=" << pos << "\nindex=" << i
+              << "\nblock=" << t.block << "\npc=" << t.pc << "\nop=" << t.op
+              << "\nname=" << t.name << "\nweight=" << t.weight << "\ninput=" << t.input
+              << "\nelements=" << t.values.size() << "\nchecksum=" << t.checksum
+              << "\ndispatch=" << t.dispatch_backend << "\n";
+            if (!j) g_opsFailed = true;
+        }
+        ++written;
+    }
+    std::printf("OP_TRACE %s pos=%zu written=%zu skipped_empty=%zu\n",
+                backend.c_str(), pos, written, skipped);
+    if (written == 0) {
+        std::printf("OP_TRACE_EMPTY %s pos=%zu\n", backend.c_str(), pos);
+        g_opsFailed = true;
+    }
+}
 bool WriteReceipt(const std::string& dump, const CertificationReceipt& r) {
     std::error_code ec;
     std::filesystem::create_directories(dump, ec);
@@ -164,9 +214,15 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--model" && i + 1 < argc) model = argv[++i];
+<<<<<<< Updated upstream
         else if (a == "--tokens" && i + 1 < argc) { tokensArg = argv[++i]; explicitTokens = true; }
         else if (a == "--dump" && i + 1 < argc) { dump = argv[++i]; explicitDump = true; }
         else if (a == "--cpu-capture") cpuCapture = true;
+=======
+        else if (a == "--tokens" && i + 1 < argc) tokensArg = argv[++i];
+        else if (a == "--dump" && i + 1 < argc) dump = argv[++i];
+    else if (a == "--dump-ops" && i + 1 < argc) g_opsDir = argv[++i];
+>>>>>>> Stashed changes
         else if (a == "--reference-dir" && i + 1 < argc) reference = argv[++i];
         else { std::printf("unknown arg %s\n", a.c_str()); return 1; }
     }
@@ -185,10 +241,25 @@ int main(int argc, char* argv[]) {
     receipt.model = model;
     receipt.reference_dir = reference;
     std::error_code mkdir_error;
+<<<<<<< Updated upstream
     if (!cpuCapture) std::filesystem::create_directories(dump, mkdir_error);
     auto finish = [&](int code, const char* status, const std::string& reason) {
+=======
+    std::filesystem::create_directories(dump, mkdir_error);
+    auto finish = [&](int code, const char* status, const std::string& reason) {        // Capture integrity is independent of the numerical verdict: a complete
+        // capture never implies certification, and an incomplete capture must
+        // never be reported as a pass. CAPTURE_FAIL overrides any other code.
+        std::string finalReason = reason;
+        if (g_opsFailed) {
+            code = 1;
+            status = "CAPTURE_FAIL";
+            finalReason = "incomplete operation capture (--dump-ops)";
+        } else if (!g_opsDir.empty()) {
+            finalReason = "CAPTURE_PASS; " + reason;
+        }
+>>>>>>> Stashed changes
         receipt.status = status;
-        receipt.reason = reason;
+        receipt.reason = finalReason;
         receipt.elapsed_ms = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - started).count());
         if (!WriteReceipt(dump, receipt)) {
@@ -310,6 +381,8 @@ int main(int argc, char* argv[]) {
         }
         std::printf("[gpu] bound ops=%zu\n", ex.Stats().ops_total);
         for (size_t pos = 0; pos < tokens.size(); ++pos) {
+            if (!g_opsDir.empty()) ex.SetOpTrace(true, true);
+            const size_t traceBase = ex.OpTraces().size();
             const auto t0 = std::chrono::steady_clock::now();
             const bool ok = ex.ExecuteToken(tokens[pos], pos);
             const auto t1 = std::chrono::steady_clock::now();
@@ -320,6 +393,7 @@ int main(int argc, char* argv[]) {
                 return finish(1, "FAIL_GPU_EXECUTION", ex.LastError());
             }
             gpuLogits.push_back(ex.Logits());
+            DumpOps("gpu", pos, traceBase, ex);
             std::printf("[gpu] pos=%zu token=%u %.1f ms ops=%zu\n", pos, tokens[pos],
                         std::chrono::duration<double, std::milli>(t1 - t0).count(),
                         ex.Stats().ops_total);
@@ -345,11 +419,14 @@ int main(int argc, char* argv[]) {
             return finish(1, "FAIL_CPU_REFERENCE", ex.Stats().error);
         }
         for (size_t pos = 0; pos < tokens.size(); ++pos) {
+            if (!g_opsDir.empty()) ex.SetOpTrace(true, true);
+            const size_t traceBase = ex.OpTraces().size();
             if (!ex.ExecuteToken(tokens[pos], pos)) {
                 std::printf("EXEC_FAIL(cpu) pos=%zu err=%s\n", pos, ex.LastError().c_str());
                 return finish(1, "FAIL_CPU_REFERENCE", ex.LastError());
             }
             cpuLogits.push_back(ex.Logits());
+            DumpOps("cpu", pos, traceBase, ex);
         }
         std::printf("[cpu] cpu_calls=%llu\n", (unsigned long long)ex.Stats().cpu_calls);
     }

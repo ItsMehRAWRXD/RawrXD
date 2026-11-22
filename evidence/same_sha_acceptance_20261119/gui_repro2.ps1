@@ -122,9 +122,9 @@ $sel = -1
 if ($combo -ne $null -and $combo -ne [IntPtr]::Zero) {
     $r0 = [IntPtr]::Zero
     $count = 0; $sel = -1
-    [void][R2.Api]::SendTO($combo, 0x0146, [IntPtr]::Zero, [IntPtr]::Zero, 0x12, 5000, [ref]$r0)
+    [void][R2.Api]::SendTOA($combo, 0x0146, [IntPtr]::Zero, [IntPtr]::Zero, 0x12, 5000, [ref]$r0)
     $count = [int]$r0.ToInt64()
-    [void][R2.Api]::SendTO($combo, 0x0147, [IntPtr]::Zero, [IntPtr]::Zero, 0x12, 5000, [ref]$r0)
+    [void][R2.Api]::SendTOA($combo, 0x0147, [IntPtr]::Zero, [IntPtr]::Zero, 0x12, 5000, [ref]$r0)
     $sel = [int]$r0.ToInt64()
     L ("COMBO_HWND={0} ID={1} COUNT={2} CURSEL={3}" -f $combo, [R2.Api]::GetDlgCtrlID($combo), $count, $sel)
     for ($k = 0; $k -lt [Math]::Min($count, 8); $k++) {
@@ -140,7 +140,7 @@ if ($combo -ne $null -and $combo -ne [IntPtr]::Zero) {
     if ($match -lt 0 -and $count -gt 0) { $match = 0 }
     if ($match -ge 0) {
         $r1 = [IntPtr]::Zero
-        [void][R2.Api]::SendTO($combo, 0x014E, [IntPtr]$match, [IntPtr]::Zero, 0x12, 5000, [ref]$r1)
+        [void][R2.Api]::SendTOA($combo, 0x014E, [IntPtr]$match, [IntPtr]::Zero, 0x12, 5000, [ref]$r1)
         [void][R2.Api]::SendTO($root, 0x0111, [IntPtr](((1 -shl 16) -bor 1206)), $combo, 0x12, 5000, [ref]$r1)
         Start-Sleep -Seconds 6
         $sel = $match

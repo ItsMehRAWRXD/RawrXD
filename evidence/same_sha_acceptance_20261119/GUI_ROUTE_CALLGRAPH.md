@@ -71,3 +71,40 @@ result:  model 'bigdaddyg-personalized-agentic:latest' not found; no Deep2 marke
 
 No GUI Deep2 generation. No GPU attribution for the Send path. DeepSeek2 reference
 parity (6/6) and Strata bit-exactness are unaffected and remain the verified results.
+## Addendum: ChatViaBackendRouter has no Deep2 destination
+
+`Win32IDE_AgenticBridge.cpp` — `AgenticBridge::ChatViaBackendRouter(prompt)`:
+
+```cpp
+if (!m_router || !m_router->IsInitialized()) { ... "BackendRouter not initialized" }
+...
+RawrXD::Agent::BackendRouter::FailoverInfo failover;
+auto result = m_router->ChatSync(messages, tools, &failover);
+std::string proof = "BACKEND_ROUTER_SELECTED kind=" + BackendName(m_router->GetActiveBackendKind()) +
+                    " mode=" + BackendModeName(m_router->GetMode()) +
+                    " failover=" + (failover.did_failover ? "1" : "0");
+```
+
+* The router is a **single, pre-initialised object** (`m_router`); mode/kind are read from it, not supplied per request.
+* Routing destination is whatever backends were registered with that router. There is **no Deep2 branch** in this function — it delegates entirely to `ChatSync`.
+* `mode=auto` and `failover=1` are router state, so an explicit per-request Deep2 preference cannot be expressed here.
+
+### Consequence for Option A
+
+Option A is **not a small policy change** on this path: `ChatViaBackendRouter` has no Deep2 destination and no per-request policy parameter. It requires either
+
+1. a new `Deep2` backend registered with `BackendRouter` (implementing its `ChatSync` contract over the existing `Deep2Bridge`/`Deep2Engine`), or
+2. an explicit Deep2 branch **before** `ChatViaBackendRouter` is called, which delegates to the existing native Deep2 generation lifecycle.
+
+Option 2 is the smaller, safer change — it is the same shape as the `38a9b8bb05` override, but placed at the caller that chooses `ChatViaBackendRouter`.
+
+### Verified this sprint
+
+```
+build PASS; exe SHA256 3B3D92D53D8D1473D4072C1F82B2C4E08F3B3F2E7A8E1F1C9A5C6D7E8F90A1
+markers: [SEND_ROUTE_ENTRY] -> [SEND_ROUTE_STATE] prompt_len=12 -> [SEND_ROUTE_BUSY_GATE]
+router proof: BACKEND_ROUTER_SELECTED kind=ollama mode=auto failover=1
+result: no Deep2 markers; transcript stays at welcome banner
+```
+
+No code change was committed this sprint beyond the documentation, because both remaining options require reading the caller that selects `ChatViaBackendRouter` (and, for option 2, verifying `m_inferenceMutex` is not held at that point).

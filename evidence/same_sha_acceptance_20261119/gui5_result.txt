@@ -1,45 +1,19 @@
-================================================================
-SUPERSEDED - INVALID MEASUREMENT (do not cite as product evidence)
-================================================================
-The combo readings below are INVALID. The probe read the
-SendMessageTimeoutW return value (a success flag) as if it were the
-combo item count / selection index. CB_COUNT=1 and CB_CURSEL=1 are
-transport artifacts, not real combo state.
-
-Corrected evidence:
-  - In-process discovery trace: commit c34903c5a7
-    (src/win32app/Win32IDE.cpp [MODEL_*] instrumentation).
-  - External enumeration (control 1206): commit 49feb27d28
-    (evidence/same_sha_acceptance_20261119/gui_model_selector_probe3.ps1,
-     model_probe3_result.txt): FINAL COUNT=234 CURSEL=0 BLANK_ITEMS=0.
-
-Original content preserved verbatim below for auditability.
-================================================================
-
-PID=32244
-HWND=25101640 ALIVE=True
+PID=26380
+HWND=78908494 ALIVE=True
 IDS=
-CB_COUNT=1 CB_CURSEL=1
+CB_COUNT=2 CB_CURSEL=0
 AFTER_SELCHANGE alive=True
-CTRL input1202=394028 send1204=133372 output1203=393828
-CHIN_STAGE=True PROMPT=[ping] ALIVE=True
-OUT_LEN=92 at=29s TEXT=[Welcome to RawrXD AI Chat!
+CTRL input1202=160761474 send1204=2951356 output1203=39650342
+CHIN_STAGE=True PROMPT=[What is 2+2?] ALIVE=True
+OUT_LEN=183 at=38s TEXT=[Welcome to RawrXD AI Chat!
 
 Select a model and type a message to begin.
 
-AI:   Hello! I']
-OUT_LEN=168 at=30s TEXT=[Welcome to RawrXD AI Chat!
-
-Select a model and type a message to begin.
-
-AI:   Hello! I'm BigDaddyG Productivity Mode, and I'm here to help you with your questions.]
-OUT_LEN=200 at=31s TEXT=[Welcome to RawrXD AI Chat!
-
-Select a model and type a message to begin.
-
-AI:   Hello! I'm BigDaddyG Productivity Mode, and I'm here to help you with your questions. How can I assist you today?
+AI: Error: Deep2 GPU device lost (VK_ERROR_DEVICE_LOST). The request failed; no CPU fallback was used.
 
 ]
-PROMPT_DONE delta=125 alive=True
+PROMPT_DONE delta=108 alive=True
 ---- STDERR ----
-NO_GPU_WITNESS
+[LW_GATE] name=output.weight plannedCpu=0 p2=0 vkEnabled=1 vkInit=1 devices=2 outDim=32000
+[GEMV_TRACE] reason=packed_quant_ok name=output.weight rows=32000 cols=2048 type=14
+[BRIDGE_GEN] gpu_dispatches=143 gpu_fallbacks=0 submissions=143 quant_kernels=560480 chars=855 model_loaded=1 device_lost=1

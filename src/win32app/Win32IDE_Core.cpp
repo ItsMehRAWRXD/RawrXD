@@ -1563,15 +1563,31 @@ LRESULT Win32IDE::handleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
                     return 0;
                 }
             }
+            std::fprintf(stderr, "[CLOSE] WM_CLOSE_ENTER fileModified=%d\n",
+                m_fileModified ? 1 : 0); std::fflush(stderr);
             if (!m_fileModified || promptSaveChanges())
             {
-                // Save window state before closing
+                std::fprintf(stderr, "[CLOSE] PROMPT_SAVE_RETURN proceed=1\n");
+                std::fflush(stderr);
+                std::fprintf(stderr, "[CLOSE] SAVE_WINDOW_ENTER\n");
+                std::fflush(stderr);
                 SaveWindowState();
-                
-                // Shutdown settings manager (saves dirty settings)
+                std::fprintf(stderr, "[CLOSE] SAVE_WINDOW_RETURN\n");
+                std::fflush(stderr);
+                std::fprintf(stderr, "[CLOSE] SETTINGS_SHUTDOWN_ENTER\n");
+                std::fflush(stderr);
                 RawrXD::GetSettings().Shutdown();
-                
+                std::fprintf(stderr, "[CLOSE] SETTINGS_SHUTDOWN_RETURN\n");
+                std::fflush(stderr);
+                std::fprintf(stderr, "[CLOSE] DESTROY_WINDOW_ENTER\n");
+                std::fflush(stderr);
                 DestroyWindow(hwnd);
+                std::fprintf(stderr, "[CLOSE] DESTROY_WINDOW_RETURN\n");
+                std::fflush(stderr);
+            }
+            else {
+                std::fprintf(stderr, "[CLOSE] PROMPT_SAVE_RETURN proceed=0 cancelled\n");
+                std::fflush(stderr);
             }
             return 0;
 

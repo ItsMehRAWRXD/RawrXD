@@ -72,6 +72,18 @@ Say "C1 quant_parity_cert           PASS (exit 0, RESULT: $(($regOut | Select-St
 $reg = Get-Content $registryJson -Raw | ConvertFrom-Json
 
 # ---- C2: CLI manifest ---------------------------------------------------------
+# The caller passes an abstract build-relative path (e.g. <build>/bin-msvc/rawr.exe).
+# With a multi-config generator the real artifact lives in a per-configuration
+# subdirectory, so resolve it against the build tree instead of assuming the
+# literal path exists. Falling back to the build-tree search keeps this gate
+# honest: a genuinely missing CLI is still a hard failure.
+if (-not (Test-Path -LiteralPath $CliExe -PathType Leaf)) {
+    $resolvedCli = Resolve-BuildExecutable "rawr"
+    if (-not $resolvedCli) {
+        Fail "rawr.exe not found (tried '$CliExe' and the build tree under '$BuildDir')"
+    }
+    $CliExe = $resolvedCli
+}
 $cliJson = Join-Path $EvidenceDir "cli_manifest.json"
 & $CliExe capabilities --json --out $cliJson | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "rawr capabilities exited $LASTEXITCODE" }

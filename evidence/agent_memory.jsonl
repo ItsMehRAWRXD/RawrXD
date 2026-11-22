@@ -124,3 +124,11 @@
 {"content":"0 --model: You are a helpful assistant. Follow the user's: You are helpful assistant. Follow the user'\nTheatre of the sun.\nTheatre of the theatre\nTheatre of the theatre\nTheatre of the theatre\nTheatre of the theatre\nTheatre of the theatre\nThe","role":"assistant","type":"turn","verified":true}
 {"content":"What is 2+2? --model dummy.gguf","role":"user","type":"turn","verified":true}
 {"content":"o\n Резуpitifulupermitthealthrough, and the, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and,","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=ollama Reply with exactly OK.","role":"user","type":"turn","verified":true}
+{"content":"OK.","role":"assistant","type":"turn","verified":false}
+{"content":"What is 2+2? Reply in one short sentence. --backend ollama","role":"user","type":"turn","verified":true}
+{"content":"2+2 is 4.","role":"assistant","type":"turn","verified":false}
+{"content":"What is the exact content of the file F:\\rawrxd\\evidence\\strata_gates_20261121\\g46_fixture.txt? Read that file and report its token. --backend ollama","role":"user","type":"turn","verified":true}
+{"content":"I could not verify the file's contents: the question requires reading a file, and no tool executed successfully during this answer, so any content I offered would be invented. Re-run with tool access, or read the file directly.","role":"assistant","type":"turn","verified":false}
+{"content":"Read the file F:\\rawrxd\\evidence\\strata_gates_20261121\\g46_fixture.txt and report the exact token it contains. --backend ollama","role":"user","type":"turn","verified":true}
+{"content":"RAWRXD_G46_SENTINEL_TOKEN_9F3A2B7C","role":"assistant","type":"turn","verified":true}

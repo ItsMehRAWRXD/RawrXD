@@ -599,7 +599,7 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
         // GetModelInfo() can be told apart from a reset or a second instance.
         std::fprintf(stderr,
                      "[BRIDGE_GEN] gpu_dispatches=%llu gpu_fallbacks=%llu submissions=%llu "
-                     "quant_kernels=%llu chars=%zu\n",
+                     "quant_kernels=%llu chars=%zu model_loaded=%d device_lost=%d\n",
                      (unsigned long long)m_engine->vulkanGemvSuccessCount(),
                      (unsigned long long)m_engine->vulkanGemvFallbackCount(),
                      (unsigned long long)Deep2::QuantKernelRegistry::Instance()
@@ -608,7 +608,9 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
                      (unsigned long long)Deep2::QuantKernelRegistry::Instance()
                          .GetBatch21Counters()
                          .kernelInvocations.load(),
-                     generated.size());
+                     generated.size(),
+                     m_engine->isModelLoaded() ? 1 : 0,
+                     (m_engine->getVulkanCompute() && m_engine->getVulkanCompute()->DeviceIsLost()) ? 1 : 0);
         std::fflush(stderr);
         // Fail closed: a lost device must surface as an error, never as a silent
         // CPU result. The CPU engine may still answer, but that is a different

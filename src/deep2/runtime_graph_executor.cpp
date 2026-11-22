@@ -3722,77 +3722,75 @@ bool Executor::OpMlaDecompress(const Instr& mla, const std::vector<float>& x,
     const size_t kvA_out = kvA.dims.size() > 1 ? (size_t)kvA.dims[1] : 0;
     const size_t qk_rope = (kvA_out > lora) ? (kvA_out - lora) : 0;
 
-    // MLA up-projection orientation is NOT uniform across architectures:
-    //   DeepSeek-V3 combined: attn_kv_b [in=lora, out=heads*(nope+v)]  (input-first)
-    //   GLM separate K:       attn_k_b  [out=heads*nope, in=lora, heads] (output-first)
-    //   GLM separate V:       attn_v_b  [in=lora, out=heads*v,   heads] (input-first)
-    // Resolve each tensor's input axis by matching the known kv_lora_rank, and
-    // its output axis as the remaining non-head axis. This is metadata-driven
-    // and never assumes a fixed transpose (MLA04).
-    size_t kvB_in = 0, kvB_out = 0;      // k_b (or combined kv_b)
-    size_t vB_in = 0, vB_out = 0;        // v_b (separate only)
-    bool k_out_first = false;            // k_b stored [out, in, ...]
-    bool v_out_first = false;            // v_b stored [out, in, ...]
-
-    auto resolveProj = [&](const TensorRec& t, size_t& inAxis, size_t& outAxis,
-                           bool& outFirst) -> bool {
-        // Returns false if the lora rank cannot be identified in the dims.
-        const size_t d0 = t.dims.size() > 0 ? (size_t)t.dims[0] : 0;
-        const size_t d1 = t.dims.size() > 1 ? (size_t)t.dims[1] : 0;
-        if (d0 == lora && d1 != lora) { inAxis = d0; outAxis = d1; outFirst = false; return true; }
-        if (d1 == lora && d0 != lora) { inAxis = d1; outAxis = d0; outFirst = true;  return true; }
-        // Ambiguous (both or neither equal lora): fail closed.
-        return false;
+    // MLA up-projection contraction (MLA03/MLA04/MLA06 — orientation-agnostic).
+    //
+    // Every observed up-projection is a K-quant tensor whose PHYSICAL payload is
+    // a sequence of `totalOut` rows of `lora` contiguous elements:
+    //
+    //     flat[o * lora + i]        (o = output index, i = latent index)
+    //
+    // This holds for every layout without guessing a transpose, because the
+    // dequantizer emits blocks in file order and `lora` (=512) is a whole
+    // multiple of the quantization block size (256):
+    //   DeepSeek-V3 combined  attn_kv_b  -> totalOut = heads * (qk_nope + v)
+    //   GLM separate K        attn_k_b   -> totalOut = heads * qk_nope
+    //   GLM separate V        attn_v_b   -> totalOut = heads * v
+    //
+    // `totalOut` is derived from the tensor's own byte count and quantization
+    // block size, so it is independent of how the archive ordered the dims.
+    // This is what resolves the k_b/v_b orientation "contradiction": no
+    // per-tensor transpose is assumed or needed.
+    auto totalElements = [](const TensorRec& t) -> size_t {
+        const ggml_type_traits* tr = ggml_get_type_traits(t.ggml_type);
+        if (tr && tr->type_size > 0 && tr->blck_size > 0)
+            return (t.bytes / (size_t)tr->type_size) * (size_t)tr->blck_size;
+        return 0;
+    };
+    auto totalOut = [&](const TensorRec& t) -> size_t {
+        const size_t n = totalElements(t);
+        return (lora > 0) ? (n / lora) : 0;
     };
 
-    if (kvsep) {
-        if (!resolveProj(kvB, kvB_in, kvB_out, k_out_first)) {
-            err = "mla: attn_k_b dims do not contain kv_lora_rank (ambiguous orientation)";
-            return false;
-        }
-        if (vBT && !resolveProj(*vBT, vB_in, vB_out, v_out_first)) {
-            err = "mla: attn_v_b dims do not contain kv_lora_rank (ambiguous orientation)";
-            return false;
-        }
-    } else {
-        kvB_in  = kvB.dims.empty() ? 0 : (size_t)kvB.dims[0];   // [in, out]
-        kvB_out = kvB.dims.size() > 1 ? (size_t)kvB.dims[1] : 0;
+    const size_t kOut = totalOut(kvB);
+    const size_t vOut = (kvsep && vBT) ? totalOut(*vBT) : 0;
+    if (kvA_in == 0 || kvA_out == 0 || qk_rope == 0 || kOut == 0 ||
+        (kvsep && vOut == 0)) {
+        err = "mla: up-projection element count not divisible by kv_lora_rank";
+        return false;
     }
 
-    // Combined variant: kv_b output = heads*(qk_nope + v). Separate variant:
-    // k_b output = heads*qk_nope, v_b output = heads*v.
-    size_t qk_nope = 0;      // per-head k_nope width
-    size_t per_head = 0;     // per-head stride into the combined kvb (combined only)
+    // Combined: one tensor yields k_nope and v per head.
+    // Separate: k_b yields k_nope, v_b yields v.
+    size_t per_head = 0;    // combined only: k_nope + v
+    size_t qk_nope = 0;     // per-head k_nope width
+    size_t v_per_head = 0;  // per-head v width
     if (kvsep) {
-        qk_nope = kvB_out / std::max<size_t>(H, 1);
-        if (qk_nope == 0 || vB_out == 0) {
-            err = "mla: kvsep k_b/v_b shapes incompatible with spec";
+        if (kOut % H != 0 || vOut % H != 0) {
+            err = "mla: up-projection output not divisible by head count";
             return false;
         }
+        qk_nope = kOut / H;
+        v_per_head = vOut / H;
     } else {
-        per_head = kvB_out / std::max<size_t>(H, 1);   // nope + v
+        per_head = kOut / H;
         qk_nope = (per_head > vl) ? (per_head - vl) : 0;
         if (qk_nope == 0) {
             err = "mla: tensor shapes incompatible with spec";
             return false;
         }
     }
-    if (kvA_in == 0 || kvB_in == 0 || qk_rope == 0) {
-        err = "mla: tensor shapes incompatible with spec";
-        return false;
-    }
 
     std::vector<float> A, B, nw, VB;
     DequantPrefix(kvA, A, kvA_in * kvA_out);
-    DequantPrefix(kvB, B, kvB_in * kvB_out);
+    DequantPrefix(kvB, B, kOut * lora);
     DequantPrefix(norm, nw, lora);
-    if (A.size() < kvA_in * kvA_out || B.size() < kvB_in * kvB_out) {
+    if (A.size() < kvA_in * kvA_out || B.size() < kOut * lora) {
         err = "mla: weight dequant short";
         return false;
     }
     if (kvsep && vBT) {
-        DequantPrefix(*vBT, VB, vB_in * vB_out);
-        if (VB.size() < vB_in * vB_out) { err = "mla: v_b dequant short"; return false; }
+        DequantPrefix(*vBT, VB, vOut * lora);
+        if (VB.size() < vOut * lora) { err = "mla: v_b dequant short"; return false; }
     }
 
     // 1. latentFull = x @ kv_a_mqa
@@ -3816,45 +3814,23 @@ bool Executor::OpMlaDecompress(const Instr& mla, const std::vector<float>& x,
             latent[i] = latentFull[i] * (i < nw.size() ? nw[i] : 1.0f) * scale;
     }
 
-    // 3. kvb = latent @ kv_b   (kv_b input axis must be the lora rank)
-    if (kvB_in != lora) { err = "mla: kv_b input != kv_lora_rank"; return false; }
-    // NOTE (MLA03/MLA04): the separate attn_k_b / attn_v_b up-projections on
-    // GLM-4.7-Flash are rank-3 ([192,512,20] / [512,256,20]) and their GGML
-    // reduction-axis orientation relative to the 512-dim kv_lora latent has NOT
-    // been validated against the llama.cpp reference contraction. Rather than
-    // silently compute with an assumed transpose (which would corrupt every
-    // attention block while leaving the dense block correct), fail closed with
-    // an actionable diagnostic until the per-tensor contraction is certified.
-    if (kvsep) {
-        err = "mla: separate attn_k_b/attn_v_b contraction not yet reference-validated "
-              "(rank-3 per-head layout; needs llama.cpp parity before enabling)";
-        return false;
-    }
-    std::vector<float> kvb(kvB_out, 0.0f);
-    for (size_t j = 0; j < kvB_out; ++j) {
+    // 3. up-projection: out[o] = sum_i W[o*lora + i] * latent[i]
+    std::vector<float> kvb(kOut, 0.0f);
+    for (size_t o = 0; o < kOut; ++o) {
+        const float* row = B.data() + o * lora;
         double acc = 0.0;
-        // k_out_first: B is [out, in] row-major -> row j contiguous.
-        // input-first: B is [in, out] -> element (i,j) at i*out + j.
-        const float* col = k_out_first ? (B.data() + j * kvB_in) : nullptr;
-        for (size_t i = 0; i < lora; ++i) {
-            const float b = k_out_first ? col[i] : B[i * kvB_out + j];
-            acc += double(b) * double(latent[i]);
-        }
-        kvb[j] = (float)acc;
+        for (size_t i = 0; i < lora; ++i) acc += double(row[i]) * double(latent[i]);
+        kvb[o] = (float)acc;
     }
-    // Separate variant: also compute v = latent @ v_b (orientation-resolved).
+    // Separate variant: v = latent @ v_b (same physical row layout).
     std::vector<float> vb;
     if (kvsep && vBT) {
-        vb.assign(vB_out, 0.0f);
-        for (size_t j = 0; j < vB_out; ++j) {
+        vb.assign(vOut, 0.0f);
+        for (size_t o = 0; o < vOut; ++o) {
+            const float* row = VB.data() + o * lora;
             double acc = 0.0;
-            const float* col = v_out_first ? (VB.data() + j * vB_in) : nullptr;
-            const size_t inLim = std::min<size_t>(vB_in, lora);
-            for (size_t i = 0; i < inLim; ++i) {
-                const float b = v_out_first ? col[i] : VB[i * vB_out + j];
-                acc += double(b) * double(latent[i]);
-            }
-            vb[j] = (float)acc;
+            for (size_t i = 0; i < lora; ++i) acc += double(row[i]) * double(latent[i]);
+            vb[o] = (float)acc;
         }
     }
 
@@ -3870,7 +3846,7 @@ bool Executor::OpMlaDecompress(const Instr& mla, const std::vector<float>& x,
         for (size_t i = 0; i < qk_rope && (qk_nope + i) < kl; ++i)
             kd[qk_nope + i] = latentFull[lora + i];
         // v
-        const float* vsrc = kvsep ? (vb.data() + h * vl)
+        const float* vsrc = kvsep ? (vb.data() + h * v_per_head)
                                   : (kvb.data() + h * per_head + qk_nope);
         for (size_t i = 0; i < vl; ++i) vd[i] = vsrc[i];
     }

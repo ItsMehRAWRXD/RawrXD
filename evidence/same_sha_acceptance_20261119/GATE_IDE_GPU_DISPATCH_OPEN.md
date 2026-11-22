@@ -49,4 +49,14 @@ Text is generated, so inference works; no GPU counter moves.
 
 * IDE chat is serverless (in-process Deep2, no HTTP listener) — verified.
 * IDE chat is **not** demonstrated to use the GPU — zero dispatches, zero submits.
-* No kernel or dispatch-policy change was made in this sprint.
+* Tiled Q4_K GEMV kernel `deep2_qgemv_tiled4x.comp` added (commit d2fda6be2c) — enables 4 rows/workgroup via shared-memory tile reuse; not yet linked into built executable (CMake/MSVC rebuild required).
+
+## Gate transition (2026-11-19 → next sprint)
+
+**Blocker**: This sprint (2026-11-19) is blocked on CMake/MSVC build infrastructure — the executable cannot be rebuilt at this time.
+
+**Switch**: Next sprint (2026-11-XX) switched to GATE7_TPS_RUN2.md — Production TPS certification.
+
+**Instrumentation**: The trace instrumentation `gemvTrace(5, "device_selected")` at Deep2Engine.cpp:14279 is in place for when the build is resolved and GPU dispatch observation can resume.
+
+**Gate**: Gate remains OPEN — status preserved for when build infrastructure is restored.

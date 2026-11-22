@@ -344,11 +344,26 @@ rawrxd::ModelFitPlan Deep2Engine::estimateModelFit(const std::string& ggufPath,
         return plan;
     }
 
-    // Measure the host now — never a hardcoded capacity.
+    const bool reapCpuOnly = [] {
+        const char* value = std::getenv("RAWR_REAP_CPU_ONLY");
+        return value && value[0] == '1' && value[1] == '\0';
+    }();
+
+    // Measure the host now — never a hardcoded capacity.  Explicit REAP CPU
+    // reference mode is a hard boundary: do not enumerate Vulkan merely to
+    // estimate a plan that is forbidden from opening a device.
     // The GPU bridge reads from the runtime's own device inventory, so the
     // plan is built against the devices enableVulkan() can actually open.
     rawrxd::HostHardwareSnapshot hw;
-    HostHardwareProbe_MeasureInto(hw, ggufPath);
+    if (reapCpuOnly) {
+        // HostHardwareProbe::Probe measures RAM/storage without Vulkan device
+        // enumeration.  Keep those capacities for CPU admission while the
+        // explicit CPU-only contract leaves the GPU set empty.
+        hw = rawrxd::HostHardwareProbe::Probe(ggufPath);
+        hw.gpus.clear();
+    } else {
+        HostHardwareProbe_MeasureInto(hw, ggufPath);
+    }
 
     // HostHardwareProbe_MeasureInto reports every usable Vulkan device.  The
     // admission planner must also honor the exact device set that the
@@ -358,7 +373,7 @@ rawrxd::ModelFitPlan Deep2Engine::estimateModelFit(const std::string& ggufPath,
     // adapters even though the executor was asked to open one.  Filter by the
     // stable device identity, never by an independently assigned ordinal.
     Deep2::DeviceManagerSnapshot policySnapshot{};
-    if (Deep2::Deep2Device_Enumerate(policySnapshot)) {
+    if (!reapCpuOnly && Deep2::Deep2Device_Enumerate(policySnapshot)) {
         Deep2::Deep2Device_ApplyPolicy(policySnapshot);
         const Deep2::DevicePlan& devicePlan = policySnapshot.plan;
         if (devicePlan.policy == Deep2::GpuPolicy::CpuOnly ||

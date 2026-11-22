@@ -3873,6 +3873,13 @@ int main(int argc, char** argv) {
         return EXIT_OK;
     }
 
+    // These commands resolve their backend locally and must not pay the
+    // generic endpoint-discovery cost before dispatch. In particular, an
+    // explicit Ollama request should go straight to :11434 instead of first
+    // waiting on an absent llama.cpp server at :8080.
+    if (cmd == "run")  return cmdRun(rest);
+    if (cmd == "ask")  return cmdAsk(rest);
+
     Workspace ws;
     ws.setRoot(g_workspace_root);
     ToolRegistry reg;
@@ -3884,8 +3891,6 @@ int main(int argc, char** argv) {
         client.setModel(ollamaModelFor(client.model()));
 
     try {
-        if (cmd == "run")        return cmdRun(rest);
-        if (cmd == "ask")         return cmdAsk(rest);
         if (cmd == "remember")    return cmdRemember(rest);
         if (cmd == "tool")        return cmdTool(rest);
         if (cmd == "capabilities") return cmdCapabilities(rest);

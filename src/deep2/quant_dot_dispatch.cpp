@@ -43,7 +43,12 @@ BackendStats g_backend;
 int32_t g_preferred_device = -1;   // STRATA_S05: device pin, applied at first init
 int32_t g_active_device = -1;      // RAWRXD_MULTI_GPU: per-op device override (-1 = default Gpu(); set via SetActiveDevice for split-model dual-GPU). Default keeps single-GPU behaviour byte-identical.
 int64_t g_weight_cache_budget = 0;
-static bool g_weight_cache_retention = false; // RAWRXD_G04: residency budget pin, applied at first init
+// RAWRXD_STRATA_P1B: the retention flag is a process-scoped policy owned by
+// this namespace through the header's inline accessors (see
+// quant_dot_dispatch.hpp). It must not be redeclared here: a file-static of the
+// same name would shadow the inline definition inside this translation unit and
+// silently decouple SetWeightCacheRetention() from the consumer in
+// VulkanCompute::TrimUnpinnedQuantWeights().
 
 VulkanCompute& Gpu()
 {
@@ -407,8 +412,6 @@ size_t TrimUnpinnedQuantWeights() {
 // it is recorded here and applied by Gpu()/GpuFor() at initialisation, exactly
 // like SetPreferredDevice's device pin.
 void SetWeightCacheBudget(int64_t bytes) { g_weight_cache_budget = bytes; }
-void SetWeightCacheRetention(bool enabled) { g_weight_cache_retention = enabled; }
-bool WeightCacheRetention() { return g_weight_cache_retention; }
 
 // RAWRXD_G04: expose the device the dispatcher actually uses, so gates can
 // drive device-level residency primitives on that same context.

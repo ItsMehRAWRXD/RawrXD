@@ -1,1 +1,635 @@
-[StreamEngine] Shutdown
+[MODEL_DISCOVERY_ENTRY] combo=000000000A2809D8 ctrlId=1206 thread=9692
+[MODEL_DISCOVERY] tid=9692 hwnd=000000000A2809D8 id=1206 forcedLocalFile=1 available=0 countBefore=0
+[MODEL_DISCOVERY_PATH] path='F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf' forced=1
+[MODEL_DISCOVERY] path='F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf' forcedLocalFile=1
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[MODEL_ADD] stage=sync index=0 result=1 label='Deep2 local / F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf'
+[MODEL_DISCOVERY] count=2
+[MODEL_SETCURSEL] stage=sync row=1 setResult=1 curSel=1 count=2
+[MODEL_SELECT_ENTRY]
+[BACKEND_SELECTOR_STATE] count=3 sel=2 pref=ollama
+[BACKEND_SELECTOR_ITEM] 0='Deep2 (Vulkan)'
+[BACKEND_SELECTOR_ITEM] 1='Strata (Deep2 + residency)'
+[BACKEND_SELECTOR_ITEM] 2='Ollama (HTTP)'
+[BACKEND_SELECTOR_CREATE] parent=0000000006E00A64 hwnd=0000000009DE0ABA error=0
+[GUI_COMMAND] id=1001 notify=768 ctl=00000000002C0242
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[GUI_COMMAND] id=1001 notify=768 ctl=00000000002C0242
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=1024 ctl=000000000D1109CE
+[GUI_COMMAND] id=0 notify=768 ctl=000000000D1109CE
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000002C0242
+[GUI_COMMAND] id=0 notify=1024 ctl=0000000008300646
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000002C0242
+[GUI_COMMAND] id=1001 notify=768 ctl=00000000002C0242
+[MODEL_ADD] stage=async index=0 result=0 label='Local models / Ollama / bigdaddyg-productivity-local:latest'
+[MODEL_ADD] stage=async index=1 result=1 label='Local models / Ollama / bigdaddyg-productivity-native:latest'
+[MODEL_ADD] stage=async index=2 result=2 label='Local models / Ollama / bigdaddyglocal:latest'
+[MODEL_ADD] stage=async index=3 result=3 label='Local models / Ollama / bigdaddygnative:latest'
+[MODEL_ADD] stage=async index=4 result=4 label='Local models / Ollama / blackgrg26/WORMGPT-14:latest'
+[MODEL_ADD] stage=async index=5 result=5 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m'
+[MODEL_ADD] stage=async index=6 result=6 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m-ctx128k'
+[MODEL_ADD] stage=async index=7 result=7 label='Local models / Ollama / ctx64k-reap16-glm-4_7-flash_latest:latest'
+[MODEL_ADD] stage=async index=8 result=8 label='Local models / Ollama / ctx64k-reap16-nemotron-3_5_latest:latest'
+[MODEL_ADD] stage=async index=9 result=9 label='Local models / Ollama / deepseek-coder-v2:16b'
+[MODEL_ADD] stage=async index=10 result=10 label='Local models / Ollama / deepseek-r1:32b'
+[MODEL_ADD] stage=async index=11 result=11 label='Local models / Ollama / deepseek-r1:70b'
+[MODEL_ADD] stage=async index=12 result=12 label='Local models / Ollama / deepseek-v4-flash:0731-cloud'
+[MODEL_ADD] stage=async index=13 result=13 label='Local models / Ollama / deepseek-v4-flash:cloud'
+[MODEL_ADD] stage=async index=14 result=14 label='Local models / Ollama / deepseek-v4.1-flash:cloud'
+[MODEL_ADD] stage=async index=15 result=15 label='Local models / Ollama / embeddinggemma-2:740m'
+[MODEL_ADD] stage=async index=16 result=16 label='Local models / Ollama / flint:latest'
+[MODEL_ADD] stage=async index=17 result=17 label='Local models / Ollama / gemma3:4b'
+[MODEL_ADD] stage=async index=18 result=18 label='Local models / Ollama / gemma3:latest'
+[MODEL_ADD] stage=async index=19 result=19 label='Local models / Ollama / glm-5.2:cloud'
+[MODEL_ADD] stage=async index=20 result=20 label='Local models / Ollama / glm-5.3-flash:cloud'
+[MODEL_ADD] stage=async index=21 result=21 label='Local models / Ollama / glm-5.3:cloud'
+[MODEL_ADD] stage=async index=22 result=22 label='Local models / Ollama / gpt-oss:120b'
+[MODEL_ADD] stage=async index=23 result=23 label='Local models / Ollama / gpt-oss:20b'
+[MODEL_ADD] stage=async index=24 result=24 label='Local models / Ollama / gpt-oss:latest'
+[MODEL_ADD] stage=async index=25 result=25 label='Local models / Ollama / granite3.3:8b'
+[MODEL_ADD] stage=async index=26 result=26 label='Local models / Ollama / kimi-k2-reap-merged-8:latest'
+[MODEL_ADD] stage=async index=27 result=27 label='Local models / Ollama / kimi-k2-reap-merged-v5:latest'
+[MODEL_ADD] stage=async index=28 result=28 label='Local models / Ollama / kimi-k2-reap-q3k-experimental:latest'
+[MODEL_ADD] stage=async index=29 result=29 label='Local models / Ollama / kimi-k2-reap-q3k-template-test:latest'
+[MODEL_ADD] stage=async index=30 result=30 label='Local models / Ollama / kimi-k2.6:cloud'
+[MODEL_ADD] stage=async index=31 result=31 label='Local models / Ollama / kiminoto/T0.0.1:latest'
+[MODEL_ADD] stage=async index=32 result=32 label='Local models / Ollama / laguna-s-2.1:Q4_K_M'
+[MODEL_ADD] stage=async index=33 result=33 label='Local models / Ollama / llama3.1:8b'
+[MODEL_ADD] stage=async index=34 result=34 label='Local models / Ollama / llama3.2:3b'
+[MODEL_ADD] stage=async index=35 result=35 label='Local models / Ollama / llama3.2:latest'
+[MODEL_ADD] stage=async index=36 result=36 label='Local models / Ollama / minimax-m3:cloud'
+[MODEL_ADD] stage=async index=37 result=37 label='Local models / Ollama / n4-tiny-oracle:latest'
+[MODEL_ADD] stage=async index=38 result=38 label='Local models / Ollama / nemotron-3-nano:4b'
+[MODEL_ADD] stage=async index=39 result=39 label='Local models / Ollama / nemotron-3.5-bolt:latest'
+[MODEL_ADD] stage=async index=40 result=40 label='Local models / Ollama / nemotron-3.5-lightning:30b'
+[MODEL_ADD] stage=async index=41 result=41 label='Local models / Ollama / ornith-1.5:35b'
+[MODEL_ADD] stage=async index=42 result=42 label='Local models / Ollama / pdurugyan/qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2:latest'
+[MODEL_ADD] stage=async index=43 result=43 label='Local models / Ollama / qwen2.5-coder:1.5b-base'
+[MODEL_ADD] stage=async index=44 result=44 label='Local models / Ollama / qwen3-next:80b'
+[MODEL_ADD] stage=async index=45 result=45 label='Local models / Ollama / qwen3.8:27b'
+[MODEL_ADD] stage=async index=46 result=46 label='Local models / Ollama / qwen35-40b-heretic-q8:latest'
+[MODEL_ADD] stage=async index=47 result=47 label='Local models / Ollama / qwen36-reference-local:latest'
+[MODEL_ADD] stage=async index=48 result=48 label='Local models / Ollama / qwen3:8b'
+[MODEL_ADD] stage=async index=49 result=49 label='Local models / Ollama / qwen3next-reap128-1m:latest'
+[MODEL_ADD] stage=async index=50 result=50 label='Local models / Ollama / qwen3next-reap128-fixed:latest'
+[MODEL_ADD] stage=async index=51 result=51 label='Local models / Ollama / qwen3next-reap128:latest'
+[MODEL_ADD] stage=async index=52 result=52 label='Local models / Ollama / qwen3next-reap16:latest'
+[MODEL_ADD] stage=async index=53 result=53 label='Local models / Ollama / qwen3next-template:latest'
+[MODEL_ADD] stage=async index=54 result=54 label='Local models / Ollama / reap16-glm-4_7-flash:latest'
+[MODEL_ADD] stage=async index=55 result=55 label='Local models / Ollama / reap16-laguna-corrected:latest'
+[MODEL_ADD] stage=async index=56 result=56 label='Local models / Ollama / reap16-laguna-poolside:latest'
+[MODEL_ADD] stage=async index=57 result=57 label='Local models / Ollama / reap16-laguna-s-2_1:latest'
+[MODEL_ADD] stage=async index=58 result=58 label='Local models / Ollama / reap16-nemotron-3_5:latest'
+[MODEL_ADD] stage=async index=59 result=59 label='Local models / Ollama / reap16-ornith-1_5:latest'
+[MODEL_ADD] stage=async index=60 result=60 label='Local models / Ollama / reap16-qwen3_6-35b:latest'
+[MODEL_ADD] stage=async index=61 result=61 label='Local models / Ollama / starcoder2:15b'
+[MODEL_SETCURSEL] stage=async row=0 setResult=0 curSel=0 count=62
+[MODEL_SELECT_ENTRY]
+[GUI_COMMAND] id=1206 notify=1 ctl=000000000A2809D8
+[MODEL_SELECT_ENTRY]
+[GUI_COMMAND] id=1302 notify=1024 ctl=00000000040B0ADE
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000002C0242
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[MODEL_ADD] stage=async index=0 result=0 label='Local models / Ollama / bigdaddyg-productivity-local:latest'
+[MODEL_ADD] stage=async index=1 result=1 label='Local models / Ollama / bigdaddyg-productivity-native:latest'
+[MODEL_ADD] stage=async index=2 result=2 label='Local models / Ollama / bigdaddyglocal:latest'
+[MODEL_ADD] stage=async index=3 result=3 label='Local models / Ollama / bigdaddygnative:latest'
+[MODEL_ADD] stage=async index=4 result=4 label='Local models / Ollama / blackgrg26/WORMGPT-14:latest'
+[MODEL_ADD] stage=async index=5 result=5 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m'
+[MODEL_ADD] stage=async index=6 result=6 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m-ctx128k'
+[MODEL_ADD] stage=async index=7 result=7 label='Local models / Ollama / ctx64k-reap16-glm-4_7-flash_latest:latest'
+[MODEL_ADD] stage=async index=8 result=8 label='Local models / Ollama / ctx64k-reap16-nemotron-3_5_latest:latest'
+[MODEL_ADD] stage=async index=9 result=9 label='Local models / Ollama / deepseek-coder-v2:16b'
+[MODEL_ADD] stage=async index=10 result=10 label='Local models / Ollama / deepseek-r1:32b'
+[MODEL_ADD] stage=async index=11 result=11 label='Local models / Ollama / deepseek-r1:70b'
+[MODEL_ADD] stage=async index=12 result=12 label='Local models / Ollama / deepseek-v4-flash:0731-cloud'
+[MODEL_ADD] stage=async index=13 result=13 label='Local models / Ollama / deepseek-v4-flash:cloud'
+[MODEL_ADD] stage=async index=14 result=14 label='Local models / Ollama / deepseek-v4.1-flash:cloud'
+[MODEL_ADD] stage=async index=15 result=15 label='Local models / Ollama / embeddinggemma-2:740m'
+[MODEL_ADD] stage=async index=16 result=16 label='Local models / Ollama / flint:latest'
+[MODEL_ADD] stage=async index=17 result=17 label='Local models / Ollama / gemma3:4b'
+[MODEL_ADD] stage=async index=18 result=18 label='Local models / Ollama / gemma3:latest'
+[MODEL_ADD] stage=async index=19 result=19 label='Local models / Ollama / glm-5.2:cloud'
+[MODEL_ADD] stage=async index=20 result=20 label='Local models / Ollama / glm-5.3-flash:cloud'
+[MODEL_ADD] stage=async index=21 result=21 label='Local models / Ollama / glm-5.3:cloud'
+[MODEL_ADD] stage=async index=22 result=22 label='Local models / Ollama / gpt-oss:120b'
+[MODEL_ADD] stage=async index=23 result=23 label='Local models / Ollama / gpt-oss:20b'
+[MODEL_ADD] stage=async index=24 result=24 label='Local models / Ollama / gpt-oss:latest'
+[MODEL_ADD] stage=async index=25 result=25 label='Local models / Ollama / granite3.3:8b'
+[MODEL_ADD] stage=async index=26 result=26 label='Local models / Ollama / kimi-k2-reap-merged-8:latest'
+[MODEL_ADD] stage=async index=27 result=27 label='Local models / Ollama / kimi-k2-reap-merged-v5:latest'
+[MODEL_ADD] stage=async index=28 result=28 label='Local models / Ollama / kimi-k2-reap-q3k-experimental:latest'
+[MODEL_ADD] stage=async index=29 result=29 label='Local models / Ollama / kimi-k2-reap-q3k-template-test:latest'
+[MODEL_ADD] stage=async index=30 result=30 label='Local models / Ollama / kimi-k2.6:cloud'
+[MODEL_ADD] stage=async index=31 result=31 label='Local models / Ollama / kiminoto/T0.0.1:latest'
+[MODEL_ADD] stage=async index=32 result=32 label='Local models / Ollama / laguna-s-2.1:Q4_K_M'
+[MODEL_ADD] stage=async index=33 result=33 label='Local models / Ollama / llama3.1:8b'
+[MODEL_ADD] stage=async index=34 result=34 label='Local models / Ollama / llama3.2:3b'
+[MODEL_ADD] stage=async index=35 result=35 label='Local models / Ollama / llama3.2:latest'
+[MODEL_ADD] stage=async index=36 result=36 label='Local models / Ollama / minimax-m3:cloud'
+[MODEL_ADD] stage=async index=37 result=37 label='Local models / Ollama / n4-tiny-oracle:latest'
+[MODEL_ADD] stage=async index=38 result=38 label='Local models / Ollama / nemotron-3-nano:4b'
+[MODEL_ADD] stage=async index=39 result=39 label='Local models / Ollama / nemotron-3.5-bolt:latest'
+[MODEL_ADD] stage=async index=40 result=40 label='Local models / Ollama / nemotron-3.5-lightning:30b'
+[MODEL_ADD] stage=async index=41 result=41 label='Local models / Ollama / ornith-1.5:35b'
+[MODEL_ADD] stage=async index=42 result=42 label='Local models / Ollama / pdurugyan/qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2:latest'
+[MODEL_ADD] stage=async index=43 result=43 label='Local models / Ollama / qwen2.5-coder:1.5b-base'
+[MODEL_ADD] stage=async index=44 result=44 label='Local models / Ollama / qwen3-next:80b'
+[MODEL_ADD] stage=async index=45 result=45 label='Local models / Ollama / qwen3.8:27b'
+[MODEL_ADD] stage=async index=46 result=46 label='Local models / Ollama / qwen35-40b-heretic-q8:latest'
+[MODEL_ADD] stage=async index=47 result=47 label='Local models / Ollama / qwen36-reference-local:latest'
+[MODEL_ADD] stage=async index=48 result=48 label='Local models / Ollama / qwen3:8b'
+[MODEL_ADD] stage=async index=49 result=49 label='Local models / Ollama / qwen3next-reap128-1m:latest'
+[MODEL_ADD] stage=async index=50 result=50 label='Local models / Ollama / qwen3next-reap128-fixed:latest'
+[MODEL_ADD] stage=async index=51 result=51 label='Local models / Ollama / qwen3next-reap128:latest'
+[MODEL_ADD] stage=async index=52 result=52 label='Local models / Ollama / qwen3next-reap16:latest'
+[MODEL_ADD] stage=async index=53 result=53 label='Local models / Ollama / qwen3next-template:latest'
+[MODEL_ADD] stage=async index=54 result=54 label='Local models / Ollama / reap16-glm-4_7-flash:latest'
+[MODEL_ADD] stage=async index=55 result=55 label='Local models / Ollama / reap16-laguna-corrected:latest'
+[MODEL_ADD] stage=async index=56 result=56 label='Local models / Ollama / reap16-laguna-poolside:latest'
+[MODEL_ADD] stage=async index=57 result=57 label='Local models / Ollama / reap16-laguna-s-2_1:latest'
+[MODEL_ADD] stage=async index=58 result=58 label='Local models / Ollama / reap16-nemotron-3_5:latest'
+[MODEL_ADD] stage=async index=59 result=59 label='Local models / Ollama / reap16-ornith-1_5:latest'
+[MODEL_ADD] stage=async index=60 result=60 label='Local models / Ollama / reap16-qwen3_6-35b:latest'
+[MODEL_ADD] stage=async index=61 result=61 label='Local models / Ollama / starcoder2:15b'
+[MODEL_ADD] stage=async index=62 result=62 label='Local models / GGUF / F:\models\gguf\bluehawana__deepseek-v4-flash__iq2_m-ctx128k.gguf'
+[MODEL_ADD] stage=async index=63 result=63 label='Local models / GGUF / F:\models\gguf\bluehawana__deepseek-v4-flash__iq2_m.gguf'
+[MODEL_ADD] stage=async index=64 result=64 label='Local models / GGUF / F:\models\gguf\kiminoto__T0.0.1__latest.gguf'
+[MODEL_ADD] stage=async index=65 result=65 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-16gb-balanced__latest.gguf'
+[MODEL_ADD] stage=async index=66 result=66 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-16gb-v2__latest.gguf'
+[MODEL_ADD] stage=async index=67 result=67 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-16gb__latest.gguf'
+[MODEL_ADD] stage=async index=68 result=68 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-agentic__latest.gguf'
+[MODEL_ADD] stage=async index=69 result=69 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-alldrive__latest.gguf'
+[MODEL_ADD] stage=async index=70 result=70 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-comprehensive__latest.gguf'
+[MODEL_ADD] stage=async index=71 result=71 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-fast-agentic__latest.gguf'
+[MODEL_ADD] stage=async index=72 result=72 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-fast__latest.gguf'
+[MODEL_ADD] stage=async index=73 result=73 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-personalized-agentic__latest.gguf'
+[MODEL_ADD] stage=async index=74 result=74 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-personalized__latest.gguf'
+[MODEL_ADD] stage=async index=75 result=75 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-productivity-local__latest.gguf'
+[MODEL_ADD] stage=async index=76 result=76 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-productivity-native__latest.gguf'
+[MODEL_ADD] stage=async index=77 result=77 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-q2-ultra__latest.gguf'
+[MODEL_ADD] stage=async index=78 result=78 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg-q2k-ultra-productive__latest.gguf'
+[MODEL_ADD] stage=async index=79 result=79 label='Local models / GGUF / F:\models\gguf\library__bigdaddyg__latest.gguf'
+[MODEL_ADD] stage=async index=80 result=80 label='Local models / GGUF / F:\models\gguf\library__bigdaddyglocal__latest.gguf'
+[MODEL_ADD] stage=async index=81 result=81 label='Local models / GGUF / F:\models\gguf\library__bigdaddygnative__latest.gguf'
+[MODEL_ADD] stage=async index=82 result=82 label='Local models / GGUF / F:\models\gguf\library__cheetah-speed-agentic__latest.gguf'
+[MODEL_ADD] stage=async index=83 result=83 label='Local models / GGUF / F:\models\gguf\library__cheetah-stealth-agentic-5gb__latest.gguf'
+[MODEL_ADD] stage=async index=84 result=84 label='Local models / GGUF / F:\models\gguf\library__cheetah-stealth-agentic-q5km-full__latest.gguf'
+[MODEL_ADD] stage=async index=85 result=85 label='Local models / GGUF / F:\models\gguf\library__cheetah-stealth-agentic__latest.gguf'
+[MODEL_ADD] stage=async index=86 result=86 label='Local models / GGUF / F:\models\gguf\library__cheetah-stealth__latest.gguf'
+[MODEL_ADD] stage=async index=87 result=87 label='Local models / GGUF / F:\models\gguf\library__deepseek-coder-v2__16b.gguf'
+[MODEL_ADD] stage=async index=88 result=88 label='Local models / GGUF / F:\models\gguf\library__deepseek-r1__32b.gguf'
+[MODEL_ADD] stage=async index=89 result=89 label='Local models / GGUF / F:\models\gguf\library__deepseek-r1__70b.gguf'
+[MODEL_ADD] stage=async index=90 result=90 label='Local models / GGUF / F:\models\gguf\library__gemma3__4b.gguf'
+[MODEL_ADD] stage=async index=91 result=91 label='Local models / GGUF / F:\models\gguf\library__gemma3__latest.gguf'
+[MODEL_ADD] stage=async index=92 result=92 label='Local models / GGUF / F:\models\gguf\library__gpt-oss__120b.gguf'
+[MODEL_ADD] stage=async index=93 result=93 label='Local models / GGUF / F:\models\gguf\library__gpt-oss__20b.gguf'
+[MODEL_ADD] stage=async index=94 result=94 label='Local models / GGUF / F:\models\gguf\library__gpt-oss__latest.gguf'
+[MODEL_ADD] stage=async index=95 result=95 label='Local models / GGUF / F:\models\gguf\library__granite3.3__8b.gguf'
+[MODEL_ADD] stage=async index=96 result=96 label='Local models / GGUF / F:\models\gguf\library__laguna-s-2.1__Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=97 result=97 label='Local models / GGUF / F:\models\gguf\library__llama3.1__8b.gguf'
+[MODEL_ADD] stage=async index=98 result=98 label='Local models / GGUF / F:\models\gguf\library__llama3.2__3b.gguf'
+[MODEL_ADD] stage=async index=99 result=99 label='Local models / GGUF / F:\models\gguf\library__llama3.2__latest.gguf'
+[MODEL_ADD] stage=async index=100 result=100 label='Local models / GGUF / F:\models\gguf\library__n4-tiny-oracle__latest.gguf'
+[MODEL_ADD] stage=async index=101 result=101 label='Local models / GGUF / F:\models\gguf\library__nemotron-3-nano__4b.gguf'
+[MODEL_ADD] stage=async index=102 result=102 label='Local models / GGUF / F:\models\gguf\library__nemotron-3.5-lightning__30b.gguf'
+[MODEL_ADD] stage=async index=103 result=103 label='Local models / GGUF / F:\models\gguf\library__ornith-1.5__35b.gguf'
+[MODEL_ADD] stage=async index=104 result=104 label='Local models / GGUF / F:\models\gguf\library__phi3__mini.gguf'
+[MODEL_ADD] stage=async index=105 result=105 label='Local models / GGUF / F:\models\gguf\library__quantumide-security__latest.gguf'
+[MODEL_ADD] stage=async index=106 result=106 label='Local models / GGUF / F:\models\gguf\library__qwen2.5-coder__1.5b-base.gguf'
+[MODEL_ADD] stage=async index=107 result=107 label='Local models / GGUF / F:\models\gguf\library__qwen3-next__80b.gguf'
+[MODEL_ADD] stage=async index=108 result=108 label='Local models / GGUF / F:\models\gguf\library__qwen3.8__27b.gguf'
+[MODEL_ADD] stage=async index=109 result=109 label='Local models / GGUF / F:\models\gguf\library__qwen35-40b-heretic-q8__latest.gguf'
+[MODEL_ADD] stage=async index=110 result=110 label='Local models / GGUF / F:\models\gguf\library__qwen3__8b.gguf'
+[MODEL_ADD] stage=async index=111 result=111 label='Local models / GGUF / F:\models\gguf\library__starcoder2__15b.gguf'
+[MODEL_ADD] stage=async index=112 result=112 label='Local models / GGUF / F:\models\gguf\library__unlocked-125M__latest.gguf'
+[MODEL_ADD] stage=async index=113 result=113 label='Local models / GGUF / F:\models\gguf\library__unlocked-1B__latest.gguf'
+[MODEL_ADD] stage=async index=114 result=114 label='Local models / GGUF / F:\models\gguf\library__unlocked-350M__latest.gguf'
+[MODEL_ADD] stage=async index=115 result=115 label='Local models / GGUF / F:\models\gguf\library__unlocked-60M__latest.gguf'
+[MODEL_ADD] stage=async index=116 result=116 label='Local models / GGUF / F:\models\gguf\pdurugyan__qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2__latest.gguf'
+[MODEL_ADD] stage=async index=117 result=117 label='Local models / GGUF / F:\models\gguf\RageBait__LadySophiaNoctua__latest.gguf'
+[MODEL_ADD] stage=async index=118 result=118 label='Local models / GGUF / F:\models\nemotron-3.5-lightning-30b.gguf'
+[MODEL_ADD] stage=async index=119 result=119 label='Local models / GGUF / F:\models\Qwen2.5-Coder-32B-Instruct-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=120 result=120 label='Local models / GGUF / F:\models\Qwen_Offline_Game.gguf'
+[MODEL_ADD] stage=async index=121 result=121 label='Local models / GGUF / F:\models\Qwen_Production_Final.gguf'
+[MODEL_ADD] stage=async index=122 result=122 label='Local models / GGUF / F:\models\Qwen_Remixed_Master.gguf'
+[MODEL_ADD] stage=async index=123 result=123 label='Local models / GGUF / F:\OllamaModels\_r1_iso\02_phi3_mini\Phi-3-mini-4k-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=124 result=124 label='Local models / GGUF / F:\OllamaModels\_r1_iso\03_llama32_3b\llama3.2-3b-Q2_K.gguf'
+[MODEL_ADD] stage=async index=125 result=125 label='Local models / GGUF / F:\OllamaModels\_r1_iso\03_nemotron\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf'
+[MODEL_ADD] stage=async index=126 result=126 label='Local models / GGUF / F:\OllamaModels\_r1_iso\03_qwen38_27b\Qwen3.8-27B-AD-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=127 result=127 label='Local models / GGUF / F:\OllamaModels\_r1_iso\04_ds_r1_qwen3\DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=128 result=128 label='Local models / GGUF / F:\OllamaModels\_r1_iso\05_gemma4_e4b\gemma-4-E4B-it-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=129 result=129 label='Local models / GGUF / F:\OllamaModels\_r1_iso\06_phi3_med\Phi-3-medium-128k-instruct-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=130 result=130 label='Local models / GGUF / F:\OllamaModels\_r1_iso\07_codestral\Codestral-22B-v0.1-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=131 result=131 label='Local models / GGUF / F:\OllamaModels\_r1_iso\08_qwen_coder\qwen2.5-coder-14b-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=132 result=132 label='Local models / GGUF / F:\OllamaModels\_r1_iso\09_bigdaddy_ultra\BigDaddyG-Q2_K-ULTRA.gguf'
+[MODEL_ADD] stage=async index=133 result=133 label='Local models / GGUF / F:\OllamaModels\_r1_iso\10_glm47\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=134 result=134 label='Local models / GGUF / F:\OllamaModels\_rawrxd_ws6_links\deepseek-r1-70b.gguf'
+[MODEL_ADD] stage=async index=135 result=135 label='Local models / GGUF / F:\OllamaModels\_rawrxd_ws6_links\gpt-oss-120b.gguf'
+[MODEL_ADD] stage=async index=136 result=136 label='Local models / GGUF / F:\OllamaModels\_rawrxd_ws6_links\qwen3-next-80b.gguf'
+[MODEL_ADD] stage=async index=137 result=137 label='Local models / GGUF / F:\OllamaModels\_REAP16\GLM-4_7-Flash-GGUF-REAP59\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=138 result=138 label='Local models / GGUF / F:\OllamaModels\_REAP16\MiniMax-M2_7-Q4_K_M-REAP24\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=139 result=139 label='Local models / GGUF / F:\OllamaModels\_REAP16\Qwen3_6-35B-A3B-GGUF-REAP199\Qwen3.6-35B-A3B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=140 result=140 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-F32-FROM-Q4.gguf'
+[MODEL_ADD] stage=async index=141 result=141 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-NO-REFUSE-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=142 result=142 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-Q2_K-CHEETAH.gguf'
+[MODEL_ADD] stage=async index=143 result=143 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-Q2_K-PRUNED-16GB.gguf'
+[MODEL_ADD] stage=async index=144 result=144 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-Q2_K-ULTRA.gguf'
+[MODEL_ADD] stage=async index=145 result=145 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-UNLEASHED-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=146 result=146 label='Local models / GGUF / F:\OllamaModels\DeepSeek-R1-0528-Qwen3-8B-GGUF\DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=147 result=147 label='Local models / GGUF / F:\OllamaModels\DeepSeek-R1-Q4_K_M-COMPLETE\DeepSeek-R1-Q4_K_M-00001-of-00011.gguf'
+[MODEL_ADD] stage=async index=148 result=148 label='Local models / GGUF / F:\OllamaModels\DeepSeek-R1-Recovery\DeepSeek-R1-Q4_K_M\DeepSeek-R1-Q4_K_M-00001-of-00011.gguf'
+[MODEL_ADD] stage=async index=149 result=149 label='Local models / GGUF / F:\OllamaModels\gemma-4-31B-it-GGUF\gemma-4-31B-it-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=150 result=150 label='Local models / GGUF / F:\OllamaModels\gemma-4-E4B-it-GGUF\gemma-4-E4B-it-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=151 result=151 label='Local models / GGUF / F:\OllamaModels\gguf\nemotron-3.5-lightning-30b-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=152 result=152 label='Local models / GGUF / F:\OllamaModels\GLM-4.7-Flash-GGUF\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=153 result=153 label='Local models / GGUF / F:\OllamaModels\GLM-4.7-Flash-REAP16\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=154 result=154 label='Local models / GGUF / F:\OllamaModels\Kimi-K2-Instruct-0905-GGUF\Q4_K_M\Kimi-K2-Instruct-0905-Q4_K_M-00001-of-00013.gguf'
+[MODEL_ADD] stage=async index=155 result=155 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-Q4_K_M\MiniMax-M2.7-Q4_K_M\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=156 result=156 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16-CALIB-FREQ27\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=157 result=157 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16-CALIB-ROUTE27\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=158 result=158 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16-CALIB\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=159 result=159 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=160 result=160 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP27-16GB\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=161 result=161 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP29\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=162 result=162 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP32-UNCERT\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=163 result=163 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP32\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=164 result=164 label='Local models / GGUF / F:\OllamaModels\n4-tiny-oracle.gguf'
+[MODEL_ADD] stage=async index=165 result=165 label='Local models / GGUF / F:\OllamaModels\nemotron-3.5-lightning-REAP16\nemotron-3.5-lightning-30b-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=166 result=166 label='Local models / GGUF / F:\OllamaModels\NVIDIA-Nemotron-3-Nano-4B-GGUF\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf'
+[MODEL_ADD] stage=async index=167 result=167 label='Local models / GGUF / F:\OllamaModels\Phi-3-medium-128k-instruct-14B-Q4_K_M\Phi-3-medium-128k-instruct-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=168 result=168 label='Local models / GGUF / F:\OllamaModels\Phi-3-mini-4k-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=169 result=169 label='Local models / GGUF / F:\OllamaModels\Qwen2.5-Coder-14B-Instruct-Q8_0\qwen2.5-coder-14b-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=170 result=170 label='Local models / GGUF / F:\OllamaModels\Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=171 result=171 label='Local models / GGUF / F:\OllamaModels\Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q8_0.gguf'
+[MODEL_ADD] stage=async index=172 result=172 label='Local models / GGUF / F:\OllamaModels\Qwen3.6-27B-Fable-Fusion-711-Heretic-MAX-Q4_K_M\Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=173 result=173 label='Local models / GGUF / F:\OllamaModels\Qwen3.6-35B-A3B-GGUF\Qwen3.6-35B-A3B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=174 result=174 label='Local models / GGUF / F:\OllamaModels\Qwen3.6-35B-A3B-REAP16\Qwen3.6-35B-A3B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=175 result=175 label='Local models / GGUF / F:\OllamaModels\Qwen3.8-27B-AD-Q4_K_M\Qwen3.8-27B-AD-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=176 result=176 label='Local models / GGUF / F:\OllamaModels\Qwen3.8-Flash-Next-GGUF\Qwen3.8-Flash-Next-AD-IQ1_M-M64\Qwen3.8-Flash-Next-AD-IQ1_M-M64-00001-of-00002.gguf'
+[MODEL_ADD] stage=async index=177 result=177 label='Local models / GGUF / F:\OllamaModels\rawrxd_test_models\Codestral-22B-v0.1-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=178 result=178 label='Local models / GGUF / F:\rawrxd\compilers\native_toolchain\test_model.gguf'
+[MODEL_ADD] stage=async index=179 result=179 label='Local models / GGUF / F:\rawrxd\dummy.gguf'
+[MODEL_ADD] stage=async index=180 result=180 label='Local models / GGUF / F:\rawrxd\evidence\CONTINUE_20261112_132533\ws\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=181 result=181 label='Local models / GGUF / F:\rawrxd\evidence\CONTINUE_20261112_141548\fixture\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=182 result=182 label='Local models / GGUF / F:\rawrxd\evidence\CONTINUE_20261112_142014\fixture\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=183 result=183 label='Local models / GGUF / F:\rawrxd\evidence\CONTINUE_20261112_142300\fixture\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=184 result=184 label='Local models / GGUF / F:\rawrxd\evidence\CONTINUE_20261112_143219\fixture\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=185 result=185 label='Local models / GGUF / F:\rawrxd\evidence\CONTINUE_20261112_150428\fixture\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=186 result=186 label='Local models / GGUF / F:\rawrxd\evidence\FULL_FEATURE_ONESHOT_001\artifacts\deep2_lifecycle_oneshot\truncated_test.gguf'
+[MODEL_ADD] stage=async index=187 result=187 label='Local models / GGUF / F:\rawrxd\evidence\gguf_lifecycle_test3\truncated_test.gguf'
+[MODEL_ADD] stage=async index=188 result=188 label='Local models / GGUF / F:\rawrxd\evidence\gguf_lifecycle_test4\truncated_test.gguf'
+[MODEL_ADD] stage=async index=189 result=189 label='Local models / GGUF / F:\rawrxd\evidence\gguf_lifecycle_test\truncated_test.gguf'
+[MODEL_ADD] stage=async index=190 result=190 label='Local models / GGUF / F:\rawrxd\evidence\HEADER_AUTHORITY_MILESTONE\DeepSeek-V2-Lite-Chat.Q4_K_M.DIAGNOSTIC_REPAIRED.gguf'
+[MODEL_ADD] stage=async index=191 result=191 label='Local models / GGUF / F:\rawrxd\evidence\IDE_REPAIR_CANDIDATE_001\_strata_rx9070_stage\control_unpack\data\experimental-speed-projection\Qwen3.8-Flash-Next-experimental-speed-projection.gguf'
+[MODEL_ADD] stage=async index=192 result=192 label='Local models / GGUF / F:\rawrxd\evidence\RC1_BATCH04_CLI_20261112_152804\fixture\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=193 result=193 label='Local models / GGUF / F:\rawrxd\evidence\RC1_REMAIN7_20261112_151338\ws\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=194 result=194 label='Local models / GGUF / F:\rawrxd\evidence\reap_calibration\roundtrip2\llama3.2-3b-Q2_K.reap.gguf'
+[MODEL_ADD] stage=async index=195 result=195 label='Local models / GGUF / F:\rawrxd\evidence\reap_calibration\roundtrip3\llama3.2-3b-Q2_K.reap.gguf'
+[MODEL_ADD] stage=async index=196 result=196 label='Local models / GGUF / F:\rawrxd\evidence\reap_calibration\roundtrip4\llama3.2-3b-Q2_K.reap.gguf'
+[MODEL_ADD] stage=async index=197 result=197 label='Local models / GGUF / F:\rawrxd\evidence\reap_calibration\roundtrip5\llama3.2-3b-Q2_K.reap.gguf'
+[MODEL_ADD] stage=async index=198 result=198 label='Local models / GGUF / F:\rawrxd\evidence\reap_calibration\roundtrip\llama3.2-3b-Q2_K.reap.gguf'
+[MODEL_ADD] stage=async index=199 result=199 label='Local models / GGUF / F:\rawrxd\evidence\reap_calibration\roundtrip_final\llama3.2-3b-Q2_K.reap.gguf'
+[MODEL_ADD] stage=async index=200 result=200 label='Local models / GGUF / F:\rawrxd\evidence\REAP_WRITER_ROUNDTRIP_20261029\output\Phi-3-mini-4k-instruct-q8_0.reap.gguf'
+[MODEL_ADD] stage=async index=201 result=201 label='Local models / GGUF / F:\rawrxd\evidence\REMAIN7_B355_20261112_151000\ws\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=202 result=202 label='Local models / GGUF / F:\rawrxd\external\strata\models\models\qwen36-UD-Q4_K_XL\Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf'
+[MODEL_ADD] stage=async index=203 result=203 label='Local models / GGUF / F:\rawrxd\external\strata\terminal\0.1.59\data\experimental-speed-projection\Qwen3.8-Flash-Next-experimental-speed-projection.gguf'
+[MODEL_ADD] stage=async index=204 result=204 label='Local models / GGUF / F:\rawrxd\gemma3-1b-Q2_K.gguf'
+[MODEL_ADD] stage=async index=205 result=205 label='Local models / GGUF / F:\rawrxd\llama3.2-3b-Q2_K.gguf'
+[MODEL_ADD] stage=async index=206 result=206 label='Local models / GGUF / F:\rawrxd\llama3.2-3b-Q3_K_S.gguf'
+[MODEL_ADD] stage=async index=207 result=207 label='Local models / GGUF / F:\rawrxd\model_solo\tinyllama_fresh.gguf'
+[MODEL_ADD] stage=async index=208 result=208 label='Local models / GGUF / F:\rawrxd\models\bigdaddygnative_latest.gguf'
+[MODEL_ADD] stage=async index=209 result=209 label='Local models / GGUF / F:\rawrxd\models\deepseek-coder-v2_16b.gguf'
+[MODEL_ADD] stage=async index=210 result=210 label='Local models / GGUF / F:\rawrxd\models\deepseek-r1_32b.gguf'
+[MODEL_ADD] stage=async index=211 result=211 label='Local models / GGUF / F:\rawrxd\models\gemma3_latest.gguf'
+[MODEL_ADD] stage=async index=212 result=212 label='Local models / GGUF / F:\rawrxd\models\gpt-oss_latest.gguf'
+[MODEL_ADD] stage=async index=213 result=213 label='Local models / GGUF / F:\rawrxd\models\kiminoto_T0.0.1_latest.gguf'
+[MODEL_ADD] stage=async index=214 result=214 label='Local models / GGUF / F:\rawrxd\models\nemotron-3-nano_4b.gguf'
+[MODEL_ADD] stage=async index=215 result=215 label='Local models / GGUF / F:\rawrxd\models\nemotron-3.5-lightning-30b-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=216 result=216 label='Local models / GGUF / F:\rawrxd\models\nemotron-3.5-lightning_30b.gguf'
+[MODEL_ADD] stage=async index=217 result=217 label='Local models / GGUF / F:\rawrxd\models\ornith-1.5_35b.gguf'
+[MODEL_ADD] stage=async index=218 result=218 label='Local models / GGUF / F:\rawrxd\models\pdurugyan_qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2_latest.gguf'
+[MODEL_ADD] stage=async index=219 result=219 label='Local models / GGUF / F:\rawrxd\models\qwen2.5-coder-7b-instruct.Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=220 result=220 label='Local models / GGUF / F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf'
+[MODEL_ADD] stage=async index=221 result=221 label='Local models / GGUF / F:\rawrxd\models\starcoder2_15b.gguf'
+[MODEL_ADD] stage=async index=222 result=222 label='Local models / GGUF / F:\rawrxd\models\test_mini.gguf'
+[MODEL_ADD] stage=async index=223 result=223 label='Local models / GGUF / F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=224 result=224 label='Local models / GGUF / F:\rawrxd\models\tinyllama.gguf'
+[MODEL_ADD] stage=async index=225 result=225 label='Local models / GGUF / F:\rawrxd\nemotron-bolt.gguf'
+[MODEL_ADD] stage=async index=226 result=226 label='Local models / GGUF / F:\rawrxd\phi3-mini-Q2_K.gguf'
+[MODEL_ADD] stage=async index=227 result=227 label='Local models / GGUF / F:\rawrxd\src\codestral22b.gguf'
+[MODEL_ADD] stage=async index=228 result=228 label='Local models / GGUF / F:\rawrxd\src\core\test_minimal.gguf'
+[MODEL_ADD] stage=async index=229 result=229 label='Local models / GGUF / F:\rawrxd\src\dummy.gguf'
+[MODEL_ADD] stage=async index=230 result=230 label='Local models / GGUF / F:\rawrxd\synthetic_moe.gguf'
+[MODEL_ADD] stage=async index=231 result=231 label='Local models / GGUF / F:\rawrxd\test_min2.gguf'
+[MODEL_ADD] stage=async index=232 result=232 label='Local models / GGUF / F:\rawrxd\test_min_model.gguf'
+[MODEL_ADD] stage=async index=233 result=233 label='Local models / GGUF / F:\rawrxd\test_mock.gguf'
+[MODEL_SETCURSEL] stage=async row=223 setResult=223 curSel=223 count=234
+[MODEL_SELECT_ENTRY]
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000002C0242
+[GUI_COMMAND] id=1204 notify=0 ctl=00000000002D08BC
+[SEND_CLICK] send button reached the central dispatcher
+[SEND_ROUTE_ENTRY]
+[SEND_ROUTE_STATE] prompt_len=12
+[SEND_ROUTE_BUSY_GATE] reached
+[DEBUG] Key[0] start_pos=24
+[DEBUG] Key[0]=general.architecture key_start=24 key_end=52
+[DEBUG] Metadata key[0]=general.architecture
+[DEBUG] Key[0] value_type=8 pos=56
+[DEBUG] Key[0] value=llama val_start=56 val_end=69
+[DEBUG] Key[1] start_pos=69
+[DEBUG] Key[1]=general.name key_start=69 key_end=89
+[DEBUG] Metadata key[1]=general.name
+[DEBUG] Key[1] value_type=8 pos=93
+[DEBUG] Key[1] value=tinyllama_tinyllama-1.1b-chat-v1.0 val_start=93 val_end=135
+[DEBUG] Key[2] start_pos=135
+[DEBUG] Key[2]=llama.context_length key_start=135 key_end=163
+[DEBUG] Metadata key[2]=llama.context_length
+[DEBUG] Key[2] value_type=4 pos=167
+[DEBUG] Key[3] start_pos=171
+[DEBUG] Key[3]=llama.embedding_length key_start=171 key_end=201
+[DEBUG] Metadata key[3]=llama.embedding_length
+[DEBUG] Key[3] value_type=4 pos=205
+[DEBUG] Key[4] start_pos=209
+[DEBUG] Key[4]=llama.block_count key_start=209 key_end=234
+[DEBUG] Metadata key[4]=llama.block_count
+[DEBUG] Key[4] value_type=4 pos=238
+[DEBUG] Key[5] start_pos=242
+[DEBUG] Key[5]=llama.feed_forward_length key_start=242 key_end=275
+[DEBUG] Metadata key[5]=llama.feed_forward_length
+[DEBUG] Key[5] value_type=4 pos=279
+[DEBUG] Key[6] start_pos=283
+[DEBUG] Key[6]=llama.rope.dimension_count key_start=283 key_end=317
+[DEBUG] Metadata key[6]=llama.rope.dimension_count
+[DEBUG] Key[6] value_type=4 pos=321
+[DEBUG] Key[7] start_pos=325
+[DEBUG] Key[7]=llama.attention.head_count key_start=325 key_end=359
+[DEBUG] Metadata key[7]=llama.attention.head_count
+[DEBUG] Key[7] value_type=4 pos=363
+[DEBUG] Key[8] start_pos=367
+[DEBUG] Key[8]=llama.attention.head_count_kv key_start=367 key_end=404
+[DEBUG] Metadata key[8]=llama.attention.head_count_kv
+[DEBUG] Key[8] value_type=4 pos=408
+[DEBUG] Key[9] start_pos=412
+[DEBUG] Key[9]=llama.attention.layer_norm_rms_epsilon key_start=412 key_end=458
+[DEBUG] Metadata key[9]=llama.attention.layer_norm_rms_epsilon
+[DEBUG] Key[9] value_type=6 pos=462
+[DEBUG] Key[10] start_pos=466
+[DEBUG] Key[10]=llama.rope.freq_base key_start=466 key_end=494
+[DEBUG] Key[10] value_type=6 pos=498
+[DEBUG] Key[11] start_pos=502
+[DEBUG] Key[11]=general.file_type key_start=502 key_end=527
+[DEBUG] Key[11] value_type=4 pos=531
+[DEBUG] Key[12] start_pos=535
+[DEBUG] Key[12]=tokenizer.ggml.model key_start=535 key_end=563
+[DEBUG] Key[12] value_type=8 pos=567
+[DEBUG] Key[12] value=llama val_start=567 val_end=580
+[DEBUG] Key[13] start_pos=580
+[DEBUG] Key[13]=tokenizer.ggml.tokens key_start=580 key_end=609
+[DEBUG] Key[13] value_type=9 pos=613
+[DEBUG] Key[14] start_pos=467544
+[DEBUG] Key[14]=tokenizer.ggml.scores key_start=467544 key_end=467573
+[DEBUG] Key[14] value_type=9 pos=467577
+[DEBUG] Key[15] start_pos=595589
+[DEBUG] Key[15]=tokenizer.ggml.token_type key_start=595589 key_end=595622
+[DEBUG] Key[15] value_type=9 pos=595626
+[DEBUG] Key[16] start_pos=723638
+[DEBUG] Key[16]=tokenizer.ggml.merges key_start=723638 key_end=723667
+[DEBUG] Key[16] value_type=9 pos=723671
+[DEBUG] Key[17] start_pos=1696853
+[DEBUG] Key[17]=tokenizer.ggml.bos_token_id key_start=1696853 key_end=1696888
+[DEBUG] Key[17] value_type=4 pos=1696892
+[DEBUG] Key[18] start_pos=1696896
+[DEBUG] Key[18]=tokenizer.ggml.eos_token_id key_start=1696896 key_end=1696931
+[DEBUG] Key[18] value_type=4 pos=1696935
+[DEBUG] Key[19] start_pos=1696939
+[DEBUG] Key[19]=tokenizer.ggml.unknown_token_id key_start=1696939 key_end=1696978
+[DEBUG] Key[19] value_type=4 pos=1696982
+[DEBUG] Key[20] start_pos=1696986
+[DEBUG] Key[20]=tokenizer.ggml.padding_token_id key_start=1696986 key_end=1697025
+[DEBUG] Key[20] value_type=4 pos=1697029
+[DEBUG] Key[21] start_pos=1697033
+[DEBUG] Key[21]=tokenizer.chat_template key_start=1697033 key_end=1697064
+[DEBUG] Key[21] value_type=8 pos=1697068
+[DEBUG] Key[21] value={% for message in messages %}
+{% if message['role' val_start=1697068 val_end=1697486
+[DEBUG] Key[22] start_pos=1697486
+[DEBUG] Key[22]=general.quantization_version key_start=1697486 key_end=1697522
+[DEBUG] Metadata key[22]=general.quantization_version
+[DEBUG] Key[22] value_type=4 pos=1697526
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[GGUF] shard 0 tensors=201 data_start=1709440 file_size=668788096
+[ZONE_ASSIGN_START] tensor_index_size=201
+[ZONE_ASSIGN_DEBUG] blk.0.attn_norm.weight zone_name set to: 'layers_0'
+MULTISHARD_SHARDS_INDEXED=1/1
+MULTISHARD_TENSORS_INDEXED=201
+MULTISHARD_DUPLICATES=0
+[LOAD] index_size=201
+[CHAT_DEEP2_NATIVE] entered
+FREETOKEN_WITNESS_LIVE=1
+FREETOKEN_WITNESS_ACTIVE_ZONES=8
+FREETOKEN_WITNESS_READY_ZONES=0
+FREETOKEN_WITNESS_OVERWRITES=0
+FREETOKEN_WITNESS_HITS=0
+FREETOKEN_WITNESS_MISSES=0
+FREETOKEN_WITNESS_STICK_RPM_0=0
+FREETOKEN_WITNESS_STICK_RPM_1=0
+FUTURE_CONSUMERS=0
+FUTURE_PAGES=0
+FUTURE_POOL_GROWS=0
+FUTURE_GENERATION=0
+FUTURE_GENERATE_BEGIN=0
+FUTURE_CONSUMER_HITS=0
+FUTURE_CONSUMER_MISSES=0
+FUTURE_PREFETCH_HITS=0
+FUTURE_PREFETCH_LATE=0
+FUTURE_STALL_NS=0
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+VK_PHYS ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 type=2 discrete=1 compute=1 localGB=31.86
+VK_PHYS_DEDUP ordinal=1 name=Microsoft Direct3D12 (AMD Radeon AI PRO R9700) vendor=0x1002 device=0x7551 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=1 name=AMD Radeon(TM) Graphics vendor=0x1002 device=0x13C0 type=1 discrete=0 compute=1 localGB=31.83
+VK_PHYS_DEDUP ordinal=3 name=Microsoft Direct3D12 (AMD Radeon(TM) Graphics) vendor=0x1002 device=0x13C0 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=2 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E type=2 discrete=1 compute=1 localGB=15.98
+VK_PHYS_DEDUP ordinal=5 name=Microsoft Direct3D12 (AMD Radeon RX 7800 XT) vendor=0x1002 device=0x747E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=3 name=Microsoft Direct3D12 (Microsoft Basic Render Driver) vendor=0x1414 device=0x008C type=4 discrete=0 compute=1 localGB=45.61
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[SHADER_PATH] ops=F:/rawrxd/src/deep2/shaders\deep2_ops.spv q=F:/rawrxd/src/deep2/shaders\deep2_qgemv.spv qb=F:/rawrxd/src/deep2/shaders\deep2_qgemv_batch.spv q4r=F:/rawrxd/src/deep2/shaders\deep2_qgemv_batch4row.spv qt4=F:/rawrxd/src/deep2/shaders\deep2_qgemv_tiled4x.spv q8r=F:/rawrxd/src/deep2/shaders\deep2_qgemv_batch8row.spv qn=F:/rawrxd/src/deep2/shaders\deep2_qgemv_nvfp4.spv am=F:/rawrxd/src/deep2/shaders\deep2_argmax.spv so=F:/rawrxd/src/deep2/shaders\deep2_spec_ops.spv sa=F:/rawrxd/src/deep2/shaders\deep2_spec_attn.spv ac=F:/rawrxd/src/deep2/shaders\deep2_spec_accept.spv gd=F:/rawrxd/src/deep2/shaders\deep2_qwen4exp_gdn.spv
+[PIPELINE_CREATE] ops=1 q=1 qb=1 q4r=1 q8r=1 qn=1 gdn=1 pp=1 rr=1
+[SCRATCH_RESERVE_OK] attention bytes=134217728
+BATCH9_VK_DEVICE ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 vram=34208743424 compute_pipeline=1 qgemv_pipeline=1 batch4row=1 batch8row=1 calibrated=1
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+VK_PHYS ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 type=2 discrete=1 compute=1 localGB=31.86
+VK_PHYS_DEDUP ordinal=1 name=Microsoft Direct3D12 (AMD Radeon AI PRO R9700) vendor=0x1002 device=0x7551 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=1 name=AMD Radeon(TM) Graphics vendor=0x1002 device=0x13C0 type=1 discrete=0 compute=1 localGB=31.83
+VK_PHYS_DEDUP ordinal=3 name=Microsoft Direct3D12 (AMD Radeon(TM) Graphics) vendor=0x1002 device=0x13C0 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=2 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E type=2 discrete=1 compute=1 localGB=15.98
+VK_PHYS_DEDUP ordinal=5 name=Microsoft Direct3D12 (AMD Radeon RX 7800 XT) vendor=0x1002 device=0x747E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=3 name=Microsoft Direct3D12 (Microsoft Basic Render Driver) vendor=0x1414 device=0x008C type=4 discrete=0 compute=1 localGB=45.61
+[SHADER_PATH] ops=F:/rawrxd/src/deep2/shaders\deep2_ops.spv q=F:/rawrxd/src/deep2/shaders\deep2_qgemv.spv qb=F:/rawrxd/src/deep2/shaders\deep2_qgemv_batch.spv q4r=F:/rawrxd/src/deep2/shaders\deep2_qgemv_batch4row.spv qt4=F:/rawrxd/src/deep2/shaders\deep2_qgemv_tiled4x.spv q8r=F:/rawrxd/src/deep2/shaders\deep2_qgemv_batch8row.spv qn=F:/rawrxd/src/deep2/shaders\deep2_qgemv_nvfp4.spv am=F:/rawrxd/src/deep2/shaders\deep2_argmax.spv so=F:/rawrxd/src/deep2/shaders\deep2_spec_ops.spv sa=F:/rawrxd/src/deep2/shaders\deep2_spec_attn.spv ac=F:/rawrxd/src/deep2/shaders\deep2_spec_accept.spv gd=F:/rawrxd/src/deep2/shaders\deep2_qwen4exp_gdn.spv
+[PIPELINE_CREATE] ops=1 q=1 qb=1 q4r=1 q8r=1 qn=1 gdn=1 pp=1 rr=1
+[SCRATCH_RESERVE_OK] attention bytes=134217728
+BATCH9_VK_DEVICE ordinal=1 name=AMD Radeon(TM) Graphics vendor=0x1002 vram=34173353984 compute_pipeline=1 qgemv_pipeline=1 batch4row=1 batch8row=1 calibrated=1
+PIN_BUDGET_FINAL stick=0 mib=4096 owner=DUALSTICK_BIND resident=4294967296
+PIN_BUDGET_FINAL stick=1 mib=4096 owner=DUALSTICK_BIND resident=4294967296
+[LOAD_TIME] stage=entry elapsed_ms=0 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[LOAD_TIME] stage=policy elapsed_ms=1 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+VK_PHYS ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 type=2 discrete=1 compute=1 localGB=31.86
+VK_PHYS_DEDUP ordinal=1 name=Microsoft Direct3D12 (AMD Radeon AI PRO R9700) vendor=0x1002 device=0x7551 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=1 name=AMD Radeon(TM) Graphics vendor=0x1002 device=0x13C0 type=1 discrete=0 compute=1 localGB=31.83
+VK_PHYS_DEDUP ordinal=3 name=Microsoft Direct3D12 (AMD Radeon(TM) Graphics) vendor=0x1002 device=0x13C0 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=2 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E type=2 discrete=1 compute=1 localGB=15.98
+VK_PHYS_DEDUP ordinal=5 name=Microsoft Direct3D12 (AMD Radeon RX 7800 XT) vendor=0x1002 device=0x747E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=3 name=Microsoft Direct3D12 (Microsoft Basic Render Driver) vendor=0x1414 device=0x008C type=4 discrete=0 compute=1 localGB=45.61
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+VK_PHYS ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 type=2 discrete=1 compute=1 localGB=31.86
+VK_PHYS_DEDUP ordinal=1 name=Microsoft Direct3D12 (AMD Radeon AI PRO R9700) vendor=0x1002 device=0x7551 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=1 name=AMD Radeon(TM) Graphics vendor=0x1002 device=0x13C0 type=1 discrete=0 compute=1 localGB=31.83
+VK_PHYS_DEDUP ordinal=3 name=Microsoft Direct3D12 (AMD Radeon(TM) Graphics) vendor=0x1002 device=0x13C0 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=2 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E type=2 discrete=1 compute=1 localGB=15.98
+VK_PHYS_DEDUP ordinal=5 name=Microsoft Direct3D12 (AMD Radeon RX 7800 XT) vendor=0x1002 device=0x747E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=3 name=Microsoft Direct3D12 (Microsoft Basic Render Driver) vendor=0x1414 device=0x008C type=4 discrete=0 compute=1 localGB=45.61
+[LOAD_TIME] stage=model-fit elapsed_ms=2208 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[MOE_KEYS_DIAG] Scanning 19 metadata keys for expert/moe keys
+[LOAD_TIME] stage=reverse-hotpatch elapsed_ms=1 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[MOE_KEYS_DIAG] Scanning 19 metadata keys for expert/moe keys
+[LOAD_TIME] stage=gguf-load elapsed_ms=1 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[REAP_TOKENIZER] loader_begin\n[REAP_TOKENIZER] loader_ok\n[REAP_TOKENIZER] vocab=32000\n[REAP_TOKENIZER] merges=61249\n[REAP_TOKENIZER] bundle_ready\n[REAP_TOKENIZER] apply_vocab_begin\n[REAP_TOKENIZER] apply_vocab_ok\n[REAP_TOKENIZER] apply_merges_begin\n[REAP_TOKENIZER] apply_merges_ok\n[REAP_TOKENIZER] loader_begin\n[REAP_TOKENIZER] loader_ok\n[REAP_TOKENIZER] vocab=32000\n[REAP_TOKENIZER] merges=61249\n[REAP_TOKENIZER] bundle_ready\n[REAP_TOKENIZER] apply_vocab_begin\n[REAP_TOKENIZER] apply_vocab_ok\n[REAP_TOKENIZER] apply_merges_begin\n[REAP_TOKENIZER] apply_merges_ok\n[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+VK_PHYS ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 type=2 discrete=1 compute=1 localGB=31.86
+VK_PHYS_DEDUP ordinal=1 name=Microsoft Direct3D12 (AMD Radeon AI PRO R9700) vendor=0x1002 device=0x7551 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=1 name=AMD Radeon(TM) Graphics vendor=0x1002 device=0x13C0 type=1 discrete=0 compute=1 localGB=31.83
+VK_PHYS_DEDUP ordinal=3 name=Microsoft Direct3D12 (AMD Radeon(TM) Graphics) vendor=0x1002 device=0x13C0 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=2 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E type=2 discrete=1 compute=1 localGB=15.98
+VK_PHYS_DEDUP ordinal=5 name=Microsoft Direct3D12 (AMD Radeon RX 7800 XT) vendor=0x1002 device=0x747E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=3 name=Microsoft Direct3D12 (Microsoft Basic Render Driver) vendor=0x1414 device=0x008C type=4 discrete=0 compute=1 localGB=45.61
+[LOAD_TIME] stage=geometry-reconcile elapsed_ms=1248 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[LOAD_TIME] stage=allocate-buffers elapsed_ms=1 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[LOAD_TIME] stage=vulkan-init elapsed_ms=0 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+HOST_Q8_GEMV_FFN=1
+HOST_Q8_GEMV_ATTN=1
+HOST_Q8_GEMV_SSM_IN=1
+HOST_Q8_GEMV_NUMERIC_FINITE=1
+HOST_Q8_GEMV_BOUNDS_SAFE=1
+HOST_Q8_GEMV_REFERENCE_PARITY=1
+HOST_Q8_GEMV_SAFE=1
+[LOAD_TIME] stage=vulkan-q8probe elapsed_ms=0 model=F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+[CHAT_DEEP2_NATIVE] generate_begin loaded=1
+REVERSE_COMPLETION_BEGIN
+GOAL=GENERATION_COMPLETE
+STREAM_STATUS=READY
+TIMER_BASED_START=0
+WOULD_START_STATUS=0
+REVERSE_COMPLETION_PLAN=1
+MODEL_INDEXED=1
+TENSOR_MAP_COMPLETE=1
+HYBRID_LAYER_ROUTE=1
+CHOREOGRAPHY_READY=1
+SPACE_SUFFICIENT=1
+KV_HOTSET_READY=1
+WEIGHT_WINDOW_READY=1
+HOST_Q8_GEMV_SAFE=1
+READY_REASON=ALL_COMPLETION_NEEDS_SATISFIED
+NEXT_ACTION=CALL_GENERATE_STREAM
+READY_WORK_ONLY=1
+REVERSE_COMPLETION_END
+[EMBED_DUMP] token=1724 norm=5.002816e-01 first8=3.806353e-03 1.467490e-02 1.195776e-02 -7.062197e-03 9.240627e-03 -4.345059e-03 3.806353e-03 1.089215e-03
+[S08_LAST_Q] dl=1 q0..5=5.818340e-02 3.836646e-02 8.647870e-02 -1.878589e-04 -2.545613e-01 -1.782106e-01
+[HIDDEN_DUMP] h0..5=1.053461e+00 -7.447134e-01 -1.881691e+00 -8.896413e-01 -7.022647e-01 -9.873745e-01
+[LW_GATE] name=output.weight plannedCpu=0 p2=0 vkEnabled=1 vkInit=1 devices=2 outDim=32000
+[GEMV_TRACE] reason=packed_quant_ok name=output.weight rows=32000 cols=2048 type=14
+[LOGIT_DIAG] top5: 2=13.017260 13=12.917425 673=11.514817 29871=10.712235 313=10.030220
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[GPU] endSubmitWait stage=queue_submit vk=-4
+DEEP2_GPU_DEVICE_LOST mark=1 code=-4 phase=device_lost
+[GPU] downloadFromBuffer failed stage=transfer_wait bytes=8192
+[QKV_DIAG] ropeTheta=10000.0 wq(rows=2048 cols=2048 type=12) wk(rows=256 cols=2048 type=12) wv(rows=256 cols=2048 type=14) bq(cols=0 type=0 b0=0.000000e+00) bk(cols=0 type=0 b0=0.000000e+00) bv(cols=0 type=0 b0=0.000000e+00)
+[GEMV_DUMP] blk.0.attn_q.weight y0..5=7.702283e-02 -5.180573e-02 1.242008e-01 1.068812e-01 2.610689e-02 -1.059618e-01
+[QKV_PROJ] normed_in -1.935209e-03 3.706968e-03 -3.691439e-02 -6.324547e-03 -5.584368e-04 6.151033e-03
+[QKV_PROJ] q 7.702283e-02 -5.180573e-02 1.242008e-01 1.068812e-01 2.610689e-02 -1.059618e-01
+[QKV_PROJ] k -2.188476e-01 -9.061500e-01 6.537302e-01 -2.809153e-01 -2.870173e-01 -5.530241e-01
+[QKV_PROJ] v 1.719404e-03 1.169408e-03 6.953370e-04 1.076651e-03 2.373677e-04 -1.014966e-03
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+
+============================================================
+LINEARW CALL BREAKDOWN BY QUANTIZATION TYPE
+============================================================
+  Q6_K      calls=   15142  ms=    3570.593  MACs=   95857672192  ms/MAC=0.000000
+  IQ2_XS    calls=    2516  ms=    7179.705  MACs=   30403461120  ms/MAC=0.000000
+  TOTAL     calls=       0  ms=   10750.298  MACs=  126261133312
+
+============================================================
+TOP 20 LINEARW CALLS BY CUMULATIVE TIME (ms)
+============================================================
+  TENSOR                                      CALLS           MS           MACs      MS/CALL
+  output.weight                                 113     1774.290     7405568000       15.702
+  blk.0.ffn_down.weight                         113      363.747     1303379968        3.219
+  blk.12.ffn_down.weight                        113      363.563     1303379968        3.217
+  blk.4.ffn_down.weight                         113      362.424     1303379968        3.207
+  blk.18.ffn_down.weight                        113      361.236     1303379968        3.197
+  blk.8.ffn_down.weight                         113      360.721     1303379968        3.192
+  blk.15.ffn_down.weight                        113      360.349     1303379968        3.189
+  blk.1.ffn_down.weight                         113      359.555     1303379968        3.182
+  blk.9.ffn_down.weight                         113      358.200     1303379968        3.170
+  blk.20.ffn_down.weight                        113      357.390     1303379968        3.163
+  blk.7.ffn_down.weight                         113      356.066     1303379968        3.151
+  blk.21.ffn_gate.weight                        113       40.414     1303379968        0.358
+  blk.11.ffn_gate.weight                        113       39.264     1303379968        0.347
+  blk.16.ffn_gate.weight                        113       38.970     1303379968        0.345
+  blk.6.ffn_gate.weight                         113       38.858     1303379968        0.344
+  blk.13.ffn_gate.weight                        113       38.788     1303379968        0.343
+  blk.5.ffn_gate.weight                         113       38.536     1303379968        0.341
+  blk.14.ffn_gate.weight                        113       38.210     1303379968        0.338
+  blk.2.ffn_gate.weight                         113       38.081     1303379968        0.337
+  blk.18.ffn_gate.weight                        113       38.079     1303379968        0.337
+============================================================
+[AGENT] GENERATION_RECEIPT prompt=7 generated=256 completed=1 cancelled=0 stop_reason=16 stop=COMPLETED
+[BRIDGE_GEN] gpu_dispatches=143 gpu_fallbacks=0 submissions=143 quant_kernels=560480 chars=855 model_loaded=1 device_lost=1
+[BRIDGE_DEVICE_LOST] refusing to return a CPU fallback result
+[CHAT_DEEP2_NATIVE] generate_return chars=98
+[CHAT_OUTPUT_APPEND] hwnd=00000000025D0426 len=6 tid=9692
+[CHAT_OUTPUT_APPEND] hwnd=00000000025D0426 len=98 tid=9692
+[CHAT_OUTPUT_APPEND] hwnd=00000000025D0426 len=4 tid=9692
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
+[G54] save hwndMain=0000000004B40C4E isZoomed=0 showCmd=1 normal=(182,181,1568,1360)
