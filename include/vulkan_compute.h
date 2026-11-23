@@ -564,4 +564,25 @@ private:
     
     // Helper for creating staging buffers (reduces code duplication)
     bool CreateStagingBuffer(size_t size, VkBuffer& buffer, VkDeviceMemory& memory);
+
+#ifdef RAWRXD_VULKAN_FAULT_INJECTION
+    // Test-only instrumentation (compiled ONLY into the dedicated fault-
+    // injection target; absent from every production build). These let a test
+    // drive the command-buffer pool lifecycle directly and steer the injected
+    // failure stage without altering production behavior.
+public:
+    bool TestInitCommandBufferPool(uint32_t n) { return InitializeCommandBufferPool(n); }
+    void TestCleanupCommandBufferPool() { CleanupCommandBufferPool(); }
+    // stage: 0=off, 1=fail vkAllocateCommandBuffers, 2=fail vkCreateFence at
+    // fence_fail_index, 3=throw bad_alloc (prepare), 4=throw bad_alloc (publish)
+    void SetFaultStageForTest(int stage, int fence_fail_index = 0) {
+        fault_stage_ = stage;
+        fault_fence_index_ = fence_fail_index;
+    }
+    bool TestPoolPopulated() const { return !command_buffer_pool_.empty(); }
+    size_t TestAvailableCount() const { return available_buffer_indices_.size(); }
+private:
+    int fault_stage_ = 0;
+    int fault_fence_index_ = 0;
+#endif
 };

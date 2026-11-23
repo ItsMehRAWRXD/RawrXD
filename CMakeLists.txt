@@ -2824,6 +2824,74 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
     endif()
 
+    # ------------------------------------------------------------------------
+    # Sprint9 B05-T1/T2: command-buffer pool fault-injection target.
+    #
+    # This is a dedicated TEST VARIANT, fully isolated from the production
+    # rawrxd_gpu_compute library: it recompiles the same sources with
+    # RAWRXD_VULKAN_FAULT_INJECTION defined so VulkanCompute carries the
+    # deterministic injection hooks. The test executable links ONLY this
+    # variant (never the production library), so there is no duplicate-symbol
+    # or ODR contact between instrumented and production VulkanCompute. No
+    # production target gains a dependency here.
+    # ------------------------------------------------------------------------
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/vulkan_compute.cpp"
+       AND EXISTS "${CMAKE_SOURCE_DIR}/tools/vulkan_cmdpool_faultinject_test.cpp")
+        add_library(rawrxd_gpu_compute_fi STATIC
+            src/deep2/vulkan_compute.cpp
+            src/vulkan_compute.cpp
+            src/vulkan_compute_attn.cpp
+            src/deep2/quant_dot_dispatch.cpp
+            src/deep2/QuantKernelRegistry.cpp
+            src/deep2/asm_stubs.cpp
+            src/deep2/lavapath/GpuDeviceLostReset.cpp
+            src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
+            src/streaming_gguf_loader.cpp
+            src/gguf_loader.cpp
+            src/gguf_vocab_resolver.cpp
+            src/utils/Diagnostics.cpp
+        )
+        target_include_directories(rawrxd_gpu_compute_fi PUBLIC
+            ${CMAKE_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/src/deep2
+            ${CMAKE_SOURCE_DIR}/include
+        )
+        target_compile_definitions(rawrxd_gpu_compute_fi PRIVATE
+            NOMINMAX _CRT_SECURE_NO_WARNINGS
+            RAWRXD_VULKAN_FAULT_INJECTION
+            DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders")
+        if(TARGET ggml_interface)
+            target_link_libraries(rawrxd_gpu_compute_fi PUBLIC ggml_interface)
+        endif()
+        if(TARGET Vulkan::Vulkan)
+            target_link_libraries(rawrxd_gpu_compute_fi PUBLIC Vulkan::Vulkan)
+        endif()
+        if(MSVC)
+            target_compile_options(rawrxd_gpu_compute_fi PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+        else()
+            target_compile_options(rawrxd_gpu_compute_fi PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+        endif()
+
+        add_executable(vulkan_cmdpool_faultinject_test
+            tools/vulkan_cmdpool_faultinject_test.cpp
+        )
+        target_compile_definitions(vulkan_cmdpool_faultinject_test PRIVATE
+            RAWRXD_VULKAN_FAULT_INJECTION)
+        target_link_libraries(vulkan_cmdpool_faultinject_test PRIVATE rawrxd_gpu_compute_fi)
+        if(TARGET Vulkan::Vulkan)
+            target_link_libraries(vulkan_cmdpool_faultinject_test PRIVATE Vulkan::Vulkan)
+        endif()
+        if(MSVC)
+            target_compile_options(vulkan_cmdpool_faultinject_test PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+        else()
+            target_compile_options(vulkan_cmdpool_faultinject_test PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+        endif()
+        set_target_properties(vulkan_cmdpool_faultinject_test PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+        message(STATUS "B05 fault-injection target enabled (rawrxd_gpu_compute_fi + vulkan_cmdpool_faultinject_test)")
+    endif()
+
     # Real class-level GDN dispatch probe. The independent shader probe proves
     # the SPIR-V contract; this target exercises the production
     # VulkanCompute::DispatchGdn state map, uploads, submission, download, and

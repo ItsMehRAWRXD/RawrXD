@@ -133,6 +133,9 @@ bool VulkanCompute::InitializeCommandBufferPool(uint32_t pool_size) {
 
     // --- Prepare phase: allocate command buffers into a local vector. ---
     try {
+#ifdef RAWRXD_VULKAN_FAULT_INJECTION
+        if (fault_stage_ == 3) throw std::bad_alloc();  // test-only: C++ alloc failure (prepare)
+#endif
         buffers.resize(pool_size);
     } catch (const std::bad_alloc&) {
         std::cerr << "InitializeCommandBufferPool: C++ allocation failure "
@@ -146,6 +149,14 @@ bool VulkanCompute::InitializeCommandBufferPool(uint32_t pool_size) {
     alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     alloc_info.commandBufferCount = pool_size;
 
+    // Injected allocation failure executes BEFORE the real call, so the guard's
+    // ownership state correctly reflects that no command buffers were acquired.
+#ifdef RAWRXD_VULKAN_FAULT_INJECTION
+    if (fault_stage_ == 1) {
+        std::cerr << "FAULT[cmdpool]: injected vkAllocateCommandBuffers failure" << std::endl;
+        return false;  // buffers_owned == false: guard frees nothing
+    }
+#endif
     if (vkAllocateCommandBuffers(device_, &alloc_info, buffers.data()) != VK_SUCCESS) {
         std::cerr << "Failed to allocate command buffers for pool" << std::endl;
         return false;  // allocation failed: handles not valid; guard frees nothing
@@ -166,6 +177,14 @@ bool VulkanCompute::InitializeCommandBufferPool(uint32_t pool_size) {
         VkFenceCreateInfo fence_info{};
         fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;  // Start signaled (available)
+#ifdef RAWRXD_VULKAN_FAULT_INJECTION
+        if (fault_stage_ == 2 && static_cast<int>(i) == fault_fence_index_) {
+            std::cerr << "FAULT[cmdpool]: injected vkCreateFence failure at index "
+                      << i << " (rolling back " << rollback.fences_created
+                      << " fences + command buffers)" << std::endl;
+            return false;
+        }
+#endif
         if (vkCreateFence(device_, &fence_info, nullptr, &fences[i]) != VK_SUCCESS) {
             std::cerr << "Failed to create fence for command buffer pool" << std::endl;
             return false;  // guard destroys fences[0..fences_created) and buffers
@@ -180,6 +199,9 @@ bool VulkanCompute::InitializeCommandBufferPool(uint32_t pool_size) {
     std::vector<CommandBufferPool> published;
     std::queue<size_t> fresh;
     try {
+#ifdef RAWRXD_VULKAN_FAULT_INJECTION
+        if (fault_stage_ == 4) throw std::bad_alloc();  // test-only: C++ alloc failure (publish)
+#endif
         published.resize(pool_size);
         for (uint32_t i = 0; i < pool_size; ++i) {
             published[i].buffer = buffers[i];
