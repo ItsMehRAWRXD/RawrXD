@@ -551,8 +551,11 @@ private:
     std::vector<std::pair<VkBuffer, VkDeviceMemory>> allocated_buffers_;
     std::unordered_map<std::string, VkDescriptorSetLayout> descriptor_layouts_;
     
-    // Helper methods for command buffer pool management
-    void InitializeCommandBufferPool(uint32_t pool_size = 4);
+    // Helper methods for command buffer pool management.
+    // Returns true only when the entire pool (command buffers + fences + the
+    // availability queue) was published successfully. False means the pool is
+    // left empty and the caller must treat initialization as failed (B05).
+    bool InitializeCommandBufferPool(uint32_t pool_size = 4);
     void CleanupCommandBufferPool();
     
     // Helper for offset-based buffer copies (KV cache updates)

@@ -15,6 +15,7 @@
 #include <sstream>
 #include <cmath>
 #include <cstring>
+#include <new>
 #if defined(_MSC_VER) || defined(__x86_64__)
 #include <immintrin.h>
 #endif
@@ -54,8 +55,14 @@ bool VulkanCompute::Initialize() {
         return false;
     }
     
-    // Initialize async command buffer pool
-    InitializeCommandBufferPool(4);  // Start with 4 reusable command buffers
+    // Initialize async command buffer pool. Fail closed: a pool that could not
+    // be fully published leaves the object unusable, so propagate the failure
+    // instead of printing success and returning true (B05).
+    if (!InitializeCommandBufferPool(4)) {  // Start with 4 reusable command buffers
+        std::cerr << "Failed to initialize command buffer pool" << std::endl;
+        Cleanup();
+        return false;
+    }
     
     std::cout << "Vulkan initialized successfully on device: " << device_info_.device_name << std::endl;
     std::cout << "AMD Device: " << (IsAMDDevice() ? "Yes" : "No") << std::endl;
@@ -64,45 +71,167 @@ bool VulkanCompute::Initialize() {
     return true;
 }
 
-void VulkanCompute::InitializeCommandBufferPool(uint32_t pool_size) {
-    command_buffer_pool_.resize(pool_size);
-    
+bool VulkanCompute::InitializeCommandBufferPool(uint32_t pool_size) {
+    // --- Contract: reject repeated initialization while a pool is live. ---
+    // Appending availability indices onto an existing queue or resizing over
+    // live entries would corrupt the free list (duplicate acquires) or leak
+    // fences. Re-initialization requires CleanupCommandBufferPool() first.
+    if (!command_buffer_pool_.empty() || !available_buffer_indices_.empty()) {
+        std::cerr << "InitializeCommandBufferPool: pool already initialized; "
+                     "refusing duplicate init (call CleanupCommandBufferPool first)"
+                  << std::endl;
+        return false;
+    }
+    if (device_ == VK_NULL_HANDLE || command_pool_ == VK_NULL_HANDLE) {
+        std::cerr << "InitializeCommandBufferPool: device/command pool not ready" << std::endl;
+        return false;
+    }
+    if (pool_size == 0) {
+        std::cerr << "InitializeCommandBufferPool: pool_size must be > 0" << std::endl;
+        return false;
+    }
+
+    // Temporary ownership: nothing is published to member state until every
+    // Vulkan allocation below has succeeded.
+    std::vector<VkCommandBuffer> buffers;
+    std::vector<VkFence> fences;
+
+    // RAII rollback guard. It tracks PRECISE ownership:
+    //   buffers_owned  - true only after vkAllocateCommandBuffers succeeds, so a
+    //                    failed allocation (whose output handles are not
+    //                    guaranteed valid) is never freed.
+    //   fences_created - count of the fence prefix [0, fences_created) that was
+    //                    actually created, so a mid-loop failure destroys only
+    //                    the fences that exist.
+    // On any non-committed scope exit it releases exactly what was acquired.
+    struct RollbackGuard {
+        VkDevice device;
+        VkCommandPool pool;
+        const std::vector<VkCommandBuffer>& buffers;
+        const std::vector<VkFence>& fences;
+        bool buffers_owned = false;
+        size_t fences_created = 0;
+        bool committed = false;
+        RollbackGuard(VkDevice d, VkCommandPool p,
+                      const std::vector<VkCommandBuffer>& b,
+                      const std::vector<VkFence>& f)
+            : device(d), pool(p), buffers(b), fences(f) {}
+        ~RollbackGuard() {
+            if (committed) return;
+            for (size_t i = 0; i < fences_created && i < fences.size(); ++i) {
+                if (fences[i]) vkDestroyFence(device, fences[i], nullptr);
+            }
+            if (buffers_owned) {
+                for (VkCommandBuffer buffer : buffers) {
+                    if (buffer) vkFreeCommandBuffers(device, pool, 1, &buffer);
+                }
+            }
+        }
+        RollbackGuard(const RollbackGuard&) = delete;
+        RollbackGuard& operator=(const RollbackGuard&) = delete;
+    } rollback(device_, command_pool_, buffers, fences);
+
+    // --- Prepare phase: allocate command buffers into a local vector. ---
+    try {
+        buffers.resize(pool_size);
+    } catch (const std::bad_alloc&) {
+        std::cerr << "InitializeCommandBufferPool: C++ allocation failure "
+                     "preparing command buffer array" << std::endl;
+        return false;  // nothing acquired yet
+    }
+
     VkCommandBufferAllocateInfo alloc_info{};
     alloc_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     alloc_info.commandPool = command_pool_;
     alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     alloc_info.commandBufferCount = pool_size;
-    
-    std::vector<VkCommandBuffer> buffers(pool_size);
+
     if (vkAllocateCommandBuffers(device_, &alloc_info, buffers.data()) != VK_SUCCESS) {
         std::cerr << "Failed to allocate command buffers for pool" << std::endl;
-        return;
+        return false;  // allocation failed: handles not valid; guard frees nothing
     }
-    
-    // Create fences and populate pool
+    rollback.buffers_owned = true;  // command buffers are now owned by this scope
+
+    // --- Fence creation phase: every fence is tracked in `fences` so the guard
+    //     can destroy exactly the prefix already created on failure. ---
+    try {
+        fences.resize(pool_size, VK_NULL_HANDLE);
+    } catch (const std::bad_alloc&) {
+        std::cerr << "InitializeCommandBufferPool: C++ allocation failure "
+                     "preparing fence array" << std::endl;
+        return false;  // guard frees the command buffers allocated above
+    }
+
     for (uint32_t i = 0; i < pool_size; ++i) {
         VkFenceCreateInfo fence_info{};
         fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;  // Start signaled (available)
-        
-        if (vkCreateFence(device_, &fence_info, nullptr, &command_buffer_pool_[i].fence) != VK_SUCCESS) {
+        if (vkCreateFence(device_, &fence_info, nullptr, &fences[i]) != VK_SUCCESS) {
             std::cerr << "Failed to create fence for command buffer pool" << std::endl;
-            return;
+            return false;  // guard destroys fences[0..fences_created) and buffers
         }
-        
-        command_buffer_pool_[i].buffer = buffers[i];
-        command_buffer_pool_[i].is_available = true;
-        available_buffer_indices_.push(i);
+        rollback.fences_created = static_cast<size_t>(i) + 1;
     }
-    
+
+    // --- Publish phase: assemble into locals first, then commit with noexcept
+    //     swaps. If any C++ allocation throws here, the members are never
+    //     touched (they stay in their original empty state) and the guard
+    //     releases every Vulkan object we own. ---
+    std::vector<CommandBufferPool> published;
+    std::queue<size_t> fresh;
+    try {
+        published.resize(pool_size);
+        for (uint32_t i = 0; i < pool_size; ++i) {
+            published[i].buffer = buffers[i];
+            published[i].fence = fences[i];
+            published[i].is_available = true;
+        }
+        for (uint32_t i = 0; i < pool_size; ++i) {
+            fresh.push(i);
+        }
+    } catch (const std::bad_alloc&) {
+        std::cerr << "InitializeCommandBufferPool: C++ allocation failure "
+                     "publishing pool (members left untouched)" << std::endl;
+        return false;  // guard releases buffers+fences; members still empty
+    }
+
+    // Commit: both swaps are noexcept, so the members transition atomically
+    // from empty to fully published (or stay empty on the paths above).
+    command_buffer_pool_.swap(published);
+    available_buffer_indices_.swap(fresh);
+    rollback.committed = true;  // ownership transferred to members; guard disarmed
     std::cout << "Initialized command buffer pool with " << pool_size << " buffers" << std::endl;
+    return true;
 }
 
 void VulkanCompute::CleanupCommandBufferPool() {
+    // Precondition: Cleanup() only calls this after a successful
+    // vkDeviceWaitIdle, so no command buffer is still in flight. That idle
+    // boundary is the quarantine gate; device/command_pool_ are valid here and
+    // remain valid until after this returns.
+    if (device_ != VK_NULL_HANDLE && command_pool_ != VK_NULL_HANDLE) {
+        // Free the command buffers we own while their pool is still alive.
+        // Collect non-null handles and null the slots so a partially published
+        // pool (see InitializeCommandBufferPool rollback) cannot double-free.
+        std::vector<VkCommandBuffer> owned;
+        owned.reserve(command_buffer_pool_.size());
+        for (auto& cmd_buf : command_buffer_pool_) {
+            if (cmd_buf.buffer) {
+                owned.push_back(cmd_buf.buffer);
+                cmd_buf.buffer = nullptr;
+            }
+        }
+        if (!owned.empty()) {
+            vkFreeCommandBuffers(device_, command_pool_,
+                static_cast<uint32_t>(owned.size()), owned.data());
+        }
+    }
     for (auto& cmd_buf : command_buffer_pool_) {
         if (cmd_buf.fence) {
             vkDestroyFence(device_, cmd_buf.fence, nullptr);
+            cmd_buf.fence = nullptr;  // prevent double release
         }
+        cmd_buf.is_available = false;
     }
     command_buffer_pool_.clear();
     while (!available_buffer_indices_.empty()) {
