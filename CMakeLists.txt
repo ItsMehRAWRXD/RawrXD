@@ -4285,6 +4285,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32IDE_VoiceAssistantPanel.cpp
         src/debug/DapService.cpp
         src/ui/CallStackIntegration.cpp
+        src/ui/MarkdownRtf.cpp
         src/win32app/ScreenPilotModelHub.cpp
         src/win32app/ScreenPilotLoopback.cpp
         src/win32app/ScreenPilotCapture.cpp
@@ -7378,6 +7379,15 @@ endif()
 
 # Portable install / package rules (M-CFG-01 / M-CFG-07).
 include(${CMAKE_SOURCE_DIR}/cmake/Install.cmake OPTIONAL)
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
+    add_executable(q8k_dispatch_smoke tests/deep2/q8k_dispatch_smoke.cpp)
+    target_include_directories(q8k_dispatch_smoke PRIVATE
+        "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
+    target_link_libraries(q8k_dispatch_smoke PRIVATE deep2_engine_lib)
+    target_compile_features(q8k_dispatch_smoke PRIVATE cxx_std_17)
+    add_test(NAME q8k_dispatch_smoke COMMAND q8k_dispatch_smoke)
+endif()
 
 # Authoritative native configuration subsystem (M-CFG-02 / M-CFG-03 / M-CFG-04).
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/config/AppPaths.cpp")

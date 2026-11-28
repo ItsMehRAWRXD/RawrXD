@@ -250,7 +250,13 @@ public:
     bool DispatchGemvQuant(int type, const void* weights, size_t weightBytes,
                            DeviceBuf& input, DeviceBuf& output,
                            uint32_t rows, uint32_t cols,
-                           uint64_t cacheKey = 0);
+uint64_t cacheKey = 0);
+
+    // Test-only explicit Q8_K dispatch (isolated harness). Never used by the
+    // production forward path.
+    bool DispatchGemvQ8KTest(const void* weights, size_t weightBytes,
+                             DeviceBuf& input, DeviceBuf& output,
+                             uint32_t rows, uint32_t cols);
 
     bool PrefetchWeight(const void* weights, size_t bytes, uint32_t& slot);
     bool SubmitGemvPrefetch(uint32_t slot, DeviceBuf& input, DeviceBuf& output,
@@ -371,6 +377,12 @@ public:
         uint32_t weightBytes = 0;
         uint32_t batch = 1;
     };
+    static_assert(sizeof(QBatchPush) == 20, "QBatchPush must be 20 bytes");
+    static_assert(offsetof(QBatchPush, type) == 0, "type offset");
+    static_assert(offsetof(QBatchPush, rows) == 4, "rows offset");
+    static_assert(offsetof(QBatchPush, cols) == 8, "cols offset");
+    static_assert(offsetof(QBatchPush, weightBytes) == 12, "weightBytes offset");
+    static_assert(offsetof(QBatchPush, batch) == 16, "batch offset");
     VkPipeline qBatchPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout qBatchPipelineLayout_ = VK_NULL_HANDLE;
 
