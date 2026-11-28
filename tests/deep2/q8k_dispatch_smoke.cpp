@@ -65,10 +65,11 @@ int main() {
     };
     for (int g = 0; g < 8; ++g) {
         std::vector<unsigned char> zw = w;
-        for (int i = 4; i < 8; ++i) zw[i] &= 0x3F;
-        for (int i = 8; i < 12; ++i) zw[i] = 0;
+        for (int i = 4; i < 8; ++i) zw[i] &= 0xC0;
+        for (int i = 8; i < 12; ++i) zw[i] &= 0x0F;
         std::vector<unsigned char> aw = zw;
-        if (g < 4) aw[8 + g] |= 0x01; else aw[8 + (g - 4)] |= 0x10;
+        if (g < 4) aw[4 + g] = (aw[4 + g] & 0xC0) | 0x01;
+        else aw[8 + (g - 4)] = (aw[8 + (g - 4)] & 0x0F) | 0x10;
         const double oz = rawrxd::test::q8k::vec_dot_q4_K_q8_K(zw.data(), zw.size(), x8, 256);
         const double oa = rawrxd::test::q8k::vec_dot_q4_K_q8_K(aw.data(), aw.size(), x8, 256);
         const double gz = runGpu(zw), ga = runGpu(aw);
