@@ -7,25 +7,17 @@
  */
 
 #include "action_executor.hpp"
-
-#include <QFile>
-#include <QDir>
-#include <QFileInfo>
-#include <QProcess>
-#include <QStandardPaths>
-#include <QDateTime>
-#include <QJsonDocument>
-#include <QDebug>
-#include <QTimer>
-#include <QtConcurrent>
-#include <QFuture>
+#include "acceptance_gate.hpp"
+#include "model_invoker.hpp"
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 
 /**
  * @brief Constructor
  */
 ActionExecutor::ActionExecutor(QObject* parent)
     : QObject(parent)
-    , m_process(std::make_unique<QProcess>(this))
+    , m_process(std::make_unique<NativeProcess>())
 {
     m_context.projectRoot = QDir::currentPath();
 }
@@ -41,7 +33,7 @@ ActionExecutor::~ActionExecutor() = default;
 void ActionExecutor::setContext(const ExecutionContext& context)
 {
     m_context = context;
-    qDebug() << "[ActionExecutor] Context set - projectRoot:" << m_context.projectRoot;
+    qInfo() << "[ActionExecutor] Context set - projectRoot:" << m_context.projectRoot;
 }
 
 /**
@@ -49,7 +41,7 @@ void ActionExecutor::setContext(const ExecutionContext& context)
  */
 bool ActionExecutor::executeAction(Action& action)
 {
-    qDebug() << "[ActionExecutor] Executing action:" << action.description;
+    qInfo() << "[ActionExecutor] Executing action:" << action.description;
 
     switch (action.type) {
     case ActionType::FileEdit:
@@ -152,11 +144,8 @@ void ActionExecutor::executePlan(const QJsonArray& actions, bool stopOnError)
 void ActionExecutor::cancelExecution()
 {
     m_cancelled = true;
-    if (m_process->state() == QProcess::Running) {
-        m_process->terminate();
-        m_process->waitForFinished(5000);
-    }
-    qDebug() << "[ActionExecutor] Execution cancelled";
+    // NativeProcess is synchronous - no running process to terminate
+    qInfo() << "[ActionExecutor] Execution cancelled";
 }
 
 /**
@@ -338,7 +327,7 @@ bool ActionExecutor::handleSearchFiles(Action& action)
     result["matches"] = matchCount;
     result["results"] = results;
 
-    action.result = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    action.result = QString::fromStdString(NativeJson::toJson(result));
     return true;
 }
 
@@ -357,7 +346,19 @@ bool ActionExecutor::handleRunBuild(Action& action)
 
     QJsonObject result = executeCommand("cmake", args, m_context.timeoutMs);
 
-    action.result = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    action.result = QString::fromStdString(NativeJson::toJson(result));
+    // Acceptance-aware return: the gate sets accepted/success in the result.
+    // Fall back to the legacy exit-code rule for handlers that do not run the
+    // gate, so ungated actions keep their existing behaviour.
+    if (result.contains("accepted"))
+        return result.value("accepted").toBool(false);
+    if (result.contains("accepted"))
+            return result.value("accepted").toBool(false);
+        // Ungated handlers: require an explicit exitCode. Qt converts a missing
+    // key to 0, which would otherwise read as success for a result that never
+    // ran a process.
+    if (!result.contains("exitCode") || !result.value("exitCode").isDouble())
+        return false;
     return result.value("exitCode").toInt() == 0;
 }
 
@@ -375,7 +376,14 @@ bool ActionExecutor::handleExecuteTests(Action& action)
 
     QJsonObject result = executeCommand("ctest", args, m_context.timeoutMs);
 
-    action.result = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    action.result = QString::fromStdString(NativeJson::toJson(result));
+    if (result.contains("accepted"))
+            return result.value("accepted").toBool(false);
+        // Ungated handlers: require an explicit exitCode. Qt converts a missing
+    // key to 0, which would otherwise read as success for a result that never
+    // ran a process.
+    if (!result.contains("exitCode") || !result.value("exitCode").isDouble())
+        return false;
     return result.value("exitCode").toInt() == 0;
 }
 
@@ -403,7 +411,14 @@ bool ActionExecutor::handleCommitGit(Action& action)
 
     QJsonObject result = executeCommand("git", args, m_context.timeoutMs);
 
-    action.result = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    action.result = QString::fromStdString(NativeJson::toJson(result));
+    if (result.contains("accepted"))
+            return result.value("accepted").toBool(false);
+        // Ungated handlers: require an explicit exitCode. Qt converts a missing
+    // key to 0, which would otherwise read as success for a result that never
+    // ran a process.
+    if (!result.contains("exitCode") || !result.value("exitCode").isDouble())
+        return false;
     return result.value("exitCode").toInt() == 0;
 }
 
@@ -427,7 +442,14 @@ bool ActionExecutor::handleInvokeCommand(Action& action)
 
     QJsonObject result = executeCommand(command, args, m_context.timeoutMs);
 
-    action.result = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    action.result = QString::fromStdString(NativeJson::toJson(result));
+    if (result.contains("accepted"))
+            return result.value("accepted").toBool(false);
+        // Ungated handlers: require an explicit exitCode. Qt converts a missing
+    // key to 0, which would otherwise read as success for a result that never
+    // ran a process.
+    if (!result.contains("exitCode") || !result.value("exitCode").isDouble())
+        return false;
     return result.value("exitCode").toInt() == 0;
 }
 
@@ -436,10 +458,65 @@ bool ActionExecutor::handleInvokeCommand(Action& action)
  */
 bool ActionExecutor::handleRecursiveAgent(Action& action)
 {
-    // Placeholder for recursive agent call
-    // Would invoke ModelInvoker again with new wish
-    action.result = "Recursive agent invocation not yet implemented";
-    return false;
+    // Extract the wish/prompt from action parameters
+    QString wish;
+    if (action.params.contains("wish")) {
+        wish = action.params["wish"].toString();
+    } else if (action.params.contains("prompt")) {
+        wish = action.params["prompt"].toString();
+    } else if (action.params.contains("query")) {
+        wish = action.params["query"].toString();
+    } else if (action.params.contains("message")) {
+        wish = action.params["message"].toString();
+    } else {
+        action.result = "Recursive agent invocation: no wish/prompt provided";
+        return false;
+    }
+
+    if (wish.isEmpty()) {
+        action.result = "Recursive agent invocation: empty wish";
+        return false;
+    }
+
+    try {
+        // Create ModelInvoker for recursive agent invocation
+        ModelInvoker invoker;
+
+        // Build invocation parameters
+        InvocationParams params;
+        params.wish = wish;
+
+        // Add context from action params if available
+        if (action.params.contains("context")) {
+            params.context = action.params["context"].toString();
+        }
+        if (action.params.contains("codebase")) {
+            params.codebase = action.params["codebase"].toString();
+        }
+
+        // Invoke the model to get a structured plan
+        LLMResponse response = invoker.invoke(params);
+
+        if (response.rawOutput.isEmpty() && response.parsedPlan.isEmpty()) {
+            action.result = "Recursive agent invocation: model returned empty response";
+            return false;
+        }
+
+        // Store the structured plan as result
+        QJsonObject resultObj;
+        resultObj["wish"] = wish;
+        resultObj["rawOutput"] = response.rawOutput;
+        resultObj["parsedPlan"] = response.parsedPlan;
+        resultObj["invoked"] = true;
+
+        action.result = QString::fromStdString(NativeJson::toJson(resultObj));
+        qInfo() << "[ActionExecutor] Recursive agent invocation completed for:" << wish;
+        return true;
+
+    } catch (const std::exception& e) {
+        action.result = QString("Recursive agent invocation error: %1").arg(e.what());
+        return false;
+    }
 }
 
 /**
@@ -495,7 +572,7 @@ bool ActionExecutor::createBackup(const QString& filePath)
     bool success = QFile::copy(filePath, backupPath);
     if (success) {
         m_backups[filePath] = backupPath;
-        qDebug() << "[ActionExecutor] Backup created:" << backupPath;
+        qInfo() << "[ActionExecutor] Backup created:" << backupPath;
     }
 
     return success;
@@ -529,7 +606,13 @@ QJsonObject ActionExecutor::executeCommand(const QString& command,
 {
     QJsonObject result;
     result["command"] = command;
-    result["args"] = QJsonArray::fromStringList(args);
+    
+    // Convert QStringList to JSON array
+    QJsonArray argsArray;
+    for (const auto& arg : args) {
+        argsArray.append(arg);
+    }
+    result["args"] = argsArray;
 
     if (m_context.dryRun) {
         result["exitCode"] = 0;
@@ -537,19 +620,68 @@ QJsonObject ActionExecutor::executeCommand(const QString& command,
         return result;
     }
 
-    m_process->setWorkingDirectory(m_context.projectRoot);
-    m_process->start(command, args);
-
-    if (!m_process->waitForFinished(timeoutMs)) {
-        m_process->kill();
-        result["exitCode"] = -1;
-        result["error"] = "Command timed out after " + QString::number(timeoutMs) + "ms";
-        return result;
+    // Convert QStringList to vector<string> for NativeProcess
+    std::vector<std::string> nativeArgs;
+    for (const auto& arg : args) {
+        nativeArgs.push_back(arg.toStdString());
     }
 
-    result["exitCode"] = m_process->exitCode();
-    result["stdout"] = QString::fromUtf8(m_process->readAllStandardOutput());
-    result["stderr"] = QString::fromUtf8(m_process->readAllStandardError());
+    // Execute using NativeProcess (real CreateProcessW, not QProcess stub)
+    NativeProcessResult procResult = NativeProcess::execute(
+        command.toStdString(),
+        nativeArgs,
+        m_context.projectRoot.toStdString(),
+        timeoutMs
+    );
+
+    result["exitCode"] = procResult.exitCode;
+    result["success"] = procResult.success;
+    result["stdout"] = QString::fromStdString(procResult.stdoutOutput);
+    result["stderr"] = QString::fromStdString(procResult.stderrOutput);
+
+    // Acceptance gate: a process that ran is not a task that succeeded. Evaluate
+    // the captured outcome against explicit criteria and expose the first failing
+    // condition so callers cannot promote a non-result into success.
+    {
+        rawrxd::ProcessOutcome outcome;
+        // A launched process always has a real exit code; -1 with an error means
+        // the process never started.
+        outcome.launched   = (procResult.exitCode != -1);
+        outcome.exitCode   = procResult.exitCode;
+        outcome.timedOut   = procResult.timedOut;
+        outcome.error      = procResult.error;
+        outcome.stdoutText = procResult.stdoutOutput;
+        outcome.stderrText = procResult.stderrOutput;
+
+        rawrxd::AcceptanceCriteria criteria;
+        criteria.expectedExit = 0;
+        criteria.failOnTimeout = true;
+
+        // Optional evidence marker declared by the caller/route. Diagnostics that
+        // have a guaranteed success marker (e.g. Deep2's [BRIDGE_GEN]) can require
+        // it; ordinary shell commands leave this empty and are judged on exit only.
+        // Never infer a marker from the command text.
+        if (const char* marker = std::getenv("RAWRXD_ACCEPTANCE_MARKER");
+            marker && *marker) {
+            criteria.stderrMustContain = marker;
+        }
+
+        const rawrxd::AcceptanceResult accepted =
+            rawrxd::EvaluateAcceptance(outcome, criteria);
+        result["accepted"] = accepted.passed;
+        result["firstFailure"] = QString::fromStdString(accepted.firstFailure);
+        if (!accepted.passed) {
+            result["success"] = false;
+            result["error"] = QStringLiteral("ACCEPTANCE_FAIL: ") +
+                              QString::fromStdString(accepted.firstFailure);
+        }
+    }
+
+    if (!procResult.success) {
+        if (!result.contains("error") || result["error"].toString().isEmpty()) {
+            result["error"] = "Command failed with exit code " + QString::number(procResult.exitCode);
+        }
+    }
 
     return result;
 }
