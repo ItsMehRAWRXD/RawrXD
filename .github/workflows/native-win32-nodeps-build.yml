@@ -34,7 +34,7 @@ jobs:
           }
           if (-not $vc -or -not (Test-Path $vc)) { throw 'vcvars64.bat not found on C:' }
           Write-Host "Using vcvars: $vc"
-          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
+          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja -DENABLE_VULKAN=OFF && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native executable exists
         shell: pwsh
