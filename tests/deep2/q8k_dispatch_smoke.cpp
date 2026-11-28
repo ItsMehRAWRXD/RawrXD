@@ -54,7 +54,28 @@ int main() {
             !gpu.DownloadVector(out, output.data(), output.size()) ||
             output[4] != output[4]) ++failures;
     }
-    const double diff = std::fabs(output[4] - double(expect));
+    const double diff = std::fabs(output[17] - double(expect));
     std::printf("DUMP:"); for (int d=0; d<18; ++d) std::printf(" y[%d]=%g", d, output[d]); std::printf(" ref=%g\n", expect);
+
+    auto runGpu = [&](const std::vector<unsigned char>& bw) {
+        std::vector<float> o(18, -1.0f);
+        if (!gpu.DispatchGemvQ8KDump(bw.data(), bw.size(), in, out, 1, 256)) return 0.0;
+        if (!gpu.DownloadVector(out, o.data(), o.size())) return 0.0;
+        return static_cast<double>(o[17]);
+    };
+    for (int g = 0; g < 8; ++g) {
+        std::vector<unsigned char> zw = w;
+        for (int i = 4; i < 8; ++i) zw[i] &= 0x3F;
+        for (int i = 8; i < 12; ++i) zw[i] = 0;
+        std::vector<unsigned char> aw = zw;
+        if (g < 4) aw[8 + g] |= 0x01; else aw[8 + (g - 4)] |= 0x10;
+        const double oz = rawrxd::test::q8k::vec_dot_q4_K_q8_K(zw.data(), zw.size(), x8, 256);
+        const double oa = rawrxd::test::q8k::vec_dot_q4_K_q8_K(aw.data(), aw.size(), x8, 256);
+        const double gz = runGpu(zw), ga = runGpu(aw);
+        const double oc = oz - oa, gc = gz - ga;
+        const double ratio = oc != 0.0 ? gc / oc : 0.0;
+        std::printf("MIN-%02d oracle_corr=%.9g gpu_corr=%.9g ratio=%.9g error=%.9g\n",
+                    g, oc, gc, ratio, std::fabs(gc - oc));
+    }
     return (failures == 0 && diff < 1e-3) ? 0 : 1;
 }
