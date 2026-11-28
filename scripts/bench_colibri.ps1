@@ -8,7 +8,7 @@
 param(
     [string]$Coli = 'F:\rawrxd\3rdparty\colibri\c\coli.cmd',
     [int]$MaxTokens = 128,
-    [string]$Prompt = 'Reply with exactly: PONG_COLIBRI'
+    [string]$Prompt = 'Count from 1 to 120, one number per line.'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -31,6 +31,9 @@ try {
         stream    = $false
         max_tokens = $MaxTokens
     } | ConvertTo-Json -Depth 6
+
+    $warm = @{ model = $model; messages = @(@{ role='user'; content='warmup' }); stream=$false; max_tokens=8 } | ConvertTo-Json -Depth 6
+    Invoke-RestMethod -Uri 'http://127.0.0.1:8000/v1/chat/completions' -Method Post -Body $warm -ContentType 'application/json' -TimeoutSec 300 | Out-Null
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $response = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/v1/chat/completions' `
