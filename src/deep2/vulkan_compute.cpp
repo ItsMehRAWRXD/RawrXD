@@ -4463,6 +4463,9 @@ bool VulkanCompute::DispatchGemvQ8KTest(
     vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
     vkCmdDispatch(cmd, rows, 1, 1);
     recordComputeBarrier(cmd);
+    // In fused mode the command buffer is owned by the layer; endSubmitWait
+    // would free it and the next layer would use a dangling handle.
+    if (!own) return true;
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr);
 }
 
@@ -4510,6 +4513,30 @@ bool VulkanCompute::DispatchGemvQuant(
         !weights || !weightBytes || !rows || !cols ||
         inputBytes > input.size || outputBytes > output.size)
         return fail("ARGS_OR_ARENA");
+
+    static const bool useQ8K = std::getenv("DEEP2_Q4K_Q8K") != nullptr;
+    if (useQ8K && type == 12 && q4kQ8Pipeline_ && weights && weightBytes && rows && cols) {
+        const size_t expected = QuantPackedRowBytes(12, cols) * static_cast<size_t>(rows);
+        if (expected == 0 || weightBytes < expected) return fail("q8k_size");
+        DeviceBuf* wb = nullptr;
+        if (!ensureWeightQuant(12, weights, weightBytes, wb)) return fail("q8k_weight");
+        VkCommandBuffer cmd = fusedCmd_;
+        VkQueryPool query = fusedQuery_;
+        const bool own = !fused_;
+        if (own && !beginCommand(cmd, query, true)) return fail("q8k_begin");
+        VkDescriptorSet set = getQuantDescriptor(*wb, input, output);
+        if (set == VK_NULL_HANDLE) return fail("q8k_desc");
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
+        QBatchPush p{}; p.type = 12; p.rows = rows; p.cols = cols;
+        p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
+        vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+        vkCmdDispatch(cmd, rows, 1, 1);
+        recordComputeBarrier(cmd);
+        if (!own) return true;
+        if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) return fail("q8k_submit");
+        return true;
+    }
 
     if (std::getenv("DEEP2_MOE_PLACE_TRACE")) {
         std::fprintf(stderr,
