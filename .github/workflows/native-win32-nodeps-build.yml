@@ -19,14 +19,23 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Configure and build native IDE (Ninja + BuildTools cl)
+      - name: Configure and build native IDE (Ninja + locate cl on C:)
         shell: pwsh
         run: |
-          $vc = Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\2022\*\VC\Auxiliary\Build\vcvars64.bat' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $vc) { $vc = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\*\VC\Auxiliary\Build\vcvars64.bat' -ErrorAction SilentlyContinue | Select-Object -First 1 }
-          if (-not $vc) { throw 'vcvars64.bat not found' }
+          $vc = $null
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (Test-Path $vswhere) {
+            $inst = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+            if ($inst) { $vc = Join-Path $inst 'VC\Auxiliary\Build\vcvars64.bat' }
+          }
+          if (-not $vc -or -not (Test-Path $vc)) {
+            $found = Get-ChildItem 'C:\' -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem $_.FullName -Recurse -Depth 6 -Filter 'vcvars64.bat' -ErrorAction SilentlyContinue } | Select-Object -First 1
+            if ($found) { $vc = $found.FullName }
+          }
+          if (-not $vc -or -not (Test-Path $vc)) { throw 'vcvars64.bat not found on C:' }
+          Write-Host "Using vcvars: $vc"
           $cfg = '-DRAWRXD_REQUIRE_QT=OFF -DENABLE_VULKAN=OFF -DUSE_ZLIB_FETCHCONTENT=OFF -DFETCHCONTENT_ZLIB=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=TRUE -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_UPDATES_DISCONNECTED=ON'
-          cmd /c "`"$($vc.FullName)`" && cmake -S . -B build-nodeps -G Ninja $cfg && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
+          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja $cfg && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native executable exists
         shell: pwsh
