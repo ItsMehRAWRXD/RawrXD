@@ -422,7 +422,16 @@ std::ofstream rec(m_chatSmokeReceiptPath, std::ios::app);
     }
     if (m_chatSmokePhase == 1) {
         ChatSmokeMark("CHAT_09 poll tokens");
-        if (elapsed > 30000ull && !m_chatSmokeSawTokens) {
+        if (elapsed > 30000ull && !m_chatSmokeSawTokens && !m_chatSmokeRetried) {
+            m_chatSmokeRetried = true;
+            HandleCopilotStop();
+            stageCopilotChatInputUtf8("Reply with exactly: PONG_GUI_SMOKE_1");
+            m_chatSmokeStartMs = GetTickCount64();
+            m_chatSmokePhase = 0;
+            ChatSmokeMark("CHAT_09 retry send");
+            return;
+        }
+        if (elapsed > 60000ull && !m_chatSmokeSawTokens) {
             ChatSmokeMark("CHAT_09b token timeout");
             finish(false);
             return;

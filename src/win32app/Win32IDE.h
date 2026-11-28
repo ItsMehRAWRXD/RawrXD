@@ -2937,7 +2937,8 @@ public:
     std::string m_chatSmokeModelId;
     std::string m_chatSmokeBackend;
     std::atomic<bool> m_chatSmokeFinalized{false};
-    bool m_chatSmokeWatchdogTokensWritten = false;
+    bool m_chatSmokeWatchdogTokensWritten = false;
+    bool m_chatSmokeRetried = false;
     static LRESULT CALLBACK CopilotChatInputProc(HWND hwnd, UINT uMsg,
                                                  WPARAM wParam, LPARAM lParam);
     void installCopilotChatInputSubclass();
