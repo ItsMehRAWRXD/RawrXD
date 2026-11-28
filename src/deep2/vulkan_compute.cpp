@@ -1872,6 +1872,9 @@ VkDescriptorSet VulkanCompute::getQuantDescriptor(
         return VK_NULL_HANDLE;
 
     DeviceBuf* bufs[3]={&w,&in,&out};
+    std::fprintf(stderr, "[DESC_RANGE] out_size=%llu in_size=%llu w_size=%llu\n",
+                 (unsigned long long)out.size, (unsigned long long)in.size,
+                 (unsigned long long)w.size);
     VkDescriptorBufferInfo bi[3]{};
     VkWriteDescriptorSet wr[3]{};
     for(uint32_t i=0;i<3;++i){
