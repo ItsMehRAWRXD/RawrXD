@@ -665,6 +665,7 @@ bool VulkanCompute::createPipelineFromFile(
     std::ifstream f(file, std::ios::binary | std::ios::ate);
     if (!f) return false;
     std::streamsize sz = f.tellg();
+    std::fprintf(stderr, "[SHADER_ID] path=%s bytes=%lld\n", file.c_str(), (long long)sz);
     if (sz <= 0 || (sz % 4) != 0) return false;
     f.seekg(0, std::ios::beg);
 
@@ -4475,7 +4476,10 @@ bool VulkanCompute::DispatchGemvQ8KDump(
 {
     if (!initialized_ || !weights || weightBytes == 0 || !rows || !cols) return false;
     if (!q4kDumpPipeline_) {
-        const std::string spv = shaderPath("gemv_q4k_dump.spv");
+        std::string spv = shaderPath("gemv_q4k_dump.spv");
+        if (spv.empty()) {
+            spv = (std::filesystem::path(__FILE__).parent_path() / "shaders" / "gemv_q4k_dump.spv").string();
+        }
         if (spv.empty() || !createPipelineFromFile(spv, qSetLayout_, sizeof(QBatchPush),
                                                    q4kQ8PipelineLayout_, q4kDumpPipeline_))
             return false;
