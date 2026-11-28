@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(RawrXD-ModelLoader VERSION 1.0.13)
 
+# CI no-Vulkan: stub so Vulkan-dependent test targets configure (IDE target does not use Vulkan)
+if(NOT ENABLE_VULKAN)
+    add_library(Vulkan::Vulkan INTERFACE IMPORTED)
+endif()
+
 # DEEP2_GPU_CODE31_RESET_001 — inject VK lost / Win32 code 31; assert reset seq.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_code31_reset_smoke.cpp" AND
    EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
