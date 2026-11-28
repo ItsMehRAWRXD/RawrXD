@@ -774,6 +774,11 @@ bool VulkanCompute::createPipelines() {
         (void)createPipelineFromFile(
             qt4,qSetLayout_,sizeof(QPush),
             qTiled4xPipelineLayout_,qTiled4xPipeline_);
+    const std::string qk8 = shaderPath("gemv_q4k.spv");
+    if(!qk8.empty())
+        (void)createPipelineFromFile(
+            qk8,qSetLayout_,sizeof(QBatchPush),
+            q4kQ8PipelineLayout_,q4kQ8Pipeline_);
     if(!q8r.empty())
         okQ8r=createPipelineFromFile(
             q8r,qSetLayout_,sizeof(QBatchPush),
@@ -914,6 +919,26 @@ bool VulkanCompute::DispatchGemvQ4KBatch4Row(
     DeviceBuf& inputBatch,DeviceBuf& outputBatch,
     uint32_t rows,uint32_t cols,uint32_t batch)
 {
+    static const bool useQ8K = std::getenv("DEEP2_Q4K_Q8K") != nullptr;
+    if(useQ8K && q4kQ8Pipeline_ && weights && weightBytes && rows && cols) {
+        DeviceBuf* wb=nullptr;
+        if(!ensureWeightQuant(12,weights,weightBytes,wb)) return false;
+        VkCommandBuffer cmd=fusedCmd_;
+        VkQueryPool query=fusedQuery_;
+        const bool own=!fused_;
+        if(own&&!beginCommand(cmd,query,true)) return false;
+        VkDescriptorSet set=getQuantDescriptor(*wb,inputBatch,outputBatch);
+        if(set==VK_NULL_HANDLE) return false;
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,q4kQ8Pipeline_);
+        vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,q4kQ8PipelineLayout_,0,1,&set,0,nullptr);
+        QBatchPush p{}; p.type=12;p.rows=rows;p.cols=cols;
+        p.weightBytes=(uint32_t)weightBytes;p.batch=1;
+        vkCmdPushConstants(cmd,q4kQ8PipelineLayout_,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(p),&p);
+        vkCmdDispatch(cmd,rows,1,1);
+        recordComputeBarrier(cmd);
+        if(!endSubmitWait(cmd,query,GpuWorkKind::ModelCompute,0,0,nullptr)) return false;
+        return true;
+    }
     if(!qBatch4RowPipeline_||!weights||!weightBytes||
        !rows||!cols||!batch||batch>4)
         return false;

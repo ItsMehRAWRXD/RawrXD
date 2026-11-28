@@ -745,6 +745,8 @@ public:
         DeviceBuf& inputBatch, DeviceBuf& outputBatch,
         uint32_t rows, uint32_t cols, uint32_t batch);
     VkPipeline qBatch4RowPipeline_ = VK_NULL_HANDLE;
+    VkPipeline q4kQ8Pipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout q4kQ8PipelineLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout qBatch4RowPipelineLayout_ = VK_NULL_HANDLE;
     // Optional Q4_K tiled path. It is selected only by dispatchQuant for
     // four-or-more-row Q4_K work and falls back to qPipeline_ otherwise.
