@@ -4288,6 +4288,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/ScreenPilotModelHub.cpp
         src/win32app/ScreenPilotLoopback.cpp
         src/win32app/ScreenPilotCapture.cpp
+        src/backend/colibri_client.cpp
         src/win32app/ScreenPilotModelHub.h
         src/win32app/Win32IDE_FileSystemEvents.cpp
         src/win32app/Win32IDE_ContextGovernor.cpp

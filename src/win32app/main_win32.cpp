@@ -16,6 +16,7 @@
 #include "debug/DapService.hpp"
 #include "ScreenPilotLoopback.h"
 #include "ScreenPilotCapture.h"
+#include "backend/colibri_client.h"
 #if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
 #include "Win32IDE_ExtHostWire.h"
 #endif
@@ -589,6 +590,31 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         }
         browser.Shutdown();
         ::ExitProcess(ok && titleMatch && bodyMatch ? 0u : 2u);
+    }
+
+    // Colibri backend smoke: real model, real tokens, measured TPS.
+    if (lpCmdLine && std::strstr(lpCmdLine, "--colibri-smoke")) {
+        RawrXD::Backend::ColibriClient client;
+        std::string response;
+        std::string error;
+        double tps = 0.0;
+        const bool ok = client.Generate("Count from 1 to 20.", 64, response, tps, error);
+        std::string receipt = rawrxdEvidence("COLIBRI_SMOKE.txt");
+        if (const char* env = std::getenv("RAWRXD_COLIBRI_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "COLIBRI_GENERATE=" << (ok ? "PASS" : "FAIL") << "\n"
+                << "TPS=" << tps << "\n"
+                << "RESPONSE=" << response << "\n"
+                << "ERROR=" << error << "\n"
+                << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
+            rec.flush();
+            rec.close();
+        }
+        client.Stop();
+        ::ExitProcess(ok ? 0u : 2u);
     }
 
     // ScreenPilot real window capture acceptance.
