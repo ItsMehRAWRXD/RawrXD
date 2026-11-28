@@ -4477,6 +4477,9 @@ bool VulkanCompute::DispatchGemvQ8KDump(
     if (!initialized_ || !weights || weightBytes == 0 || !rows || !cols) return false;
     if (!q4kDumpPipeline_) {
         std::string spv = shaderPath("gemv_q4k_dump.spv");
+        if (const char* overrideSpv = std::getenv("RAWRXD_Q8K_DUMP_SPV")) {
+            if (*overrideSpv) spv = overrideSpv;
+        }
         if (spv.empty()) {
             spv = (std::filesystem::path(__FILE__).parent_path() / "shaders" / "gemv_q4k_dump.spv").string();
         }
