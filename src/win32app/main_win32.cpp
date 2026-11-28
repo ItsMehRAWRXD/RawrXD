@@ -15,6 +15,7 @@
 #include "rawrxd/ide/AgenticBrowserLayer.hpp"
 #include "debug/DapService.hpp"
 #include "ui/MarkdownRtf.h"
+#include "ScreenPilotModelHub.h"
 #include "ScreenPilotLoopback.h"
 #include "ScreenPilotCapture.h"
 #include "backend/colibri_client.h"
@@ -711,6 +712,84 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                 << "TABLE=" << (table ? "PASS" : "FAIL") << "\n"
                 << "LINK=" << (link ? "PASS" : "FAIL") << "\n"
                 << "FENCED_CODE=" << (fenced ? "PASS" : "FAIL") << "\n"
+                << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
+            rec.flush();
+            rec.close();
+        }
+        ::ExitProcess(ok ? 0u : 2u);
+    }
+
+    // ScreenPilot vision inference acceptance: real capture -> PNG -> base64 ->
+    // provider capability discovery -> multimodal SendVision. Rejects explicitly
+    // when no endpoint / no vision-capable model / inference fails (never a
+    // silent fallback). Functional PASS remains model-gated.
+    if (lpCmdLine && std::strstr(lpCmdLine, "--screenpilot-vision")) {
+        std::string pngPath;
+        if (const char* env = std::getenv("RAWRXD_VISION_PNG")) pngPath = env;
+        bool captured = false;
+        if (pngPath.empty()) {
+            const char* tmp = std::getenv("TEMP");
+            pngPath = std::string(tmp ? tmp : ".") + "\\rawrxd_vision.png";
+            RawrXD::ScreenPilot::CaptureResult cr;
+            captured = RawrXD::ScreenPilot::CaptureIdeWindowPng(pngPath, cr);
+        } else {
+            captured = GetFileAttributesA(pngPath.c_str()) != INVALID_FILE_ATTRIBUTES;
+        }
+        std::string endpoint;
+        if (const char* env = std::getenv("RAWRXD_VISION_URL")) endpoint = env;
+        std::string answer, error, status;
+        bool ok = false;
+        if (!captured) {
+            status = "REJECTED_NO_CAPTURE";
+            error = "no visible IDE window and no RAWRXD_VISION_PNG";
+        } else if (endpoint.empty()) {
+            status = "REJECTED_NO_ENDPOINT";
+            error = "RAWRXD_VISION_URL not set";
+        } else {
+            std::ifstream pf(pngPath, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(pf)),
+                                    std::istreambuf_iterator<char>());
+            static const char* T =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::string b64;
+            b64.reserve(((bytes.size() + 2) / 3) * 4);
+            size_t bi = 0;
+            for (; bi + 3 <= bytes.size(); bi += 3) {
+                unsigned n = (static_cast<unsigned char>(bytes[bi]) << 16) |
+                             (static_cast<unsigned char>(bytes[bi + 1]) << 8) |
+                             static_cast<unsigned char>(bytes[bi + 2]);
+                b64 += T[(n >> 18) & 63]; b64 += T[(n >> 12) & 63];
+                b64 += T[(n >> 6) & 63];  b64 += T[n & 63];
+            }
+            if (bi < bytes.size()) {
+                unsigned n = static_cast<unsigned char>(bytes[bi]) << 16;
+                const bool two = bi + 1 < bytes.size();
+                if (two) n |= static_cast<unsigned char>(bytes[bi + 1]) << 8;
+                b64 += T[(n >> 18) & 63]; b64 += T[(n >> 12) & 63];
+                b64 += two ? T[(n >> 6) & 63] : '='; b64 += '=';
+            }
+            auto& hub = ::ScreenPilot::ModelHub::Instance();
+            hub.Connect(endpoint);
+            std::string modelId;
+            if (!hub.HasVisionModel(modelId, error)) {
+                status = "REJECTED_NO_CAPABLE_MODEL";
+            } else {
+                hub.SetModel(modelId);
+                ok = hub.SendVision(
+                    b64, "Describe what is visible in this screenshot in one sentence.",
+                    answer, error);
+                status = ok ? "PASS" : "REJECTED_INFERENCE_FAILED";
+            }
+        }
+        std::string receipt = rawrxdEvidence("SCREENPILOT_VISION.txt");
+        if (const char* env = std::getenv("RAWRXD_VISION_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "VISION_MODEL_INFERENCE=" << status << "\n"
+                << "ANSWER=" << answer << "\n"
+                << "ERROR=" << error << "\n"
                 << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
             rec.flush();
             rec.close();
