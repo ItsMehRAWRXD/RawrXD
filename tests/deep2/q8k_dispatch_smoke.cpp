@@ -1,4 +1,5 @@
 #include "deep2/vulkan_compute.h"
+#include "q8k_reference_oracle.h"`n#include "q8k_reference_oracle.h"
 
 #include <cmath>
 #include <cstdio>
@@ -44,53 +45,8 @@ int main() {
     }
     if (!gpu.UploadVector(in, input.data(), input.size())) { std::printf("FAIL: upload\n"); return 1; }
 
-    // Independent CPU Q4_K x Q8_K reference (per-32 group).
-    auto ref = [&]() {
-        const float d = 1.0f, dmin = 0.5f;
-        double sum = 0.0;
-        for (uint32_t b = 0; b < 1; ++b) {
-            for (uint32_t j = 0; j < 4; ++j) {
-                for (uint32_t g = 0; g < 2; ++g) {
-                    const uint32_t sb = j * 2 + g;
-                    const uint32_t sc = 1, mn = 0;
-                    const uint32_t base = j * 64 + g * 32;
-                    int dot = 0, sumq = 0;
-                    for (uint32_t l = 0; l < 32; ++l) {
-                        const uint8_t byte = w[16 + j * 32 + l];
-                        const int q = (g == 0) ? (byte & 15) : (byte >> 4);
-                        dot += q * 1; // qs all 1
-                        sumq += 1;
-                    }
-                    (void)sc; (void)mn;
-                    sum += d * (float(sc) * float(dot) - float(mn) * float(sumq));
-                    (void)base;
-                }
-            }
-        }
-        return sum;
-    };
-    // Activation quantization for the reference is qs=1 only when ad=1; our
-    // fixture uses ad = max|x|/127, so compute qs properly.
-    float mx = 0.0f;
-    for (float v : input) mx = std::max(mx, std::fabs(v));
-    const float ad = mx / 127.0f;
-    std::vector<int> qs(256);
-    for (size_t i = 0; i < input.size(); ++i) qs[i] = int(std::lround(input[i] / ad));
-    double expect = 0.0;
-    for (uint32_t j = 0; j < 4; ++j) {
-        for (uint32_t g = 0; g < 2; ++g) {
-            int dot = 0, sumq = 0;
-            for (uint32_t l = 0; l < 32; ++l) {
-                const uint8_t byte = w[16 + j * 32 + l];
-                const int q = (g == 0) ? (byte & 15) : (byte >> 4);
-                const int idx = j * 64 + g * 32 + l;
-                dot += q * qs[idx];
-                sumq += qs[idx];
-            }
-            expect += 1.0 * (1.0 * dot - 0.0 * sumq);
-        }
-    }
-    (void)ref;
+    rawrxd::test::q8k::Q8KBlock x8 = rawrxd::test::q8k::quantize_row_q8_k(input.data(), (int)input.size());
+    const double expect = rawrxd::test::q8k::vec_dot_q4_K_q8_K(w.data(), w.size(), x8, 256);
 
     int failures = 0;
     for (int i = 0; i < 1000; ++i) {
