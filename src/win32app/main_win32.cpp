@@ -556,22 +556,37 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             if (!browser.CurrentUrl().empty()) break;
             Sleep(50);
         }
-        const std::wstring url = browser.CurrentUrl();
         std::string receipt = rawrxdEvidence("BROWSER_SMOKE.txt");
         if (const char* env = std::getenv("RAWRXD_BROWSER_SMOKE_RECEIPT")) {
             if (*env) receipt = env;
         }
+        const std::wstring title = browser.DocumentTitle();
+        const std::wstring body = browser.DocumentBody();
+        std::wstring expectTitle = L"RawrXD";
+        std::wstring expectBody = L"DOM_OK";
+        if (const char* env = std::getenv("RAWRXD_BROWSER_EXPECT_TITLE")) {
+            if (*env) expectTitle = std::wstring(env, env + std::strlen(env));
+        }
+        if (const char* env = std::getenv("RAWRXD_BROWSER_EXPECT_BODY")) {
+            if (*env) expectBody = std::wstring(env, env + std::strlen(env));
+        }
+        const bool titleMatch = title == expectTitle;
+        const bool bodyMatch = body.find(expectBody) != std::wstring::npos;
         std::ofstream rec(receipt, std::ios::trunc);
         if (rec) {
             rec << "BROWSER_HOST=" << (host ? "PASS" : "FAIL") << "\n"
                 << "NAVIGATE=" << (ok ? "PASS" : "FAIL") << "\n"
-                << "URL=" << std::string(url.begin(), url.end()) << "\n"
-                << "OVERALL=" << (ok && !url.empty() ? "PASS" : "FAIL") << "\n";
+                << "DOCUMENT_READY=" << ((!title.empty() || !body.empty()) ? "PASS" : "FAIL") << "\n"
+                << "TITLE=" << std::string(title.begin(), title.end()) << "\n"
+                << "TITLE_MATCH=" << (titleMatch ? "PASS" : "FAIL") << "\n"
+                << "BODY_MATCH=" << (bodyMatch ? "PASS" : "FAIL") << "\n"
+                << "DOM_CONTENT=" << ((titleMatch && bodyMatch) ? "PASS" : "FAIL") << "\n"
+                << "OVERALL=" << ((ok && titleMatch && bodyMatch) ? "PASS" : "FAIL") << "\n";
             rec.flush();
             rec.close();
         }
         browser.Shutdown();
-        ::ExitProcess(ok && !url.empty() ? 0u : 2u);
+        ::ExitProcess(ok && titleMatch && bodyMatch ? 0u : 2u);
     }
 
     // Native DAP smoke: launch a real executable and stop it.

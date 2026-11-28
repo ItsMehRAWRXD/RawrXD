@@ -22,6 +22,8 @@ public:
     bool Stop();
     bool Focus();
     std::wstring CurrentUrl();
+    std::wstring DocumentTitle();
+    std::wstring DocumentBody();
     void Shutdown();
 
 private:

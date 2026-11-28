@@ -4,6 +4,7 @@
 
 #include <exdisp.h>
 #include <olectl.h>
+#include <mshtml.h>
 #include <objbase.h>
 #include <oaidl.h>
 #include <ocidl.h>
@@ -138,6 +139,48 @@ std::wstring AgenticBrowserLayer::CurrentUrl() {
         SysFreeString(url);
     }
     return out;
+}
+
+std::wstring AgenticBrowserLayer::DocumentTitle() {
+    if (!impl_ || !impl_->browser) return std::wstring();
+    IDispatch* dispatch = nullptr;
+    if (FAILED(impl_->browser->get_Document(&dispatch)) || !dispatch) return std::wstring();
+    IHTMLDocument2* doc = nullptr;
+    std::wstring title;
+    if (SUCCEEDED(dispatch->QueryInterface(IID_IHTMLDocument2,
+                                           reinterpret_cast<void**>(&doc))) && doc) {
+        BSTR t = nullptr;
+        if (SUCCEEDED(doc->get_title(&t)) && t) {
+            title = t;
+            SysFreeString(t);
+        }
+        doc->Release();
+    }
+    dispatch->Release();
+    return title;
+}
+
+std::wstring AgenticBrowserLayer::DocumentBody() {
+    if (!impl_ || !impl_->browser) return std::wstring();
+    IDispatch* dispatch = nullptr;
+    if (FAILED(impl_->browser->get_Document(&dispatch)) || !dispatch) return std::wstring();
+    IHTMLDocument2* doc = nullptr;
+    std::wstring text;
+    if (SUCCEEDED(dispatch->QueryInterface(IID_IHTMLDocument2,
+                                           reinterpret_cast<void**>(&doc))) && doc) {
+        IHTMLElement* body = nullptr;
+        if (SUCCEEDED(doc->get_body(&body)) && body) {
+            BSTR t = nullptr;
+            if (SUCCEEDED(body->get_innerText(&t)) && t) {
+                text = t;
+                SysFreeString(t);
+            }
+            body->Release();
+        }
+        doc->Release();
+    }
+    dispatch->Release();
+    return text;
 }
 
 void AgenticBrowserLayer::Shutdown() {
