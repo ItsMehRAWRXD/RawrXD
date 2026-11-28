@@ -19,7 +19,17 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Configure and build native IDE (Ninja + locate cl + Vulkan SDK)
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'vulkan-sdk install failed' }
+          $sdk = $env:VULKAN_SDK
+          if (-not $sdk) { $sdk = (Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1).FullName }
+          if (-not $sdk) { throw 'VULKAN_SDK not found after install' }
+          Write-Host "VULKAN_SDK=$sdk"
+          echo "VULKAN_SDK=$sdk" | Out-File -Append $env:GITHUB_ENV
+      - name: Configure and build native IDE (Ninja + locate cl)
         shell: pwsh
         run: |
           $vc = $null
@@ -34,16 +44,7 @@ jobs:
           }
           if (-not $vc -or -not (Test-Path $vc)) { throw 'vcvars64.bat not found on C:' }
           Write-Host "Using vcvars: $vc"
-          # Locate an installed Vulkan SDK (provides vulkan-1.lib + headers + glslc).
-          $sdk = $null
-          foreach ($cand in @('C:\VulkanSDK','C:\Program Files\VulkanSDK','C:\Vulkan')) {
-            if (Test-Path $cand) { $sdk = Get-ChildItem $cand -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1; if ($sdk) { break } }
-          }
-          if (-not $sdk) { $sdk = Get-Item 'C:\VulkanSDK' -ErrorAction SilentlyContinue }
-          if ($sdk -and (Test-Path (Join-Path $sdk.FullName 'Lib\vulkan-1.lib'))) { $env:VULKAN_SDK = $sdk.FullName }
-          if ($env:VULKAN_SDK) { Write-Host "VULKAN_SDK=$env:VULKAN_SDK"; $vulkan = '-DENABLE_VULKAN=ON' }
-          else { Write-Host 'No Vulkan SDK found; building with ENABLE_VULKAN=OFF (link may fail)'; $vulkan = '-DENABLE_VULKAN=OFF' }
-          cmd /c "`"$vc`" && set VULKAN_SDK=$env:VULKAN_SDK&& cmake -S . -B build-nodeps -G Ninja $vulkan && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
+          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja -DENABLE_VULKAN=ON && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native executable exists
         shell: pwsh
