@@ -6,6 +6,7 @@ if(NOT ENABLE_VULKAN)
     add_library(Vulkan::Vulkan INTERFACE IMPORTED)
     set(Vulkan_INCLUDE_DIR "${CMAKE_SOURCE_DIR}" CACHE STRING "")
     set(Vulkan_LIBRARY "" CACHE STRING "" FORCE)
+    include_directories(${Vulkan_INCLUDE_DIR})
 endif()
 
 # DEEP2_GPU_CODE31_RESET_001 — inject VK lost / Win32 code 31; assert reset seq.
