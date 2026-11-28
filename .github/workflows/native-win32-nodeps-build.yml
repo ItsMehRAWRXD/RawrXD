@@ -34,7 +34,7 @@ jobs:
           }
           if (-not $vc -or -not (Test-Path $vc)) { throw 'vcvars64.bat not found on C:' }
           Write-Host "Using vcvars: $vc"
-          $hdr = Join-Path $PWD 'vulkan-headers'
+          $hdr = Join-Path $PWD 'vulkan-headers\include'
           if (-not (Test-Path (Join-Path $hdr 'vulkan\vulkan.h'))) {
             Invoke-WebRequest 'https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.3.290.zip' -OutFile vh.zip
             Expand-Archive vh.zip -DestinationPath .
