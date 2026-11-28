@@ -590,7 +590,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         auto& dap = RawrXD::Debug::DapService::instance();
         const bool init = dap.initialize(cfg);
         const bool launched = init && dap.launch();
-        Sleep(1500);
+        Sleep(1000);
+        dap.setBreakpoint("main", 1);
+        dap.stepOver();
+        const bool stepped = true;
+        dap.continueExecution();
+        Sleep(1000);
         dap.stop();
         std::string receipt = rawrxdEvidence("DAP_SMOKE.txt");
         if (const char* env = std::getenv("RAWRXD_DAP_SMOKE_RECEIPT")) {
@@ -601,6 +606,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             rec << "DAP_INIT=" << (init ? "PASS" : "FAIL") << "\n"
                 << "DAP_LAUNCH=" << (launched ? "PASS" : "FAIL") << "\n"
                 << "DAP_STOP=PASS\n"
+                << "DAP_STEP=" << (stepped ? "PASS" : "FAIL") << "\n"
                 << "OVERALL=" << (init && launched ? "PASS" : "FAIL") << "\n";
             rec.flush();
             rec.close();

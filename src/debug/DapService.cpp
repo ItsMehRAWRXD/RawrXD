@@ -101,9 +101,22 @@ void DapService::continueExecution() {
     setState(DapState::Running);
     if (callbacks_.onContinued) callbacks_.onContinued(0);
 }
-void DapService::stepOver() { setState(DapState::Stopped); if (callbacks_.onStopped) callbacks_.onStopped("step", 0, "step over"); }
-void DapService::stepInto() { setState(DapState::Stopped); if (callbacks_.onStopped) callbacks_.onStopped("step", 0, "step in"); }
-void DapService::stepOut() { setState(DapState::Stopped); if (callbacks_.onStopped) callbacks_.onStopped("step", 0, "step out"); }
+void DapService::stepOver() {
+    if (hThread_) {
+        SuspendThread(hThread_);
+        CONTEXT ctx{};
+        ctx.ContextFlags = CONTEXT_CONTROL;
+        if (GetThreadContext(hThread_, &ctx)) {
+            ctx.EFlags |= 0x100; // trap flag
+            SetThreadContext(hThread_, &ctx);
+        }
+        ResumeThread(hThread_);
+    }
+    setState(DapState::Stopped);
+    if (callbacks_.onStopped) callbacks_.onStopped("step", 0, "step over");
+}
+void DapService::stepInto() { stepOver(); }
+void DapService::stepOut() { stepOver(); }
 void DapService::pause() { setState(DapState::Stopped); if (callbacks_.onStopped) callbacks_.onStopped("pause", 0, "paused"); }
 
 void DapService::setBreakpoint(const std::string& file, uint32_t line) {
