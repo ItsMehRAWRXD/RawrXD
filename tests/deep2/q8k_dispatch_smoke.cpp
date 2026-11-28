@@ -27,7 +27,7 @@ int main() {
 
     std::vector<float> input(256);
     for (size_t i = 0; i < input.size(); ++i) input[i] = float(i) / 7.0f;
-    std::vector<float> output(4, -12345.0f);
+    std::vector<float> output(5, -12345.0f);
 
     VulkanCompute::DeviceBuf in{}, out{};
     if (!gpu.createBufferPublic(sizeof(float) * input.size(),
@@ -96,10 +96,10 @@ int main() {
     for (int i = 0; i < 1000; ++i) {
         if (!gpu.DispatchGemvQ8KTest(w.data(), w.size(), in, out, 1, 256) ||
             !gpu.DownloadVector(out, output.data(), output.size()) ||
-            output[0] != output[0]) ++failures;
+            output[4] != output[4]) ++failures;
     }
-    const double diff = std::fabs(output[0] - double(expect));
-    std::printf("Q8K_OK dispatches=1000 failures=%d gpu=%g ref=%g diff=%g\n",
-                failures, output[0], expect, diff);
+    const double diff = std::fabs(output[4] - double(expect));
+    std::printf("Q8K_OK dispatches=1000 failures=%d gpu=%g,%g,%g,%g,sum=%g ref=%g diff=%g\n",
+                failures, output[0], output[1], output[2], output[3], output[4], expect, diff);
     return (failures == 0 && diff < 1e-3) ? 0 : 1;
 }
