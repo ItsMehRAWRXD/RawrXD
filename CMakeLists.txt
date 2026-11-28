@@ -5001,6 +5001,7 @@ add_executable(RawrXD-SimpleIDE
     src/session/ai_session.cpp
     src/backend/ollama_client.cpp
     src/backend/websocket_server.cpp
+        src/backend/colibri_client.cpp
     src/backend/agentic_tools.cpp
     src/tools/file_ops.cpp
     src/tools/git_client.cpp
