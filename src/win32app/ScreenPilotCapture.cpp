@@ -50,9 +50,9 @@ CaptureResult CaptureIdeWindow() {
                 if (pixels[i] < 250 || pixels[i + 1] < 250 || pixels[i + 2] < 250) ++nonWhite;
             }
             result.nonBlank = nonWhite > 64;
-            result.path = "evidence/screenpilot_capture.bmp";
-            std::string error;
-            (void)error;
+            // No phantom .bmp path: the pixel buffer is only used for the
+            // non-blank check. The real on-disk artifact is the PNG written by
+            // CaptureIdeWindowPng().
             result.ok = true;
         } else {
             result.error = "GetDIBits failed";
@@ -67,18 +67,26 @@ CaptureResult CaptureIdeWindow() {
 }
 
 bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
-    result = CaptureIdeWindow();
-    if (!result.ok) return false;
-
+    // Single capture: validate the window, grab pixels once, compute the
+    // non-blank metric from that buffer, then WIC-encode to PNG. The previous
+    // implementation called CaptureIdeWindow() (a full BitBlt+GetDIBits) and
+    // then repeated the capture here, doubling the work per call.
     HWND hwnd = FindWindowA("RawrXDIDE", nullptr);
     if (!hwnd) hwnd = FindWindowA(nullptr, "RawrXD IDE");
     if (!hwnd) hwnd = GetForegroundWindow();
-    if (!hwnd) return false;
+    if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) {
+        result.error = "no visible IDE window";
+        return false;
+    }
 
     RECT rc{};
     GetWindowRect(hwnd, &rc);
     const int w = rc.right - rc.left;
     const int h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0) {
+        result.error = "invalid window dimensions";
+        return false;
+    }
 
     HDC screen = GetDC(nullptr);
     HDC memory = CreateCompatibleDC(screen);
@@ -100,6 +108,23 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
 
+    unsigned long nonWhite = 0;
+    for (size_t i = 0; i < pixels.size(); i += 4) {
+        if (pixels[i] < 250 || pixels[i + 1] < 250 || pixels[i + 2] < 250) ++nonWhite;
+    }
+    result.width = w;
+    result.height = h;
+    result.nonBlank = nonWhite > 64;
+
+    // Convert the UTF-8 path to a proper wide string (the previous
+    // std::wstring(begin,end) cast corrupted any non-ASCII path).
+    std::wstring wpath;
+    const int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (wlen > 0) {
+        wpath.resize(static_cast<size_t>(wlen - 1));
+        MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen);
+    }
+
     IWICImagingFactory* factory = nullptr;
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) ||
         FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
@@ -113,7 +138,7 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     bool ok = false;
     if (SUCCEEDED(factory->CreateStream(&stream)) && stream &&
         SUCCEEDED(stream->InitializeFromFilename(
-            std::wstring(path.begin(), path.end()).c_str(), GENERIC_WRITE)) &&
+            wpath.c_str(), GENERIC_WRITE)) &&
         SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
         encoder && SUCCEEDED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) &&
         SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) && frame) {
