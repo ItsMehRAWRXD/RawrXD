@@ -27,7 +27,7 @@ int main() {
 
     std::vector<float> input(256);
     for (size_t i = 0; i < input.size(); ++i) input[i] = float(i) / 7.0f;
-    std::vector<float> output(1, -1.0f);
+    std::vector<float> output(4, -12345.0f);
 
     VulkanCompute::DeviceBuf in{}, out{};
     if (!gpu.createBufferPublic(sizeof(float) * input.size(),
