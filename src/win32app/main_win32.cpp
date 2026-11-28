@@ -14,6 +14,7 @@
 #include "rawrxd/config/AppPaths.h"
 #include "rawrxd/ide/AgenticBrowserLayer.hpp"
 #include "debug/DapService.hpp"
+#include "ui/MarkdownRtf.h"
 #include "ScreenPilotLoopback.h"
 #include "ScreenPilotCapture.h"
 #include "backend/colibri_client.h"
@@ -663,6 +664,53 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             rec << "TRANSPORT=" << (ok ? "PASS" : "FAIL") << "\n"
                 << "RESPONSE=" << response << "\n"
                 << "ERROR=" << error << "\n"
+                << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
+            rec.flush();
+            rec.close();
+        }
+        ::ExitProcess(ok ? 0u : 2u);
+    }
+
+    // Native Markdown -> RTF renderer acceptance (authoritative chat renderer).
+    if (lpCmdLine && std::strstr(lpCmdLine, "--markdown-rtf-smoke")) {
+        const char* sample =
+            "# Title\n\n"
+            "Plain **bold** and *italic* and `code`.\n\n"
+            "- item a\n- item b\n\n"
+            "1. first\n2. second\n\n"
+            "> a quote\n\n"
+            "```\nint x = 1;\n```\n\n"
+            "| A | B |\n|---|---|\n| 1 | 2 |\n\n"
+            "[link](https://example.com)\n";
+        const int wl = MultiByteToWideChar(CP_UTF8, 0, sample, -1, nullptr, 0);
+        std::wstring wsample(static_cast<size_t>(wl > 0 ? wl - 1 : 0), L'\0');
+        if (wl > 0) MultiByteToWideChar(CP_UTF8, 0, sample, -1, &wsample[0], wl);
+        const std::wstring rtf = RawrXD::Ui::MarkdownToRtf(wsample);
+        const std::string a(rtf.begin(), rtf.end());  // markers are ASCII
+        const bool heading = a.find("\\fs") != std::string::npos;
+        const bool bold = a.find("{\\b ") != std::string::npos;
+        const bool italic = a.find("{\\i ") != std::string::npos;
+        const bool inlCode = a.find("{\\f1 ") != std::string::npos;
+        const bool bullet = a.find("\\bullet") != std::string::npos;
+        const bool table = a.find("\\cellx") != std::string::npos;
+        const bool link = a.find("\\ul ") != std::string::npos;
+        const bool fenced = a.find("int x = 1;") != std::string::npos;
+        const bool ok = heading && bold && italic && inlCode && bullet && table &&
+                        link && fenced;
+        std::string receipt = rawrxdEvidence("MARKDOWN_RTF_SMOKE.txt");
+        if (const char* env = std::getenv("RAWRXD_MARKDOWN_RTF_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "HEADING=" << (heading ? "PASS" : "FAIL") << "\n"
+                << "BOLD=" << (bold ? "PASS" : "FAIL") << "\n"
+                << "ITALIC=" << (italic ? "PASS" : "FAIL") << "\n"
+                << "INLINE_CODE=" << (inlCode ? "PASS" : "FAIL") << "\n"
+                << "BULLET_LIST=" << (bullet ? "PASS" : "FAIL") << "\n"
+                << "TABLE=" << (table ? "PASS" : "FAIL") << "\n"
+                << "LINK=" << (link ? "PASS" : "FAIL") << "\n"
+                << "FENCED_CODE=" << (fenced ? "PASS" : "FAIL") << "\n"
                 << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
             rec.flush();
             rec.close();

@@ -16,6 +16,7 @@
 #include <mutex>
 #include <queue>
 #include <functional>
+#include "ui/MarkdownRtf.h"
 #include <sstream>
 #include <iomanip>
 
@@ -598,7 +599,7 @@ void ChatWindow::ClearHistory() {
 void ChatWindow::FormatAndDisplayMessages() {
     std::wstringstream wss;
 
-    wss << L"{\\rtf1\\ansi\\deff0 {\\fonttbl {\\f0 Segoe UI;}}\r\n";
+    wss << L"{\\rtf1\\ansi\\deff0 {\\fonttbl {\\f0 Segoe UI;}{\\f1 Courier New;}}\r\n";
     wss << L"{\\colortbl ;\\red200\\green200\\blue200;\\red100\\green180\\blue255;\\red180\\green255\\blue180;}\r\n";
 
     // Read messages under lock, then display without lock to avoid deadlock
@@ -613,28 +614,17 @@ void ChatWindow::FormatAndDisplayMessages() {
         std::wstring wcontent(wlen - 1, L'\0');
         MultiByteToWideChar(CP_UTF8, 0, msg.content.c_str(), -1, &wcontent[0], wlen);
 
-        // Proper RTF escaping: backslash/braces must be escaped (the previous
-        // code replaced them with '?', corrupting code and brace-bearing text),
-        // and embedded newlines become paragraph breaks so multi-line replies
-        // render instead of collapsing onto one line.
-        std::wstring escaped;
-        escaped.reserve(wcontent.size() + 16);
-        for (wchar_t c : wcontent) {
-            switch (c) {
-                case L'\\': escaped += L"\\\\"; break;
-                case L'{':  escaped += L"\\{";  break;
-                case L'}':  escaped += L"\\}";  break;
-                case L'\n': escaped += L"\\par "; break;
-                default:    escaped += c;       break;
-            }
-        }
+        // Single authoritative Markdown -> RTF renderer (headings, bold/italic,
+        // inline + fenced code, lists, blockquotes, tables, links). Non-ASCII is
+        // preserved literally; the caller renders with codepage 1200.
+        const std::wstring rendered = ::RawrXD::Ui::MarkdownToRtf(wcontent);
 
         if (msg.role == "user") {
-            wss << L"\\cf2 User: " << escaped << L"\\par\r\n";
+            wss << L"\\cf2 User: " << rendered << L"\\par\r\n";
         } else if (msg.role == "assistant") {
-            wss << L"\\cf3 Assistant: " << escaped << L"\\par\r\n";
+            wss << L"\\cf3 Assistant: " << rendered << L"\\par\r\n";
         } else {
-            wss << L"\\cf1 System: " << escaped << L"\\par\r\n";
+            wss << L"\\cf1 System: " << rendered << L"\\par\r\n";
         }
 
         wss << L"\\par\r\n";
