@@ -15,6 +15,7 @@
 #include "rawrxd/ide/AgenticBrowserLayer.hpp"
 #include "debug/DapService.hpp"
 #include "ScreenPilotLoopback.h"
+#include "ScreenPilotCapture.h"
 #if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
 #include "Win32IDE_ExtHostWire.h"
 #endif
@@ -588,6 +589,28 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         }
         browser.Shutdown();
         ::ExitProcess(ok && titleMatch && bodyMatch ? 0u : 2u);
+    }
+
+    // ScreenPilot real window capture acceptance.
+    if (lpCmdLine && std::strstr(lpCmdLine, "--screenpilot-capture")) {
+        const auto cap = RawrXD::ScreenPilot::CaptureIdeWindow();
+        std::string receipt = rawrxdEvidence("SCREENPILOT_CAPTURE.txt");
+        if (const char* env = std::getenv("RAWRXD_SCREENPILOT_CAPTURE_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "SCREENPILOT_CAPTURE=" << (cap.ok ? "PASS" : "FAIL") << "\n"
+                << "IMAGE_DIMENSIONS=" << (cap.ok ? "PASS" : "FAIL") << "\n"
+                << "WIDTH=" << cap.width << "\nHEIGHT=" << cap.height << "\n"
+                << "IMAGE_PAYLOAD=" << (cap.nonBlank ? "PASS" : "FAIL") << "\n"
+                << "VISION_MODEL_INFERENCE=SKIPPED_NO_VISION_MODEL\n"
+                << "OVERALL=" << ((cap.ok && cap.nonBlank) ? "PASS" : "FAIL") << "\n"
+                << "ERROR=" << cap.error << "\n";
+            rec.flush();
+            rec.close();
+        }
+        ::ExitProcess(cap.ok && cap.nonBlank ? 0u : 2u);
     }
 
     // ScreenPilot loopback transport acceptance.
