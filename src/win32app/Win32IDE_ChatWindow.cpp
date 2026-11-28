@@ -332,6 +332,9 @@ bool ChatWindow::CreateControls(HINSTANCE hInstance) {
 }
 
 void ChatWindow::LayoutControls() {
+    if (!m_hWnd) {
+        return;
+    }
     RECT rcClient;
     GetClientRect(m_hWnd, &rcClient);
 
@@ -426,6 +429,12 @@ LRESULT ChatWindow::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
     }
 
+    // DefWindowProcW requires a valid destination HWND. After WM_DESTROY (or a
+    // failed teardown sequence) m_hWnd may already be null; forwarding to a null
+    // HWND is an invalid SendMessage and crashes the UI thread.
+    if (!m_hWnd) {
+        return 0;
+    }
     return DefWindowProcW(m_hWnd, msg, wParam, lParam);
 }
 
@@ -580,7 +589,9 @@ void ChatWindow::ClearHistory() {
         m_messages.clear();
     }
 
-    SetWindowTextW(m_hEditHistory, L"");
+    if (m_hEditHistory) {
+        SetWindowTextW(m_hEditHistory, L"");
+    }
     UpdateStatus("History cleared");
 }
 
@@ -602,18 +613,28 @@ void ChatWindow::FormatAndDisplayMessages() {
         std::wstring wcontent(wlen - 1, L'\0');
         MultiByteToWideChar(CP_UTF8, 0, msg.content.c_str(), -1, &wcontent[0], wlen);
 
-        for (auto& c : wcontent) {
-            if (c == L'\\' || c == L'{' || c == L'}') {
-                c = L'?';
+        // Proper RTF escaping: backslash/braces must be escaped (the previous
+        // code replaced them with '?', corrupting code and brace-bearing text),
+        // and embedded newlines become paragraph breaks so multi-line replies
+        // render instead of collapsing onto one line.
+        std::wstring escaped;
+        escaped.reserve(wcontent.size() + 16);
+        for (wchar_t c : wcontent) {
+            switch (c) {
+                case L'\\': escaped += L"\\\\"; break;
+                case L'{':  escaped += L"\\{";  break;
+                case L'}':  escaped += L"\\}";  break;
+                case L'\n': escaped += L"\\par "; break;
+                default:    escaped += c;       break;
             }
         }
 
         if (msg.role == "user") {
-            wss << L"\\cf2 User: " << wcontent << L"\\par\r\n";
+            wss << L"\\cf2 User: " << escaped << L"\\par\r\n";
         } else if (msg.role == "assistant") {
-            wss << L"\\cf3 Assistant: " << wcontent << L"\\par\r\n";
+            wss << L"\\cf3 Assistant: " << escaped << L"\\par\r\n";
         } else {
-            wss << L"\\cf1 System: " << wcontent << L"\\par\r\n";
+            wss << L"\\cf1 System: " << escaped << L"\\par\r\n";
         }
 
         wss << L"\\par\r\n";
@@ -625,9 +646,11 @@ void ChatWindow::FormatAndDisplayMessages() {
     SETTEXTEX stex = {};
     stex.codepage = 1200;
     stex.flags = ST_SELECTION;
-    ::SendMessage(m_hEditHistory, EM_SETTEXTEX, (WPARAM)&stex, (LPARAM)rtf.c_str());
+    if (m_hEditHistory) {
+        ::SendMessage(m_hEditHistory, EM_SETTEXTEX, (WPARAM)&stex, (LPARAM)rtf.c_str());
 
-    ::SendMessage(m_hEditHistory, EM_SCROLLCARET, 0, 0);
+        ::SendMessage(m_hEditHistory, EM_SCROLLCARET, 0, 0);
+    }
 }
 
 void ChatWindow::AppendMessageToDisplay(const ChatMessage& msg) {
@@ -717,6 +740,11 @@ void ChatWindow::CancelGeneration() {
 
 void ChatWindow::SendMessage(const std::string& text) {
     if (!text.empty()) {
+        // Sending requires a live destination window; bail out (rather than
+        // posting to a destroyed/null handle) when the window is gone.
+        if (!m_hWnd) {
+            return;
+        }
         int wlen = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
         std::wstring wtext(wlen - 1, L'\0');
         MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, &wtext[0], wlen);
