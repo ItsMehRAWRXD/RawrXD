@@ -5,13 +5,73 @@
 #include "model_trainer.h"
 #include "qtapp/settings_manager.h"
 #include "memory_space_manager.h"
+#include "agentic_workflow_bridge.h"   // Cursor-like browser + GitHub cloud tools (Qt-free)
 #include <QFile>
 #include <QTextStream>
 #include <QFileInfo>
 #include <QDateTime>
 #include <QRegularExpression>
-#include <QJsonDocument>
 #include <QDebug>
+#include "qt_block.h"
+
+// ============================================================================
+// Workflow bridge integration (nlohmann::json <-> QJson conversion)
+// The agentic_workflow_bridge is dependency-free (nlohmann/json + WinSDK).
+// These helpers let the Qt-based AgenticExecutor dispatch Cursor-like
+// browser_testing / github_cloud tools through the same callTool() surface.
+// ============================================================================
+namespace {
+    // Convert a QJsonValue to nlohmann::json (recursive).
+    nlohmann::json qJsonToNlohmann(const QJsonValue& v)
+    {
+        switch (v.type()) {
+        case QJsonValue::Null:     return nullptr;
+        case QJsonValue::Bool:     return v.toBool();
+        case QJsonValue::Double:   return v.toDouble();
+        case QJsonValue::String:   return v.toString().toStdString();
+        case QJsonValue::Array: {
+            nlohmann::json arr = nlohmann::json::array();
+            for (const QJsonValue& e : v.toArray())
+                arr.push_back(qJsonToNlohmann(e));
+            return arr;
+        }
+        case QJsonValue::Object: {
+            nlohmann::json obj = nlohmann::json::object();
+            const QJsonObject o = v.toObject();
+            for (auto it = o.begin(); it != o.end(); ++it)
+                obj[it.key().toStdString()] = qJsonToNlohmann(it.value());
+            return obj;
+        }
+        case QJsonValue::Undefined:
+        default:
+            return nullptr;
+        }
+    }
+
+    // Convert nlohmann::json to a QJsonValue (recursive).
+    QJsonValue nlohmannToQJson(const nlohmann::json& j)
+    {
+        if (j.is_null())        return QJsonValue();
+        if (j.is_boolean())     return QJsonValue(j.get<bool>());
+        if (j.is_number_integer()) return QJsonValue(static_cast<qint64>(j.get<long long>()));
+        if (j.is_number_unsigned()) return QJsonValue(static_cast<qint64>(j.get<unsigned long long>()));
+        if (j.is_number_float()) return QJsonValue(j.get<double>());
+        if (j.is_string())      return QJsonValue(QString::fromStdString(j.get<std::string>()));
+        if (j.is_array()) {
+            QJsonArray arr;
+            for (const auto& e : j)
+                arr.append(nlohmannToQJson(e));
+            return arr;
+        }
+        if (j.is_object()) {
+            QJsonObject obj;
+            for (auto it = j.begin(); it != j.end(); ++it)
+                obj[QString::fromStdString(it.key())] = nlohmannToQJson(it.value());
+            return obj;
+        }
+        return QJsonValue();
+    }
+} // anonymous namespace
 
 AgenticExecutor::AgenticExecutor(QObject* parent)
     : QObject(parent)
@@ -177,8 +237,12 @@ QJsonArray AgenticExecutor::decomposeTask(const QString& goal)
     
     if (match.hasMatch()) {
         QString jsonStr = match.captured(0);
-        QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
-        if (doc.isArray()) {
+        // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+        json nativeDoc = NativeJson::fromJson(jsonStr.toStdString());
+        if (nativeDoc.is_array()) {
+            // Round-trip through string to get QJsonArray for QT API compatibility
+            QString jsonStr2 = QString::fromStdString(NativeJson::toJson(nativeDoc));
+            QJsonDocument doc = QJsonDocument::fromJson(jsonStr2.toUtf8());
             qInfo() << "[AgenticExecutor] Task decomposed into" << doc.array().size() << "steps";
             return doc.array();
         }
@@ -388,31 +452,24 @@ QJsonObject AgenticExecutor::compileProject(const QString& projectPath, const QS
     qInfo() << "[AgenticExecutor] Compiling project:" << projectPath << "with" << compiler;
     emit logMessage("Compiling with " + compiler + "...");
 
-    QProcess process;
-    process.setWorkingDirectory(projectPath);
+    // Use NativeProcess (real CreateProcessW) instead of QProcess stub
+    std::vector<std::string> nativeArgs = {".."};
+    NativeProcessResult result = NativeProcess::execute(
+        "cmake",
+        nativeArgs,
+        projectPath + "/build",
+        -1  // no timeout
+    );
 
-    // Detect build system and compile
-    if (QFile::exists(projectPath + "/CMakeLists.txt")) {
-        // CMake project
-        emit logMessage("Detected CMake project");
-        
-        // Create build directory
-        createDirectory(projectPath + "/build");
-        process.setWorkingDirectory(projectPath + "/build");
-        
-        // Run cmake
-        process.start("cmake", QStringList() << "..");
-        process.waitForFinished(-1);
-        
-        QString cmakeOutput = process.readAllStandardOutput();
-        QString cmakeError = process.readAllStandardError();
-        
-        if (process.exitCode() != 0) {
-            result["success"] = false;
-            result["error"] = "CMake configuration failed: " + cmakeError;
-            qWarning() << "[AgenticExecutor]" << result["error"].toString();
-            return result;
-        }
+    QString cmakeOutput = QString::fromStdString(result.stdoutOutput);
+    QString cmakeError = QString::fromStdString(result.stderrOutput);
+
+    if (result.exitCode() != 0) {
+        result["success"] = false;
+        result["error"] = "CMake configuration failed: " + cmakeError;
+        qWarning() << "[AgenticExecutor]" << result["error"].toString();
+        return result;
+    }
         
         // Run make
         process.start("cmake", QStringList() << "--build" << ".");
@@ -476,27 +533,28 @@ QJsonObject AgenticExecutor::runExecutable(const QString& executablePath, const 
     qInfo() << "[AgenticExecutor] Running executable:" << executablePath;
     emit logMessage("Running: " + executablePath);
 
-    QProcess process;
-    process.start(executablePath, args);
-    
-    if (!process.waitForStarted()) {
-        result["success"] = false;
-        result["error"] = "Failed to start process";
-        return result;
+    // Use NativeProcess (real CreateProcessW) instead of QProcess stub
+    std::vector<std::string> nativeArgs;
+    for (const auto& arg : args) {
+        nativeArgs.push_back(arg.toStdString());
     }
+    NativeProcessResult procResult = NativeProcess::execute(
+        executablePath.toStdString(),
+        nativeArgs,
+        "",
+        -1  // no timeout
+    );
 
-    process.waitForFinished(-1);
-
-    result["stdout"] = QString::fromUtf8(process.readAllStandardOutput());
-    result["stderr"] = QString::fromUtf8(process.readAllStandardError());
-    result["exit_code"] = process.exitCode();
-    result["success"] = (process.exitCode() == 0);
+    result["stdout"] = QString::fromStdString(procResult.stdoutOutput);
+    result["stderr"] = QString::fromStdString(procResult.stderrOutput);
+    result["exit_code"] = procResult.exitCode();
+    result["success"] = (procResult.exitCode() == 0);
 
     if (result["success"].toBool()) {
         qInfo() << "[AgenticExecutor] Execution completed successfully";
         emit logMessage("Execution completed");
     } else {
-        qWarning() << "[AgenticExecutor] Execution failed with code" << process.exitCode();
+        qWarning() << "[AgenticExecutor] Execution failed with code" << procResult.exitCode();
     }
 
     addToMemory("last_execution", result);
@@ -572,7 +630,19 @@ QJsonArray AgenticExecutor::getAvailableTools()
     // Model tools
     tools.append(QJsonObject{{"name", "train_model"}, {"description", "Fine-tune a GGUF model with dataset"}});
     tools.append(QJsonObject{{"name", "is_training"}, {"description", "Check if model training is in progress"}});
-    
+
+    // Cursor-like workflow tools (browser testing + GitHub cloud agents)
+    for (const auto& schema : RawrXD::Workflow::workflowToolSchemas()) {
+        QJsonObject toolObj;
+        toolObj["name"] = QString::fromStdString(schema.value("name", ""));
+        toolObj["description"] = QString::fromStdString(schema.value("description", ""));
+        if (schema.contains("parameters"))
+            toolObj["parameters"] = nlohmannToQJson(schema.at("parameters")).toObject();
+        if (schema.contains("required"))
+            toolObj["required"] = nlohmannToQJson(schema.at("required")).toArray();
+        tools.append(toolObj);
+    }
+
     return tools;
 }
 
@@ -583,6 +653,16 @@ QJsonObject AgenticExecutor::callTool(const QString& toolName, const QJsonObject
     result["params"] = params;
 
     qInfo() << "[AgenticExecutor] Calling tool:" << toolName;
+
+    // Cursor-like workflow tools (browser testing + GitHub cloud agents)
+    // are handled by the dependency-free workflow bridge.
+    {
+        nlohmann::json wfResult;
+        if (RawrXD::Workflow::dispatchWorkflowTool(
+                toolName.toStdString(), qJsonToNlohmann(params), wfResult)) {
+            return nlohmannToQJson(wfResult).toObject();
+        }
+    }
 
     if (toolName == "create_directory") {
         bool success = createDirectory(params["path"].toString());

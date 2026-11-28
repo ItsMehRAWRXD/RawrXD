@@ -31,6 +31,11 @@
 #include <condition_variable>
 #include <iostream>
 #include <chrono>
+#include <cstdlib>
+#include <regex>
+
+// Deep2 inference backend
+#include "Deep2Engine.h"
 
 /**
  * Production LLM Model Caller
@@ -363,8 +368,44 @@ public:
             }
 
             // Parse diagnostics from response
-            auto diagnosticLines = response;
-            // TODO: Parse structured diagnostics from model response
+            // Expected format: "Line N: severity: message" or similar structured text
+            std::istringstream diagStream(response);
+            std::string diagLine;
+            while (std::getline(diagStream, diagLine)) {
+                // Trim whitespace
+                size_t start = diagLine.find_first_not_of(" \t");
+                size_t end = diagLine.find_last_not_of(" \t");
+                if (start == std::string::npos) continue;
+                diagLine = diagLine.substr(start, end - start + 1);
+                if (diagLine.empty()) continue;
+
+                Diagnostic diag;
+
+                // Try to parse "Line N: severity: message" format
+                std::regex linePattern(R"(^Line\s+(\d+)\s*:\s*(error|warning|info)\s*:\s*(.+)$)", std::regex_constants::icase);
+                std::smatch match;
+                if (std::regex_match(diagLine, match, linePattern)) {
+                    diag.line = std::stoi(match[1].str());
+                    diag.severity = match[2].str();
+                    diag.message = match[3].str();
+                    diag.column = 0;
+                } else {
+                    // Fallback: treat whole line as a message
+                    diag.line = 0;
+                    diag.column = 0;
+                    diag.severity = "info";
+                    diag.message = diagLine;
+                }
+
+                // Try to extract suggested fix from message
+                size_t fixPos = diag.message.find("fix:");
+                if (fixPos != std::string::npos) {
+                    diag.code_action = diag.message.substr(fixPos + 4);
+                    diag.message = diag.message.substr(0, fixPos);
+                }
+
+                results.push_back(diag);
+            }
 
             std::cout << "✅ Found " << results.size() << " diagnostics" << std::endl;
 
@@ -396,24 +437,58 @@ private:
      */
     static std::string callModel(const std::string& prompt, const GenerationParams& params) {
         try {
-            // TODO: Implement actual model calls
-            // 
-            // Option 1: Local GGUF (GGML)
-            // std::string response = inferenceEngine.generate(prompt, params);
-            //
-            // Option 2: Ollama API
-            // auto response = ollamaClient.generate("llama2", prompt, params);
-            //
-            // Option 3: OpenAI API
-            // auto response = openaiClient.createCompletion(
-            //     "gpt-3.5-turbo",
-            //     prompt,
-            //     { "temperature": params.temperature, "max_tokens": params.max_tokens }
-            // );
+            // Deep2 inference engine via shared service
+            static bool serviceInitialized = false;
+            static bool modelLoaded = false;
 
-            // Placeholder: return mock response
-            std::string response = "std::cout << \"Hello, World!\" << std::endl;";
-            return response;
+            if (!serviceInitialized) {
+                Deep2::EngineConfig cfg;
+                cfg.numThreads = std::thread::hardware_concurrency();
+                cfg.useKVCache = true;
+                cfg.useThreadPool = true;
+                
+                if (!RawrXD::Deep2InferenceService::instance().initialize(cfg)) {
+                    std::cerr << "❌ Failed to initialize Deep2 inference service" << std::endl;
+                    return "";
+                }
+                serviceInitialized = true;
+            }
+
+            if (!modelLoaded) {
+                const char* modelPathEnv = std::getenv("RAWRXD_MODEL_PATH");
+                if (!modelPathEnv || std::string(modelPathEnv).empty()) {
+                    std::cerr << "❌ RAWRXD_MODEL_PATH not set - cannot load model" << std::endl;
+                    return "";
+                }
+                
+                if (!RawrXD::Deep2InferenceService::instance().loadModel(modelPathEnv)) {
+                    std::cerr << "❌ Failed to load model: " << modelPathEnv << std::endl;
+                    return "";
+                }
+                modelLoaded = true;
+                std::cout << "✅ Model loaded via shared service: " << modelPathEnv << std::endl;
+            }
+
+            // Configure generation options
+            Deep2::GenerationOptions opts;
+            opts.maxTokens = static_cast<uint32_t>(params.max_tokens);
+            opts.temperature = params.temperature;
+            opts.topP = params.top_p;
+            opts.topK = static_cast<uint32_t>(params.top_k);
+            opts.seed = 0;
+            
+            RawrXD::Deep2InferenceService::instance().configureGeneration(opts);
+            
+            // Generate real output via shared Deep2 engine
+            std::string result = RawrXD::Deep2InferenceService::instance().generateText(
+                prompt, static_cast<size_t>(params.max_tokens));
+            
+            if (result.empty()) {
+                std::cerr << "❌ Model returned empty response" << std::endl;
+                return "";
+            }
+            
+            return result;
 
         } catch (const std::exception& e) {
             std::cerr << "❌ Model call error: " << e.what() << std::endl;
@@ -475,8 +550,35 @@ Code:
     // Response parsers
     static std::vector<std::string> parseCompletions(const std::string& response) {
         std::vector<std::string> completions;
-        // TODO: Parse multiple completions from response
-        completions.push_back(response);
+        
+        // Parse multiple completions separated by double newlines or numbered markers
+        std::istringstream iss(response);
+        std::string line;
+        std::string current;
+        
+        while (std::getline(iss, line)) {
+            // Check for numbered completion markers like "1.", "2.", etc.
+            if (std::regex_match(line, std::regex(R"(^\d+\.\s)"))) {
+                if (!current.empty()) {
+                    completions.push_back(current);
+                    current.clear();
+                }
+                current = line;
+            } else if (!line.empty()) {
+                if (!current.empty()) current += "\n";
+                current += line;
+            }
+        }
+        
+        if (!current.empty()) {
+            completions.push_back(current);
+        }
+        
+        // If no markers found, treat whole response as one completion
+        if (completions.empty()) {
+            completions.push_back(response);
+        }
+        
         return completions;
     }
 
@@ -500,23 +602,133 @@ Code:
 
     static std::vector<std::string> extractTestCases(const std::string& response) {
         std::vector<std::string> tests;
-        // TODO: Parse test functions from response
-        tests.push_back(response);
+
+        // Parse test functions from response
+        // Look for patterns like: void test_name() { ... } or TEST(test_name) { ... }
+        std::regex testPattern(
+            R"((?:void\s+(\w+)\s*\([^)]*\)\s*\{)|(?:TEST\s*\(\s*\w+\s*,\s*(\w+)\s*\)\s*\{)|(?:TEST_F\s*\(\s*\w+\s*,\s*(\w+)\s*\)\s*\{))",
+            std::regex_constants::icase);
+
+        std::sregex_iterator it(response.begin(), response.end(), testPattern);
+        std::sregex_iterator end;
+
+        while (it != end) {
+            std::smatch match = *it;
+            std::string testName;
+            if (!match[1].str().empty()) testName = match[1].str();
+            else if (!match[2].str().empty()) testName = match[2].str();
+            else if (!match[3].str().empty()) testName = match[3].str();
+
+            if (!testName.empty()) {
+                // Find the matching closing brace
+                size_t startPos = match.position();
+                size_t bracePos = response.find('{', startPos);
+                if (bracePos != std::string::npos) {
+                    int depth = 1;
+                    size_t endPos = bracePos + 1;
+                    while (endPos < response.size() && depth > 0) {
+                        if (response[endPos] == '{') depth++;
+                        else if (response[endPos] == '}') depth--;
+                        endPos++;
+                    }
+                    if (depth == 0) {
+                        tests.push_back(response.substr(startPos, endPos - startPos));
+                    }
+                }
+            }
+            ++it;
+        }
+
+        // If no test functions found with braces, look for TEST macros without body
+        if (tests.empty()) {
+            std::regex simpleTestPattern(R"((?:TEST|TEST_F)\s*\(\s*\w+\s*,\s*(\w+)\s*\))");
+            std::sregex_iterator it2(response.begin(), response.end(), simpleTestPattern);
+            std::sregex_iterator end2;
+            while (it2 != end2) {
+                tests.push_back(it2->str(1));
+                ++it2;
+            }
+        }
+
+        // If still no tests, treat whole response as one test
+        if (tests.empty() && !response.empty()) {
+            tests.push_back(response);
+        }
+
         return tests;
     }
 
     static std::string extractTestName(const std::string& test) {
-        // Extract test function name
+        // Extract test function name from test code
+        // Patterns: void test_name() { ... } or TEST(suite, test_name) { ... }
+        std::regex namePattern(
+            R"(?:void\s+(\w+)\s*\(|TEST\s*\(\s*\w+\s*,\s*(\w+)\s*\)|TEST_F\s*\(\s*\w+\s*,\s*(\w+)\s*\))",
+            std::regex_constants::icase);
+
+        std::smatch match;
+        if (std::regex_search(test, match, namePattern)) {
+            if (!match[1].str().empty()) return match[1].str();
+            if (!match[2].str().empty()) return match[2].str();
+            if (!match[3].str().empty()) return match[3].str();
+        }
+
         return "test_case";
     }
 
     static std::string extractTestDescription(const std::string& test) {
+        // Extract description from test comments or function name
+        // Look for comments before the test function
+        size_t commentPos = test.find("//");
+        if (commentPos != std::string::npos) {
+            size_t endPos = test.find('\n', commentPos);
+            if (endPos == std::string::npos) endPos = test.size();
+            std::string comment = test.substr(commentPos + 2, endPos - commentPos - 2);
+            // Trim
+            size_t start = comment.find_first_not_of(" \t");
+            size_t end = comment.find_last_not_of(" \t");
+            if (start != std::string::npos && end != std::string::npos) {
+                return comment.substr(start, end - start + 1);
+            }
+        }
+
+        // Try to extract from test name
+        std::regex namePattern(
+            R"(?:void\s+(\w+)\s*\(|TEST\s*\(\s*\w+\s*,\s*(\w+)\s*\))",
+            std::regex_constants::icase);
+        std::smatch match;
+        if (std::regex_search(test, match, namePattern)) {
+            std::string name = match[1].str().empty() ? match[2].str() : match[1].str();
+            if (!name.empty()) {
+                // Convert snake_case or camelCase to readable description
+                std::string desc;
+                for (size_t i = 0; i < name.size(); ++i) {
+                    if (isupper(name[i]) && i > 0) desc += ' ';
+                    desc += static_cast<char>(tolower(name[i]));
+                }
+                return desc;
+            }
+        }
+
         return "Auto-generated test";
     }
 
     static std::vector<std::string> extractAssertions(const std::string& test) {
         std::vector<std::string> assertions;
-        // TODO: Parse assertions from test code
+
+        // Parse assertions from test code
+        // Look for patterns like: ASSERT_EQ, ASSERT_TRUE, EXPECT_EQ, CHECK, assert
+        std::regex assertPattern(
+            R"((?:ASSERT_\w+|EXPECT_\w+|CHECK|assert)\s*\([^)]*\))",
+            std::regex_constants::icase);
+
+        std::sregex_iterator it(test.begin(), test.end(), assertPattern);
+        std::sregex_iterator end;
+
+        while (it != end) {
+            assertions.push_back(it->str());
+            ++it;
+        }
+
         return assertions;
     }
 
@@ -541,9 +753,109 @@ Code:
     }
 
     static bool validateCodeSyntax(const std::string& code) {
-        // TODO: Implement real syntax validation
-        // In production, could use clang/gcc parser
-        return !code.empty();
+        if (code.empty()) {
+            return false;
+        }
+        
+        // Real syntax validation: check for balanced delimiters
+        int braceDepth = 0;
+        int parenDepth = 0;
+        int bracketDepth = 0;
+        int angleDepth = 0;
+        bool inString = false;
+        bool inChar = false;
+        bool inComment = false;
+        bool inBlockComment = false;
+        
+        for (size_t i = 0; i < code.size(); ++i) {
+            char c = code[i];
+            char next = (i + 1 < code.size()) ? code[i + 1] : '\0';
+            
+            // Handle comments
+            if (!inString && !inChar && !inBlockComment) {
+                if (!inComment && c == '/' && next == '/') {
+                    inComment = true;
+                    i++; // skip next char
+                    continue;
+                }
+                if (!inComment && c == '/' && next == '*') {
+                    inBlockComment = true;
+                    i++; // skip next char
+                    continue;
+                }
+            }
+            
+            if (inComment && c == '\n') {
+                inComment = false;
+                continue;
+            }
+            
+            if (inBlockComment && c == '*' && next == '/') {
+                inBlockComment = false;
+                i++; // skip next char
+                continue;
+            }
+            
+            if (inComment || inBlockComment) continue;
+            
+            // Handle strings
+            if (!inChar && !inBlockComment && !inComment) {
+                if (!inString && c == '"') {
+                    inString = true;
+                    continue;
+                }
+                if (inString && c == '"' && code[i-1] != '\\') {
+                    inString = false;
+                    continue;
+                }
+            }
+            
+            if (!inString && !inBlockComment && !inComment) {
+                if (!inChar && c == '\'') {
+                    inChar = true;
+                    continue;
+                }
+                if (inChar && c == '\'') {
+                    inChar = false;
+                    continue;
+                }
+            }
+            
+            if (inString || inChar || inBlockComment || inComment) continue;
+            
+            // Count delimiters
+            switch (c) {
+                case '{': braceDepth++; break;
+                case '}': 
+                    braceDepth--;
+                    if (braceDepth < 0) return false;
+                    break;
+                case '(': parenDepth++; break;
+                case ')': 
+                    parenDepth--;
+                    if (parenDepth < 0) return false;
+                    break;
+                case '[': bracketDepth++; break;
+                case ']': 
+                    bracketDepth--;
+                    if (bracketDepth < 0) return false;
+                    break;
+                case '<': angleDepth++; break;
+                case '>': 
+                    angleDepth--;
+                    if (angleDepth < 0) return false;
+                    break;
+            }
+        }
+        
+        if (braceDepth != 0 || parenDepth != 0 || bracketDepth != 0 || angleDepth != 0) {
+            return false;
+        }
+        if (inString || inChar || inBlockComment) {
+            return false;
+        }
+        
+        return true;
     }
 
     static std::vector<std::string> getRefactoringBenefits(const std::string& type) {
