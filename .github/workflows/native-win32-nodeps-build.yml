@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Configure and build native IDE (Ninja + locate cl on C:)
+      - name: Configure and build native IDE (Ninja + locate cl + Vulkan headers)
         shell: pwsh
         run: |
           $vc = $null
@@ -34,7 +34,13 @@ jobs:
           }
           if (-not $vc -or -not (Test-Path $vc)) { throw 'vcvars64.bat not found on C:' }
           Write-Host "Using vcvars: $vc"
-          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja -DENABLE_VULKAN=OFF && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
+          $hdr = Join-Path $PWD 'vulkan-headers'
+          if (-not (Test-Path (Join-Path $hdr 'vulkan\vulkan.h'))) {
+            Invoke-WebRequest 'https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.3.290.zip' -OutFile vh.zip
+            Expand-Archive vh.zip -DestinationPath .
+            Rename-Item 'Vulkan-Headers-1.3.290' 'vulkan-headers'
+          }
+          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja -DENABLE_VULKAN=OFF -DVulkan_INCLUDE_DIR=$hdr && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native executable exists
         shell: pwsh
