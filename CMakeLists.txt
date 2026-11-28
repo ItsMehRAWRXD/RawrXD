@@ -4283,6 +4283,8 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32IDE_AnnotationOverlay.h
         # BATCH17_REWIRE: Voice/FSEvents/Heap/Attestation — header decls present; LOG_WARNING via IDELogger
         src/win32app/Win32IDE_VoiceAssistantPanel.cpp
+        src/debug/DapService.cpp
+        src/ui/CallStackIntegration.cpp
         src/win32app/ScreenPilotModelHub.cpp
         src/win32app/ScreenPilotModelHub.h
         src/win32app/Win32IDE_FileSystemEvents.cpp

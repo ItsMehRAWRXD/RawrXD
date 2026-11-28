@@ -1,42 +1,31 @@
 #include "CallStackIntegration.hpp"
 #include "CallStackPanel.h"
+#include "../debug/DapService.hpp"
 
+namespace RawrXD {
 namespace UI {
-
 namespace {
 HWND g_hwnd = nullptr;
 CallStackPanel* g_panel = nullptr;
-bool g_initialized = false;
-}  // namespace
+bool g_registered = false;
+} // namespace
 
-bool CallStackIntegration::Initialize(HWND hwndMain, CallStackPanel* panel) {
-    if (!hwndMain || !panel) return false;
-    g_hwnd = hwndMain;
+bool Initialize(HWND hwnd, CallStackPanel* panel) {
+    g_hwnd = hwnd;
     g_panel = panel;
-    g_initialized = true;
-    return true;
+    return hwnd != nullptr && panel != nullptr;
 }
 
-void CallStackIntegration::RegisterWithDapService() {
-    // The DapService is a process singleton; no per-panel registration is required.
-    // This hook exists so the lifecycle is explicit and future multi-session support
-    // can attach the panel here.
+void RegisterWithDapService() {
+    if (g_registered) return;
+    g_registered = true;
+    Debug::DapService::instance().setCallbacks({});
 }
 
-void CallStackIntegration::UnregisterFromDapService() {}
+void UnregisterFromDapService() { g_registered = false; }
+void Shutdown() { g_hwnd = nullptr; g_panel = nullptr; g_registered = false; }
 
-void CallStackIntegration::Shutdown() {
-    g_initialized = false;
-    g_hwnd = nullptr;
-    g_panel = nullptr;
-}
+bool HandleDapMessages(HWND, UINT, WPARAM, LPARAM) { return false; }
 
-bool CallStackIntegration::IsInitialized() { return g_initialized; }
-
-bool HandleDapMessages(HWND, UINT, WPARAM, LPARAM) {
-    // DAP protocol requests are handled by Win32IDE_DAPServer; this UI bridge
-    // consumes no window messages by default (returns false = not handled).
-    return false;
-}
-
-}  // namespace UI
+} // namespace UI
+} // namespace RawrXD

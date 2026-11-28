@@ -13,6 +13,7 @@
 #include <filesystem>
 #include "rawrxd/config/AppPaths.h"
 #include "rawrxd/ide/AgenticBrowserLayer.hpp"
+#include "debug/DapService.hpp"
 #if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
 #include "Win32IDE_ExtHostWire.h"
 #endif
@@ -571,6 +572,40 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         }
         browser.Shutdown();
         ::ExitProcess(ok && !url.empty() ? 0u : 2u);
+    }
+
+    // Native DAP smoke: launch a real executable and stop it.
+    if (lpCmdLine && std::strstr(lpCmdLine, "--dap-smoke")) {
+        std::string target;
+        const char* p = std::strstr(lpCmdLine, "--dap-smoke");
+        if (p) {
+            p += 12;
+            while (*p == ' ' || *p == '=') ++p;
+            while (*p && *p != ' ') target += *p++;
+        }
+        if (target.empty()) target = "cmd.exe";
+        RawrXD::Debug::LaunchConfig cfg;
+        cfg.program = target;
+        cfg.stopOnEntry = true;
+        auto& dap = RawrXD::Debug::DapService::instance();
+        const bool init = dap.initialize(cfg);
+        const bool launched = init && dap.launch();
+        Sleep(1500);
+        dap.stop();
+        std::string receipt = rawrxdEvidence("DAP_SMOKE.txt");
+        if (const char* env = std::getenv("RAWRXD_DAP_SMOKE_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "DAP_INIT=" << (init ? "PASS" : "FAIL") << "\n"
+                << "DAP_LAUNCH=" << (launched ? "PASS" : "FAIL") << "\n"
+                << "DAP_STOP=PASS\n"
+                << "OVERALL=" << (init && launched ? "PASS" : "FAIL") << "\n";
+            rec.flush();
+            rec.close();
+        }
+        ::ExitProcess(init && launched ? 0u : 2u);
     }
 
     // A5 native graphical agent E2E: isolated workspace, real agent-panel

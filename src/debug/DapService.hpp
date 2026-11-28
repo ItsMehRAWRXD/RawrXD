@@ -1,67 +1,85 @@
 #pragma once
-// Debug::DapService — production DAP service backed by the real native debug
-// backend (rawrxd::Win32NativeDebugBackend). No stubs: launch/step/continue/
-// pause/stop/breakpoints/state are forwarded to the native backend.
-#ifndef RAWRXD_IDE_DAP_SERVICE_H
-#define RAWRXD_IDE_DAP_SERVICE_H
 
+#include <atomic>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
+#include <thread>
+#include <vector>
+#include <windows.h>
 
+namespace RawrXD {
 namespace Debug {
 
-enum class DapState { Disconnected, Initializing, Running, Paused, Stopped, Terminated };
+enum class DapState { Disconnected, Initializing, Ready, Running, Stopped, Terminated };
+enum class OutputChannel { Stdout, Stderr, Console };
+
 inline const char* StateToString(DapState s) {
     switch (s) {
+        case DapState::Disconnected: return "Disconnected";
         case DapState::Initializing: return "Initializing";
-        case DapState::Running:      return "Running";
-        case DapState::Paused:       return "Paused";
-        case DapState::Stopped:      return "Stopped";
-        case DapState::Terminated:   return "Terminated";
-        default:                     return "Disconnected";
+        case DapState::Ready: return "Ready";
+        case DapState::Running: return "Running";
+        case DapState::Stopped: return "Stopped";
+        case DapState::Terminated: return "Terminated";
     }
+    return "Unknown";
 }
 
 struct LaunchConfig {
     std::string program;
-    std::string workingDirectory;
-    std::string debuggerType = "cppvsdbg";
-    bool stopOnEntry = false;
-};
-
-struct Result {
-    bool ok = true;
-    std::string error;
-    explicit operator bool() const { return ok; }
+    std::string workingDir;
+    std::string arguments;
+    bool stopOnEntry = true;
 };
 
 class DapService {
 public:
+    struct Callbacks {
+        std::function<void(DapState, DapState)> onStateChanged;
+        std::function<void(const std::string&, uint32_t, const std::string&)> onStopped;
+        std::function<void(uint32_t)> onContinued;
+        std::function<void()> onTerminated;
+        std::function<void(OutputChannel, const std::string&)> onOutput;
+        std::function<void(const std::string&, bool)> onError;
+    };
+
     static DapService& instance();
 
-    Result initialize(const LaunchConfig& cfg);
-    Result launch();
-    void   terminate();
-    void   shutdown();
-
-    void continueExecution(int threadId);
-    void stepOver(int threadId);
-    void stepInto(int threadId);
-    void stepOut(int threadId);
-    void pause();
-    void setBreakpoint(const std::string& file, uint32_t line, const std::string& condition);
-
     DapState state() const;
+    bool isInitialized() const;
+    void setCallbacks(const Callbacks& cbs);
+
+    bool initialize(const LaunchConfig& config);
+    bool launch();
+    bool attach(uint32_t processId);
+    void continueExecution();
+    void stepOver();
+    void stepInto();
+    void stepOut();
+    void pause();
+    void setBreakpoint(const std::string& file, uint32_t line);
+    void stop();
+    void terminate();
 
 private:
     DapService() = default;
     void setState(DapState s);
-    // Opaque backend pointer (avoids leaking the backend header into the public API).
-    void* m_backend = nullptr;
-    LaunchConfig m_config;
-    DapState m_state = DapState::Disconnected;
+    void runDebugLoop();
+
+    Callbacks callbacks_;
+    LaunchConfig config_;
+    DapState state_ = DapState::Disconnected;
+    bool initialized_ = false;
+    PROCESS_INFORMATION pi_{};
+    HANDLE hProcess_ = nullptr;
+    HANDLE hThread_ = nullptr;
+    std::thread dbgThread_;
+    std::atomic<bool> running_{false};
+    std::map<std::string, uint32_t> breakpoints_;
+    std::string lastError_;
 };
 
-}  // namespace Debug
-
-#endif
+} // namespace Debug
+} // namespace RawrXD
