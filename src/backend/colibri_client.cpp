@@ -72,8 +72,12 @@ bool ColibriClient::Generate(const std::string& prompt, int maxTokens,
                                            WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
     if (!request) { error = "WinHttpOpenRequest failed"; WinHttpCloseHandle(connect); WinHttpCloseHandle(session); return false; }
 
+const std::string modelId = std::getenv("RAWRXD_COLIBRI_MODEL_ID")
+                                    ? std::getenv("RAWRXD_COLIBRI_MODEL_ID")
+                                    : "qwen3.6-colibri";
     const std::string body =
-        "{\"model\":\"qwen36\",\"messages\":[{\"role\":\"user\",\"content\":\"" +
+        "{\"model\":\"" + JsonEscape(modelId) +
+        "\",\"messages\":[{\"role\":\"user\",\"content\":\"" +
         JsonEscape(prompt) + "\"}],\"stream\":false,\"max_tokens\":" +
         std::to_string(maxTokens) + "}";
     const wchar_t* headers = L"Content-Type: application/json\r\n";
@@ -95,11 +99,14 @@ bool ColibriClient::Generate(const std::string& prompt, int maxTokens,
         const double seconds = std::chrono::duration<double>(end - start).count();
         const auto pos = response.find("\"completion_tokens\":");
         if (pos != std::string::npos) {
-            const int tokens = std::atoi(response.c_str() + pos + 19);
+            const int tokens = std::atoi(response.c_str() + pos + 20);
             tokensPerSecond = seconds > 0.0 ? tokens / seconds : 0.0;
         }
     }
 
+    if (response.find("\"error\"") != std::string::npos) {
+        error = "model error response";
+    }
     WinHttpCloseHandle(request);
     WinHttpCloseHandle(connect);
     WinHttpCloseHandle(session);
