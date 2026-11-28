@@ -4286,6 +4286,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/debug/DapService.cpp
         src/ui/CallStackIntegration.cpp
         src/win32app/ScreenPilotModelHub.cpp
+        src/win32app/ScreenPilotLoopback.cpp
         src/win32app/ScreenPilotModelHub.h
         src/win32app/Win32IDE_FileSystemEvents.cpp
         src/win32app/Win32IDE_ContextGovernor.cpp

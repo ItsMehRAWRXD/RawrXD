@@ -14,6 +14,7 @@
 #include "rawrxd/config/AppPaths.h"
 #include "rawrxd/ide/AgenticBrowserLayer.hpp"
 #include "debug/DapService.hpp"
+#include "ScreenPilotLoopback.h"
 #if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
 #include "Win32IDE_ExtHostWire.h"
 #endif
@@ -587,6 +588,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         }
         browser.Shutdown();
         ::ExitProcess(ok && titleMatch && bodyMatch ? 0u : 2u);
+    }
+
+    // ScreenPilot loopback transport acceptance.
+    if (lpCmdLine && std::strstr(lpCmdLine, "--screenpilot-smoke")) {
+        std::string response;
+        std::string error;
+        const bool ok = RawrXD::ScreenPilot::RunLoopbackAcceptance(response, error);
+        std::string receipt = rawrxdEvidence("SCREENPILOT_SMOKE.txt");
+        if (const char* env = std::getenv("RAWRXD_SCREENPILOT_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "TRANSPORT=" << (ok ? "PASS" : "FAIL") << "\n"
+                << "RESPONSE=" << response << "\n"
+                << "ERROR=" << error << "\n"
+                << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
+            rec.flush();
+            rec.close();
+        }
+        ::ExitProcess(ok ? 0u : 2u);
     }
 
     // Native DAP smoke: launch a real executable and stop it.
