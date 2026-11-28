@@ -223,8 +223,8 @@ __declspec(noinline) static int stopTerminalSeh(Win32TerminalManager* term)
 // Writes oneshot receipt; --term-quit ExitProcess before ConPTY dtor/stop.
 int runTermSmoke(const char* lpCmdLine)
 {
-    const char* receiptPath =
-        rawrxdEvidence("FULL_FEATURE_ONESHOT_001\\artifacts\\term_smoke_receipt.txt").c_str();
+        std::string termReceipt = rawrxdEvidence("FULL_FEATURE_ONESHOT_001\\artifacts\\term_smoke_receipt.txt");
+        if (const char* termEnv = std::getenv("RAWRXD_TERM_RECEIPT")) { if (*termEnv) termReceipt = termEnv; } const char* receipt = termReceipt.c_str(); const char* receiptPath = receipt;
     startupTrace("runTermSmoke entered");
     try {
         std::mutex mu;
