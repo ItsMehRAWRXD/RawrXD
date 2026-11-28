@@ -268,6 +268,11 @@ int runTermSmoke(const char* lpCmdLine)
             }
         }
 
+        if (started) {
+            term.writeInput("exit 7\r\n");
+            for (int i = 0; i < 100 && !finished; ++i) Sleep(100);
+        }
+
         std::string captured;
         {
             std::lock_guard<std::mutex> lk(mu);
