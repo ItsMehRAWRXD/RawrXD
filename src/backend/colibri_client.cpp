@@ -35,7 +35,11 @@ std::string JsonEscape(const std::string& s) {
 bool ColibriClient::StartServer(std::string& error) {
     if (m_started) return true;
     const char* coli = std::getenv("RAWRXD_COLIBRI_CMD");
-    const std::string cmd = std::string(coli && *coli ? coli : "F:\\rawrxd\\3rdparty\\colibri\\c\\coli.cmd") + " serve";
+    const std::string model = std::getenv("RAWRXD_COLIBRI_MODEL")
+                                  ? std::getenv("RAWRXD_COLIBRI_MODEL")
+                                  : "G:\\ColibriModels\\qwen36-35b";
+    const std::string cmd = std::string(coli && *coli ? coli : "F:\\rawrxd\\3rdparty\\colibri\\c\\coli.cmd") +
+                            " serve --model " + model;
     std::vector<char> buffer(cmd.begin(), cmd.end());
     buffer.push_back('\0');
     STARTUPINFOA si{};

@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$server = Start-Process -FilePath $Coli -ArgumentList 'serve' -PassThru -WindowStyle Hidden
+$server = Start-Process -FilePath $Coli -ArgumentList @('serve','--model','G:\ColibriModels\qwen36-35b') -PassThru -WindowStyle Hidden
 try {
     $ready = $false
     for ($i = 0; $i -lt 120; $i++) {
