@@ -7380,6 +7380,14 @@ endif()
 # Portable install / package rules (M-CFG-01 / M-CFG-07).
 include(${CMAKE_SOURCE_DIR}/cmake/Install.cmake OPTIONAL)
 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/ui/markdown_rtf_test.cpp")
+    add_executable(markdown_rtf_test tests/ui/markdown_rtf_test.cpp src/ui/MarkdownRtf.cpp)
+    target_include_directories(markdown_rtf_test PRIVATE
+        "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
+    target_compile_features(markdown_rtf_test PRIVATE cxx_std_17)
+    add_test(NAME markdown_rtf_test COMMAND markdown_rtf_test)
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
     add_executable(q8k_dispatch_smoke tests/deep2/q8k_dispatch_smoke.cpp)
     target_include_directories(q8k_dispatch_smoke PRIVATE
