@@ -4,6 +4,8 @@ project(RawrXD-ModelLoader VERSION 1.0.13)
 # CI no-Vulkan: stub so Vulkan-dependent test targets configure (IDE target does not use Vulkan)
 if(NOT ENABLE_VULKAN)
     add_library(Vulkan::Vulkan INTERFACE IMPORTED)
+    set(Vulkan_INCLUDE_DIR "${CMAKE_SOURCE_DIR}" CACHE STRING "" FORCE)
+    set(Vulkan_LIBRARY "" CACHE STRING "" FORCE)
 endif()
 
 # DEEP2_GPU_CODE31_RESET_001 — inject VK lost / Win32 code 31; assert reset seq.
