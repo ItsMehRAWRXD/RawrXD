@@ -257,6 +257,9 @@ uint64_t cacheKey = 0);
     bool DispatchGemvQ8KTest(const void* weights, size_t weightBytes,
                              DeviceBuf& input, DeviceBuf& output,
                              uint32_t rows, uint32_t cols);
+    bool DispatchGemvQ8KDump(const void* weights, size_t weightBytes,
+                             DeviceBuf& input, DeviceBuf& output,
+                             uint32_t rows, uint32_t cols);
 
     bool PrefetchWeight(const void* weights, size_t bytes, uint32_t& slot);
     bool SubmitGemvPrefetch(uint32_t slot, DeviceBuf& input, DeviceBuf& output,
@@ -758,6 +761,7 @@ uint64_t cacheKey = 0);
         uint32_t rows, uint32_t cols, uint32_t batch);
     VkPipeline qBatch4RowPipeline_ = VK_NULL_HANDLE;
     VkPipeline q4kQ8Pipeline_ = VK_NULL_HANDLE;
+    VkPipeline q4kDumpPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout q4kQ8PipelineLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout qBatch4RowPipelineLayout_ = VK_NULL_HANDLE;
     // Optional Q4_K tiled path. It is selected only by dispatchQuant for

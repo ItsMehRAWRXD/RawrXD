@@ -94,7 +94,7 @@ int main() {
 
     int failures = 0;
     for (int i = 0; i < 1000; ++i) {
-        if (!gpu.DispatchGemvQ8KTest(w.data(), w.size(), in, out, 1, 256) ||
+        if (!gpu.DispatchGemvQ8KDump(w.data(), w.size(), in, out, 1, 256) ||
             !gpu.DownloadVector(out, output.data(), output.size()) ||
             output[4] != output[4]) ++failures;
     }

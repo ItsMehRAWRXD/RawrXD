@@ -4469,6 +4469,35 @@ bool VulkanCompute::DispatchGemvQ8KTest(
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr);
 }
 
+bool VulkanCompute::DispatchGemvQ8KDump(
+    const void* weights, size_t weightBytes,
+    DeviceBuf& input, DeviceBuf& output, uint32_t rows, uint32_t cols)
+{
+    if (!initialized_ || !weights || weightBytes == 0 || !rows || !cols) return false;
+    if (!q4kDumpPipeline_) {
+        const std::string spv = shaderPath("gemv_q4k_dump.spv");
+        if (spv.empty() || !createPipelineFromFile(spv, qSetLayout_, sizeof(QBatchPush),
+                                                   q4kQ8PipelineLayout_, q4kDumpPipeline_))
+            return false;
+    }
+    DeviceBuf* wb = nullptr;
+    if (!ensureWeightQuant(12, weights, weightBytes, wb)) return false;
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+    VkDescriptorSet set = getQuantDescriptor(*wb, input, output);
+    if (set == VK_NULL_HANDLE) return false;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kDumpPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
+    QBatchPush p{}; p.type = 12; p.rows = rows; p.cols = cols; p.weightBytes = 144; p.batch = 1;
+    vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, rows, 1, 1);
+    recordComputeBarrier(cmd);
+    if (!own) return true;
+    return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr);
+}
+
 bool VulkanCompute::DispatchGemvQuant(
     int type,const void* weights,size_t weightBytes,
     DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols,
