@@ -99,7 +99,6 @@ int main() {
             output[4] != output[4]) ++failures;
     }
     const double diff = std::fabs(output[4] - double(expect));
-    std::printf("Q8K_OK dispatches=1000 failures=%d gpu=%g,%g,%g,%g,sum=%g ref=%g diff=%g\n",
-                failures, output[0], output[1], output[2], output[3], output[4], expect, diff);
+    std::printf("DUMP:"); for (int d=0; d<10; ++d) std::printf(" y[%d]=%g", d, output[d]); std::printf(" ref=%g\n", expect);
     return (failures == 0 && diff < 1e-3) ? 0 : 1;
 }
