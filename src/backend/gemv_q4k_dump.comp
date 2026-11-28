@@ -31,8 +31,7 @@ void main() {
   uint nblk = (pc.cols + 255u) / 256u;
   uint rowOff = row * nblk * 144u;
   float sum = 0.0;
-  int gdot[4];
-  int gsum[4];
+  int gdot0[4]; int gdot1[4]; int gsum0[4]; int gsum1[4];
   float dbgAd = 0.0;
   for (uint b = 0u; b < nblk; ++b) {
     uint blk = rowOff + b * 144u;
@@ -67,13 +66,10 @@ void main() {
         sumq0 += q0;
         sumq1 += q1;
       }
-      gdot[j] = dot0;
-      gsum[j] = sumq0;
+      gdot0[j]=dot0; gdot1[j]=dot1; gsum0[j]=sumq0; gsum1[j]=sumq1;
       sum += d * (float(sc0) * float(dot0) - float(m0) * float(sumq0));
       sum += d * (float(sc1) * float(dot1) - float(m1) * float(sumq1));
     }
   }
-  y[0] = dbgAd;
-  for (int g = 0; g < 4; ++g) { y[1 + g] = float(gdot[g]); y[5 + g] = float(gsum[g]); }
-  y[9] = sum;
+  y[0]=dbgAd; for(int g=0;g<4;++g){ y[1+2*g]=float(gdot0[g]); y[2+2*g]=float(gdot1[g]); y[9+2*g]=float(gsum0[g]); y[10+2*g]=float(gsum1[g]); } y[17]=sum;
 }

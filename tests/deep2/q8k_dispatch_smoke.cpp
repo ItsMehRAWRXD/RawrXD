@@ -99,6 +99,6 @@ int main() {
             output[4] != output[4]) ++failures;
     }
     const double diff = std::fabs(output[4] - double(expect));
-    std::printf("DUMP:"); for (int d=0; d<10; ++d) std::printf(" y[%d]=%g", d, output[d]); std::printf(" ref=%g\n", expect);
+    std::printf("DUMP:"); for (int d=0; d<18; ++d) std::printf(" y[%d]=%g", d, output[d]); std::printf(" ref=%g\n", expect);
     return (failures == 0 && diff < 1e-3) ? 0 : 1;
 }
