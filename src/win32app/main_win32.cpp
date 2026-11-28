@@ -605,7 +605,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         std::string response;
         std::string error;
         double tps = 0.0;
-        const bool ok = client.Generate("Count from 1 to 20.", 64, response, tps, error);
+        int maxTokens = 64;
+        if (const char* mt = std::getenv("RAWRXD_COLIBRI_MAXTOKENS")) { if (*mt) maxTokens = std::atoi(mt); }
+        const bool ok = client.Generate("Count from 1 to 200.", maxTokens, response, tps, error);
         std::string receipt = rawrxdEvidence("COLIBRI_SMOKE.txt");
         if (const char* env = std::getenv("RAWRXD_COLIBRI_RECEIPT")) {
             if (*env) receipt = env;
