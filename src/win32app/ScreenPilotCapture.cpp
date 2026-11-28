@@ -1,6 +1,8 @@
 #include "ScreenPilotCapture.h"
 
+#include <initguid.h>
 #include <windows.h>
+#include <wincodec.h>
 #include <vector>
 
 namespace RawrXD {
@@ -62,6 +64,74 @@ CaptureResult CaptureIdeWindow() {
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
     return result;
+}
+
+bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
+    result = CaptureIdeWindow();
+    if (!result.ok) return false;
+
+    HWND hwnd = FindWindowA("RawrXDIDE", nullptr);
+    if (!hwnd) hwnd = FindWindowA(nullptr, "RawrXD IDE");
+    if (!hwnd) hwnd = GetForegroundWindow();
+    if (!hwnd) return false;
+
+    RECT rc{};
+    GetWindowRect(hwnd, &rc);
+    const int w = rc.right - rc.left;
+    const int h = rc.bottom - rc.top;
+
+    HDC screen = GetDC(nullptr);
+    HDC memory = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
+    HGDIOBJ old = SelectObject(memory, bitmap);
+    BitBlt(memory, 0, 0, w, h, screen, rc.left, rc.top, SRCCOPY | CAPTUREBLT);
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = w;
+    info.bmiHeader.biHeight = -h;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 4);
+    GetDIBits(memory, bitmap, 0, h, pixels.data(), &info, DIB_RGB_COLORS);
+    SelectObject(memory, old);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(nullptr, screen);
+
+    IWICImagingFactory* factory = nullptr;
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) ||
+        FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                __uuidof(IWICImagingFactory),
+                                reinterpret_cast<void**>(&factory))) || !factory) {
+        return false;
+    }
+    IWICStream* stream = nullptr;
+    IWICBitmapEncoder* encoder = nullptr;
+    IWICBitmapFrameEncode* frame = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(factory->CreateStream(&stream)) && stream &&
+        SUCCEEDED(stream->InitializeFromFilename(
+            std::wstring(path.begin(), path.end()).c_str(), GENERIC_WRITE)) &&
+        SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
+        encoder && SUCCEEDED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) &&
+        SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) && frame) {
+        frame->Initialize(nullptr);
+        frame->SetSize(w, h);
+        WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+        frame->SetPixelFormat(&format);
+        frame->WritePixels(h, w * 4, static_cast<UINT>(pixels.size()), pixels.data());
+        frame->Commit();
+        ok = true;
+    }
+    if (frame) frame->Release();
+    if (encoder) encoder->Release();
+    if (stream) stream->Release();
+    factory->Release();
+    result.path = path;
+    result.ok = ok;
+    return ok;
 }
 
 } // namespace ScreenPilot

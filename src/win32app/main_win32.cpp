@@ -594,6 +594,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     // ScreenPilot real window capture acceptance.
     if (lpCmdLine && std::strstr(lpCmdLine, "--screenpilot-capture")) {
         const auto cap = RawrXD::ScreenPilot::CaptureIdeWindow();
+        std::string pngPath;
+        if (const char* env = std::getenv("RAWRXD_SCREENPILOT_PNG")) {
+            if (*env) pngPath = env;
+        }
+        bool pngOk = false;
+        if (!pngPath.empty()) {
+            RawrXD::ScreenPilot::CaptureResult pngResult;
+            pngOk = RawrXD::ScreenPilot::CaptureIdeWindowPng(pngPath, pngResult);
+        }
         std::string receipt = rawrxdEvidence("SCREENPILOT_CAPTURE.txt");
         if (const char* env = std::getenv("RAWRXD_SCREENPILOT_CAPTURE_RECEIPT")) {
             if (*env) receipt = env;
@@ -604,6 +613,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                 << "IMAGE_DIMENSIONS=" << (cap.ok ? "PASS" : "FAIL") << "\n"
                 << "WIDTH=" << cap.width << "\nHEIGHT=" << cap.height << "\n"
                 << "IMAGE_PAYLOAD=" << (cap.nonBlank ? "PASS" : "FAIL") << "\n"
+                << "PNG_ENCODED=" << (pngOk ? "PASS" : (pngPath.empty() ? "SKIPPED" : "FAIL")) << "\n"
                 << "VISION_MODEL_INFERENCE=SKIPPED_NO_VISION_MODEL\n"
                 << "OVERALL=" << ((cap.ok && cap.nonBlank) ? "PASS" : "FAIL") << "\n"
                 << "ERROR=" << cap.error << "\n";

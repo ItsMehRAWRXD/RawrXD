@@ -16,6 +16,7 @@ struct CaptureResult {
 
 // Captures the real native IDE window through GDI (no external dependencies).
 CaptureResult CaptureIdeWindow();
+bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result);
 
 } // namespace ScreenPilot
 } // namespace RawrXD
