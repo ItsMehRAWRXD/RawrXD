@@ -11,6 +11,10 @@ int main(int argc, char** argv) {
     opts.gpu = true;
     rawrxd::deep2::StrataChatSession session;
     if (!session.Open(argv[1], opts)) {
+        std::string receipt = "STRATA_OPEN=FAIL\nMODEL=" + std::string(argv[1]) + "\nERROR=" + session.Stats().error + "\n";
+        if (const char* rp = std::getenv("RAWRXD_STRATA_RECEIPT")) {
+            if (*rp) { std::ofstream r(rp, std::ios::trunc); if (r) r << receipt; }
+        }
         std::printf("STRATA_SMOKE_FAIL open: %s\n", session.Stats().error.c_str());
         return 1;
     }
