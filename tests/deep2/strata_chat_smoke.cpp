@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
         if (!session.Step(tok, &piece)) break;
         ids.push_back(tok); (void)piece;
     }
-    session.Finalise(); const auto st = session.Stats(); const auto& tk = RawrXD::Deep2::Universal::GetTokenizer(); std::string out; for (uint32_t id : ids) { if (id < tk.tokens.size()) out += tk.tokens[id]; }
+    session.Finalise(); const auto st = session.Stats(); const auto& tk = RawrXD::Deep2::Universal::GetTokenizer(); std::string out; for (uint32_t id : ids) { if (id < tk.tokens.size()) { std::string p = tk.tokens[id]; std::string norm; for (size_t k=0;k<p.size();++k){ if ((unsigned char)p[k]==0xE2 && k+2<p.size() && (unsigned char)p[k+1]==0x96 && (unsigned char)p[k+2]==0x81){ norm += " "; k+=2; } else norm += p[k]; } out += norm; } }
     std::printf("STRATA_SMOKE prompt=%zu generated=%d gpuCalls=%llu nonFinite=%zu text=%s\n",
                 prompt.size(), steps, (unsigned long long)st.gpuCalls, st.nonFiniteLogits, out.c_str());
     std::printf("STRATA_SMOKE_%s\n", steps > 0 ? "PASS" : "FAIL");
