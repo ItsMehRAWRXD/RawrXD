@@ -37,6 +37,7 @@ struct StrataRunResult {
     uint64_t cpuCalls = 0;
     size_t generatedTokens = 0;  // S01: decode-loop iterations (Step successes)
     size_t prefillLogits = 0;    // S02: direct post-prefill Logits().size()
+    size_t promptTokens = 0;     // tokenized prompt length (V05 boundary)
     double expertHitRate = 0.0;
     bool ok = false;
     std::string error;
@@ -114,6 +115,7 @@ public:
         r.cpuCalls = s.cpuCalls;
         r.generatedTokens = s.generatedTokens;
         r.prefillLogits = prefillLogits;
+        r.promptTokens = inIds.size();
         r.expertHitRate = s.expertHitRate;
         r.error = s.error;
         r.ok = s.error.empty() && s.gpuCalls > 0;
