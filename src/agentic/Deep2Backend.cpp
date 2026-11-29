@@ -681,7 +681,7 @@ std::string Deep2Backend::makeGetRequest(const std::string& endpoint) {
     }
 
     HINTERNET hSession = WinHttpOpen(L"Deep2Backend/1.0",
-                                     WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                     WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) return "";
@@ -757,7 +757,7 @@ std::string Deep2Backend::makePostRequest(const std::string& endpoint, const std
     }
 
     HINTERNET hSession = WinHttpOpen(L"Deep2Backend/1.0",
-                                     WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                     WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) return "";
@@ -839,7 +839,7 @@ std::string Deep2Backend::makePostRequestStreaming(
     }
 
     HINTERNET hSession = WinHttpOpen(L"Deep2Backend/1.0",
-                                     WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                     WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) return "";
