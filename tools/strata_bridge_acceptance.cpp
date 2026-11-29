@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
         "\"expert_accesses\":%llu,\"expert_hits\":%llu,\"expert_misses\":%llu,"
         "\"expert_evictions\":%llu,\"expert_hit_rate\":%.4f,"
         "\"transferred_bytes\":%llu,\"gpu_calls\":%llu,\"cpu_calls\":%llu,"
-        "\"ok\":%s,\"error\":\"%s\"}\n",
+        "\"generated_tokens\":%zu,\"ok\":%s,\"error\":\"%s\"}\n",
         prompt.c_str(), rr.text.size(),
         (unsigned long long)rr.expertAccesses,
         (unsigned long long)rr.expertHits,
@@ -56,6 +56,7 @@ int main(int argc, char** argv) {
         (unsigned long long)rr.transferredBytes,
         (unsigned long long)rr.gpuCalls,
         (unsigned long long)rr.cpuCalls,
+        rr.generatedTokens,
         rr.ok ? "true" : "false", rr.error.c_str());
     std::printf("STRATA_IDE_TEXT \"%s\"\n", rr.text.c_str());
 

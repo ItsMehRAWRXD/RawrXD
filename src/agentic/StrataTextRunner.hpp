@@ -35,6 +35,7 @@ struct StrataRunResult {
     uint64_t transferredBytes = 0;
     uint64_t gpuCalls = 0;
     uint64_t cpuCalls = 0;
+    size_t generatedTokens = 0;  // S01: decode-loop iterations (Step successes)
     double expertHitRate = 0.0;
     bool ok = false;
     std::string error;
@@ -109,6 +110,7 @@ public:
         r.transferredBytes = s.expertTransferredBytes;
         r.gpuCalls = s.gpuCalls;
         r.cpuCalls = s.cpuCalls;
+        r.generatedTokens = s.generatedTokens;
         r.expertHitRate = s.expertHitRate;
         r.error = s.error;
         r.ok = s.error.empty() && s.gpuCalls > 0;
