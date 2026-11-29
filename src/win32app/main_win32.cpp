@@ -626,6 +626,37 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         ::ExitProcess(ok ? 0u : 2u);
     }
 
+    // Colibri streaming + model discovery acceptance (C02/C05).
+    if (lpCmdLine && std::strstr(lpCmdLine, "--colibri-stream-smoke")) {
+        RawrXD::Backend::ColibriClient client;
+        std::vector<std::string> models;
+        std::string error, answer;
+        int tokens = 0;
+        const bool discovered = client.DiscoverModels(models, error);
+        bool ok = false;
+        if (discovered) {
+            ok = client.StreamChat("Count from 1 to 5.",
+                                   [&](const std::string&) { ++tokens; }, answer, error);
+        }
+        std::string receipt = rawrxdEvidence("COLIBRI_STREAM_SMOKE.txt");
+        if (const char* env = std::getenv("RAWRXD_COLIBRI_RECEIPT")) {
+            if (*env) receipt = env;
+        }
+        std::ofstream rec(receipt, std::ios::trunc);
+        if (rec) {
+            rec << "MODEL_DISCOVERY=" << (discovered ? "PASS" : "FAIL") << "\n"
+                << "MODELS=" << models.size() << "\n"
+                << "STREAM_TOKENS=" << tokens << "\n"
+                << "ANSWER=" << answer << "\n"
+                << "ERROR=" << error << "\n"
+                << "OVERALL=" << (ok ? "PASS" : "FAIL") << "\n";
+            rec.flush();
+            rec.close();
+        }
+        client.Stop();
+        ::ExitProcess(ok ? 0u : 2u);
+    }
+
     // ScreenPilot real window capture acceptance.
     if (lpCmdLine && std::strstr(lpCmdLine, "--screenpilot-capture")) {
         const auto cap = RawrXD::ScreenPilot::CaptureIdeWindow();

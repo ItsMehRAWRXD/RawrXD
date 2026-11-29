@@ -113,6 +113,106 @@ const std::string modelId = std::getenv("RAWRXD_COLIBRI_MODEL_ID")
     return error.empty();
 }
 
+bool ColibriClient::DiscoverModels(std::vector<std::string>& models, std::string& error) {
+    models.clear();
+    if (!StartServer(error)) return false;
+    HINTERNET session = WinHttpOpen(L"RawrXD/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) { error = "WinHttpOpen failed"; return false; }
+    WinHttpSetTimeouts(session, 10000, 10000, 30000, 30000);
+    HINTERNET connect = WinHttpConnect(session, L"127.0.0.1", 8000, 0);
+    if (!connect) { error = "WinHttpConnect failed"; WinHttpCloseHandle(session); return false; }
+    HINTERNET request = WinHttpOpenRequest(connect, L"GET", L"/v1/models", nullptr,
+                                           WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+    if (!request) { error = "WinHttpOpenRequest failed"; WinHttpCloseHandle(connect); WinHttpCloseHandle(session); return false; }
+    std::string body;
+    if (!WinHttpSendRequest(request, nullptr, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+        !WinHttpReceiveResponse(request, nullptr)) {
+        error = "request failed";
+    } else {
+        char buffer[4096]; DWORD bytes = 0;
+        do { bytes = 4096; if (!WinHttpReadData(request, buffer, bytes, &bytes) || bytes == 0) break; body.append(buffer, bytes); } while (bytes == 4096);
+        size_t pos = 0;
+        while ((pos = body.find("\"id\"", pos)) != std::string::npos) {
+            const size_t c = body.find(':', pos); if (c == std::string::npos) break;
+            const size_t q1 = body.find('"', c); if (q1 == std::string::npos) break;
+            const size_t q2 = body.find('"', q1 + 1); if (q2 == std::string::npos) break;
+            models.emplace_back(body.substr(q1 + 1, q2 - q1 - 1));
+            pos = q2 + 1;
+        }
+    }
+    WinHttpCloseHandle(request); WinHttpCloseHandle(connect); WinHttpCloseHandle(session);
+    return error.empty() && !models.empty();
+}
+
+bool ColibriClient::StreamChat(const std::string& prompt,
+                               const std::function<void(const std::string&)>& onToken,
+                               std::string& answer, std::string& error) {
+    answer.clear();
+    m_cancel = false;
+    if (!StartServer(error)) return false;
+    HINTERNET session = WinHttpOpen(L"RawrXD/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) { error = "WinHttpOpen failed"; return false; }
+    WinHttpSetTimeouts(session, 10000, 10000, 120000, 120000);
+    HINTERNET connect = WinHttpConnect(session, L"127.0.0.1", 8000, 0);
+    if (!connect) { error = "WinHttpConnect failed"; WinHttpCloseHandle(session); return false; }
+    HINTERNET request = WinHttpOpenRequest(connect, L"POST", L"/v1/chat/completions",
+                                           nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+    if (!request) { error = "WinHttpOpenRequest failed"; WinHttpCloseHandle(connect); WinHttpCloseHandle(session); return false; }
+    const std::string modelId = std::getenv("RAWRXD_COLIBRI_MODEL_ID")
+                                    ? std::getenv("RAWRXD_COLIBRI_MODEL_ID") : "qwen3.6-colibri";
+    const std::string body =
+        "{\"model\":\"" + JsonEscape(modelId) +
+        "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + JsonEscape(prompt) +
+        "\"}],\"stream\":true}";
+    const wchar_t* headers = L"Content-Type: application/json";
+    if (!WinHttpSendRequest(request, headers, static_cast<DWORD>(wcslen(headers)),
+                            const_cast<char*>(body.data()), static_cast<DWORD>(body.size()),
+                            static_cast<DWORD>(body.size()), 0) ||
+        !WinHttpReceiveResponse(request, nullptr)) {
+        error = "request failed";
+        WinHttpCloseHandle(request); WinHttpCloseHandle(connect); WinHttpCloseHandle(session);
+        return false;
+    }
+    std::string pending;
+    char buffer[4096]; DWORD bytes = 0;
+    bool clean = false;
+    do {
+        bytes = 4096;
+        if (!WinHttpReadData(request, buffer, bytes, &bytes) || bytes == 0) break;
+        pending.append(buffer, bytes);
+        size_t nl;
+        while ((nl = pending.find('\n')) != std::string::npos) {
+            std::string line = pending.substr(0, nl); pending.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.rfind("data:", 0) == 0) {
+                const std::string payload = line.substr(5);
+                if (payload.find("[DONE]") != std::string::npos) { clean = true; continue; }
+                const size_t key = payload.find("\"content\"");
+                if (key != std::string::npos) {
+                    const size_t c = payload.find(':', key);
+                    const size_t q1 = payload.find('"', c);
+                    if (q1 != std::string::npos) {
+                        std::string delta; size_t i = q1 + 1;
+                        while (i < payload.size()) {
+                            const char ch = payload[i];
+                            if (ch == '\\' && i + 1 < payload.size()) { delta += payload[i+1]; i += 2; continue; }
+                            if (ch == '"') break;
+                            delta += ch; ++i;
+                        }
+                        if (!delta.empty()) { answer += delta; if (onToken) onToken(delta); }
+                    }
+                }
+            }
+        }
+        if (m_cancel) break;
+    } while (bytes == 4096);
+    WinHttpCloseHandle(request); WinHttpCloseHandle(connect); WinHttpCloseHandle(session);
+    if (m_cancel) { error = "cancelled"; return false; }
+    return clean;
+}
+
 void ColibriClient::Stop() {
     if (!m_started) return;
     const char* coli = std::getenv("RAWRXD_COLIBRI_CMD");
