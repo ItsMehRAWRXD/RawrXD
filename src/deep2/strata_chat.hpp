@@ -118,6 +118,7 @@ public:
         for (size_t i = 1; i < logits.size(); ++i)
             if (logits[i] > logits[best]) best = i;
         nextToken = (uint32_t)best;
+        if (tokenText) *tokenText = std::to_string(nextToken);
         if (!executor_->ExecuteToken(nextToken, stats_.promptTokens + stats_.generatedTokens))
             return false;
         ++stats_.generatedTokens;
