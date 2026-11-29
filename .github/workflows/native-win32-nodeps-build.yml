@@ -1,0 +1,54 @@
+name: Native Win32 No-Dependency Build Gate
+on:
+  push:
+    paths:
+      - 'CMakeLists.txt'
+      - 'src/win32app/**'
+      - 'src/deep2/**'
+      - '.github/workflows/native-win32-nodeps-build.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'src/win32app/**'
+      - 'src/deep2/**'
+      - '.github/workflows/native-win32-nodeps-build.yml'
+  workflow_dispatch:
+jobs:
+  native-ide:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'vulkan-sdk install failed' }
+          $sdk = $env:VULKAN_SDK
+          if (-not $sdk) { $sdk = (Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1).FullName }
+          if (-not $sdk) { throw 'VULKAN_SDK not found after install' }
+          Write-Host "VULKAN_SDK=$sdk"
+          echo "VULKAN_SDK=$sdk" | Out-File -Append $env:GITHUB_ENV
+      - name: Configure and build native IDE (Ninja + locate cl)
+        shell: pwsh
+        run: |
+          $vc = $null
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (Test-Path $vswhere) {
+            $inst = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+            if ($inst) { $vc = Join-Path $inst 'VC\Auxiliary\Build\vcvars64.bat' }
+          }
+          if (-not $vc -or -not (Test-Path $vc)) {
+            $found = Get-ChildItem 'C:\' -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem $_.FullName -Recurse -Depth 6 -Filter 'vcvars64.bat' -ErrorAction SilentlyContinue } | Select-Object -First 1
+            if ($found) { $vc = $found.FullName }
+          }
+          if (-not $vc -or -not (Test-Path $vc)) { throw 'vcvars64.bat not found on C:' }
+          Write-Host "Using vcvars: $vc"
+          cmd /c "`"$vc`" && cmake -S . -B build-nodeps -G Ninja -DENABLE_VULKAN=ON && cmake --build build-nodeps --config Release --target RawrXD-Win32IDE-Native --parallel 4"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native executable exists
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-nodeps -Recurse -Filter RawrXD-Win32IDE-Native.exe | Select-Object -First 1
+          if (-not $exe) { throw "Native IDE executable not produced" }
+          Get-FileHash $exe.FullName -Algorithm SHA256 | Format-List

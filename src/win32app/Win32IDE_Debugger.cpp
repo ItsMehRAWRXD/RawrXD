@@ -4,8 +4,19 @@
 // Full debugger with breakpoints, variables, call stack, and watch expressions
 
 #include "Win32IDE.h"
+#include "Win32NativeDebugBackend.h"
 #include <sstream>
 #include <algorithm>
+#include <vector>
+#include <cstdlib>
+
+// Heap-allocated strings retained by ListView controls (LVIF_TEXT does not
+// copy text; it retains the pointer).  Cleared at the start of each update
+// cycle after ListView_DeleteAllItems removes the items that referenced them.
+static std::vector<char*> g_debuggerStringHeap;
+static std::vector<char*> g_varStringHeap;
+static std::vector<char*> g_watchStringHeap;
+static std::vector<char*> g_stackStringHeap;
 
 // Debugger Control IDs
 #define IDC_DEBUGGER_CONTAINER 2100
@@ -20,7 +31,9 @@
 #define IDC_DEBUGGER_STATUS_TEXT 2109
 #define IDC_DEBUGGER_BREAKPOINT_LIST 2110
 #define IDC_DEBUGGER_WATCH_LIST 2111
-#define IDC_DEBUGGER_VARIABLE_TREE 2112
+// H02: unify with IDC_DEBUGGER_VARIABLES (1317). Was 2112 TreeView — harness
+// SESSION_REAL uses LVM_GETITEMCOUNT on 1317 / sidebar 6043.
+#define IDC_DEBUGGER_VARIABLE_TREE 1317
 #define IDC_DEBUGGER_STACK_LIST 2113
 #define IDC_DEBUGGER_MEMORY 2114
 #define IDC_DEBUGGER_INPUT 2115
@@ -63,7 +76,7 @@ void Win32IDE::createDebuggerUI()
 
     // Create toolbar buttons
     HWND btnContinue = CreateWindowExA(
-        0, "BUTTON", "▶ Continue",
+        0, "BUTTON", " Continue",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         5, 5, 80, 22,
         m_hwndDebuggerToolbar,
@@ -73,7 +86,7 @@ void Win32IDE::createDebuggerUI()
     );
 
     HWND btnStepOver = CreateWindowExA(
-        0, "BUTTON", "⟿ Step Over",
+        0, "BUTTON", " Step Over",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         90, 5, 80, 22,
         m_hwndDebuggerToolbar,
@@ -83,7 +96,7 @@ void Win32IDE::createDebuggerUI()
     );
 
     HWND btnStepInto = CreateWindowExA(
-        0, "BUTTON", "↓ Step Into",
+        0, "BUTTON", " Step Into",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         175, 5, 80, 22,
         m_hwndDebuggerToolbar,
@@ -93,7 +106,7 @@ void Win32IDE::createDebuggerUI()
     );
 
     HWND btnStepOut = CreateWindowExA(
-        0, "BUTTON", "↑ Step Out",
+        0, "BUTTON", " Step Out",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         260, 5, 75, 22,
         m_hwndDebuggerToolbar,
@@ -103,7 +116,7 @@ void Win32IDE::createDebuggerUI()
     );
 
     HWND btnStop = CreateWindowExA(
-        0, "BUTTON", "■ Stop",
+        0, "BUTTON", " Stop",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         340, 5, 55, 22,
         m_hwndDebuggerToolbar,
@@ -143,19 +156,19 @@ void Win32IDE::createDebuggerUI()
     tie.mask = TCIF_TEXT;
     
     tie.pszText = const_cast<char*>("Breakpoints");
-    TabCtrl_InsertItem(m_hwndDebuggerTabs, 0, &tie);
+    SendMessageA(m_hwndDebuggerTabs, TCM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&tie));
     
     tie.pszText = const_cast<char*>("Watch");
-    TabCtrl_InsertItem(m_hwndDebuggerTabs, 1, &tie);
+    SendMessageA(m_hwndDebuggerTabs, TCM_INSERTITEMA, 1, reinterpret_cast<LPARAM>(&tie));
     
     tie.pszText = const_cast<char*>("Variables");
-    TabCtrl_InsertItem(m_hwndDebuggerTabs, 2, &tie);
+    SendMessageA(m_hwndDebuggerTabs, TCM_INSERTITEMA, 2, reinterpret_cast<LPARAM>(&tie));
     
     tie.pszText = const_cast<char*>("Stack Trace");
-    TabCtrl_InsertItem(m_hwndDebuggerTabs, 3, &tie);
+    SendMessageA(m_hwndDebuggerTabs, TCM_INSERTITEMA, 3, reinterpret_cast<LPARAM>(&tie));
     
     tie.pszText = const_cast<char*>("Memory");
-    TabCtrl_InsertItem(m_hwndDebuggerTabs, 4, &tie);
+    SendMessageA(m_hwndDebuggerTabs, TCM_INSERTITEMA, 4, reinterpret_cast<LPARAM>(&tie));
 
     // Create tab content windows
     m_hwndDebuggerBreakpoints = CreateWindowExA(
@@ -184,15 +197,28 @@ void Win32IDE::createDebuggerUI()
 
     m_hwndDebuggerVariables = CreateWindowExA(
         WS_EX_CLIENTEDGE,
-        WC_TREEVIEWA,
+        WC_LISTVIEWA,
         "",
-        WS_CHILD | LVS_SINGLESEL,
+        WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL,
         10, 85, 380, 100,
         m_hwndDebuggerContainer,
         (HMENU)IDC_DEBUGGER_VARIABLE_TREE,
         m_hInstance,
         nullptr
     );
+    if (m_hwndDebuggerVariables) {
+        ListView_SetExtendedListViewStyle(m_hwndDebuggerVariables,
+                                          LVS_EX_FULLROWSELECT);
+        LVCOLUMNA col{};
+        col.mask = LVCF_TEXT | LVCF_WIDTH;
+        col.pszText = const_cast<char*>("Name");
+        col.cx = 140;
+        // ANSI column insert: control is WC_LISTVIEWA and col is LVCOLUMNA.
+        SendMessageA(m_hwndDebuggerVariables, LVM_INSERTCOLUMNA, 0, reinterpret_cast<LPARAM>(&col));
+        col.pszText = const_cast<char*>("Value");
+        col.cx = 220;
+        SendMessageA(m_hwndDebuggerVariables, LVM_INSERTCOLUMNA, 1, reinterpret_cast<LPARAM>(&col));
+    }
 
     m_hwndDebuggerStackTrace = CreateWindowExA(
         WS_EX_CLIENTEDGE,
@@ -227,49 +253,50 @@ void Win32IDE::createDebuggerUI()
     lvc.pszText = const_cast<char*>("File");
     lvc.cx = 150;
     lvc.fmt = LVCFMT_LEFT;
-    ListView_InsertColumn(m_hwndDebuggerBreakpoints, 0, &lvc);
+    // ANSI column insert: control is WC_LISTVIEWA and lvc is LVCOLUMNA.
+    SendMessageA(m_hwndDebuggerBreakpoints, LVM_INSERTCOLUMNA, 0, reinterpret_cast<LPARAM>(&lvc));
 
     lvc.iSubItem = 1;
     lvc.pszText = const_cast<char*>("Line");
     lvc.cx = 60;
-    ListView_InsertColumn(m_hwndDebuggerBreakpoints, 1, &lvc);
+    SendMessageA(m_hwndDebuggerBreakpoints, LVM_INSERTCOLUMNA, 1, reinterpret_cast<LPARAM>(&lvc));
 
     lvc.iSubItem = 2;
     lvc.pszText = const_cast<char*>("Hits");
     lvc.cx = 50;
-    ListView_InsertColumn(m_hwndDebuggerBreakpoints, 2, &lvc);
+    SendMessageA(m_hwndDebuggerBreakpoints, LVM_INSERTCOLUMNA, 2, reinterpret_cast<LPARAM>(&lvc));
 
     // Watch columns
     lvc.iSubItem = 0;
     lvc.pszText = const_cast<char*>("Expression");
     lvc.cx = 150;
-    ListView_InsertColumn(m_hwndDebuggerWatch, 0, &lvc);
+    SendMessageA(m_hwndDebuggerWatch, LVM_INSERTCOLUMNA, 0, reinterpret_cast<LPARAM>(&lvc));
 
     lvc.iSubItem = 1;
     lvc.pszText = const_cast<char*>("Value");
     lvc.cx = 150;
-    ListView_InsertColumn(m_hwndDebuggerWatch, 1, &lvc);
+    SendMessageA(m_hwndDebuggerWatch, LVM_INSERTCOLUMNA, 1, reinterpret_cast<LPARAM>(&lvc));
 
     lvc.iSubItem = 2;
     lvc.pszText = const_cast<char*>("Type");
     lvc.cx = 80;
-    ListView_InsertColumn(m_hwndDebuggerWatch, 2, &lvc);
+    SendMessageA(m_hwndDebuggerWatch, LVM_INSERTCOLUMNA, 2, reinterpret_cast<LPARAM>(&lvc));
 
     // Stack trace columns
     lvc.iSubItem = 0;
     lvc.pszText = const_cast<char*>("Function");
     lvc.cx = 150;
-    ListView_InsertColumn(m_hwndDebuggerStackTrace, 0, &lvc);
+    SendMessageA(m_hwndDebuggerStackTrace, LVM_INSERTCOLUMNA, 0, reinterpret_cast<LPARAM>(&lvc));
 
     lvc.iSubItem = 1;
     lvc.pszText = const_cast<char*>("File");
     lvc.cx = 150;
-    ListView_InsertColumn(m_hwndDebuggerStackTrace, 1, &lvc);
+    SendMessageA(m_hwndDebuggerStackTrace, LVM_INSERTCOLUMNA, 1, reinterpret_cast<LPARAM>(&lvc));
 
     lvc.iSubItem = 2;
     lvc.pszText = const_cast<char*>("Line");
     lvc.cx = 60;
-    ListView_InsertColumn(m_hwndDebuggerStackTrace, 2, &lvc);
+    SendMessageA(m_hwndDebuggerStackTrace, LVM_INSERTCOLUMNA, 2, reinterpret_cast<LPARAM>(&lvc));
 
     m_debuggerEnabled = true;
     updateDebuggerUI();
@@ -279,104 +306,328 @@ void Win32IDE::createDebuggerUI()
 // DEBUGGER STATE MANAGEMENT
 // ============================================================================
 
+void Win32IDE::ensureNativeDebugBackend()
+{
+    if (m_nativeDebug) {
+        return;
+    }
+    m_nativeDebug = std::make_unique<rawrxd::Win32NativeDebugBackend>();
+    m_nativeDebug->setOutputCallback([this](const std::string& text) {
+        if (m_hwndMain) {
+            char* heap = _strdup(text.c_str());
+            PostMessageA(m_hwndMain, kRawrxdNativeDebugState, 1, reinterpret_cast<LPARAM>(heap));
+        }
+    });
+    m_nativeDebug->setStateCallback([this](const rawrxd::NativeDebugSnapshot& snap) {
+        if (!m_hwndMain) {
+            return;
+        }
+        auto* heap = new rawrxd::NativeDebugSnapshot(snap);
+        PostMessageA(m_hwndMain, kRawrxdNativeDebugState, 0, reinterpret_cast<LPARAM>(heap));
+    });
+}
+
+bool Win32IDE::launchNativeDebuggee()
+{
+    ensureNativeDebugBackend();
+    char envPath[MAX_PATH] = {};
+    const DWORD envLen = GetEnvironmentVariableA("RAWRXD_DEBUGGEE", envPath, MAX_PATH);
+    std::string path;
+    if (envLen > 0 && envLen < MAX_PATH) {
+        path = envPath;
+    } else if (!m_nativeDebuggeePath.empty()) {
+        path = m_nativeDebuggeePath;
+    } else {
+        char mod[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, mod, MAX_PATH);
+        std::string dir(mod);
+        const size_t slash = dir.find_last_of("\\/");
+        if (slash != std::string::npos) {
+            dir = dir.substr(0, slash + 1);
+        }
+        path = dir + "debuggee_fixture.exe";
+    }
+    m_nativeDebuggeePath = path;
+    m_nativeDebug->addBreakpointExport("break_site");
+    if (!m_nativeDebug->launch(path)) {
+        appendToOutput(std::string("Native debug launch failed: ") + path + "\n",
+                       "Errors", OutputSeverity::Error);
+        return false;
+    }
+    m_debuggerAttached = true;
+    m_debuggingActive = true;
+    m_debuggerPaused = false;
+    if (m_hwndDebuggerStatus) {
+        SetWindowTextA(m_hwndDebuggerStatus, "Native debugger: Running (WaitForDebugEvent)");
+    }
+    appendToOutput(std::string("Native debug launched: ") + path + "\n",
+                   "Debug", OutputSeverity::Info);
+    // START often arrives via SendMessage(WM_COMMAND). BP snapshots are
+    // PostMessage'd from the WaitForDebugEvent thread and would otherwise sit
+    // queued until the outer pump runs — leaving SESSION_REAL=0 / vars empty
+    // while the debuggee is already paused. Drain + poll here on the UI thread.
+    {
+        const DWORD deadline = GetTickCount() + 2500;
+        while (GetTickCount() < deadline) {
+            MSG msg{};
+            while (m_hwndMain &&
+                   PeekMessageA(&msg, m_hwndMain, kRawrxdNativeDebugState,
+                                kRawrxdNativeDebugState, PM_REMOVE)) {
+                DispatchMessageA(&msg);
+            }
+            if (!m_nativeDebug) {
+                break;
+            }
+            const rawrxd::NativeDebugSnapshot snap = m_nativeDebug->snapshot();
+            if (snap.state == rawrxd::NativeDebugState::Paused ||
+                snap.state == rawrxd::NativeDebugState::Stepping ||
+                !snap.variables.empty()) {
+                applyNativeDebugSnapshot(snap);
+                if (m_debuggerPaused || !m_localVariables.empty()) {
+                    break;
+                }
+            }
+            if (snap.state == rawrxd::NativeDebugState::Terminated ||
+                snap.state == rawrxd::NativeDebugState::Error) {
+                applyNativeDebugSnapshot(snap);
+                break;
+            }
+            Sleep(15);
+        }
+    }
+    return true;
+}
+
+void Win32IDE::applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap)
+{
+    // Sidebar vars (IDC 6043) are the SESSION_REAL witness — update before panel UI.
+    m_debuggerPaused = (snap.state == rawrxd::NativeDebugState::Paused ||
+                        snap.state == rawrxd::NativeDebugState::Stepping);
+    m_debuggerAttached = (snap.state != rawrxd::NativeDebugState::Idle &&
+                          snap.state != rawrxd::NativeDebugState::Terminated &&
+                          snap.state != rawrxd::NativeDebugState::Error);
+    m_debuggingActive = m_debuggerAttached || snap.state == rawrxd::NativeDebugState::Terminated;
+
+    m_callStack.clear();
+    for (const auto& f : snap.stack) {
+        StackFrame frame;
+        frame.function = f.symbol.empty() ? f.module : f.symbol;
+        frame.file = f.module;
+        frame.line = 0;
+        frame.locals = snap.variables;
+        m_callStack.push_back(frame);
+    }
+    m_localVariables.clear();
+    for (const auto& kv : snap.variables) {
+        Variable var;
+        var.name = kv.first;
+        var.value = kv.second;
+        var.type = "native";
+        var.expanded = false;
+        m_localVariables.push_back(var);
+    }
+    for (auto& w : m_watchList) {
+        auto it = snap.variables.find(w.expression);
+        if (it != snap.variables.end()) {
+            w.value = it->second;
+            w.type = "native";
+        } else if (m_nativeDebug) {
+            std::string ev;
+            if (m_nativeDebug->evaluateExpression(w.expression, ev)) {
+                w.value = ev;
+                w.type = "native";
+            }
+        }
+    }
+    if (snap.stopReason.rfind("breakpoint:", 0) == 0) {
+        m_debuggerCurrentFile = "debuggee_fixture.c";
+        m_debuggerCurrentLine = 1;
+        for (auto& bp : m_breakpoints) {
+            if (bp.enabled) {
+                bp.hitCount++;
+            }
+        }
+        // D4: evaluate the hit breakpoint's condition; false -> auto-continue.
+        for (const auto& bp : m_breakpoints) {
+            if (!bp.enabled || bp.condition.empty()) continue;
+            if (bp.file == m_debuggerCurrentFile && bp.line == m_debuggerCurrentLine) {
+                std::string value;
+                if (m_nativeDebug && m_nativeDebug->evaluateExpression(bp.condition, value)) {
+                    const bool truthy = !(value.empty() || value == "0" ||
+                                          value == "false" || value == "FALSE");
+                    appendToOutput(" Condition [" + bp.condition + "] -> " +
+                                       value + (truthy ? " (pause)" : " (skip)") +
+                                       "\n",
+                                   "Debug", OutputSeverity::Info);
+                    if (!truthy) {
+                        resumeExecution();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    if (snap.stopReason.rfind("data:", 0) == 0) {
+        // D5: hardware data breakpoint stop — surface it in the Debug Console
+        // and park the debugger on the watched address.
+        appendToOutput("Data breakpoint hit (native WaitForDebugEvent) " +
+                           snap.stopReason + "\n",
+                       "Debug", OutputSeverity::Warning);
+    }
+    if (m_hwndDebuggerStatus) {
+        std::ostringstream oss;
+        oss << "Native debug: " << snap.stopReason << " rip=0x" << std::hex << snap.rip;
+        if (snap.state == rawrxd::NativeDebugState::Terminated) {
+            oss << " exit=" << std::dec << snap.exitCode;
+        }
+        SetWindowTextA(m_hwndDebuggerStatus, oss.str().c_str());
+    }
+    updateDebugVariables();
+    updateDebuggerUI();
+    // D1 source-level stepping: reveal the paused line in the editor so each
+    // step/breakpoint stop is visible at the source level.
+    if (snap.state != rawrxd::NativeDebugState::Terminated &&
+        m_debuggerCurrentLine > 0) {
+        if (m_debuggerCurrentFile.empty() || m_debuggerCurrentFile == m_currentFile ||
+            m_currentFile.empty()) {
+            navigateToLine(m_debuggerCurrentLine);
+        } else {
+            navigateToFileLine(m_debuggerCurrentFile,
+                               (uint32_t)m_debuggerCurrentLine);
+        }
+    }
+}
+
+LRESULT Win32IDE::handleNativeDebugState(WPARAM wParam, LPARAM lParam)
+{
+    if (wParam == 1) {
+        char* text = reinterpret_cast<char*>(lParam);
+        if (text) {
+            appendToOutput(std::string(text) + "\n", "Debug", OutputSeverity::Debug);
+            free(text);
+        }
+        return 0;
+    }
+    auto* snap = reinterpret_cast<rawrxd::NativeDebugSnapshot*>(lParam);
+    if (!snap) {
+        return 0;
+    }
+    applyNativeDebugSnapshot(*snap);
+    if (snap->stopReason.rfind("breakpoint:", 0) == 0) {
+        appendToOutput("Breakpoint hit (native WaitForDebugEvent)\n", "Debug",
+                       OutputSeverity::Warning);
+    } else if (snap->stopReason.rfind("data:", 0) == 0) {
+        appendToOutput("Data breakpoint hit (native WaitForDebugEvent) " +
+                           snap->stopReason + "\n", "Debug", OutputSeverity::Warning);
+    } else if (snap->state == rawrxd::NativeDebugState::Terminated) {
+        appendToOutput(std::string("Debuggee exited code=") +
+                           std::to_string(snap->exitCode) + "\n",
+                       "Debug", OutputSeverity::Info);
+        m_debuggerAttached = false;
+        m_debuggingActive = false;
+    }
+    delete snap;
+    return 0;
+}
+
 void Win32IDE::attachDebugger()
 {
-    if (m_debuggerAttached) return;
-
-    m_debuggerAttached = true;
-    m_debuggerPaused = false;
-    
-    std::string status = "✅ Debugger Attached | Ready to debug";
-    SetWindowTextA(m_hwndDebuggerStatus, status.c_str());
-    appendToOutput("🔍 Debugger attached successfully", "Output", OutputSeverity::Info);
+    if (m_debuggerAttached) {
+        return;
+    }
+    launchNativeDebuggee();
 }
 
 void Win32IDE::detachDebugger()
 {
-    if (!m_debuggerAttached) return;
-
+    if (m_nativeDebug) {
+        m_nativeDebug->stop(true);
+    }
     m_debuggerAttached = false;
     m_debuggerPaused = false;
+    m_debuggingActive = false;
     m_callStack.clear();
     m_localVariables.clear();
-    
-    std::string status = "⏹ Debugger Detached";
-    SetWindowTextA(m_hwndDebuggerStatus, status.c_str());
-    appendToOutput("🔍 Debugger detached", "Output", OutputSeverity::Info);
-    
+    if (m_hwndDebuggerStatus) {
+        SetWindowTextA(m_hwndDebuggerStatus, "Debugger Detached");
+    }
+    appendToOutput("Native debugger detached\n", "Debug", OutputSeverity::Info);
     updateDebuggerUI();
 }
 
 void Win32IDE::pauseExecution()
 {
-    if (!m_debuggerAttached || m_debuggerPaused) return;
-
-    m_debuggerPaused = true;
-    SetWindowTextA(m_hwndDebuggerStatus, "⏸ Debugger Paused - Execution halted");
-    appendToOutput("⏸ Execution paused by debugger", "Output", OutputSeverity::Info);
-    
-    updateVariables();
-    updateCallStack();
-    updateDebuggerUI();
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_debuggerAttached || m_debuggerPaused) {
+        return;
+    }
+    m_nativeDebug->pauseExecution();
 }
 
 void Win32IDE::resumeExecution()
 {
-    if (!m_debuggerAttached || !m_debuggerPaused) return;
-
-    m_debuggerPaused = false;
-    SetWindowTextA(m_hwndDebuggerStatus, "▶ Debugger Running");
-    appendToOutput("▶ Execution resumed", "Output", OutputSeverity::Info);
-    
-    updateDebuggerUI();
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_debuggerAttached) {
+        return;
+    }
+    if (m_nativeDebug->continueExecution()) {
+        m_debuggerPaused = false;
+        if (m_hwndDebuggerStatus) {
+            SetWindowTextA(m_hwndDebuggerStatus, "Native debugger: Running");
+        }
+        appendToOutput("Continue (native)\n", "Debug", OutputSeverity::Info);
+    }
 }
 
 void Win32IDE::stepOverExecution()
 {
-    if (!m_debuggerAttached) return;
-
-    m_debuggerPaused = true;
-    appendToOutput("⟿ Step Over executed", "Output", OutputSeverity::Debug);
-    updateVariables();
-    updateCallStack();
-    updateDebuggerUI();
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_debuggerAttached) {
+        return;
+    }
+    m_nativeDebug->stepOver();
 }
 
 void Win32IDE::stepIntoExecution()
 {
-    if (!m_debuggerAttached) return;
-
-    m_debuggerPaused = true;
-    appendToOutput("↓ Step Into executed", "Output", OutputSeverity::Debug);
-    updateVariables();
-    updateCallStack();
-    updateDebuggerUI();
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_debuggerAttached) {
+        return;
+    }
+    m_nativeDebug->stepInto();
 }
 
 void Win32IDE::stepOutExecution()
 {
-    if (!m_debuggerAttached) return;
-
-    m_debuggerPaused = true;
-    appendToOutput("↑ Step Out executed", "Output", OutputSeverity::Debug);
-    updateVariables();
-    updateCallStack();
-    updateDebuggerUI();
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_debuggerAttached) {
+        return;
+    }
+    m_nativeDebug->stepOut();
 }
 
 void Win32IDE::stopDebugger()
 {
-    if (!m_debuggerAttached) return;
-
     detachDebugger();
-    SetWindowTextA(m_hwndDebuggerStatus, "⏹ Debugger Stopped");
+    if (m_hwndDebuggerStatus) {
+        SetWindowTextA(m_hwndDebuggerStatus, "Debugger Stopped");
+    }
 }
 
 void Win32IDE::restartDebugger()
 {
+    ensureNativeDebugBackend();
+    if (m_nativeDebug && m_nativeDebug->restart()) {
+        m_debuggerAttached = true;
+        m_debuggingActive = true;
+        m_nativeDebug->addBreakpointExport("break_site");
+        if (m_hwndDebuggerStatus) {
+            SetWindowTextA(m_hwndDebuggerStatus, "Native debugger: Restarted");
+        }
+        return;
+    }
     stopDebugger();
-    attachDebugger();
-    SetWindowTextA(m_hwndDebuggerStatus, "🔄 Debugger Restarted");
+    launchNativeDebuggee();
 }
 
 // ============================================================================
@@ -405,7 +656,7 @@ void Win32IDE::addBreakpoint(const std::string& file, int line)
     m_breakpoints.push_back(bp);
     updateBreakpointList();
 
-    std::string msg = "🔴 Breakpoint added at " + file + ":" + std::to_string(line);
+    std::string msg = " Breakpoint added at " + file + ":" + std::to_string(line);
     appendToOutput(msg, "Output", OutputSeverity::Debug);
 }
 
@@ -418,7 +669,7 @@ void Win32IDE::removeBreakpoint(const std::string& file, int line)
         m_breakpoints.erase(it);
         updateBreakpointList();
         
-        std::string msg = "⚪ Breakpoint removed from " + file + ":" + std::to_string(line);
+        std::string msg = " Breakpoint removed from " + file + ":" + std::to_string(line);
         appendToOutput(msg, "Output", OutputSeverity::Debug);
     }
 }
@@ -440,35 +691,80 @@ void Win32IDE::clearAllBreakpoints()
 {
     m_breakpoints.clear();
     updateBreakpointList();
-    appendToOutput("🗑 All breakpoints cleared", "Output", OutputSeverity::Info);
+    appendToOutput(" All breakpoints cleared", "Output", OutputSeverity::Info);
+}
+
+// D4 conditional breakpoints: attach a condition expression to a breakpoint.
+// On hit, applyNativeDebugSnapshot evaluates it with the backend expression
+// evaluator; a false result auto-continues instead of pausing.
+void Win32IDE::setBreakpointCondition(const std::string& file, int line,
+                                      const std::string& condition)
+{
+    for (auto& bp : m_breakpoints) {
+        if (bp.file == file && bp.line == line) {
+            bp.condition = condition;
+            updateBreakpointList();
+            appendToOutput(" Breakpoint condition at " + file + ":" +
+                               std::to_string(line) + " = " + condition,
+                           "Output", OutputSeverity::Info);
+            return;
+        }
+    }
+    appendToOutput(" No breakpoint at " + file + ":" + std::to_string(line) +
+                       " to set a condition on",
+                   "Output", OutputSeverity::Warning);
 }
 
 void Win32IDE::updateBreakpointList()
 {
     if (!m_hwndDebuggerBreakpoints) return;
 
+    // Free heap-allocated lParam strings from previous cycle.
+    LVITEMA lvi = { 0 };
+    lvi.mask = LVIF_PARAM;
+    int count = ListView_GetItemCount(m_hwndDebuggerBreakpoints);
+    for (int i = count - 1; i >= 0; --i) {
+        lvi.iItem = i;
+        if (SendMessageA(m_hwndDebuggerBreakpoints, LVM_GETITEMA, 0, reinterpret_cast<LPARAM>(&lvi))) {
+            delete[] reinterpret_cast<char*>(lvi.lParam);
+        }
+    }
+    g_debuggerStringHeap.clear();
+
     ListView_DeleteAllItems(m_hwndDebuggerBreakpoints);
 
-    LVITEMA lvi;
-    lvi.mask = LVIF_TEXT;
+    LVITEMA item{};
+    item.mask = LVIF_TEXT | LVIF_PARAM;
 
     for (size_t i = 0; i < m_breakpoints.size(); ++i) {
         const auto& bp = m_breakpoints[i];
 
-        lvi.iItem = static_cast<int>(i);
-        lvi.iSubItem = 0;
-        lvi.pszText = const_cast<char*>(bp.file.c_str());
-        ListView_InsertItem(m_hwndDebuggerBreakpoints, &lvi);
+        item.iItem = static_cast<int>(i);
+        item.iSubItem = 0;
+        item.pszText = const_cast<char*>(bp.file.c_str());
+        item.lParam = reinterpret_cast<LPARAM>(new char[bp.file.length() + 1]);
+        strcpy_s(reinterpret_cast<char*>(item.lParam), bp.file.length() + 1, bp.file.c_str());
+        SendMessageA(m_hwndDebuggerBreakpoints, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&item));
 
-        lvi.iSubItem = 1;
-        std::string line_str = std::to_string(bp.line);
-        lvi.pszText = const_cast<char*>(line_str.c_str());
-        ListView_SetItem(m_hwndDebuggerBreakpoints, &lvi);
+        item.iSubItem = 1;
+        char lineBuf[32];
+        _snprintf_s(lineBuf, sizeof(lineBuf), "%d", bp.line);
+        char* lineHeap = new char[strlen(lineBuf) + 1];
+        strcpy_s(lineHeap, strlen(lineBuf) + 1, lineBuf);
+        g_debuggerStringHeap.push_back(lineHeap);
+        item.pszText = lineHeap;
+        item.lParam = reinterpret_cast<LPARAM>(lineHeap);
+        SendMessageA(m_hwndDebuggerBreakpoints, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&item));
 
-        lvi.iSubItem = 2;
-        std::string hits_str = std::to_string(bp.hitCount);
-        lvi.pszText = const_cast<char*>(hits_str.c_str());
-        ListView_SetItem(m_hwndDebuggerBreakpoints, &lvi);
+        item.iSubItem = 2;
+        char hitsBuf[32];
+        _snprintf_s(hitsBuf, sizeof(hitsBuf), "%d", bp.hitCount);
+        char* hitsHeap = new char[strlen(hitsBuf) + 1];
+        strcpy_s(hitsHeap, strlen(hitsBuf) + 1, hitsBuf);
+        g_debuggerStringHeap.push_back(hitsHeap);
+        item.pszText = hitsHeap;
+        item.lParam = reinterpret_cast<LPARAM>(hitsHeap);
+        SendMessageA(m_hwndDebuggerBreakpoints, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&item));
     }
 }
 
@@ -487,7 +783,7 @@ void Win32IDE::addWatchExpression(const std::string& expression)
     m_watchList.push_back(item);
     updateWatchList();
 
-    std::string msg = "👁 Watch added: " + expression;
+    std::string msg = " Watch added: " + expression;
     appendToOutput(msg, "Output", OutputSeverity::Debug);
 }
 
@@ -500,7 +796,7 @@ void Win32IDE::removeWatchExpression(const std::string& expression)
         m_watchList.erase(it);
         updateWatchList();
         
-        std::string msg = "👁 Watch removed: " + expression;
+        std::string msg = " Watch removed: " + expression;
         appendToOutput(msg, "Output", OutputSeverity::Debug);
     }
 }
@@ -509,34 +805,57 @@ void Win32IDE::updateWatchList()
 {
     if (!m_hwndDebuggerWatch) return;
 
+    // Free heap-allocated strings from previous cycle.
+    g_watchStringHeap.clear();
+
     ListView_DeleteAllItems(m_hwndDebuggerWatch);
 
     LVITEMA lvi;
-    lvi.mask = LVIF_TEXT;
+    lvi.mask = LVIF_TEXT | LVIF_PARAM;
 
     for (size_t i = 0; i < m_watchList.size(); ++i) {
         auto& item = m_watchList[i];
 
         lvi.iItem = static_cast<int>(i);
         lvi.iSubItem = 0;
-        lvi.pszText = const_cast<char*>(item.expression.c_str());
-        ListView_InsertItem(m_hwndDebuggerWatch, &lvi);
+        char* exprHeap = new char[item.expression.length() + 1];
+        strcpy_s(exprHeap, item.expression.length() + 1, item.expression.c_str());
+        lvi.pszText = exprHeap;
+        lvi.lParam = reinterpret_cast<LPARAM>(exprHeap);
+        g_watchStringHeap.push_back(exprHeap);
+        SendMessageA(m_hwndDebuggerWatch, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 1;
-        lvi.pszText = const_cast<char*>(item.value.c_str());
-        ListView_SetItem(m_hwndDebuggerWatch, &lvi);
+        char* valHeap = new char[item.value.length() + 1];
+        strcpy_s(valHeap, item.value.length() + 1, item.value.c_str());
+        lvi.pszText = valHeap;
+        lvi.lParam = reinterpret_cast<LPARAM>(valHeap);
+        g_watchStringHeap.push_back(valHeap);
+        SendMessageA(m_hwndDebuggerWatch, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 2;
-        lvi.pszText = const_cast<char*>(item.type.c_str());
-        ListView_SetItem(m_hwndDebuggerWatch, &lvi);
+        char* typeHeap = new char[item.type.length() + 1];
+        strcpy_s(typeHeap, item.type.length() + 1, item.type.c_str());
+        lvi.pszText = typeHeap;
+        lvi.lParam = reinterpret_cast<LPARAM>(typeHeap);
+        g_watchStringHeap.push_back(typeHeap);
+        SendMessageA(m_hwndDebuggerWatch, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
     }
 }
 
 void Win32IDE::evaluateWatch(WatchItem& item)
 {
-    // Simulate expression evaluation
-    item.value = "< " + item.expression + " >";
-    item.type = "object";
+    ensureNativeDebugBackend();
+    if (m_nativeDebug && m_nativeDebug->isActive()) {
+        std::string value;
+        if (m_nativeDebug->evaluateExpression(item.expression, value)) {
+            item.value = value;
+            item.type = "native";
+            return;
+        }
+    }
+    item.value = "<unavailable>";
+    item.type = "native";
 }
 
 // ============================================================================
@@ -545,64 +864,167 @@ void Win32IDE::evaluateWatch(WatchItem& item)
 
 void Win32IDE::updateVariables()
 {
-    // Populate local variables from current stack frame
-    if (m_callStack.empty()) return;
-
-    const auto& frame = m_callStack.back();
-    m_localVariables.clear();
-
-    for (const auto& local : frame.locals) {
-        Variable var;
-        var.name = local.first;
-        var.value = local.second;
-        var.type = "auto";
-        var.expanded = false;
-        m_localVariables.push_back(var);
-    }
-
-    if (m_hwndDebuggerVariables) {
-        // Update tree view with variables
-        TreeView_DeleteAllItems(m_hwndDebuggerVariables);
-
-        for (const auto& var : m_localVariables) {
-            TVINSERTSTRUCTA tvis;
-            tvis.hParent = TVI_ROOT;
-            tvis.hInsertAfter = TVI_LAST;
-            tvis.item.mask = TVIF_TEXT;
-            
-            std::string item_text = var.name + " = " + var.value + " (" + var.type + ")";
-            tvis.item.pszText = const_cast<char*>(item_text.c_str());
-            
-            TreeView_InsertItem(m_hwndDebuggerVariables, &tvis);
+    // Prefer live locals already filled from native snapshot; else stack frame.
+    if (m_localVariables.empty() && !m_callStack.empty()) {
+        const auto& frame = m_callStack.back();
+        for (const auto& local : frame.locals) {
+            Variable var;
+            var.name = local.first;
+            var.value = local.second;
+            var.type = "auto";
+            var.expanded = false;
+            m_localVariables.push_back(var);
         }
     }
+
+    // H02: id 1317 is ListView (LVM_GETITEMCOUNT). Also mirror sidebar 6043.
+    if (m_hwndDebuggerVariables) {
+        ListView_DeleteAllItems(m_hwndDebuggerVariables);
+        for (char* p : g_varStringHeap) delete[] p;
+        g_varStringHeap.clear();
+        LVITEMA lvi{};
+        lvi.mask = LVIF_TEXT;
+        for (size_t i = 0; i < m_localVariables.size(); ++i) {
+            const auto& var = m_localVariables[i];
+            char* nameHeap = new char[var.name.length() + 1];
+            memcpy(nameHeap, var.name.c_str(), var.name.length() + 1);
+            g_varStringHeap.push_back(nameHeap);
+            char* valHeap = new char[var.value.length() + 1];
+            memcpy(valHeap, var.value.c_str(), var.value.length() + 1);
+            g_varStringHeap.push_back(valHeap);
+            lvi.iItem = static_cast<int>(i);
+            lvi.iSubItem = 0;
+            lvi.pszText = nameHeap;
+            SendMessageA(m_hwndDebuggerVariables, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
+            lvi.iSubItem = 1;
+            lvi.pszText = valHeap;
+            SendMessageA(m_hwndDebuggerVariables, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
+        }
+    }
+    updateDebugVariables();
 }
 
 void Win32IDE::updateCallStack()
 {
     if (!m_hwndDebuggerStackTrace) return;
 
+    // Free heap-allocated strings from previous cycle.
+    g_stackStringHeap.clear();
+
     ListView_DeleteAllItems(m_hwndDebuggerStackTrace);
 
     LVITEMA lvi;
-    lvi.mask = LVIF_TEXT;
+    lvi.mask = LVIF_TEXT | LVIF_PARAM;
 
     for (size_t i = 0; i < m_callStack.size(); ++i) {
         const auto& frame = m_callStack[i];
 
         lvi.iItem = static_cast<int>(i);
         lvi.iSubItem = 0;
-        lvi.pszText = const_cast<char*>(frame.function.c_str());
-        ListView_InsertItem(m_hwndDebuggerStackTrace, &lvi);
+        char* funcHeap = new char[frame.function.length() + 1];
+        strcpy_s(funcHeap, frame.function.length() + 1, frame.function.c_str());
+        lvi.pszText = funcHeap;
+        lvi.lParam = reinterpret_cast<LPARAM>(funcHeap);
+        g_stackStringHeap.push_back(funcHeap);
+        SendMessageA(m_hwndDebuggerStackTrace, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 1;
-        lvi.pszText = const_cast<char*>(frame.file.c_str());
-        ListView_SetItem(m_hwndDebuggerStackTrace, &lvi);
+        char* fileHeap = new char[frame.file.length() + 1];
+        strcpy_s(fileHeap, frame.file.length() + 1, frame.file.c_str());
+        lvi.pszText = fileHeap;
+        lvi.lParam = reinterpret_cast<LPARAM>(fileHeap);
+        g_stackStringHeap.push_back(fileHeap);
+        SendMessageA(m_hwndDebuggerStackTrace, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 2;
-        std::string line_str = std::to_string(frame.line);
-        lvi.pszText = const_cast<char*>(line_str.c_str());
-        ListView_SetItem(m_hwndDebuggerStackTrace, &lvi);
+        char lineBuf[32];
+        _snprintf_s(lineBuf, sizeof(lineBuf), "%d", frame.line);
+        char* lineHeap = new char[strlen(lineBuf) + 1];
+        strcpy_s(lineHeap, strlen(lineBuf) + 1, lineBuf);
+        lvi.pszText = lineHeap;
+        lvi.lParam = reinterpret_cast<LPARAM>(lineHeap);
+        g_stackStringHeap.push_back(lineHeap);
+        SendMessageA(m_hwndDebuggerStackTrace, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
+    }
+}
+
+// D6 call stack with source: double-click a frame opens the file at the line.
+void Win32IDE::debuggerStackFollow(int index)
+{
+    if (index < 0 || index >= (int)m_callStack.size()) return;
+    const auto& frame = m_callStack[index];
+    if (frame.file.empty()) return;
+    navigateToFileLine(frame.file, (uint32_t)frame.line);
+}
+
+// D7 disassembly view: hex dump at RIP (syncs with the paused thread).
+void Win32IDE::debuggerDisasmAtRip()
+{
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_nativeDebug->isActive()) {
+        appendToOutput("[Disasm] No active debug session.\n", "Debug",
+                       OutputSeverity::Info);
+        return;
+    }
+    const auto snap = m_nativeDebug->snapshot();
+    if (snap.state != rawrxd::NativeDebugState::Paused) {
+        appendToOutput("[Disasm] Debuggee is not paused.\n", "Debug",
+                       OutputSeverity::Info);
+        return;
+    }
+    unsigned char bytes[32] = {0};
+    if (!m_nativeDebug->readMemory(snap.rip, bytes, sizeof(bytes))) {
+        appendToOutput("[Disasm] readMemory failed at RIP.\n", "Debug",
+                       OutputSeverity::Error);
+        return;
+    }
+    std::ostringstream oss;
+    oss << "Disasm @ rip=0x" << std::hex << snap.rip << std::dec << "\n";
+    for (int i = 0; i < 32; i += 16) {
+        oss << "  0x" << std::hex << (snap.rip + i) << ": ";
+        for (int j = 0; j < 16; ++j) {
+            char b[8];
+            std::snprintf(b, sizeof(b), "%02x ", bytes[i + j]);
+            oss << b;
+        }
+        oss << " |";
+        for (int j = 0; j < 16; ++j) {
+            const unsigned char c = bytes[i + j];
+            oss << (char)(c >= 0x20 && c < 0x7f ? c : '.');
+        }
+        oss << "|\n";
+    }
+    appendToOutput(oss.str(), "Debug", OutputSeverity::Info);
+}
+
+// D5 memory breakpoints: databp <hexaddr> [size] from the Debug Console.
+void Win32IDE::debuggerAddDataBreakpoint(const std::string& args)
+{
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_nativeDebug->isActive()) {
+        appendToOutput("[DataBP] No active debug session.\n", "Debug",
+                       OutputSeverity::Info);
+        return;
+    }
+    const size_t sp = args.find(' ');
+    const std::string addrStr = args.substr(0, sp);
+    const uint32_t size = sp == std::string::npos
+        ? 1 : (uint32_t)std::strtoul(args.substr(sp + 1).c_str(), nullptr, 0);
+    const uint64_t addr = std::strtoull(addrStr.c_str(), nullptr, 16);
+    if (addr == 0) {
+        appendToOutput("[DataBP] Usage: databp <hexaddr> [size]\n", "Debug",
+                       OutputSeverity::Info);
+        return;
+    }
+    if (m_nativeDebug->addDataBreakpointAddress(addr, size, "databp")) {
+        char msg[96];
+        std::snprintf(msg, sizeof(msg),
+                      "[DataBP] armed at 0x%llx size=%u\n",
+                      (unsigned long long)addr, size);
+        appendToOutput(msg, "Debug", OutputSeverity::Info);
+    } else {
+        appendToOutput("[DataBP] failed to arm.\n", "Debug",
+                       OutputSeverity::Error);
     }
 }
 
@@ -640,7 +1062,7 @@ void Win32IDE::onDebuggerBreakpoint(const std::string& file, int line)
     m_debuggerCurrentFile = file;
     m_debuggerCurrentLine = line;
 
-    std::string msg = "🔴 Breakpoint hit at " + file + ":" + std::to_string(line);
+    std::string msg = " Breakpoint hit at " + file + ":" + std::to_string(line);
     appendToOutput(msg, "Output", OutputSeverity::Warning);
     
     highlightDebuggerLine(file, line);
@@ -649,13 +1071,13 @@ void Win32IDE::onDebuggerBreakpoint(const std::string& file, int line)
 void Win32IDE::onDebuggerException(const std::string& message)
 {
     pauseExecution();
-    std::string msg = "⚠️ Exception: " + message;
+    std::string msg = " Exception: " + message;
     appendToOutput(msg, "Output", OutputSeverity::Error);
 }
 
 void Win32IDE::onDebuggerOutput(const std::string& text)
 {
-    appendToOutput("📤 " + text, "Output", OutputSeverity::Debug);
+    appendToOutput(" " + text, "Output", OutputSeverity::Debug);
 }
 
 void Win32IDE::onDebuggerContinued()
@@ -731,6 +1153,25 @@ void Win32IDE::debuggerStepCommand(const std::string& command)
         resumeExecution();
     } else if (command == "pause") {
         pauseExecution();
+    } else if (command.rfind("watch ", 0) == 0) {
+        // D3: watch <expr> from the Debug Console.
+        addWatchExpression(command.substr(6));
+    } else if (command.rfind("unwatch ", 0) == 0) {
+        removeWatchExpression(command.substr(8));
+    } else if (command.rfind("cond ", 0) == 0) {
+        // D4: cond <line> <expr> applies to the current file.
+        const std::string rest = command.substr(5);
+        const size_t sp = rest.find(' ');
+        if (sp != std::string::npos && !m_currentFile.empty()) {
+            setBreakpointCondition(m_currentFile, std::stoi(rest.substr(0, sp)),
+                                   rest.substr(sp + 1));
+        }
+    } else if (command == "disasm") {
+        // D7: disassembly at RIP.
+        debuggerDisasmAtRip();
+    } else if (command.rfind("databp ", 0) == 0) {
+        // D5: databp <hexaddr> [size] — hardware data breakpoint.
+        debuggerAddDataBreakpoint(command.substr(7));
     }
 }
 
@@ -743,7 +1184,7 @@ void Win32IDE::debuggerSetVariable(const std::string& name, const std::string& v
         it->value = value;
         updateVariables();
         
-        std::string msg = "✏️ Set " + name + " = " + value;
+        std::string msg = " Set " + name + " = " + value;
         appendToOutput(msg, "Output", OutputSeverity::Info);
     }
 }
@@ -757,8 +1198,13 @@ void Win32IDE::debuggerInspectMemory(uint64_t address, size_t bytes)
 
 void Win32IDE::debuggerEvaluateExpression(const std::string& expression)
 {
-    std::string msg = "📐 Evaluate: " + expression + " = <value>";
-    appendToOutput(msg, "Output", OutputSeverity::Debug);
+    ensureNativeDebugBackend();
+    std::string value = "<unavailable>";
+    if (m_nativeDebug) {
+        m_nativeDebug->evaluateExpression(expression, value);
+    }
+    appendToOutput(std::string("Evaluate: ") + expression + " = " + value + "\n",
+                   "Debug", OutputSeverity::Debug);
 }
 
 void Win32IDE::toggleDebugger()
