@@ -64,6 +64,15 @@ int main(int argc, char** argv) {
     if (!rr.ok) { std::fprintf(stderr, "FAIL: runner not ok: %s\n", rr.error.c_str()); ++fails; }
     if (rr.gpuCalls == 0) { std::fprintf(stderr, "FAIL: no GPU execution\n"); ++fails; }
     if (rr.expertAccesses == 0) { std::fprintf(stderr, "FAIL: no expert residency\n"); ++fails; }
+    // S01/S02 regression: zero decode iterations means post-prefill Logits() was
+    // empty (LM-head never published vocab logits) — distinct from empty text
+    // after N control/special tokens. Fail closed until the worker's logits fix.
+    if (rr.generatedTokens == 0) {
+        std::fprintf(stderr,
+                     "FAIL: empty post-prefill logits (0 decode iterations; "
+                     "Logits() empty after prefill)\n");
+        ++fails;
+    }
     if (rr.text.empty()) { std::fprintf(stderr, "FAIL: empty generation\n"); ++fails; }
 
     if (fails) { std::printf("STRATA_IDE_BRIDGE_ACCEPTANCE=FAIL\n"); return 1; }
