@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     }
     std::string out;
     int steps = 0;
-    for (; steps < 32; ++steps) {
+    int maxSteps = argc > 2 ? std::atoi(argv[2]) : 32; for (; steps < maxSteps; ++steps) {
         uint32_t tok = 0;
         std::string piece;
         if (!session.Step(tok, &piece)) break;
