@@ -10,6 +10,7 @@
 
 #include "cpu_inference_engine.h"
 #include "agentic/StrataTextRunner.hpp"
+#include "agentic/StrataReadiness.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -64,7 +65,28 @@ int main(int argc, char** argv) {
     int fails = 0;
     if (!rr.ok) { std::fprintf(stderr, "FAIL: runner not ok: %s\n", rr.error.c_str()); ++fails; }
     if (rr.gpuCalls == 0) { std::fprintf(stderr, "FAIL: no GPU execution\n"); ++fails; }
-    if (rr.expertAccesses == 0) { std::fprintf(stderr, "FAIL: no expert residency\n"); ++fails; }
+    // V04: architecture-appropriate expert residency. Derive dense vs MoE from
+    // authoritative GGUF metadata (expert_count), not the architecture name.
+    //  - unknown/unparseable metadata -> fail closed
+    //  - verified dense              -> EXPERT_RESIDENCY=N/A (no experts to track)
+    //  - verified MoE + 0 accesses   -> FAIL (residency required)
+    const rawrxd::GgufResidencyProbe probe = rawrxd::ProbeGgufMoE(model);
+    const char* residency = "FAIL_UNKNOWN_ARCH";
+    if (!probe.parseOk) {
+        std::fprintf(stderr, "FAIL: unverified model architecture (%s)\n",
+                     probe.error.c_str());
+        ++fails;
+    } else if (!probe.moe) {
+        residency = "N/A_DENSE";
+    } else if (rr.expertAccesses == 0) {
+        std::fprintf(stderr,
+                     "FAIL: no expert residency (MoE model with %u experts)\n",
+                     probe.numExperts);
+        ++fails;
+    } else {
+        residency = "PASS";
+    }
+    std::printf("STRATA_EXPERT_RESIDENCY=%s\n", residency);
     // S02 direct classification (not inferred from generatedTokens alone):
     //  - prefill_logits==0            -> EMPTY_LOGITS (LM-head published nothing)
     //  - prefill_logits>0 && gen==0   -> EXECUTE_FAIL (logits present, Step failed)
