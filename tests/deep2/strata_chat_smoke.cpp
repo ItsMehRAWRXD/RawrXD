@@ -25,15 +25,14 @@ int main(int argc, char** argv) {
         std::printf("STRATA_SMOKE_FAIL prefill\n");
         return 1;
     }
-    std::string out;
-    int steps = 0;
+    std::vector<uint32_t> ids; int steps = 0;
     int maxSteps = argc > 2 ? std::atoi(argv[2]) : 32; for (; steps < maxSteps; ++steps) {
         uint32_t tok = 0;
         std::string piece;
         if (!session.Step(tok, &piece)) break;
-        out += piece;
+        ids.push_back(tok); (void)piece;
     }
-    session.Finalise(); const auto st = session.Stats();
+    session.Finalise(); const auto st = session.Stats(); const auto& tk = RawrXD::Deep2::Universal::GetTokenizer(); std::string out; for (uint32_t id : ids) { if (id < tk.tokens.size()) out += tk.tokens[id]; }
     std::printf("STRATA_SMOKE prompt=%zu generated=%d gpuCalls=%llu nonFinite=%zu text=%s\n",
                 prompt.size(), steps, (unsigned long long)st.gpuCalls, st.nonFiniteLogits, out.c_str());
     std::printf("STRATA_SMOKE_%s\n", steps > 0 ? "PASS" : "FAIL");
