@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
         "\"expert_accesses\":%llu,\"expert_hits\":%llu,\"expert_misses\":%llu,"
         "\"expert_evictions\":%llu,\"expert_hit_rate\":%.4f,"
         "\"transferred_bytes\":%llu,\"gpu_calls\":%llu,\"cpu_calls\":%llu,"
-        "\"generated_tokens\":%zu,\"ok\":%s,\"error\":\"%s\"}\n",
+        "\"generated_tokens\":%zu,\"prefill_logits\":%zu,\"ok\":%s,\"error\":\"%s\"}\n",
         prompt.c_str(), rr.text.size(),
         (unsigned long long)rr.expertAccesses,
         (unsigned long long)rr.expertHits,
@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
         (unsigned long long)rr.gpuCalls,
         (unsigned long long)rr.cpuCalls,
         rr.generatedTokens,
+        rr.prefillLogits,
         rr.ok ? "true" : "false", rr.error.c_str());
     std::printf("STRATA_IDE_TEXT \"%s\"\n", rr.text.c_str());
 
@@ -64,13 +65,20 @@ int main(int argc, char** argv) {
     if (!rr.ok) { std::fprintf(stderr, "FAIL: runner not ok: %s\n", rr.error.c_str()); ++fails; }
     if (rr.gpuCalls == 0) { std::fprintf(stderr, "FAIL: no GPU execution\n"); ++fails; }
     if (rr.expertAccesses == 0) { std::fprintf(stderr, "FAIL: no expert residency\n"); ++fails; }
-    // S01/S02 regression: zero decode iterations means post-prefill Logits() was
-    // empty (LM-head never published vocab logits) — distinct from empty text
-    // after N control/special tokens. Fail closed until the worker's logits fix.
-    if (rr.generatedTokens == 0) {
+    // S02 direct classification (not inferred from generatedTokens alone):
+    //  - prefill_logits==0            -> EMPTY_LOGITS (LM-head published nothing)
+    //  - prefill_logits>0 && gen==0   -> EXECUTE_FAIL (logits present, Step failed)
+    //  - gen>0 && text empty          -> OUTPUT_DELIVERY_FAIL (tokens stripped)
+    // A legitimate immediate EOS is not a zero-token cause here (the runner does
+    // not treat EOS as termination), so gen==0 with logits>0 is an execute fail.
+    if (rr.prefillLogits == 0) {
         std::fprintf(stderr,
-                     "FAIL: empty post-prefill logits (0 decode iterations; "
-                     "Logits() empty after prefill)\n");
+                     "FAIL: EMPTY_LOGITS (direct Logits().size()==0 after prefill)\n");
+        ++fails;
+    } else if (rr.generatedTokens == 0) {
+        std::fprintf(stderr,
+                     "FAIL: EXECUTE_FAIL (prefill logits present but no token "
+                     "executed)\n");
         ++fails;
     }
     if (rr.text.empty()) { std::fprintf(stderr, "FAIL: empty generation\n"); ++fails; }

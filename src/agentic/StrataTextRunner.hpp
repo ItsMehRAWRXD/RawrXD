@@ -36,6 +36,7 @@ struct StrataRunResult {
     uint64_t gpuCalls = 0;
     uint64_t cpuCalls = 0;
     size_t generatedTokens = 0;  // S01: decode-loop iterations (Step successes)
+    size_t prefillLogits = 0;    // S02: direct post-prefill Logits().size()
     double expertHitRate = 0.0;
     bool ok = false;
     std::string error;
@@ -69,6 +70,7 @@ public:
             r.error = "strata prefill failed";
             return r;
         }
+        const size_t prefillLogits = sess.LogitsSize();  // S02 direct check
 
         std::vector<int> outIds;
         std::string streamed;
@@ -111,6 +113,7 @@ public:
         r.gpuCalls = s.gpuCalls;
         r.cpuCalls = s.cpuCalls;
         r.generatedTokens = s.generatedTokens;
+        r.prefillLogits = prefillLogits;
         r.expertHitRate = s.expertHitRate;
         r.error = s.error;
         r.ok = s.error.empty() && s.gpuCalls > 0;

@@ -125,6 +125,12 @@ public:
     }
 
     const StrataChatStats& Stats() const { return stats_; }
+
+    // Diagnostic (read-only): vocabulary logits published after prefill.
+    // 0 => the LM-head did not publish logits (P0-06). This is a direct check,
+    // distinct from inferring empty logits from generatedTokens==0 (a legitimate
+    // immediate EOS is not treated as termination by the runner).
+    size_t LogitsSize() const { return executor_ ? executor_->Logits().size() : 0; }
     void Finalise()
     {
         if (!executor_) return;
