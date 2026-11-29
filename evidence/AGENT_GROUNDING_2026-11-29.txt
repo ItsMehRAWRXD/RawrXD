@@ -1,0 +1,6 @@
+mode=ask
+goal=PONG_GROUNDING
+response=PONG_GROUNDING
+turns=1
+exit=0
+model=llama3.2:3b
