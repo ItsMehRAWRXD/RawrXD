@@ -2008,8 +2008,10 @@ static int cmdRun(const std::vector<std::string>& args) {
     }
 
     const int maxTurns = (std::string(mode->name) == "ask") ? 1 : 12;
+    std::fprintf(stderr, "AGENT_05 loop entry goal=%zu\n", goal.size());
     RunOutcome ro =
         runAgentLoop(completeFn, reg, ws, *mode, goal, maxTurns, g_run_max_tokens);
+    std::fprintf(stderr, "AGENT_11 loop exit turns=%d\n", ro.turns);
 
     // ---- Host verdict synthesis (deterministic task completion) ----
     // The model DESCRIBES the outcome; the host DETERMINES it. When the real
