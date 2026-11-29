@@ -7388,6 +7388,16 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/ui/markdown_rtf_test.cpp")
     add_test(NAME markdown_rtf_test COMMAND markdown_rtf_test)
 endif()
 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/strata_chat_smoke.cpp")
+    add_executable(strata_chat_smoke tests/deep2/strata_chat_smoke.cpp src/deep2/modelgenie/universal_gguf.cpp src/deep2/runtime_graph_executor.cpp)
+    target_include_directories(strata_chat_smoke PRIVATE
+        "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/deep2"
+        "${CMAKE_SOURCE_DIR}/src/deep2/modelgenie" "${CMAKE_SOURCE_DIR}/include")
+    target_link_libraries(strata_chat_smoke PRIVATE deep2_engine_lib)
+    target_compile_features(strata_chat_smoke PRIVATE cxx_std_17)
+    add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
     add_executable(q8k_dispatch_smoke tests/deep2/q8k_dispatch_smoke.cpp)
     target_include_directories(q8k_dispatch_smoke PRIVATE

@@ -1,0 +1,37 @@
+#include "deep2/strata_chat.hpp"
+
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+int main(int argc, char** argv) {
+    if (argc < 2) { std::printf("SKIP: usage strata_chat_smoke <model.gguf>\n"); return 77; }
+    rawrxd::deep2::StrataChatOptions opts;
+    opts.gpu = true;
+    rawrxd::deep2::StrataChatSession session;
+    if (!session.Open(argv[1], opts)) {
+        std::printf("STRATA_SMOKE_FAIL open: %s\n", session.Stats().error.c_str());
+        return 1;
+    }
+    std::vector<uint32_t> prompt;
+    const std::string text = "Reply with exactly: PONG_STRATA";
+    for (unsigned char c : text) prompt.push_back(c);
+    if (!session.Prefill(prompt)) {
+        std::printf("STRATA_SMOKE_FAIL prefill\n");
+        return 1;
+    }
+    std::string out;
+    int steps = 0;
+    for (; steps < 32; ++steps) {
+        uint32_t tok = 0;
+        std::string piece;
+        if (!session.Step(tok, &piece)) break;
+        out += piece;
+    }
+    const auto st = session.Stats();
+    std::printf("STRATA_SMOKE prompt=%zu generated=%d gpuCalls=%llu nonFinite=%zu text=%s\n",
+                prompt.size(), steps, (unsigned long long)st.gpuCalls, st.nonFiniteLogits, out.c_str());
+    std::printf("STRATA_SMOKE_%s\n", steps > 0 ? "PASS" : "FAIL");
+    return steps > 0 ? 0 : 1;
+}
