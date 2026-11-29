@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
         if (!session.Step(tok, &piece)) break;
         out += piece;
     }
-    const auto st = session.Stats();
+    session.Finalise(); const auto st = session.Stats();
     std::printf("STRATA_SMOKE prompt=%zu generated=%d gpuCalls=%llu nonFinite=%zu text=%s\n",
                 prompt.size(), steps, (unsigned long long)st.gpuCalls, st.nonFiniteLogits, out.c_str());
     std::printf("STRATA_SMOKE_%s\n", steps > 0 ? "PASS" : "FAIL");
