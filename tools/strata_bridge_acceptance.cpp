@@ -25,7 +25,22 @@ int main(int argc, char** argv) {
     }
     const std::string model = argv[1];
     const std::string prompt = argc > 2 ? argv[2] : "The capital of France is";
-    const size_t maxTokens = argc > 3 ? (size_t)std::atoi(argv[3]) : 64;
+    size_t maxTokens = 64;
+    if (argc > 3) {
+        // S01: reject malformed numeric budgets explicitly instead of silently
+        // treating a non-numeric argument as zero (which caused the earlier
+        // false "empty generation" when a split prompt word landed in argv[3]).
+        const char* mt = argv[3];
+        char* end = nullptr;
+        const long v = std::strtol(mt, &end, 10);
+        if (end == mt || *end != '\0' || v <= 0) {
+            std::fprintf(stderr,
+                         "FAIL: invalid maxTokens '%s' (must be a positive integer)\n",
+                         mt);
+            return 2;
+        }
+        maxTokens = static_cast<size_t>(v);
+    }
 
     // Real tokenizer, model-identity matched (same engine the Deep2 bridge uses).
     RawrXD::CPUInferenceEngine tok;
