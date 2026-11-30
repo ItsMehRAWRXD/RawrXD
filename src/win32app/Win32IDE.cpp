@@ -8801,6 +8801,7 @@ void Win32IDE::createChatPanel() {
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Deep2 (Vulkan)");
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Strata (Deep2 + residency)");
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Ollama (HTTP)");
+        SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Colibri (OpenAI)");
         std::string pref = "ollama";
         if (const char* ov = std::getenv("RAWRXD_BACKEND")) {
             std::string o(ov);

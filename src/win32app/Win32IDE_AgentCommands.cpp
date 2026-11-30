@@ -2223,8 +2223,8 @@ void Win32IDE::onBackendSelectionChanged()
 {
     if (!m_hwndBackendSelector) return;
     const int sel = (int)SendMessageA(m_hwndBackendSelector, CB_GETCURSEL, 0, 0);
-    const char* names[3] = {"deep2", "strata", "ollama"};
-    if (sel < 0 || sel > 2) return;
+    const char* names[4] = {"deep2", "strata", "ollama", "colibri"};
+    if (sel < 0 || sel > 3) return;
     const std::string pref = names[sel];
 
     // Persist through the shared resolver so both frontends agree and the
@@ -2259,6 +2259,11 @@ void Win32IDE::onBackendSelectionChanged()
                         "RawrXD backend", MB_ICONWARNING | MB_OK);
             appendCopilotChatUtf8("\n[backend] strata (unavailable: " + sr.detail + ")\n");
         }
+    } else if (pref == "colibri") {
+        // Colibri: OpenAI-compatible local provider. Selection is persisted;
+        // ordinary text routes through StreamChat, vision through SendVision
+        // only when the selected model is vision-capable (never substituted).
+        SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "colibri");
     } else {
         SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", nullptr);
     }
