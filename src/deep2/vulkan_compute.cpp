@@ -5119,6 +5119,20 @@ bool VulkanCompute::DispatchWeight(
             input,output,weight.rows,weight.cols);
     }
 
+    // BF16 dense projections use the canonical GGML Vulkan backend until the
+    // Deep2 quant-dot shader has a validated BF16 specialization.
+    if (weight.type == static_cast<int>(GGMLType::GGML_TYPE_BF16)) {
+        std::vector<float> inputHost(weight.cols);
+        std::vector<float> outputHost(weight.rows);
+        if (!DownloadVector(input, inputHost.data(), weight.cols)) return false;
+        if (!RawrXD::Deep2::GenericVulkan::MatVec(
+                static_cast<int32_t>(info_.ordinal),
+                static_cast<ggml_type>(weight.type),
+                weight.data, weight.bytes, weight.rows, weight.cols,
+                inputHost.data(), outputHost.data())) return false;
+        return UploadVector(output, outputHost.data(), weight.rows);
+    }
+
     bool ok = DispatchGemvQuant(
         weight.type,weight.data,weight.bytes,
         input,output,weight.rows,weight.cols);
