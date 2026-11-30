@@ -3368,6 +3368,9 @@ void Win32IDE::initializeEditorSurface()
     }
     // I1: F12 go-to-definition key subclass on the editor.
     installLspEditorSubclass();
+    // B03: create the line-number gutter now that the editor HWND exists, so it
+    // is present at startup (not only after the first scroll/edit).
+    updateLineNumbers();
     if (m_hwndEditor) {
         SendMessageW(m_hwndEditor, EM_EXLIMITTEXT, 0, 64 * 1024 * 1024);
         SendMessageW(m_hwndEditor, EM_SETEVENTMASK, 0, ENM_CHANGE);
