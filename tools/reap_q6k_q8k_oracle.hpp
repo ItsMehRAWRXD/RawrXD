@@ -110,4 +110,24 @@ inline DotResult dot_q6k_q8k(const BlockQ6K& a, const BlockQ8K& x,
     return r;
 }
 
+// Dot over nBlocks from raw packed buffers, with explicit geometry validation.
+// Returns false (and sets err) on negative counts or truncated/insufficient
+// input — never reads past the provided buffers.
+inline bool dot_q6k_q8k_blocks(const uint8_t* a, size_t aBytes,
+                               const uint8_t* x, size_t xBytes, int nBlocks,
+                               double& out, std::string& err) {
+    if (nBlocks < 0) { err = "negative block count"; return false; }
+    const size_t needA = (size_t)nBlocks * sizeof(BlockQ6K);
+    const size_t needX = (size_t)nBlocks * sizeof(BlockQ8K);
+    if (aBytes < needA) { err = "q6k buffer truncated"; return false; }
+    if (xBytes < needX) { err = "q8k buffer truncated"; return false; }
+    out = 0.0;
+    for (int b = 0; b < nBlocks; ++b) {
+        BlockQ6K ba; std::memcpy(&ba, a + (size_t)b * sizeof(BlockQ6K), sizeof(ba));
+        BlockQ8K bx; std::memcpy(&bx, x + (size_t)b * sizeof(BlockQ8K), sizeof(bx));
+        out += dot_q6k_q8k(ba, bx).q6k_q8k;
+    }
+    return true;
+}
+
 } // namespace reap_oracle

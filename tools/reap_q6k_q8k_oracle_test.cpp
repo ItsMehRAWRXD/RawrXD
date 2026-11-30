@@ -64,6 +64,70 @@ int main() {
         DotResult r = dot_q6k_q8k(a, x, qa);
         check(r.max_abs == 0.0 && r.rms == 0.0, "vs_fp32_zero_when_ref_eq", r.max_abs, 0.0);
     }
+    // B04: min/max quantized values (q=0 -> -32, q=63 -> +31).
+    {
+        BlockQ6K a{}; setD1(a.d);
+        for (int i = 0; i < 16; ++i) a.scales[i] = 1;
+        float out[QK_K]; dequant_q6k(a, out);  // all q=0
+        bool okMin = true; for (int i = 0; i < QK_K; ++i) if (std::fabs(out[i] + 32.0f) > 1e-4f) okMin = false;
+        check(okMin, "q6k_min_q0", out[0], -32.0);
+        for (int i = 0; i < QK_K / 2; ++i) a.ql[i] = 0xFF;  // lo=15
+        for (int i = 0; i < QK_K / 4; ++i) a.qh[i] = 0xFF;  // hi=3
+        dequant_q6k(a, out);                                // q=63
+        bool okMax = true; for (int i = 0; i < QK_K; ++i) if (std::fabs(out[i] - 31.0f) > 1e-4f) okMax = false;
+        check(okMax, "q6k_max_q63", out[0], 31.0);
+    }
+    // B04: multi-block, nonuniform scales; zero weights/activations.
+    {
+        const int NB = 3;
+        std::vector<BlockQ6K> av(NB); std::vector<BlockQ8K> xv(NB);
+        for (int b = 0; b < NB; ++b) {
+            setD1(av[b].d); setD1(xv[b].d);
+            for (int i = 0; i < 16; ++i) av[b].scales[i] = (int8_t)((b + 1) * (i + 1));
+            for (int i = 0; i < QK_K / 2; ++i) av[b].ql[i] = (uint8_t)(i * (b + 3) + b);
+            for (int i = 0; i < QK_K / 4; ++i) av[b].qh[i] = (uint8_t)(i * (b + 5) + 1);
+            for (int i = 0; i < QK_K; ++i) xv[b].qs[i] = (int8_t)((i * (b + 7)) % 256 - 128);
+        }
+        double manual = 0.0;
+        for (int b = 0; b < NB; ++b) manual += dot_q6k_q8k(av[b], xv[b]).q6k_q8k;
+        std::vector<uint8_t> ab(NB * sizeof(BlockQ6K)), xb(NB * sizeof(BlockQ8K));
+        std::memcpy(ab.data(), av.data(), ab.size()); std::memcpy(xb.data(), xv.data(), xb.size());
+        double got = 0.0; std::string err;
+        bool ok = dot_q6k_q8k_blocks(ab.data(), ab.size(), xb.data(), xb.size(), NB, got, err);
+        check(ok && std::fabs(got - manual) < 1e-6, "multiblock_nonuniform", got, manual);
+        // Zero weights and zero activations -> dot 0.
+        BlockQ6K z{}; BlockQ8K zx{}; setD1(z.d); setD1(zx.d);
+        for (int i = 0; i < 16; ++i) z.scales[i] = 1;  // q=0, scale=1 -> -32
+        float qz[QK_K]; dequant_q6k(z, qz);
+        bool allZero = true; for (int i = 0; i < QK_K; ++i) if (std::fabs(qz[i] + 32.0f) > 1e-4f) allZero = false;
+        check(allZero, "zero_weights_q0", qz[0], -32.0);
+        DotResult rz = dot_q6k_q8k(z, zx);  // x all zero
+        check(rz.q6k_q8k == 0.0, "zero_activations_dot0", rz.q6k_q8k, 0.0);
+        // Truncated / invalid geometry rejection.
+        double d2 = 0.0; std::string e2;
+        bool rej = dot_q6k_q8k_blocks(ab.data(), ab.size() - 1, xb.data(), xb.size(), NB, d2, e2);
+        check(!rej, "truncated_rejected", rej ? 1.0 : 0.0, 0.0);
+    }
+    // B04: randomized deterministic vectors (LCG), oracle vs manual.
+    {
+        const int NB = 5; uint32_t s = 0x12345678u;
+        auto rnd = [&]() { s = s * 1664525u + 1013904223u; return s; };
+        std::vector<BlockQ6K> av(NB); std::vector<BlockQ8K> xv(NB);
+        for (int b = 0; b < NB; ++b) {
+            setD1(av[b].d); setD1(xv[b].d);
+            for (int i = 0; i < 16; ++i) av[b].scales[i] = (int8_t)(rnd() % 64 - 32);
+            for (int i = 0; i < QK_K / 2; ++i) av[b].ql[i] = (uint8_t)rnd();
+            for (int i = 0; i < QK_K / 4; ++i) av[b].qh[i] = (uint8_t)rnd();
+            for (int i = 0; i < QK_K; ++i) xv[b].qs[i] = (int8_t)rnd();
+        }
+        double manual = 0.0; for (int b = 0; b < NB; ++b) manual += dot_q6k_q8k(av[b], xv[b]).q6k_q8k;
+        std::vector<uint8_t> ab(NB * sizeof(BlockQ6K)), xb(NB * sizeof(BlockQ8K));
+        std::memcpy(ab.data(), av.data(), ab.size()); std::memcpy(xb.data(), xv.data(), xb.size());
+        double got = 0.0; std::string err;
+        bool ok = dot_q6k_q8k_blocks(ab.data(), ab.size(), xb.data(), xb.size(), NB, got, err);
+        check(ok && std::fabs(got - manual) < 1e-6, "randomized_deterministic", got, manual);
+    }
+
     std::printf("ORACLE_SELFTEST %s (fail=%d)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
 }
