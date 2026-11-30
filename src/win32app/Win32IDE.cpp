@@ -17710,6 +17710,20 @@ void Win32IDE::createChatPanel() {
         std::fflush(stderr);
         // C1 DIAGNOSTIC ONLY: identical-creation sibling on the same UI thread.
         g_diagProdBtn = m_hwndCopilotSendBtn;
+        {
+            static int g_createIdx = 0;
+            const int idx = g_createIdx++;
+            std::fprintf(stderr,
+                "[CREATE_PROBE] idx=%d hwnd=%p style=0x%llx exstyle=0x%llx parent=%p id=%d "
+                "hinst=%p bm_state=%d\n",
+                idx, (void*)m_hwndCopilotSendBtn,
+                (unsigned long long)GetWindowLongW(m_hwndCopilotSendBtn, GWL_STYLE),
+                (unsigned long long)GetWindowLongW(m_hwndCopilotSendBtn, GWL_EXSTYLE),
+                (void*)parent, GetDlgCtrlID(m_hwndCopilotSendBtn),
+                (void*)GetWindowLongPtrW(m_hwndCopilotSendBtn, GWLP_HINSTANCE),
+                (int)SendMessageW(m_hwndCopilotSendBtn, BM_GETSTATE, 0, 0));
+            std::fflush(stderr);
+        }
         RunLifecycleProbe("CREATE");
         g_diagSiblingBtn = CreateWindowExA(0, "BUTTON", "DIAG",
             WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 5, 540, 92, 30,
