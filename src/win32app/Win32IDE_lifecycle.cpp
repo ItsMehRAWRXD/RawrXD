@@ -1275,6 +1275,10 @@ void Win32IDE::onDestroy()
 
 void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
 {
+    // C1 boundary: log the raw command at the root before any filtering.
+    std::fprintf(stderr, "[ROOT_RAW_COMMAND] hwnd=%p id=%d notify=%u source=%p\n",
+                 (void*)hwnd, id, (unsigned)codeNotify, (void*)hwndCtl);
+    std::fflush(stderr);
     // Diagnostic: every command that reaches the central dispatcher. The chat
     // controls are 1202 (input), 1204 (send), 1206 (model), 1226 (backend); the
     // ids are local to Win32IDE.cpp, so log all commands during a probe run.

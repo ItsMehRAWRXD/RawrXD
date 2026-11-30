@@ -16826,6 +16826,11 @@ void Win32IDE::onAutonomyViewMemory() {
 
 static LRESULT CALLBACK RawrxdSidebarSubclass(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
     if (m == WM_COMMAND) {
+        std::fprintf(stderr, "[SIDEBAR_RAW_COMMAND] hwnd=%p id=%u notify=%u source=%p\n",
+                     (void*)h, (unsigned)LOWORD(w), (unsigned)HIWORD(w), (void*)l);
+        std::fflush(stderr);
+    }
+    if (m == WM_COMMAND) {
         std::fprintf(stderr, "[SIDEBAR_COMMAND] id=%u notify=%u source=%p parent=%p root=%p\n",
                      LOWORD(w), HIWORD(w), (void*)l, (void*)GetParent(h), (void*)GetAncestor(h, GA_ROOT));
         std::fflush(stderr);
@@ -17444,6 +17449,16 @@ void Win32IDE::createChatPanel() {
 
         m_hwndSecondarySidebar, (HMENU)IDC_COPILOT_CHAT_OUTPUT, m_hInstance, nullptr);
 
+    // C2: expose the production transcript identity at creation.
+    if (m_hwndCopilotChatOutput) {
+        std::fprintf(stderr,
+            "[COPILOT_OUTPUT_HWND] hwnd=%p id=1203 parent=%p root=%p pid=%lu site=win32ide\n",
+            (void*)m_hwndCopilotChatOutput, (void*)m_hwndSecondarySidebar,
+            (void*)GetAncestor(m_hwndSecondarySidebar, GA_ROOT),
+            (unsigned long)GetCurrentProcessId());
+        std::fflush(stderr);
+    }
+
     
 
     if (m_hwndCopilotChatOutput) {
@@ -17567,6 +17582,11 @@ void Win32IDE::createChatPanel() {
         m_hwndSecondarySidebar, (HMENU)IDC_COPILOT_SEND_BTN, m_hInstance, nullptr);
     if (m_hwndCopilotSendBtn) {
         HWND parent = GetParent(m_hwndCopilotSendBtn);
+        std::fprintf(stderr, "[SEND_PROD] hwnd=%p parent=%p root=%p id=%d\n",
+                     (void*)m_hwndCopilotSendBtn, (void*)parent,
+                     (void*)GetAncestor(m_hwndCopilotSendBtn, GA_ROOT),
+                     GetDlgCtrlID(m_hwndCopilotSendBtn));
+        std::fflush(stderr);
         if (parent && parent != m_hwndMain) {
             BOOL ok = SetWindowSubclass(parent, RawrxdSidebarSubclass, 3, 0);
             DWORD_PTR ref = 0;

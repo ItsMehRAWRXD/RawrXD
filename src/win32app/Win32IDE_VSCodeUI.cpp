@@ -347,6 +347,16 @@ void Win32IDE::createSecondarySidebar(HWND hwndParent)
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         5, 125, m_secondarySidebarWidth - 10, 357,
         m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_COPILOT_CHAT_OUTPUT)), m_hInstance, nullptr);
+    // C2: expose the production transcript identity at creation so a harness can
+    // correlate the exact control (not a guessed "largest visible 1203").
+    if (m_hwndCopilotChatOutput) {
+        std::fprintf(stderr,
+            "[COPILOT_OUTPUT_HWND] hwnd=%p id=1203 parent=%p root=%p pid=%lu site=vscodeui\n",
+            (void*)m_hwndCopilotChatOutput, (void*)m_hwndSecondarySidebar,
+            (void*)GetAncestor(m_hwndSecondarySidebar, GA_ROOT),
+            (unsigned long)GetCurrentProcessId());
+        std::fflush(stderr);
+    }
     
     m_hwndCopilotChatInput = CreateWindowExW(
         WS_EX_CLIENTEDGE, L"EDIT", L"",

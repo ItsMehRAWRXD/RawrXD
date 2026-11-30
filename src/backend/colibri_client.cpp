@@ -4,6 +4,8 @@
 #include <winhttp.h>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <thread>
 
 namespace RawrXD {
@@ -59,6 +61,7 @@ bool ColibriClient::StartServer(std::string& error) {
 bool ColibriClient::Generate(const std::string& prompt, int maxTokens,
                              std::string& response, double& tokensPerSecond,
                              std::string& error) {
+    std::fprintf(stderr, "[COLIBRI] GENERATE_ENTRY maxTokens=%d\n", maxTokens); std::fflush(stderr);
     if (!StartServer(error)) return false;
 
     HINTERNET session = WinHttpOpen(L"RawrXD/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
@@ -146,8 +149,10 @@ bool ColibriClient::DiscoverModels(std::vector<std::string>& models, std::string
 }
 
 bool ColibriClient::StreamChat(const std::string& prompt,
-                               const std::function<void(const std::string&)>& onToken,
-                               std::string& answer, std::string& error) {
+                              const std::function<void(const std::string&)>& onToken,
+                               std::string& answer, std::string& error,
+                               int maxTokens) {
+    std::fprintf(stderr, "[COLIBRI] STREAMCHAT_ENTRY\n");
     answer.clear();
     m_cancel = false;
     if (!StartServer(error)) return false;
@@ -162,10 +167,32 @@ bool ColibriClient::StreamChat(const std::string& prompt,
     if (!request) { error = "WinHttpOpenRequest failed"; WinHttpCloseHandle(connect); WinHttpCloseHandle(session); return false; }
     const std::string modelId = std::getenv("RAWRXD_COLIBRI_MODEL_ID")
                                     ? std::getenv("RAWRXD_COLIBRI_MODEL_ID") : "qwen3.6-colibri";
+    // C3: resolve an explicit, validated generation limit. Precedence:
+    //   1) caller-supplied maxTokens (when > 0)
+    //   2) RAWRXD_COLIBRI_MAX_TOKENS acceptance override (when set and valid)
+    //   0/absent => omit "max_tokens" entirely, preserving unbounded behavior.
+    int effectiveMaxTokens = maxTokens;
+    if (effectiveMaxTokens <= 0) {
+        const char* envMax = std::getenv("RAWRXD_COLIBRI_MAX_TOKENS");
+        if (envMax && *envMax) {
+            char* endp = nullptr;
+            const long parsed = std::strtol(envMax, &endp, 10);
+            if (endp != envMax && parsed > 0 && parsed <= 4096) {
+                effectiveMaxTokens = static_cast<int>(parsed);
+            }
+        }
+    }
+    std::string maxTokensField;
+    if (effectiveMaxTokens > 0) {
+        maxTokensField = ",\"max_tokens\":" + std::to_string(effectiveMaxTokens);
+        std::fprintf(stderr, "[COLIBRI] MAX_TOKENS_ENFORCED value=%d\n", effectiveMaxTokens);
+    } else {
+        std::fprintf(stderr, "[COLIBRI] MAX_TOKENS_ENFORCED value=0 (unbounded)\n");
+    }
     const std::string body =
         "{\"model\":\"" + JsonEscape(modelId) +
         "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + JsonEscape(prompt) +
-        "\"}],\"stream\":true}";
+        "\"}],\"stream\":true" + maxTokensField + "}";
     const wchar_t* headers = L"Content-Type: application/json";
     if (!WinHttpSendRequest(request, headers, static_cast<DWORD>(wcslen(headers)),
                             const_cast<char*>(body.data()), static_cast<DWORD>(body.size()),
