@@ -121,6 +121,7 @@ private:
     bool IsAnswer(const std::string& line);
     AgentResponse ChatViaBackendRouter(const std::string& prompt);
     AgentResponse ChatViaStrata(const std::string& prompt);
+    AgentResponse ChatViaColibri(const std::string& prompt);
     AgentResponse DispatchToolLine(const std::string& line);
 
     std::string ResolveFrameworkPath();

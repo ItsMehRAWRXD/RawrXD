@@ -9,6 +9,7 @@
 #include "Win32IDE.h"
 #include "Win32IDE_AgentExecutionFSM.h"
 #include "../native_agent.hpp"
+#include "backend/colibri_client.h"
 #include <sstream>
 #include <algorithm>
 #include <regex>
@@ -149,6 +150,30 @@ bool AgenticBridge::Initialize(const std::string& frameworkPath, const std::stri
     return true;
 }
 
+// C05: Colibri (OpenAI-compatible) dispatch. Ordinary text streams via
+// ColibriClient::StreamChat (SSE); vision is capability-gated elsewhere. No
+// silent substitution: if the endpoint/model is unavailable, an explicit error
+// is returned.
+AgentResponse AgenticBridge::ChatViaColibri(const std::string& prompt) {
+    AgentResponse response;
+    response.type = AgentResponseType::ANSWER;
+    RawrXD::Backend::ColibriClient cli;
+    std::string answer, error;
+    const bool ok = cli.StreamChat(
+        prompt,
+        [this](const std::string& t) {
+            if (m_outputCallback) m_outputCallback("stream", t);
+        },
+        answer, error);
+    if (!ok) {
+        response.type = AgentResponseType::AGENT_ERROR;
+        response.content = "Colibri: " + (error.empty() ? "inference failed" : error);
+    } else {
+        response.content = answer;
+    }
+    return response;
+}
+
 AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
     LOG_INFO("ExecuteAgentCommand: " + prompt);
 
@@ -199,6 +224,10 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
             response.content = "Failed to load model from: " + path;
             response.type = AgentResponseType::AGENT_ERROR;
         }
+    } else if (const char* rb = std::getenv("RAWRXD_CHAT_BACKEND");
+               rb && std::strcmp(rb, "colibri") == 0) {
+        // C05: explicit Colibri (OpenAI-compatible) text inference.
+        return ChatViaColibri(prompt);
     } else if (const char* rb = std::getenv("RAWRXD_CHAT_BACKEND");
                rb && std::strcmp(rb, "strata") == 0) {
         // NATIVE_STRATA_BRANCH: real in-process expert-residency text inference.
