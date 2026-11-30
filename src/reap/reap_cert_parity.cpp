@@ -6,6 +6,7 @@
 // Compares: production_writer_slice vs ref_slice.bin for the given expert.
 
 #include "deep2/GGUFLoader.hpp"
+#include "deep2/deep2_sha256.hpp"
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -32,9 +33,9 @@ static bool writeFileAll(const std::string& path, const uint8_t* data, uint64_t 
 }
 
 static std::string sha256_hex(const uint8_t* data, uint64_t n) {
-    // Simple placeholder: return length-based identifier for comparison
-    // Real SHA-256 would use a crypto library; we compare byte-for-byte instead
-    return std::to_string(n) + ":" + std::to_string(data ? data[0] : 0);
+    if (n > static_cast<uint64_t>(std::numeric_limits<size_t>::max()))
+        return {};
+    return deep2::hex32(deep2::sha256_bytes(data, static_cast<size_t>(n)));
 }
 
 int main(int argc, char** argv) {
@@ -108,6 +109,14 @@ int main(int argc, char** argv) {
     std::cout << "  expectedBytes=" << expectedBytes << "\n";
     std::cout << "  prodSliceBytes=" << prodSlice.size() << "\n";
     std::cout << "  refSliceBytes=" << refSlice.size() << "\n";
+    const std::string prodSha = sha256_hex(prodSlice.data(), prodSlice.size());
+    const std::string refSha = sha256_hex(refSlice.data(), refSlice.size());
+    if (prodSha.empty() || refSha.empty()) {
+        std::cerr << "SHA256_FAILED\n";
+        return 2;
+    }
+    std::cout << "  prodSliceSha256=" << prodSha << "\n";
+    std::cout << "  refSliceSha256=" << refSha << "\n";
     std::cout << "  BYTE_PARITY=" << (match ? "PASS" : "FAIL") << "\n";
 
     if (!match) {
