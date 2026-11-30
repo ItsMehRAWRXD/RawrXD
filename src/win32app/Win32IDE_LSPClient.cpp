@@ -29,6 +29,7 @@
 
 #include "Win32IDE.h"
 #include "Win32IDE_Types.h"
+#include "AdvancedLSPClient.h"
 #include "core/problems_aggregator.hpp"
 #include "lsp/RawrXD_LSPServer.h"
 #include "lsp_content_length.h"
@@ -199,6 +200,27 @@ bool Win32IDE::startLSPServer(LSPLanguage lang)
 {
     if (lang >= LSPLanguage::Count)
         return false;
+
+    // B04: attach AdvancedLSPClient to the existing production transport. The
+    // language server is resolved per request (first Running), never permanently
+    // captured, so concurrent requests route to the correct server. The reader
+    // thread and request-id dispatcher remain the single owner of the pipe.
+    RawrXD::LSP::AdvancedLSPClient::GetInstance().SetTransport(
+        [this](const std::string& method, nlohmann::json params, int timeoutMs) -> nlohmann::json {
+            int active = -1;
+            for (size_t i = 0; i < static_cast<size_t>(LSPLanguage::Count); ++i) {
+                if (m_lspStatuses[i].state == LSPServerState::Running) {
+                    active = static_cast<int>(i);
+                    break;
+                }
+            }
+            if (active < 0)
+                return nlohmann::json(); // no running server -> null (timeout/disconnect)
+            const int id = sendLSPRequest(static_cast<LSPLanguage>(active), method, params);
+            if (id < 0)
+                return nlohmann::json();
+            return readLSPResponse(static_cast<LSPLanguage>(active), id, timeoutMs);
+        });
 
     const auto& cfg = m_lspConfigs[(size_t)lang];
     auto& status = m_lspStatuses[(size_t)lang];
