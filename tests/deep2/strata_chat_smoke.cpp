@@ -8,7 +8,7 @@
 int main(int argc, char** argv) {
     if (argc < 2) { std::printf("SKIP: usage strata_chat_smoke <model.gguf>\n"); return 77; }
     rawrxd::deep2::StrataChatOptions opts;
-    opts.gpu = true;
+    opts.gpu = std::getenv("RAWRXD_STRATA_CPU_ONLY") == nullptr;
     rawrxd::deep2::StrataChatSession session;
     if (!session.Open(argv[1], opts)) {
         std::string receipt = "STRATA_OPEN=FAIL\nMODEL=" + std::string(argv[1]) + "\nERROR=" + session.Stats().error + "\n";
