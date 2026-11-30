@@ -59,8 +59,11 @@ int main(int argc, char** argv) {
     }
     if (!ide) { std::fprintf(stderr, "FAIL: IDE window not found\n"); return 4; }
 
-    // GUI-02: submit /chat through the production command input (IDC_COMMAND_INPUT
-    // = 1003, m_hwndCommandInput) and its Enter submission handler (executeCommand).
+    // GUI-02: open the command panel via its production command (IDM_TERMINAL_CMD
+    // = 3002 -> handleTerminalCommand -> startCommandPrompt), then submit /chat
+    // through the command input (IDC_COMMAND_INPUT = 1003, executeCommand).
+    SendMessageA(ide, WM_COMMAND, 3002, 0);  // IDM_TERMINAL_CMD
+    Sleep(1500);
     HWND cmdInput = GetDlgItem(ide, 1003);
     if (cmdInput) {
         SetWindowTextA(cmdInput, "/chat");
