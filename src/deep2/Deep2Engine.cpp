@@ -7482,10 +7482,11 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             s_lwGateOnce = true;
             std::fprintf(stderr,
                          "[LW_GATE] name=%s plannedCpu=%d p2=%d vkEnabled=%d vkInit=%d "
-                         "devices=%zu outDim=%zu\n",
+                         "devices=%zu outDim=%zu type=%d rows=%llu cols=%llu\n",
                          wt.name.c_str(), plannedCpu ? 1 : 0, p2lwForceCpu ? 1 : 0,
                          vulkanEnabled_ ? 1 : 0, vulkanInitialized_ ? 1 : 0,
-                         vulkanDevices_.size(), outDim);
+                         vulkanDevices_.size(), outDim, wt.type,
+                         (unsigned long long)wt.rows, (unsigned long long)wt.cols);
             std::fflush(stderr);
         }
     }
@@ -15041,6 +15042,7 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
             auto deq = QuantKernelRegistry::Instance().GetDequant(wt.type);
             if (!deq)
             {
+                gemvTrace(8, "dequant_null_stream");
                 ++vulkanGemvFail_;
                 return false;
             }
@@ -15059,6 +15061,7 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
                 auto deq = QuantKernelRegistry::Instance().GetDequant(wt.type);
                 if (!deq)
                 {
+                    gemvTrace(9, "dequant_null_cached");
                     ++vulkanGemvFail_;
                     return false;
                 }
@@ -15092,6 +15095,7 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
     }
     ++vulkanGemvFail_;
     QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeFailures.fetch_add(1, std::memory_order_relaxed);
+    gemvTrace(10, "dispatch_gemv_failed");
     return false;
 }
 
