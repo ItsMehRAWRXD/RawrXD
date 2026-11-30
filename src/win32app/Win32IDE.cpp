@@ -4327,7 +4327,9 @@ void Win32IDE::executeCommand()
     }
     
     // Check if we're in chat mode with a loaded model
-    if (m_chatMode && isModelLoaded()) {
+    const char* rbChat2 = std::getenv("RAWRXD_CHAT_BACKEND");
+    const bool colibriReady2 = rbChat2 && std::strcmp(rbChat2, "colibri") == 0;
+    if (m_chatMode && (isModelLoaded() || colibriReady2)) {
         // Send to model for inference
         appendChatMessage("You", command);
         
