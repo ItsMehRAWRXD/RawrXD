@@ -472,21 +472,34 @@ int main(int argc, char** argv) {
         // The IDE performs exactly one genuine BM_CLICK on the production button
         // on its owning thread. No cross-process BM_CLICK, no WM_COMMAND injection,
         // no direct handler invocation.
-        // C1 acceptance activation: readiness-gated single marshal request + ACK
-        // handshake. No activation retry (a delayed first request plus retry could
-        // double-send). No cross-process BM_CLICK, no WM_COMMAND injection.
+        // C1 acceptance activation: readiness-gated single marshal + ACK handshake.
+        // Use SendMessageTimeout to distinguish not-delivered / thread-blocked /
+        // handler-not-reached. No activation retry, no WM_COMMAND injection.
         const bool panelReady = outputHwndMatch && sendHwndValid && visible && enabled && parentEnabled;
+        HWND rootw = GetAncestor(sendBtn, GA_ROOT);
+        DWORD rootPid = 0; const DWORD rootTid = GetWindowThreadProcessId(rootw, &rootPid);
+        const DWORD harnessTid = GetCurrentThreadId();
+        std::printf("ROOT_HWND_VALID=%d ROOT_PID_MATCH=%d ROOT_TID=%lu HARNESS_TID=%lu\n",
+                    (rootw && IsWindow(rootw)) ? 1 : 0, (rootPid == pid) ? 1 : 0, rootTid, harnessTid);
+        std::printf("IDE_FOREGROUND=%d IDE_ACTIVE=%d IDE_VISIBLE=%d IDE_ENABLED=%d\n",
+                    GetForegroundWindow() == rootw ? 1 : 0, GetActiveWindow() == rootw ? 1 : 0,
+                    IsWindowVisible(rootw) ? 1 : 0, IsWindowEnabled(rootw) ? 1 : 0);
         const int ackBefore = CountOccurrences(LogSnapshot(), "[ACTIVATION_ACK]");
         const int clickBefore = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]");
+        DWORD_PTR smResult = 0; LRESULT smOk = 0; DWORD lastErr = 0;
         if (panelReady) {
-            SendMessageA(ctx.ide, WM_APP + 201, 0, 0); // exactly one synchronous request
-            for (int i = 0; i < 30; ++i) {             // wait up to ~15s for ACK
+            SetLastError(0);
+            smOk = SendMessageTimeoutW(rootw, WM_APP + 201, 0, 0,
+                                       SMTO_ABORTIFHUNG | SMTO_BLOCK, 5000, &smResult);
+            lastErr = GetLastError();
+            for (int i = 0; i < 30; ++i) { // wait up to ~15s for ACK
                 Sleep(500);
                 if (CountOccurrences(LogSnapshot(), "[ACTIVATION_ACK]") > ackBefore) break;
             }
         }
         const int ackCount = CountOccurrences(LogSnapshot(), "[ACTIVATION_ACK]") - ackBefore;
         const int clickCount = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]") - clickBefore;
+        std::printf("SENDMESSAGE_RETURN=%ld SENDMESSAGE_LAST_ERROR=%lu\n", (long)smOk, lastErr);
         std::printf("PANEL_READY=%d ACTIVATION_REQUEST_COUNT=%d ACTIVATION_ACK_COUNT=%d INTHREAD_BM_CLICK_COUNT=%d\n",
                     panelReady ? 1 : 0, panelReady ? 1 : 0, ackCount, clickCount);
         std::printf("PRODUCTION_SEND=MARSHALLED_INTHREAD\n");
