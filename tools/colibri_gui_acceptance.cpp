@@ -42,12 +42,20 @@ int main(int argc, char** argv) {
     }
     CloseHandle(pi.hThread);
 
-    // Discover the IDE window (authoritative class/title, not coordinates).
+    // Discover the IDE window (partial title match, not coordinates).
     HWND ide = nullptr;
-    for (int i = 0; i < 50 && !ide; ++i) {
-        ide = FindWindowA("RawrXDIDE", nullptr);
-        if (!ide) ide = FindWindowA(nullptr, "RawrXD IDE");
-        if (!ide) Sleep(200);
+    for (int i = 0; i < 60 && !ide; ++i) {
+        EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+            if (!IsWindowVisible(h)) return TRUE;
+            char title[256] = {};
+            GetWindowTextA(h, title, sizeof(title));
+            if (std::strstr(title, "RawrXD IDE")) {
+                *reinterpret_cast<HWND*>(lp) = h;
+                return FALSE;
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&ide));
+        if (!ide) Sleep(250);
     }
     if (!ide) { std::fprintf(stderr, "FAIL: IDE window not found\n"); return 4; }
 
