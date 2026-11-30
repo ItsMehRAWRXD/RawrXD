@@ -42,7 +42,10 @@ struct ModelIdentity {
             const uint64_t bytes = std::filesystem::file_size(shard, ec);
             if (ec || !bytes) return false;
             total += bytes;
-            canonical << "\npath=" << std::filesystem::weakly_canonical(shard, ec).string()
+            // Storage location is not model identity.  The same checkpoint
+            // copied to another volume must produce the same structural
+            // beacon; shard order, names and sizes remain identity-bearing.
+            canonical << "\nshard=" << shard.filename().generic_string()
                       << "\nbytes=" << bytes;
         }
         canonical << "\ntensors=" << tensorCount

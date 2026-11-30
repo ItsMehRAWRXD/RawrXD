@@ -557,6 +557,8 @@ struct CheckpointManifest {
     string schema = "RAWRXD_REAP_CALIBRATION_CHECKPOINT_001";
     string modelPath;
     string modelSha256;
+    string identityKind;
+    string checkpointIdentity;
     string configHash;
     uint32_t numLayers = 0;
     uint32_t numExperts = 0;
@@ -576,7 +578,10 @@ struct CheckpointManifest {
         out << "{\n";
         out << "  \"schema\": \"" << schema << "\",\n";
         out << "  \"model_path\": \"" << escapeJson(modelPath) << "\",\n";
-        out << "  \"model_sha256\": \"" << escapeJson(modelSha256) << "\",\n";
+        out << "  \"identity_kind\": \"" << escapeJson(identityKind) << "\",\n";
+        out << "  \"checkpoint_identity\": \"" << escapeJson(checkpointIdentity) << "\",\n";
+        if (modelSha256.empty()) out << "  \"model_sha256\": null,\n";
+        else out << "  \"model_sha256\": \"" << escapeJson(modelSha256) << "\",\n";
         out << "  \"config_hash\": \"" << escapeJson(configHash) << "\",\n";
         out << "  \"num_layers\": " << numLayers << ",\n";
         out << "  \"num_experts\": " << numExperts << ",\n";
@@ -640,7 +645,22 @@ public:
         cerr << "[CALIBRATION_PHASE] phase=" << name
              << " event=" << event
              << " elapsed_ms=" << elapsed << endl;
+        writeProgress(name, event, elapsed);
         phaseStart_ = now;
+    }
+
+    void writeProgress(const char* phaseName, const char* event,
+                       long long elapsedMs) const {
+        if (config_.outputDir.empty()) return;
+        std::ofstream out(fs::path(config_.outputDir) / "calibration_progress.tsv",
+                          std::ios::app);
+        if (!out) return;
+        const auto now = chrono::duration_cast<chrono::milliseconds>(
+            chrono::system_clock::now().time_since_epoch()).count();
+        out << now << '\t' << phaseName << '\t' << event
+            << '\t' << elapsedMs << '\t'
+            << beaconTokenCount_ << '\t' << beaconLayerObservations_ << '\t'
+            << beaconExpertObservations_ << '\n';
     }
     
     bool initialize() {
@@ -775,6 +795,7 @@ public:
         const char* strictEnv = std::getenv("RAWRXD_BEACONISM_STRICT");
         const bool structuralBeacon = beaconEnv && beaconEnv[0] == '1' && beaconEnv[1] == '\0';
         const bool strictContent = strictEnv && strictEnv[0] == '1' && strictEnv[1] == '\0';
+        strictContent_ = strictContent;
         phase(structuralBeacon && !strictContent ? "STRUCTURAL_BEACON" : "SOURCE_SHA256", "BEGIN");
         if (!structuralBeacon || strictContent) {
             modelSha256_ = computeFileSha256(config_.modelPath);
@@ -930,6 +951,7 @@ public:
             if (config_.verbose) {
                 cout << "    Generated " << completedTokensPerPrompt[i] << " tokens (total: " << tokensAfter << ")" << endl;
             }
+            writeProgress("PROMPT", "COMPLETE", 0);
         }
         
         if (g_refLogits.fp) {
@@ -1086,7 +1108,7 @@ public:
                     << "\nrouted_records\t" << g_refExpertOut.routed
                     << "\nexpert_count\t" << modelInfo_.numExperts
                     << "\ntop_k\t" << modelInfo_.numActiveExperts
-                    << "\nidentity_kind\t" << (modelSha256_.empty() ? "metadata_structural" : "sha256_content")
+                    << "\nidentity_kind\t" << identityKind()
                     << "\ncheckpoint_identity\t" << checkpointIdentity_
                     << "\nlayer_filter\t" << config_.dumpRoutingLayer
                     << "\nrewrite_authorized\t0\n";
@@ -1135,6 +1157,11 @@ private:
     uint64_t beaconLayerObservations_ = 0;
     uint64_t beaconExpertObservations_ = 0;
     uint64_t checkpointSequence_ = 0;
+    bool strictContent_ = false;
+
+    const char* identityKind() const {
+        return strictContent_ ? "sha256_content" : "metadata_structural";
+    }
     
     bool runDirectSaliency(const vector<string>& prompts) {
         if (expectedSaliencyLayers_.size() != modelInfo_.numLayers ||
@@ -1228,7 +1255,7 @@ private:
                 << "\nrouted_records\t" << finalState.observations*identity.topK
                 << "\nexpert_count\t" << identity.experts
                 << "\ntop_k\t" << identity.topK
-                << "\nidentity_kind\t" << (modelSha256_.empty() ? "metadata_structural" : "sha256_content")
+                << "\nidentity_kind\t" << identityKind()
                 << "\ncheckpoint_identity\t" << checkpointIdentity_
                 << "\nlayer_filter\t-1\nrewrite_authorized\t0\n";
         for (size_t layer=0;layer<expectedSaliencyLayers_.size();++layer)
@@ -1385,6 +1412,8 @@ private:
         CheckpointManifest manifest;
         manifest.modelPath = config_.modelPath;
         manifest.modelSha256 = modelSha256_;
+        manifest.identityKind = identityKind();
+        manifest.checkpointIdentity = checkpointIdentity_;
         manifest.configHash = CheckpointManifest::hashString(configHash_);
         manifest.numLayers = modelInfo_.numLayers;
         manifest.numExperts = modelInfo_.numExperts;
@@ -1546,14 +1575,15 @@ private:
         if (!out) return false;
         out << "beaconism_schema=2\n"
             << "execution_kind=reap_calibration\n"
-            << "identity_kind=" << (modelSha256_.empty() ? "metadata_structural" : "sha256_content") << '\n'
+            << "identity_kind=" << identityKind() << '\n'
             << "checkpoint_generation="
             << CheckpointManifest::hashString(checkpointIdentity_ + "|" + configHash_) << '\n'
             << "tokens_observed=" << beaconTokenCount_ << '\n'
             << "layer_observations=" << beaconLayerObservations_ << '\n'
             << "expert_observations=" << beaconExpertObservations_ << '\n'
             << "structural_identity=" << checkpointIdentity_ << '\n'
-            << "payload_identity_hash_required=0\n";
+            << "payload_identity_hash_required=" << (strictContent_ ? 1 : 0) << '\n'
+            << "content_identity_verified=" << (strictContent_ ? 1 : 0) << '\n';
         out.close();
         if (!out) return false;
 #if defined(_WIN32)
@@ -1635,7 +1665,10 @@ private:
         manifest << "{\n";
         manifest << "  \"schema\": \"RAWRXD_REAP_CALIBRATION_001\",\n";
         manifest << "  \"model\": \"" << fs::path(config_.modelPath).filename().string() << "\",\n";
-        manifest << "  \"model_sha256\": \"" << modelSha256_ << "\",\n";
+        manifest << "  \"identity_kind\": \"" << identityKind() << "\",\n";
+        manifest << "  \"checkpoint_identity\": \"" << checkpointIdentity_ << "\",\n";
+        if (modelSha256_.empty()) manifest << "  \"model_sha256\": null,\n";
+        else manifest << "  \"model_sha256\": \"" << modelSha256_ << "\",\n";
         manifest << "  \"total_tokens\": " << totalTokens << ",\n";
         manifest << "  \"num_layers\": " << modelInfo_.numLayers << ",\n";
         manifest << "  \"num_experts\": " << modelInfo_.numExperts << ",\n";
