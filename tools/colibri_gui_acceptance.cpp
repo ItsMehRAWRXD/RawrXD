@@ -471,6 +471,10 @@ int main(int argc, char** argv) {
         const char* method = "BM_CLICK";
         const LRESULT bmret = SendMessageA(sendBtn, BM_CLICK, 0, 0);
         std::printf("BM_CLICK_RETURN=%ld\n", (long)bmret);
+        // BM_CLICK is synchronous, but [SEND_CLICK] is written to the stderr pipe
+        // and drained asynchronously; let the drain thread catch up before the
+        // exactly-once check so a successful click is not misread as zero.
+        Sleep(500);
         if (CountOccurrences(LogSnapshot(), "[SEND_CLICK]") == 0) {
             // OS-level physical click with input-queue attachment so the click is
             // delivered to the IDE's real input queue (foreground + focus forced).

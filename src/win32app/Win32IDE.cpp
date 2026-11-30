@@ -16840,6 +16840,75 @@ static LRESULT CALLBACK RawrxdSidebarSubclass(HWND h, UINT m, WPARAM w, LPARAM l
     return DefSubclassProc(h, m, w, l);
 }
 
+// C1 DIAGNOSTIC ONLY: in-process fingerprint + message trace for the Send button
+// (1204). Delegates unchanged to DefSubclassProc; never generates WM_COMMAND and
+// never invokes HandleCopilotSend. Remove once C1 is closed.
+static std::string ModuleFromAddr(const void* addr) {
+    HMODULE mod = nullptr;
+    if (addr && GetModuleHandleExA(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCSTR>(addr), &mod) && mod) {
+        char path[MAX_PATH] = {};
+        GetModuleFileNameA(mod, path, sizeof(path));
+        const char* base = std::strrchr(path, '\\');
+        return base ? base + 1 : path;
+    }
+    return "unknown";
+}
+
+static void LogSendFingerprint(const char* phase, HWND h) {
+    wchar_t cls[64] = {};
+    GetClassNameW(h, cls, 64);
+    const LONG_PTR wndproc = GetWindowLongPtrW(h, GWLP_WNDPROC);
+    const LONG_PTR classWndproc = GetClassLongPtrW(h, GCLP_WNDPROC);
+    const LONG_PTR style = GetWindowLongW(h, GWL_STYLE);
+    const LONG_PTR exstyle = GetWindowLongW(h, GWL_EXSTYLE);
+    std::fprintf(stderr,
+        "[SEND_FINGERPRINT] phase=%s hwnd=%p class=%ls control_id=%d parent=%p "
+        "wndproc=0x%llx class_wndproc=0x%llx module_cur=%s module_class=%s style=0x%llx exstyle=0x%llx "
+        "enabled=%d visible=%d unicode=%d thread_id=%lu process_id=%lu "
+        "bm_state=%d bm_check=%d focus=%p capture=%p active=%p foreground=%p\n",
+        phase, (void*)h, cls, GetDlgCtrlID(h), (void*)GetParent(h),
+        (unsigned long long)wndproc, (unsigned long long)classWndproc,
+        ModuleFromAddr(reinterpret_cast<void*>(wndproc)).c_str(),
+        ModuleFromAddr(reinterpret_cast<void*>(classWndproc)).c_str(),
+        (unsigned long long)style, (unsigned long long)exstyle,
+        IsWindowEnabled(h) ? 1 : 0, IsWindowVisible(h) ? 1 : 0, IsWindowUnicode(h) ? 1 : 0,
+        GetWindowThreadProcessId(h, nullptr), (unsigned long)GetCurrentProcessId(),
+        (int)SendMessageW(h, BM_GETSTATE, 0, 0), (int)SendMessageW(h, BM_GETCHECK, 0, 0),
+        (void*)GetFocus(), (void*)GetCapture(), (void*)GetActiveWindow(), (void*)GetForegroundWindow());
+    std::fflush(stderr);
+}
+
+static LRESULT CALLBACK SendButtonDiagSubclass(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
+    switch (m) {
+        case WM_ENABLE:
+        case WM_SHOWWINDOW:
+        case WM_NCHITTEST:
+        case WM_MOUSEACTIVATE:
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS:
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case BM_SETSTATE:
+        case BM_CLICK:
+        case WM_COMMAND:
+        case WM_DESTROY:
+        case WM_NCDESTROY:
+            std::fprintf(stderr, "[SEND_MSG] hwnd=%p msg=0x%04x w=0x%llx l=0x%llx\n",
+                         (void*)h, (unsigned)m, (unsigned long long)w, (unsigned long long)l);
+            std::fflush(stderr);
+            break;
+        default:
+            break;
+    }
+    const bool isClick = (m == BM_CLICK);
+    if (isClick) LogSendFingerprint("pre_click", h);
+    const LRESULT r = DefSubclassProc(h, m, w, l);
+    if (isClick) LogSendFingerprint("post_click", h);
+    return r;
+}
+
 void Win32IDE::createChatPanel() {
 
 
@@ -19134,6 +19203,12 @@ void Win32IDE::HandleCopilotSend() {
         std::all_of(userMessage.begin(), userMessage.end(),
 
                     [](unsigned char c) { return std::isspace(c) != 0; });
+
+    std::fprintf(stderr, "[SEND_STATE] input_len=%zu blank=%d model='%s' model_empty=%d\n",
+                 userMessage.size(), blank ? 1 : 0,
+                 m_selectedChatModel.identifier.c_str(),
+                 m_selectedChatModel.identifier.empty() ? 1 : 0);
+    std::fflush(stderr);
 
     if (blank) {
 
