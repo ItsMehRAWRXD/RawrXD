@@ -544,10 +544,16 @@ int main(int argc,char**argv){
        <<",\"continuous_decode_pass\":"<<(continuousPass?"true":"false")
        <<",\"output_utf8_valid\":"<<(outputUtf8Valid?"true":"false")
        <<",\"internal_prefill_parity_pass\":"<<(parityGatePass?"true":"false")
-       // Real GPU execution is evidence of dispatch, not numerical
-       // certification.  Keep this false until the same run has an
-       // independent reference-parity witness.
-       <<",\"gpu_certified\":"<<((gpuReal && referenceParityPass)?"true":"false")
+        // Real GPU execution is evidence of dispatch, not numerical
+        // certification.  Keep this false until the same run has an
+        // independent reference-parity witness.
+        <<",\"gpu_certified\":"<<((gpuReal && referenceParityPass)?"true":"false")
+        // Separate GPU-execution acceptance gate.  A successful CPU forward
+        // must NEVER satisfy GPU readiness: require real GPU forward plus
+        // actual layer/op submissions.  `cpu_fallback` is set whenever a
+        // continuous run completed without any real GPU forward.
+        <<",\"gpu_execution_certified\":"<<((gpuReal && gpu.forwardLayers>0 && gpu.layerSubmits>0 && gpu.opSubmits>0)?"true":"false")
+        <<",\"cpu_fallback\":"<<((continuous && !gpuReal)?"true":"false")
         <<",\"calibration_complete\":"<<((continuousPass && outputUtf8Valid && referenceParityPass && !m.empty() && execSeal)?"true":"false")
         <<",\"expert_selection_complete\":false"
         <<",\"moe_pruning_complete\":false"

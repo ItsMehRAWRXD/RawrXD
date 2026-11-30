@@ -530,7 +530,11 @@ static bool deriveAttentionGeometry(const ModelWeights &mw, AttentionGeometry &g
         }
         g.headDim = mw.headDim;
         g.numHeads = mw.numHeads;
-        g.numKVHeads = mw.numKVHeads;
+        // The Deep2 MLA forward expands latent K/V projections to one K/V
+        // vector per query head before writing the generic KVCache.  The GGUF
+        // metadata's kv head count (often 1 for MLA) describes the latent
+        // input, not the cache indexing contract used by this path.
+        g.numKVHeads = mw.numHeads;
         g.valid = true;
         return true;
     }
@@ -1713,6 +1717,41 @@ static void q5_0GEMV(const void* weights, const float* input, float* output, siz
             }
         }
         output[r] = sum;
+    }
+}
+
+// MLA split K tensors use GGUF shape [qkNope, kvLora, heads].  GGUF stores
+// each head as kvLora rows of qkNope values, while the MLA forward needs the
+// transposed product [qkNope x kvLora] * compressedKV.  Keep this explicit
+// rather than flattening the 3D tensor into an invalid row-major matrix.
+static void q5_0MLAKTransposed(const void* weights, const float* input,
+                               float* output, size_t heads,
+                               size_t qkNope, size_t kvLora)
+{
+    constexpr size_t kBlockSize = sizeof(block_q5_0);
+    const size_t blocksPerStoredRow = (qkNope + 31) / 32;
+    const auto* base = static_cast<const uint8_t*>(weights);
+    std::memset(output, 0, heads * qkNope * sizeof(float));
+    alignas(32) float dequantBuf[32];
+
+    for (size_t h = 0; h < heads; ++h)
+    {
+        const auto* head = base + h * kvLora * blocksPerStoredRow * kBlockSize;
+        float* outHead = output + h * qkNope;
+        for (size_t row = 0; row < kvLora; ++row)
+        {
+            const auto* rowBlocks = reinterpret_cast<const block_q5_0*>(
+                head + row * blocksPerStoredRow * kBlockSize);
+            const float inValue = input[row];
+            for (size_t block = 0; block < blocksPerStoredRow; ++block)
+            {
+                dequantizeQ5_0Block(&rowBlocks[block], dequantBuf);
+                const size_t offset = block * 32;
+                const size_t count = (std::min)(size_t(32), qkNope - offset);
+                for (size_t i = 0; i < count; ++i)
+                    outHead[offset + i] += dequantBuf[i] * inValue;
+            }
+        }
     }
 }
 
@@ -3079,10 +3118,48 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         modelWeights.valueLengthMla = meta.valueLengthMla;
         // ropeDimensionCount / keyLength / valueLength already set above
 
-        // Compute MLA head dimensions
-        // Prefer loader-derived qkNope, else attention.key_length - rope.
-        // Never use keyLengthMla - rope (that yields kvLoraRank, not qkNope).
-        if (meta.qkNopeHeadDim > 0)
+        // Compute MLA head dimensions. For DeepSeek2-family checkpoints the
+        // Q-LoRA projection tensor is authoritative: some GLM exports retain
+        // an attention.key_length value for expanded KV geometry while
+        // attn_q_b publishes the actual per-query-head Q width.
+        uint32_t tensorQkNopeOverride = 0;
+        if (isDeepSeek2 && meta.numHeads > 0 && meta.ropeDimensionCount > 0)
+        {
+            for (const auto& tensor : ggufResult.tensors)
+            {
+                if (tensor.name != "blk.0.attn_q_b.weight" || tensor.dimensions.size() < 2)
+                    continue;
+                const uint64_t qOutput = tensor.dimensions[1];
+                const uint64_t heads = meta.numHeads;
+                if (qOutput > 0 && qOutput % heads == 0)
+                {
+                    const uint32_t perHead = static_cast<uint32_t>(qOutput / heads);
+                    if (perHead > meta.ropeDimensionCount)
+                    {
+                        const uint32_t tensorQkNope = perHead - meta.ropeDimensionCount;
+                        if (meta.qkNopeHeadDim != tensorQkNope)
+                        {
+                            fprintf(stderr,
+                                    "[MLA_GEOMETRY] Q projection width overrides metadata: "
+                                    "metadata_qkNope=%u tensor_qkNope=%u q_output=%llu heads=%u\n",
+                                    meta.qkNopeHeadDim, tensorQkNope,
+                                    static_cast<unsigned long long>(qOutput), meta.numHeads);
+                        }
+                        tensorQkNopeOverride = tensorQkNope;
+                    }
+                }
+                break;
+            }
+        }
+
+        // Prefer the tensor-derived qkNope above, then loader-derived values,
+        // else attention.key_length - rope. Never use keyLengthMla - rope
+        // (that yields kvLoraRank, not qkNope).
+        if (tensorQkNopeOverride > 0)
+        {
+            modelWeights.qkNopeHeadDim = tensorQkNopeOverride;
+        }
+        else if (meta.qkNopeHeadDim > 0)
         {
             modelWeights.qkNopeHeadDim = meta.qkNopeHeadDim;
         }
@@ -3508,6 +3585,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             wt.numBlocks = t.GetNumBlocks();
             wt.sizeBytes = t.size;
             wt.name = name;
+            wt.dimensions.assign(t.dimensions.begin(), t.dimensions.end());
             // Owned by ggufResult (VirtualAlloc / FreeTensorData) — not alignedFree.
             wt.mapped = true;
 
@@ -3640,6 +3718,11 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                     lw.attnQNorm = wt;
                 else if (name.find("attn_k_norm") != std::string::npos)
                     lw.attnKNorm = wt;
+                // GPT-OSS attention sinks (blk.N.attn_sinks): bind the per-head
+                // sink logits so they are available to the attention path
+                // instead of falling through to ATTN_UNKNOWN.
+                else if (name.find("attn_sinks") != std::string::npos)
+                    lw.attnSinks = wt;
                 else if (name.find("attn_") != std::string::npos && layerIdx == 0)
                 {
                     printf("[ATTN_UNKNOWN] Unmatched attention tensor: %s (rows=%zu cols=%zu type=%d)\n", name.c_str(),
@@ -3976,6 +4059,29 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                config.headDim, modelWeights.headDim, config.numKVHeads);
     }
 
+    // MLA Q-B is authoritative for the cached Q/K head width.  GLM-4.7 and
+    // related DeepSeek2 checkpoints can publish attention.key_length=576
+    // while Q-B is actually heads*256 (192 non-RoPE + 64 RoPE).  Keeping the
+    // metadata width here allocates a 576-wide KV cache and makes the first
+    // real token fail even though all projection tensors are valid.
+    if (modelWeights.useMLA && modelWeights.numHeads > 0 && !modelWeights.layers.empty())
+    {
+        const auto& lw0 = modelWeights.layers[0];
+        if (lw0.attnQ_b.rows > 0 && (lw0.attnQ_b.rows % modelWeights.numHeads) == 0)
+        {
+            const size_t boundHeadDim = lw0.attnQ_b.rows / modelWeights.numHeads;
+            if (boundHeadDim > 0 && boundHeadDim != modelWeights.headDim)
+            {
+                printf("[Deep2Engine] MLA headDim post-bind override: "
+                       "was model=%zu config=%zu -> bound=%zu (q_b.rows=%zu heads=%zu)\n",
+                       modelWeights.headDim, config.headDim, boundHeadDim,
+                       lw0.attnQ_b.rows, modelWeights.numHeads);
+                modelWeights.headDim = boundHeadDim;
+                config.headDim = boundHeadDim;
+            }
+        }
+    }
+
     // Gemma post-bind: prove Q/K + sandwich norms, auto-detect RMSNorm (1+w).
     // llama.cpp conversion bakes +1 → weights ~1.0; unbaked HF-style ~0.0 needs (1+w).
     if (config.gemmaGeGLU && !modelWeights.layers.empty())
@@ -4029,7 +4135,37 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     // ── VAL-051.7: Initialize ResidencyManager and register all tensors ──
     residencyManager_ = std::make_unique<ResidencyManager>();
     ResidencyConfig resConfig;
-    resConfig.maxResidentBytes = 512ULL * 1024 * 1024;
+    // Device-budget-aware residency window.  The prior fixed 512 MiB default
+    // forced large models (e.g. GPT-OSS 120B) into an impossible pin set and
+    // pushed the forward onto the CPU path.  Derive the window from the ACTUAL
+    // largest dedicated VRAM, reserving headroom for KV cache, activations,
+    // scratch and dispatch resources.  Explicit user env overrides still win.
+    resConfig.maxResidentBytes = 512ULL * 1024 * 1024; // safe fallback
+    {
+        DeviceManagerSnapshot snap;
+        if (Deep2Device_Enumerate(snap))
+        {
+            int best = -1;
+            for (unsigned i = 0; i < snap.deviceCount; ++i)
+            {
+                if (snap.devices[i].dedicatedVram == 0) continue;
+                if (best < 0 ||
+                    snap.devices[i].dedicatedVram >
+                        snap.devices[best].dedicatedVram)
+                    best = (int)i;
+            }
+            if (best >= 0)
+            {
+                // Use up to 60% of dedicated VRAM as the residency window,
+                // reserving the remainder for KV/activations/scratch/dispatch.
+                const uint64_t vram = snap.devices[best].dedicatedVram;
+                uint64_t window = (vram * 6) / 10;
+                if (window < 512ULL * 1024 * 1024)
+                    window = 512ULL * 1024 * 1024;
+                resConfig.maxResidentBytes = (size_t)window;
+            }
+        }
+    }
     // Honor the same budget knobs GpuForward already reads. The prior hard
     // 512 MiB window forced 70B paging into an impossible pin set.
     auto parseBudgetMib = [](const char* env) -> unsigned long long {
@@ -10443,6 +10579,39 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
 
         RMSNormW(lw.attnKV_a_norm, compressedKV, compressedKV, kvLoraRank, modelWeights.normEps);
 
+        // Split MLA K/V projections may use the GGUF 3D head-packed layout:
+        // K=[qkNope,kvLora,heads], V=[vHead,kvLora,heads].  The generic
+        // WeightTensor rows/cols view is not a valid matrix for that layout.
+        // Keep the shape-aware MLA GEMV authority for 3D tensors; ordinary 2D
+        // checkpoints continue through the existing LinearW path.
+        const auto linearMlaProjection = [&](const WeightTensor& wt, float* output,
+                                             size_t outputDim, size_t inputDim,
+                                             const char* label) {
+            if (wt.dimensions.size() == 3)
+            {
+                if (std::strcmp(label, "attn_k_b") == 0 &&
+                    wt.type == static_cast<int>(GGMLType::GGML_TYPE_Q5_0) &&
+                    wt.dimensions[0] == qkNopeHeadDim &&
+                    wt.dimensions[1] == kvLoraRank &&
+                    wt.dimensions[2] == numHeads)
+                {
+                    q5_0MLAKTransposed(wt.data, compressedKV, output,
+                                       numHeads, qkNopeHeadDim, kvLoraRank);
+                    return;
+                }
+                if (!MLA_Gemv(wt.type, wt.data, wt.sizeBytes, compressedKV, output,
+                              static_cast<uint32_t>(outputDim), static_cast<uint32_t>(inputDim)))
+                {
+                    throw std::runtime_error(std::string("MLA 3D projection failed: ") + label +
+                                             " type=" + std::to_string(wt.type));
+                }
+            }
+            else
+            {
+                LinearW(wt, compressedKV, nullptr, output, outputDim);
+            }
+        };
+
         if (fusedKvB)
         {
             // Legacy fused attn_kv_b: [kvLora, n_head*(qkNope+v)]
@@ -10458,8 +10627,10 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         }
         else
         {
-            LinearW(lw.attnK_b, compressedKV, nullptr, mlaK_b, numHeads * qkNopeHeadDim);
-            LinearW(lw.attnV_b, compressedKV, nullptr, mlaV_b, numHeads * vHeadDim);
+            linearMlaProjection(lw.attnK_b, mlaK_b, numHeads * qkNopeHeadDim,
+                                kvLoraRank, "attn_k_b");
+            linearMlaProjection(lw.attnV_b, mlaV_b, numHeads * vHeadDim,
+                                kvLoraRank, "attn_v_b");
             for (size_t h = 0; h < numHeads; ++h)
             {
                 float* k_head = kProj + h * headDim;

@@ -95,6 +95,9 @@ namespace Deep2
         size_t numBlocks = 0; // For quantized types
         size_t sizeBytes = 0; // Total bytes
         std::string name;     // Tensor name from GGUF
+        // Preserve the original GGUF shape; MLA split K/V projections can be
+        // head-packed 3D tensors and cannot use only rows/cols.
+        std::vector<size_t> dimensions;
 
         // Multi-shard / sharding support
         size_t shardId = 0;   // Shard index for multi-shard models (0 = single shard)
@@ -119,6 +122,11 @@ namespace Deep2
         WeightTensor attnNorm;  // [hiddenDim] RMSNorm weights
         WeightTensor attnQNorm; // [headDim] per-head Q RMSNorm (Qwen3.5)
         WeightTensor attnKNorm; // [headDim] per-head K RMSNorm (Qwen3.5)
+        // GPT-OSS attention sinks: one learned scalar per attention head,
+        // added as an extra logit column in the attention softmax (a virtual
+        // always-attended "sink" token).  Shape [1, numHeads] (rows=1,
+        // cols=numHeads).  Enables correct sliding-window/full attention.
+        WeightTensor attnSinks; // [1, numHeads] attention-sink logits
 
         // Attention bias projections (Q/K/V/O)
         WeightTensor bq;  // Query bias
