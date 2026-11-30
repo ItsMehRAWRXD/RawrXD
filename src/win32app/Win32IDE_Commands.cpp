@@ -740,7 +740,71 @@ void Win32IDE::handleToolsCommand(int commandId) {
     case IDM_TOOLS_DEBUG_STOP:
         stopDebugging();
         break;
-    case IDM_TOOLS_BUILD_PROJECT: case IDM_BUILD_COMPILE: case IDM_BUILD_RUN:
+    case IDM_BUILD_RUN: {
+        // Run != Compile: launch the already-built artifact. Do NOT rebuild.
+        if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "Run");
+        std::vector<std::string> runRoots;
+        runRoots.push_back(m_currentFile);
+        runRoots.push_back(m_currentExplorerPath);
+        runRoots.push_back(m_explorerRootPath);
+        runRoots.push_back(m_gitRepoPath);
+        runRoots.push_back(currentDirectoryPath());
+        const std::string runWorkspace = workspaceRootFromSeeds(runRoots);
+        const std::string runBuildDir = configuredBuildDirectory(runWorkspace);
+        const std::string runTarget = configuredBuildTarget();
+        const std::string runCfg = configuredBuildConfiguration(runWorkspace);
+        auto* runPane = getActiveTerminalPane();
+        if (runBuildDir.empty() || runTarget.empty()) {
+            appendToOutput("Run: no configured build target/dir. Set RAWRXD_BUILD_DIR / RAWRXD_BUILD_TARGET.\n",
+                           "Errors", OutputSeverity::Error);
+            break;
+        }
+        if (!runPane || !runPane->manager) {
+            appendToOutput("Run: integrated terminal is unavailable.\n", "Errors", OutputSeverity::Error);
+            break;
+        }
+        // Resolve the produced executable across common CMake output layouts.
+        const std::vector<std::string> candidates = {
+            runBuildDir + "\\" + runCfg + "\\" + runTarget + ".exe",
+            runBuildDir + "\\" + runTarget + ".exe",
+            runBuildDir + "\\bin\\" + runCfg + "\\" + runTarget + ".exe",
+            runBuildDir + "\\bin\\" + runTarget + ".exe",
+            runBuildDir + "\\" + runCfg + "\\bin\\" + runTarget + ".exe",
+        };
+        std::string runExe;
+        for (const auto& c : candidates) {
+            if (pathExists(c)) { runExe = c; break; }
+        }
+        if (runExe.empty()) {
+            buildTrace("RUN_ARTIFACT_NOT_FOUND dir=" + runBuildDir + " target=" + runTarget +
+                       " cfg=" + runCfg);
+            appendToOutput("Run: built artifact not found for target '" + runTarget +
+                           "' under " + runBuildDir + ". Build the project first.\n",
+                           "Errors", OutputSeverity::Error);
+            break;
+        }
+        const std::string runWorkDir = runWorkspace.empty() ? currentDirectoryPath() : runWorkspace;
+        // Launch in a real shell; output + exit code are captured by the terminal.
+        const std::string runCmd =
+            "cmd.exe /d /s /c \"cd /d " + runWorkDir +
+            " && echo [RAWRXD_RUN_START] && \"" + runExe +
+            "\" 2>&1 & echo [RAWRXD_RUN_EXIT] %errorlevel%\"";
+        runPane->manager->stop();
+        const bool runLaunched =
+            runPane->manager->startCommandLine(Win32TerminalManager::CommandPrompt, runCmd);
+        if (!runLaunched) {
+            buildTrace("RUN_LAUNCH_FAILED exe=" + runExe);
+            appendToOutput("Run: failed to launch artifact.\n", "Errors", OutputSeverity::Error);
+            break;
+        }
+        buildTrace("RUN_LAUNCH_STARTED exe=" + runExe +
+                   " pid=" + std::to_string(runPane->manager->pid()));
+        appendToOutput("Run: launched " + runExe + " (cwd=" + runWorkDir + ").\n",
+                       "Output", OutputSeverity::Info);
+        m_outputPanelVisible = true;
+        break;
+    }
+    case IDM_TOOLS_BUILD_PROJECT: case IDM_BUILD_COMPILE:
     case IDM_BUILD_CLEAN: case IDM_BUILD_REBUILD: {
         buildTrace("BUILD_COMMAND_ENTRY id=3014");
         // Rebuild must drop stale Problems before new compiler output arrives.
