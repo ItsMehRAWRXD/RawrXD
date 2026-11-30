@@ -16884,14 +16884,19 @@ static thread_local bool g_inSendDiag = false;
 static void LogSendMsgState(const char* phase, HWND h, UINT m, WPARAM w, LPARAM l, LRESULT r) {
     if (g_inSendDiag) return; // avoid recursion when reading BM_GETSTATE
     g_inSendDiag = true;
+    DWORD pid = 0; const DWORD tid = GetWindowThreadProcessId(h, &pid);
     std::fprintf(stderr,
-        "[SEND_MSG] hwnd=%p msg=0x%04x w=0x%llx l=0x%llx phase=%s bm_state=%d "
-        "style=0x%llx enabled=%d visible=%d focus=%p capture=%p result=%ld\n",
-        (void*)h, (unsigned)m, (unsigned long long)w, (unsigned long long)l, phase,
+        "[SEND_MSG] hwnd=%p id=%d msg=0x%04x w=0x%llx l=0x%llx phase=%s bm_state=%d "
+        "style=0x%llx exstyle=0x%llx enabled=%d visible=%d focus=%p capture=%p result=%ld "
+        "parent=%p ga_parent=%p root=%p owner=%p pid=%lu tid=%lu\n",
+        (void*)h, GetDlgCtrlID(h), (unsigned)m, (unsigned long long)w, (unsigned long long)l, phase,
         (int)SendMessageW(h, BM_GETSTATE, 0, 0),
         (unsigned long long)GetWindowLongW(h, GWL_STYLE),
+        (unsigned long long)GetWindowLongW(h, GWL_EXSTYLE),
         IsWindowEnabled(h) ? 1 : 0, IsWindowVisible(h) ? 1 : 0,
-        (void*)GetFocus(), (void*)GetCapture(), (long)r);
+        (void*)GetFocus(), (void*)GetCapture(), (long)r,
+        (void*)GetParent(h), (void*)GetAncestor(h, GA_PARENT), (void*)GetAncestor(h, GA_ROOT),
+        (void*)GetWindow(h, GW_OWNER), pid, tid);
     std::fflush(stderr);
     g_inSendDiag = false;
 }
@@ -16925,6 +16930,19 @@ void RunInProcClickDiag() {
     std::fprintf(stderr, "[INTHREAD_BM_CLICK] sib hwnd=%p\n", (void*)g_diagSiblingBtn);
     std::fflush(stderr);
     if (g_diagSiblingBtn) SendMessageA(g_diagSiblingBtn, BM_CLICK, 0, 0);
+    // Sibling B: a fresh standard button with ID 1204 under the same parent,
+    // clicked then destroyed immediately (diagnostic only; never in normal routing).
+    HWND sibB = CreateWindowExA(0, "BUTTON", "DIAGB",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 5, 570, 92, 30,
+        GetParent(g_diagProdBtn), reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1204)),
+        GetModuleHandleA(nullptr), nullptr);
+    std::fprintf(stderr, "[SEND_SIBLING_B] hwnd=%p id=%d\n", (void*)sibB, GetDlgCtrlID(sibB));
+    std::fflush(stderr);
+    if (sibB) {
+        SetWindowSubclass(sibB, SendButtonDiagSubclass, 91, 0);
+        SendMessageA(sibB, BM_CLICK, 0, 0);
+        DestroyWindow(sibB);
+    }
     std::fprintf(stderr, "[INTHREAD_BM_CLICK_DONE]\n");
     std::fflush(stderr);
 }
