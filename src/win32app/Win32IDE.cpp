@@ -16880,32 +16880,30 @@ static void LogSendFingerprint(const char* phase, HWND h) {
     std::fflush(stderr);
 }
 
+static thread_local bool g_inSendDiag = false;
+static void LogSendMsgState(const char* phase, HWND h, UINT m, WPARAM w, LPARAM l, LRESULT r) {
+    if (g_inSendDiag) return; // avoid recursion when reading BM_GETSTATE
+    g_inSendDiag = true;
+    std::fprintf(stderr,
+        "[SEND_MSG] hwnd=%p msg=0x%04x w=0x%llx l=0x%llx phase=%s bm_state=%d "
+        "style=0x%llx enabled=%d visible=%d focus=%p capture=%p result=%ld\n",
+        (void*)h, (unsigned)m, (unsigned long long)w, (unsigned long long)l, phase,
+        (int)SendMessageW(h, BM_GETSTATE, 0, 0),
+        (unsigned long long)GetWindowLongW(h, GWL_STYLE),
+        IsWindowEnabled(h) ? 1 : 0, IsWindowVisible(h) ? 1 : 0,
+        (void*)GetFocus(), (void*)GetCapture(), (long)r);
+    std::fflush(stderr);
+    g_inSendDiag = false;
+}
+
 static LRESULT CALLBACK SendButtonDiagSubclass(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
-    switch (m) {
-        case WM_ENABLE:
-        case WM_SHOWWINDOW:
-        case WM_NCHITTEST:
-        case WM_MOUSEACTIVATE:
-        case WM_SETFOCUS:
-        case WM_KILLFOCUS:
-        case WM_LBUTTONDOWN:
-        case WM_LBUTTONUP:
-        case BM_SETSTATE:
-        case BM_CLICK:
-        case WM_COMMAND:
-        case WM_DESTROY:
-        case WM_NCDESTROY:
-            std::fprintf(stderr, "[SEND_MSG] hwnd=%p msg=0x%04x w=0x%llx l=0x%llx\n",
-                         (void*)h, (unsigned)m, (unsigned long long)w, (unsigned long long)l);
-            std::fflush(stderr);
-            break;
-        default:
-            break;
-    }
-    const bool isClick = (m == BM_CLICK);
-    if (isClick) LogSendFingerprint("pre_click", h);
+    const bool relevant =
+        m == BM_CLICK || m == BM_SETSTATE || m == BM_GETSTATE || m == WM_SETFOCUS ||
+        m == WM_KILLFOCUS || m == WM_LBUTTONDOWN || m == WM_LBUTTONUP || m == WM_ENABLE ||
+        m == WM_CANCELMODE || m == WM_CAPTURECHANGED || m == WM_DESTROY || m == WM_NCDESTROY;
+    if (relevant) LogSendMsgState("before", h, m, w, l, 0);
     const LRESULT r = DefSubclassProc(h, m, w, l);
-    if (isClick) LogSendFingerprint("post_click", h);
+    if (relevant) LogSendMsgState("after", h, m, w, l, r);
     return r;
 }
 
@@ -16921,9 +16919,12 @@ void RunInProcClickDiag() {
     // BN_CLICKED. The button's own COMCTL32 proc produces the real notification.
     std::fprintf(stderr, "[ACTIVATION_ACK] hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
-    std::fprintf(stderr, "[INTHREAD_BM_CLICK] hwnd=%p\n", (void*)g_diagProdBtn);
+    std::fprintf(stderr, "[INTHREAD_BM_CLICK] prod hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
     if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
+    std::fprintf(stderr, "[INTHREAD_BM_CLICK] sib hwnd=%p\n", (void*)g_diagSiblingBtn);
+    std::fflush(stderr);
+    if (g_diagSiblingBtn) SendMessageA(g_diagSiblingBtn, BM_CLICK, 0, 0);
     std::fprintf(stderr, "[INTHREAD_BM_CLICK_DONE]\n");
     std::fflush(stderr);
 }
@@ -17684,6 +17685,9 @@ void Win32IDE::createChatPanel() {
         std::fprintf(stderr, "[SEND_SIBLING] hwnd=%p id=%d\n",
                      (void*)g_diagSiblingBtn, GetDlgCtrlID(g_diagSiblingBtn));
         std::fflush(stderr);
+        // C1 DIAGNOSTIC ONLY: same before/after trace on both buttons.
+        if (g_diagProdBtn) SetWindowSubclass(g_diagProdBtn, SendButtonDiagSubclass, 91, 0);
+        if (g_diagSiblingBtn) SetWindowSubclass(g_diagSiblingBtn, SendButtonDiagSubclass, 91, 0);
         if (parent && parent != m_hwndMain) {
             BOOL ok = SetWindowSubclass(parent, RawrxdSidebarSubclass, 3, 0);
             DWORD_PTR ref = 0;

@@ -494,6 +494,13 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
 {
     Win32IDE* pThis = reinterpret_cast<Win32IDE*>(GetPropA(hwnd, "IDE_PTR"));
 
+    if (uMsg == WM_COMMAND) {
+        std::fprintf(stderr, "[PARENT_COMMAND] hwnd=%p id=%u notify=%u source=%p source_matches_1204=%d\n",
+                     (void*)hwnd, (unsigned)LOWORD(wParam), (unsigned)HIWORD(wParam),
+                     (void*)lParam, (LOWORD(wParam) == 1204) ? 1 : 0);
+        std::fflush(stderr);
+    }
+
     if (uMsg == WM_COPYDATA && pThis) {
         auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lParam);
         if (cds && cds->lpData && cds->cbData > 0 &&
