@@ -5436,6 +5436,7 @@ endif()
 # No Qt dependency. Uses WinHTTP on Windows for HTTP transport.
 #
 add_library(rawrxd_agentic_backend STATIC
+    src/agentic/BackendModifiers.cpp
     src/agentic/OllamaBackend.cpp
     src/agentic/Deep2Backend.cpp
     src/agentic/BackendRouter.cpp
@@ -5467,6 +5468,20 @@ else()
     target_link_libraries(rawrxd_agentic_backend PUBLIC Threads::Threads)
 endif()
     message(STATUS "rawrxd_agentic_backend: Deep2 + Ollama unified backend library enabled")
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/backend_modifiers_smoke.cpp")
+    add_executable(backend_modifiers_smoke
+        tests/agentic/backend_modifiers_smoke.cpp
+        src/agentic/BackendModifiers.cpp)
+    target_include_directories(backend_modifiers_smoke PRIVATE
+        "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
+    if(MSVC)
+        target_compile_options(backend_modifiers_smoke PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(backend_modifiers_smoke PRIVATE -std=c++20)
+    endif()
+    add_test(NAME backend_modifiers_smoke COMMAND backend_modifiers_smoke)
+endif()
 
 # H01 / Issue #49: Native(-Ext) is created BEFORE this library. Link here after
 # add_library(rawrxd_agentic_backend) so TARGET exists (early if(TARGET) is always false).
@@ -6436,6 +6451,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/reap_expert_layout_test.cpp" AND
     add_test(NAME rawr_reap_expert_layout COMMAND rawr-reap-expert-layout-test)
 endif()
 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/reap_execution_seal_test.cpp")
+    add_executable(rawr-reap-execution-seal-test
+        tests/reap_execution_seal_test.cpp
+        src/deep2/MlaCertAuthority.cpp)
+    target_include_directories(rawr-reap-execution-seal-test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(rawr-reap-execution-seal-test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(rawr-reap-execution-seal-test PRIVATE /EHsc /std:c++20)
+    endif()
+    enable_testing()
+    add_test(NAME rawr_reap_execution_seal COMMAND rawr-reap-execution-seal-test)
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/reap_runtime_plan_test.cpp" AND
    TARGET deep2_engine_lib)
     add_executable(rawr-reap-runtime-plan-test
@@ -6523,7 +6552,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         # Deep2 engine is built; the CLI reports that capability explicitly.
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=0)
     endif()
-    target_include_directories(rawr-reap PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_include_directories(rawr-reap PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/tools)
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
@@ -6651,7 +6682,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/reap_moe_transform_test.cpp")
         tests/reap_moe_transform_test.cpp
         src/deep2/ReapMoETransformer.cpp)
     target_include_directories(reap-moe-transform-test PRIVATE
-        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2)
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/tools)
     target_compile_features(reap-moe-transform-test PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(reap-moe-transform-test PRIVATE /W4 /EHsc /std:c++20)
@@ -6685,16 +6717,30 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/mla_lifecycle_test.cpp")
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_writer_cli.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/ReapWriter.cpp")
-    add_executable(rawr-reap-writer src/reap_writer_cli.cpp src/deep2/ReapWriter.cpp)
+    add_executable(rawr-reap-writer src/reap_writer_cli.cpp src/deep2/ReapWriter.cpp
+        src/deep2/ReapMoETransformer.cpp)
     target_include_directories(rawr-reap-writer PRIVATE
         ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2
-        ${CMAKE_SOURCE_DIR}/include)
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/tools)
     target_compile_features(rawr-reap-writer PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(rawr-reap-writer PRIVATE /EHsc /std:c++20)
     endif()
     set_target_properties(rawr-reap-writer PROPERTIES RUNTIME_OUTPUT_DIRECTORY
         "${CMAKE_BINARY_DIR}/bin-msvc")
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_gguf_independent_reader_test.cpp")
+    add_executable(reap_gguf_independent_reader_test
+        tools/reap_gguf_independent_reader_test.cpp)
+    target_include_directories(reap_gguf_independent_reader_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/tools)
+    target_compile_features(reap_gguf_independent_reader_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(reap_gguf_independent_reader_test PRIVATE /EHsc /std:c++20)
+    endif()
+    add_test(NAME reap_gguf_independent_reader_test
+        COMMAND reap_gguf_independent_reader_test)
 endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_mask_cli.cpp")
   add_executable(rawr-reap-mask src/reap_mask_cli.cpp)
@@ -7378,6 +7424,24 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/native_logit_parity_test.cpp")
 endif()
 
 # Portable install / package rules (M-CFG-01 / M-CFG-07).
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/debug/DapService_test.cpp")
+    add_executable(DapService_test src/debug/DapService_test.cpp src/debug/DapService.cpp)
+    target_include_directories(DapService_test PRIVATE
+        "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
+    target_link_libraries(DapService_test PRIVATE ole32)
+    add_test(NAME DapService_test COMMAND DapService_test)
+endif()
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/ui/CallStackIntegration_test.cpp")
+    add_executable(CallStackIntegration_test
+        src/ui/CallStackIntegration_test.cpp
+        src/ui/CallStackIntegration.cpp
+        src/debug/DapService.cpp)
+    target_include_directories(CallStackIntegration_test PRIVATE
+        "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/ui")
+    target_link_libraries(CallStackIntegration_test PRIVATE ole32)
+    add_test(NAME CallStackIntegration_test COMMAND CallStackIntegration_test)
+endif()
+
 include(${CMAKE_SOURCE_DIR}/cmake/Install.cmake OPTIONAL)
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/ui/markdown_rtf_test.cpp")
