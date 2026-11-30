@@ -59,13 +59,14 @@ int main(int argc, char** argv) {
     }
     if (!ide) { std::fprintf(stderr, "FAIL: IDE window not found\n"); return 4; }
 
-    // GUI-02: activate the chat sidebar via the production shortcut (Ctrl+B,
-    // toggleSidebar), then re-enumerate child controls.
-    PostMessageA(ide, WM_KEYDOWN, VK_CONTROL, 0);
-    PostMessageA(ide, WM_KEYDOWN, 'B', 0);
-    PostMessageA(ide, WM_KEYUP, 'B', 0);
-    PostMessageA(ide, WM_KEYUP, VK_CONTROL, 0);
-    Sleep(1500);
+    // GUI-02: activate the chat via the production /chat command (provider-aware
+    // readiness now lets Colibri open without a local GGUF). Focus the IDE and
+    // type "/chat" + Enter into the active command/terminal control.
+    SetForegroundWindow(ide);
+    Sleep(300);
+    for (char c : std::string("/chat")) PostMessageA(ide, WM_CHAR, (WPARAM)c, 0);
+    PostMessageA(ide, WM_CHAR, (WPARAM)'\r', 0);
+    Sleep(2000);
 
     // GUI-04: enumerate child controls (response panel = a multiline EDIT).
     std::vector<ChildInfo> edits;
