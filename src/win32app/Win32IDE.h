@@ -1125,7 +1125,8 @@ public:
     // the current visible range; paintLineNumbers() draws it on WM_PAINT.
     void updateLineNumbers();
     void paintLineNumbers(HWND hwndGutter);
-    static LRESULT CALLBACK LineNumbersWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK LineNumbersWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                               UINT_PTR id, DWORD_PTR data);
     void showClipboardHistory();
     void clearClipboardHistory();
 
@@ -2656,7 +2657,8 @@ private:
     std::vector<InlineAnnotation> m_annotations;
     bool m_annotationsVisible = true;
     HWND m_hwndAnnotationOverlay = nullptr;
-    HWND m_hwndLineNumbers = nullptr;
+    HWND m_hwndLineNumbers = nullptr;
+    bool m_lineNumbersUpdating = false;  // reentrancy guard for updateLineNumbers()
     HFONT m_annotationFont = nullptr;
     std::map<std::string, std::vector<InlineAnnotation>> m_annotationCache;
 
