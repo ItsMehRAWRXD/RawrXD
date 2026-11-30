@@ -1,28 +1,30 @@
 // reap_unified_receipt.cpp — REAP P0-03 R20: unified cross-mode acceptance
-// receipt emitter. Consumes per-mode result files (key=value) and emits ONE
-// consolidated JSON receipt binding commit/exe/model/parity/quality/bytes/
-// residency/status/gate verdicts. Missing evidence => UNVERIFIED (never PASS).
-// CPU-only, no deps. Production consumer: the acceptance runner invokes emit().
+// receipt emitter (fail-closed). Consumes per-mode key=value result files and
+// emits ONE consolidated JSON receipt. Certification PASS requires ALL of:
+//   - exactly the three required modes {PHYSICAL,VIRTUAL,STREAMING} present once
+//   - each mode status == PASS
+//   - each mode parity measured (not UNVERIFIED) and == PASS
+//   - each mode quality measured (not UNVERIFIED) and == PASS
+//   - every mode's model_sha (if present) matches the certified model identity
+// Missing/malformed/duplicate/mismatched evidence => UNVERIFIED + HELD.
+// CPU-only, no deps. Production consumer: acceptance runner invokes emit().
 #include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <map>
+#include <set>
 #include <vector>
+#include <cmath>
 
 namespace reap_receipt {
 
 struct ModeResult {
-    std::string mode = "UNVERIFIED";
-    std::string backend = "UNVERIFIED";
-    std::string parity = "UNVERIFIED";     // PASS/FAIL/UNVERIFIED
-    double parity_maxabs = -1.0;
-    std::string quality = "UNVERIFIED";
-    double quality_floor = -1.0;
-    std::string artifact_bytes = "UNVERIFIED";
-    std::string peak_ram = "UNVERIFIED";
-    std::string peak_vram = "UNVERIFIED";
-    std::string status = "UNVERIFIED";
+    std::string mode, backend = "UNVERIFIED";
+    std::string parity = "UNVERIFIED", quality = "UNVERIFIED", status = "UNVERIFIED";
+    std::string model_sha;                 // optional per-mode identity
+    double parity_maxabs = -1.0, quality_floor = -1.0;
+    bool parityNumericOk = false, qualityNumericOk = false, parseOk = true;
 };
 
 static std::string jsonEsc(const std::string& s) {
@@ -30,66 +32,88 @@ static std::string jsonEsc(const std::string& s) {
     for (char c : s) { if (c=='"'||c=='\\') o+='\\'; o+=c; }
     return o;
 }
+static std::string upper(std::string s){ for(char&c:s) c=(char)std::toupper((unsigned char)c); return s; }
 
-// Parse "key=value" lines (one mode per file).
+static bool toDouble(const std::string& v, double& out) {
+    try { size_t idx=0; out=std::stod(v,&idx); return idx==v.size() && std::isfinite(out); }
+    catch (...) { return false; }
+}
+
 static ModeResult parseMode(const std::string& path) {
     ModeResult r;
     std::ifstream in(path);
+    if (!in) { r.parseOk=false; r.mode="UNVERIFIED"; return r; }
     std::string line;
     while (std::getline(in, line)) {
         auto eq = line.find('=');
         if (eq == std::string::npos) continue;
-        const std::string k = line.substr(0, eq), v = line.substr(eq+1);
-        if (k=="mode") r.mode=v;
+        const std::string k = line.substr(0,eq), v = line.substr(eq+1);
+        if (k=="mode") r.mode=upper(v);
         else if (k=="backend") r.backend=v;
-        else if (k=="parity") r.parity=v;
-        else if (k=="parity_maxabs") r.parity_maxabs=std::stod(v);
-        else if (k=="quality") r.quality=v;
-        else if (k=="quality_floor") r.quality_floor=std::stod(v);
-        else if (k=="artifact_bytes") r.artifact_bytes=v;
-        else if (k=="peak_ram") r.peak_ram=v;
-        else if (k=="peak_vram") r.peak_vram=v;
-        else if (k=="status") r.status=v;
+        else if (k=="parity") r.parity=upper(v);
+        else if (k=="quality") r.quality=upper(v);
+        else if (k=="status") r.status=upper(v);
+        else if (k=="model_sha") r.model_sha=v;
+        else if (k=="parity_maxabs") r.parityNumericOk=toDouble(v,r.parity_maxabs);
+        else if (k=="quality_floor") r.qualityNumericOk=toDouble(v,r.quality_floor);
     }
+    if (r.mode.empty()) r.parseOk=false;
     return r;
-}
-
-// Verify a gate: PASS only if evidence is present AND passing; else UNVERIFIED.
-static std::string gate(const std::string& verdict, bool haveEvidence) {
-    if (!haveEvidence || verdict == "UNVERIFIED") return "UNVERIFIED";
-    return verdict;  // PASS or FAIL as measured
 }
 
 static std::string emit(const std::vector<std::string>& modeFiles,
                         const std::string& commit, const std::string& exeSha,
                         const std::string& modelSha) {
+    const std::set<std::string> required = {"PHYSICAL","VIRTUAL","STREAMING"};
+    std::map<std::string,ModeResult> byMode;
+    std::set<std::string> seen;
+    bool dup=false, parseFail=false, identityMismatch=false;
+    for (const auto& f : modeFiles) {
+        ModeResult r = parseMode(f);
+        if (!r.parseOk) { parseFail=true; continue; }
+        if (!seen.insert(r.mode).second) dup=true;   // duplicate mode
+        byMode[r.mode]=r;
+        if (!r.model_sha.empty() && !modelSha.empty() && r.model_sha!=modelSha) identityMismatch=true;
+    }
+    bool allPresent = (byMode.size()==required.size());
+    for (const auto& m : required) if (!byMode.count(m)) allPresent=false;
+    bool allPass = allPresent && !dup && !parseFail && !identityMismatch;
+    for (const auto& m : required) {
+        auto it=byMode.find(m);
+        if (it==byMode.end()) { allPass=false; continue; }
+        const ModeResult& r=it->second;
+        const bool parityPass = r.parityNumericOk && r.parity=="PASS";
+        const bool qualityPass = r.qualityNumericOk && r.quality=="PASS";
+        if (!(r.status=="PASS" && parityPass && qualityPass)) allPass=false;
+    }
+
     std::ostringstream o;
     o << "{\n  \"schema\": \"RAWRXD_REAP_UNIFIED_RECEIPT_001\",\n";
     o << "  \"source_commit\": \"" << jsonEsc(commit) << "\",\n";
     o << "  \"executable_sha256\": \"" << jsonEsc(exeSha) << "\",\n";
     o << "  \"model_sha256\": \"" << jsonEsc(modelSha) << "\",\n";
+    o << "  \"required_modes\": [\"PHYSICAL\",\"VIRTUAL\",\"STREAMING\"],\n";
     o << "  \"modes\": [\n";
-    bool allPass = !modeFiles.empty();
-    for (size_t i = 0; i < modeFiles.size(); ++i) {
-        ModeResult r = parseMode(modeFiles[i]);
-        const bool haveParity = r.parity_maxabs >= 0.0;
-        const bool haveQuality = r.quality_floor >= 0.0;
-        const std::string pg = gate(r.parity, haveParity);
-        const std::string qg = gate(r.quality, haveQuality);
-        if (!(pg=="PASS" && qg=="PASS")) allPass = false;
+    size_t idx=0;
+    for (const auto& kv : byMode) {
+        const ModeResult& r=kv.second;
+        const bool parityPass = r.parityNumericOk && r.parity=="PASS";
+        const bool qualityPass = r.qualityNumericOk && r.quality=="PASS";
         o << "    {\"mode\":\"" << jsonEsc(r.mode) << "\",\"backend\":\"" << jsonEsc(r.backend)
-          << "\",\"parity\":\"" << pg << "\",\"parity_maxabs\":" << r.parity_maxabs
-          << ",\"quality\":\"" << qg << "\",\"quality_floor\":" << r.quality_floor
-          << ",\"artifact_bytes\":\"" << jsonEsc(r.artifact_bytes)
-          << "\",\"peak_ram\":\"" << jsonEsc(r.peak_ram)
-          << "\",\"peak_vram\":\"" << jsonEsc(r.peak_vram)
-          << "\",\"status\":\"" << jsonEsc(r.status) << "\"}"
-          << (i+1<modeFiles.size() ? "," : "") << "\n";
+          << "\",\"status\":\"" << jsonEsc(r.status)
+          << "\",\"parity\":\"" << (r.parityNumericOk?r.parity:"UNVERIFIED")
+          << "\",\"parity_maxabs\":" << (r.parityNumericOk?std::to_string(r.parity_maxabs):"null")
+          << ",\"quality\":\"" << (r.qualityNumericOk?r.quality:"UNVERIFIED")
+          << "\",\"quality_floor\":" << (r.qualityNumericOk?std::to_string(r.quality_floor):"null")
+          << ",\"mode_pass\":" << ((r.status=="PASS"&&parityPass&&qualityPass)?"true":"false") << "}"
+          << (++idx<byMode.size()?",":"") << "\n";
     }
     o << "  ],\n";
-    // Certification: PASS only if ALL modes fully PASS (no UNVERIFIED/FAIL).
-    const std::string cert = allPass ? "PASS" : "HELD";
-    o << "  \"certification\": \"" << cert << "\"\n}\n";
+    o << "  \"reject_reasons\": {\"duplicate_mode\":" << (dup?"true":"false")
+      << ",\"parse_failure\":" << (parseFail?"true":"false")
+      << ",\"identity_mismatch\":" << (identityMismatch?"true":"false")
+      << ",\"missing_modes\":" << (allPresent?"false":"true") << "},\n";
+    o << "  \"certification\": \"" << (allPass?"PASS":"HELD") << "\"\n}\n";
     return o.str();
 }
 
@@ -102,7 +126,6 @@ int main(int argc, char** argv) {
     }
     std::vector<std::string> modes;
     for (int i = 4; i < argc; ++i) modes.emplace_back(argv[i]);
-    const std::string out = reap_receipt::emit(modes, argv[1], argv[2], argv[3]);
-    std::fputs(out.c_str(), stdout);
+    std::fputs(reap_receipt::emit(modes, argv[1], argv[2], argv[3]).c_str(), stdout);
     return 0;
 }
