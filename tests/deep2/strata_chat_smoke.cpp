@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         uint32_t tok = 0;
         std::string piece;
         if (!session.Step(tok, &piece)) break;
-        ids.push_back(tok); (void)piece;
+        ids.push_back(tok); if (steps % 16 == 0) std::fprintf(stderr, "STRATA_PROGRESS step=%d\n", steps);
     }
     session.Finalise(); const auto st = session.Stats(); const auto& tk = RawrXD::Deep2::Universal::GetTokenizer(); std::string out; for (uint32_t id : ids) { if (id < tk.tokens.size()) { std::string p = tk.tokens[id]; std::string norm; for (size_t k=0;k<p.size();++k){ if ((unsigned char)p[k]==0xE2 && k+2<p.size() && (unsigned char)p[k+1]==0x96 && (unsigned char)p[k+2]==0x81){ norm += " "; k+=2; } else norm += p[k]; } out += norm; } }
     std::printf("STRATA_SMOKE prompt=%zu generated=%d gpuCalls=%llu nonFinite=%zu text=%s\n",
