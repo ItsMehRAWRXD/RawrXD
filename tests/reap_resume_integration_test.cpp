@@ -20,7 +20,7 @@ int main(){
     auto prompt2=[](ReapActivationAccumulator& a){a.Observe(1,{}, {0,3},{0.8f,0.2f});a.Observe(2,{}, {1,7},{0.1f,0.9f});};
     prompt1(uninterrupted);prompt2(uninterrupted);prompt1(first);
     Identity id{"two-shard-identity","configuration",4,8,2,{"prompt one","prompt two"}};
-    State state;state.observations=first.tokenCount();state.completed={2,0};
+    State state;state.observations=first.tokenCount();state.checkpointSequence=1;state.completed={2,0};
     for(const auto& entry:first.Snapshot())state.metrics.push_back({static_cast<uint32_t>(entry.first.first),static_cast<uint32_t>(entry.first.second),entry.second.routeCount,entry.second.activationSum,entry.second.weightSum});
     std::stringstream serialized;State read;
     check(Write(serialized,id,state)&&Read(serialized,id,read),"production accumulator snapshot resumes");
