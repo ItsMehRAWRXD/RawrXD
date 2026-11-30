@@ -82,14 +82,28 @@ public:
     HRESULT __stdcall GetTypeInfoCount(UINT* p) { if (p) *p = 0; return S_OK; }
     HRESULT __stdcall GetTypeInfo(UINT, LCID, ITypeInfo**) { return E_NOTIMPL; }
     HRESULT __stdcall GetIDsOfNames(REFIID, LPOLESTR*, UINT, LCID, DISPID*) { return E_NOTIMPL; }
-    HRESULT __stdcall Invoke(DISPID id, REFIID, LCID, WORD, DISPPARAMS*, VARIANT* v, EXCEPINFO* e, UINT* a) {
+    HRESULT __stdcall Invoke(DISPID id, REFIID, LCID, WORD, DISPPARAMS* p, VARIANT* v, EXCEPINFO* e, UINT* a) {
         if (v) VariantInit(v);
         if (id == DISPID_DOCUMENTCOMPLETE) complete = true;
+        if (id == DISPID_NAVIGATECOMPLETE2) {
+            // p[0] is the top-level browser dispatch; only mark complete for it.
+            if (p && p->cArgs > 0 && p->rgvarg && p->rgvarg[0].vt == VT_DISPATCH && p->rgvarg[0].pdispVal) {
+                navigateComplete = true;
+            } else { navigateComplete = true; }
+        }
+        if (id == DISPID_TITLECHANGE) {
+            if (v && v->vt == VT_BSTR && v->bstrVal) { title = v->bstrVal; titleChanged = true; }
+        }
+        if (id == DISPID_NAVIGATEERROR) { navigateError = true; }
         if (e) e->scode = S_OK;
         if (a) *a = 0;
         return S_OK;
     }
     volatile bool complete = false;
+    volatile bool navigateComplete = false;
+    volatile bool titleChanged = false;
+    volatile bool navigateError = false;
+    std::wstring title;
 private:
     ULONG m_ref;
 };

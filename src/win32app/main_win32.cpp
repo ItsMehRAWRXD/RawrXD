@@ -521,6 +521,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     LOG_INFO("Main window created successfully");
     startupTrace("createWindow succeeded");
     ide.showWindow();
+        {
+            RawrXD::Ide::AgenticBrowserLayer browser;
+            HWND host = browser.CreateHost(ide.getMainWindow(), hInstance);
+            if (host) {
+                RECT rc{}; GetClientRect(ide.getMainWindow(), &rc);
+                const int h = (rc.bottom - rc.top) / 3;
+                browser.setBounds({0, rc.bottom - h, rc.right, rc.bottom});
+                browser.Navigate(L"about:blank");
+            }
+        }
     startupTrace("showWindow returned");
 
     // Native GUI chat smoke (local-first Ollama): send → tokens → cancel →
