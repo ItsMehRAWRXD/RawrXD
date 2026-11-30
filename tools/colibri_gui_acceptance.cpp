@@ -34,19 +34,33 @@ static void CollectDesc(HWND root, std::vector<HWND>& out) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::fprintf(stderr, "usage: %s <ide.exe> [prompt]\n", argv[0]); return 2; }
-    const std::string ideExe = argv[1];
+    if (argc < 2) { std::fprintf(stderr, "usage: %s <ide.exe| --pid N> [prompt]\n", argv[0]); return 2; }
+    std::string ideExe;
+    DWORD pid = 0;
+    PROCESS_INFORMATION pi{};
+    bool external = false;
+    if (std::strcmp(argv[1], "--pid") == 0 && argc >= 3) {
+        pid = static_cast<DWORD>(std::atoi(argv[2]));
+        external = true;
+        if (!pid) { std::fprintf(stderr, "FAIL: invalid pid\n"); return 2; }
+    } else {
+        ideExe = argv[1];
+    }
 
     SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "colibri");
 
-    STARTUPINFOA si{}; si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::vector<char> cmd(ideExe.begin(), ideExe.end()); cmd.push_back('\0');
-    if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-        std::fprintf(stderr, "FAIL: launch\n"); return 3;
+    if (external) {
+        std::fprintf(stderr, "ATTACH_PID=%lu\n", pid);
+    } else {
+        STARTUPINFOA si{}; si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        std::vector<char> cmd(ideExe.begin(), ideExe.end()); cmd.push_back('\0');
+        if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            std::fprintf(stderr, "FAIL: launch\n"); return 3;
+        }
+        CloseHandle(pi.hThread);
+        pid = pi.dwProcessId;
     }
-    CloseHandle(pi.hThread);
-    const DWORD pid = pi.dwProcessId;
 
     // Wait for the IDE top-level (PID-scoped).
     EnumCtx ctx{ pid, nullptr, {} };
@@ -80,6 +94,50 @@ int main(int argc, char** argv) {
         PostMessageA(cmdInput, WM_KEYUP, VK_RETURN, 0);
     }
     Sleep(2000);
+
+    // Select the Colibri backend through the production combo + CBN_SELCHANGE.
+    HWND backendCombo = nullptr;
+    SendMessageA(ctx.ide, WM_COMMAND, 2033, 0);
+    Sleep(750);
+    HWND sidebar = GetDlgItem(ctx.ide, 1200);
+    if (sidebar) backendCombo = GetDlgItem(sidebar, 1226);
+    if (backendCombo) {
+        for (int i = 0; ; ++i) {
+            char text[128] = {};
+            if (SendMessageA(backendCombo, CB_GETLBTEXTLEN, i, 0) == CB_ERR) break;
+            SendMessageA(backendCombo, CB_GETLBTEXT, i, reinterpret_cast<LPARAM>(text));
+            if (std::strstr(text, "Colibri")) {
+                SendMessageA(backendCombo, CB_SETCURSEL, i, 0);
+                SendMessageA(GetParent(backendCombo), WM_COMMAND,
+                             MAKEWPARAM(1226, CBN_SELCHANGE),
+                             reinterpret_cast<LPARAM>(backendCombo));
+                std::printf("BACKEND_SELECTION=PASS index=%d\n", i);
+                break;
+            }
+        }
+    }
+    std::vector<HWND> all;
+    for (HWND t : ctx.tops) CollectDesc(t, all);
+    for (HWND h : all) {
+        char cls[64] = {};
+        GetClassNameA(h, cls, sizeof(cls));
+        if (std::strcmp(cls, "COMBOBOX") != 0) continue;
+        for (int i = 0; ; ++i) {
+            char text[128] = {};
+            if (SendMessageA(h, CB_GETLBTEXTLEN, i, 0) == CB_ERR) break;
+            SendMessageA(h, CB_GETLBTEXT, i, reinterpret_cast<LPARAM>(text));
+            if (std::strstr(text, "Colibri")) {
+                SendMessageA(h, CB_SETCURSEL, i, 0);
+                SendMessageA(GetParent(h), WM_COMMAND,
+                             MAKEWPARAM(GetDlgCtrlID(h), CBN_SELCHANGE),
+                             reinterpret_cast<LPARAM>(h));
+                backendCombo = h;
+                std::printf("BACKEND_SELECTION=PASS index=%d\n", i);
+                break;
+            }
+        }
+        if (backendCombo) break;
+    }
 
     // Re-enumerate all PID descendants; find 1202/1203 + any EDIT.
     EnumWindows(TopEnum, reinterpret_cast<LPARAM>(&ctx));
@@ -131,7 +189,6 @@ int main(int argc, char** argv) {
     std::printf("FIRST_OUTPUT_LEN=%zu FINAL_OUTPUT_LEN=%zu\n", first.size(), last.size());
     std::printf("GUI_02=%s\n", (cmdInput || (input1202 && output1203)) ? "PASS" : "PARTIAL");
 
-    TerminateProcess(pi.hProcess, 0);
-    CloseHandle(pi.hProcess);
+    if (!external) { TerminateProcess(pi.hProcess, 0); CloseHandle(pi.hProcess); }
     return 0;
 }
