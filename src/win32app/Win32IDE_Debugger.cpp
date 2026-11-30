@@ -412,8 +412,8 @@ void Win32IDE::applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap)
     for (const auto& f : snap.stack) {
         StackFrame frame;
         frame.function = f.symbol.empty() ? f.module : f.symbol;
-        frame.file = f.module;
-        frame.line = 0;
+        frame.file = f.file.empty() ? f.module : f.file;
+        frame.line = f.line;
         frame.locals = snap.variables;
         m_callStack.push_back(frame);
     }
@@ -440,8 +440,17 @@ void Win32IDE::applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap)
         }
     }
     if (snap.stopReason.rfind("breakpoint:", 0) == 0) {
-        m_debuggerCurrentFile = "debuggee_fixture.c";
-        m_debuggerCurrentLine = 1;
+        // Real paused location from the debuggee's resolved top stack frame.
+        // Never fabricate a fixture file/line: if the PDB did not resolve, the
+        // file falls back to the module and line stays 0 (unknown).
+        if (!snap.stack.empty()) {
+            const auto& top = snap.stack.front();
+            m_debuggerCurrentFile = top.file.empty() ? top.module : top.file;
+            m_debuggerCurrentLine = static_cast<int>(top.line);
+        } else {
+            m_debuggerCurrentFile.clear();
+            m_debuggerCurrentLine = 0;
+        }
         for (auto& bp : m_breakpoints) {
             if (bp.enabled) {
                 bp.hitCount++;

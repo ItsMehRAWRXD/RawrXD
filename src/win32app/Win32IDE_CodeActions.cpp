@@ -37,28 +37,35 @@ using json = nlohmann::json;
 void Win32IDE::applyTextEdit(const LSPWorkspaceEdit::TextEdit& edit) {
     if (!m_hwndEditor) return;
 
-    // Convert line/character to character position
-    int startPos = 0;
-    int endPos = 0;
+    // Convert line/character to character positions.
+    // EM_LINEINDEX already returns the absolute character index of the start of
+    // the given line (newlines included), so summing EM_LINELENGTH per line is
+    // wrong: it drops the CRLF bytes and mis-places every multi-line edit.
+    const int lineCount = static_cast<int>(
+        SendMessage(m_hwndEditor, EM_GETLINECOUNT, 0, 0));
 
-    // Get line start positions
-    int lineCount = SendMessage(m_hwndEditor, EM_GETLINECOUNT, 0, 0);
-    
-    // Calculate start position
-    for (int i = 0; i < edit.range.start.line && i < lineCount; i++) {
-        int lineLen = SendMessage(m_hwndEditor, EM_LINELENGTH, 
-            SendMessage(m_hwndEditor, EM_LINEINDEX, i, 0), 0);
-        startPos += lineLen;
-    }
-    startPos += edit.range.start.character;
+    auto lineStartIndex = [&](int line) -> int {
+        if (line < 0) return 0;
+        if (line >= lineCount) return -1;  // sentinel: out of range
+        const int idx = static_cast<int>(
+            SendMessage(m_hwndEditor, EM_LINEINDEX, line, 0));
+        return idx;
+    };
 
-    // Calculate end position
-    for (int i = 0; i < edit.range.end.line && i < lineCount; i++) {
-        int lineLen = SendMessage(m_hwndEditor, EM_LINELENGTH,
-            SendMessage(m_hwndEditor, EM_LINEINDEX, i, 0), 0);
-        endPos += lineLen;
+    // Calculate start position (clamp to start of buffer if line is out of range).
+    int startPos = lineStartIndex(edit.range.start.line);
+    if (startPos < 0) startPos = 0;
+    else startPos += edit.range.start.character;
+
+    // Calculate end position. If the end line is past the last line, select to
+    // the end of the buffer (cpMax == -1).
+    int endPos;
+    const int endIdx = lineStartIndex(edit.range.end.line);
+    if (endIdx < 0) {
+        endPos = -1;
+    } else {
+        endPos = endIdx + edit.range.end.character;
     }
-    endPos += edit.range.end.character;
 
     // Select range and replace
     CHARRANGE cr;

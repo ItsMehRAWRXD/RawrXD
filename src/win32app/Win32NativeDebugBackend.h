@@ -40,6 +40,8 @@ struct NativeDebugFrame {
     uint64_t rsp = 0;
     std::string module;
     std::string symbol;
+    std::string file;      // real source file from debuggee PDB (empty if unresolved)
+    uint32_t line = 0;     // real source line from debuggee PDB (0 if unresolved)
 };
 
 struct NativeDebugThreadInfo {

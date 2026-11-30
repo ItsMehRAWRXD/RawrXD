@@ -771,6 +771,17 @@ bool Win32NativeDebugBackend::walkStackUnlocked(std::vector<NativeDebugFrame>& o
                           static_cast<unsigned long long>(f.rip));
             f.symbol = buf;
         }
+        // Resolve real source file + line from the debuggee's PDB. This is the
+        // authoritative paused location — never fabricate a fixture path here.
+        IMAGEHLP_LINE64 lineInfo{};
+        lineInfo.SizeOfStruct = sizeof(lineInfo);
+        DWORD lineDisp = 0;
+        if (SymGetLineFromAddr64(m_pi.hProcess, f.rip, &lineDisp, &lineInfo)) {
+            if (lineInfo.FileName) {
+                f.file = lineInfo.FileName;
+            }
+            f.line = lineInfo.LineNumber;
+        }
         out.push_back(f);
     }
     SymCleanup(m_pi.hProcess);
