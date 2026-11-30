@@ -101,6 +101,14 @@ public:
                            const float* input, float* output,
                            uint32_t rows, uint32_t cols, uint64_t cacheKey);
 
+    // Genuine multi-row packed-quant dispatch.  Input is [batch][cols] and
+    // output is [batch][rows].  The backend owns the Vulkan submission and
+    // waits for completion before publishing the host output.
+    bool DispatchGEMVQuantBatch(int ggmlType, const void* packed, size_t bytes,
+                                const float* inputBatch, float* outputBatch,
+                                uint32_t rows, uint32_t cols, uint32_t batch,
+                                uint64_t epoch);
+
     // Fused decode kernels.
     bool DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
                                const float* input, float* output,
@@ -129,6 +137,9 @@ public:
     DeviceBuf& ArenaFfnW();
     DeviceBuf& ArenaKCache();
     DeviceBuf& ArenaVCache();
+    // Map absolute model layers to the first cache layer owned by this
+    // backend instance in a layer-split multi-GPU plan.
+    void SetKvLayerBase(uint32_t base) noexcept;
 
     // ---- Host <-> device transfer -------------------------------------------
     bool UploadHidden(const float* host, uint32_t n);

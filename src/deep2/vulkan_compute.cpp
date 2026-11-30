@@ -1508,7 +1508,7 @@ void VulkanCompute::releaseOneShot(const OneShotHandles& h) noexcept {
 bool VulkanCompute::endSubmitWait(
     VkCommandBuffer cmd, VkQueryPool query,
     GpuWorkKind kind, uint64_t bytes, uint64_t epoch,
-    GpuWorkInterval* interval, uint64_t timeoutNs)
+    GpuWorkInterval* interval, uint64_t timeoutNs, const char* label)
 {
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     if (!cmd || !device_) return false;
@@ -1594,8 +1594,13 @@ bool VulkanCompute::endSubmitWait(
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
     if (submit != VK_SUCCESS) {
         // Submission outcome is unresolved. Keep the owned slot intact.
-        std::fprintf(stderr, "[GPU] endSubmitWait stage=queue_submit quarantined vk=%d\n",
-                     static_cast<int>(submit));
+        std::fprintf(stderr,
+                     "[GPU] endSubmitWait stage=queue_submit quarantined vk=%d "
+                     "label=%s kind=%u bytes=%llu epoch=%llu fused=%d\n",
+                     static_cast<int>(submit), label ? label : "unspecified",
+                     static_cast<unsigned>(kind),
+                     static_cast<unsigned long long>(bytes),
+                     static_cast<unsigned long long>(epoch), fused_ ? 1 : 0);
         std::fflush(stderr);
         (void)NoteVkResult(static_cast<int>(submit), "submit");
         if (globalSerial) g_gpuInFlight.fetch_sub(1);
@@ -1632,11 +1637,14 @@ bool VulkanCompute::endSubmitWait(
         (void)NoteVkResult(static_cast<int>(VK_SUCCESS), "ok");
     } else {
         std::fprintf(stderr,
-                     "[GPU] endSubmitWait stage=fence_wait vk=%d timeout_ns=%llu kind=%u bytes=%llu\n",
+                     "[GPU] endSubmitWait stage=fence_wait vk=%d timeout_ns=%llu "
+                     "label=%s kind=%u bytes=%llu epoch=%llu fused=%d\n",
                      static_cast<int>(wait),
                      static_cast<unsigned long long>(timeoutNs),
+                     label ? label : "unspecified",
                      static_cast<unsigned>(kind),
-                     static_cast<unsigned long long>(bytes));
+                     static_cast<unsigned long long>(bytes),
+                     static_cast<unsigned long long>(epoch), fused_ ? 1 : 0);
         std::fflush(stderr);
         (void)NoteVkResult(static_cast<int>(wait),
                            (wait == VK_ERROR_DEVICE_LOST) ? "device_lost"
@@ -2385,7 +2393,8 @@ bool VulkanCompute::dispatchQuant(
 
     if (!own) return true;
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
-                         dispatchPush.weightBytes, workEpoch_, nullptr);
+                         dispatchPush.weightBytes, workEpoch_, nullptr,
+                         UINT64_MAX, "dispatchQuant");
 }
 
 bool VulkanCompute::dispatchQuantNvfp4(
@@ -3229,7 +3238,7 @@ bool VulkanCompute::AppendKV(
         return true;
     }
     return endSubmitWait(cmd,query,GpuWorkKind::ModelCompute,
-                         bytes*2,workEpoch_,nullptr);
+                         bytes*2,workEpoch_,nullptr,UINT64_MAX,"AppendKV");
 }
 
 bool VulkanCompute::DispatchAttnDecode(
@@ -3342,7 +3351,8 @@ bool VulkanCompute::DispatchQwen35GatedAttention(
     recordComputeBarrier(cmd);
     if (!own) return true;
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
-                         static_cast<size_t>(heads) * headDim * sizeof(float), workEpoch_, nullptr);
+                         static_cast<size_t>(heads) * headDim * sizeof(float),
+                         workEpoch_, nullptr, UINT64_MAX, "DispatchAttnDecode");
 }
 
 bool VulkanCompute::DispatchAttnDecodeSplitKV(
@@ -4693,10 +4703,94 @@ bool VulkanCompute::RunWeightHostBatchQ4K(
     const float* inputBatch,float* outputBatch,
     uint32_t batch,uint64_t epoch)
 {
+    return RunWeightHostBatchQuant(weight, inputBatch, outputBatch, batch, epoch);
+}
+
+bool VulkanCompute::DispatchGemvQuantBatch(
+    int type, const void* weights, size_t weightBytes,
+    DeviceBuf& inputBatch, DeviceBuf& outputBatch,
+    uint32_t rows, uint32_t cols, uint32_t batch)
+{
+    const bool q40 = type == 2;
+    const bool q4k = type == 12;
+    const bool q6k = type == 14;
+    if ((!q40 && !q4k && !q6k) || !weights || !weightBytes ||
+        weightBytes > UINT32_MAX || !rows || !cols || !batch || batch > 4u) {
+        return false;
+    }
+    if (inputBatch.size < static_cast<size_t>(batch) * cols * sizeof(float) ||
+        outputBatch.size < static_cast<size_t>(batch) * rows * sizeof(float)) {
+        return false;
+    }
+
+    // Q4_0/Q4_K use the four-row shader; Q6_K uses the eight-row shader
+    // because its packed block is 210 bytes and the four-row shader does not
+    // contain the Q6 layout.  Both paths still execute one multi-row dispatch.
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    uint32_t rowTile = 0;
+    if (q6k && qBatch8RowPipeline_) {
+        pipeline = qBatch8RowPipeline_;
+        layout = qBatch8RowPipelineLayout_;
+        rowTile = 8u;
+    } else if ((q40 || q4k) && qBatch4RowPipeline_) {
+        pipeline = qBatch4RowPipeline_;
+        layout = qBatch4RowPipelineLayout_;
+        rowTile = 4u;
+    } else {
+        return false;
+    }
+
+    DeviceBuf* resident = nullptr;
+    if (!ensureWeightQuant(type, weights, weightBytes, resident)) return false;
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+    VkDescriptorSet set = getQuantDescriptor(*resident, inputBatch, outputBatch);
+    if (set == VK_NULL_HANDLE) {
+        if (own) (void)endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
+                                     weightBytes, workEpoch_, nullptr);
+        return false;
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout,
+                            0, 1, &set, 0, nullptr);
+    QBatchPush p{};
+    p.type = static_cast<uint32_t>(type);
+    p.rows = rows;
+    p.cols = cols;
+    p.weightBytes = static_cast<uint32_t>(weightBytes);
+    p.batch = batch;
+    vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT,
+                       0, sizeof(p), &p);
+    vkCmdDispatch(cmd, (rows + rowTile - 1u) / rowTile, 1, 1);
+    recordComputeBarrier(cmd);
+    if (type == 12) {
+        ++q4kBatch4RowOps_;
+        q4kBatchWeightBytes_ += weightBytes;
+    }
+    increment_dispatch_count();
+    if (!own) return true;
+    GpuWorkInterval wi{};
+    const bool ok = endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
+                                  weightBytes, workEpoch_, &wi, UINT64_MAX,
+                                  "DispatchGemvQuantBatch");
+    if (ok) ++gemvSuccess_;
+    return ok;
+}
+
+bool VulkanCompute::RunWeightHostBatchQuant(
+    const GpuWeightView& weight,
+    const float* inputBatch,float* outputBatch,
+    uint32_t batch,uint64_t epoch)
+{
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
-    if(!weight.valid()||weight.type!=12||!inputBatch||!outputBatch||
+    if(!weight.valid()||(weight.type!=2&&weight.type!=12&&weight.type!=14)||
+       !inputBatch||!outputBatch||
        batch==0||batch>4||!initialized_) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL1 valid=%d type=%d in=%p out=%p batch=%u init=%d\n",
+        fprintf(stderr,"[RWHB_QBATCH] FAIL1 valid=%d type=%d in=%p out=%p batch=%u init=%d\n",
             (int)weight.valid(),weight.type,(const void*)inputBatch,(void*)outputBatch,batch,(int)initialized_);
         return false;
     }
@@ -4705,7 +4799,7 @@ bool VulkanCompute::RunWeightHostBatchQ4K(
     const size_t inCount=(size_t)batch*weight.cols;
     const size_t outCount=(size_t)batch*weight.rows;
     if(!EnsureScratch(70,inCount)||!EnsureScratch(71,outCount)) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL2 scratch70=%d scratch71=%d inCount=%zu outCount=%zu\n",
+        fprintf(stderr,"[RWHB_QBATCH] FAIL2 scratch70=%d scratch71=%d inCount=%zu outCount=%zu\n",
             (int)EnsureScratch(70,inCount),(int)EnsureScratch(71,outCount),inCount,outCount);
         return false;
     }
@@ -4715,7 +4809,7 @@ bool VulkanCompute::RunWeightHostBatchQ4K(
     DeviceBuf* resident=nullptr;
     if(!ensureWeightQuant(
             weight.type,weight.data,weight.bytes,resident)) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL3 ensureWeightQuant type=%d bytes=%zu\n",
+        fprintf(stderr,"[RWHB_QBATCH] FAIL3 ensureWeightQuant type=%d bytes=%zu\n",
             weight.type,weight.bytes);
         return false;
     }
@@ -4728,14 +4822,14 @@ bool VulkanCompute::RunWeightHostBatchQ4K(
     void* downMap=nullptr;
     if(!ensureMappedStaging(true,inBytes,upStage,upMap)||
        !ensureMappedStaging(false,outBytes,downStage,downMap)) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL4 up=%p down=%p inBytes=%zu outBytes=%zu\n",
+        fprintf(stderr,"[RWHB_QBATCH] FAIL4 up=%p down=%p inBytes=%zu outBytes=%zu\n",
             (void*)upStage,(void*)downStage,inBytes,outBytes);
         return false;
     }
     std::memcpy(upMap,inputBatch,inBytes);
 
     if(!BeginFusedLayer()) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL5 BeginFusedLayer\n");
+        fprintf(stderr,"[RWHB_QBATCH] FAIL5 BeginFusedLayer\n");
         return false;
     }
     auto abort=[&]{
@@ -4743,22 +4837,24 @@ bool VulkanCompute::RunWeightHostBatchQ4K(
         return false;
     };
     if(!recordCopy(fusedCmd_,*upStage,in,inBytes)) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL6 recordCopy up\n");
+        fprintf(stderr,"[RWHB_QBATCH] FAIL6 recordCopy up\n");
         return abort();
     }
-    if(!DispatchGemvQ4KBatch(
+    if(!DispatchGemvQuantBatch(
+            weight.type,
             weight.data,weight.bytes,in,out,
             weight.rows,weight.cols,batch)) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL7 DispatchGemvQ4KBatch rows=%u cols=%u batch=%u\n",
+        fprintf(stderr,"[RWHB_QBATCH] FAIL7 DispatchGemvQuantBatch type=%d rows=%u cols=%u batch=%u\n",
+            weight.type,
             weight.rows,weight.cols,batch);
         return abort();
     }
     if(!recordCopy(fusedCmd_,out,*downStage,outBytes)) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL8 recordCopy down\n");
+        fprintf(stderr,"[RWHB_QBATCH] FAIL8 recordCopy down\n");
         return abort();
     }
     if(!EndFusedLayer()) {
-        fprintf(stderr,"[RWHB_Q4K] FAIL9 EndFusedLayer\n");
+        fprintf(stderr,"[RWHB_QBATCH] FAIL9 EndFusedLayer\n");
         return false;
     }
 

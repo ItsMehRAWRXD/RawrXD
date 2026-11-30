@@ -207,6 +207,18 @@ bool Deep2Engine::ensureGpuForwardArena(unsigned slot) {
     const uint32_t layers = static_cast<uint32_t>(modelWeights.numLayers);
     if (!hidden || !heads || !kvHeads || !headDim || !layers) return false;
 
+    // Layer-split GPU slots own a contiguous absolute layer interval.  The
+    // backend's K/V arena can be addressed either as a full-model cache or as
+    // a slot-local cache whose element zero is the slot's first layer.  Set
+    // the base on every admission, including the single-GPU case, so a plan
+    // change cannot leave a stale base in a reused Vulkan instance.
+    uint32_t kvLayerBase = 0;
+    if (multiGpuLayerPlan_.active && slot < multiGpuLayerPlan_.gpuSlotCount &&
+        !multiGpuLayerPlan_.isCpuSlot[slot]) {
+        kvLayerBase = multiGpuLayerPlan_.rangeLo[slot];
+    }
+    gpu->SetKvLayerBase(kvLayerBase);
+
     uint64_t intermediate = std::max<uint64_t>(modelWeights.intermediateDim,
                                                 modelWeights.moeIntermediateDim);
     if (!intermediate) intermediate = static_cast<uint64_t>(hidden) * 4ull;
@@ -1143,15 +1155,20 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         if (lo > hi || hi >= modelWeights.layers.size()) return false;
         Gpu* current = getVulkanComputeSlot(slot);
         if (!current) return false;
-        if (!current->BeginFusedLayer()) return false;
+        // Do not record an entire device range into one fused command buffer.
+        // The contiguous path keeps fused recording opt-in because the shared
+        // forward arenas (Q/K/V, residual and FFN scratch) have repeatedly
+        // shown reset-prone lifetime/ordering behavior when many dependent
+        // dispatches are submitted together.  The multi-GPU path used to
+        // bypass that safety gate and always fused a whole layer range,
+        // including the path that produced VK_ERROR_DEVICE_LOST.  Keep the
+        // same per-layer command/fence ownership on every GPU slot so the
+        // next device only receives data after the preceding layer is known
+        // complete.
         for (uint32_t layer = lo; layer <= hi; ++layer) {
-            if (!forwardLayerGpuResident(layer, slot, false, false, false)) {
-                (void)current->EndFusedLayer();
+            if (!forwardLayerGpuResident(layer, slot, false, false, true)) {
                 return false;
             }
-        }
-        if (!current->EndFusedLayer()) {
-            return false;
         }
         if (slot + 1 < multiGpuLayerPlan_.gpuSlotCount) {
             Gpu* next = getVulkanComputeSlot(slot + 1);
@@ -1253,6 +1270,16 @@ bool Deep2Engine::tryGpuTokenForward(float* hidden) {
         gpuFwdCommitted_ = false;
         vulkanEnabled_ = false;
         gpuForwardTrace("reject: device forward failed; Vulkan lane disabled");
+        if (vulkanStrictNoCpuFallback_)
+        {
+            vulkanStrictViolation_ = true;
+            std::fprintf(stderr,
+                         "[Deep2] GPU forward fault: strict GPU contract failed; "
+                         "host fallback forbidden\n");
+            std::fflush(stderr);
+            throw std::runtime_error(
+                "Deep2 GPU forward failed; strict GPU contract forbids host fallback");
+        }
         std::fprintf(stderr, "[Deep2] GPU forward fault: Vulkan lane disabled for the "
                              "remainder of this request (falling back to host reference)\n");
         std::fflush(stderr);
@@ -1283,6 +1310,16 @@ bool Deep2Engine::tryGpuTokenForward(float* hidden) {
             gpuFwdCommitted_ = false;
             vulkanEnabled_ = false;
             gpuForwardTrace("reject: GPU forward produced invalid hidden state (norm/NaN)");
+            if (vulkanStrictNoCpuFallback_)
+            {
+                vulkanStrictViolation_ = true;
+                std::fprintf(stderr,
+                             "[Deep2] GPU forward produced invalid hidden state "
+                             "(norm/NaN): strict GPU contract failed; host fallback forbidden\n");
+                std::fflush(stderr);
+                throw std::runtime_error(
+                    "Deep2 GPU forward produced invalid hidden state; strict GPU contract forbids host fallback");
+            }
             std::fprintf(stderr, "[Deep2] GPU forward produced invalid hidden state "
                                  "(norm/NaN): Vulkan lane disabled (host fallback)\n");
             std::fflush(stderr);

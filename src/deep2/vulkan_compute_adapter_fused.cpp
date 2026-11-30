@@ -643,6 +643,11 @@ VulkanCompute::DeviceBuf& VulkanCompute::ArenaVCache() {
     return mirror;
 }
 
+void VulkanCompute::SetKvLayerBase(uint32_t base) noexcept {
+    if (backend_ != nullptr)
+        backend_->SetKvLayerBase(base);
+}
+
 // ----------------------------------------------------------------------------
 // Host <-> device transfer
 // ----------------------------------------------------------------------------

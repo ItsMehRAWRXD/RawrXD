@@ -10,6 +10,7 @@
 
 #include "deep2/ReapCapturePolicy.hpp"
 #include "Deep2Engine.h"
+#include <cfloat>
 #include "layer_snapshot.hpp"
 #include "execution_policy/ExecutionPolicyBridge.hpp"
 #include "Deep2Log.hpp"   // Logf_()-style logger shared with the agentic-loop tool
@@ -2420,8 +2421,12 @@ void Deep2Engine::deallocateBuffers()
     // earlier inference-stage buffer overrun cannot terminate the process
     // during teardown.  Corrupted pointers are skipped; all pointers are
     // nulled afterwards so a second call is a safe no-op.
+#if defined(_MSC_VER)
     __try
     {
+#else
+    {
+#endif
         #ifdef DEEP2_FREE_TRACE
         fprintf(stderr, "[FREE_TRACE] hiddenStates=%p\n", (void*)hiddenStates);
         #endif
@@ -2477,6 +2482,7 @@ void Deep2Engine::deallocateBuffers()
         if (ssmMambaConvState) alignedFree(ssmMambaConvState);
         if (ssmMambaProj)   alignedFree(ssmMambaProj);
     }
+#if defined(_MSC_VER)
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
         fprintf(stderr,
@@ -2484,6 +2490,7 @@ void Deep2Engine::deallocateBuffers()
                 "corrupted buffer pointer; skipping remaining frees\n");
         fflush(stderr);
     }
+#endif
     hiddenStates = attentionOutput = ffnOutput = nullptr;
     hiddenStatesCapacity = 0;
     ffnOutputCapacity = 0;
@@ -11251,8 +11258,10 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                                 __m256 kv = _mm256_loadu_ps(k + i);
                                 sum = _mm256_fmadd_ps(qv, kv, sum);
                             }
-                            float dot = sum.m256_f32[0] + sum.m256_f32[1] + sum.m256_f32[2] + sum.m256_f32[3] +
-                                        sum.m256_f32[4] + sum.m256_f32[5] + sum.m256_f32[6] + sum.m256_f32[7];
+                            alignas(32) float lanes[8];
+                            _mm256_storeu_ps(lanes, sum);
+                            float dot = lanes[0] + lanes[1] + lanes[2] + lanes[3] +
+                                        lanes[4] + lanes[5] + lanes[6] + lanes[7];
                             for (; i < headDim; ++i)
                                 dot += q[i] * k[i];
                             scores[pos] = dot * scale;
@@ -11453,8 +11462,10 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                             __m256 kv = _mm256_loadu_ps(k + i);
                             sum = _mm256_fmadd_ps(qv, kv, sum);
                         }
-                        float dot = sum.m256_f32[0] + sum.m256_f32[1] + sum.m256_f32[2] + sum.m256_f32[3] +
-                                    sum.m256_f32[4] + sum.m256_f32[5] + sum.m256_f32[6] + sum.m256_f32[7];
+                        alignas(32) float lanes[8];
+                        _mm256_storeu_ps(lanes, sum);
+                        float dot = lanes[0] + lanes[1] + lanes[2] + lanes[3] +
+                                    lanes[4] + lanes[5] + lanes[6] + lanes[7];
                         for (; i < headDim; ++i)
                             dot += q[i] * k[i];
                         scoreBuf[pos] = dot * scale;
@@ -14594,13 +14605,25 @@ void Deep2Engine::enableVulkan(bool enable)
         vulkanRealWeightLayers_ = 0;
         vulkanStrictViolation_ = false;
         vulkanWeightSeen_.clear();
+        const bool planForbidsCpuFallback = vulkanStrictNoCpuFallback_;
         if (const char* s = std::getenv("DEEP2_GPU_SOLO_STRICT"))
         {
-            vulkanStrictNoCpuFallback_ = !(s[0] == '0' && s[1] == '\0');
+            vulkanStrictNoCpuFallback_ = planForbidsCpuFallback ||
+                !(s[0] == '0' && s[1] == '\0');
         }
         else
         {
-            vulkanStrictNoCpuFallback_ = false;
+            vulkanStrictNoCpuFallback_ = planForbidsCpuFallback;
+        }
+        // A caller that explicitly requires the persistent GPU path must not
+        // be converted into a CPU success after a Vulkan fault.  This flag is
+        // intentionally additive to the fit-plan and solo-strict policies so
+        // the existing hybrid/reference modes retain their documented
+        // fallback behavior.
+        if (const char* requireGpu = std::getenv("RAWRXD_PERSISTENT_KV_REQUIRE_GPU"))
+        {
+            if (requireGpu[0] == '1' && requireGpu[1] == '\0')
+                vulkanStrictNoCpuFallback_ = true;
         }
         if (multiGpuLayerPlan_.active)
         {

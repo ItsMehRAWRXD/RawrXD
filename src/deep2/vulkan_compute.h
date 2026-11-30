@@ -364,6 +364,14 @@ public:
         const void* weights, size_t weightBytes,
         DeviceBuf& inputBatch, DeviceBuf& outputBatch,
         uint32_t rows, uint32_t cols, uint32_t batch);
+    // Generic multi-row packed-quant dispatch for the batch shader family.
+    // Supported formats are Q4_0 (type 2), Q4_K (type 12), and Q6_K
+    // (type 14).  The method records one real multi-row dispatch; it never
+    // decomposes the request into a serial token loop.
+    bool DispatchGemvQuantBatch(
+        int type, const void* weights, size_t weightBytes,
+        DeviceBuf& inputBatch, DeviceBuf& outputBatch,
+        uint32_t rows, uint32_t cols, uint32_t batch);
     struct QBatchPush {
         uint32_t type = 12;
         uint32_t rows = 0;
@@ -375,6 +383,10 @@ public:
     VkPipelineLayout qBatchPipelineLayout_ = VK_NULL_HANDLE;
 
     bool RunWeightHostBatchQ4K(
+        const GpuWeightView& weight,
+        const float* inputBatch, float* outputBatch,
+        uint32_t batch, uint64_t epoch);
+    bool RunWeightHostBatchQuant(
         const GpuWeightView& weight,
         const float* inputBatch, float* outputBatch,
         uint32_t batch, uint64_t epoch);
@@ -1595,7 +1607,8 @@ private:
     bool endSubmitWait(VkCommandBuffer cmd, VkQueryPool query,
                        GpuWorkKind kind, uint64_t bytes, uint64_t epoch,
                        GpuWorkInterval* interval = nullptr,
-                       uint64_t timeoutNs = UINT64_MAX);
+                       uint64_t timeoutNs = UINT64_MAX,
+                       const char* label = nullptr);
     // Gate-protected submit helper: increments g_gpuInFlight before
     // vkQueueSubmit and decrements it on submit failure. Caller manages
     // the gate lock; on success the caller must decrement in_flight via
