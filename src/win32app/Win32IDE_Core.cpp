@@ -922,6 +922,11 @@ LRESULT Win32IDE::handleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         RawrXD::CommandTelemetry::CmdDiagBreadcrumb(
             static_cast<int>(LOWORD(wParam)), "handleMessage_SUBAGENT_SKIP_V280");
     }
+    if (uMsg == WM_APP + 201) {
+        std::fprintf(stderr, "[ROOT_MARSHAL_ENTRY] hwnd=%p msg=0x%04x this=%p\n",
+                     (void*)hwnd, (unsigned)uMsg, (void*)this);
+        std::fflush(stderr);
+    }
     IV280Bridge* v280Bridge = subAgentBandCmd ? nullptr : GetV280Bridge();
     if (v280Bridge) {
         int64_t v280_result = v280Bridge->WndProcHook((void*)hwnd, (uint32_t)uMsg, (uint64_t)wParam, (int64_t)lParam);
@@ -1644,8 +1649,10 @@ LRESULT Win32IDE::handleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         }
 
         case WM_APP + 201: {
-            // C1 DIAGNOSTIC ONLY: same-thread BM_CLICK of production 1204 and its
-            // identical-creation sibling. Never counted toward acceptance.
+            // C1 DIAGNOSTIC ONLY: same-thread BM_CLICK of production 1204 via the
+            // marshal. Never counted toward acceptance.
+            std::fprintf(stderr, "[ROOT_MARSHAL_CASE] hwnd=%p\n", (void*)hwnd);
+            std::fflush(stderr);
             extern void RunInProcClickDiag();
             RunInProcClickDiag();
             return 0;

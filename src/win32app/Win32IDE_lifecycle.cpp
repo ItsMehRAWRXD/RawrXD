@@ -335,6 +335,19 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                 return 0;
             }
             return DefWindowProcA(hwnd, uMsg, wParam, lParam);
+        case WM_APP + 201: {
+            // C1 acceptance marshal (diagnostic-only): one in-thread BM_CLICK on
+            // the production Send button. No WM_COMMAND, no HandleCopilotSend.
+            std::fprintf(stderr, "[ROOT_MARSHAL_ENTRY] hwnd=%p msg=0x%04x\n",
+                         (void*)hwnd, (unsigned)uMsg);
+            std::fflush(stderr);
+            std::fprintf(stderr, "[ROOT_MARSHAL_CASE] hwnd=%p\n", (void*)hwnd);
+            std::fflush(stderr);
+            extern void RunInProcClickDiag();
+            RunInProcClickDiag();
+            return 0;
+        }
+
         case WM_COPYDATA:
             // Harness Chin() posts CHIN to the main HWND. SecondarySidebar also
             // accepts CHIN, but Wave4/Issue49 target RawrXD_IDE_Window.

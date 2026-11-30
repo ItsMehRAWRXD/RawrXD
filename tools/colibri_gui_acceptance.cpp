@@ -481,6 +481,11 @@ int main(int argc, char** argv) {
         const DWORD harnessTid = GetCurrentThreadId();
         std::printf("ROOT_HWND_VALID=%d ROOT_PID_MATCH=%d ROOT_TID=%lu HARNESS_TID=%lu\n",
                     (rootw && IsWindow(rootw)) ? 1 : 0, (rootPid == pid) ? 1 : 0, rootTid, harnessTid);
+        DWORD ctxPid = 0; const DWORD ctxTid = GetWindowThreadProcessId(ctx.ide, &ctxPid);
+        std::printf("CTX_IDE=%p SEND_HWND=%p SEND_ROOT=%p CTX_EQUALS_SEND_ROOT=%d\n",
+                    (void*)ctx.ide, (void*)sendBtn, (void*)rootw, (ctx.ide == rootw) ? 1 : 0);
+        std::printf("CTX_PID=%lu SEND_ROOT_PID=%lu CTX_TID=%lu SEND_ROOT_TID=%lu\n",
+                    ctxPid, rootPid, ctxTid, rootTid);
         std::printf("IDE_FOREGROUND=%d IDE_ACTIVE=%d IDE_VISIBLE=%d IDE_ENABLED=%d\n",
                     GetForegroundWindow() == rootw ? 1 : 0, GetActiveWindow() == rootw ? 1 : 0,
                     IsWindowVisible(rootw) ? 1 : 0, IsWindowEnabled(rootw) ? 1 : 0);
