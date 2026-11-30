@@ -6644,7 +6644,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/mla_lifecycle_test.cpp")
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_writer_cli.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/ReapWriter.cpp")
-    add_executable(rawr-reap-writer src/reap_writer_cli.cpp src/deep2/ReapWriter.cpp)
+    add_executable(rawr-reap-writer src/reap_writer_cli.cpp src/deep2/ReapWriter.cpp
+        src/deep2/ReapMoETransformer.cpp)
     target_include_directories(rawr-reap-writer PRIVATE
         ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2
         ${CMAKE_SOURCE_DIR}/include)
