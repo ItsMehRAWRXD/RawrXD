@@ -106,3 +106,13 @@ void Win32IDE::shutdownAgenticBrowser() {
     if (g_host) { DestroyWindow(g_host); g_host = nullptr; }
     g_visible = false;
 }
+
+// B02-Commands: navigation command bindings (existing g_layer instance).
+void Win32IDE::backAgenticBrowser()    { if (g_layer) g_layer->Back(); }
+void Win32IDE::forwardAgenticBrowser() { if (g_layer) g_layer->Forward(); }
+void Win32IDE::reloadAgenticBrowser()  { if (g_layer) g_layer->Reload(); }
+void Win32IDE::stopAgenticBrowser()    { if (g_layer) g_layer->Stop(); }
+
+// B02-Sync: address/title from the COM event sink (top-level).
+std::wstring Win32IDE::agenticBrowserUrl() const { return g_layer ? g_layer->CurrentUrl() : std::wstring(); }
+std::wstring Win32IDE::agenticBrowserTitle() const { return g_layer ? g_layer->DocumentTitle() : std::wstring(); }

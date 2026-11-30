@@ -1194,7 +1194,14 @@ public:
     void hideAgenticBrowser();
     bool isAgenticBrowserVisible() const;
 
-    void shutdownAgenticBrowser();
+    void shutdownAgenticBrowser();
+
+    void backAgenticBrowser();
+    void forwardAgenticBrowser();
+    void reloadAgenticBrowser();
+          void stopAgenticBrowser();
+    std::wstring agenticBrowserUrl() const;
+    std::wstring agenticBrowserTitle() const;
 
     // Annotation Overlay (Batch 6 C02)
     void initAnnotationOverlay();
