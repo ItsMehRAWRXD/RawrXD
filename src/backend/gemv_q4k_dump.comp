@@ -67,8 +67,8 @@ void main() {
         sumq1 += q1;
       }
       gdot0[j]=dot0; gdot1[j]=dot1; gsum0[j]=sumq0; gsum1[j]=sumq1; y[9+2*j]=float(sumq0); y[10+2*j]=float(sumq1);
-      sum += d * (float(sc0) * float(dot0) - float(m0) * float(sumq0));
-      sum += d * (float(sc1) * float(dot1) - float(m1) * float(sumq1));
+      sum += d * float(sc0) * float(dot0) - dmin * float(m0) * float(sumq0);
+      sum += d * float(sc1) * float(dot1) - dmin * float(m1) * float(sumq1);
     }
   }
   y[0]=dbgAd; for(int g=0;g<4;++g){ y[1+2*g]=float(gdot0[g]); y[2+2*g]=float(gdot1[g]); y[9+2*g]=float(gsum0[g]); y[10+2*g]=float(gsum1[g]); } y[17]=sum;

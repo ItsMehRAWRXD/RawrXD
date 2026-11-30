@@ -68,8 +68,15 @@ int main() {
         for (int i = 4; i < 8; ++i) zw[i] &= 0xC0;
         for (int i = 8; i < 12; ++i) zw[i] &= 0x0F;
         std::vector<unsigned char> aw = zw;
-        if (g < 4) aw[4 + g] = (aw[4 + g] & 0xC0) | 0x01;
-        else aw[8 + (g - 4)] = (aw[8 + (g - 4)] & 0x0F) | 0x10;
+        if (g < 4) {
+            aw[4 + g] = (aw[4 + g] & 0xC0) | 0x01;
+        } else {
+            // Q4_K high groups use q[g+4].high_nibble for min low bits
+            // and q[g].bits[7:6] for the minimum high bits.
+            const int h = g - 4;
+            aw[12 + h] = (aw[12 + h] & 0x0F) | 0x10;
+            aw[8 + h] = (aw[8 + h] & 0x3F) | 0x40;
+        }
         const double oz = rawrxd::test::q8k::vec_dot_q4_K_q8_K(zw.data(), zw.size(), x8, 256);
         const double oa = rawrxd::test::q8k::vec_dot_q4_K_q8_K(aw.data(), aw.size(), x8, 256);
         const double gz = runGpu(zw), ga = runGpu(aw);
