@@ -65,7 +65,8 @@ int main(int argc, char** argv) {
     std::string in = argv[1], out = argv[2], from, to;
     std::vector<std::string> adds;
     std::vector<std::string> trens;
-    for (int i = 3; i < argc; ++i) { std::string a = argv[i]; auto nx = [&]() -> std::string { return (i + 1 < argc) ? argv[++i] : std::string(); }; if (a == "--from") from = nx(); else if (a == "--to") to = nx(); else if (a == "--add") adds.push_back(nx()); else if (a == "--tensor-rename") trens.push_back(nx()); }
+    std::vector<std::pair<std::string, std::string>> sets;
+    for (int i = 3; i < argc; ++i) { std::string a = argv[i]; auto nx = [&]() -> std::string { return (i + 1 < argc) ? argv[++i] : std::string(); }; if (a == "--from") from = nx(); else if (a == "--to") to = nx(); else if (a == "--add") adds.push_back(nx()); else if (a == "--tensor-rename") trens.push_back(nx()); else if (a == "--set") { std::string s = nx(); size_t eq = s.find('='); if (eq != std::string::npos) sets.push_back({s.substr(0, eq), s.substr(eq + 1)}); } }
     if (from.empty() || to.empty()) { std::fprintf(stderr, "--from and --to required\n"); return 2; }
 
     std::error_code ec;
@@ -155,7 +156,14 @@ int main(int argc, char** argv) {
             valDelta += (int64_t)to.size() - (int64_t)l;
         }
     }
-    const int64_t headerDelta = keyDelta + valDelta + addsBytes + tnameDelta;
+    int64_t setDelta = 0;
+    auto findSet = [&](const std::string& k) -> const std::string* { for (auto& kv : sets) if (kv.first == k) return &kv.second; return nullptr; };
+    for (size_t i = 0; i < metas.size(); ++i) {
+        if (metas[i].type == 8 && metas[i].val.size() >= 8) {
+            if (const std::string* sv = findSet(metas[i].key)) { uint64_t l; std::memcpy(&l, metas[i].val.data(), 8); setDelta += (int64_t)sv->size() - (int64_t)l; }
+        }
+    }
+    const int64_t headerDelta = keyDelta + valDelta + addsBytes + tnameDelta + setDelta;
     const uint64_t newHeaderSize0 = (uint64_t)((int64_t)headerEnd + headerDelta);
     const uint64_t newDataStart = alignUp(newHeaderSize0, alignment);
     const uint64_t delta = newDataStart - oldDataStart;
@@ -171,6 +179,9 @@ int main(int argc, char** argv) {
         if (metas[i].key == "general.architecture" && metas[i].type == 8 && metas[i].val.size() >= 8) {
             putU64(nb, (uint64_t)to.size());
             nb.insert(nb.end(), to.begin(), to.end());
+        } else if (const std::string* sv = findSet(metas[i].key)) {
+            putU64(nb, (uint64_t)sv->size());
+            nb.insert(nb.end(), sv->begin(), sv->end());
         } else {
             nb.insert(nb.end(), metas[i].val.begin(), metas[i].val.end());
         }
