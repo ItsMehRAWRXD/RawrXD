@@ -8,6 +8,8 @@
  * Usage: rawrxd_check <file.obj|file.exe> [-sections] [-symbols] [-relocs] [-all]
  *=========================================================================*/
 #include "coff_reader.h"
+#include "elf_reader.h"
+#include "mach_o_reader.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,6 +132,59 @@ static int dump_pe(const char *path, FILE *out) {
   return 0;
 }
 
+static int dump_elf64(const char *path, FILE *out) {
+  elf_info_t info;
+  char err[256];
+  if (elf_read(path, &info, err, sizeof(err)) != 0) {
+    fprintf(out, "Failed to parse ELF64: %s\n", err);
+    return 1;
+  }
+
+  fprintf(out, "Format: ELF64 executable\n\n");
+  fprintf(out, "ELF Header:\n");
+  fprintf(out, "  e_type:           0x%X\n", info.type);
+  fprintf(out, "  e_machine:        0x%X\n", info.machine);
+  fprintf(out, "  e_version:        0x%X\n", info.version);
+  fprintf(out, "  e_entry:          0x%llX\n", (unsigned long long) info.entry);
+  fprintf(out, "  e_phnum:          %u\n", (unsigned) info.phnum);
+  fprintf(out, "  e_shnum:          %u\n", (unsigned) info.shnum);
+  fprintf(out, "\nProgram Headers:\n");
+  for (uint16_t i = 0; i < info.phnum; i++) {
+    elf_segment_t *s = &info.segments[i];
+    fprintf(out, "  [%u] type=0x%X flags=0x%X offset=0x%llX vaddr=0x%llX paddr=0x%llX filesz=0x%llX memsz=0x%llX align=0x%llX\n",
+            (unsigned) i, s->type, s->flags, (unsigned long long) s->offset, (unsigned long long) s->vaddr,
+            (unsigned long long) s->paddr, (unsigned long long) s->filesz, (unsigned long long) s->memsz,
+            (unsigned long long) s->align);
+  }
+  return 0;
+}
+
+static int dump_mach_o64(const char *path, FILE *out) {
+  mach_o_info_t info;
+  char err[256];
+  if (mach_o_read(path, &info, err, sizeof(err)) != 0) {
+    fprintf(out, "Failed to parse Mach-O: %s\n", err);
+    return 1;
+  }
+
+  fprintf(out, "Format: Mach-O 64 executable\n\n");
+  fprintf(out, "Mach-O Header:\n");
+  fprintf(out, "  magic:            0x%X\n", MH_MAGIC);
+  fprintf(out, "  cputype:          0x%X\n", info.cputype);
+  fprintf(out, "  filetype:         0x%X\n", info.type);
+  fprintf(out, "  ncmds:            %u\n", (unsigned) info.ncmds);
+  fprintf(out, "  flags:            0x%X\n", info.flags);
+  fprintf(out, "  entry:           0x%llX\n", (unsigned long long) info.entry);
+  fprintf(out, "\nLoad Commands:\n");
+  for (uint16_t i = 0; i < info.nsegments; i++) {
+    mach_o_segment_t *s = &info.segments[i];
+    fprintf(out, "  [%u] cmd=0x%X cmdsize=0x%X flags=0x%X vmaddr=0x%llX vmsize=0x%llX fileoff=0x%llX filesize=0x%llX maxprot=%u initprot=%u nsects=%u\n",
+            (unsigned) i, s->cmd, s->cmdsize, s->flags, (unsigned long long) s->vmaddr, (unsigned long long) s->vmsize,
+            (unsigned long long) s->fileoff, (unsigned long long) s->filesize, s->maxprot, s->initprot, s->nsects);
+  }
+  return 0;
+}
+
 /*--------------------------------------------------------------------------
  * Main
  *------------------------------------------------------------------------*/
@@ -173,6 +228,16 @@ int main(int argc, char **argv) {
     coff_dump(cf, stdout);
     coff_free(cf);
     return 0;
+  }
+
+  if (magic[0] == 0x7F && magic[1] == 0x45) {
+    printf("Format: ELF64 executable\n\n");
+    return dump_elf64(path, stdout);
+  }
+
+  if (magic[0] == 0xCF && magic[1] == 0xED) {
+    printf("Format: Mach-O 64 executable\n\n");
+    return dump_mach_o64(path, stdout);
   }
 
   printf("Unknown format: magic bytes 0x%02X 0x%02X\n", magic[0], magic[1]);

@@ -1,2 +1,0 @@
-HASH_AFTER
-unicode: café 東京 💡

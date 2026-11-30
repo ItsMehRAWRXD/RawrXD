@@ -1,3 +1,0 @@
-def add(a, b):
-    // GTSTALE_46e94234de52
-    

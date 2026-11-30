@@ -1638,6 +1638,36 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
         }
     }
 
+    // qkNope is independent of the LoRA ranks.  Several DeepSeek2-family
+    // checkpoints (including GLM-4.7-Flash) publish q_lora_rank and
+    // kv_lora_rank in GGUF metadata, so the rank-derivation branch above is
+    // skipped even though the MLA head geometry is not published.  In that
+    // case the Q-B projection is the authoritative source: its output width
+    // is heads * (qkNope + qkRope).  Do not fall back to attention.key_length
+    // here; for MLA that field may describe the KV latent width instead.
+    if (meta.architecture == "deepseek2" && meta.qkNopeHeadDim == 0 &&
+        meta.numHeads > 0 && meta.ropeDimensionCount > 0)
+    {
+        const auto* q_b = ld.getTensor("blk.0.attn_q_b.weight");
+        if (q_b && q_b->shape.size() >= 2)
+        {
+            const uint64_t q_b_out = static_cast<uint64_t>(q_b->shape[1]);
+            const uint64_t heads = static_cast<uint64_t>(meta.numHeads);
+            if (q_b_out > 0 && q_b_out % heads == 0)
+            {
+                const uint32_t q_out_per_head = static_cast<uint32_t>(q_b_out / heads);
+                if (q_out_per_head > meta.ropeDimensionCount)
+                {
+                    meta.qkNopeHeadDim = q_out_per_head - meta.ropeDimensionCount;
+                    fprintf(stderr,
+                            "[MLA_GEOMETRY] Derived qkNope from published ranks: "
+                            "qkNopeHeadDim=%u (q_b_out_per_head=%u ropeDim=%u)\n",
+                            meta.qkNopeHeadDim, q_out_per_head, meta.ropeDimensionCount);
+                }
+            }
+        }
+    }
+
     meta.rmsNormEps = static_cast<float>(
         ld.getMetaFloat(archKey("attention.layer_norm_rms_epsilon"), 0.0));
     if (meta.rmsNormEps == 0.0f) {

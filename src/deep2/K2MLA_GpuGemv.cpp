@@ -471,7 +471,10 @@ bool MLA_Gemv(int ggmlType, const void* packed, size_t bytes,
         K2Braid_NoteExecuted(role);
         return true;
     }
-    if (!MLA_GpuGemvWanted()) return false;
+    // CPU reference mode intentionally skips TryGpu above, but must still
+    // reach the canonical host kernel registry.  Returning here made 3D MLA
+    // K/V projections fail before their registered Q5_0/Q4_K kernels could
+    // execute, turning a valid CPU-only path into a false runtime failure.
     if (!packed || !input || !output || !rows || !cols) {
         std::fprintf(stderr, "[MLA_GEMV_REJECT] null-or-zero type=%d\n", ggmlType);
         std::fflush(stderr);

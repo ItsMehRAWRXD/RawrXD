@@ -1,1 +1,0 @@
-OLLAMA_AGENT_VERDICT FAIL: --build-command and --run-command are required

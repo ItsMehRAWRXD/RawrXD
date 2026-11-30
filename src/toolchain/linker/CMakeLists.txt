@@ -36,6 +36,8 @@ endif()
 add_executable(rawrxd_check
   rawrxd_check.c
   coff_reader.c       # Shares Phase 1 reader
+  elf_reader.c        # Phase 6: ELF64 reader
+  mach_o_reader.c      # Phase 6: Mach-O 64 reader
 )
 target_include_directories(rawrxd_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(WIN32)

@@ -3,6 +3,7 @@
 // ============================================================================
 #include "vulkan_compute.h"
 #include "QuantKernelRegistry.hpp"
+#include "generic_vulkan_matmul.hpp"
 #include "quant_dot_dispatch.hpp"
 #include "ReapSubmissionCompletion.hpp"
 #include "ReapTransferPreflight.hpp"
@@ -4540,7 +4541,8 @@ bool VulkanCompute::DispatchGemvQuant(
         return false;
     };
     if(type!=2 && type!=3 && type!=6 && type!=7 && type!=8 && type!=10 &&
-       type!=11 && type!=12 && type!=13 && type!=14 && type!=20 && type!=40) return fail("TYPE");
+       type!=11 && type!=12 && type!=13 && type!=14 && type!=20 &&
+       type!=39 && type!=40) return fail("TYPE");
     const auto checkedBytes = [](uint32_t count, size_t elem, size_t& out) {
         if (!count || elem > std::numeric_limits<size_t>::max() / count) return false;
         out = static_cast<size_t>(count) * elem;
@@ -4994,7 +4996,8 @@ bool VulkanCompute::SubmitGemvPrefetch(
     if(slot>=prefetch_.size()||!prefetch_[slot].valid) return false;
     auto& e=prefetch_[slot];
     if(packedBytes && quantType) {
-            if(quantType!=2 && quantType!=8 && quantType!=10 && quantType!=12 && quantType!=14 && quantType!=40) return false;
+            if(quantType!=2 && quantType!=8 && quantType!=10 && quantType!=12 &&
+               quantType!=14 && quantType!=39 && quantType!=40) return false;
             QPush p{}; p.type = static_cast<uint32_t>(quantType); p.rows = rows; p.cols = cols;
             if(e.bytes > std::numeric_limits<uint32_t>::max()) return false;
             p.weightBytes = static_cast<uint32_t>(e.bytes);

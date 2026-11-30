@@ -725,6 +725,12 @@ public:
         if (config_.verbose) {
             cout << "  Model SHA-256: " << modelSha256_ << endl;
         }
+        // Diagnostic: emit the full checkpoint identity so a parallel-hash build
+        // can be proven byte-identical to the historical serial aggregation
+        // (modelSha256_ then shard1..N-1, colon-separated) without a full run.
+        if (std::getenv("RAWRXD_REAP_PRINT_IDENTITY") != nullptr) {
+            cout << "CHECKPOINT_IDENTITY=" << checkpointIdentity_ << endl;
+        }
         
         // Prepare checkpoint manifest
         checkpointPath_ = fs::path(config_.outputDir) / "calibration_checkpoint.state";
@@ -1224,11 +1230,47 @@ private:
     bool buildCheckpointIdentity() {
         vector<fs::path> paths;
         if (!ReapState::ShardPaths(config_.modelPath, paths)) return false;
-        checkpointIdentity_ = modelSha256_;
-        for (size_t i = 1; i < paths.size(); ++i) {
-            const string digest = computeFileSha256(paths[i].string());
-            if (digest.size() != 64) return false;
-            checkpointIdentity_ += ":" + digest;
+        // Hash every shard concurrently. Each computeFileSha256() opens its own
+        // BCrypt algorithm/hash provider and its own file handle, so the calls
+        // are fully independent: the per-shard digests are byte-for-byte
+        // identical to the serial loop and only wall-clock time changes. The
+        // checkpoint identity string is assembled in shard-index order below so
+        // it is exactly the serial value (modelSha256_ then shard1..N-1).
+        //
+        // This matters for large canonical shard sets: a 578 GB / 13-shard
+        // checkpoint (Kimi-K2 Q4_K_M) spent the entire calibration budget inside
+        // SOURCE_SHA256 before a single inference token ran, which made the run
+        // look like an inference failure when it was a hashing-throughput wall.
+        const size_t n = paths.size();
+        vector<string> digests(n);
+        digests[0] = modelSha256_;  // shard 0 already hashed as modelSha256_
+        const unsigned hw = std::thread::hardware_concurrency();
+        const size_t workers = std::max<size_t>(1,
+            std::min<size_t>(n > 1 ? n - 1 : 1, hw ? hw : 4));
+        std::atomic<size_t> next{1};
+        std::mutex errMu;
+        bool ok = true;
+        auto work = [&]() {
+            for (;;) {
+                const size_t i = next.fetch_add(1);
+                if (i >= n) break;
+                string d = computeFileSha256(paths[i].string());
+                if (d.size() != 64) {
+                    std::lock_guard<std::mutex> lk(errMu);
+                    ok = false;
+                }
+                digests[i] = std::move(d);
+            }
+        };
+        vector<std::thread> pool;
+        pool.reserve(workers);
+        for (size_t w = 0; w < workers; ++w) pool.emplace_back(work);
+        for (auto& t : pool) t.join();
+        if (!ok || digests[0].size() != 64) return false;
+        checkpointIdentity_ = digests[0];
+        for (size_t i = 1; i < n; ++i) {
+            if (digests[i].size() != 64) return false;
+            checkpointIdentity_ += ":" + digests[i];
         }
         return true;
     }

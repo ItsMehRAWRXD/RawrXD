@@ -257,3 +257,9 @@ build_msvc/
 /evidence/GITHUB_BRANCH_SYNC_001/
 
 
+
+# Generated Vulkan shader sources exceeding GitHub 100MB file limit (build artifacts)
+3rdparty/ggml/src/ggml-vulkan/mul_mm.comp.cpp
+_reap_build/3rdparty/ggml/src/ggml-vulkan/mul_mm.comp.cpp
+evidence/clean_builds/20261130-085218/3rdparty/ggml/src/ggml-vulkan/mul_mm.comp.cpp
+evidence/clean_builds/batch2_20261130/3rdparty/ggml/src/ggml-vulkan/mul_mm.comp.cpp

@@ -1,0 +1,223 @@
+[q4k.scalar.unit] PASS
+test_all_low_high_nibbles (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_all_low_high_nibbles) ... ok
+test_block_width (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_block_width) ... ok
+test_cli_receipt (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_cli_receipt) ... ok
+test_dimension_mismatch (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_dimension_mismatch) ... ok
+test_high_scale_packing (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_high_scale_packing) ... ok
+test_invalid_block (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_invalid_block) ... ok
+test_invalid_scale (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_invalid_scale) ... ok
+test_nonzero_minimum (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_nonzero_minimum) ... ok
+test_two_blocks_one_row (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_two_blocks_one_row) ... ok
+test_two_rows (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_two_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.063s
+
+OK
+
+
+[q4k.cpu.kernel.selftest] PASS
+SELFTEST zero_block_sum=0.0 PASS
+SELFTEST round_q8(1.0)=1 PASS
+
+
+[q4k.cpu.kernel.tensor] PASS
+ORACLE tensor=blk.0.attn_k.weight type=Q4_K expert=0 cols=2048 rows=256 nonfinite=0
+
+
+[q4k.reference.xcheck] PASS
+PYTHON_SCALAR fp32=0.190262  CPP_ORACLE fp32=0.190261  abs=1.442e-08 rel=7.578e-08  PASS
+
+
+[q4k.quant_parity_cert] PASS
+=== Model Genie capability admission + parity certification ===
+kernel bindings registered from QuantTypeTable geometry
+
+=== Primitive dispatch audit (ground truth from ModelGenieExecutor.cpp) ===
+primitive                  available  impl_reqd    kernel   source
+-------------------------- ---------- ------------ -------- -------------------------
+RmsNormFwd                 YES        true         present  ModelGenieExecutor.cpp:RmsNormFwd
+LinearFwd                  YES        true         present  ModelGenieExecutor.cpp:LinearFwd
+AttentionFwd               YES        true         present  ModelGenieExecutor.cpp:AttentionFwd
+MlaDecompressFwd           YES        true         present  ModelGenieExecutor.cpp:MlaDecompressFwd
+MoEExecuteFwd              YES        true         present  ModelGenieExecutor.cpp:MoEExecuteFwd
+TopKFwd                    YES        true         present  ModelGenieExecutor.cpp:TopKFwd
+RouterFwd                  YES        true         present  ModelGenieExecutor.cpp:RouterFwd
+ResidualAddFwd             YES        true         present  ModelGenieExecutor.cpp:ResidualAddFwd
+LMHeadFwd                  YES        true         present  ModelGenieExecutor.cpp:LMHeadFwd
+MatMulFwd                  no         true         absent   ModelGenieExecutor.cpp:dispatch returns false (unreachable in produced graphs)
+
+available: 9 / 10 required
+
+=== Q8_K packing parity gate ===
+blocks                : 8
+d bit mismatches      : 0
+qs value mismatches   : 0
+bsum value mismatches : 0
+byte-identical        : YES
+
+=== Quantization admission (Q4_K, Q6_K, Q8_K, Q8_0) ===
+  Q4_K   probe-only   Q4_K has a kernel but packing parity is unverified; probing only, no certificate can be produced
+  Q6_K   probe-only   Q6_K has a kernel but packing parity is unverified; probing only, no certificate can be produced
+  Q8_K   CERTIFIED    Q8_K kernel bound and packing parity verified
+  Q8_0   probe-only   Q8_0 has a kernel but packing parity is unverified; probing only, no certificate can be produced
+  Q8_1   REFUSED      kernel not implemented for Q8_1
+
+=== coverage ===
+known ggml types      : 35
+kernel bound          : 22
+kernel missing        : 13
+packing verified      : 1
+
+=== VERDICT ===
+MLA decompression     : IMPLEMENTED + BOUND
+Q8_K packing parity   : PASS
+required primitives   : available
+
+RESULT: PASS
+
+
+[q4k.kquant_dot_parity] PASS
+=== RawrXD K-quant parity gate (Deep2 vs vendored ggml reference) ===
+  [PASS] Q8_K_packing     blocks_tested=32  d_mismatch=0  qs_block_diff=0  qs_value_diff=0  bsum_block_diff=0  bsum_value_diff=0  identical=32
+  [PASS] Q4K_dot_Q8K      blocks=8  worst_abs=0  worst_rel=0  tolerance=1e-05
+  [PASS] Q6K_dot_Q8K      blocks=8  worst_abs=5.36e-07  worst_rel=5.36e-07  tolerance=1e-05
+
+=== VERDICT: PASS (0 failure(s)) ===
+PARITY_STATUS=PASS
+
+
+[q4k.reap_q4k_to_q2k] PASS
+PASS binary16 one
+PASS binary16 subnormal
+PASS binary16 min normal
+PASS binary16 max finite
+PASS ties to even
+PASS invalid scale rejected
+PASS zero block conversion
+PASS known Q4_K packed layout
+PASS upper scale bits
+PASS known Q2_K bitplanes
+PASS encode signed four-level grid
+PASS four-level reconstruction
+PASS negative constant
+PASS positive constant
+PASS NaN rejected without publishing
+PASS Q4_K to Q2_K actual conversion and error
+PASS R23 AVX2/scalar Q4_K decode parity
+PASS R23 AVX2/scalar Q4_K to Q2_K parity
+PASS nonfinite source rejected
+PASS exact Kimi row byte conversion
+PASS partial blocks and rows rejected
+PASS_COUNT=21 FAIL_COUNT=0
+
+
+[q4k.e2e.inference] PASS
+
+📊 Zone Assignment Summary:
+   embedding: 1 tensors, 35 MB
+   layers_0: 64 tensors, 182 MB
+   layers_1: 64 tensors, 182 MB
+   layers_2: 48 tensors, 134 MB
+   output_head: 24 tensors, 100 MB
+
+✅ GGUF Model opened in streaming mode
+   File: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+   Shards: 1
+   Tensors: 201
+   Zones: 5
+   Memory (header+index): ~0 MB
+Found device 0: AMD Radeon AI PRO R9700 (Vendor: 0x1002, Score: 100)
+Found device 1: Microsoft Direct3D12 (AMD Radeon AI PRO R9700) (Vendor: 0x1002, Score: 100)
+Found device 2: AMD Radeon(TM) Graphics (Vendor: 0x1002, Score: 100)
+Found device 3: Microsoft Direct3D12 (AMD Radeon(TM) Graphics) (Vendor: 0x1002, Score: 100)
+Found device 4: AMD Radeon RX 7800 XT (Vendor: 0x1002, Score: 100)
+Found device 5: Microsoft Direct3D12 (AMD Radeon RX 7800 XT) (Vendor: 0x1002, Score: 100)
+Found device 6: Microsoft Direct3D12 (Microsoft Basic Render Driver) (Vendor: 0x1414, Score: 0)
+Pinning to requested device index 0
+Selected device: AMD Radeon AI PRO R9700
+Initialized command buffer pool with 4 buffers
+Vulkan initialized successfully on device: AMD Radeon AI PRO R9700
+AMD Device: Yes
+Compute Queue Family: 0
+Quant-dot pipeline and permanent descriptor system initialized successfully
+STRATA_IDE_TELEMETRY {"prompt":"Count from 1 to 5.","generated_chars":132,"expert_accesses":0,"expert_hits":0,"expert_misses":0,"expert_evictions":0,"expert_hit_rate":0.0000,"transferred_bytes":0,"gpu_calls":6552,"cpu_calls":0,"generated_tokens":32,"prefill_logits":32000,"prompt_tokens":10,"ok":true,"error":""}
+STRATA_IDE_TEXT "<0x0A><0x0A>2. Count the number of occurrences of the word "apple" in the text.<0x0A><0x0A>3. Count the number of occurrences of the"
+STRATA_IDE_TOKEN_IDS 13 13 29906 29889 3917 278 1353 310 13920 2063 310 278 1734 376 11548 29908 297 278 1426 29889 13 13 29941 29889 3917 278 1353 310 13920 2063 310 278
+STRATA_IDE_ARGMAX 13 13 29906 29889 3917 278 1353 310 13920 2063 310 278 1734 376 11548 29908 297 278 1426 29889 13 13 29941 29889 3917 278 1353 310 13920 2063 310 278
+STRATA_EXPERT_RESIDENCY=N/A_DENSE
+STRATA_IDE_BRIDGE_ACCEPTANCE=PASS
+Released all tensors
+Vulkan resources cleaned up successfully
+82
+[DEBUG] Key[20] start_pos=1696986
+[DEBUG] Key[20]=tokenizer.ggml.padding_token_id key_start=1696986 key_end=1697025
+[DEBUG] Key[20] value_type=4 pos=1697029
+[DEBUG] Key[21] start_pos=1697033
+[DEBUG] Key[21]=tokenizer.chat_template key_start=1697033 key_end=1697064
+[DEBUG] Key[21] value_type=8 pos=1697068
+[DEBUG] Key[21] value={% for message in messages %}
+{% if message['role' val_start=1697068 val_end=1697486
+[DEBUG] Key[22] start_pos=1697486
+[DEBUG] Key[22]=general.quantization_version key_start=1697486 key_end=1697522
+[DEBUG] Metadata key[22]=general.quantization_version
+[DEBUG] Key[22] value_type=4 pos=1697526
+[GGUF] shard 0 tensors=201 data_start=1709440 file_size=668788096
+[ZONE_ASSIGN_START] tensor_index_size=201
+[ZONE_ASSIGN_DEBUG] blk.0.attn_norm.weight zone_name set to: 'layers_0'
+MULTISHARD_SHARDS_INDEXED=1/1
+MULTISHARD_TENSORS_INDEXED=201
+MULTISHARD_DUPLICATES=0
+[LOAD] index_size=201
+PREFILL_BATCH_FALLBACK at=0 tokens=10 reason=prefill-batch: BeginBatch failed
+[SHADER_PATH] ops=F:\rawrxd\src\deep2\shaders\deep2_ops.spv q=F:\rawrxd\src\deep2\shaders\deep2_qgemv.spv qb=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv q4r=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv qt4=F:\rawrxd\src\deep2\shaders\deep2_qgemv_tiled4x.spv q8r=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv qn=F:\rawrxd\src\deep2\shaders\deep2_qgemv_nvfp4.spv am=F:\rawrxd\src\deep2\shaders\deep2_argmax.spv so=F:\rawrxd\src\deep2\shaders\deep2_spec_ops.spv sa=F:\rawrxd\src\deep2\shaders\deep2_spec_attn.spv ac=F:\rawrxd\src\deep2\shaders\deep2_spec_accept.spv gd=F:\rawrxd\src\deep2\shaders\deep2_qwen4exp_gdn.spv
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_ops.spv bytes=11124
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv.spv bytes=33412
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv bytes=8164
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv bytes=9464
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_tiled4x.spv bytes=7980
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\gemv_q4k.spv bytes=10520
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv bytes=18204
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_nvfp4.spv bytes=5268
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_argmax.spv bytes=3084
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_spec_ops.spv bytes=4708
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_spec_attn.spv bytes=4220
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qwen4exp_gdn.spv bytes=13472
+[GDN] createPipeline ok=1 setLayout=00000221C9297770 pipelineLayout=00000221C89CEEC0 pipeline=00000221C928ACC0
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_b33_splitkv_partial.spv bytes=11180
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_b34_splitkv_reduce.spv bytes=4704
+[PIPELINE_CREATE] ops=1 q=1 qb=1 q4r=1 q8r=1 qn=1 gdn=1 pp=1 rr=1
+[SCRATCH_RESERVE_OK] attention bytes=134217728
+BATCH9_VK_DEVICE ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 vram=34208743424 compute_pipeline=1 qgemv_pipeline=1 batch4row=1 batch8row=1 calibrated=1
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000
+STRATA_PRESAMPLE size=32000

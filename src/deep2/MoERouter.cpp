@@ -65,6 +65,11 @@ TokenRoute MoERouter::Route(const float* hiddenState) {
     const size_t nEmb = config_.hiddenDim;
     const size_t nExp = config_.numExperts;
 
+    // Capture the exact residual stream consumed by the router.  This is
+    // observer-only and remains inert unless the real REAP calibration pass
+    // installs a residual observer.
+    ReapRouteTracker::Instance().ObserveResidual(layerIndex_, hiddenState, nEmb);
+
     // Compute router logits: score = W * x
     // GGUF/ggml ffn_gate_inp is [n_embd, n_expert] with n_embd innermost:
     //   W[e, d] at index e*n_embd + d  (NOT d*n_expert + e).

@@ -1,3 +1,0 @@
-﻿TURN_COUNT=1
----
-role= len=0

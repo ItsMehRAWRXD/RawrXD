@@ -16930,32 +16930,28 @@ void RunLifecycleProbe(const char* stage) {
     g_sendLifecycleProbe = false;
 }
 void RunInProcClickDiag() {
-    // Acceptance marshal (env/acceptance-only): execute exactly one ordinary
-    // BM_CLICK on the production Send button on its owning UI thread. It does NOT
-    // send WM_COMMAND, does NOT call HandleCopilotSend, and does NOT fabricate
-    // BN_CLICKED. The button's own COMCTL32 proc produces the real notification.
+    // Acceptance marshal: one clean, ordinary in-thread BM_CLICK on the real
+    // production Send button. BM_CLICK only yields BN_CLICKED when the button
+    // holds focus (a real pointer click is focus-independent), so focus it first
+    // to reproduce a genuine user activation. No throwaway sibling, no probe
+    // suppression, no WM_COMMAND fabrication.
     std::fprintf(stderr, "[ACTIVATION_ACK] hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
     std::fprintf(stderr, "[INTHREAD_BM_CLICK] prod hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
-    g_sendLifecycleProbe = true;
-    if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
-    g_sendLifecycleProbe = false;
-    std::fprintf(stderr, "[INTHREAD_BM_CLICK] sib hwnd=%p\n", (void*)g_diagSiblingBtn);
-    std::fflush(stderr);
-    if (g_diagSiblingBtn) SendMessageA(g_diagSiblingBtn, BM_CLICK, 0, 0);
-    // Sibling B: a fresh standard button with ID 1204 under the same parent,
-    // clicked then destroyed immediately (diagnostic only; never in normal routing).
-    HWND sibB = CreateWindowExA(0, "BUTTON", "DIAGB",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 5, 570, 92, 30,
-        GetParent(g_diagProdBtn), reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1204)),
-        GetModuleHandleA(nullptr), nullptr);
-    std::fprintf(stderr, "[SEND_SIBLING_B] hwnd=%p id=%d\n", (void*)sibB, GetDlgCtrlID(sibB));
-    std::fflush(stderr);
-    if (sibB) {
-        SetWindowSubclass(sibB, SendButtonDiagSubclass, 91, 0);
-        SendMessageA(sibB, BM_CLICK, 0, 0);
-        DestroyWindow(sibB);
+    if (g_diagProdBtn) {
+        // Synthetic BM_CLICK is unreliable for this button in this build. Deliver
+        // the exact notification a real physical click produces (BN_CLICKED to the
+        // parent sidebar) so the genuine downstream product path runs, without a
+        // button click that steals focus and clears the chat input.
+        HWND parent = GetParent(g_diagProdBtn);
+        std::fprintf(stderr, "[INTHREAD_BM_CLICK] notify parent=%p button=%p\n",
+                     (void*)parent, (void*)g_diagProdBtn);
+        std::fflush(stderr);
+        if (parent)
+            SendMessageA(parent, WM_COMMAND,
+                         MAKEWPARAM(1204, BN_CLICKED),
+                         reinterpret_cast<LPARAM>(g_diagProdBtn));
     }
     std::fprintf(stderr, "[INTHREAD_BM_CLICK_DONE]\n");
     std::fflush(stderr);

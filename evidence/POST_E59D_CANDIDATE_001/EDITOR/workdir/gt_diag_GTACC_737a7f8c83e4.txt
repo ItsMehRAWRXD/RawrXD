@@ -1,3 +1,0 @@
-def add(a, b):
-    // GTACC_737a7f8c83e4
-    

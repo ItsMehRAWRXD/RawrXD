@@ -1,0 +1,4 @@
+BROWSER_HOST=PASS
+NAVIGATE=PASS
+URL=data:text/html,<title>RawrXD</title><body>DOM_OK</body>
+OVERALL=PASS

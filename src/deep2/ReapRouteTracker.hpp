@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -19,6 +20,7 @@ public:
                                         const std::vector<float>&,
                                         const std::vector<int>&,
                                         const std::vector<float>&)>;
+    using ResidualObserver = std::function<void(std::size_t, const float*, std::size_t)>;
 
     static ReapRouteTracker& Instance() {
         static ReapRouteTracker tracker;
@@ -33,6 +35,12 @@ public:
     void Clear() {
         std::lock_guard<std::mutex> lock(mu_);
         observer_ = {};
+        residualObserver_ = {};
+    }
+
+    void InstallResidual(ResidualObserver observer) {
+        std::lock_guard<std::mutex> lock(mu_);
+        residualObserver_ = std::move(observer);
     }
 
     void Observe(std::size_t layer, const std::vector<float>& probabilities,
@@ -46,9 +54,59 @@ public:
         if (copy) copy(layer, probabilities, expertIds, weights);
     }
 
+    void ObserveResidual(std::size_t layer, const float * data, std::size_t width) const {
+        ResidualObserver copy;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            copy = residualObserver_;
+        }
+        if (copy) copy(layer, data, width);
+    }
+
 private:
     mutable std::mutex mu_;
     Observer observer_;
+    ResidualObserver residualObserver_;
+};
+
+struct ReapResidualMetric {
+    uint64_t observations = 0;
+    uint64_t nonfinite = 0;
+    double sumSquares = 0.0;
+    float min = 0.0f;
+    float max = 0.0f;
+};
+
+class ReapResidualAccumulator final {
+public:
+    void Reset() { std::lock_guard<std::mutex> l(mu_); metrics_.clear(); }
+    void Observe(std::size_t layer, const float * data, std::size_t width) {
+        if (!data || width == 0) return;
+        ReapResidualMetric next;
+        next.min = data[0];
+        next.max = data[0];
+        for (std::size_t i = 0; i < width; ++i) {
+            const float v = data[i];
+            if (!std::isfinite(v)) { ++next.nonfinite; continue; }
+            next.min = std::min(next.min, v);
+            next.max = std::max(next.max, v);
+            next.sumSquares += static_cast<double>(v) * static_cast<double>(v);
+        }
+        next.observations = width;
+        std::lock_guard<std::mutex> l(mu_);
+        auto & out = metrics_[layer];
+        if (out.observations == 0) { out.min = next.min; out.max = next.max; }
+        else { out.min = std::min(out.min, next.min); out.max = std::max(out.max, next.max); }
+        out.observations += next.observations;
+        out.nonfinite += next.nonfinite;
+        out.sumSquares += next.sumSquares;
+    }
+    std::unordered_map<std::size_t, ReapResidualMetric> Snapshot() const {
+        std::lock_guard<std::mutex> l(mu_); return metrics_;
+    }
+private:
+    mutable std::mutex mu_;
+    std::unordered_map<std::size_t, ReapResidualMetric> metrics_;
 };
 
 // Deterministic aggregation used by a real calibration caller.  It records

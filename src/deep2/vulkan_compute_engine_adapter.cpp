@@ -242,6 +242,34 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     }
 
     if (!backend_->UploadVector(in, input, cols)) return false;
+    // Diagnostic (RAWRXD_LMHEAD_INPUT_CHECK=1): compare the GPU-resident input
+    // vector (ArenaNormed) against the host post-norm vector, at the lm_head.
+    // Distinguishes a broken upload/staging/sync from GEMV arithmetic.
+    {
+        static const bool s_diag = [] {
+            const char* e = std::getenv("RAWRXD_LMHEAD_INPUT_CHECK");
+            return e && e[0] == '1' && e[1] == '\0';
+        }();
+        if (s_diag && rows > 65535u) {
+            std::vector<float> hostback(static_cast<size_t>(cols), 0.0f);
+            if (backend_->DownloadVector(in, hostback.data(), cols)) {
+                size_t mismatch = 0;
+                float maxabs = 0.0f;
+                for (uint32_t i = 0; i < cols; ++i) {
+                    const float d = std::fabs(hostback[i] - input[i]);
+                    if (d > maxabs) maxabs = d;
+                    if (hostback[i] != input[i]) ++mismatch;
+                }
+                std::fprintf(stderr,
+                    "[LMHEAD_INPUT_CHECK] cols=%u mismatch=%zu maxabs=%.6g "
+                    "host0..2=%.4e %.4e %.4e gpu0..2=%.4e %.4e %.4e\n",
+                    cols, mismatch, maxabs,
+                    input[0], input[1], input[2],
+                    hostback[0], hostback[1], hostback[2]);
+                std::fflush(stderr);
+            }
+        }
+    }
     // Preserve the engine's stable tensor identity through the backend.  A
     // shard-residency pointer may be recycled after eviction; caching by that
     // pointer alone can reuse a different tensor's packed weights.

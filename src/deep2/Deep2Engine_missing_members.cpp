@@ -81,6 +81,18 @@ bool Deep2Engine::forwardTokenAllLayers(float* hidden, size_t seqLen) {
     if (!hidden) return false;
     if (modelWeights.numLayers == 0) return false;
     if (!attentionOutput) return false;
+    {
+        static bool s_pathLogged = false;
+        if (!s_pathLogged) {
+            s_pathLogged = true;
+            const char* b3 = std::getenv("RAWRXD_STAGE_DIGEST");
+            const char* snap = std::getenv("RAWRXD_SNAPSHOT_LAYERS");
+            std::fprintf(stderr,
+                "[FWD_PATH] forwardTokenAllLayers b3digest=%d snapshot=%d\n",
+                b3 ? 1 : 0, (snap && snap[0] == '1') ? 1 : 0);
+            std::fflush(stderr);
+        }
+    }
     if (const char* trace = std::getenv("DEEP2_GPU_FORWARD_TRACE"); trace && trace[0] == '1') {
         std::fprintf(stderr, "[GPU_FORWARD_TRACE] forwardTokenAllLayers seq=%zu vulkan=%d initialized=%d layers=%zu\n",
                      seqLen, vulkanEnabled_ ? 1 : 0, vulkanInitialized_ ? 1 : 0,
@@ -95,14 +107,62 @@ bool Deep2Engine::forwardTokenAllLayers(float* hidden, size_t seqLen) {
     // forward here so totalForwardMs and forwardCount reflect actual tokens.
     ResidencyCounters::BeginForward();
 
+    // Transactional GPU->host fallback: a GPU attempt can overwrite the caller's
+    // hidden buffer (even with NaN) before it fails output validation. Preserve
+    // the pristine input so the host fallback retries the token from a known-good
+    // state instead of a corrupted buffer. Restoring execution counters alone is
+    // NOT a rollback — the hidden state itself must be restored.
+    const std::vector<float> savedHidden(hidden, hidden + config.hiddenDim);
+    bool gpuAttempted = false;
+
     // Give the canonical resident Vulkan path first claim.  It returns false
     // for unsupported topologies or any failed device operation, preserving
     // the existing host implementation as the explicit compatibility path.
     // No GPU counter is promoted unless every layer completes on-device.
+    gpuAttempted = true;
     if (tryGpuTokenForward(hidden)) { ResidencyCounters::EndForward(); return true; }
+    // GPU path failed (or produced invalid output): restore the original input
+    // hidden state before the host fallback so it cannot inherit GPU corruption.
+    if (gpuAttempted)
+    {
+        // Diagnostic (RAWRXD_DUMP_PREROLLBACK=1): capture the GPU's ACTUAL output
+        // BEFORE the transactional restore, which would otherwise hide the first
+        // defective tensor. Reports nonfinite count / first index / head values.
+        static const bool s_dumpPreRollback = [] {
+            const char* e = std::getenv("RAWRXD_DUMP_PREROLLBACK");
+            return e && e[0] == '1' && e[1] == '\0';
+        }();
+        if (s_dumpPreRollback)
+        {
+            int nf = 0;
+            size_t first = static_cast<size_t>(-1);
+            for (size_t i = 0; i < config.hiddenDim; ++i)
+            {
+                if (!std::isfinite(hidden[i])) { if (first == static_cast<size_t>(-1)) first = i; ++nf; }
+            }
+            std::fprintf(stderr,
+                "[PRE_ROLLBACK] nonfinite=%d first=%llu h0..2=%.3e %.3e %.3e\n",
+                nf, static_cast<unsigned long long>(first),
+                hidden[0], hidden[1], hidden[2]);
+            std::fflush(stderr);
+        }
+        std::memcpy(hidden, savedHidden.data(), config.hiddenDim * sizeof(float));
+    }
 
     float* layerInput = hidden;
     float* layerOutput = attentionOutput;
+
+    // CPU per-layer snapshot (RAWRXD_SNAPSHOT_LAYERS=1, decode only): capture
+    // each layer's output (post-residual) before the ping-pong swap, for the
+    // CPU-vs-GPU per-layer bisection. Writes __layer_snaps_cpu.bin.
+    static const bool s_snapCpu = [] {
+        const char* e = std::getenv("RAWRXD_SNAPSHOT_LAYERS");
+        return e && e[0] == '1' && e[1] == '\0';
+    }();
+    std::vector<float> cpuSnaps;
+    const bool snapCpuActive = s_snapCpu && m_inDecode && modelWeights.numLayers > 0;
+    if (snapCpuActive)
+        cpuSnaps.assign(static_cast<size_t>(modelWeights.numLayers) * config.hiddenDim, 0.0f);
 
     for (size_t layer = 0; layer < modelWeights.numLayers; ++layer) {
         // ── Batch 15: Prefetch next layer weights into residency ──
@@ -145,10 +205,24 @@ bool Deep2Engine::forwardTokenAllLayers(float* hidden, size_t seqLen) {
             std::chrono::duration<double, std::milli>(layerT1 - layerT0).count();
         ResidencyCounters::RecordLayerTime(layer, layerMs);
 
+        if (snapCpuActive)
+            std::memcpy(cpuSnaps.data() + layer * config.hiddenDim, layerOutput,
+                        config.hiddenDim * sizeof(float));
+
         // Swap buffers: after the swap layerInput holds the layer's output.
         float* temp = layerInput;
         layerInput = layerOutput;
         layerOutput = temp;
+    }
+
+    if (snapCpuActive) {
+        if (FILE* fp = std::fopen("__layer_snaps_cpu.bin", "wb")) {
+            std::fwrite(cpuSnaps.data(), sizeof(float), cpuSnaps.size(), fp);
+            std::fclose(fp);
+            std::fprintf(stderr, "[CPU_LAYER_SNAP] wrote %zu floats (layers 0..%zu)\n",
+                         cpuSnaps.size(), modelWeights.numLayers - 1);
+            std::fflush(stderr);
+        }
     }
 
     // The final hidden state is in layerInput after the last swap.
@@ -214,6 +288,18 @@ bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, si
                 "instruction=%p fault=%p stopping generation\n",
                 layer, static_cast<unsigned long>(code), address,
                 reinterpret_cast<const void*>(faultAddress));
+        // ASLR-independent location: log the module base and the RVA of the
+        // faulting instruction so the exact null-dereference site can be
+        // resolved offline (llvm-symbolizer --obj=deep2_openai_server.exe).
+        {
+            HMODULE exeMod = GetModuleHandleA(nullptr);
+            const uintptr_t base = reinterpret_cast<uintptr_t>(exeMod);
+            const uintptr_t addr = reinterpret_cast<uintptr_t>(address);
+            const uintptr_t rva = (addr >= base) ? (addr - base) : 0;
+            std::fprintf(stderr, "[B3_ABORT] module_base=%p instruction_rva=0x%llx\n",
+                         static_cast<const void*>(exeMod),
+                         static_cast<unsigned long long>(rva));
+        }
         fflush(stderr);
         return false;
     }

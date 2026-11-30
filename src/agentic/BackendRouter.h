@@ -25,11 +25,13 @@
 #include "InferenceBackend.h"
 #include "Deep2Backend.h"
 #include "OllamaBackend.h"
+#include "BackendModifiers.h"
 #include <memory>
 #include <atomic>
 #include <mutex>
 #include <thread>
 #include <condition_variable>
+#include <utility>
 
 namespace RawrXD {
 namespace Agent {
@@ -90,6 +92,14 @@ public:
     void SetPrimaryModel(const std::string& model);
     void SetFallbackModel(const std::string& model);
     void SetEndpoints(const std::string& primary, const std::string& fallback);
+
+    // Shared Deep2-style policy seam applied to every backend and request path.
+    void SetModifierConfig(const BackendModifierConfig& config) { m_modifiers.SetConfig(config); }
+    BackendModifierConfig GetModifierConfig() const { return m_modifiers.GetConfig(); }
+    BackendModifierStats GetModifierStats() const { return m_modifiers.GetStats(); }
+    void AddResponseModifier(BackendModifiers::ResponseModifier modifier) {
+        m_modifiers.AddResponseModifier(std::move(modifier));
+    }
 
     // ---- Health ----
     BackendHealth GetPrimaryHealth() const;
@@ -153,6 +163,7 @@ private:
     // ---- Backend instances ----
     std::unique_ptr<Deep2Backend> m_deep2;
     std::unique_ptr<OllamaBackend> m_ollama;
+    BackendModifiers m_modifiers;
 
     std::atomic<bool> m_initialized{false};
     std::atomic<BackendMode> m_mode{BackendMode::Auto};

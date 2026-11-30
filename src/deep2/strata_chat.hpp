@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -114,7 +115,7 @@ public:
         if (!executor_) return false;
         const auto& logits = executor_->Logits();
         if (logits.empty()) return false;
-        uint64_t best = 0;
+        std::fprintf(stderr, "STRATA_PRESAMPLE size=%zu\n", logits.size()); if (const char* dp = std::getenv("RAWRXD_STRATA_LOGIT_DUMP")) { if (*dp) { std::ofstream df(dp, std::ios::binary | std::ios::trunc); df.write(reinterpret_cast<const char*>(logits.data()), static_cast<std::streamsize>(logits.size() * sizeof(float))); } }        uint64_t best = 0;
         for (size_t i = 1; i < logits.size(); ++i)
             if (logits[i] > logits[best]) best = i;
         nextToken = (uint32_t)best;

@@ -315,7 +315,14 @@ InferenceResult BackendRouter::ChatSync(
     RouteToBackend(selected, backend->GetConfig().model);
     CliTrace(selected == BackendKind::Ollama ? "ChatSync:ollama" : "ChatSync:deep2");
     LogRouterSelection(selected, m_mode.load(), "ChatSync");
-    InferenceResult result = backend->ChatSync(messages, tools);
+    std::vector<ChatMessage> normalized = messages;
+    BackendConfig backend_config = backend->GetConfig();
+    std::string modifier_error;
+    if (!m_modifiers.PrepareRequest(normalized, backend_config, modifier_error)) {
+        return InferenceResult::Error(modifier_error);
+    }
+    backend->SetConfig(backend_config);
+    InferenceResult result = m_modifiers.FinalizeResult(backend->ChatSync(normalized, tools));
     CliTrace("ChatSync:return");
     return result;
 }
@@ -357,8 +364,23 @@ bool BackendRouter::ChatStream(
     }
 
     RouteToBackend(selected, backend->GetConfig().model);
-    return backend->ChatStream(messages, tools, on_token, on_tool_call,
-                               on_done, on_error);
+    std::vector<ChatMessage> normalized = messages;
+    BackendConfig backend_config = backend->GetConfig();
+    std::string modifier_error;
+    if (!m_modifiers.PrepareRequest(normalized, backend_config, modifier_error)) {
+        if (on_error) on_error(modifier_error);
+        return false;
+    }
+    backend->SetConfig(backend_config);
+    auto modified_token = [this, on_token](const std::string& token) {
+        if (on_token) on_token(m_modifiers.SanitizeToken(token));
+    };
+    auto modified_done = [this, on_done](const std::string& response, uint64_t ptok,
+                                         uint64_t ctok, double tps) {
+        if (on_done) on_done(m_modifiers.SanitizeStreamResult(response), ptok, ctok, tps);
+    };
+    return backend->ChatStream(normalized, tools, modified_token, on_tool_call,
+                               modified_done, on_error);
 }
 
 InferenceResult BackendRouter::FIMSync(
@@ -387,7 +409,15 @@ InferenceResult BackendRouter::FIMSync(
     }
 
     RouteToBackend(selected, backend->GetConfig().model);
-    return backend->FIMSync(prefix, suffix, filename);
+    BackendConfig backend_config = backend->GetConfig();
+    std::string modifier_error;
+    std::string normalized_prefix = prefix;
+    std::string normalized_suffix = suffix;
+    if (!m_modifiers.PrepareFIM(normalized_prefix, normalized_suffix, backend_config, modifier_error)) {
+        return InferenceResult::Error(modifier_error);
+    }
+    backend->SetConfig(backend_config);
+    return m_modifiers.FinalizeResult(backend->FIMSync(normalized_prefix, normalized_suffix, filename));
 }
 
 bool BackendRouter::FIMStream(
@@ -421,7 +451,24 @@ bool BackendRouter::FIMStream(
     }
 
     RouteToBackend(selected, backend->GetConfig().model);
-    return backend->FIMStream(prefix, suffix, filename, on_token, on_done, on_error);
+    BackendConfig backend_config = backend->GetConfig();
+    std::string modifier_error;
+    std::string normalized_prefix = prefix;
+    std::string normalized_suffix = suffix;
+    if (!m_modifiers.PrepareFIM(normalized_prefix, normalized_suffix, backend_config, modifier_error)) {
+        if (on_error) on_error(modifier_error);
+        return false;
+    }
+    backend->SetConfig(backend_config);
+    auto modified_token = [this, on_token](const std::string& token) {
+        if (on_token) on_token(m_modifiers.SanitizeToken(token));
+    };
+    auto modified_done = [this, on_done](const std::string& response, uint64_t ptok,
+                                         uint64_t ctok, double tps) {
+        if (on_done) on_done(m_modifiers.SanitizeStreamResult(response), ptok, ctok, tps);
+    };
+    return backend->FIMStream(normalized_prefix, normalized_suffix, filename,
+                              modified_token, modified_done, on_error);
 }
 
 void BackendRouter::Cancel() {

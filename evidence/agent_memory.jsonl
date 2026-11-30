@@ -124,3 +124,37 @@
 {"content":"0 --model: You are a helpful assistant. Follow the user's: You are helpful assistant. Follow the user'\nTheatre of the sun.\nTheatre of the theatre\nTheatre of the theatre\nTheatre of the theatre\nTheatre of the theatre\nTheatre of the theatre\nThe","role":"assistant","type":"turn","verified":true}
 {"content":"What is 2+2? --model dummy.gguf","role":"user","type":"turn","verified":true}
 {"content":"o\n Резуpitifulupermitthealthrough, and the, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and,","role":"assistant","type":"turn","verified":true}
+{"content":"--model F:\\rawrxd\\gemma3-1b-Q2_K.gguf What is the capital of France? Answer in one sentence.","role":"user","type":"turn","verified":true}
+{"content":"The capital of France is Paris.","role":"assistant","type":"turn","verified":false}
+{"content":"--model F:\\rawrxd\\phi3-mini-Q2_K.gguf What is the capital of France? Answer in one sentence.","role":"user","type":"turn","verified":true}
+{"content":"The capital of France is Paris.","role":"assistant","type":"turn","verified":false}
+{"content":"--model F:\\rawrxd\\llama3.2-3b-Q2_K.gguf What is the capital of France? Answer in one sentence.","role":"user","type":"turn","verified":true}
+{"content":"The capital of France is Paris.","role":"assistant","type":"turn","verified":false}
+{"content":"--help","role":"user","type":"turn","verified":true}
+{"content":"The available commands are:\n\n- answer: Responds to a user's question.\n- help: Displays this help message.\n- debug: Performs debugging on a given model.\n- project: Displays information about the current project.\n- quit: Quits the conversation.\n\nPlease use one of the above commands.","role":"assistant","type":"turn","verified":false}
+{"content":"Reply with exactly one word: what is the capital of France?","role":"user","type":"turn","verified":true}
+{"content":"Paris","role":"assistant","type":"turn","verified":false}
+{"content":"Reply with exactly one word: what is the capital of France?","role":"user","type":"turn","verified":true}
+{"content":"\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nButlerrers to theatericed\nTheirons towers\nThe towers\nThe towers\nThe towers\nThe towers\nThe towers\nThe towers\nThe towers\nThe towers","role":"assistant","type":"turn","verified":true}
+{"content":"Reply with exactly one word: what is the capital of France?","role":"user","type":"turn","verified":true}
+{"content":"\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nWHEREwithindependent of theateroom.\n\nBasedeponymous\n\nBasedeponymous\n\nBasedeponymous\n\nBasedeponymous\n\nBasedeponymous\n\nBasedeponymous\n\n","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"--backend=strata Reply with exactly: OK","role":"user","type":"turn","verified":true}
+{"content":"\n    ```\n\n    The `strata` backend is a simple in-memory backend that is used for testing.\n\n    ```sh\n    $ stratos --backend=strata get --key=foo\n    ```\n\n    This will return `None` because there is no key `foo","role":"assistant","type":"turn","verified":true}
+{"content":"What is 2+2? Reply with just the number.","role":"user","type":"turn","verified":true}
+{"content":"2","role":"assistant","type":"turn","verified":false}

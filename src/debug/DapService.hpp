@@ -6,14 +6,25 @@
 #include <map>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <windows.h>
 
 namespace RawrXD {
 namespace Debug {
 
-enum class DapState { Disconnected, Initializing, Ready, Running, Stopped, Terminated };
+enum class DapState { Disconnected, Initializing, Ready, Running, Paused, Stopped, Terminated };
 enum class OutputChannel { Stdout, Stderr, Console };
+
+inline DapState StringToState(const std::string& s) {
+    if (s == "Ready") return DapState::Ready;
+    if (s == "Running") return DapState::Running;
+    if (s == "Paused") return DapState::Paused;
+    if (s == "Stopped") return DapState::Stopped;
+    if (s == "Terminated") return DapState::Terminated;
+    if (s == "Initializing") return DapState::Initializing;
+    return DapState::Disconnected;
+}
 
 inline const char* StateToString(DapState s) {
     switch (s) {
@@ -21,6 +32,7 @@ inline const char* StateToString(DapState s) {
         case DapState::Initializing: return "Initializing";
         case DapState::Ready: return "Ready";
         case DapState::Running: return "Running";
+        case DapState::Paused: return "Paused";
         case DapState::Stopped: return "Stopped";
         case DapState::Terminated: return "Terminated";
     }
@@ -30,8 +42,46 @@ inline const char* StateToString(DapState s) {
 struct LaunchConfig {
     std::string program;
     std::string workingDir;
+    std::string workingDirectory;
     std::string arguments;
+    std::vector<std::string> args;
+    std::vector<std::string> env;
+    std::string debuggerType;
     bool stopOnEntry = true;
+};
+
+struct StackFrame {
+    uint32_t id = 0;
+    std::string name;
+    std::string source;
+    std::string file;
+    uint32_t line = 0;
+    uint32_t column = 0;
+};
+
+struct ThreadInfo { uint32_t id = 0; std::string name; bool isStopped = false; };
+
+struct Variable {
+    std::string name;
+    std::string value;
+    std::string type;
+    uint32_t variablesReference = 0;
+    bool isExpandable = false;
+};
+
+struct Breakpoint {
+    uint32_t id = 0;
+    std::string source;
+    uint32_t line = 0;
+    bool verified = false;
+};
+
+struct DapResult {
+    bool success = false;
+    std::string error;
+    static DapResult Ok() { return DapResult{true, {}}; }
+    static DapResult Fail(const std::string& e) { return DapResult{false, e}; }
+    explicit operator bool() const { return success; }
 };
 
 class DapService {

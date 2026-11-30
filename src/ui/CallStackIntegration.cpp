@@ -22,6 +22,8 @@ void RegisterWithDapService() {
     Debug::DapService::instance().setCallbacks({});
 }
 
+bool IsInitialized() { return g_hwnd != nullptr; }
+
 void UnregisterFromDapService() { g_registered = false; }
 void Shutdown() { g_hwnd = nullptr; g_panel = nullptr; g_registered = false; }
 

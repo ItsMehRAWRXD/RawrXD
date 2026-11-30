@@ -1758,7 +1758,7 @@ static int processAutoModel(const std::string& model,
         fs::create_directories(outputDir, ec);
         RawrXD::Reap::RuntimeRequest runtimeRequest;
         runtimeRequest.model = model;
-        runtimeRequest.target = std::to_string(inventory.totalBytes) + "/" +
+        runtimeRequest.target = std::to_string(inventory.totalBytes) + "B/" +
                                 std::to_string(activeExperts);
         runtimeRequest.mode = mode;
         runtimeRequest.prompt = options.prompt;

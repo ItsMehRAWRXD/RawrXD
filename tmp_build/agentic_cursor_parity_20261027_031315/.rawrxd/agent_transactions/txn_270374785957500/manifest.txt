@@ -1,3 +1,0 @@
-state=pending
-target=calc.cpp
-backup=F:\rawrxd\tmp_build\agentic_cursor_parity_20261027_031315\.rawrxd\agent_transactions\txn_270374785957500\before.bin

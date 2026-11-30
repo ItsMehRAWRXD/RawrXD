@@ -1,3 +1,0 @@
-state=rolled_back
-target=calc.cpp
-backup=F:\rawrxd\tmp_build\agentic_ollama_20261027_032311\.rawrxd\agent_transactions\txn_270970705704400\before.bin

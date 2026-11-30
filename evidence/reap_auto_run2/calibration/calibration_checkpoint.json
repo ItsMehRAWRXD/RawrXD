@@ -1,0 +1,33 @@
+{
+  "schema": "RAWRXD_REAP_CALIBRATION_CHECKPOINT_001",
+  "model_path": "F:\\rawrxd\\models\\gpt-oss_latest.gguf",
+  "model_sha256": "e7b273f9636059a689e3ddcab3716e4f65abe0143ac978e46673ad0e52d09efb",
+  "config_hash": "6bf3adbde0177123",
+  "num_layers": 24,
+  "num_experts": 32,
+  "top_k": 4,
+  "prompts": [
+    {
+      "prompt": "Write a Python function to calculate the Fibonacci sequence.",
+      "hash": "549274c049e5a794",
+      "completed_tokens": 600
+    },
+    {
+      "prompt": "Explain the concept of recursion in programming.",
+      "hash": "331d5b071fafaca4",
+      "completed_tokens": 552
+    },
+    {
+      "prompt": "What is the difference between a list and a tuple in Python?",
+      "hash": "9d26ad204ecc951a",
+      "completed_tokens": 672
+    },
+    {
+      "prompt": "Implement a binary search algorithm.",
+      "hash": "ba39b487cff340cf",
+      "completed_tokens": 504
+    }
+  ],
+  "total_tokens": 2328,
+  "timestamp": 1796079997
+}

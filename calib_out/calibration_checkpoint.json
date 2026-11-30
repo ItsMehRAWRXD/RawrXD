@@ -1,0 +1,18 @@
+{
+  "schema": "RAWRXD_REAP_CALIBRATION_CHECKPOINT_001",
+  "model_path": "models\\deepseek-coder-v2_16b.gguf",
+  "model_sha256": "5ff0abeeac1d2dbdd5455c0b49ba3b29a9ce3c1fb181b2eef2e948689d55d046",
+  "config_hash": "bc07351ed55b4a3",
+  "num_layers": 27,
+  "num_experts": 64,
+  "top_k": 6,
+  "prompts": [
+    {
+      "prompt": "Write a Python function to calculate Fibonacci sequence.",
+      "hash": "62586bdfe5ca93c7",
+      "completed_tokens": 546
+    }
+  ],
+  "total_tokens": 546,
+  "timestamp": 1795038142
+}

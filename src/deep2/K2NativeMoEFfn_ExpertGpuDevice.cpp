@@ -55,6 +55,16 @@ bool PinExpert(CPUInference::VulkanCompute* vc, unsigned stick, int gt,
     const uint64_t p3 = DualStickExpertPin(layer, expertId, 3);
     const uint32_t rI = (uint32_t)I, cH = (uint32_t)H, rH = (uint32_t)H,
                    cI = (uint32_t)I;
+    if (!acquireMiss) {
+        const bool ready =
+            vc->HasPinnedGemvWeight(p1, gb, rI, cH) &&
+            vc->HasPinnedGemvWeight(p2, ub, rI, cH) &&
+            vc->HasPinnedGemvWeight(p3, db, rH, cI);
+        if (!ready) return false;
+        return vc->TouchPinnedGemvWeight(p1, gb, rI, cH) &&
+               vc->TouchPinnedGemvWeight(p2, ub, rI, cH) &&
+               vc->TouchPinnedGemvWeight(p3, db, rH, cI);
+    }
     VkBuffer w = nullptr;
     if (!vc->EnsurePinnedPackedWeightType(gt, g, gb, rI, cH, w, p1)) return false;
     if (!vc->EnsurePinnedPackedWeightType(ut, u, ub, rI, cH, w, p2)) return false;

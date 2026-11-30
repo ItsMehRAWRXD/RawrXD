@@ -25,13 +25,13 @@ void scmin(uint base, uint j, out uint sc, out uint m) {
 }
 
 void main() {
-  if (gl_LocalInvocationID.x != 0u) return;
+  if (gl_LocalInvocationID.x != 0u) return; for(int ci=0;ci<18;++ci) y[ci]=float(ci);
   uint row = gl_WorkGroupID.x;
   if (row >= pc.rows) return;
   uint nblk = (pc.cols + 255u) / 256u;
   uint rowOff = row * nblk * 144u;
   float sum = 0.0;
-  int gdot0[4]; int gdot1[4]; int gsum0[4]; int gsum1[4];
+  int gdot0[4]; int gdot1[4]; int gsum0[4]; int gsum1[4]; int gm0[4]; int gm1[4];
   float dbgAd = 0.0;
   for (uint b = 0u; b < nblk; ++b) {
     uint blk = rowOff + b * 144u;
@@ -66,10 +66,10 @@ void main() {
         sumq0 += q0;
         sumq1 += q1;
       }
-      gdot0[j]=dot0; gdot1[j]=dot1; gsum0[j]=sumq0; gsum1[j]=sumq1; y[9+2*j]=float(sumq0); y[10+2*j]=float(sumq1);
+      gdot0[j]=dot0; gdot1[j]=dot1; gsum0[j]=sumq0; gsum1[j]=sumq1; gm0[j]=int(m0); gm1[j]=int(m1); y[9+2*j]=float(sumq0); y[10+2*j]=float(sumq1);
       sum += d * float(sc0) * float(dot0) - dmin * float(m0) * float(sumq0);
       sum += d * float(sc1) * float(dot1) - dmin * float(m1) * float(sumq1);
     }
   }
-  y[0]=dbgAd; for(int g=0;g<4;++g){ y[1+2*g]=float(gdot0[g]); y[2+2*g]=float(gdot1[g]); y[9+2*g]=float(gsum0[g]); y[10+2*g]=float(gsum1[g]); } y[17]=sum;
+  y[0]=dbgAd; for(int g=0;g<4;++g){ y[1+2*g]=float(gm0[g]); y[2+2*g]=float(gm1[g]); y[9+2*g]=float(gsum0[g]); y[10+2*g]=float(gsum1[g]); } y[17]=sum;
 }

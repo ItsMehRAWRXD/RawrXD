@@ -149,7 +149,9 @@ public:
         uint64_t unmaps = 0;
     };
 
-    explicit TensorResidencyCache(Config cfg = {}) : cfg_(cfg), tick_(0) {
+    TensorResidencyCache() : TensorResidencyCache(Config{}) {}
+
+    explicit TensorResidencyCache(Config cfg) : cfg_(cfg), tick_(0) {
 #if defined(_WIN32)
         // MapViewOfFile requires alignment to the system allocation granularity
         // (typically 64 KiB), not the 4 KiB page size. Using page_size for

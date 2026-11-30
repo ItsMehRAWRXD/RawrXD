@@ -13,6 +13,8 @@
 #include "Deep2MultiGpuLayerPlan.hpp"
 #include "GpuTransferCounters.hpp"
 #include "QuantKernelRegistry.hpp"
+#include "generic_vulkan_matmul.hpp"
+#include "MoEWeightsLoader.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -163,7 +165,8 @@ bool mlaLayerReady(const LayerWeights& lw, bool isMoe) noexcept {
 bool supportedDenseWeight(const WeightTensor& wt) noexcept {
     if (!usableWeight(wt)) return false;
     if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_F32) ||
-        wt.type == static_cast<int>(GGMLType::GGML_TYPE_F16))
+        wt.type == static_cast<int>(GGMLType::GGML_TYPE_F16) ||
+        wt.type == static_cast<int>(GGMLType::GGML_TYPE_BF16))
         return true;
     return gpuPackedType(wt.type);
 }
@@ -293,8 +296,23 @@ bool Deep2Engine::forwardLayerGpuResident(
                      usableWeight(lw.ffnNorm) &&
                      ffnReady;
     } else {
-        // Dense layer: check for standard weights
-        layerReady = denseLayerReady(lw);
+        // Standard-attention MoE layers carry their FFN projections in the
+        // per-expert banks, not in the dense wGate/wUp/wDown fields.
+        if (!lw.moeGate.empty() ||
+            (lw.moeRouter.data && moeWeightProxy_ && moeWeightProxy_->IsAttached())) {
+            layerReady = usableWeight(lw.attnNorm) &&
+                         usableWeight(lw.wq) && usableWeight(lw.wk) &&
+                         usableWeight(lw.wv) && usableWeight(wo) &&
+                         usableWeight(lw.ffnNorm) &&
+                         usableWeight(lw.moeRouter) &&
+                         ((!lw.moeGate.empty() &&
+                           lw.moeGate.size() == lw.moeUp.size() &&
+                           lw.moeGate.size() == lw.moeDown.size()) ||
+                          usableWeight(lw.moeRouter));
+        } else {
+            // Dense layer: check for standard weights.
+            layerReady = denseLayerReady(lw);
+        }
     }
     
     if (!layerReady) return reject("reject: layer not ready");
@@ -355,10 +373,13 @@ bool Deep2Engine::forwardLayerGpuResident(
         if (lw.wv.rows != static_cast<size_t>(kvDim))
             return reject("reject: wv.rows mismatch");
         const WeightTensor& wo_check = lw.wo.data ? lw.wo : lw.attnO;
-        if (wo_check.rows != hidden || wo_check.cols != hidden)
+        if (wo_check.rows != hidden ||
+            (wo_check.cols != hidden &&
+             wo_check.cols != static_cast<size_t>(heads * headDim)))
             return reject("reject: wo shape mismatch");
     }
-    if (lw.wDown.rows != hidden || lw.wDown.cols != intermediate)
+    if (lw.moeGate.empty() && !usableWeight(lw.moeRouter) &&
+        (lw.wDown.rows != hidden || lw.wDown.cols != intermediate))
         return reject("reject: wDown shape mismatch");
 
     const float* attnNorm = ensureF32(lw.attnNorm, vulkanWeightF32_);
@@ -446,6 +467,25 @@ bool Deep2Engine::forwardLayerGpuResident(
     auto gemv = [&](const WeightTensor& wt, DeviceBuf& input,
                     DeviceBuf& output, uint32_t rows, uint32_t cols) -> bool {
         if (!supportedDenseWeight(wt)) return false;
+        // MXFP4 is a packed GGML format.  It is intentionally executed by
+        // the canonical GGML Vulkan backend because Deep2's hand-written
+        // quant-dot shader does not implement its block layout.  Keep the
+        // activation transfer explicit: this is a GPU matvec, not a host
+        // dequantization or F32 expansion fallback.
+        if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4)) {
+            std::vector<float> inputHost(cols);
+            std::vector<float> outputHost(rows);
+            if (!gpu->DownloadBuf(input, inputHost.data(), cols)) return false;
+            const bool ok = RawrXD::Deep2::GenericVulkan::MatVec(
+                static_cast<int32_t>(gpu->Backend()->physicalInfo().ordinal),
+                static_cast<ggml_type>(GGML_TYPE_MXFP4),
+                wt.data, wt.sizeBytes, rows, cols,
+                inputHost.data(), outputHost.data());
+            if (!ok || !gpu->UploadBuf(output, outputHost.data(), rows))
+                return false;
+            ++counters.opSubmits;
+            return true;
+        }
         const bool packed = gpuPackedType(wt.type);
         bool ok = false;
         if (packed) {
@@ -622,7 +662,9 @@ bool Deep2Engine::forwardLayerGpuResident(
     ++counters.softmaxOps;
     ++counters.attnValueOps;
 
-    if (!gemv(wo, gpu->ArenaAttn(), gpu->ArenaDown(), hidden, hidden) ||
+    if (!gemv(wo, gpu->ArenaAttn(), gpu->ArenaDown(),
+              static_cast<uint32_t>(wo.rows),
+              static_cast<uint32_t>(wo.cols)) ||
         !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
                                   gpu->ArenaResidual(), hidden))
         return fail();
@@ -631,7 +673,9 @@ bool Deep2Engine::forwardLayerGpuResident(
 
     // FFN: Dense or MoE
     bool ffnOk = false;
-    if (modelWeights.isMoE && !lw.moeGate.empty()) {
+    if (modelWeights.isMoE &&
+        (!lw.moeGate.empty() ||
+         (lw.moeRouter.data && moeWeightProxy_ && moeWeightProxy_->IsAttached()))) {
         // MoE FFN path - download normed hidden, run MoE on CPU, upload result
         std::vector<float> normedHiddenHost(hidden);
         if (!gpu->DownloadBuf(gpu->ArenaNormed(), normedHiddenHost.data(), hidden)) {
@@ -648,9 +692,9 @@ bool Deep2Engine::forwardLayerGpuResident(
         routerView.key = weightKey(lw.moeRouter);
         
         // Dispatch GPU router: logits = routerWeights * normedHidden
-        std::vector<int> expertIds;
-        std::vector<float> expertWeights;
         const uint32_t topK = static_cast<uint32_t>(modelWeights.numExpertsPerToken);
+        std::vector<int> expertIds(topK, -1);
+        std::vector<float> expertWeights(topK, 0.0f);
         if (!gpu->DispatchRouter(routerView, normedHiddenHost.data(), expertIds, expertWeights, static_cast<int>(topK))) {
             return fail();
         }
@@ -703,47 +747,102 @@ bool Deep2Engine::forwardLayerGpuResident(
         for (uint32_t i = 0; i < static_cast<uint32_t>(expertIds.size()); ++i) {
             int expertId = expertIds[i];
             float weight = expertWeights[i];
-            if (expertId < 0 || static_cast<size_t>(expertId) >= lw.moeGate.size()) continue;
+            if (expertId < 0) continue;
+
+            WeightTensor gateViewWt;
+            WeightTensor upViewWt;
+            WeightTensor downViewWt;
+            const WeightTensor* gateWt = nullptr;
+            const WeightTensor* upWt = nullptr;
+            const WeightTensor* downWt = nullptr;
+            if (static_cast<size_t>(expertId) < lw.moeGate.size() &&
+                static_cast<size_t>(expertId) < lw.moeUp.size() &&
+                static_cast<size_t>(expertId) < lw.moeDown.size()) {
+                gateWt = &lw.moeGate[expertId];
+                upWt = &lw.moeUp[expertId];
+                downWt = &lw.moeDown[expertId];
+            } else if (moeWeightProxy_ && moeWeightProxy_->IsAttached() &&
+                       moeWeightsLoader_) {
+                const MoEWeightHandle handle =
+                    moeWeightProxy_->Acquire(static_cast<int>(layer), expertId);
+                if (!handle.valid) continue;
+                size_t gateBytes = 0, upBytes = 0, downBytes = 0;
+                const ExpertProjectionInfo* gateInfo = nullptr;
+                const ExpertProjectionInfo* upInfo = nullptr;
+                const ExpertProjectionInfo* downInfo = nullptr;
+                for (const auto& info : moeWeightsLoader_->GetExpertProjections()) {
+                    if (info.layerIdx != static_cast<int>(layer) || info.expertIdx != -1)
+                        continue;
+                    if (info.proj == ExpertProjection::Gate) { gateInfo = &info; gateBytes = info.bytesPerExpert; }
+                    if (info.proj == ExpertProjection::Up) { upInfo = &info; upBytes = info.bytesPerExpert; }
+                    if (info.proj == ExpertProjection::Down) { downInfo = &info; downBytes = info.bytesPerExpert; }
+                }
+                if (!upInfo || !downInfo || !handle.upWeights || !handle.downWeights)
+                    continue;
+                const auto makeView = [&](WeightTensor& dst, const void* data,
+                                          const ExpertProjectionInfo* info,
+                                          size_t rows, size_t cols,
+                                          const char* suffix) {
+                    if (!data || !info) return false;
+                    dst.data = const_cast<void*>(data);
+                    dst.type = static_cast<int>(info->type);
+                    dst.rows = rows;
+                    dst.cols = cols;
+                    dst.sizeBytes = info->bytesPerExpert;
+                    dst.name = "blk." + std::to_string(layer) + "." + suffix +
+                               ".expert." + std::to_string(expertId);
+                    dst.mapped = true;
+                    return true;
+                };
+                if (gateInfo && handle.gateWeights &&
+                    !makeView(gateViewWt, handle.gateWeights, gateInfo,
+                              moeConfig_.expertDim, hidden, "ffn_gate_exps"))
+                    continue;
+                if (!makeView(upViewWt, handle.upWeights, upInfo,
+                              moeConfig_.expertDim, hidden, "ffn_up_exps") ||
+                    !makeView(downViewWt, handle.downWeights, downInfo,
+                              hidden, moeConfig_.expertDim, "ffn_down_exps"))
+                    continue;
+                gateWt = gateInfo ? &gateViewWt : nullptr;
+                upWt = &upViewWt;
+                downWt = &downViewWt;
+            }
             
-            const WeightTensor& gateWt = lw.moeGate[expertId];
-            const WeightTensor& upWt = lw.moeUp[expertId];
-            const WeightTensor& downWt = lw.moeDown[expertId];
-            
-            if (!gateWt.data || !upWt.data || !downWt.data) continue;
+            if (!upWt || !downWt || !upWt->data || !downWt->data) continue;
             
             Gpu::GpuWeightView gateView, upView, downView;
-            gateView.data = gateWt.data;
-            gateView.rows = static_cast<uint32_t>(gateWt.rows);
+            gateView.data = gateWt ? gateWt->data : upWt->data;
+            gateView.rows = static_cast<uint32_t>(gateWt ? gateWt->rows : upWt->rows);
             gateView.cols = hidden;
-            gateView.type = gateWt.type;
-            gateView.bytes = gateWt.sizeBytes;
-            gateView.key = weightKey(gateWt);
+            gateView.type = gateWt ? gateWt->type : upWt->type;
+            gateView.bytes = gateWt ? gateWt->sizeBytes : upWt->sizeBytes;
+            gateView.key = weightKey(gateWt ? *gateWt : *upWt);
             
-            upView.data = upWt.data;
-            upView.rows = static_cast<uint32_t>(upWt.rows);
+            upView.data = upWt->data;
+            upView.rows = static_cast<uint32_t>(upWt->rows);
             upView.cols = hidden;
-            upView.type = upWt.type;
-            upView.bytes = upWt.sizeBytes;
-            upView.key = weightKey(upWt);
+            upView.type = upWt->type;
+            upView.bytes = upWt->sizeBytes;
+            upView.key = weightKey(*upWt);
             
-            downView.data = downWt.data;
+            downView.data = downWt->data;
             downView.rows = hidden;
-            downView.cols = static_cast<uint32_t>(gateWt.rows);
-            downView.type = downWt.type;
-            downView.bytes = downWt.sizeBytes;
-            downView.key = weightKey(downWt);
+            downView.cols = static_cast<uint32_t>(upWt->rows);
+            downView.type = downWt->type;
+            downView.bytes = downWt->sizeBytes;
+            downView.key = weightKey(*downWt);
             
-            std::vector<float> expertOutput(static_cast<uint32_t>(gateWt.rows));
+            std::vector<float> expertOutput(static_cast<uint32_t>(upWt->rows));
             if (!gpu->RunExpertFFN(gateView, upView, downView,
                                    normedHiddenHost.data(), expertOutput.data(),
-                                   hidden, static_cast<uint32_t>(gateWt.rows),
+                                   hidden, static_cast<uint32_t>(upWt->rows),
                                    workEpoch_)) {
                 return fail();
             }
             ++counters.expertOps;
             
             // Scale and accumulate expert output
-            for (uint32_t j = 0; j < static_cast<uint32_t>(gateWt.rows); ++j) {
+            for (uint32_t j = 0; j < static_cast<uint32_t>(upWt->rows); ++j) {
                 if (j < hidden) ffnOutputHost[j] += expertOutput[j] * weight;
             }
             ++counters.ffnActOps;
@@ -1184,19 +1283,37 @@ bool Deep2Engine::tryGpuTokenForward(float* hidden) {
         // wk/wv projections, so a dense-only check rejects them as incomplete.
         const LayerWeights& lw = modelWeights.layers[i];
         const bool isMla = layerIsMla(lw);
-        if (!(isMla ? mlaLayerReady(lw, modelWeights.isMoE) : denseLayerReady(lw))) {
+        const bool isStandardMoe =
+            !isMla &&
+            (!lw.moeGate.empty() || usableWeight(lw.moeRouter));
+        const bool ready = isMla
+            ? mlaLayerReady(lw, modelWeights.isMoE)
+            : (isStandardMoe
+                ? (usableWeight(lw.attnNorm) && usableWeight(lw.wq) &&
+                   usableWeight(lw.wk) && usableWeight(lw.wv) &&
+                   usableWeight(lw.wo.data ? lw.wo : lw.attnO) &&
+                   usableWeight(lw.ffnNorm) && usableWeight(lw.moeRouter) &&
+                   ((!lw.moeGate.empty() &&
+                     lw.moeGate.size() == lw.moeUp.size() &&
+                     lw.moeGate.size() == lw.moeDown.size()) ||
+                    (moeWeightProxy_ && moeWeightProxy_->IsAttached())))
+                : denseLayerReady(lw));
+        if (!ready) {
             if (gpuForwardTraceEnabled()) {
                 std::fprintf(stderr,
                     "[GPU_FORWARD_TRACE] reject: layer=%zu missing weights "
                     "mla=%d attnNorm=%d wq=%d wk=%d wv=%d wo=%d ffnNorm=%d gate=%d up=%d down=%d "
-                    "attnKV_a_mqa=%d attnK_b=%d\n",
+                    "attnKV_a_mqa=%d attnK_b=%d router=%d proxy=%d expertBanks=%zu/%zu/%zu\n",
                     i, isMla ? 1 : 0,
                     usableWeight(lw.attnNorm), usableWeight(lw.wq),
                     usableWeight(lw.wk), usableWeight(lw.wv),
                     usableWeight(lw.wo.data ? lw.wo : lw.attnO),
                     usableWeight(lw.ffnNorm), usableWeight(lw.wGate),
                     usableWeight(lw.wUp), usableWeight(lw.wDown),
-                    usableWeight(lw.attnKV_a_mqa), usableWeight(lw.attnK_b));
+                    usableWeight(lw.attnKV_a_mqa), usableWeight(lw.attnK_b),
+                    usableWeight(lw.moeRouter),
+                    (moeWeightProxy_ && moeWeightProxy_->IsAttached()) ? 1 : 0,
+                    lw.moeGate.size(), lw.moeUp.size(), lw.moeDown.size());
                 std::fflush(stderr);
             }
             return false;
@@ -1204,7 +1321,7 @@ bool Deep2Engine::tryGpuTokenForward(float* hidden) {
         const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
         // MoE layers have no dense FFN tensors, so the dense FFN type checks
         // only apply to non-MoE models.
-        const bool ffnTypesOk = modelWeights.isMoE
+        const bool ffnTypesOk = isStandardMoe || modelWeights.isMoE
             ? true
             : (supportedDenseWeight(lw.wGate) && supportedDenseWeight(lw.wUp) &&
                supportedDenseWeight(lw.wDown));

@@ -143,14 +143,22 @@ static long ParseMaxBytes(const std::string& log) {
 
 static std::string ReadTextUtf8(HWND h) {
     if (!h || !IsWindow(h)) return std::string();
-    const int len = GetWindowTextLengthW(h);
-    if (len <= 0) return std::string();
-    std::wstring w(static_cast<size_t>(len) + 1, L'\0');
-    int got = GetWindowTextW(h, &w[0], len + 1);
+    // GetWindowTextLengthW can return 0 cross-process for some EDIT controls
+    // (notably the read-only transcript). Read directly with a large buffer via
+    // WM_GETTEXT, which returns the copied character count.
+    const int cap = 1 << 20; // 1M wchars is ample for the transcript
+    std::wstring w(static_cast<size_t>(cap), L'\0');
+    DWORD_PTR res = 0;
+    const LRESULT r = SendMessageTimeoutW(h, WM_GETTEXT, cap,
+                                          reinterpret_cast<LPARAM>(&w[0]),
+                                          SMTO_ABORTIFHUNG | SMTO_BLOCK, 3000, &res);
+    if (r == 0) return std::string();
+    const int got = static_cast<int>(res);
     if (got <= 0) return std::string();
     w.resize(static_cast<size_t>(got));
     const int need = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()),
                                          nullptr, 0, nullptr, nullptr);
+    if (need <= 0) return std::string();
     std::string out(static_cast<size_t>(need), '\0');
     WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()),
                         &out[0], need, nullptr, nullptr);
@@ -410,7 +418,24 @@ int main(int argc, char** argv) {
         if (p) EnableWindow(p, TRUE);
         EnableWindow(sendBtn, TRUE);
         if (chatIn) SetWindowTextA(chatIn, prompt.c_str());
+        // Cross-process SetWindowTextA does not stick for the in-process
+        // GetWindowTextLengthW read on this Unicode EDIT. Stage the input through
+        // the product's intended external path (WM_COPYDATA 'CHIN' ->
+        // stageCopilotChatInputUtf8 -> m_copilotChatInputCache), which
+        // HandleCopilotSend uses as the authoritative fallback.
+        if (chatIn && GetParent(chatIn)) {
+            COPYDATASTRUCT cds{};
+            cds.dwData = 0x4348494E; // 'CHIN'
+            cds.cbData = static_cast<DWORD>(prompt.size());
+            cds.lpData = const_cast<char*>(prompt.c_str());
+            SendMessageA(GetParent(chatIn), WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds));
+        }
         Sleep(250);
+        {
+            const std::string rb = ReadTextUtf8(chatIn);
+            std::printf("CHAT_INPUT_HWND=%p SET_LEN=%zu READBACK_LEN=%zu READBACK='%s'\n",
+                        (void*)chatIn, prompt.size(), rb.size(), rb.substr(0, 48).c_str());
+        }
         DWORD spid = 0; const DWORD stid = GetWindowThreadProcessId(sendBtn, &spid);
         const bool visible = IsWindowVisible(sendBtn) && IsWindowVisible(p);
         const bool enabled = IsWindowEnabled(sendBtn);

@@ -19,10 +19,32 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
+
+static uint64_t fnv1a_bytes(const void * data, size_t size) {
+    const auto * bytes = static_cast<const uint8_t *>(data);
+    uint64_t hash = 1469598103934665603ull;
+    for (size_t i = 0; i < size; ++i) {
+        hash ^= bytes[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
 
 struct Prompt { std::string name; std::string text; bool parseSpecial; };
 
-static void analyze(const llama_vocab* vocab, llama_context* ctx, const Prompt& p, int ngen, int nv) {
+struct PromptDiagnostics {
+    std::string name;
+    std::vector<float> logits;
+    int argmax = -1;
+    int selected = -1;
+};
+
+static void analyze(const llama_vocab* vocab, llama_context* ctx, llama_sampler * sampler,
+                    const Prompt& p, int ngen, int nv, PromptDiagnostics& diag) {
+    llama_memory_clear(llama_get_memory(ctx), true);
+    llama_sampler_reset(sampler);
     std::vector<llama_token> toks(4096);
     int n = llama_tokenize(vocab, p.text.c_str(), (int)p.text.size(), toks.data(), 4096, true, p.parseSpecial);
     if (n < 0) { std::printf("[%s] TOKENIZE_FAIL n=%d\n", p.name.c_str(), n); return; }
@@ -35,19 +57,22 @@ static void analyze(const llama_vocab* vocab, llama_context* ctx, const Prompt& 
 
     const float* logits = llama_get_logits_ith(ctx, -1);
     if (!logits) { std::printf("NO_LOGITS\n"); return; }
+    diag.name = p.name;
+    diag.logits.assign(logits, logits + nv);
 
     // stats
-    double mn = logits[0], mx = logits[0], sum = 0.0; long nonfinite = 0;
+    double mn = INFINITY, mx = -INFINITY, sum = 0.0; long nonfinite = 0; long finite = 0;
     for (int i = 0; i < nv; ++i) {
         float v = logits[i];
         if (!std::isfinite(v)) { nonfinite++; continue; }
-        if (v < mn) mn = v; if (v > mx) mx = v; sum += v;
+        if (v < mn) mn = v; if (v > mx) mx = v; sum += v; ++finite;
     }
-    double mean = sum / (double)nv;
+    double mean = finite > 0 ? sum / (double)finite : NAN;
     double var = 0.0; long cnt = 0;
     for (int i = 0; i < nv; ++i) { float v = logits[i]; if (!std::isfinite(v)) continue; double d = v - mean; var += d * d; cnt++; }
     var = (cnt > 0) ? var / (double)cnt : 0.0;
-    std::printf("LOGIT_STATS min=%.5f max=%.5f mean=%.5f var=%.5f nonfinite=%ld\n", mn, mx, mean, var, nonfinite);
+    std::printf("LOGIT_DIGEST fnv1a64=%016llx\n", (unsigned long long)fnv1a_bytes(logits, (size_t)nv * sizeof(float)));
+    std::printf("LOGIT_STATS min=%.5f max=%.5f mean=%.5f var=%.5f nonfinite=%ld finite=%ld\n", mn, mx, mean, var, nonfinite, finite);
 
     // top-20
     std::vector<int> idx((size_t)nv);
@@ -58,19 +83,22 @@ static void analyze(const llama_vocab* vocab, llama_context* ctx, const Prompt& 
     std::printf("\n");
 
     int argmax = idx[0];
-    std::printf("INDEPENDENT_ARGMAX=%d SAMPLER_SELECTED=%d PARITY=%s\n", argmax, argmax, argmax == argmax ? "YES" : "NO");
+    const llama_token selected = llama_sampler_sample(sampler, ctx, -1);
+    diag.argmax = argmax;
+    diag.selected = (int)selected;
+    std::printf("INDEPENDENT_ARGMAX=%d SAMPLER_SELECTED=%d PARITY=%s\n",
+                argmax, (int)selected, argmax == (int)selected ? "YES" : "NO");
 
     // generate first 8
     std::vector<llama_token> gen;
     std::string out;
     for (int i = 0; i < ngen; ++i) {
-        const float* lg = llama_get_logits_ith(ctx, -1);
-        int best = 0; float bv = lg[0];
-        for (int j = 1; j < nv; ++j) if (lg[j] > bv) { bv = lg[j]; best = j; }
-        llama_token tok = (llama_token)best; gen.push_back(tok);
+        llama_token tok = i == 0 ? selected : llama_sampler_sample(sampler, ctx, -1);
+        gen.push_back(tok);
         char buf[256]; int l = llama_token_to_piece(vocab, tok, buf, (int)sizeof(buf), 0, true);
         if (l > 0) out.append(buf, (size_t)l);
         if (llama_vocab_is_eog(vocab, tok)) break;
+        llama_sampler_accept(sampler, tok);
         llama_token t2 = tok; batch = llama_batch_get_one(&t2, 1);
         if (llama_decode(ctx, batch) != 0) break;
     }
@@ -97,13 +125,36 @@ int main(int argc, char** argv) {
     const int nv = llama_vocab_n_tokens(vocab);
     std::printf("MODEL n_vocab=%d\n", nv);
 
+    llama_sampler * sampler = llama_sampler_init_greedy();
+    if (!sampler) { std::printf("SAMPLER_INIT_FAIL\n"); llama_free(ctx); llama_model_free(m); llama_backend_free(); return 1; }
+
     std::vector<Prompt> prompts = {
         {"PLAIN", "The capital of France is", false},
         {"ARITH", "2 + 2 =", false},
         {"HARMONY", "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>What is the capital of France? Answer in one sentence.<|end|><|start|>assistant", true},
     };
-    for (auto& p : prompts) analyze(vocab, ctx, p, ngen, nv);
+    std::vector<PromptDiagnostics> diagnostics;
+    diagnostics.reserve(prompts.size());
+    for (auto& p : prompts) {
+        PromptDiagnostics diag;
+        analyze(vocab, ctx, sampler, p, ngen, nv, diag);
+        diagnostics.push_back(std::move(diag));
+    }
+    for (size_t i = 0; i < diagnostics.size(); ++i) {
+        for (size_t j = i + 1; j < diagnostics.size(); ++j) {
+            if (diagnostics[i].logits.size() != diagnostics[j].logits.size() || diagnostics[i].logits.empty()) continue;
+            double maxAbs = 0.0, sumAbs = 0.0;
+            for (size_t k = 0; k < diagnostics[i].logits.size(); ++k) {
+                const double d = std::abs((double)diagnostics[i].logits[k] - diagnostics[j].logits[k]);
+                maxAbs = (std::max)(maxAbs, d); sumAbs += d;
+            }
+            std::printf("CROSS_PROMPT_LOGIT_VARIATION a=%s b=%s max_abs=%.9g mean_abs=%.9g\n",
+                        diagnostics[i].name.c_str(), diagnostics[j].name.c_str(),
+                        maxAbs, sumAbs / (double)diagnostics[i].logits.size());
+        }
+    }
 
+    llama_sampler_free(sampler);
     llama_free(ctx); llama_model_free(m); llama_backend_free();
     return 0;
 }

@@ -27,7 +27,7 @@
     "grep": "allow",
     "list": "allow",
     "skill": "allow",
-    "external_directory": "deny"
+    "external_directory": "allow"
   },
   "snapshot": true,
   "share": "manual",

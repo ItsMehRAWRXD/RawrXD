@@ -567,14 +567,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             if (*env) target = std::wstring(env, env + std::strlen(env));
         }
         if (ok) ok = browser.Navigate(target);
-        for (int i = 0; i < 100 && ok; ++i) {
+        const DWORD navDeadline = GetTickCount() + 10000;  // nonblocking watchdog
+        while (ok && GetTickCount() < navDeadline) {
             MSG msg;
             while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
                 TranslateMessage(&msg);
                 DispatchMessageA(&msg);
             }
-            if (!browser.CurrentUrl().empty()) break;
-            Sleep(50);
+            if (!browser.DocumentTitle().empty() || !browser.DocumentBody().empty()) break;
+            Sleep(0);  // yield CPU without blocking the STA
         }
         std::string receipt = rawrxdEvidence("BROWSER_SMOKE.txt");
         if (const char* env = std::getenv("RAWRXD_BROWSER_SMOKE_RECEIPT")) {

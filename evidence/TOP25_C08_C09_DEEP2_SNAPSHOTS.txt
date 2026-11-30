@@ -1,0 +1,66 @@
+=== BEFORE GENERATION ===
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Backend: Deep2Engine (Vulkan initialized; CPU forward)
+Vulkan Enabled: 1
+Context: 2048
+Vocab Size: 32000
+Layers: 22
+Heads: 32
+Hidden Dim: 2048
+GPU GEMV Dispatches: 0
+CPU GEMV Fallbacks: 0
+GPU Weight Bytes: 0
+H11 Dispatch Account: UNWIRED (cmd=0 submit=0 fence=0 rows=0)
+GPU Forward Real: 0
+GPU Forward Q4K Ops: 0
+GPU Forward Q6K Ops: 0
+GPU Forward Fallbacks: 0
+GPU Devices: 1
+GPU Enabled: 1
+GPU Fit Accepted: 1
+GPU Fit Lane: GPU_SINGLE
+GPU Fit Reject: 
+GPU Plan Active: 0
+GPU Plan Hybrid: 0
+GPU Plan Slots: 0/0
+GPU Plan Layer0 Slot: 0 Cpu=0
+GPU Plan Layers Executed: 0
+GPU Vulkan Submissions: 0
+GPU Vulkan Failures: 0
+GPU Queue Submits (actual): 0
+Quant Kernel Invocations: 0
+Quant Scalar Fallbacks: 0
+
+=== AFTER GENERATION ===
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Backend: Deep2Engine (GPU forward active)
+Vulkan Enabled: 1
+Context: 2048
+Vocab Size: 32000
+Layers: 22
+Heads: 32
+Hidden Dim: 2048
+GPU GEMV Dispatches: 8
+CPU GEMV Fallbacks: 0
+GPU Weight Bytes: 430080000
+H11 Dispatch Account: UNWIRED (cmd=0 submit=0 fence=0 rows=0)
+GPU Forward Real: 1
+GPU Forward Q4K Ops: 1072
+GPU Forward Q6K Ops: 168
+GPU Forward Fallbacks: 0
+GPU Devices: 1
+GPU Enabled: 1
+GPU Fit Accepted: 1
+GPU Fit Lane: GPU_SINGLE
+GPU Fit Reject: 
+GPU Plan Active: 0
+GPU Plan Hybrid: 0
+GPU Plan Slots: 0/0
+GPU Plan Layer0 Slot: 0 Cpu=0
+GPU Plan Layers Executed: 0
+GPU Vulkan Submissions: 8
+GPU Vulkan Failures: 0
+GPU Queue Submits (actual): 248
+Quant Kernel Invocations: 0
+Quant Scalar Fallbacks: 0
+

@@ -1,0 +1,12 @@
+FROM kimi-reap-q4.gguf
+TEMPLATE """
+{{ .Prompt }}
+"""
+LICENSE "MIT"
+PARAMETER temperature 0.700000
+PARAMETER top_p 0.950000
+PARAMETER top_k 40
+PARAMETER num_ctx 8192
+PARAMETER stop "
+
+"
