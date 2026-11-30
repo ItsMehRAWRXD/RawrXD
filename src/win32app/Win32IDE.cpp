@@ -14205,7 +14205,13 @@ std::string Win32IDE::sendMessageToModel(const std::string& message)
     if (rbSend && std::strcmp(rbSend, "colibri") == 0) {
         RawrXD::Backend::ColibriClient cli;
         std::string answer, error;
-        if (cli.StreamChat(message, nullptr, answer, error)) return answer;
+        // Connect the production streaming callback so genuine tokens reach the
+        // Copilot output (1203) incrementally; final answer is also returned.
+        const bool ok = cli.StreamChat(
+            message,
+            [this](const std::string& tok) { appendCopilotChatUtf8(tok); },
+            answer, error);
+        if (ok) return answer;
         return "Colibri error: " + (error.empty() ? "inference failed" : error);
     }
     if (!isModelLoaded()) {
@@ -16818,6 +16824,17 @@ void Win32IDE::onAutonomyViewMemory() {
 
 
 
+static LRESULT CALLBACK RawrxdSidebarSubclass(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
+    if (m == WM_COMMAND) {
+        std::fprintf(stderr, "[SIDEBAR_COMMAND] id=%u notify=%u source=%p parent=%p root=%p\n",
+                     LOWORD(w), HIWORD(w), (void*)l, (void*)GetParent(h), (void*)GetAncestor(h, GA_ROOT));
+        std::fflush(stderr);
+    }
+    if (m == WM_COMMAND && LOWORD(w) == 1204)
+        return SendMessageA(GetParent(h), WM_COMMAND, w, l);
+    return DefSubclassProc(h, m, w, l);
+}
+
 void Win32IDE::createChatPanel() {
 
 
@@ -16863,6 +16880,11 @@ void Win32IDE::createChatPanel() {
         0, 0, 300, 600,
 
         m_hwndMain, (HMENU)IDC_SECONDARY_SIDEBAR, m_hInstance, nullptr);
+    SetWindowSubclass(m_hwndSecondarySidebar, RawrxdSidebarSubclass, 1, 0);
+    std::fprintf(stderr, "[SIDEBAR_INIT] hwnd=%p valid=%d tid=%lu subclass=%d\n",
+                 (void*)m_hwndSecondarySidebar, (int)IsWindow(m_hwndSecondarySidebar),
+                 GetCurrentThreadId(), (int)GetWindowSubclass(m_hwndSecondarySidebar, RawrxdSidebarSubclass, 1, nullptr));
+    std::fflush(stderr);
 
     
 
@@ -17543,6 +17565,17 @@ void Win32IDE::createChatPanel() {
         5, 503, 92, 30,
 
         m_hwndSecondarySidebar, (HMENU)IDC_COPILOT_SEND_BTN, m_hInstance, nullptr);
+    if (m_hwndCopilotSendBtn) {
+        HWND parent = GetParent(m_hwndCopilotSendBtn);
+        if (parent && parent != m_hwndMain) {
+            BOOL ok = SetWindowSubclass(parent, RawrxdSidebarSubclass, 3, 0);
+            DWORD_PTR ref = 0;
+            std::fprintf(stderr, "[SUBCLASS_INSTALL] parent=%p ok=%d verified=%d\n",
+                         (void*)parent, (int)ok,
+                         (int)GetWindowSubclass(parent, RawrxdSidebarSubclass, 3, &ref));
+            std::fflush(stderr);
+        }
+    }
 
     
 
