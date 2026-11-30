@@ -6618,6 +6618,19 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/reap_moe_transform_test.cpp")
     enable_testing()
     add_test(NAME reap_moe_transform COMMAND reap-moe-transform-test)
 endif()
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_gguf_independent_reader_test.cpp")
+    add_executable(reap-gguf-independent-reader-test
+        tools/reap_gguf_independent_reader_test.cpp)
+    target_include_directories(reap-gguf-independent-reader-test PRIVATE
+        ${CMAKE_SOURCE_DIR}/tools)
+    target_compile_features(reap-gguf-independent-reader-test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(reap-gguf-independent-reader-test PRIVATE /EHsc /W4)
+    endif()
+    enable_testing()
+    add_test(NAME reap_gguf_independent_reader
+        COMMAND reap-gguf-independent-reader-test)
+endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_corpus_cli.cpp")
     add_executable(rawr-reap-corpus src/reap_corpus_cli.cpp)
     # Corpus generation is intentionally isolated from the monolithic inference
@@ -6648,7 +6661,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_writer_cli.cpp" AND EXISTS "${CMAKE_SOUR
         src/deep2/ReapMoETransformer.cpp)
     target_include_directories(rawr-reap-writer PRIVATE
         ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2
-        ${CMAKE_SOURCE_DIR}/include)
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/tools)
     target_compile_features(rawr-reap-writer PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(rawr-reap-writer PRIVATE /EHsc /std:c++20)

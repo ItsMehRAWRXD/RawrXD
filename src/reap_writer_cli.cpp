@@ -1,6 +1,7 @@
 #include "deep2/GGUFLoader.hpp"
 #include "deep2/ReapWriter.hpp"
 #include "deep2/ReapMoETransformer.hpp"
+#include "reap_gguf_independent_reader.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -30,6 +31,19 @@ static bool writeAtomicText(const fs::path& path, const std::string& text) {
   fs::rename(tmp, path, ec);
   return !ec;
 #endif
+}
+static bool independentHeaderCheck(const fs::path& path, std::string& error) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) { error = "independent reader open failed"; return false; }
+  std::vector<uint8_t> bytes(64u << 20);
+  in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  const size_t count = static_cast<size_t>(in.gcount());
+  const auto parsed = reap_gguf::parse(bytes.data(), count);
+  if (!parsed.ok) { error = parsed.error; return false; }
+  if (!parsed.tensor_count || parsed.tensors.size() != parsed.tensor_count) {
+    error = "independent reader tensor inventory mismatch"; return false;
+  }
+  return true;
 }
 int main(int argc,char**argv){
   if(argc < 4){std::cerr<<"usage: rawr-reap-writer <first-shard.gguf> <selection.json> <output-dir> [--physical-reap --retained-experts N --target-bytes N] [--modelfile <path>]\n";return 2;}
@@ -70,6 +84,12 @@ int main(int argc,char**argv){
       std::cout<<"{\"status\":\"FAIL\",\"mode\":\"PHYSICAL_REAP\",\"reason\":\""
                <<transformed.error<<"\",\"output_written\":false}\n";
       return 5;
+    }
+    std::string independentError;
+    if (!independentHeaderCheck(transformed.outputFirstShard, independentError)) {
+      std::cout<<"{\"status\":\"FAIL\",\"mode\":\"PHYSICAL_REAP\",\"reason\":\"INDEPENDENT_GGUF_READER_FAILED:\""
+               <<independentError<<"\",\"output_written\":true}\n";
+      return 8;
     }
     bool modelfileWritten = false;
     if (!modelfile.empty()) {
