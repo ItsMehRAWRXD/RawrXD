@@ -59,6 +59,14 @@ int main(int argc, char** argv) {
     }
     if (!ide) { std::fprintf(stderr, "FAIL: IDE window not found\n"); return 4; }
 
+    // GUI-02: activate the chat sidebar via the production shortcut (Ctrl+B,
+    // toggleSidebar), then re-enumerate child controls.
+    PostMessageA(ide, WM_KEYDOWN, VK_CONTROL, 0);
+    PostMessageA(ide, WM_KEYDOWN, 'B', 0);
+    PostMessageA(ide, WM_KEYUP, 'B', 0);
+    PostMessageA(ide, WM_KEYUP, VK_CONTROL, 0);
+    Sleep(1500);
+
     // GUI-04: enumerate child controls (response panel = a multiline EDIT).
     std::vector<ChildInfo> edits;
     EnumChildWindows(ide, [](HWND h, LPARAM lp) -> BOOL {
