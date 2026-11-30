@@ -302,6 +302,23 @@ bool isProjection(const std::string& name, const char* part) {
     return name.find(".ffn_" + std::string(part) + "_exps.weight") != std::string::npos;
 }
 
+// GPT-OSS stores one bias vector per packed expert for gate/up/down.  These
+// tensors use the same trailing expert axis as the packed projections and
+// must be sliced with the selected expert set.
+bool isExpertBias(const std::string& name) {
+    return name.find(".ffn_") != std::string::npos &&
+           name.find("_exps.bias") != std::string::npos;
+}
+
+// Router weights and both router-bias spellings carry the expert axis.  Keep
+// them in lockstep with the retained expert mapping; never copy a full router
+// bias into a compact expert bank.
+bool isRouter(const std::string& name) {
+    return name.find(".ffn_gate_inp.weight") != std::string::npos ||
+           name.find(".ffn_gate_inp.bias") != std::string::npos ||
+           name.find(".exp_probs_b.bias") != std::string::npos;
+}
+
 // GGUF dimension layout for packed MoE tensors:
 //   GGUF/ggml stores dimensions slowest-varying last. For Kimi K2 packed expert
 //   projections the expert dimension is dims.back() (384), and experts are laid
@@ -673,8 +690,7 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             }
             const bool expertTensor = isProjection(tensor.name, "gate") ||
                 isProjection(tensor.name, "up") || isProjection(tensor.name, "down") ||
-                tensor.name.find(".ffn_gate_inp.weight") != std::string::npos ||
-                tensor.name.find(".exp_probs_b.bias") != std::string::npos;
+                isExpertBias(tensor.name) || isRouter(tensor.name);
             if (expertTensor && (tensor.dims.empty() || !bank.ObserveAxis(tensor.dims.back()))) {
                 result.error = "inconsistent expert axis across checkpoint: " + tensor.name;
                 return result;
@@ -784,9 +800,9 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
         }
         for (const auto& tensor : shard.tensors) {
             const bool projection=isProjection(tensor.name,"gate") ||
-                isProjection(tensor.name,"up") || isProjection(tensor.name,"down");
-            const bool router=tensor.name.find(".ffn_gate_inp.weight")!=std::string::npos ||
-                tensor.name.find(".exp_probs_b.bias")!=std::string::npos;
+                isProjection(tensor.name,"up") || isProjection(tensor.name,"down") ||
+                isExpertBias(tensor.name);
+            const bool router=isRouter(tensor.name);
             const bool unsupported=tensor.name.find(".ffn_")!=std::string::npos &&
                 tensor.name.find("_exps.")!=std::string::npos && !projection && !router;
             uint32_t layer=0;
@@ -900,9 +916,11 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
         for (const auto& tensor : shard.tensors) {
             TensorDesc out = tensor;
             uint32_t layer = 0;
-            const bool projection = isProjection(tensor.name, "gate") || isProjection(tensor.name, "up") || isProjection(tensor.name, "down");
-            const bool router = tensor.name.find(".ffn_gate_inp.weight") != std::string::npos ||
-                                tensor.name.find(".exp_probs_b.bias") != std::string::npos;
+            const bool projection = isProjection(tensor.name, "gate") ||
+                                    isProjection(tensor.name, "up") ||
+                                    isProjection(tensor.name, "down") ||
+                                    isExpertBias(tensor.name);
+            const bool router = isRouter(tensor.name);
             const bool expertTensor = projection || router || tensor.name.find(".ffn_") != std::string::npos && tensor.name.find("_exps.") != std::string::npos;
             if (expertTensor && !projection && !router) {
                 result.error = "unsupported expert tensor layout: " + tensor.name;
@@ -978,9 +996,11 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             }
             std::ifstream in(shard.path, std::ios::binary);
             if (!in) { result.error = "source shard reopen failed"; return result; }
-            const bool projection = isProjection(tensor.name, "gate") || isProjection(tensor.name, "up") || isProjection(tensor.name, "down");
-            const bool router = tensor.name.find(".ffn_gate_inp.weight") != std::string::npos ||
-                                tensor.name.find(".exp_probs_b.bias") != std::string::npos;
+            const bool projection = isProjection(tensor.name, "gate") ||
+                                    isProjection(tensor.name, "up") ||
+                                    isProjection(tensor.name, "down") ||
+                                    isExpertBias(tensor.name);
+            const bool router = isRouter(tensor.name);
             const auto original = std::find_if(shard.tensors.begin(), shard.tensors.end(), [&](const TensorDesc& x){ return x.name == tensor.name; });
             if (original == shard.tensors.end()) { result.error = "source tensor disappeared"; return result; }
             uint32_t layer = 0;
