@@ -1229,9 +1229,15 @@ void Win32IDE::onCreate(HWND hwnd)
     // Defer createOutputTabs: WM_CREATE TabCtrl/map fill corrupts
     // m_outputWindows and AVs in onSize range-for (0xC000041D).
     onCreateBreadcrumb("outputTabsDeferred");
-    onCreateBreadcrumb("panel");
-    createPanel(hwnd);
-    onCreateBreadcrumb("chatPanel");
+    onCreateBreadcrumb("panel");
+    createPanel(hwnd);
+    onCreateBreadcrumb("debuggerUI");
+    // Create the debugger panel (breakpoints/watch/vars/stack/memory) so its
+    // HWNDs exist for updateDebuggerUI(); keep it hidden until a debug session
+    // starts so it does not disturb the default layout.
+    createDebuggerUI();
+    if (m_hwndDebuggerContainer) ShowWindow(m_hwndDebuggerContainer, SW_HIDE);
+    onCreateBreadcrumb("chatPanel");
     createChatPanel();
     onCreateBreadcrumb("powerShellPanel");
     // PowerShell panel creation starts a terminal session and subclasses

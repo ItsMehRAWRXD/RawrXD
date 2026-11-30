@@ -275,6 +275,10 @@ void Win32IDE::toggleSidebar() {
 }
 void Win32IDE::startDebugging() {
     appendToOutput("[Debug] startDebugging\n", "Debug", OutputSeverity::Info);
+    // Reveal the debugger panel now that a session is starting.
+    if (m_hwndDebuggerContainer && IsWindow(m_hwndDebuggerContainer)) {
+        ShowWindow(m_hwndDebuggerContainer, SW_SHOW);
+    }
     ensureNativeDebugBackend();
     launchNativeDebuggee();
 }
@@ -287,6 +291,10 @@ void Win32IDE::stopDebugging() {
     m_debuggerAttached = false;
     m_debuggerPaused = false;
     m_debuggingActive = false;
+    // Hide the debugger panel again once the session ends.
+    if (m_hwndDebuggerContainer && IsWindow(m_hwndDebuggerContainer)) {
+        ShowWindow(m_hwndDebuggerContainer, SW_HIDE);
+    }
 }
 void Win32IDE::continueExecution() {
     // Product path: WaitForDebugEvent continue (not a Debug Console stub).
