@@ -16909,6 +16909,21 @@ static LRESULT CALLBACK SendButtonDiagSubclass(HWND h, UINT m, WPARAM w, LPARAM 
     return r;
 }
 
+// C1 DIAGNOSTIC ONLY: same-thread, same-parent control sibling of 1204. The
+// harness triggers RunInProcClickDiag via WM_APP+201; both buttons are BM_CLICKed
+// in-process so the only variable is the HWND's own lifecycle. Never counted.
+static HWND g_diagProdBtn = nullptr;
+static HWND g_diagSiblingBtn = nullptr;
+void RunInProcClickDiag() {
+    std::fprintf(stderr, "[INPROC_CLICK] begin prod=%p sib=%p\n",
+                 (void*)g_diagProdBtn, (void*)g_diagSiblingBtn);
+    std::fflush(stderr);
+    if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
+    if (g_diagSiblingBtn) SendMessageA(g_diagSiblingBtn, BM_CLICK, 0, 0);
+    std::fprintf(stderr, "[INPROC_CLICK] end\n");
+    std::fflush(stderr);
+}
+
 void Win32IDE::createChatPanel() {
 
 
@@ -17655,6 +17670,15 @@ void Win32IDE::createChatPanel() {
                      (void*)m_hwndCopilotSendBtn, (void*)parent,
                      (void*)GetAncestor(m_hwndCopilotSendBtn, GA_ROOT),
                      GetDlgCtrlID(m_hwndCopilotSendBtn));
+        std::fflush(stderr);
+        // C1 DIAGNOSTIC ONLY: identical-creation sibling on the same UI thread.
+        g_diagProdBtn = m_hwndCopilotSendBtn;
+        g_diagSiblingBtn = CreateWindowExA(0, "BUTTON", "DIAG",
+            WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 5, 540, 92, 30,
+            m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(19877)),
+            m_hInstance, nullptr);
+        std::fprintf(stderr, "[SEND_SIBLING] hwnd=%p id=%d\n",
+                     (void*)g_diagSiblingBtn, GetDlgCtrlID(g_diagSiblingBtn));
         std::fflush(stderr);
         if (parent && parent != m_hwndMain) {
             BOOL ok = SetWindowSubclass(parent, RawrxdSidebarSubclass, 3, 0);

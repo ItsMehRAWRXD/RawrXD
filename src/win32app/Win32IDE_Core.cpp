@@ -265,7 +265,11 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
         // UI never drains cross-thread Send4111 (ABS pins never written; EXIT
         // C0000409). Under CMD_DIAG swallow ALL control-notify; menu cmds keep
         // lParam==0 and still reach 4111 short-circuit below.
-        if (uMsg == WM_COMMAND && lParam != 0) {
+        if (uMsg == WM_COMMAND) {
+        std::fprintf(stderr, "[ROOT_COMMAND] id=%u notify=%u source=%p\n",
+                     LOWORD(wParam), HIWORD(wParam), (void*)lParam);
+        std::fflush(stderr);
+        if (LOWORD(wParam) == 1204) { std::fprintf(stderr, "[SEND_HANDLER] entry\n"); std::fflush(stderr); }
             char storm[8] = {};
             if (GetEnvironmentVariableA("RAWRXD_P1_CMD_DIAG", storm, sizeof(storm)) > 0 &&
                 storm[0] == '1') {
@@ -1621,6 +1625,12 @@ LRESULT Win32IDE::handleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             }
             return 0;
         }
+        case WM_APP + 2:
+        {
+            std::unique_ptr<std::string> payload(reinterpret_cast<std::string*>(lParam));
+            if (payload) appendToOutput(*payload, m_activeOutputTab, OutputSeverity::Info);
+            return 0;
+        }
 
         // Ghost Text delivery from background completion thread
         case WM_GHOST_TEXT_READY:
@@ -1630,6 +1640,14 @@ LRESULT Win32IDE::handleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             onGhostTextReady(cursorPos, text);
             if (text)
                 free(const_cast<char*>(text));  // Allocated with _strdup
+            return 0;
+        }
+
+        case WM_APP + 201: {
+            // C1 DIAGNOSTIC ONLY: same-thread BM_CLICK of production 1204 and its
+            // identical-creation sibling. Never counted toward acceptance.
+            extern void RunInProcClickDiag();
+            RunInProcClickDiag();
             return 0;
         }
 

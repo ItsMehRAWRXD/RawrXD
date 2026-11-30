@@ -517,6 +517,15 @@ int main(int argc, char** argv) {
             std::printf("PROBE_BUTTON_SUBCLASSINFO=%d\n", GetPropA(sendBtn, "SubclassInfo") ? 1 : 0);
             HWND sbp = GetParent(sendBtn);
 
+            // In-IDE same-thread control: production 1204 vs identical sibling.
+            SendMessageA(ctx.ide, WM_APP + 201, 0, 0);
+            Sleep(1200);
+            std::printf("INPROC_DIAG root_1204=%d root_19877=%d send_click=%d\n",
+                        CountOccurrences(LogSnapshot(), "[ROOT_RAW_COMMAND] hwnd=") > 0
+                            ? CountOccurrences(LogSnapshot(), "id=1204") : 0,
+                        CountOccurrences(LogSnapshot(), "id=19877"),
+                        CountOccurrences(LogSnapshot(), "[SEND_CLICK]"));
+
             // Lifecycle: creation-time 1204 (from [SEND_PROD]) vs acceptance-time.
             {
                 std::string psnap = LogSnapshot();
