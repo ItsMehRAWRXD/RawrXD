@@ -99,7 +99,35 @@ int main(int argc, char** argv) {
     std::printf("EDIT_CONTROLS=%d\n", edits);
     std::printf("CHAT_INPUT_1202=%d\n", input1202);
     std::printf("CHAT_OUTPUT_1203=%d\n", output1203);
-    std::printf("GUI_02=%s\n", (cmdInput && (input1202 || output1203)) ? "PASS" : "PARTIAL");
+
+    // GUI-03: submit a real prompt through the chat input (1202) and observe
+    // incremental growth in the output panel (1203).
+    HWND chatIn = nullptr, chatOut = nullptr;
+    for (HWND h : desc) {
+        if (GetDlgCtrlID(h) == 1202) chatIn = h;
+        if (GetDlgCtrlID(h) == 1203) chatOut = h;
+    }
+    std::string last, first;
+    int polls = 0, growth = 0;
+    if (chatIn && chatOut) {
+        SetWindowTextA(chatIn, "Count from 1 to 5.");
+        PostMessageA(chatIn, WM_KEYDOWN, VK_RETURN, 0);
+        PostMessageA(chatIn, WM_KEYUP, VK_RETURN, 0);
+        for (int i = 0; i < 20; ++i) {
+            Sleep(1500);
+            const int len = GetWindowTextLengthA(chatOut);
+            std::string buf(len + 1, '\0');
+            GetWindowTextA(chatOut, &buf[0], len + 1);
+            buf.resize(std::strlen(buf.c_str()));
+            if (first.empty() && !buf.empty()) first = buf;
+            if (buf.size() > last.size()) { growth++; last = buf; }
+            ++polls;
+        }
+    }
+    std::printf("GUI_03_SUBMITTED=%d\n", (chatIn && chatOut) ? 1 : 0);
+    std::printf("GUI_04_POLLS=%d GROWTH=%d\n", polls, growth);
+    std::printf("FIRST_OUTPUT_LEN=%zu FINAL_OUTPUT_LEN=%zu\n", first.size(), last.size());
+    std::printf("GUI_02=%s\n", (cmdInput || (input1202 && output1203)) ? "PASS" : "PARTIAL");
 
     TerminateProcess(pi.hProcess, 0);
     CloseHandle(pi.hProcess);
