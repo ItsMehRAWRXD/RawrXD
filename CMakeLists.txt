@@ -6496,6 +6496,23 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_calibrate_cli.cpp" AND
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
+# Real-file validation for the metadata-only admission boundary.  This probe
+# uses the same TensorResidencyCache owner as Deep2Engine and never creates a
+# second residency manager or initializes a competing GPU workload.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_residency_probe.cpp")
+    add_executable(reap-residency-probe tools/reap_residency_probe.cpp)
+    target_include_directories(reap-residency-probe PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(reap-residency-probe PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(reap-residency-probe PRIVATE /EHsc /std:c++17)
+    endif()
+    set_target_properties(reap-residency-probe PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+endif()
+
 # P2 lossless tile-reconstruction probe: streamed, block-aligned Q4_0 reads into
 # a bounded scratch buffer, compared bitwise against whole-tensor dequantization.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_tile_probe.cpp" AND TARGET deep2_engine_lib)
