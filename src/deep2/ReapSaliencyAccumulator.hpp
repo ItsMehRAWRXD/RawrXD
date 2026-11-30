@@ -17,6 +17,7 @@ class Accumulator {
     std::map<Key,ReapState::Metric> metrics_;
     uint32_t layer_=0;
     uint64_t step_=0, observations_=0, promptStart_=0;
+    mutable uint64_t checkpointSequence_=0;
     enum class Phase { Idle, Shared, Routed } phase_=Phase::Idle;
     bool failed_=false, promptActive_=false;
     bool fail() noexcept { failed_=true; return false; }
@@ -58,7 +59,9 @@ public:
     bool EndPrompt(uint64_t& routes){if(failed_||!promptActive_||phase_!=Phase::Idle)return fail();for(size_t i=0;i<expected_.size();++i)if(expected_[i]&&!promptRoutes_[i])return fail();routes=observations_-promptStart_;promptActive_=false;return routes!=0;}
     bool Snapshot(const std::vector<uint64_t>& completed,ReapState::State& state) const {
         if(failed_||promptActive_||phase_!=Phase::Idle)return false;
-        ReapState::State s;s.completed=completed;s.observations=observations_;for(const auto& row:metrics_)s.metrics.push_back(row.second);state=std::move(s);return true;
+        if(checkpointSequence_==UINT64_MAX)return false;
+        ReapState::State s;s.completed=completed;s.observations=observations_;s.checkpointSequence=++checkpointSequence_;
+        for(const auto& row:metrics_)s.metrics.push_back(row.second);state=std::move(s);return true;
     }
     bool Restore(const ReapState::Identity& identity,const ReapState::State& state){
         if(failed_||promptActive_||observations_||identity.layers!=expected_.size()||identity.experts!=experts_||identity.topK!=top_||!ReapState::valid(identity,state))return false;
@@ -66,7 +69,7 @@ public:
         for(const auto& m:state.metrics){if(!expected(m.layer)||m.weight!=0||m.count>UINT64_MAX-counts[m.layer])return false;counts[m.layer]+=m.count;restored.emplace(Key{m.layer,m.expert},m);}
         for(size_t i=0;i<counts.size();++i)if(expected_[i]&&(!counts[i]||counts[i]%top_))return false;
         for(const auto& m:state.metrics)if(m.count>counts[m.layer]/top_)return false;
-        metrics_.swap(restored);observations_=state.observations;return true;
+        metrics_.swap(restored);observations_=state.observations;checkpointSequence_=state.checkpointSequence;return true;
     }
     bool WriteScores(std::ostream& out) const {
         if(failed_||promptActive_||phase_!=Phase::Idle||!observations_)return false;
