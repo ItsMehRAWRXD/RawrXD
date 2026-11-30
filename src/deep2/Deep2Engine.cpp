@@ -741,10 +741,14 @@ static bool configureKVCacheFor(ModelWeights &mw, EngineConfig &cfg,
     const size_t headDim = haveGeometry
                                ? g.headDim
                                : (mw.headDim ? mw.headDim : cfg.headDim);
-    const size_t kvHeads =
-        haveGeometry ? g.numKVHeads
-                     : (mw.numKVHeads ? mw.numKVHeads
-                                      : (mw.numHeads ? mw.numHeads : cfg.numKVHeads));
+    // The MLA forward path expands K/V per query head before writing and
+    // reading the cache.  Its cache therefore stores one slot per query head,
+    // even when the compressed latent input is MQA (numKVHeads == 1).
+    const size_t kvHeads = mw.useMLA
+                               ? mw.numHeads
+                               : (haveGeometry ? g.numKVHeads
+                                               : (mw.numKVHeads ? mw.numKVHeads
+                                                                : (mw.numHeads ? mw.numHeads : cfg.numKVHeads)));
     const size_t maxSeq = cfg.maxSeqLen > 0 ? cfg.maxSeqLen : 4096;
 
     if (headDim == 0 || kvHeads == 0 || attnLayers == 0 || maxSeq == 0)
@@ -797,10 +801,11 @@ static bool validateKVCacheGeometryFor(const ModelWeights &mw,
     const size_t headDim = haveGeometry
                                ? g.headDim
                                : (mw.headDim ? mw.headDim : cfg.headDim);
-    const size_t kvHeads =
-        haveGeometry ? g.numKVHeads
-                     : (mw.numKVHeads ? mw.numKVHeads
-                                      : (mw.numHeads ? mw.numHeads : cfg.numKVHeads));
+    const size_t kvHeads = mw.useMLA
+                               ? mw.numHeads
+                               : (haveGeometry ? g.numKVHeads
+                                               : (mw.numKVHeads ? mw.numKVHeads
+                                                                : (mw.numHeads ? mw.numHeads : cfg.numKVHeads)));
     size_t attnLayers = 0;
     for (const auto &lw : mw.layers)
     {
@@ -3458,6 +3463,31 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             // LinearW needs rows=output_dim, cols=input_dim
             wt.rows = t.dimensions.size() > 1 ? t.dimensions[1] : 1;
             wt.cols = t.dimensions.size() > 0 ? t.dimensions[0] : 0;
+            // DeepSeek2 MLA stores the unfused K/V expansion as 3-D tensors:
+            //   attn_k_b = [qkNopeHeadDim, kvLoraRank, numHeads]
+            //   attn_v_b = [kvLoraRank, vHeadDim, numHeads]
+            // LinearW consumes the equivalent flattened per-head matrices.
+            // The generic 2-D mapping above would expose only dimension 1 as
+            // rows (512 for GLM-4.7) and reject the valid 20*192/20*256
+            // outputs.  Keep this shape-driven and fail later if the axes do
+            // not match the authoritative model geometry.
+            if (modelWeights.useMLA && t.dimensions.size() == 3 &&
+                modelWeights.numHeads > 0 && modelWeights.kvLoraRank > 0)
+            {
+                const size_t heads = t.dimensions[2];
+                if (heads == modelWeights.numHeads && name.find(".attn_k_b.weight") != std::string::npos &&
+                    t.dimensions[1] == modelWeights.kvLoraRank)
+                {
+                    wt.rows = t.dimensions[0] * heads;
+                    wt.cols = t.dimensions[1];
+                }
+                else if (heads == modelWeights.numHeads && name.find(".attn_v_b.weight") != std::string::npos &&
+                         t.dimensions[0] == modelWeights.kvLoraRank)
+                {
+                    wt.rows = t.dimensions[1] * heads;
+                    wt.cols = t.dimensions[0];
+                }
+            }
             wt.numBlocks = t.GetNumBlocks();
             wt.sizeBytes = t.size;
             wt.name = name;
@@ -6081,6 +6111,25 @@ bool Deep2Engine::bindStandardMultiShardWeights(std::string& error)
         dst.type = static_cast<int>(ref->ggmlType);
         dst.rows = ref->shape.size() > 1 ? static_cast<size_t>(ref->shape[1]) : 1;
         dst.cols = ref->shape.empty() ? 0 : static_cast<size_t>(ref->shape[0]);
+        if (modelWeights.useMLA && ref->shape.size() == 3 &&
+            modelWeights.numHeads > 0 && modelWeights.kvLoraRank > 0)
+        {
+            const size_t heads = static_cast<size_t>(ref->shape[2]);
+            if (heads == modelWeights.numHeads &&
+                ref->name.find(".attn_k_b.weight") != std::string::npos &&
+                static_cast<size_t>(ref->shape[1]) == modelWeights.kvLoraRank)
+            {
+                dst.rows = static_cast<size_t>(ref->shape[0]) * heads;
+                dst.cols = static_cast<size_t>(ref->shape[1]);
+            }
+            else if (heads == modelWeights.numHeads &&
+                     ref->name.find(".attn_v_b.weight") != std::string::npos &&
+                     static_cast<size_t>(ref->shape[0]) == modelWeights.kvLoraRank)
+            {
+                dst.rows = static_cast<size_t>(ref->shape[1]) * heads;
+                dst.cols = static_cast<size_t>(ref->shape[0]);
+            }
+        }
         dst.sizeBytes = static_cast<size_t>(ref->byteSize);
         dst.name = ref->name;
         dst.shardId = ref->shardId;

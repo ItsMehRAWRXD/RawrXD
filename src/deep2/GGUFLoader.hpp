@@ -1545,6 +1545,66 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
             keyWithFallback("kv_lora_rank"), 0));
     }
 
+    // The Q-LoRA output geometry is authoritative for the per-head query
+    // width.  Some DeepSeek2-family checkpoints (notably GLM-4.7) publish
+    // attention.key_length for the latent KV contract, not for the projected
+    // Q head width.  Using key_length - rope_dimension_count in that case
+    // makes the executor request a wider q_b output than the tensor owns.
+    // Read the actual q_b descriptor whenever it is available, independent of
+    // whether the rank metadata was present.  A malformed descriptor is a
+    // load-time error, not something to repair by truncating the projection.
+    if (meta.architecture == "deepseek2" && meta.numHeads > 0)
+    {
+        const auto* q_b = ld.getTensor("blk.0.attn_q_b.weight");
+        if (q_b && q_b->shape.size() >= 2)
+        {
+            const uint64_t qOutputRows = q_b->shape[1];
+            if (qOutputRows == 0 || (qOutputRows % meta.numHeads) != 0)
+            {
+                fprintf(stderr,
+                        "[MLA_GEOMETRY] ERROR: attn_q_b output rows=%llu are not "
+                        "divisible by numHeads=%u\n",
+                        static_cast<unsigned long long>(qOutputRows), meta.numHeads);
+                result.success = false;
+                result.ok = false;
+                result.error = "MLA attn_q_b output rows are not divisible by numHeads";
+                return result;
+            }
+
+            const uint32_t qHeadDim = static_cast<uint32_t>(qOutputRows / meta.numHeads);
+            if (meta.ropeDimensionCount == 0 || qHeadDim <= meta.ropeDimensionCount)
+            {
+                fprintf(stderr,
+                        "[MLA_GEOMETRY] ERROR: attn_q_b qHeadDim=%u is incompatible "
+                        "with ropeDimensionCount=%u\n",
+                        qHeadDim, meta.ropeDimensionCount);
+                result.success = false;
+                result.ok = false;
+                result.error = "MLA attn_q_b head dimension is incompatible with RoPE geometry";
+                return result;
+            }
+
+            const uint32_t derivedQkNope = qHeadDim - meta.ropeDimensionCount;
+            if (meta.qkNopeHeadDim != 0 && meta.qkNopeHeadDim != derivedQkNope)
+            {
+                fprintf(stderr,
+                        "[MLA_GEOMETRY] ERROR: q_b-derived qkNopeHeadDim=%u "
+                        "conflicts with metadata-derived value=%u\n",
+                        derivedQkNope, meta.qkNopeHeadDim);
+                result.success = false;
+                result.ok = false;
+                result.error = "MLA q_b geometry conflicts with metadata geometry";
+                return result;
+            }
+            meta.qkNopeHeadDim = derivedQkNope;
+            fprintf(stderr,
+                    "[MLA_GEOMETRY] Authoritative Q geometry: qHeadDim=%u "
+                    "qkNopeHeadDim=%u qkRopeHeadDim=%u qOutputRows=%llu\n",
+                    qHeadDim, meta.qkNopeHeadDim, meta.ropeDimensionCount,
+                    static_cast<unsigned long long>(qOutputRows));
+        }
+    }
+
     // ---- MLA geometry derivation (fallback when metadata keys are absent) ----
     // Some DeepSeek GGUF checkpoints omit q_lora_rank/kv_lora_rank/key_length_mla
     // metadata keys. Derive them from tensor geometry instead of hardcoding ranks,
