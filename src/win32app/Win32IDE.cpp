@@ -7124,6 +7124,13 @@ bool Win32IDE::isModelLoaded() const
 
 std::string Win32IDE::sendMessageToModel(const std::string& message)
 {
+    const char* rbSend = std::getenv("RAWRXD_CHAT_BACKEND");
+    if (rbSend && std::strcmp(rbSend, "colibri") == 0) {
+        RawrXD::Backend::ColibriClient cli;
+        std::string answer, error;
+        if (cli.StreamChat(message, nullptr, answer, error)) return answer;
+        return "Colibri error: " + (error.empty() ? "inference failed" : error);
+    }
     if (!isModelLoaded()) {
         return "Error: No model loaded";
     }
