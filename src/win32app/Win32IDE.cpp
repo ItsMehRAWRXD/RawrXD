@@ -16919,9 +16919,13 @@ void RunInProcClickDiag() {
     // BM_CLICK on the production Send button on its owning UI thread. It does NOT
     // send WM_COMMAND, does NOT call HandleCopilotSend, and does NOT fabricate
     // BN_CLICKED. The button's own COMCTL32 proc produces the real notification.
+    std::fprintf(stderr, "[ACTIVATION_ACK] hwnd=%p\n", (void*)g_diagProdBtn);
+    std::fflush(stderr);
     std::fprintf(stderr, "[INTHREAD_BM_CLICK] hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
     if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
+    std::fprintf(stderr, "[INTHREAD_BM_CLICK_DONE]\n");
+    std::fflush(stderr);
 }
 
 void Win32IDE::createChatPanel() {

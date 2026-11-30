@@ -472,15 +472,23 @@ int main(int argc, char** argv) {
         // The IDE performs exactly one genuine BM_CLICK on the production button
         // on its owning thread. No cross-process BM_CLICK, no WM_COMMAND injection,
         // no direct handler invocation.
-        const int actBefore = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]");
-        int attempts = 0;
-        for (; attempts < 6; ++attempts) {
-            SendMessageA(ctx.ide, WM_APP + 201, 0, 0);
-            Sleep(700);
-            if (CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]") > actBefore) break;
+        // C1 acceptance activation: readiness-gated single marshal request + ACK
+        // handshake. No activation retry (a delayed first request plus retry could
+        // double-send). No cross-process BM_CLICK, no WM_COMMAND injection.
+        const bool panelReady = outputHwndMatch && sendHwndValid && visible && enabled && parentEnabled;
+        const int ackBefore = CountOccurrences(LogSnapshot(), "[ACTIVATION_ACK]");
+        const int clickBefore = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]");
+        if (panelReady) {
+            SendMessageA(ctx.ide, WM_APP + 201, 0, 0); // exactly one synchronous request
+            for (int i = 0; i < 30; ++i) {             // wait up to ~15s for ACK
+                Sleep(500);
+                if (CountOccurrences(LogSnapshot(), "[ACTIVATION_ACK]") > ackBefore) break;
+            }
         }
-        const int actAfter = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]");
-        std::printf("ACTIVATION_REQUEST_COUNT=%d INTHREAD_BM_CLICK_COUNT=%d\n", attempts + 1, actAfter - actBefore);
+        const int ackCount = CountOccurrences(LogSnapshot(), "[ACTIVATION_ACK]") - ackBefore;
+        const int clickCount = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]") - clickBefore;
+        std::printf("PANEL_READY=%d ACTIVATION_REQUEST_COUNT=%d ACTIVATION_ACK_COUNT=%d INTHREAD_BM_CLICK_COUNT=%d\n",
+                    panelReady ? 1 : 0, panelReady ? 1 : 0, ackCount, clickCount);
         std::printf("PRODUCTION_SEND=MARSHALLED_INTHREAD\n");
 
         // DIAGNOSTIC ONLY (never counted for acceptance): confirm the forward
