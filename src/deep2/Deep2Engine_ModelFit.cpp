@@ -786,12 +786,26 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     if (!kvCache) return false;
 
     // The cache's own head count is the [pos] stride in keyPtr()/valuePtr(),
-    // so the batched path must address KV through it rather than through the
-    // model's head shape. Mismatching these would silently write every head's
-    // data into the wrong slot.
+    // so the batched path must address KV through the model-to-cache mapping,
+    // rather than assuming model-layer and cache-layer indices are identical.
+    // SSM-only layers have no KV slot and are not valid inputs to this generic
+    // attention implementation; reject them instead of indexing SIZE_MAX.
+    const size_t cacheLayer = kvLayerIdx(layer);
+    if (cacheLayer == std::numeric_limits<size_t>::max()) {
+        std::fprintf(stderr,
+                     "[H11_PARITY] BATCH_KV_UNSUPPORTED layer=%zu has no KV slot\n",
+                     layer);
+        return false;
+    }
     const size_t cacheHeads = kvCache->headCount();
-    const size_t kvHeadsForCache =
-        (numKVHeads == cacheHeads) ? numKVHeads : cacheHeads;
+    if (cacheHeads != numKVHeads) {
+        std::fprintf(stderr,
+                     "[H11_PARITY] BATCH_KV_GEOMETRY_MISMATCH layer=%zu "
+                     "model_kv_heads=%zu cache_kv_heads=%zu\n",
+                     layer, numKVHeads, cacheHeads);
+        return false;
+    }
+    const size_t kvHeadsForCache = numKVHeads;
     const size_t cacheHeadDim = kvCache->headDimSize();
     if (cacheHeadDim != headDim) return false;   // cannot address the cache
 
@@ -800,8 +814,8 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     // holds a partially-written prefix.
     for (size_t j = 0; j < B; ++j) {
         for (size_t h = 0; h < kvHeadsForCache; ++h) {
-            float* kd = kvCache->keyPtr(layer, h, chunkBase + j);
-            float* vd = kvCache->valuePtr(layer, h, chunkBase + j);
+            float* kd = kvCache->keyPtr(cacheLayer, h, chunkBase + j);
+            float* vd = kvCache->valuePtr(cacheLayer, h, chunkBase + j);
             if (!kd || !vd) return false;
             std::memcpy(kd, &kAll[j * kvDim + h * headDim], headDim * sizeof(float));
             std::memcpy(vd, &vAll[j * kvDim + h * headDim], headDim * sizeof(float));
@@ -831,8 +845,8 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     vView.assign(viewElems, 0.0f);
     for (size_t h = 0; h < kvHeadsForCache; ++h) {
         for (size_t p = 0; p < visible; ++p) {
-            const float* ks = kvCache->keyAt(layer, h, p);
-            const float* vs = kvCache->valueAt(layer, h, p);
+            const float* ks = kvCache->keyAt(cacheLayer, h, p);
+            const float* vs = kvCache->valueAt(cacheLayer, h, p);
             if (!ks || !vs) continue;
             std::memcpy(&kView[(h * visible + p) * headDim], ks, headDim * sizeof(float));
             std::memcpy(&vView[(h * visible + p) * headDim], vs, headDim * sizeof(float));
@@ -857,7 +871,7 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
             const size_t kvHead =
                 (g.groupSize && groupedHead < numKVHeads) ? groupedHead : h;
             if (!AttentionWithCache(qAll.data() + j * H + h * headDim,
-                                    *kvCache, layer, kvHead,
+                                     *kvCache, cacheLayer, kvHead,
                                     attn.row(j) + h * headDim, visibleForRow))
                 return false;
         }
