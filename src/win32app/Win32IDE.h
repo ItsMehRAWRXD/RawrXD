@@ -1192,7 +1192,9 @@ public:
     bool initAgenticBrowser();
     void showAgenticBrowser();
     void hideAgenticBrowser();
-    bool isAgenticBrowserVisible() const;
+    bool isAgenticBrowserVisible() const;
+
+    void shutdownAgenticBrowser();
 
     // Annotation Overlay (Batch 6 C02)
     void initAnnotationOverlay();
@@ -1209,6 +1211,7 @@ void stopVoiceListening();
     bool isVoiceListening() const;
 
     void speakText(const std::string& text);
+    void navigateAgenticBrowser(const std::wstring& url);
     // FileSystem Events / Incremental Indexing (Batch 6 R04)
     void initFileSystemWatcher();
     bool fileNeedsReindex(const std::string& filePath);

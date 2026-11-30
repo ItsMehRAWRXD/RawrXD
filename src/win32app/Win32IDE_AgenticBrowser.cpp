@@ -72,11 +72,20 @@ bool Win32IDE::initAgenticBrowser() {
     return true;
 }
 
+void Win32IDE::navigateAgenticBrowser(const std::wstring& url) {
+    if (!g_layer && g_host) g_layer = std::make_unique<RawrXD::Ide::AgenticBrowserLayer>();
+    if (!g_layer) return;
+    g_layer->Navigate(url);
+    appendToOutput("[AgenticBrowser] navigate url bytes=" + std::to_string(url.size()) + "\n",
+                   "Output", OutputSeverity::Info);
+}
+
 void Win32IDE::showAgenticBrowser() {
     if (g_host) {
         ShowWindow(g_host, SW_SHOW);
         g_visible = true;
         layoutHostToBottomThird();
+        if (g_layer) g_layer->Focus();  // B02-Focus: transfer focus on activation
     }
 }
 
@@ -89,4 +98,11 @@ void Win32IDE::hideAgenticBrowser() {
 
 bool Win32IDE::isAgenticBrowserVisible() const {
     return g_visible;
+}
+
+// B02-Shutdown: idempotent — unadvise/release COM, destroy host, clear ownership.
+void Win32IDE::shutdownAgenticBrowser() {
+    if (g_layer) { g_layer->Shutdown(); g_layer.reset(); }
+    if (g_host) { DestroyWindow(g_host); g_host = nullptr; }
+    g_visible = false;
 }
