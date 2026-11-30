@@ -114,7 +114,7 @@ public:
         if (!executor_) return false;
         const auto& logits = executor_->Logits();
         if (logits.empty()) return false;
-        uint64_t best = 0;
+        if (std::getenv("RAWRXD_STRATA_LOGITS")) std::fprintf(stderr, "STRATA_PRESample_LOGITS size=%zu first=%.6g\n", logits.size(), logits.empty()?0.0:static_cast<double>(logits[0]));`n        uint64_t best = 0;
         for (size_t i = 1; i < logits.size(); ++i)
             if (logits[i] > logits[best]) best = i;
         nextToken = (uint32_t)best;
@@ -132,6 +132,8 @@ public:
     // distinct from inferring empty logits from generatedTokens==0 (a legitimate
     // immediate EOS is not treated as termination by the runner).
     size_t LogitsSize() const { return executor_ ? executor_->Logits().size() : 0; }
+    // N02: read-only full-logit access for the independent parity harness.
+    const std::vector<float>& Logits() const { return executor_->Logits(); }
     void Finalise()
     {
         if (!executor_) return;

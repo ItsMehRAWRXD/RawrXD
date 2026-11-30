@@ -39,6 +39,7 @@ struct StrataRunResult {
     size_t prefillLogits = 0;    // S02: direct post-prefill Logits().size()
     size_t promptTokens = 0;     // tokenized prompt length (V05 boundary)
     std::vector<int> tokenIds;   // N01: generated token IDs (numerical diag)
+    std::vector<int> argmaxPerPos; // N02: per-position greedy argmax (logit diag)
     double expertHitRate = 0.0;
     bool ok = false;
     std::string error;
@@ -92,6 +93,15 @@ public:
         };
         for (size_t i = 0; i < opt.maxTokens; ++i) {
             if (opt.cancelled && opt.cancelled()) break;
+            // N02: capture the greedy argmax of the current post-prefill logits
+            // BEFORE advancing, so the per-position logit trajectory is visible.
+            const auto& lg = sess.Logits();
+            if (!lg.empty()) {
+                size_t am = 0;
+                for (size_t k = 1; k < lg.size(); ++k)
+                    if (lg[k] > lg[am]) am = k;
+                r.argmaxPerPos.push_back(static_cast<int>(am));
+            }
             if (!sess.Step(next)) break;
             outIds.push_back(static_cast<int>(next));
             // Incremental UTF-8: detokenize the accumulated ids, strip control
