@@ -100,6 +100,26 @@ int main(int argc, char** argv) {
     SendMessageA(ctx.ide, WM_COMMAND, 2033, 0);
     Sleep(750);
     HWND sidebar = GetDlgItem(ctx.ide, 1200);
+    HWND sendBtn2 = GetDlgItem(sidebar, 1204);
+HWND chatInput = GetDlgItem(ctx.ide, 1202);
+    if (!chatInput) {
+        std::vector<HWND> allKids;
+        for (HWND t : ctx.tops) CollectDesc(t, allKids);
+        for (HWND h : allKids) if (GetDlgCtrlID(h) == 1202) { chatInput = h; break; }
+    }
+    if (chatInput) {
+        SendMessageA(chatInput, WM_SETTEXT, 0, reinterpret_cast<LPARAM>("Count 1 to 5."));
+        char back[64] = {};
+        SendMessageA(chatInput, WM_GETTEXT, sizeof(back), reinterpret_cast<LPARAM>(back));
+        std::printf("INPUT_READBACK=%s\n", back);
+    }
+    if (chatInput) {
+        SendMessageA(chatInput, WM_SETTEXT, 0, reinterpret_cast<LPARAM>("Count 1 to 5."));
+        char back[64] = {};
+        SendMessageA(chatInput, WM_GETTEXT, sizeof(back), reinterpret_cast<LPARAM>(back));
+        std::printf("INPUT_READBACK=%s\n", back);
+    }
+    if (sendBtn2) { SendMessageA(sendBtn2, BM_CLICK, 0, 0); std::printf("PRODUCTION_SEND=CLICKED\n"); }
     if (sidebar) backendCombo = GetDlgItem(sidebar, 1226);
     if (backendCombo) {
         for (int i = 0; ; ++i) {
