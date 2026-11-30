@@ -15038,7 +15038,13 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
         const bool stream = !(mode && (std::strcmp(mode, "RESIDENT_CACHE") == 0 || std::strcmp(mode, "0") == 0));
         if (stream)
         {
-            static thread_local std::vector<float> scratch;
+            // Row-tiled dequant + GEMV.  Materializing the full FP32 weight
+            // (e.g. the MXFP4 lm_head 201088x2880 -> ~2.3 GB) is the apparent
+            // 4x expansion over the 307 MB packed payload.  Tile over rows so
+            // only a bounded block is ever dequantized, covering the complete
+            // vocabulary with correct output offsets and a per-tile cache
+            // identity (the packed MXFP4 type is not accepted by the packed
+            // DispatchGemvQuant backend, so we dequantize bounded tiles).
             auto deq = QuantKernelRegistry::Instance().GetDequant(wt.type);
             if (!deq)
             {
@@ -15046,9 +15052,35 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
                 ++vulkanGemvFail_;
                 return false;
             }
-            scratch.resize(elems);
-            deq(reinterpret_cast<const uint8_t*>(wt.data), scratch.data(), scratch.size());
-            wF32 = scratch.data();
+            static thread_local std::vector<float> scratch;
+            const size_t rowBytes = wt.rows ? (wt.sizeBytes / wt.rows) : 0;
+            const uint32_t kTileRows = 4096;
+            for (uint32_t r0 = 0; r0 < wt.rows; r0 += kTileRows)
+            {
+                const uint32_t remaining = static_cast<uint32_t>(wt.rows - r0);
+                const uint32_t tr = remaining < kTileRows ? remaining : kTileRows;
+                const size_t tileElems = static_cast<size_t>(tr) * wt.cols;
+                scratch.resize(tileElems);
+                deq(reinterpret_cast<const uint8_t*>(wt.data) + static_cast<size_t>(r0) * rowBytes,
+                    scratch.data(), tileElems);
+                const uint64_t tkey =
+                    cacheKey ^ (static_cast<uint64_t>(r0 / kTileRows) * 0x9e3779b97f4a7c15ull);
+                if (!vc->DispatchGEMV(scratch.data(), input, output + static_cast<size_t>(r0), tr,
+                                      wt.cols, tkey))
+                {
+                    gemvTrace(11, "tiled_dispatch_failed");
+                    ++vulkanGemvFail_;
+                    return false;
+                }
+            }
+            ++vulkanGemvOk_;
+            vulkanGpuWeightBytes_ += wt.sizeBytes;
+            vulkanGpuTensorBytes_ += wt.sizeBytes + wt.cols * sizeof(float) + wt.rows * sizeof(float);
+            if (!wt.name.empty() && vulkanWeightSeen_.emplace(wt.name, 1).second)
+                ++vulkanRealWeightLayers_;
+            QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeSubmissions.fetch_add(
+                1, std::memory_order_relaxed);
+            return true;
         }
         else
         {
