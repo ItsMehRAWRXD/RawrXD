@@ -16917,6 +16917,18 @@ static LRESULT CALLBACK SendButtonDiagSubclass(HWND h, UINT m, WPARAM w, LPARAM 
 // in-process so the only variable is the HWND's own lifecycle. Never counted.
 static HWND g_diagProdBtn = nullptr;
 static HWND g_diagSiblingBtn = nullptr;
+// C1 DIAGNOSTIC ONLY: when true, the sidebar suppresses a natural 1204/BN_CLICKED
+// from the production button so lifecycle probes never start inference.
+bool g_sendLifecycleProbe = false;
+void RunLifecycleProbe(const char* stage) {
+    g_sendLifecycleProbe = true;
+    std::fprintf(stderr, "[LIFECYCLE_PROBE] stage=%s hwnd=%p\n", stage, (void*)g_diagProdBtn);
+    std::fflush(stderr);
+    if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
+    std::fprintf(stderr, "[LIFECYCLE_PROBE_DONE] stage=%s\n", stage);
+    std::fflush(stderr);
+    g_sendLifecycleProbe = false;
+}
 void RunInProcClickDiag() {
     // Acceptance marshal (env/acceptance-only): execute exactly one ordinary
     // BM_CLICK on the production Send button on its owning UI thread. It does NOT
@@ -16926,7 +16938,9 @@ void RunInProcClickDiag() {
     std::fflush(stderr);
     std::fprintf(stderr, "[INTHREAD_BM_CLICK] prod hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
+    g_sendLifecycleProbe = true;
     if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
+    g_sendLifecycleProbe = false;
     std::fprintf(stderr, "[INTHREAD_BM_CLICK] sib hwnd=%p\n", (void*)g_diagSiblingBtn);
     std::fflush(stderr);
     if (g_diagSiblingBtn) SendMessageA(g_diagSiblingBtn, BM_CLICK, 0, 0);
@@ -17696,6 +17710,7 @@ void Win32IDE::createChatPanel() {
         std::fflush(stderr);
         // C1 DIAGNOSTIC ONLY: identical-creation sibling on the same UI thread.
         g_diagProdBtn = m_hwndCopilotSendBtn;
+        RunLifecycleProbe("CREATE");
         g_diagSiblingBtn = CreateWindowExA(0, "BUTTON", "DIAG",
             WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 5, 540, 92, 30,
             m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(19877)),

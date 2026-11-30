@@ -501,6 +501,20 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
         std::fflush(stderr);
     }
 
+    // C1 DIAGNOSTIC ONLY: suppress a natural 1204/BN_CLICKED from the production
+    // button during lifecycle probing so construction never starts inference.
+    {
+        extern bool g_sendLifecycleProbe;
+        if (g_sendLifecycleProbe && uMsg == WM_COMMAND && LOWORD(wParam) == 1204 &&
+            HIWORD(wParam) == BN_CLICKED && pThis &&
+            reinterpret_cast<HWND>(lParam) == pThis->m_hwndCopilotSendBtn) {
+            std::fprintf(stderr, "[LIFECYCLE_NOTIFICATION] id=1204 notify=BN_CLICKED source=%p\n",
+                         (void*)lParam);
+            std::fflush(stderr);
+            return 0; // diagnostic run only: do not route to HandleCopilotSend
+        }
+    }
+
     if (uMsg == WM_COPYDATA && pThis) {
         auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lParam);
         if (cds && cds->lpData && cds->cbData > 0 &&
