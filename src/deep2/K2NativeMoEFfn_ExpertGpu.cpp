@@ -519,12 +519,29 @@ bool K2MoEExecStickWorklist(const GlobalTensorIndex& index,
             return false;
         }
     }
-    if (!K2MoEStickBeginFused(stick)) {
+    // A single fused command buffer spanning the complete routed worklist
+    // keeps multiple experts' resident weights and scratch ranges live across
+    // one submission.  That is unsafe on the reset-prone multi-device path:
+    // a later pin/eviction or descriptor reuse can invalidate work already
+    // recorded in the same command buffer.  The single-expert entry point
+    // already has the safe begin/submit/wait ownership contract, so make that
+    // the production default.  The old worklist fuse remains available only
+    // for an explicit controlled experiment.
+    const bool fuseWorklist = [] {
+        const char* value = std::getenv("DEEP2_K2_MOE_FUSED_WORKLIST");
+        return value && value[0] == '1' && value[1] == '\0';
+    }();
+    if (fuseWorklist && !K2MoEStickBeginFused(stick)) {
         if (vcHold) vcHold->EndMoePinHold();
         error = "K2MoEStickBeginFused failed";
         return false;
     }
     for (auto& r : work) {
+        if (!fuseWorklist && !K2MoEStickBeginFused(stick)) {
+            if (vcHold) vcHold->EndMoePinHold();
+            error = "K2MoEStickBeginFused failed";
+            return false;
+        }
         const uint64_t expertStartNs = K2MoEExpertAccounting::NowNs();
         if (!K2MoEStickExpertDevice(stick, r.gt, r.g, r.gb, r.ut, r.u, r.ub,
                                     r.dt, r.d, r.db, r.weight, H, I, layer,
@@ -532,6 +549,11 @@ bool K2MoEExecStickWorklist(const GlobalTensorIndex& index,
             (void)DualStickVc(stick)->EndFusedLayer();
             if (vcHold) vcHold->EndMoePinHold();
             error = "K2MoEStickExpertDevice failed";
+            return false;
+        }
+        if (!fuseWorklist && !K2MoEStickEndFused(stick, ctr)) {
+            if (vcHold) vcHold->EndMoePinHold();
+            error = "K2MoEStickEndFused failed";
             return false;
         }
         K2MoEExpertTiming gpuTiming{};
@@ -543,7 +565,7 @@ bool K2MoEExecStickWorklist(const GlobalTensorIndex& index,
             layer, r.expertId, true, r.acquireMiss == 0, gpuTiming);
         hotExperts.push_back(r.expertId);
     }
-    if (!K2MoEStickEndFused(stick, ctr)) {
+    if (fuseWorklist && !K2MoEStickEndFused(stick, ctr)) {
         ed3::NoteFused(0);
         ed3::NoteExperts(hotExperts.data(), (uint32_t)hotExperts.size());
         ed3::EmitBoundary("FUSED_FAIL");
