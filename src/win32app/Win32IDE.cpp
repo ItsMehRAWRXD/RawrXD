@@ -4342,7 +4342,9 @@ void Win32IDE::executeCommand()
     
     // Check for special commands
     if (command == "/chat" || command == "/model") {
-        if (isModelLoaded()) {
+        const char* rbChat = std::getenv("RAWRXD_CHAT_BACKEND");
+        const bool colibriReady = rbChat && std::strcmp(rbChat, "colibri") == 0;
+        if (isModelLoaded() || colibriReady) {
             toggleChatMode();
         } else {
             appendToOutput("No model loaded. Please load a .gguf model first using File > Load Model or the File Explorer.", "Output", OutputSeverity::Warning);
@@ -5021,7 +5023,13 @@ void Win32IDE::addOutputTab(const std::string& name)
 
 void Win32IDE::appendToOutput(const std::string& text, const std::string& tabName, OutputSeverity severity)
 {
-    if (static_cast<int>(severity) < m_severityFilterLevel) return;
+    if (static_cast<int>(severity) < m_severityFilterLevel) return;
+    if (m_hwndMain && GetCurrentThreadId() != GetWindowThreadProcessId(m_hwndMain, nullptr)) {
+        auto* payload = new std::string(text);
+        if (!PostMessageA(m_hwndMain, WM_APP + 2, 0, reinterpret_cast<LPARAM>(payload)))
+            delete payload;
+        return;
+    }
     
     std::string target = tabName.empty() ? m_activeOutputTab : tabName;
     if (m_outputWindows.find(target) == m_outputWindows.end()) {
