@@ -16,12 +16,12 @@ This ledger is source-backed from inspection of `src/reap/*`, `src/deep2/Reap*`,
 | R09 | Streaming REAP (expert paging) | `src/reap/ReapStreamingPipeline.hpp`, `ReapExpertResidency.hpp` | IMPLEMENTED (framework) | residency acceptance (GPU) |
 | R10 | Native Deep2 integration | `ReapRuntime` + Deep2 load path | PARTIAL | wire Virtual/Streaming into Deep2 loader |
 | R11 | Native Strata integration | Strata load path | PARTIAL | wire REAP modes into Strata |
-| R12 | Ollama-compatible physical export | — | GAP | implement export (template + weights) |
+| R12 | Ollama-compatible physical export | `tools/reap_ollama_export.hpp` (Modelfile) + `ReapWriter` | IMPLEMENTED (CPU) | R12-10 Ollama import + coherent gen (GPU) |
 | R13 | GPU calibration + execution | `ReapCalibrationState`, GPU kernels | PARTIAL | active calibration; GPU acceptance |
 | R14 | CPU calibration + execution | `tools/ReapCpuCapture.hpp`, `src/reap_replay_cli.cpp` | IMPLEMENTED | — |
 | R15 | Single/multi-GPU | `ReapDeviceReservation.hpp`, residency | PARTIAL | multi-GPU acceptance |
 | R16 | RAM/VRAM/storage budgeting | `ReapDeviceReservation.hpp`, `ReapPhysicalPolicy.hpp`, `tools/reap_size_budget.hpp` | IMPLEMENTED | — |
-| R17 | Checkpoint/resumable calibration recovery | — | GAP | implement resumable checkpoint |
+| R17 | Checkpoint/resumable calibration recovery | `tools/reap_calib_checkpoint.hpp` (primitive) | IMPLEMENTED (CPU) | R17-14 production owner integration + real-model recovery |
 | R18 | Tokenizer/chat-template/tool-call preservation | `ReapMoETransformer.cpp:193` (bounded tokenizer) | PARTIAL | verify template/tool-call round-trip |
 | R19 | Independent numerical parity | `src/deep2/reap_zero_parity_test.cpp`, `tools/reap_q6k_q8k_oracle.*`, `tools/reap_activation_replay.*` | IMPLEMENTED (CPU) | GPU parity (P7) |
 | R20 | Coherent multi-token generation | — | UNVERIFIED | GPU; 16.61 GB Kimi artifact |
@@ -34,11 +34,10 @@ This ledger is source-backed from inspection of `src/reap/*`, `src/deep2/Reap*`,
 | R27 | Full regression + reproducible certification | `tests/reap_*`, `tools/reap_*_test.cpp` | PARTIAL | unified acceptance (A6) |
 
 ## Confirmed gaps (no source found)
-- **R12** Ollama-compatible export.
-- **R17** Resumable calibration checkpoint/recovery.
+- (none remaining — R12 and R17 now have CPU implementations; both need GPU/real-model acceptance and, for R17, production-owner integration.)
 
 ## GPU-dependent (queued, not run)
-- R19 GPU parity, R20 coherent generation, R21 quality, R22/R23 acceptance, R26 sustained, R27 certification.
+- R12 compressed-artifact import + coherent gen, R19 GPU parity, R20 coherent generation, R21 quality, R22/R23 acceptance, R26 sustained, R27 certification.
 
 ## CPU-capable additions this campaign
 - Independent Q6_K×Q8_K oracle + B04 matrix (`tools/reap_q6k_q8k_oracle*`).
