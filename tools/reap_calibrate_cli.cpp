@@ -308,6 +308,10 @@ struct CalibrationConfig {
     bool saliencyCapture = false;
     bool saliencyDirect = false;
     bool identityOnly = false;
+    // Structural Beaconism is the safe default for exploratory calibration.
+    // Strict content identity is opt-in because it requires reading every
+    // payload byte in every shard.
+    bool strictContent = false;
     // Reference-observability outputs (optional; P1 CPU reference).
     // Empty paths disable the corresponding capture and leave calibration
     // behaviour byte-identical to the uninstrumented run.
@@ -1707,6 +1711,7 @@ static void printUsage(const char* progName) {
         "  --saliency-capture       Record paired routes and expert outputs in a new output directory\n"
         "  --saliency-direct        Aggregate actual expert outputs without binary dumps; supports --resume\n"
         "  --resume                 Resume from checkpoint\n"
+        "  --strict-content        Require full SHA-256 content identity\n"
         "  --checkpoint-identity-only  Emit structural Beaconism identity without engine/GPU init\n"
         "  --help                   Show this help\n"
         "\n"
@@ -1776,6 +1781,8 @@ int main(int argc, char** argv) {
             config.saliencyCapture = true;
         } else if (arg == "--resume") {
             config.resume = true;
+        } else if (arg == "--strict-content") {
+            config.strictContent = true;
         } else if (arg == "--checkpoint-identity-only") {
             config.identityOnly = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -1809,6 +1816,17 @@ int main(int argc, char** argv) {
         fprintf(stderr, "Error: Model file not found: %s\n", config.modelPath.c_str());
         return 1;
     }
+
+    // Make the identity policy explicit for this executable.  Callers may
+    // still request strict verification, but exploratory calibration must not
+    // silently inherit a payload-hashing requirement from the environment.
+#if defined(_WIN32)
+    _putenv_s("RAWRXD_BEACONISM", config.strictContent ? "0" : "1");
+    _putenv_s("RAWRXD_BEACONISM_STRICT", config.strictContent ? "1" : "0");
+#else
+    setenv("RAWRXD_BEACONISM", config.strictContent ? "0" : "1", 1);
+    setenv("RAWRXD_BEACONISM_STRICT", config.strictContent ? "1" : "0", 1);
+#endif
     
     if (config.saliencyDirect) {
         error_code ec;
