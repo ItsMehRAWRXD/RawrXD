@@ -1,70 +1,79 @@
-// colibri_gui_acceptance.cpp -- Track C native GUI acceptance harness (GUI-01).
-//
-// Launches the real native IDE with the Colibri backend selected, discovers the
-// actual IDE window and response panel via Win32 APIs (no hardcoded coordinates),
-// and records a receipt. This is the reusable native acceptance harness for
-// C07-C13; it drives the production UI rather than calling ColibriClient directly.
-//
-// Build (MSVC, in-workspace): add to the IDE CMake as a tool target, or:
-//   cl /std:c++17 /EHsc colibri_gui_acceptance.cpp /link user32.lib
+// colibri_gui_acceptance.cpp -- Track C native GUI acceptance harness (GUI-02).
+// PID-scoped discovery: launches the IDE, activates the command panel via the
+// production command (IDM_TERMINAL_CMD 3002), submits /chat via IDC_COMMAND_INPUT
+// (1003), and locates the chat controls (1202/1203) across ALL top-level windows
+// of the launched PID (the panel may be a separate top-level).
+// Build: cl /std:c++17 /EHsc colibri_gui_acceptance.cpp /link user32.lib
 // Usage: colibri_gui_acceptance <ide.exe> [prompt]
 
 #include <windows.h>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
-static std::wstring Widen(const std::string& s) {
-    if (s.empty()) return L"";
-    const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
-    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], n);
-    return w;
+struct EnumCtx { DWORD pid; HWND ide; std::vector<HWND> tops; };
+
+static BOOL CALLBACK TopEnum(HWND h, LPARAM lp) {
+    auto* c = reinterpret_cast<EnumCtx*>(lp);
+    DWORD wpid = 0; GetWindowThreadProcessId(h, &wpid);
+    if (wpid != c->pid) return TRUE;
+    c->tops.push_back(h);
+    if (!c->ide && IsWindowVisible(h)) {
+        char t[256] = {}; GetWindowTextA(h, t, sizeof(t));
+        if (std::strstr(t, "RawrXD IDE")) c->ide = h;
+    }
+    return TRUE;
 }
 
-struct ChildInfo { HWND hwnd; std::string cls; };
+static void CollectDesc(HWND root, std::vector<HWND>& out) {
+    EnumChildWindows(root, [](HWND h, LPARAM lp) -> BOOL {
+        reinterpret_cast<std::vector<HWND>*>(lp)->push_back(h);
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&out));
+}
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: %s <ide.exe> [prompt]\n", argv[0]); return 2; }
     const std::string ideExe = argv[1];
-    const std::string prompt = argc > 2 ? argv[2] : "Count from 1 to 5.";
 
-    // GUI-02: select Colibri via the production env contract (the selector sets
-    // this; the harness sets it before launch so the IDE starts on Colibri).
     SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "colibri");
 
-    // GUI-01: launch the native IDE.
     STARTUPINFOA si{}; si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     std::vector<char> cmd(ideExe.begin(), ideExe.end()); cmd.push_back('\0');
     if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-        std::fprintf(stderr, "FAIL: launch IDE\n"); return 3;
+        std::fprintf(stderr, "FAIL: launch\n"); return 3;
     }
     CloseHandle(pi.hThread);
+    const DWORD pid = pi.dwProcessId;
 
-    // Discover the IDE window (partial title match, not coordinates).
-    HWND ide = nullptr;
-    for (int i = 0; i < 60 && !ide; ++i) {
-        EnumWindows([](HWND h, LPARAM lp) -> BOOL {
-            if (!IsWindowVisible(h)) return TRUE;
-            char title[256] = {};
-            GetWindowTextA(h, title, sizeof(title));
-            if (std::strstr(title, "RawrXD IDE")) {
-                *reinterpret_cast<HWND*>(lp) = h;
-                return FALSE;
-            }
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&ide));
-        if (!ide) Sleep(250);
+    // Wait for the IDE top-level (PID-scoped).
+    EnumCtx ctx{ pid, nullptr, {} };
+    for (int i = 0; i < 60 && !ctx.ide; ++i) {
+        EnumWindows(TopEnum, reinterpret_cast<LPARAM>(&ctx));
+        if (!ctx.ide) Sleep(250);
     }
-    if (!ide) { std::fprintf(stderr, "FAIL: IDE window not found\n"); return 4; }
+    if (!ctx.ide) { std::fprintf(stderr, "FAIL: IDE window (pid=%lu)\n", pid); return 4; }
 
-    // GUI-02: open the command panel via its production command (IDM_TERMINAL_CMD
-    // = 3002 -> handleTerminalCommand -> startCommandPrompt), then submit /chat
-    // through the command input (IDC_COMMAND_INPUT = 1003, executeCommand).
-    SendMessageA(ide, WM_COMMAND, 3002, 0);  // IDM_TERMINAL_CMD
+    // GUI-02: activate the command panel via the production command.
+    SendMessageA(ctx.ide, WM_COMMAND, 3002, 0);  // IDM_TERMINAL_CMD
     Sleep(1500);
-    HWND cmdInput = GetDlgItem(ide, 1003);
+
+    // PID-scoped recursive discovery of the command input (1003).
+    HWND cmdInput = nullptr;
+    for (int i = 0; i < 20 && !cmdInput; ++i) {
+        EnumWindows(TopEnum, reinterpret_cast<LPARAM>(&ctx));
+        std::vector<HWND> desc;
+        for (HWND top : ctx.tops) CollectDesc(top, desc);
+        for (HWND h : desc) {
+            char cls[64] = {}; GetClassNameA(h, cls, sizeof(cls));
+            if (GetDlgCtrlID(h) == 1003 || (std::strcmp(cls, "EDIT") == 0 && GetDlgCtrlID(h) == 1003)) { cmdInput = h; break; }
+        }
+        if (!cmdInput) Sleep(250);
+    }
+
+    // Submit /chat via the command input.
     if (cmdInput) {
         SetWindowTextA(cmdInput, "/chat");
         PostMessageA(cmdInput, WM_KEYDOWN, VK_RETURN, 0);
@@ -72,42 +81,26 @@ int main(int argc, char** argv) {
     }
     Sleep(2000);
 
-    // GUI-04: enumerate child controls (response panel = a multiline EDIT).
-    std::vector<ChildInfo> edits;
-    EnumChildWindows(ide, [](HWND h, LPARAM lp) -> BOOL {
-        char cls[64] = {};
-        GetClassNameA(h, cls, sizeof(cls));
-        if (std::strcmp(cls, "EDIT") == 0) {
-            auto* v = reinterpret_cast<std::vector<ChildInfo>*>(lp);
-            v->push_back({h, cls});
-        }
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&edits));
-
-    // Read the largest EDIT (the response transcript) as the response panel.
-    std::string panelText;
-    HWND panel = nullptr;
-    for (const auto& e : edits) {
-        RECT r{}; GetWindowRect(e.hwnd, &r);
-        const int area = (r.right - r.left) * (r.bottom - r.top);
-        static int best = 0;
-        if (area > best) { best = area; panel = e.hwnd; }
-    }
-    if (panel) {
-        const int len = GetWindowTextLengthA(panel);
-        std::string buf(len + 1, '\0');
-        GetWindowTextA(panel, &buf[0], len + 1);
-        panelText = buf.c_str();
+    // Re-enumerate all PID descendants; find 1202/1203 + any EDIT.
+    EnumWindows(TopEnum, reinterpret_cast<LPARAM>(&ctx));
+    std::vector<HWND> desc;
+    for (HWND top : ctx.tops) CollectDesc(top, desc);
+    int edits = 0, input1202 = 0, output1203 = 0;
+    for (HWND h : desc) {
+        char cls[64] = {}; GetClassNameA(h, cls, sizeof(cls));
+        if (std::strcmp(cls, "EDIT") == 0) ++edits;
+        if (GetDlgCtrlID(h) == 1202) input1202 = 1;
+        if (GetDlgCtrlID(h) == 1203) output1203 = 1;
     }
 
     std::printf("GUI_DISCOVERY=PASS\n");
-    std::printf("IDE_HWND=%p\n", (void*)ide);
-    std::printf("EDIT_CONTROLS=%zu\n", edits.size());
-    std::printf("PANEL_HWND=%p\n", (void*)panel);
-    std::printf("PANEL_TEXT_LEN=%zu\n", panelText.size());
-    std::printf("GUI_ACCEPTANCE=DISCOVERED\n");
+    std::printf("IDE_PID=%lu TOPLEVELS=%zu\n", pid, ctx.tops.size());
+    std::printf("COMMAND_INPUT_1003=%d\n", cmdInput ? 1 : 0);
+    std::printf("EDIT_CONTROLS=%d\n", edits);
+    std::printf("CHAT_INPUT_1202=%d\n", input1202);
+    std::printf("CHAT_OUTPUT_1203=%d\n", output1203);
+    std::printf("GUI_02=%s\n", (cmdInput && (input1202 || output1203)) ? "PASS" : "PARTIAL");
 
-    // Cleanup: terminate the IDE we launched.
     TerminateProcess(pi.hProcess, 0);
     CloseHandle(pi.hProcess);
     return 0;
