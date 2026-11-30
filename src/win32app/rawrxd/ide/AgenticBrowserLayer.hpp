@@ -24,6 +24,7 @@ public:
     std::wstring CurrentUrl();
     std::wstring DocumentTitle();
     std::wstring DocumentBody();
+    bool WaitDocumentComplete(int timeoutMs);
     void Shutdown();
 
 private:

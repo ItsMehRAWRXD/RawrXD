@@ -10,6 +10,7 @@
 #include <ocidl.h>
 #include <oleidl.h>
 #include <objidl.h>
+#include <exdispid.h>
 
 #undef CreateWindow
 
@@ -68,11 +69,38 @@ private:
 
 } // namespace
 
+class EventSink : public IDispatch {
+public:
+    EventSink() : m_ref(1) {}
+    HRESULT __stdcall QueryInterface(REFIID riid, void** ppv) {
+        if (!ppv) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_IDispatch) { *ppv = static_cast<IDispatch*>(this); AddRef(); return S_OK; }
+        *ppv = nullptr; return E_NOINTERFACE;
+    }
+    ULONG __stdcall AddRef() { return ++m_ref; }
+    ULONG __stdcall Release() { const ULONG n = --m_ref; if (!n) delete this; return n; }
+    HRESULT __stdcall GetTypeInfoCount(UINT* p) { if (p) *p = 0; return S_OK; }
+    HRESULT __stdcall GetTypeInfo(UINT, LCID, ITypeInfo**) { return E_NOTIMPL; }
+    HRESULT __stdcall GetIDsOfNames(REFIID, LPOLESTR*, UINT, LCID, DISPID*) { return E_NOTIMPL; }
+    HRESULT __stdcall Invoke(DISPID id, REFIID, LCID, WORD, DISPPARAMS*, VARIANT* v, EXCEPINFO* e, UINT* a) {
+        if (v) VariantInit(v);
+        if (id == DISPID_DOCUMENTCOMPLETE) complete = true;
+        if (e) e->scode = S_OK;
+        if (a) *a = 0;
+        return S_OK;
+    }
+    volatile bool complete = false;
+private:
+    ULONG m_ref;
+};
+
 struct AgenticBrowserLayer::Impl {
     HWND hwnd = nullptr;
     IWebBrowser2* browser = nullptr;
     IOleObject* ole = nullptr;
     BrowserSite* site = nullptr;
+    EventSink* sink = nullptr;
+    DWORD cookie = 0;
 
     ~Impl() {
         if (browser) browser->Stop();
@@ -110,6 +138,16 @@ HWND AgenticBrowserLayer::CreateHost(HWND hParent, HINSTANCE) {
                                              reinterpret_cast<void**>(&win))) && win) {
         win->GetWindow(&impl_->hwnd);
         win->Release();
+    }
+    IConnectionPointContainer* cpc = nullptr;
+    if (SUCCEEDED(impl_->browser->QueryInterface(IID_IConnectionPointContainer, reinterpret_cast<void**>(&cpc))) && cpc) {
+        IConnectionPoint* cp = nullptr;
+        if (SUCCEEDED(cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp)) && cp) {
+            impl_->sink = new EventSink();
+            cp->Advise(impl_->sink, &impl_->cookie);
+            cp->Release();
+        }
+        cpc->Release();
     }
     impl_->browser->put_Visible(VARIANT_TRUE);
     return impl_->hwnd;
@@ -184,8 +222,30 @@ std::wstring AgenticBrowserLayer::DocumentBody() {
 }
 
 void AgenticBrowserLayer::Shutdown() {
+    if (impl_ && impl_->browser && impl_->sink) {
+        IConnectionPointContainer* cpc = nullptr;
+        if (SUCCEEDED(impl_->browser->QueryInterface(IID_IConnectionPointContainer, reinterpret_cast<void**>(&cpc))) && cpc) {
+            IConnectionPoint* cp = nullptr;
+            if (SUCCEEDED(cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp)) && cp) {
+                cp->Unadvise(impl_->cookie);
+                cp->Release();
+            }
+            cpc->Release();
+        }
+    }
     if (impl_) impl_->~Impl();
     impl_ = nullptr;
+}
+
+bool AgenticBrowserLayer::WaitDocumentComplete(int timeoutMs) {
+    if (!impl_ || !impl_->sink) return false;
+    for (int i = 0; i < timeoutMs / 50; ++i) {
+        MSG msg;
+        while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+        if (impl_->sink->complete) return true;
+        Sleep(50);
+    }
+    return impl_->sink->complete;
 }
 
 } // namespace Ide
