@@ -84,6 +84,24 @@ int main(int argc, char** argv) {
         return 4;
     }
 
+    // Exercise the loader mode transition only on a genuinely small fixture.
+    // Never create a full mapping for the 621 GB Kimi checkpoint just to test
+    // the state machine; that path is covered by the metadata-only Kimi run.
+    bool transitionChecked = false;
+    if (result.totalSize <= 1ull * 1024ull * 1024ull * 1024ull) {
+        Deep2::GGUFLoader transition;
+        if (!transition.loadMetadataOnly(modelPath.string()) ||
+            transition.mappedBytes() != 0 ||
+            !transition.load(modelPath.string()) ||
+            transition.mappedBytes() != transition.fileBytes() ||
+            !transition.loadMetadataOnly(modelPath.string()) ||
+            transition.mappedBytes() != 0) {
+            std::cerr << "RESIDENCY_PROBE_LOADER_TRANSITION_FAIL\n";
+            return 4;
+        }
+        transitionChecked = true;
+    }
+
     std::vector<ShardRange> candidates;
     for (const auto& tensor : result.tensors) {
         // Keep the probe bounded while selecting real tensor payloads rather
@@ -176,6 +194,7 @@ int main(int argc, char** argv) {
               << "TENSORS=" << result.tensors.size() << "\n"
               << "MAPPED_BYTES=" << result.loader->mappedBytes() << "\n"
               << "FILE_BYTES=" << result.totalSize << "\n"
+              << "LOADER_TRANSITION_CHECKED=" << (transitionChecked ? 1 : 0) << "\n"
               << "CANDIDATE_TENSORS=" << candidates.size() << "\n"
               << "CONCURRENT_SHARED_OWNER=" << (sharedOwner ? 1 : 0) << "\n"
               << "RESIDENT_BYTES=" << cache.resident_bytes() << "\n"
