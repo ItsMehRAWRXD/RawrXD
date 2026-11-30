@@ -3281,6 +3281,28 @@ void Win32IDE::onSize(int width, int height)
             m_lspDiagnosticOverlay->OnEditorResize();
         m_editorRect = *er;
 
+        // B03 line-number gutter: create lazily, place at the editor's left edge,
+        // and inset the editor text area (EM_SETRECTNP) so numbers never overlap
+        // code and the spatial-manifest layout stays authoritative.
+        if (!m_hwndLineNumbers || !IsWindow(m_hwndLineNumbers)) {
+            m_hwndLineNumbers = CreateWindowExA(
+                0, "STATIC", "", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, m_hwndMain,
+                reinterpret_cast<HMENU>(5501), m_hInstance, nullptr);
+            if (m_hwndLineNumbers) {
+                SetPropA(m_hwndLineNumbers, "IDE_PTR", this);
+                SetWindowSubclass(m_hwndLineNumbers, LineNumbersWndProc, 1, 0);
+            }
+        }
+        if (m_hwndLineNumbers && IsWindow(m_hwndLineNumbers)) {
+            const int gutW = dpiScale(48);
+            MoveWindow(m_hwndLineNumbers, er->left, er->top, gutW, RectH(*er), TRUE);
+            if (m_hwndEditor && IsWindow(m_hwndEditor)) {
+                SendMessageA(m_hwndEditor, EM_SETRECTNP, 0,
+                             MAKELPARAM(gutW, (std::max)(1, RectH(*er))));
+            }
+            ShowWindow(m_hwndLineNumbers, SW_SHOW);
+        }
+
         // Monaco/WebView2: host HWND follows editor region; controller Bounds =
         // host CLIENT RECT (not main-window coords).
         if (m_monacoEditorActive && m_hwndMonacoContainer &&

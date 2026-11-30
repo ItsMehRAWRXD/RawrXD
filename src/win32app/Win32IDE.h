@@ -1119,7 +1119,13 @@ public:
     // Enhanced clipboard
     void copyWithFormatting();
     void pasteWithoutFormatting();
-    void copyLineNumbers();
+    void copyLineNumbers();
+
+    // Line-number gutter (B03). updateLineNumbers() invalidates the gutter for
+    // the current visible range; paintLineNumbers() draws it on WM_PAINT.
+    void updateLineNumbers();
+    void paintLineNumbers(HWND hwndGutter);
+    static LRESULT CALLBACK LineNumbersWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void showClipboardHistory();
     void clearClipboardHistory();
 
