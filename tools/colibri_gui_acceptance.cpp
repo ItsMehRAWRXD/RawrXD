@@ -102,17 +102,19 @@ int main(int argc, char** argv) {
 
     // GUI-03: submit a real prompt through the chat input (1202) and observe
     // incremental growth in the output panel (1203).
-    HWND chatIn = nullptr, chatOut = nullptr;
+    HWND chatIn = nullptr, chatOut = nullptr, sendBtn = nullptr;
     for (HWND h : desc) {
         if (GetDlgCtrlID(h) == 1202) chatIn = h;
         if (GetDlgCtrlID(h) == 1203) chatOut = h;
+        if (GetDlgCtrlID(h) == 1204) sendBtn = h;
     }
     std::string last, first;
     int polls = 0, growth = 0;
     if (chatIn && chatOut) {
         SetWindowTextA(chatIn, "Count from 1 to 5.");
-        PostMessageA(chatIn, WM_KEYDOWN, VK_RETURN, 0);
-        PostMessageA(chatIn, WM_KEYUP, VK_RETURN, 0);
+        // GUI-03: invoke the production Send button (IDC_COPILOT_SEND_BTN 1204).
+        if (sendBtn) SendMessageA(sendBtn, BM_CLICK, 0, 0);
+        else PostMessageA(chatIn, WM_KEYDOWN, VK_RETURN, 0);
         for (int i = 0; i < 20; ++i) {
             Sleep(1500);
             const int len = GetWindowTextLengthA(chatOut);
