@@ -512,6 +512,39 @@ int main(int argc, char** argv) {
         if (probe && CountOccurrences(LogSnapshot(), "[SEND_CLICK]") == 0) {
             std::printf("PROBE_BUTTON_SUBCLASSINFO=%d\n", GetPropA(sendBtn, "SubclassInfo") ? 1 : 0);
             HWND sbp = GetParent(sendBtn);
+
+            // Lifecycle: creation-time 1204 (from [SEND_PROD]) vs acceptance-time.
+            {
+                std::string psnap = LogSnapshot();
+                HWND prodSend = ParseHwndAfter(psnap, "[SEND_PROD]");
+                std::printf("SEND_HWND_STABLE=%d prod=%p accept=%p\n",
+                            (prodSend && prodSend == sendBtn) ? 1 : 0,
+                            (void*)prodSend, (void*)sendBtn);
+            }
+
+            // Control experiment: a temporary standard BUTTON sibling under the
+            // exact same parent. If its BN_CLICKED reaches root, the button/parent
+            // machinery is healthy and 1204's own lifecycle/state is the problem.
+            {
+                const int kDiagId = 19876;
+                HWND diag = CreateWindowExA(0, "BUTTON", "DIAG",
+                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 220, 220, 80, 28,
+                    sbp, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kDiagId)),
+                    GetModuleHandleA(nullptr), nullptr);
+                if (diag) {
+                    const int rootBefore = CountOccurrences(LogSnapshot(), "[ROOT_RAW_COMMAND] hwnd=");
+                    SendMessageA(diag, BM_CLICK, 0, 0);
+                    Sleep(700);
+                    const int rootAfter = CountOccurrences(LogSnapshot(), "[ROOT_RAW_COMMAND] hwnd=");
+                    const bool reached = CountOccurrences(LogSnapshot(), "id=19876") > 0;
+                    std::printf("DIAG_SIBLING created=1 reached_root=%d root_delta=%d\n",
+                                reached ? 1 : 0, rootAfter - rootBefore);
+                    DestroyWindow(diag);
+                } else {
+                    std::printf("DIAG_SIBLING created=0 err=%lu\n", (unsigned long)GetLastError());
+                }
+            }
+
             PostMessageA(sbp, WM_COMMAND, MAKEWPARAM(1204, BN_CLICKED), reinterpret_cast<LPARAM>(sendBtn));
             Sleep(1200);
             const int sbRaw = CountOccurrences(LogSnapshot(), "[SIDEBAR_RAW_COMMAND] hwnd=");

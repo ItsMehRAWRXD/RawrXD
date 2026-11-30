@@ -32,8 +32,10 @@
     "ancestry": ["Button 1204", "Static 1200 (m_hwndSecondarySidebar, RawrxdSidebarSubclass verified=1, exact HWND match)", "RawrXD_IDE_Window (root)"],
     "forward_chain": "PROVEN via diagnostic probe: PostMessage(WM_COMMAND 1204) to sidebar -> [ROOT_RAW_COMMAND] -> [SEND_CLICK] -> [SEND_ROUTE_ENTRY] (HandleCopilotSend ran)",
     "failing_boundary": "the standard button emits NO WM_COMMAND/BN_CLICKED under any genuine activation (BM_CLICK, SendInput with AttachThreadInput, synchronous WM_LBUTTONDOWN/UP, PostMessage)",
-    "evidence": {"SIDEBAR_RAW_COMMAND_COUNT": 0, "SEND_CLICK_COUNT": 0, "SEND_HANDLER_COUNT": 0, "SEND_PARENT_ENABLED": 1, "BM_GETSTATE": 0},
-    "note": "not a source defect in routing/forwarding; input delivery to the child button does not occur in this automation session. No unconditional WM_COMMAND injection used in the acceptance path."
+    "sibling_control": "DIAGNOSTIC: a temporary standard BUTTON created under the SAME Static 1200 parent and BM_CLICKed DID reach root (reached_root=1, root_delta=1). Parent/subclass machinery is healthy; the suppression is specific to production 1204's runtime state.",
+    "lifecycle": "SEND_HWND_STABLE=1 (creation-time [SEND_PROD] HWND == acceptance-time HWND); no DestroyWindow/SetParent/recreation. Source audit: 1204 is never SetWindowSubclass'd or GWLP_WNDPROC-replaced (only WM_SETFONT + MoveWindow).",
+    "evidence": {"SIDEBAR_RAW_COMMAND_COUNT": 0, "SEND_CLICK_COUNT": 0, "SEND_HANDLER_COUNT": 0, "SEND_PARENT_ENABLED": 1, "BM_GETSTATE": 0, "SEND_HWND_STABLE": 1, "DIAG_SIBLING_reached_root": 1},
+    "next_boundary": "read 1204 GWLP_WNDPROC from inside the IDE (cross-process reads return 0) at creation vs click time to find the runtime proc/state suppressing notification. No unconditional WM_COMMAND injection used in the acceptance path."
   },
   "root_cause": "The three failing assertions are downstream of SEND_HANDLER_COUNT=0 / STREAMCHAT_ENTERED=0. C2 (output identity) is closed and C3 (bounded generation) is implemented; the sole remaining GUI blocker is genuine button notification emission (C1), which is isolated to the button/input boundary with the routing chain proven functional.",
   "certified": 0, "promote": 0, "release": "HELD"
