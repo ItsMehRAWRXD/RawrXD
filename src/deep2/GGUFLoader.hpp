@@ -49,7 +49,7 @@ struct GGUFLoadResult;
  * semantics as model data.
  */
 struct GGUFLoadOptions {
-    bool loadTensors = true;   // populate tensor descriptors (larger result)
+    bool loadTensors = true;   // expose descriptors in result.tensors; false keeps metadata-only loader state
     bool verbose = false;      // progress output to stdout
     bool mmap = true;          // memory-map instead of read into heap
 };
@@ -107,7 +107,9 @@ public:
     GGUFLoader& operator=(const GGUFLoader&) = delete;
 
     bool load(const std::string& path) {
+        const bool metadataOnly = metadataOnly_;
         close();
+        metadataOnly_ = metadataOnly;
         error_.clear();
         if (path.empty()) return fail("empty GGUF path");
 
@@ -165,6 +167,17 @@ public:
         return true;
     }
 
+    // Metadata-only admission parses headers, metadata and tensor descriptors
+    // but does not retain a mapping for any tensor payload. Descriptor offsets
+    // and byte sizes remain authoritative; execution acquires requested ranges
+    // through the production residency manager.
+    bool loadMetadataOnly(const std::string& path) {
+        metadataOnly_ = true;
+        const bool ok = load(path);
+        metadataOnly_ = false;
+        return ok;
+    }
+
      void close() {
         tensors_.clear();
         metaInt_.clear();
@@ -177,6 +190,7 @@ public:
         version_ = 0;
         shardCount_ = 0;
         totalMappedBytes_ = 0;
+        totalFileBytes_ = 0;
         tensorCountHeader_ = 0;
         metadataCountHeader_ = 0;
     }
@@ -215,6 +229,7 @@ public:
     bool loaded() const { return loaded_; }    uint32_t version() const { return version_; }
     uint32_t shardCount() const { return shardCount_; }
     uint64_t mappedBytes() const { return totalMappedBytes_; }
+    uint64_t fileBytes() const { return totalFileBytes_; }
     uint64_t tensorCountHeader() const { return tensorCountHeader_; }
     uint64_t metadataCountHeader() const { return metadataCountHeader_; }
     const std::string& path() const { return path_; }
@@ -578,6 +593,7 @@ private:
         uint64_t count = 0;
         const uint8_t* data = nullptr;
         const uint8_t* end = nullptr;
+        std::shared_ptr<std::vector<uint8_t>> storage;
     };
 
     struct PendingTensor {
@@ -848,15 +864,23 @@ private:
                     count > kMaxMetadata * 1024ull)
                     return false;
 
-                MetaArrayView view;
-                view.elementType = elementType;
-                view.count = count;
-                view.data = p;
-                view.end = end;
-
                 const uint8_t* q = p;
                 for (uint64_t i = 0; i < count; ++i) {
                     if (!skipValue(elementType, q, end, 1)) return false;
+                }
+                MetaArrayView view;
+                view.elementType = elementType;
+                view.count = count;
+                if (metadataOnly_) {
+                    const size_t bytes = static_cast<size_t>(q - p);
+                    view.storage = std::make_shared<std::vector<uint8_t>>(bytes);
+                    if (bytes != 0)
+                        std::memcpy(view.storage->data(), p, bytes);
+                    view.data = view.storage->data();
+                    view.end = view.data + bytes;
+                } else {
+                    view.data = p;
+                    view.end = q;
                 }
                 p = q;
                 metaArrays_.emplace(key, view);
@@ -1010,20 +1034,28 @@ private:
             t.name = pt.name;
             t.type = pt.type;
             t.shape = pt.shape;
-            t.data = mf->data + static_cast<size_t>(abs);
+            t.data = metadataOnly_ ? nullptr : mf->data + static_cast<size_t>(abs);
             t.sizeBytes = bytes;
             t.fileOffset = abs;
             t.tensorOffset = pt.relativeOffset;
             t.shardId = shardId;
-            t.mapped = true;
+            t.mapped = !metadataOnly_;
             tensors_.emplace(t.name, std::move(t));
         }
 
-        if (totalMappedBytes_ >
+        if (totalFileBytes_ >
             std::numeric_limits<uint64_t>::max() - static_cast<uint64_t>(mf->size))
             return fail("mapped-byte counter overflow");
-        totalMappedBytes_ += static_cast<uint64_t>(mf->size);
-        maps_.emplace_back(std::move(mf));
+        totalFileBytes_ += static_cast<uint64_t>(mf->size);
+        if (metadataOnly_) {
+            // The descriptor table is now independent of the tensor payload.
+            // Release the shard view immediately; execution will acquire
+            // ranges through TensorResidencyCache/GlobalTensorIndex.
+            mf.reset();
+        } else {
+            totalMappedBytes_ += static_cast<uint64_t>(mf->size);
+            maps_.emplace_back(std::move(mf));
+        }
         return true;
     }
 
@@ -1086,10 +1118,12 @@ private:
         uint32_t version_ = 0;
         uint32_t shardCount_ = 0;
         uint64_t totalMappedBytes_ = 0;
+        uint64_t totalFileBytes_ = 0;
         uint64_t tensorCountHeader_ = 0;   // GGUF header tensor count
         uint64_t metadataCountHeader_ = 0; // GGUF header metadata count
     std::string path_;
     std::string error_;
+    bool metadataOnly_ = false;
 
     std::vector<std::unique_ptr<MappedFile>> maps_;
     std::unordered_map<std::string, GGUFTensor> tensors_;
@@ -1219,10 +1253,11 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
         std::fprintf(stderr,
                      "[RESIDENCY_PROGRESS] RESIDENCY_PHASE=%s CURRENT_TENSOR_INDEX=%zu "
                      "TOTAL_TENSORS=%zu CURRENT_TENSOR_NAME=%s TENSORS_COMPLETED=%zu "
-                     "BYTES_MAPPED=%llu BYTES_UPLOADED=%llu GPU_BYTES_RESIDENT=%llu "
+                     "BYTES_MAPPED=%llu FILE_BYTES=%llu BYTES_UPLOADED=%llu GPU_BYTES_RESIDENT=%llu "
                      "CPU_BYTES_RESIDENT=%llu LAST_PROGRESS_TIMESTAMP=%lld\n",
                      phase, index, total, tensorName ? tensorName : "-", index,
                      static_cast<unsigned long long>(bytesMapped),
+                     static_cast<unsigned long long>(result.totalSize),
                      static_cast<unsigned long long>(bytesUploaded),
                      static_cast<unsigned long long>(gpuBytesResident),
                      static_cast<unsigned long long>(bytesMapped),
@@ -1230,7 +1265,7 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
         std::fflush(stderr);
     };
     residencyTrace("OPEN_BEGIN", 0, 0, filepath, 0, 0, 0);
-    if (!loader->load(std::string(filepath))) {
+    if (!loader->loadMetadataOnly(std::string(filepath))) {
         result.success = false;
         result.ok = false;
         result.error = loader->error();
@@ -1244,10 +1279,10 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
     result.ggufVersion = loader->version();
     result.tensorCountHeader = loader->tensorCountHeader();
     result.metadataCountHeader = loader->metadataCountHeader();
-    result.totalSize = loader->mappedBytes();
+    result.totalSize = loader->fileBytes();
     result.loader = std::move(loader);
     residencyTrace("MAPPED", 0, 0, "-",
-                    result.totalSize, 0, 0);
+                    0, 0, 0);
 
     // Populate rawKv from all metadata key-value pairs
     auto rawStrings = result.loader->getMetaAllStrings();
@@ -1271,7 +1306,7 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
     auto tensorNames = result.loader->listTensors();
     result.tensors.reserve(tensorNames.size());
     residencyTrace("ENUMERATING_TENSORS", 0, tensorNames.size(), "-",
-                    result.totalSize, 0, 0);
+                    0, 0, 0);
     size_t tensorIndex = 0;
     for (const auto& name : tensorNames) {
         const auto* gt = result.loader->getTensor(name);
@@ -1291,12 +1326,12 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
         ++tensorIndex;
         if (tensorIndex == tensorNames.size() || (tensorIndex % 10) == 0) {
             residencyTrace("ENUMERATING_TENSORS", tensorIndex, tensorNames.size(),
-                            name.c_str(), result.totalSize, 0, 0);
+                            name.c_str(), 0, 0, 0);
         }
     }
 
     residencyTrace("METADATA_READY", result.tensors.size(), tensorNames.size(), "-",
-                    result.totalSize, 0, 0);
+                    0, 0, 0);
 
     return result;
 }
@@ -1328,10 +1363,11 @@ inline void GGUFLoader::FreeTensorData(void* p) {
 // that LoadMetadata and load_gguf already use, so this adds no second parser
 // and no second set of semantics.
 //
-// The only new responsibility is honours options.loadTensors and options.mmap:
-// when loadTensors is false the tensor directory is not described, which is
-// what Deep2Engine asks for multi-shard models where tensors are covered by
-// the GlobalTensorIndex instead.
+// The only new responsibility is honoring options.loadTensors and options.mmap:
+// when loadTensors is false, the loader still parses authoritative tensor
+// descriptors but releases every shard mapping before returning.  Deep2Engine
+// uses that metadata for multi-shard models while GlobalTensorIndex and the
+// production residency manager acquire payload ranges on demand.
 // ---------------------------------------------------------------------------
 inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptions& options) {
     GGUFLoadResult result;
@@ -1351,7 +1387,9 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
         result.mmapBound = 1;
     }
 
-    if (!loader->load(std::string(filepath))) {
+    const bool metadataOnly = !options.loadTensors;
+    if (!(metadataOnly ? loader->loadMetadataOnly(std::string(filepath))
+                       : loader->load(std::string(filepath)))) {
         result.success = false;
         result.ok = false;
         result.error = loader->error();
@@ -1365,7 +1403,7 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
     result.ggufVersion = loader->version();
     result.tensorCountHeader = loader->tensorCountHeader();
     result.metadataCountHeader = loader->metadataCountHeader();
-    result.totalSize = loader->mappedBytes();
+    result.totalSize = loader->fileBytes();
     result.loader = std::move(loader);
 
     // Populate rawKv so callers can audit every GGUF key without re-reading.

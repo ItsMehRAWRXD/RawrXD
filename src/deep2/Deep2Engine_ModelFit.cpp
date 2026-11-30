@@ -255,7 +255,11 @@ bool Deep2Engine::buildFitGeometry(const std::string& ggufPath,
     uint64_t embed = 0, lmHead = 0;
     for (const auto& name : loader.listTensors()) {
         const GGUFTensor* t = loader.getTensor(name);
-        if (!t || !t->data || t->sizeBytes == 0) continue;
+        // Fit admission only needs descriptor geometry.  Requiring a payload
+        // pointer here forced the estimator onto the full mapped loader and
+        // made multi-shard admission touch every tensor before residency had
+        // a chance to choose a working set.
+        if (!t || t->sizeBytes == 0) continue;
         total += static_cast<uint64_t>(t->sizeBytes);
         if (name == "token_embd.weight" || name == "token_embeddings.weight")
             embed += static_cast<uint64_t>(t->sizeBytes);
@@ -428,7 +432,7 @@ rawrxd::ModelFitPlan Deep2Engine::estimateModelFit(const std::string& ggufPath,
     }
 
     GGUFLoader loader;
-    if (!loader.load(ggufPath)) {
+    if (!loader.loadMetadataOnly(ggufPath)) {
         plan.rejectReason = "GGUF load failed: " + loader.error();
         return plan;
     }
