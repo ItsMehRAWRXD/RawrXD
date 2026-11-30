@@ -2,7 +2,7 @@
   "schema": "rawrxd.acceptance.colibri_gui/1",
   "track": "colibri_gui_lifecycle",
   "generated": "2026-11-30T06:40:00Z",
-  "source": {"commit": "PENDING", "branch": "integration/combined-2026-11-25"},
+  "source": {"commit": "3c6213eec39db2ee6eae75f96d36d4d626f22fcc", "branch": "integration/combined-2026-11-25"},
   "harness": {"path": "tools/colibri_gui_acceptance.cpp", "exe": "acceptance/bin/colibri_gui_acceptance.exe"},
   "ide": {"path": "bin/Debug/RawrXD-Win32IDE-Native.exe", "sha256": "8227111ea292b1ae56e07c955888d2e0e26016b55ba838ba4ed935ce6758e616", "build": "MSVC 14.44 + Ninja/VS2022, Debug", "exe_identity_match": 1},
   "backend": "colibri (RAWRXD_CHAT_BACKEND=colibri, RAWRXD_COLIBRI_MAX_TOKENS=12)",
