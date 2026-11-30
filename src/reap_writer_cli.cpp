@@ -5,11 +5,39 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 namespace fs=std::filesystem;
 static std::string readAll(const fs::path& p){std::ifstream f(p,std::ios::binary);return std::string((std::istreambuf_iterator<char>(f)),{});}
+static bool writeAtomicText(const fs::path& path, const std::string& text) {
+  std::error_code ec;
+  fs::create_directories(path.parent_path(), ec);
+  if (ec) return false;
+  const fs::path tmp = path.string() + ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.flush();
+    if (!out) return false;
+  }
+#if defined(_WIN32)
+  return MoveFileExW(tmp.wstring().c_str(), path.wstring().c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+  fs::rename(tmp, path, ec);
+  return !ec;
+#endif
+}
 int main(int argc,char**argv){
-  if(argc!=4){std::cerr<<"usage: rawr-reap-writer <first-shard.gguf> <mask.json> <output-dir>\n";return 2;}
+  if(argc < 4){std::cerr<<"usage: rawr-reap-writer <first-shard.gguf> <mask.json> <output-dir> [--modelfile <path>]\n";return 2;}
   const fs::path src=fs::absolute(argv[1]), mask=fs::absolute(argv[2]), out=fs::absolute(argv[3]);
+  fs::path modelfile;
+  for (int i = 4; i < argc; ++i) {
+    if (std::string(argv[i]) == "--modelfile" && i + 1 < argc) modelfile = fs::absolute(argv[++i]);
+    else { std::cerr << "unknown argument: " << argv[i] << "\n"; return 2; }
+  }
   if(!fs::exists(src)||!fs::exists(mask)){std::cerr<<"REAP_WRITER_INPUT_MISSING\n";return 4;}
   Deep2::GGUFLoader l; if(!l.load(src.string())){std::cerr<<"REAP_WRITER_SOURCE_INVALID: "<<l.error()<<"\n";return 4;}
   const std::string m=readAll(mask);
@@ -35,6 +63,18 @@ int main(int argc,char**argv){
   if(!written.success){ std::cout<<"{\"status\":\"FAIL\",\"reason\":\""<<written.error<<"\",\"output_written\":false}\n"; return 5; }
   const auto verified = Deep2::ReapWriter::verifyRoundTrip(src.string(), dst.string());
   if(!verified.success){ std::cout<<"{\"status\":\"FAIL\",\"reason\":\"ROUND_TRIP_VERIFY_FAILED\",\"detail\":\""<<verified.error<<"\",\"output_written\":true}\n"; return 6; }
-  std::cout<<"{\"status\":\"PASS\",\"mode\":\"LOSSLESS_ROUND_TRIP\",\"source_shards_valid\":true,\"output_written\":true,\"verified\":true,\"tensors\":"<<l.tensorCount()<<",\"bytes\":"<<written.bytesWritten<<",\"output\":\""<<dst.string()<<"\"}\n";
+  bool modelfileWritten = false;
+  if (!modelfile.empty()) {
+    const std::string body = "# Generated after verified GGUF publication.\n"
+      "# Lossless export; no compression or expert pruning is implied.\n"
+      "FROM ./" + dst.filename().string() + "\n";
+    modelfileWritten = writeAtomicText(modelfile, body);
+    if (!modelfileWritten) {
+      std::error_code cleanup; fs::remove(dst, cleanup);
+      std::cout<<"{\"status\":\"FAIL\",\"reason\":\"MODELFILE_PUBLICATION_FAILED\",\"output_written\":false}\n";
+      return 7;
+    }
+  }
+  std::cout<<"{\"status\":\"PASS\",\"mode\":\"LOSSLESS_ROUND_TRIP\",\"source_shards_valid\":true,\"output_written\":true,\"verified\":true,\"modelfile_written\":"<<(modelfileWritten?"true":"false")<<",\"tensors\":"<<l.tensorCount()<<",\"bytes\":"<<written.bytesWritten<<",\"output\":\""<<dst.string()<<"\"}\n";
   return 0;
 }
