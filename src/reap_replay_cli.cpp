@@ -1,4 +1,5 @@
 #include "Deep2Engine.h"
+#include "deep2/GGUFLoader.hpp"
 #include "deep2/ReapRouteTracker.hpp"
 #include "deep2/MlaCertAuthority.hpp"
 #include "deep2/deep2_sha256.hpp"
@@ -169,6 +170,25 @@ static void writeMetrics(std::ostream& out, const MetricsMap& metrics) {
             << ",\"route_count\":" << kv.second.routeCount
             << ",\"activation_sum\":" << kv.second.activationSum
             << ",\"weight_sum\":" << kv.second.weightSum << '}';
+    }
+    out << ']';
+}
+
+static void writeResidualMetrics(std::ostream& out,
+                                 const std::unordered_map<size_t, Deep2::ReapResidualMetric>& metrics) {
+    out << '[';
+    bool first = true;
+    for (const auto& kv : metrics) {
+        if (!first) out << ',';
+        first = false;
+        const auto& m = kv.second;
+        const double rms = m.observations ? std::sqrt(m.sumSquares / static_cast<double>(m.observations)) : 0.0;
+        out << "{\"layer\":" << kv.first
+            << ",\"observations\":" << m.observations
+            << ",\"rms\":" << rms
+            << ",\"min\":" << m.min
+            << ",\"max\":" << m.max
+            << ",\"nonfinite\":" << m.nonfinite << '}';
     }
     out << ']';
 }
@@ -353,7 +373,9 @@ int main(int argc,char**argv){
     }
     const auto started=std::chrono::steady_clock::now();
     Deep2::ReapActivationAccumulator acc; acc.Reset();
+    Deep2::ReapResidualAccumulator residuals; residuals.Reset();
     Deep2::ReapRouteTracker::Instance().Install([&](size_t l,const auto& p,const auto& ids,const auto& w){acc.Observe(l,p,ids,w);});
+    Deep2::ReapRouteTracker::Instance().InstallResidual([&](size_t l,const float* data,size_t width){residuals.Observe(l,data,width);});
     // Enable MoE route observation on the routers. The routers only call
     // ReapRouteTracker::Observe when RAWR_REAP_CALIBRATION is set; without this
     // a replay captures zero route metrics (e.g. gpt-oss) and the certified
@@ -365,6 +387,31 @@ int main(int argc,char**argv){
 #endif
     Deep2::Deep2Engine engine;
     if(!engine.loadModel(argv[1])){std::cerr<<"MODEL_LOAD_FAILED\n"; Deep2::ReapRouteTracker::Instance().Clear(); return 4;}
+    // Architecture-aware execution certification.  Classify the model so the
+    // correct seal is applied: MLA architectures must earn the strict MLA
+    // product seal; non-MLA architectures (e.g. GPT-OSS sliding-window/full
+    // attention with sinks) earn the general execution seal over their real
+    // attention/routing/residual/KV/continuous-forward evidence.  Unknown
+    // architectures remain Unknown and fail closed.
+    std::string archName = "unknown";
+    Deep2::MlaCertAuthority::SetArch(Deep2::MlaCertAuthority::Arch::Unknown);
+    {
+        Deep2::GGUFLoader archLoader;
+        if (archLoader.load(argv[1])) {
+            std::string a = archLoader.getMetaString("general.architecture", "");
+            for (char& c : a) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (a == "deepseek" || a.find("mla") != std::string::npos) {
+                Deep2::MlaCertAuthority::SetArch(Deep2::MlaCertAuthority::Arch::Mla);
+                archName = "mla";
+            } else if (a == "gptoss" || a == "gpt-oss") {
+                Deep2::MlaCertAuthority::SetArch(Deep2::MlaCertAuthority::Arch::GptOss);
+                archName = "gptoss";
+            } else if (!a.empty()) {
+                Deep2::MlaCertAuthority::SetArch(Deep2::MlaCertAuthority::Arch::GenericFull);
+                archName = a;
+            }
+        }
+    }
     std::ifstream in(argv[2]); if(!in){std::cerr<<"CORPUS_OPEN_FAILED\n"; return 4;}
     std::string line; size_t n=0; size_t generated=0; std::vector<ReplayResponse> responses;
     std::vector<std::string> prompts;
@@ -424,7 +471,7 @@ int main(int argc,char**argv){
             if(std::chrono::duration_cast<std::chrono::minutes>(std::chrono::steady_clock::now()-started).count()>=30){std::cerr<<"REPLAY_TIMEOUT\n";break;}
         }
     }
-    Deep2::ReapRouteTracker::Instance().Clear(); auto m=acc.Snapshot();
+    Deep2::ReapRouteTracker::Instance().Clear(); auto m=acc.Snapshot(); auto residualMetrics=residuals.Snapshot();
     const bool mlaSeal = Deep2::MlaCertAuthority::ProductSealPass();
     if (!referenceReceiptPath.empty()) {
         if (!continuous) {
@@ -445,10 +492,20 @@ int main(int argc,char**argv){
     bool outputUtf8Valid = !responses.empty();
     for (const auto& response : responses)
         outputUtf8Valid = outputUtf8Valid && isValidUtf8(response.response);
+    // Record the real execution facts for the architecture-aware seal.  A
+    // completed continuous decode exercises the KV cache across steps; route
+    // and residual metrics are captured only if the live forward produced them.
+    const bool residualAvailable = !residualMetrics.empty();
+    const bool kvExercised = continuous && continuousResult.completed && generated > 0;
+    Deep2::MlaCertAuthority::NoteExecCompleteSuccess(
+        outputUtf8Valid, /*outputShapeValid=*/generated > 0,
+        /*kvWrite=*/kvExercised, /*kvRead=*/kvExercised,
+        /*route=*/!m.empty(), /*residual=*/residualAvailable);
+    const bool execSeal = Deep2::MlaCertAuthority::ExecutionSealPass();
     // A replay receipt is deliberately not promoted to full REAP certification
-    // here.  Continuous decoding and the internal MLA seal are necessary, but
-    // they do not establish reference parity, expert selection, GGUF rewrite,
-    // reload, quality, or GPU certification.
+    // here.  Continuous decoding and the architecture-specific execution seal
+    // are necessary, but they do not establish reference parity, expert
+    // selection, GGUF rewrite, reload, quality, or GPU certification.
     const bool continuousPass = continuous && complete;
     const bool parityGatePass = parity && parityPass;
     const bool referenceParityPass = referenceEvidence.pass;
@@ -491,16 +548,19 @@ int main(int argc,char**argv){
        // certification.  Keep this false until the same run has an
        // independent reference-parity witness.
        <<",\"gpu_certified\":"<<((gpuReal && referenceParityPass)?"true":"false")
-       <<",\"calibration_complete\":"<<((continuousPass && outputUtf8Valid && referenceParityPass && !m.empty())?"true":"false")
-       <<",\"expert_selection_complete\":false"
-       <<",\"moe_pruning_complete\":false"
-       <<",\"gguf_rewrite_complete\":false"
-       <<",\"reduced_model_reload_pass\":false"
-       <<",\"quality_floor_pass\":false"
-       <<",\"elapsed_ms\":"<<elapsedMs
-       <<",\"complete\":"<<(complete?"true":"false")
-       <<",\"route_metrics_available\":"<<(m.empty()?"false":"true")
-       <<",\"mla_product_seal\":"<<(mlaSeal?"true":"false")
+        <<",\"calibration_complete\":"<<((continuousPass && outputUtf8Valid && referenceParityPass && !m.empty() && execSeal)?"true":"false")
+        <<",\"expert_selection_complete\":false"
+        <<",\"moe_pruning_complete\":false"
+        <<",\"gguf_rewrite_complete\":false"
+        <<",\"reduced_model_reload_pass\":false"
+        <<",\"quality_floor_pass\":false"
+        <<",\"elapsed_ms\":"<<elapsedMs
+        <<",\"complete\":"<<(complete?"true":"false")
+        <<",\"route_metrics_available\":"<<(m.empty()?"false":"true")
+        <<",\"residual_metrics_available\":"<<(residualAvailable?"true":"false")
+        <<",\"architecture\":\""<<jsonEscape(archName)<<"\""
+        <<",\"mla_product_seal\":"<<(mlaSeal?"true":"false")
+        <<",\"execution_certified\":"<<(execSeal?"true":"false")
        <<",\"certification\":\"CALIBRATED_UNSEALED"
        <<"\",\"responses\":";
     writeResponses(out, responses);
@@ -514,6 +574,8 @@ int main(int argc,char**argv){
     }
     out << ",\"metrics\":";
     writeMetrics(out, m);
+    out << ",\"residual_metrics\":";
+    writeResidualMetrics(out, residualMetrics);
     out << "}\n";
     std::cout<<"REPLAY_WINDOWS="<<n<<" GENERATED="<<generated<<" METRICS="<<m.size()<<" COMPLETE="<<(complete?1:0)
              <<" UTF8="<<(outputUtf8Valid?1:0)<<"\n";

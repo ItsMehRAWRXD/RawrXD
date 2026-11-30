@@ -599,6 +599,11 @@ struct CalibrationEvidence {
     bool continuousCompleted = false;
     bool routeMetrics = false;
     bool mlaSeal = false;
+    // Architecture-aware execution certification.  For MLA architectures this
+    // mirrors mlaSeal; for non-MLA architectures (e.g. GPT-OSS) it reflects the
+    // general execution seal over real attention/routing/residual/KV evidence.
+    bool executionSeal = false;
+    std::string architecture;
     bool calibrationComplete = false;
     bool internalPrefillParity = false;
     bool referenceParity = false;
@@ -635,6 +640,24 @@ static bool loadCalibrationEvidence(const std::string& path,
         out.continuousCompleted = doc.value("continuous_completed", false);
         out.routeMetrics = doc.value("route_metrics_available", false);
         out.mlaSeal = doc.value("mla_product_seal", false);
+        out.architecture = doc.value("architecture", std::string{});
+        const bool executionCertified = doc.value("execution_certified", false);
+        // Architecture-aware execution seal.  MLA architectures must earn the
+        // strict MLA product seal.  Non-MLA architectures earn the general
+        // execution seal.  Legacy receipts without an architecture field keep
+        // the historical MLA requirement so prior evidence is not weakened.
+        {
+            std::string arch = out.architecture;
+            for (char& c : arch)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (arch.empty())
+                out.executionSeal = out.mlaSeal; // legacy: MLA-only receipts
+            else if (arch == "mla" || arch == "deepseek" ||
+                     arch.find("mla") != std::string::npos)
+                out.executionSeal = out.mlaSeal;
+            else
+                out.executionSeal = executionCertified;
+        }
         out.calibrationComplete = doc.value("calibration_complete", false);
         out.internalPrefillParity = doc.value("prefill_parity_pass", false);
         out.referenceParity = doc.value("reference_parity_pass", false);
@@ -765,8 +788,16 @@ static bool writeSelectionManifest(const std::string& path,
         return false;
     }
     std::map<uint32_t, std::unordered_map<uint32_t, double>> byLayer;
-    for (const auto& metric : evidence.metrics)
+    for (const auto& metric : evidence.metrics) {
+        // Calibration emits a complete zero-filled expert matrix for dense
+        // prefix layers. Those rows are structural bookkeeping, not route
+        // evidence, and must not make a valid MoE topology look malformed.
+        // Any nonzero observation remains subject to the strict topology
+        // check below.
+        if (metric.routeCount == 0 && metric.score == 0.0)
+            continue;
         byLayer[metric.layer][metric.expert] += metric.score;
+    }
 
     json layers = json::array();
     uint64_t selected = 0;
@@ -956,7 +987,7 @@ static int reapPlan(int argc, char** argv) {
     if (!calibrationPath.empty()) {
         calibrationReadable = loadCalibrationEvidence(calibrationPath, request.model, calibration) &&
             calibration.complete && calibration.continuous && calibration.continuousCompleted &&
-            calibration.generated > 0 && calibration.routeMetrics && calibration.mlaSeal &&
+            calibration.generated > 0 && calibration.routeMetrics && calibration.executionSeal &&
             calibration.referenceParity;
         if (calibrationReadable && !calibration.calibrationComplete)
             reason = "REAP_REFERENCE_PARITY_REQUIRED";
@@ -1022,6 +1053,8 @@ static int reapPlan(int argc, char** argv) {
             << ",\"quality_floor\":" << request.qualityFloor
             << ",\"calibration_receipt\":" << json_quote(calibrationPath)
             << ",\"calibration_receipt_certified\":" << (calibrationReadable ? "true" : "false")
+            << ",\"execution_certified\":" << (calibration.executionSeal ? "true" : "false")
+            << ",\"architecture\":" << json_quote(calibration.architecture)
             << ",\"calibration_complete\":" << (calibration.calibrationComplete ? "true" : "false")
             << ",\"internal_prefill_parity\":" << (calibration.internalPrefillParity ? "true" : "false")
             << ",\"selection_manifest\":" << json_quote(selectionOutputPath)
