@@ -109,12 +109,12 @@ public:
     }
 
     // One decode step: sample greedily from the current logits, then advance.
-    bool Step(uint32_t& nextToken, std::string* tokenText = nullptr)
+        bool Step(uint32_t& nextToken, std::string* tokenText = nullptr)
     {
         if (!executor_) return false;
         const auto& logits = executor_->Logits();
         if (logits.empty()) return false;
-        if (std::getenv("RAWRXD_STRATA_LOGITS")) std::fprintf(stderr, "STRATA_PRESample size=%zu first=%.6g\n", logits.size(), logits.empty()?0.0:static_cast<double>(logits[0]));        if (std::getenv("RAWRXD_STRATA_LOGITS")) std::fprintf(stderr, "STRATA_PRESample_LOGITS size=%zu first=%.6g\n", logits.size(), logits.empty()?0.0:static_cast<double>(logits[0]));`n        uint64_t best = 0;
+        uint64_t best = 0;
         for (size_t i = 1; i < logits.size(); ++i)
             if (logits[i] > logits[best]) best = i;
         nextToken = (uint32_t)best;
