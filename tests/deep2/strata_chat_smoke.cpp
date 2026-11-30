@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
         std::printf("STRATA_SMOKE_FAIL prefill\n");
         return 1;
     }
-    std::vector<uint32_t> ids; int steps = 0;
+    std::vector<uint32_t> ids; int steps = 0; const auto& lg = session.Logits(); std::fprintf(stderr, "STRATA_LOGITS size=%zu first=%.6g %.6g %.6g\n", lg.size(), lg.empty()?0.0:lg[0], lg.size()>1?lg[1]:0.0, lg.size()>2?lg[2]:0.0);
     int maxSteps = argc > 2 ? std::atoi(argv[2]) : 32; for (; steps < maxSteps; ++steps) {
         uint32_t tok = 0;
         std::string piece;
