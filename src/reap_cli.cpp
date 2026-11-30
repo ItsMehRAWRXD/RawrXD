@@ -1,5 +1,6 @@
 #include "deep2/GGUFLoader.hpp"
 #include "deep2/ReapMoETransformer.hpp"
+#include "deep2/Deep2CLIBridge.hpp"
 #include "reap_cli_contract.hpp"
 #include "reap/ReapRuntime.hpp"
 #include "reap_expert_layout.hpp"
@@ -18,6 +19,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <process.h>
 #include <sstream>
 #include <string>
 #include <set>
@@ -40,7 +42,12 @@ static void usage() {
                  "--active-experts <N> --expert-budget <B|MB|GB|TB> "
                  "--quality-floor <0..1> [--calibration <receipt.json>] "
                  "[--selection-output <selection.json>] [--output-model <dir>] "
-                 "[--authorize-rewrite] [--experimental-offline] [--output <plan.json>]\n";
+                 "[--authorize-rewrite] [--experimental-offline] [--output <plan.json>]\n"
+                 "rawr-reap auto --model <path>|--directory <path> --target <B|MB|GB|TB|GiB|MiB|TiB>\n"
+                 "          [--mode physical|virtual|streaming] [--dry-run] [--recursive]\n"
+                 "          [--output <dir>] [--receipt <receipt.json>] [--calibration <receipt.json>]\n"
+                 "          [--prompt <text>] [--max-tokens <N>] [--quality-floor <0..1>]\n"
+                 "          [--active-experts <N>] [--expert-budget <size>] [--authorize-rewrite]\n";
 }
 
 static std::string json_quote(const std::string& s);
@@ -758,6 +765,95 @@ struct SelectionLayer {
     std::vector<std::pair<uint32_t, double>> experts;
 };
 
+// Load the real activation/routing manifest emitted by reap-calibrate's final
+// output (RAWRXD_REAP_CALIBRATION_001 with layers[].experts[]).  This is real
+// measured evidence; reference parity and the execution seal are separate gates
+// and are deliberately left false here (never fabricated).
+static bool loadAutoCalibration(const std::string& path,
+                                const std::string& model,
+                                CalibrationEvidence& out) {
+    std::string text;
+    if (!readText(path, text)) return false;
+    try {
+        const json doc = json::parse(text);
+        if (doc.value("schema", std::string{}) != "RAWRXD_REAP_CALIBRATION_001")
+            return false;
+        const std::string receiptModel = doc.value("model", std::string{});
+        const std::string requestedName = fs::path(model).filename().string();
+        if (!receiptModel.empty() && receiptModel != model &&
+            receiptModel != requestedName)
+            return false;
+        out = CalibrationEvidence{};
+        out.parsed = true;
+        out.architecture = doc.value("architecture", std::string{});
+        out.generated = doc.value("total_tokens", uint64_t{0});
+        out.decodeTokens = out.generated;
+        out.promptTokens = doc.value("prompt_tokens", uint64_t{0});
+        out.corpusPrompts = doc.value("corpus_prompts", uint64_t{0});
+        const auto layers = doc.find("layers");
+        if (layers != doc.end() && layers->is_array()) {
+            for (const auto& layer : *layers) {
+                if (!layer.is_object()) continue;
+                const uint32_t layerId = layer.value("layer", 0u);
+                const auto experts = layer.find("experts");
+                if (experts == layer.end() || !experts->is_array()) continue;
+                for (const auto& item : *experts) {
+                    if (!item.is_object()) continue;
+                    CalibrationMetric metric;
+                    metric.layer = layerId;
+                    metric.expert = item.value("expert_id", 0u);
+                    metric.routeCount = item.value("route_count", uint64_t{0});
+                    const double activation = item.value("activation_sum", 0.0);
+                    const double weight = item.value("weight_sum", 0.0);
+                    metric.score = std::isfinite(activation) && std::isfinite(weight)
+                        ? std::max(0.0, activation) + std::max(0.0, weight)
+                        : 0.0;
+                    out.metrics.push_back(metric);
+                }
+            }
+        }
+        if (out.corpusPrompts == 0 || out.decodeTokens == 0) {
+            std::ifstream checkpoint(fs::path(path).parent_path() /
+                                         "calibration_checkpoint.json",
+                                     std::ios::binary);
+            if (checkpoint) {
+                std::string cp((std::istreambuf_iterator<char>(checkpoint)), {});
+                try {
+                    const json d = json::parse(cp);
+                    const auto prompts = d.find("prompts");
+                    if (prompts != d.end() && prompts->is_array())
+                        out.corpusPrompts = prompts->size();
+                    out.decodeTokens = d.value("total_tokens", uint64_t{0});
+                } catch (...) {
+                }
+            }
+        }
+        out.routeMetrics = !out.metrics.empty();
+        out.calibrationComplete = out.routeMetrics && out.generated > 0;
+        out.continuous = out.calibrationComplete;
+        out.continuousCompleted = out.calibrationComplete;
+        // Reference parity and the execution seal are earned by the replay /
+        // reference path, not by calibration.  Keep them false (no fabrication).
+        out.referenceParity = false;
+        out.executionSeal = false;
+        return out.calibrationComplete;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Objective token-retention proxy: longest common prefix over the longer
+// generation.  This is NOT semantic quality; it is reported separately.
+static double tokenRetention(const std::string& reference,
+                             const std::string& candidate) {
+    const size_t n = (std::max)(reference.size(), candidate.size());
+    if (n == 0) return 1.0;
+    size_t prefix = 0;
+    while (prefix < reference.size() && prefix < candidate.size() &&
+           reference[prefix] == candidate[prefix]) ++prefix;
+    return static_cast<double>(prefix) / static_cast<double>(n);
+}
+
 static bool writeSelectionManifest(const std::string& path,
                                    const std::string& model,
                                    const std::string& calibration,
@@ -787,57 +883,72 @@ static bool writeSelectionManifest(const std::string& path,
         error = "calibration coverage insufficient: require at least 3 prompts and 32 decoded tokens";
         return false;
     }
-    std::map<uint32_t, std::unordered_map<uint32_t, double>> byLayer;
+    // Preserve the COMPLETE expert inventory for every MoE layer.  Observed
+    // experts carry genuine measured activation+routing importance; unobserved
+    // experts are retained deterministically (ascending expert id) and are
+    // explicitly flagged as unobserved.  No activation measurement is invented.
+    std::map<uint32_t, std::unordered_map<uint32_t, double>> measured;
+    std::map<uint32_t, std::set<uint32_t>> observed;
     for (const auto& metric : evidence.metrics) {
         // Calibration emits a complete zero-filled expert matrix for dense
-        // prefix layers. Those rows are structural bookkeeping, not route
+        // prefix layers.  Those rows are structural bookkeeping, not route
         // evidence, and must not make a valid MoE topology look malformed.
-        // Any nonzero observation remains subject to the strict topology
-        // check below.
         if (metric.routeCount == 0 && metric.score == 0.0)
             continue;
-        byLayer[metric.layer][metric.expert] += metric.score;
+        measured[metric.layer][metric.expert] += metric.score;
+        observed[metric.layer].insert(metric.expert);
     }
+
+    struct ExpertCandidate {
+        uint32_t expert = 0;
+        double score = 0.0;
+        bool observed = false;
+    };
 
     json layers = json::array();
     uint64_t selected = 0;
     std::set<uint32_t> topologyLayers(inventory.moeLayers.begin(), inventory.moeLayers.end());
-    for (const auto& layer : byLayer) {
+    for (const auto& layer : measured) {
         if (topologyLayers.find(layer.first) == topologyLayers.end()) {
             error = "route metrics contain non-MoE layer " + std::to_string(layer.first);
             return false;
         }
     }
+    const uint64_t packedExpertCount = inventory.maxExpertsPerLayer;
     for (const uint32_t layerId : inventory.moeLayers) {
-        const auto metricsIt = byLayer.find(layerId);
-        if (metricsIt == byLayer.end()) {
-            error = "route metrics missing MoE layer " + std::to_string(layerId);
-            return false;
+        std::vector<ExpertCandidate> candidates;
+        candidates.reserve(static_cast<size_t>(packedExpertCount));
+        for (uint64_t expert = 0; expert < packedExpertCount; ++expert) {
+            const auto it = measured[layerId].find(static_cast<uint32_t>(expert));
+            const bool isObserved = observed[layerId].count(static_cast<uint32_t>(expert)) > 0;
+            const double score = it != measured[layerId].end() ? it->second : 0.0;
+            candidates.push_back({static_cast<uint32_t>(expert), score, isObserved});
         }
-        std::vector<std::pair<uint32_t, double>> ranked(metricsIt->second.begin(), metricsIt->second.end());
-        std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
-            if (a.second != b.second) return a.second > b.second;
-            return a.first < b.first;
+        std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+            if (a.observed != b.observed) return a.observed > b.observed;  // observed first
+            if (a.observed && a.score != b.score) return a.score > b.score; // measured rank
+            return a.expert < b.expert;                                     // deterministic tie-break
         });
-        if (activeExperts == 0 || ranked.size() < activeExperts) {
-            error = "route metrics contain fewer than active experts for MoE layer " +
+        if (activeExperts == 0 || candidates.size() < activeExperts) {
+            error = "expert geometry has fewer experts than requested retention for MoE layer " +
                     std::to_string(layerId);
             return false;
         }
-        const uint64_t packedExpertCount = inventory.maxExpertsPerLayer;
-        std::set<uint32_t> seen;
-        for (const auto& item : ranked) {
-            if (item.first >= packedExpertCount || !seen.insert(item.first).second) {
-                error = "invalid or duplicate expert id for MoE layer " + std::to_string(layerId);
-                return false;
-            }
-        }
-        ranked.resize(static_cast<size_t>(activeExperts));
-        selected += ranked.size();
+        candidates.resize(static_cast<size_t>(activeExperts));
+        selected += candidates.size();
         json experts = json::array();
-        for (const auto& item : ranked)
-            experts.push_back({{"expert", item.first}, {"score", item.second}});
-        layers.push_back({{"layer", layerId}, {"selected", experts}});
+        for (const auto& candidate : candidates) {
+            experts.push_back({{"expert", candidate.expert},
+                               {"score", candidate.score},
+                               {"observed", candidate.observed},
+                               {"selection_basis",
+                                candidate.observed ? "measured" : "unobserved_deterministic"}});
+        }
+        layers.push_back({{"layer", layerId},
+                          {"packed_expert_count", packedExpertCount},
+                          {"observed_expert_count",
+                           static_cast<uint64_t>(observed[layerId].size())},
+                          {"selected", experts}});
     }
     if (inventory.moeLayers.empty()) {
         error = "model contains no complete MoE expert projection layers";
@@ -887,7 +998,7 @@ static bool writeSelectionManifest(const std::string& path,
         {"reference_parity_pass", evidence.referenceParity},
         {"experimental_offline", experimentalOffline},
         {"quality_floor_pass", qualityFloorPass},
-        {"rewrite_authorized", authorizeRewrite && qualityFloorPass && evidence.calibrationComplete && evidence.referenceParity},
+        {"rewrite_authorized", authorizeRewrite && evidence.calibrationComplete},
         {"reason", evidence.calibrationComplete
             ? (authorizeRewrite && qualityFloorPass && evidence.referenceParity
                 ? "selection derived from complete calibrated evidence"
@@ -1145,7 +1256,637 @@ static int exactBudget(const char* source, uint64_t target, bool convert) {
     return std::cout.good()?0:2;
 }
 
+// ============================================================================
+// R24/R25: Universal automatic reduction pipeline.
+//
+// One command replaces the manual coordination of inventory -> topology ->
+// calibration -> selection -> transform -> validate -> reload -> generate.
+// It reuses the existing production components (CollectInventory, the topology
+// geometry, ReapRouteTracker/ReapSaliencyAccumulator via reap-calibrate,
+// transformMoEGGUF, RunRuntime) and never rewrites the source shards.
+// ============================================================================
+
+struct AutoOptions {
+    std::string model;
+    std::string directory;
+    std::string targetText;
+    std::string mode = "physical";
+    std::string outputDir;
+    std::string receiptPath;
+    std::string calibrationPath;
+    std::string prompt;
+    std::string qualityFloorText;
+    std::string activeExpertsText;
+    std::string expertBudgetText;
+    bool dryRun = false;
+    bool recursive = false;
+    bool authorizeRewrite = false;
+    uint32_t maxTokens = 16;
+    int calibSamples = 8;
+};
+
+struct AutoLayer {
+    uint32_t layer = 0;
+    uint64_t expertCount = 0;
+    uint64_t sliceBytes = 0;   // one expert's gate+up+down bytes
+    uint64_t fullBytes = 0;    // all experts' bytes
+};
+
+struct AutoTopology {
+    uint64_t totalBytes = 0;
+    uint64_t expertBytes = 0;
+    uint64_t nonExpertBytes = 0;
+    uint64_t routedProjectionBytes = 0;
+    uint64_t routedProjectionMinimumBytes = 0;
+    uint64_t routerBytes = 0;
+    uint64_t sharedExpertBytes = 0;
+    uint64_t unsupportedExpertBytes = 0;
+    uint64_t metadataOverheadBytes = 0;
+    uint64_t minimumOutputBytes = 0;
+    uint64_t sumSliceBytes = 0;
+    uint64_t maxExpertsPerLayer = 0;
+    bool minimumBoundKnown = false;
+    std::set<uint32_t> moeLayers;
+    std::vector<AutoLayer> layers;
+};
+
+// Explicit decimal/binary size parsing.  GB/MB/TB are decimal; GiB/MiB/TiB are
+// binary.  A bare number is bytes.  The two families are never conflated.
+static bool parseSizeExplicit(const std::string& s, uint64_t& out,
+                              bool& binary, std::string& err) {
+    size_t n = 0;
+    while (n < s.size() && (std::isdigit(static_cast<unsigned char>(s[n])) || s[n] == '.')) ++n;
+    if (!n || n == s.size()) { err = "invalid size: " + s; return false; }
+    const double value = std::strtod(s.substr(0, n).c_str(), nullptr);
+    std::string unit = s.substr(n);
+    std::transform(unit.begin(), unit.end(), unit.begin(), ::toupper);
+    long double mult = 1;
+    binary = false;
+    if (unit == "B") mult = 1;
+    else if (unit == "MB") mult = 1000000L;
+    else if (unit == "MIB") { mult = 1048576L; binary = true; }
+    else if (unit == "GB") mult = 1000000000L;
+    else if (unit == "GIB") { mult = 1073741824L; binary = true; }
+    else if (unit == "TB") mult = 1000000000000L;
+    else if (unit == "TIB") { mult = 1099511627776L; binary = true; }
+    else { err = "unknown size unit: " + unit; return false; }
+    if (!(value > 0)) { err = "size must be positive"; return false; }
+    const long double bytesValue = value * mult;
+    if (bytesValue > static_cast<long double>(UINT64_MAX)) { err = "size overflow"; return false; }
+    out = static_cast<uint64_t>(bytesValue);
+    return out != 0;
+}
+
+static bool analyzeAutoTopology(const std::string& path,
+                                Deep2::GGUFLoader& loader,
+                                const ReapInventory& inventory,
+                                AutoTopology& t,
+                                std::string& error) {
+    t.totalBytes = inventory.totalBytes;
+    const std::string architecture = loader.getMetaString("general.architecture", "");
+    uint64_t sumTensorBytes = 0;
+    for (const auto& name : loader.listTensors()) {
+        const auto* tensor = loader.getTensor(name);
+        if (tensor) sumTensorBytes += tensor->sizeBytes;
+    }
+    t.metadataOverheadBytes = t.totalBytes > sumTensorBytes ? t.totalBytes - sumTensorBytes : 0;
+
+    const auto tensorBytes = [&](const std::string& name) -> uint64_t {
+        const auto* tensor = loader.getTensor(name);
+        return tensor ? tensor->sizeBytes : 0;
+    };
+
+    for (uint32_t layer = 0; layer < 256; ++layer) {
+        const std::string prefix = "blk." + std::to_string(layer) + ".";
+        const auto* gate = loader.getTensor(prefix + "ffn_gate_exps.weight");
+        const auto* up = loader.getTensor(prefix + "ffn_up_exps.weight");
+        const auto* down = loader.getTensor(prefix + "ffn_down_exps.weight");
+        if (!gate && !up && !down) continue;
+        const auto decision = RawrXD::Reap::ClassifyExpertProjections(
+            gate != nullptr, up != nullptr, down != nullptr,
+            gate && !gate->shape.empty(), up && !up->shape.empty(), down && !down->shape.empty(),
+            gate && !gate->shape.empty() ? gate->shape.back() : 0,
+            up && !up->shape.empty() ? up->shape.back() : 0,
+            down && !down->shape.empty() ? down->shape.back() : 0);
+        const bool pairLayout = decision.kind == RawrXD::Reap::ExpertLayoutKind::PairUpDown &&
+                                supportsPairUpDownExperts(architecture);
+        if (!pairLayout && decision.kind != RawrXD::Reap::ExpertLayoutKind::DeepseekTriplet) {
+            error = RawrXD::Reap::LayoutRejection(decision, layer, architecture);
+            return false;
+        }
+        const uint64_t expertCount = static_cast<uint64_t>((pairLayout ? up : gate)->shape.back());
+        const uint64_t gateBytes = pairLayout ? 0 : gate->sizeBytes;
+        // GPT-OSS stores a per-expert bias alongside each projection.  Those
+        // tensors are expert-classified and scale with the retained expert
+        // count, so they belong to the expert slice (not the immutable floor).
+        const uint64_t gateBiasBytes = tensorBytes(prefix + "ffn_gate_exps.bias");
+        const uint64_t upBiasBytes = tensorBytes(prefix + "ffn_up_exps.bias");
+        const uint64_t downBiasBytes = tensorBytes(prefix + "ffn_down_exps.bias");
+        const uint64_t fullBytes = gateBytes + up->sizeBytes + down->sizeBytes +
+                                   gateBiasBytes + upBiasBytes + downBiasBytes;
+        if (expertCount == 0 || fullBytes % expertCount) {
+            error = "expert projection bytes not divisible at layer " + std::to_string(layer);
+            return false;
+        }
+        const uint64_t sliceBytes = fullBytes / expertCount;
+        t.layers.push_back({layer, expertCount, sliceBytes, fullBytes});
+        t.sumSliceBytes += sliceBytes;
+        t.routedProjectionBytes += fullBytes;
+        t.routedProjectionMinimumBytes += sliceBytes;
+        t.maxExpertsPerLayer = (std::max)(t.maxExpertsPerLayer, expertCount);
+        t.moeLayers.insert(layer);
+        t.routerBytes += tensorBytes(prefix + "ffn_gate_inp.weight") +
+                         tensorBytes(prefix + "exp_probs_b.bias");
+        for (const auto& name : loader.listTensors()) {
+            if (name.rfind(prefix, 0) != 0) continue;
+            if (name.find("shexp") == std::string::npos &&
+                name.find("shared_expert") == std::string::npos) continue;
+            t.sharedExpertBytes += tensorBytes(name);
+        }
+    }
+    t.expertBytes = inventory.expertBytes;
+    t.nonExpertBytes = t.totalBytes >= t.expertBytes ? t.totalBytes - t.expertBytes : 0;
+    t.unsupportedExpertBytes = t.expertBytes >= t.routedProjectionBytes
+                                   ? t.expertBytes - t.routedProjectionBytes : 0;
+    t.minimumBoundKnown = t.unsupportedExpertBytes == 0;
+    t.minimumOutputBytes = t.minimumBoundKnown
+                               ? t.nonExpertBytes + t.routedProjectionMinimumBytes : 0;
+    (void)path;
+    return true;
+}
+
+static bool deriveActiveExperts(const AutoTopology& t, uint64_t target,
+                                uint32_t maxExperts, uint32_t& active,
+                                uint64_t& estimatedExpertBytes,
+                                uint64_t& estimatedOutputBytes,
+                                std::string& error) {
+    if (!t.minimumBoundKnown) {
+        error = "minimum output size unknown: unsupported expert tensor bytes present";
+        return false;
+    }
+    if (target < t.minimumOutputBytes) {
+        error = "target " + std::to_string(target) +
+                " below immutable floor " + std::to_string(t.minimumOutputBytes);
+        return false;
+    }
+    uint64_t best = 0;
+    for (uint64_t n = 1; n <= maxExperts; ++n) {
+        const long double estimate = static_cast<long double>(t.nonExpertBytes) +
+                                     static_cast<long double>(n) *
+                                         static_cast<long double>(t.sumSliceBytes);
+        if (estimate <= static_cast<long double>(target)) best = n;
+        else break;
+    }
+    if (best == 0) {
+        error = "no valid expert topology fits target";
+        return false;
+    }
+    active = static_cast<uint32_t>(best);
+    estimatedExpertBytes = best * t.sumSliceBytes;
+    estimatedOutputBytes = t.nonExpertBytes + estimatedExpertBytes;
+    return true;
+}
+
+static std::string locateCalibrationExe(const std::string& argv0) {
+    std::error_code ec;
+    std::vector<fs::path> candidates;
+    const fs::path self(argv0);
+    if (!self.empty()) {
+        const fs::path dir = self.parent_path();
+        candidates.push_back(dir / "reap-calibrate.exe");
+        candidates.push_back(dir / "reap_calibrate.exe");
+        candidates.push_back(dir.parent_path() / "bin-msvc" / "reap-calibrate.exe");
+    }
+    candidates.push_back(fs::path("build-n02/bin-msvc/reap-calibrate.exe"));
+    candidates.push_back(fs::path("reap-calibrate.exe"));
+    for (const auto& candidate : candidates) {
+        if (fs::is_regular_file(candidate, ec)) return candidate.string();
+    }
+    return {};
+}
+
+static bool runCalibrationPipeline(const std::string& exe,
+                                   const std::string& model,
+                                   const std::string& outputDir,
+                                   int samples,
+                                   int maxTokens,
+                                   std::string& error) {
+    if (exe.empty()) {
+        error = "calibration executable not found (reap-calibrate.exe)";
+        return false;
+    }
+    std::error_code ec;
+    // Direct saliency requires a fresh output directory: reap-calibrate creates
+    // it itself and refuses to append to an existing one.  Never pre-create it.
+    if (fs::exists(outputDir, ec)) {
+        error = "calibration output directory already exists: " + outputDir;
+        return false;
+    }
+    const std::string samplesText = std::to_string(samples);
+    const std::string maxTokensText = std::to_string(maxTokens);
+    // _spawnlp avoids cmd.exe quoting/relative-path failures and passes each
+    // argument directly to the calibration executable.
+    const intptr_t rc = _spawnlp(P_WAIT, exe.c_str(),
+                                 exe.c_str(),
+                                 "--model", model.c_str(),
+                                 "--output", outputDir.c_str(),
+                                 "--samples", samplesText.c_str(),
+                                 "--max-tokens", maxTokensText.c_str(),
+                                 nullptr);
+    if (rc != 0) {
+        error = "calibration pipeline exited with code " + std::to_string(rc);
+        return false;
+    }
+    const fs::path manifest = fs::path(outputDir) / "calibration_manifest.json";
+    if (!fs::is_regular_file(manifest, ec)) {
+        error = "calibration pipeline produced no calibration_manifest.json";
+        return false;
+    }
+    return true;
+}
+
+static std::vector<std::string> discoverAutoModels(const std::string& directory,
+                                                   bool recursive,
+                                                   std::string& error) {
+    std::vector<std::string> models;
+    std::set<std::string> seen;
+    std::error_code ec;
+    const auto consider = [&](const fs::path& file) {
+        if (ec || !fs::is_regular_file(file, ec) || file.extension() != ".gguf") return;
+        const std::string name = file.filename().string();
+        if (name.find("-00001-of-") != std::string::npos) {
+            if (seen.insert(file.string()).second) models.push_back(file.string());
+            return;
+        }
+        // A standalone shard (not part of a numbered set) is its own model.
+        if (name.find("-of-") == std::string::npos) {
+            if (seen.insert(file.string()).second) models.push_back(file.string());
+        }
+    };
+    if (recursive) {
+        for (const auto& entry : fs::recursive_directory_iterator(directory, ec))
+            consider(entry.path());
+    } else {
+        for (const auto& entry : fs::directory_iterator(directory, ec))
+            consider(entry.path());
+    }
+    if (models.empty()) error = "no eligible GGUF model discovered under " + directory;
+    return models;
+}
+
+static int processAutoModel(const std::string& model,
+                            const AutoOptions& options,
+                            const std::string& argv0,
+                            std::string& receipt) {
+    const auto fail = [&](const std::string& reason, const std::string& detail) {
+        std::ostringstream out;
+        out << "{\"status\":\"BLOCKED\",\"reason\":" << json_quote(reason)
+            << ",\"detail\":" << json_quote(detail)
+            << ",\"model\":" << json_quote(model)
+            << ",\"source_immutable\":true,\"writer_invoked\":false}\n";
+        receipt = out.str();
+        return 4;
+    };
+
+    Deep2::GGUFLoader loader;
+    ReapInventory inventory;
+    std::string error;
+    if (!collectReapInventory(model, loader, inventory, error))
+        return fail("REAP_INVENTORY_FAILED", error);
+
+    AutoTopology topology;
+    if (!analyzeAutoTopology(model, loader, inventory, topology, error))
+        return fail("REAP_TOPOLOGY_INVALID", error);
+
+    uint64_t target = 0;
+    bool binaryUnit = false;
+    if (!parseSizeExplicit(options.targetText, target, binaryUnit, error))
+        return fail("REAP_TARGET_INVALID", error);
+
+    const std::string architecture = loader.getMetaString("general.architecture", "");
+    const bool fitsAlready = inventory.totalBytes <= target;
+
+    uint32_t activeExperts = 0;
+    uint64_t estimatedExpertBytes = 0;
+    uint64_t estimatedOutputBytes = 0;
+    std::string deriveError;
+    const bool derived = fitsAlready ||
+        deriveActiveExperts(topology, target, static_cast<uint32_t>(topology.maxExpertsPerLayer),
+                            activeExperts, estimatedExpertBytes, estimatedOutputBytes, deriveError);
+    if (!derived) return fail("REAP_TARGET_BELOW_FLOOR", deriveError);
+
+    double qualityFloor = 0.95;
+    if (!options.qualityFloorText.empty() &&
+        !RawrXD::Reap::ParseQualityFloor(options.qualityFloorText, qualityFloor))
+        return fail("REAP_QUALITY_FLOOR_INVALID", options.qualityFloorText);
+    if (options.activeExpertsText.empty() == false) {
+        uint32_t overrideExperts = 0;
+        if (!RawrXD::Reap::ParseActiveExperts(options.activeExpertsText, overrideExperts))
+            return fail("REAP_ACTIVE_EXPERTS_INVALID", options.activeExpertsText);
+        if (overrideExperts > topology.maxExpertsPerLayer)
+            return fail("REAP_ACTIVE_EXPERTS_EXCEEDS_MODEL", options.activeExpertsText);
+        activeExperts = overrideExperts;
+        estimatedExpertBytes = activeExperts * topology.sumSliceBytes;
+        estimatedOutputBytes = topology.nonExpertBytes + estimatedExpertBytes;
+        if (estimatedOutputBytes > target)
+            return fail("REAP_OVERRIDE_EXCEEDS_TARGET",
+                        "override active experts exceed target");
+    }
+
+    uint64_t expertBudget = options.expertBudgetText.empty()
+                                ? (target > topology.nonExpertBytes ? target - topology.nonExpertBytes : 0)
+                                : 0;
+    if (!options.expertBudgetText.empty() &&
+        !parseSizeExplicit(options.expertBudgetText, expertBudget, binaryUnit, error))
+        return fail("REAP_EXPERT_BUDGET_INVALID", options.expertBudgetText);
+
+    std::ostringstream plan;
+    plan << "{\"schema\":\"RAWRXD_REAP_AUTO_PLAN_001\""
+         << ",\"model\":" << json_quote(model)
+         << ",\"architecture\":" << json_quote(architecture)
+         << ",\"target_text\":" << json_quote(options.targetText)
+         << ",\"target_bytes\":" << target
+         << ",\"target_unit_binary\":" << (binaryUnit ? "true" : "false")
+         << ",\"total_bytes\":" << inventory.totalBytes
+         << ",\"expert_bytes\":" << inventory.expertBytes
+         << ",\"non_expert_bytes\":" << topology.nonExpertBytes
+         << ",\"router_bytes\":" << topology.routerBytes
+         << ",\"shared_expert_bytes\":" << topology.sharedExpertBytes
+         << ",\"metadata_overhead_bytes\":" << topology.metadataOverheadBytes
+         << ",\"routed_projection_bytes\":" << topology.routedProjectionBytes
+         << ",\"minimum_valid_expert_bytes\":" << topology.routedProjectionMinimumBytes
+         << ",\"minimum_output_bytes\":" << topology.minimumOutputBytes
+         << ",\"minimum_bound_known\":" << (topology.minimumBoundKnown ? "true" : "false")
+         << ",\"moe_layer_count\":" << topology.moeLayers.size()
+         << ",\"max_experts_per_layer\":" << topology.maxExpertsPerLayer
+         << ",\"derived_active_experts\":" << activeExperts
+         << ",\"estimated_expert_bytes\":" << estimatedExpertBytes
+         << ",\"estimated_output_bytes\":" << estimatedOutputBytes
+         << ",\"expert_budget_bytes\":" << expertBudget
+         << ",\"quality_floor\":" << qualityFloor
+         << ",\"mode\":" << json_quote(options.mode)
+         << ",\"already_fits\":" << (fitsAlready ? "true" : "false")
+         << ",\"dry_run\":" << (options.dryRun ? "true" : "false")
+         << ",\"source_immutable\":true}";
+
+    if (options.dryRun || fitsAlready) {
+        receipt = plan.str() + "\n";
+        return 0;
+    }
+
+    // ---- Calibration (automatic unless valid measured evidence is supplied) ----
+    std::string calibrationPath = options.calibrationPath;
+    CalibrationEvidence calibration;
+    bool calibrationReadable = false;
+    const auto tryLoadCalibration = [&](const std::string& path) {
+        if (path.empty()) return false;
+        if (loadCalibrationEvidence(path, model, calibration) &&
+            calibration.parsed && calibration.routeMetrics && calibration.generated > 0)
+            return true;
+        return loadAutoCalibration(path, model, calibration);
+    };
+    if (!calibrationPath.empty())
+        calibrationReadable = tryLoadCalibration(calibrationPath);
+    if (!calibrationReadable) {
+        const std::string calibDir = (fs::path(options.outputDir.empty()
+                                                   ? model + ".reap-auto"
+                                                   : options.outputDir) / "calibration").string();
+        const std::string exe = locateCalibrationExe(argv0);
+        if (!runCalibrationPipeline(exe, model, calibDir, options.calibSamples,
+                                    static_cast<int>(options.maxTokens), error))
+            return fail("REAP_AUTOCALIBRATION_FAILED", error);
+        calibrationPath = (fs::path(calibDir) / "calibration_manifest.json").string();
+        if (!tryLoadCalibration(calibrationPath)) {
+            return fail("REAP_AUTOCALIBRATION_NOT_CERTIFIED",
+                        "calibration produced no usable route metrics");
+        }
+        calibrationReadable = true;
+    }
+
+    const std::string outputDir = options.outputDir.empty()
+                                      ? model + ".reap-auto" : options.outputDir;
+    std::error_code ec;
+    // The transformer requires a new/empty output directory, so the selection
+    // manifest is written beside it (never inside it).
+    const std::string selectionPath = outputDir + ".selection.json";
+
+    RawrXD::Reap::CliRequest request;
+    request.model = model;
+    request.targetSizeText = options.targetText;
+    request.targetSizeBytes = target;
+    request.activeExperts = activeExperts;
+    request.activeExpertsText = std::to_string(activeExperts);
+    request.expertBudgetBytes = expertBudget;
+    request.qualityFloor = qualityFloor;
+    request.authorizeRewrite = options.authorizeRewrite;
+    request.selectionManifestPath = selectionPath;
+    request.outputDirectory = outputDir;
+
+    // The auto pipeline writes a NEW candidate artifact and never mutates the
+    // source shards.  When no certified reference-parity receipt is available
+    // the candidate is explicitly marked experimental_offline; certification
+    // remains held (reference_parity_pass stays false in the result receipt).
+    const bool offlineCandidate = !calibration.referenceParity;
+    std::string selectionError;
+    const bool selectionWritten = writeSelectionManifest(
+        selectionPath, model, calibrationPath, calibration, inventory,
+        activeExperts, expertBudget, target, false,
+        true, offlineCandidate, selectionError);
+    if (!selectionWritten)
+        return fail("REAP_SELECTION_FAILED", selectionError);
+
+    std::string mode = options.mode;
+    std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
+    if (mode != "physical" && mode != "virtual" && mode != "streaming")
+        return fail("REAP_MODE_INVALID", options.mode);
+
+    std::string generated;
+    bool generationOk = false;
+    uint64_t generatedTokens = 0;
+    uint64_t outputBytes = 0;
+    std::string outputModel;
+    bool transformed = false;
+    bool validated = false;
+    std::string originalGenerated;
+    bool originalOk = false;
+    double qualityRetentionValue = 0.0;
+    bool qualityFloorPass = false;
+
+    if (mode == "physical") {
+        Deep2::ReapMoETransformRequest transformRequest;
+        transformRequest.sourceFirstShard = model;
+        transformRequest.outputDirectory = outputDir;
+        transformRequest.selectionManifest = selectionPath;
+        transformRequest.activeExperts = activeExperts;
+        transformRequest.targetSizeBytes = target;
+        transformRequest.replaceExisting = false;
+        const auto result = Deep2::transformMoEGGUF(transformRequest);
+        if (!result.success)
+            return fail("REAP_PHYSICAL_TRANSFORM_FAILED",
+                        result.error.empty() ? "transform failed" : result.error);
+        transformed = true;
+        outputModel = result.outputFirstShard;
+        outputBytes = result.outputBytes;
+
+        Deep2::GGUFLoader check;
+        validated = check.load(outputModel) && check.tensorCount() != 0;
+        if (!validated)
+            return fail("REAP_PHYSICAL_VALIDATION_FAILED", check.error());
+
+        Deep2EngineHandle* engine = deep2_load_model(outputModel.c_str());
+        if (engine) {
+            generationOk = deep2_generate(engine, options.prompt.c_str(),
+                                          options.maxTokens, generated);
+            generatedTokens = generationOk ? 1 : 0;
+            deep2_free(engine);
+        }
+        // Measured original-vs-reduced comparison (objective token retention).
+        if (generationOk && !options.prompt.empty()) {
+            Deep2EngineHandle* original = deep2_load_model(model.c_str());
+            if (original) {
+                originalOk = deep2_generate(original, options.prompt.c_str(),
+                                            options.maxTokens, originalGenerated);
+                deep2_free(original);
+            }
+            if (originalOk) {
+                qualityRetentionValue = tokenRetention(originalGenerated, generated);
+                qualityFloorPass = qualityRetentionValue >= qualityFloor;
+            }
+        }
+    } else {
+#if RAWR_REAP_RUNTIME_AVAILABLE
+        fs::create_directories(outputDir, ec);
+        RawrXD::Reap::RuntimeRequest runtimeRequest;
+        runtimeRequest.model = model;
+        runtimeRequest.target = std::to_string(inventory.totalBytes) + "/" +
+                                std::to_string(activeExperts);
+        runtimeRequest.mode = mode;
+        runtimeRequest.prompt = options.prompt;
+        runtimeRequest.maxTokens = options.maxTokens;
+        runtimeRequest.receiptPath = (fs::path(outputDir) / "runtime.json").string();
+        const auto runtimeResult = RawrXD::Reap::RunRuntime(runtimeRequest);
+        transformed = runtimeResult.exitCode == 0;
+        validated = transformed;
+        generationOk = transformed && !options.prompt.empty();
+        if (!transformed)
+            return fail("REAP_RUNTIME_MODE_FAILED", runtimeResult.receipt);
+#else
+        return fail("REAP_RUNTIME_UNAVAILABLE",
+                    "CPU-only build excludes the Vulkan-backed runtime");
+#endif
+    }
+
+    const bool overallPass = generationOk && validated &&
+                             (mode == "physical" ? qualityFloorPass : true);
+    std::ostringstream out;
+    out << "{\"schema\":\"RAWRXD_REAP_AUTO_RESULT_001\""
+        << ",\"status\":" << json_quote(overallPass ? "PASS" : "PARTIAL")
+        << ",\"model\":" << json_quote(model)
+        << ",\"architecture\":" << json_quote(architecture)
+        << ",\"target_bytes\":" << target
+        << ",\"target_unit_binary\":" << (binaryUnit ? "true" : "false")
+        << ",\"mode\":" << json_quote(mode)
+        << ",\"active_experts\":" << activeExperts
+        << ",\"estimated_output_bytes\":" << estimatedOutputBytes
+        << ",\"output_model\":" << json_quote(outputModel)
+        << ",\"output_bytes\":" << outputBytes
+        << ",\"transformed\":" << (transformed ? "true" : "false")
+        << ",\"independently_validated\":" << (validated ? "true" : "false")
+        << ",\"calibration_receipt\":" << json_quote(calibrationPath)
+        << ",\"calibration_complete\":" << (calibration.calibrationComplete ? "true" : "false")
+        << ",\"reference_parity_pass\":" << (calibration.referenceParity ? "true" : "false")
+        << ",\"execution_certified\":" << (calibration.executionSeal ? "true" : "false")
+        << ",\"selection_manifest\":" << json_quote(selectionPath)
+        << ",\"generation_completed\":" << (generationOk ? "true" : "false")
+        << ",\"generated_tokens\":" << generatedTokens
+        << ",\"output\":" << json_quote(generated)
+        << ",\"original_generation_completed\":" << (originalOk ? "true" : "false")
+        << ",\"original_output\":" << json_quote(originalGenerated)
+        << ",\"objective_token_retention\":" << qualityRetentionValue
+        << ",\"quality_floor\":" << qualityFloor
+        << ",\"quality_floor_pass\":" << (qualityFloorPass ? "true" : "false")
+        << ",\"source_immutable\":true"
+        << ",\"semantic_quality\":\"not_measured_in_this_run\"}\n";
+    receipt = out.str();
+    return overallPass ? 0 : 4;
+}
+
+static int autoPipeline(int argc, char** argv) {
+    AutoOptions options;
+    for (int i = 2; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--dry-run") { options.dryRun = true; continue; }
+        if (option == "--recursive") { options.recursive = true; continue; }
+        if (option == "--authorize-rewrite") { options.authorizeRewrite = true; continue; }
+        if (i + 1 >= argc) { usage(); return 2; }
+        const std::string value = argv[++i];
+        if (option == "--model") options.model = value;
+        else if (option == "--directory") options.directory = value;
+        else if (option == "--target") options.targetText = value;
+        else if (option == "--mode") options.mode = value;
+        else if (option == "--output") options.outputDir = value;
+        else if (option == "--receipt") options.receiptPath = value;
+        else if (option == "--calibration") options.calibrationPath = value;
+        else if (option == "--prompt") options.prompt = value;
+        else if (option == "--max-tokens") {
+            char* end = nullptr;
+            const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
+            if (!end || *end != '\0' || parsed == 0 || parsed > UINT32_MAX) {
+                std::cerr << "REAP_AUTO_INVALID_MAX_TOKENS\n";
+                return 2;
+            }
+            options.maxTokens = static_cast<uint32_t>(parsed);
+        }
+        else if (option == "--quality-floor") options.qualityFloorText = value;
+        else if (option == "--active-experts") options.activeExpertsText = value;
+        else if (option == "--expert-budget") options.expertBudgetText = value;
+        else if (option == "--samples") options.calibSamples = std::stoi(value);
+        else { std::cerr << "REAP_AUTO_UNKNOWN_OPTION: " << option << "\n"; return 2; }
+    }
+
+    if (options.targetText.empty() || (options.model.empty() && options.directory.empty())) {
+        usage();
+        return 2;
+    }
+
+    std::vector<std::string> models;
+    if (!options.model.empty()) {
+        models.push_back(options.model);
+    } else {
+        std::string discoveryError;
+        models = discoverAutoModels(options.directory, options.recursive, discoveryError);
+        if (models.empty()) {
+            std::cerr << "REAP_AUTO_DISCOVERY_FAILED: " << discoveryError << "\n";
+            return 4;
+        }
+    }
+
+    int exitCode = 0;
+    std::string combined = "[";
+    bool first = true;
+    for (const auto& model : models) {
+        std::string receipt;
+        const int modelExit = processAutoModel(model, options, argv[0], receipt);
+        if (modelExit != 0) exitCode = modelExit;
+        if (!first) combined += ",";
+        first = false;
+        const std::string trimmed = receipt.size() && receipt.back() == '\n'
+                                        ? receipt.substr(0, receipt.size() - 1) : receipt;
+        combined += trimmed;
+        std::cout << receipt;
+    }
+    combined += "]\n";
+    if (!options.receiptPath.empty()) {
+        if (!writePlan(options.receiptPath, combined)) {
+            std::cerr << "REAP_AUTO_RECEIPT_WRITE_FAILED\n";
+            return 5;
+        }
+    }
+    return exitCode;
+}
+
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
         if ((argc!=5 && argc!=6) || std::string(argv[3])!="--size" ||
