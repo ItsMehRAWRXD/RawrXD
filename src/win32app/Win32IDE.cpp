@@ -6,6 +6,7 @@
 // It now lives with the other Win32IDE member definitions, below the includes.
 
 #include "Win32IDE.h"
+#include "backend/colibri_client.h"
 #include "backend_preferences.h"
 #include "lsp/RawrXD_LSPServer.h"
 #include "Win32NativeDebugBackend.h"
