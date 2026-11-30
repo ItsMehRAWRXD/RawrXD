@@ -6,6 +6,7 @@
 #include "deep2/ReapTensorBounds.hpp"
 #include "deep2/ReapExpertSlice.hpp"
 #include "deep2/QuantTypeTable.hpp"
+#include "reap_gguf_independent_reader.hpp"
 
 #include "deep2/GGUFLoader.hpp"
 #include <nlohmann/json.hpp>
@@ -312,6 +313,19 @@ bool isProjection(const std::string& name, const char* part) {
 bool isExpertBias(const std::string& name) {
     return name.find(".ffn_") != std::string::npos &&
            name.find("_exps.bias") != std::string::npos;
+}
+
+// Router tensors are indexed by the expert axis and must be sliced in lockstep
+// with the retained expert set. gpt-oss stores the router as a weight matrix
+// (blk.N.ffn_gate_inp.weight, dims [embd, experts]) AND a per-expert bias
+// (blk.N.ffn_gate_inp.bias, dims [experts]). Both carry one entry per expert on
+// the trailing axis; slicing only the weight while copying the bias whole would
+// leave the exported graph with a 24-row router and a 128-entry bias, which is
+// inconsistent. exp_probs_b.bias is the DeepSeek-style router bias.
+bool isRouter(const std::string& name) {
+    return name.find(".ffn_gate_inp.weight") != std::string::npos ||
+           name.find(".ffn_gate_inp.bias") != std::string::npos ||
+           name.find(".exp_probs_b.bias") != std::string::npos;
 }
 
 // GGUF dimension layout for packed MoE tensors:
@@ -686,8 +700,7 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             const bool expertTensor = isProjection(tensor.name, "gate") ||
                 isProjection(tensor.name, "up") || isProjection(tensor.name, "down") ||
                 isExpertBias(tensor.name) ||
-                tensor.name.find(".ffn_gate_inp.weight") != std::string::npos ||
-                tensor.name.find(".exp_probs_b.bias") != std::string::npos;
+                isRouter(tensor.name);
             if (expertTensor && (tensor.dims.empty() || !bank.ObserveAxis(tensor.dims.back()))) {
                 result.error = "inconsistent expert axis across checkpoint: " + tensor.name;
                 return result;
@@ -799,8 +812,7 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             const bool projection=isProjection(tensor.name,"gate") ||
                 isProjection(tensor.name,"up") || isProjection(tensor.name,"down") ||
                 isExpertBias(tensor.name);
-            const bool router=tensor.name.find(".ffn_gate_inp.weight")!=std::string::npos ||
-                tensor.name.find(".exp_probs_b.bias")!=std::string::npos;
+            const bool router=isRouter(tensor.name);
             const bool unsupported=tensor.name.find(".ffn_")!=std::string::npos &&
                 tensor.name.find("_exps.")!=std::string::npos && !projection && !router;
             uint32_t layer=0;
@@ -915,8 +927,7 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             TensorDesc out = tensor;
             uint32_t layer = 0;
             const bool projection = isProjection(tensor.name, "gate") || isProjection(tensor.name, "up") || isProjection(tensor.name, "down") || isExpertBias(tensor.name);
-            const bool router = tensor.name.find(".ffn_gate_inp.weight") != std::string::npos ||
-                                tensor.name.find(".exp_probs_b.bias") != std::string::npos;
+            const bool router = isRouter(tensor.name);
             const bool expertTensor = projection || router || tensor.name.find(".ffn_") != std::string::npos && tensor.name.find("_exps.") != std::string::npos;
             if (expertTensor && !projection && !router) {
                 result.error = "unsupported expert tensor layout: " + tensor.name;
@@ -993,8 +1004,7 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             std::ifstream in(shard.path, std::ios::binary);
             if (!in) { result.error = "source shard reopen failed"; return result; }
             const bool projection = isProjection(tensor.name, "gate") || isProjection(tensor.name, "up") || isProjection(tensor.name, "down") || isExpertBias(tensor.name);
-            const bool router = tensor.name.find(".ffn_gate_inp.weight") != std::string::npos ||
-                                tensor.name.find(".exp_probs_b.bias") != std::string::npos;
+            const bool router = isRouter(tensor.name);
             const auto original = std::find_if(shard.tensors.begin(), shard.tensors.end(), [&](const TensorDesc& x){ return x.name == tensor.name; });
             if (original == shard.tensors.end()) { result.error = "source tensor disappeared"; return result; }
             uint32_t layer = 0;
@@ -1082,6 +1092,57 @@ static ReapMoETransformResult transformImpl(ReapMoETransformRequest request,
             return result;
         }
         verifiedShardCount = verify.shardCount();
+    }
+
+    // Validate the published staging header with the independent structural
+    // reader before the atomic directory rename. This keeps the production
+    // export path independent from GGUFLoader for its final structural check.
+    {
+        constexpr size_t initialRead = 1u << 20;
+        constexpr size_t maxHeaderRead = 64u << 20;
+        uint64_t independentTensorCount = 0;
+        for (const auto& sourcePath : paths) {
+            const fs::path stagedPath = stagingDir / sourcePath.filename();
+            std::ifstream independentIn(stagedPath, std::ios::binary);
+            if (!independentIn) { result.error = "independent GGUF reader open failed"; return result; }
+            const uint64_t fileBytes = fs::file_size(stagedPath, ec);
+            std::vector<uint8_t> bytes;
+            reap_gguf::Header independent;
+            bool parsed = false;
+            for (size_t readSize = initialRead; readSize <= maxHeaderRead &&
+                 static_cast<uint64_t>(readSize) <= fileBytes; readSize <<= 1) {
+                bytes.resize(readSize);
+                independentIn.seekg(0, std::ios::beg);
+                independentIn.read(reinterpret_cast<char*>(bytes.data()),
+                                   static_cast<std::streamsize>(bytes.size()));
+                const auto got = static_cast<size_t>(independentIn.gcount());
+                independent = reap_gguf::parse(bytes.data(), got);
+                if (independent.ok) { parsed = true; break; }
+                if (got != bytes.size()) break;
+            }
+            if (!parsed && fileBytes < initialRead) {
+                bytes.resize(static_cast<size_t>(fileBytes));
+                independentIn.clear();
+                independentIn.seekg(0, std::ios::beg);
+                independentIn.read(reinterpret_cast<char*>(bytes.data()),
+                                   static_cast<std::streamsize>(bytes.size()));
+                independent = reap_gguf::parse(bytes.data(), bytes.size());
+                parsed = independent.ok;
+            }
+            if (!parsed) {
+                result.error = "independent GGUF structural validation failed: " + independent.error;
+                return result;
+            }
+            if (!ReapExport::Add(independentTensorCount, independent.tensor_count,
+                                 independentTensorCount)) {
+                result.error = "independent GGUF tensor count overflow";
+                return result;
+            }
+        }
+        if (independentTensorCount != result.outputTensors) {
+            result.error = "independent GGUF tensor inventory mismatch";
+            return result;
+        }
     }
 
     const uint64_t pauseMs = testPauseBeforePublicationMs();
