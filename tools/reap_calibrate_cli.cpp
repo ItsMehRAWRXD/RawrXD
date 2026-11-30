@@ -317,6 +317,7 @@ struct CalibrationConfig {
     // Strict content identity is opt-in because it requires reading every
     // payload byte in every shard.
     bool strictContent = false;
+    bool reuseDigestCache = false;
     // Reference-observability outputs (optional; P1 CPU reference).
     // Empty paths disable the corresponding capture and leave calibration
     // behaviour byte-identical to the uninstrumented run.
@@ -818,6 +819,7 @@ public:
         const bool structuralBeacon = beaconEnv && beaconEnv[0] == '1' && beaconEnv[1] == '\0';
         const bool strictContent = strictEnv && strictEnv[0] == '1' && strictEnv[1] == '\0';
         strictContent_ = strictContent;
+        cachedContent_ = config_.reuseDigestCache && !strictContent_ && !structuralBeacon;
         phase(structuralBeacon && !strictContent ? "STRUCTURAL_BEACON" : "SOURCE_SHA256", "BEGIN");
         if (!structuralBeacon || strictContent) {
             modelSha256_ = hashShard(config_.modelPath);
@@ -1180,14 +1182,21 @@ private:
     uint64_t beaconExpertObservations_ = 0;
     uint64_t checkpointSequence_ = 0;
     bool strictContent_ = false;
+    bool cachedContent_ = false;
     fs::path digestCachePath_;
     ReapDigestCache::Store digestCache_;
 
     const char* identityKind() const {
-        return strictContent_ ? "sha256_content" : "metadata_structural";
+        if (strictContent_) return "sha256_content";
+        if (cachedContent_) return "sha256_content_cached";
+        return "metadata_structural";
     }
 
     string hashShard(const fs::path& path) {
+        if (cachedContent_) {
+            string cached;
+            if (digestCache_.Lookup(path, cached)) return cached;
+        }
         uint64_t bytes = 0;
         const string digest = computeFileSha256(path.string(), &bytes);
         if (digest.size() == 64)
@@ -1615,7 +1624,8 @@ private:
             << "expert_observations=" << beaconExpertObservations_ << '\n'
             << "structural_identity=" << checkpointIdentity_ << '\n'
             << "payload_identity_hash_required=" << (strictContent_ ? 1 : 0) << '\n'
-            << "content_identity_verified=" << (strictContent_ ? 1 : 0) << '\n';
+            << "content_identity_verified=" << (strictContent_ ? 1 : 0) << '\n'
+            << "content_identity_cached=" << (cachedContent_ ? 1 : 0) << '\n';
         const auto cache = digestCache_.counters();
         out << "digest_cache_hits=" << cache.hits << '\n'
             << "digest_cache_misses=" << cache.misses << '\n'
@@ -1781,6 +1791,7 @@ static void printUsage(const char* progName) {
         "  --saliency-direct        Aggregate actual expert outputs without binary dumps; supports --resume\n"
         "  --resume                 Resume from checkpoint\n"
         "  --strict-content        Require full SHA-256 content identity\n"
+        "  --reuse-digest-cache   Reuse metadata-matched hashes (non-certifying)\n"
         "  --checkpoint-identity-only  Emit structural Beaconism identity without engine/GPU init\n"
         "  --help                   Show this help\n"
         "\n"
@@ -1852,6 +1863,8 @@ int main(int argc, char** argv) {
             config.resume = true;
         } else if (arg == "--strict-content") {
             config.strictContent = true;
+        } else if (arg == "--reuse-digest-cache") {
+            config.reuseDigestCache = true;
         } else if (arg == "--checkpoint-identity-only") {
             config.identityOnly = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -1890,10 +1903,18 @@ int main(int argc, char** argv) {
     // still request strict verification, but exploratory calibration must not
     // silently inherit a payload-hashing requirement from the environment.
 #if defined(_WIN32)
-    _putenv_s("RAWRXD_BEACONISM", config.strictContent ? "0" : "1");
+    if (config.strictContent && config.reuseDigestCache) {
+        fprintf(stderr, "Error: --strict-content and --reuse-digest-cache are mutually exclusive\n");
+        return 1;
+    }
+    _putenv_s("RAWRXD_BEACONISM", (config.strictContent || config.reuseDigestCache) ? "0" : "1");
     _putenv_s("RAWRXD_BEACONISM_STRICT", config.strictContent ? "1" : "0");
 #else
-    setenv("RAWRXD_BEACONISM", config.strictContent ? "0" : "1", 1);
+    if (config.strictContent && config.reuseDigestCache) {
+        fprintf(stderr, "Error: --strict-content and --reuse-digest-cache are mutually exclusive\n");
+        return 1;
+    }
+    setenv("RAWRXD_BEACONISM", (config.strictContent || config.reuseDigestCache) ? "0" : "1", 1);
     setenv("RAWRXD_BEACONISM_STRICT", config.strictContent ? "1" : "0", 1);
 #endif
     
