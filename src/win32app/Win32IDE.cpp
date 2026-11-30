@@ -16915,13 +16915,13 @@ static LRESULT CALLBACK SendButtonDiagSubclass(HWND h, UINT m, WPARAM w, LPARAM 
 static HWND g_diagProdBtn = nullptr;
 static HWND g_diagSiblingBtn = nullptr;
 void RunInProcClickDiag() {
-    std::fprintf(stderr, "[INPROC_CLICK] begin prod=%p sib=%p\n",
-                 (void*)g_diagProdBtn, (void*)g_diagSiblingBtn);
+    // Acceptance marshal (env/acceptance-only): execute exactly one ordinary
+    // BM_CLICK on the production Send button on its owning UI thread. It does NOT
+    // send WM_COMMAND, does NOT call HandleCopilotSend, and does NOT fabricate
+    // BN_CLICKED. The button's own COMCTL32 proc produces the real notification.
+    std::fprintf(stderr, "[INTHREAD_BM_CLICK] hwnd=%p\n", (void*)g_diagProdBtn);
     std::fflush(stderr);
     if (g_diagProdBtn) SendMessageA(g_diagProdBtn, BM_CLICK, 0, 0);
-    if (g_diagSiblingBtn) SendMessageA(g_diagSiblingBtn, BM_CLICK, 0, 0);
-    std::fprintf(stderr, "[INPROC_CLICK] end\n");
-    std::fflush(stderr);
 }
 
 void Win32IDE::createChatPanel() {

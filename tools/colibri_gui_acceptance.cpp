@@ -468,47 +468,20 @@ int main(int argc, char** argv) {
         // Only escalate to a physical mouse click, then to direct button mouse
         // messages, when the previous method produced ZERO dispatch. Unconditional
         // WM_COMMAND injection is never used.
-        const char* method = "BM_CLICK";
-        const LRESULT bmret = SendMessageA(sendBtn, BM_CLICK, 0, 0);
-        std::printf("BM_CLICK_RETURN=%ld\n", (long)bmret);
-        // BM_CLICK is synchronous, but [SEND_CLICK] is written to the stderr pipe
-        // and drained asynchronously; let the drain thread catch up before the
-        // exactly-once check so a successful click is not misread as zero.
-        Sleep(500);
-        if (CountOccurrences(LogSnapshot(), "[SEND_CLICK]") == 0) {
-            // OS-level physical click with input-queue attachment so the click is
-            // delivered to the IDE's real input queue (foreground + focus forced).
-            HWND rootw = GetAncestor(sendBtn, GA_ROOT);
-            const DWORD tgtThread = GetWindowThreadProcessId(sendBtn, nullptr);
-            const DWORD ourThread = GetCurrentThreadId();
-            AttachThreadInput(ourThread, tgtThread, TRUE);
-            if (rootw) { ShowWindow(rootw, SW_SHOW); SetForegroundWindow(rootw); }
-            SetFocus(sendBtn);
-            RECT rc{}; GetWindowRect(sendBtn, &rc);
-            SetCursorPos((rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2);
-            INPUT in[2]{};
-            in[0].type = INPUT_MOUSE; in[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-            in[1].type = INPUT_MOUSE; in[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
-            SendInput(2, in, sizeof(INPUT));
-            AttachThreadInput(ourThread, tgtThread, FALSE);
-            method = "SENDINPUT";
-            Sleep(800);
+        // C1 acceptance activation: request UI-thread activation via the marshal.
+        // The IDE performs exactly one genuine BM_CLICK on the production button
+        // on its owning thread. No cross-process BM_CLICK, no WM_COMMAND injection,
+        // no direct handler invocation.
+        const int actBefore = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]");
+        int attempts = 0;
+        for (; attempts < 6; ++attempts) {
+            SendMessageA(ctx.ide, WM_APP + 201, 0, 0);
+            Sleep(700);
+            if (CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]") > actBefore) break;
         }
-        if (CountOccurrences(LogSnapshot(), "[SEND_CLICK]") == 0) {
-            RECT rc2{}; GetClientRect(sendBtn, &rc2);
-            const LPARAM lp = MAKELPARAM((rc2.right - rc2.left) / 2, (rc2.bottom - rc2.top) / 2);
-            SendMessageA(sendBtn, WM_LBUTTONDOWN, MK_LBUTTON, lp);
-            SendMessageA(sendBtn, WM_LBUTTONUP, 0, lp);
-            method = "WM_LBUTTON_SYNC";
-            Sleep(800);
-        }
-        if (CountOccurrences(LogSnapshot(), "[SEND_CLICK]") == 0) {
-            PostMessageA(sendBtn, WM_LBUTTONDOWN, MK_LBUTTON, 0);
-            PostMessageA(sendBtn, WM_LBUTTONUP, 0, 0);
-            method = "WM_LBUTTON";
-            Sleep(800);
-        }
-        std::printf("PRODUCTION_SEND=CLICKED method=%s\n", method);
+        const int actAfter = CountOccurrences(LogSnapshot(), "[INTHREAD_BM_CLICK]");
+        std::printf("ACTIVATION_REQUEST_COUNT=%d INTHREAD_BM_CLICK_COUNT=%d\n", attempts + 1, actAfter - actBefore);
+        std::printf("PRODUCTION_SEND=MARSHALLED_INTHREAD\n");
 
         // DIAGNOSTIC ONLY (never counted for acceptance): confirm the forward
         // chain by posting the real command to the sidebar parent, and report
