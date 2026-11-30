@@ -38,6 +38,7 @@ struct StrataRunResult {
     size_t generatedTokens = 0;  // S01: decode-loop iterations (Step successes)
     size_t prefillLogits = 0;    // S02: direct post-prefill Logits().size()
     size_t promptTokens = 0;     // tokenized prompt length (V05 boundary)
+    std::vector<int> tokenIds;   // N01: generated token IDs (numerical diag)
     double expertHitRate = 0.0;
     bool ok = false;
     std::string error;
@@ -116,6 +117,7 @@ public:
         r.generatedTokens = s.generatedTokens;
         r.prefillLogits = prefillLogits;
         r.promptTokens = inIds.size();
+        r.tokenIds = outIds;
         r.expertHitRate = s.expertHitRate;
         r.error = s.error;
         r.ok = s.error.empty() && s.gpuCalls > 0;

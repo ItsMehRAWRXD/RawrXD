@@ -77,6 +77,11 @@ int main(int argc, char** argv) {
         rr.promptTokens,
         rr.ok ? "true" : "false", rr.error.c_str());
     std::printf("STRATA_IDE_TEXT \"%s\"\n", rr.text.c_str());
+    // N01: generated token-ID sequence (numerical-correctness diagnostic).
+    std::printf("STRATA_IDE_TOKEN_IDS");
+    for (size_t i = 0; i < rr.tokenIds.size() && i < 64; ++i)
+        std::printf(" %d", rr.tokenIds[i]);
+    std::printf("\n");
 
     int fails = 0;
     if (!rr.ok) { std::fprintf(stderr, "FAIL: runner not ok: %s\n", rr.error.c_str()); ++fails; }
