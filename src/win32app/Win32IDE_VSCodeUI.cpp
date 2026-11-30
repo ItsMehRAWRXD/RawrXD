@@ -368,8 +368,21 @@ void Win32IDE::createSecondarySidebar(HWND hwndParent)
     m_hwndCopilotSendBtn = CreateWindowExA(
         0, "BUTTON", "Send",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        5, 555, 80, 28,
+        5, 470, m_secondarySidebarWidth - 10, 28,
         m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_COPILOT_SEND_BTN)), m_hInstance, nullptr);
+    // C1 DIAGNOSTIC ONLY: compare this (second) creation site to Win32IDE.cpp.
+    if (m_hwndCopilotSendBtn) {
+        std::fprintf(stderr,
+            "[CREATE_PROBE_VSCODE] hwnd=%p style=0x%llx exstyle=0x%llx parent=%p id=%d "
+            "hinst=%p bm_state=%d\n",
+            (void*)m_hwndCopilotSendBtn,
+            (unsigned long long)GetWindowLongW(m_hwndCopilotSendBtn, GWL_STYLE),
+            (unsigned long long)GetWindowLongW(m_hwndCopilotSendBtn, GWL_EXSTYLE),
+            (void*)m_hwndSecondarySidebar, GetDlgCtrlID(m_hwndCopilotSendBtn),
+            (void*)GetWindowLongPtrW(m_hwndCopilotSendBtn, GWLP_HINSTANCE),
+            (int)SendMessageW(m_hwndCopilotSendBtn, BM_GETSTATE, 0, 0));
+        std::fflush(stderr);
+    }
     
     // Clear button
     m_hwndCopilotClearBtn = CreateWindowExA(
