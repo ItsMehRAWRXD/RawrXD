@@ -43,6 +43,7 @@
 #include "deep2/ReapCapturePolicy.hpp"
 #include "deep2/ReapCalibrationState.hpp"
 #include "deep2/ReapShardIdentity.hpp"
+#include "deep2/ReapDigestCache.hpp"
 #include "deep2/ModelIdentity.hpp"
 #include "deep2/ReapSaliencyAccumulator.hpp"
 #include "Deep2Engine.h"
@@ -93,7 +94,7 @@ static inline uint32_t sigma1(uint32_t x) {
     return ROTR(x, 17) ^ ROTR(x, 19) ^ (x >> 10);
 }
 
-static string computeFileSha256(const string& path) {
+static string computeFileSha256(const string& path, uint64_t* bytesHashed = nullptr) {
 #ifdef _WIN32
     ifstream in(path, ios::binary);
     if (!in) return "";
@@ -113,11 +114,13 @@ static string computeFileSha256(const string& path) {
         return "";
     }
     vector<unsigned char> buffer(1u << 20);
+    uint64_t totalBytes = 0;
     while (in) {
         in.read(reinterpret_cast<char*>(buffer.data()),
                 static_cast<streamsize>(buffer.size()));
         const streamsize n = in.gcount();
         if (n <= 0) break;
+        totalBytes += static_cast<uint64_t>(n);
         if (BCryptHashData(hash, buffer.data(), static_cast<ULONG>(n), 0) != 0) {
             BCryptDestroyHash(hash);
             BCryptCloseAlgorithmProvider(alg, 0);
@@ -128,6 +131,7 @@ static string computeFileSha256(const string& path) {
     const bool ok = in.eof() && !in.bad() && BCryptFinishHash(hash, digest.data(), hashLen, 0) == 0;
     BCryptDestroyHash(hash);
     BCryptCloseAlgorithmProvider(alg, 0);
+    if (bytesHashed) *bytesHashed = totalBytes;
     if (!ok) return "";
     stringstream native;
     native << hex << setfill('0');
@@ -282,6 +286,7 @@ static string computeFileSha256(const string& path) {
     }
     
     fclose(f);
+    if (bytesHashed) *bytesHashed = totalBytes;
     
     stringstream ss;
     for (int i = 0; i < 8; ++i) {
@@ -638,6 +643,11 @@ out.close();
 class CalibrationEngine {
 public:
     CalibrationEngine(const CalibrationConfig& config) : config_(config) {}
+    ~CalibrationEngine() {
+        if (!digestCache_.Save())
+            cerr << "[REAP_DIGEST_CACHE] publication_failed path="
+                 << digestCachePath_.string() << endl;
+    }
 
     void phase(const char* name, const char* event) {
         const auto now = chrono::steady_clock::now();
@@ -688,6 +698,18 @@ public:
             cerr << "Failed to create calibration output directory: "
                  << config_.outputDir << ": " << outputEc.message() << endl;
             return false;
+        }
+        digestCachePath_ = fs::path(config_.outputDir) / "reap_digest_cache_v1.tsv";
+        if (!digestCache_.Load(digestCachePath_)) {
+            // Cache corruption is disposable metadata.  Force fresh hashes;
+            // never turn a corrupt cache into a content-identity success.
+            error_code cacheEc;
+            fs::remove(digestCachePath_, cacheEc);
+            if (!digestCache_.Load(digestCachePath_)) {
+                cerr << "Failed to reset digest cache: " << digestCachePath_ << endl;
+                return false;
+            }
+            cerr << "[REAP_DIGEST_CACHE] invalidated_corrupt_cache=1" << endl;
         }
         phase("OUTPUT_DIRECTORY", "END");
 
@@ -798,7 +820,7 @@ public:
         strictContent_ = strictContent;
         phase(structuralBeacon && !strictContent ? "STRUCTURAL_BEACON" : "SOURCE_SHA256", "BEGIN");
         if (!structuralBeacon || strictContent) {
-            modelSha256_ = computeFileSha256(config_.modelPath);
+            modelSha256_ = hashShard(config_.modelPath);
             if (modelSha256_.size() != 64) {
                 cerr << "Source checkpoint hash failed" << endl;
                 return false;
@@ -1158,9 +1180,19 @@ private:
     uint64_t beaconExpertObservations_ = 0;
     uint64_t checkpointSequence_ = 0;
     bool strictContent_ = false;
+    fs::path digestCachePath_;
+    ReapDigestCache::Store digestCache_;
 
     const char* identityKind() const {
         return strictContent_ ? "sha256_content" : "metadata_structural";
+    }
+
+    string hashShard(const fs::path& path) {
+        uint64_t bytes = 0;
+        const string digest = computeFileSha256(path.string(), &bytes);
+        if (digest.size() == 64)
+            digestCache_.RecordFresh(path, digest, bytes);
+        return digest;
     }
     
     bool runDirectSaliency(const vector<string>& prompts) {
@@ -1345,7 +1377,7 @@ private:
         }
         checkpointIdentity_ = modelSha256_;
         for (size_t i = 1; i < paths.size(); ++i) {
-            const string digest = computeFileSha256(paths[i].string());
+            const string digest = hashShard(paths[i]);
             if (digest.size() != 64) return false;
             checkpointIdentity_ += ":" + digest;
         }
@@ -1584,6 +1616,10 @@ private:
             << "structural_identity=" << checkpointIdentity_ << '\n'
             << "payload_identity_hash_required=" << (strictContent_ ? 1 : 0) << '\n'
             << "content_identity_verified=" << (strictContent_ ? 1 : 0) << '\n';
+        const auto cache = digestCache_.counters();
+        out << "digest_cache_hits=" << cache.hits << '\n'
+            << "digest_cache_misses=" << cache.misses << '\n'
+            << "digest_bytes_hashed=" << cache.bytesHashed << '\n';
         out.close();
         if (!out) return false;
 #if defined(_WIN32)

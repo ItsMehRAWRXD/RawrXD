@@ -5602,6 +5602,7 @@ add_test(NAME reap_saliency_accumulator_test COMMAND reap_saliency_accumulator_t
 # Native routing checkpoint persistence and resumed accumulator equivalence.
 add_executable(reap_calibration_state_test tests/reap_calibration_state_test.cpp)
 add_executable(reap_resume_integration_test tests/reap_resume_integration_test.cpp)
+add_executable(reap_digest_cache_test tests/reap_digest_cache_test.cpp)
 foreach(_reap_resume_test IN ITEMS reap_calibration_state_test reap_resume_integration_test)
     target_include_directories(${_reap_resume_test} PRIVATE "${CMAKE_SOURCE_DIR}/src")
     target_compile_features(${_reap_resume_test} PRIVATE cxx_std_17)
@@ -5611,6 +5612,15 @@ foreach(_reap_resume_test IN ITEMS reap_calibration_state_test reap_resume_integ
         target_compile_options(${_reap_resume_test} PRIVATE -Wall -Wextra)
     endif()
 endforeach()
+target_include_directories(reap_digest_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(reap_digest_cache_test PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(reap_digest_cache_test PRIVATE /EHsc /W4)
+else()
+    target_compile_options(reap_digest_cache_test PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME reap_digest_cache_test COMMAND reap_digest_cache_test
+    "${CMAKE_BINARY_DIR}/reap_digest_cache_test_data")
 enable_testing()
 add_test(NAME reap_calibration_state_test COMMAND reap_calibration_state_test
     "${CMAKE_CURRENT_BINARY_DIR}/reap_calibration_state_fixtures")
