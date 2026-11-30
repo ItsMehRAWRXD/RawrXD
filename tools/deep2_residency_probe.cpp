@@ -51,14 +51,16 @@ static void Row(const char* name, const Snap& d, double wall_ms, size_t out_toke
 int main(int argc, char** argv) {
     std::string model, tokensArg = "1 185 278 20606 23808 7936 14336 28416";
     size_t decode_n = 16;
+    bool retain_weights = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--model" && i + 1 < argc) model = argv[++i];
         else if (a == "--tokens" && i + 1 < argc) tokensArg = argv[++i];
         else if (a == "--decode" && i + 1 < argc) decode_n = (size_t)std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--retain") retain_weights = true;
         else { std::printf("unknown arg %s\n", a.c_str()); return 1; }
     }
-    if (model.empty()) { std::printf("usage: deep2_residency_probe.exe --model <gguf> [--decode N]\n"); return 1; }
+    if (model.empty()) { std::printf("usage: deep2_residency_probe.exe --model <gguf> [--decode N] [--retain]\n"); return 1; }
     std::vector<uint32_t> tokens; {
         const char* p = tokensArg.c_str(); char* e = nullptr;
         for (long v = std::strtol(p, &e, 10); e != p; v = std::strtol(p, &e, 10)) {
@@ -73,6 +75,15 @@ int main(int argc, char** argv) {
                 (unsigned long long)rep.spec.block_count, (unsigned long long)rep.spec.embd);
     RuntimeGraph::Executor ex; ex.SetForceCpu(false);
     if (!ex.Bind(rep)) { std::printf("BIND_FAIL: %s\n", ex.Stats().error.c_str()); return 1; }
+    if (retain_weights) {
+        // Exercise the existing production retention policy explicitly. The
+        // default remains the historical block-boundary flush, so a residency
+        // result cannot be mistaken for an implicit policy change.
+        ex.SetStrataExpertTracking(true);
+        std::printf("WEIGHT_RETENTION_POLICY=explicit\n");
+    } else {
+        std::printf("WEIGHT_RETENTION_POLICY=default\n");
+    }
 
     auto Pass = [&](std::vector<uint32_t>& gen_out, const std::string label, const Snap before) -> Snap {
         auto t0 = std::chrono::steady_clock::now();

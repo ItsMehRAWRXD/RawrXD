@@ -6481,6 +6481,33 @@ if(TARGET deep2_engine_lib)
     set_target_properties(ltt_tensor_invoke PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
+
+# Real Vulkan residency witness.  It keeps one production RuntimeGraph
+# executor alive across cold and warm passes so cache reuse and command
+# completion are measured on the actual execution path.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_residency_probe.cpp" AND
+   TARGET deep2_engine_lib)
+    add_executable(deep2-residency-probe tools/deep2_residency_probe.cpp)
+    target_sources(deep2-residency-probe PRIVATE
+        src/deep2/runtime_graph_executor.cpp
+        src/deep2/modelgenie/universal_gguf.cpp
+        src/deep2/generic_vulkan_matmul.cpp
+        src/deep2/op_linear.cpp
+        src/deep2/quant_dot_dispatch.cpp
+        src/deep2/moe_timing_graph.cpp
+        src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp)
+    target_link_libraries(deep2-residency-probe PRIVATE deep2_engine_lib)
+    target_include_directories(deep2-residency-probe PRIVATE
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src)
+    set_target_properties(deep2-residency-probe PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_calibrate_cli.cpp" AND
    TARGET deep2_engine_lib)
     add_executable(reap-calibrate tools/reap_calibrate_cli.cpp)
