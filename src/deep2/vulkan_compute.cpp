@@ -3421,6 +3421,90 @@ bool VulkanCompute::DispatchQwen35GatedAttention(
                          static_cast<size_t>(heads) * headDim * sizeof(float), workEpoch_, nullptr);
 }
 
+// ---- Native SSM depthwise causal convolution (deep2_ssm_conv1d.spv) ----
+bool VulkanCompute::ensureSsmConv1DPipeline() {
+    if (ssmConv1DPipeline_ != VK_NULL_HANDLE) return true;
+    VkDescriptorSetLayoutBinding b[6]{};
+    for (uint32_t i = 0; i < 6; ++i) {
+        b[i].binding = i;
+        b[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        b[i].descriptorCount = 1;
+        b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo d{};
+    d.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    d.bindingCount = 6; d.pBindings = b;
+    if (vkCreateDescriptorSetLayout(device_, &d, nullptr, &ssmConv1DSetLayout_) != VK_SUCCESS)
+        return false;
+    VkPushConstantRange p{};
+    p.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT; p.size = 4u * sizeof(uint32_t); // 16 bytes
+    VkPipelineLayoutCreateInfo l{};
+    l.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    l.setLayoutCount = 1; l.pSetLayouts = &ssmConv1DSetLayout_;
+    l.pushConstantRangeCount = 1; l.pPushConstantRanges = &p;
+    if (vkCreatePipelineLayout(device_, &l, nullptr, &ssmConv1DPipelineLayout_) != VK_SUCCESS)
+        return false;
+    const std::string path = shaderPath("deep2_ssm_conv1d.spv");
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (!f) return false;
+    const std::streamsize sz = f.tellg(); f.seekg(0, std::ios::beg);
+    std::vector<uint32_t> code(static_cast<size_t>(sz) / 4u);
+    if (!f.read(reinterpret_cast<char*>(code.data()), sz)) return false;
+    VkShaderModuleCreateInfo sm{}; sm.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    sm.codeSize = static_cast<size_t>(sz); sm.pCode = code.data();
+    VkShaderModule mod = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(device_, &sm, nullptr, &mod) != VK_SUCCESS) return false;
+    VkPipelineShaderStageCreateInfo ss{}; ss.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    ss.stage = VK_SHADER_STAGE_COMPUTE_BIT; ss.module = mod; ss.pName = "main";
+    VkComputePipelineCreateInfo cp{}; cp.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    cp.stage = ss; cp.layout = ssmConv1DPipelineLayout_;
+    VkResult r = vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &cp, nullptr, &ssmConv1DPipeline_);
+    vkDestroyShaderModule(device_, mod, nullptr);
+    if (r != VK_SUCCESS) return false;
+    VkDescriptorSetAllocateInfo a{}; a.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    a.descriptorPool = descriptorPool_; a.descriptorSetCount = 1;
+    a.pSetLayouts = &ssmConv1DSetLayout_;
+    return vkAllocateDescriptorSets(device_, &a, &ssmConv1DDescriptorSet_) == VK_SUCCESS;
+}
+
+bool VulkanCompute::DispatchSsmConv1D(DeviceBuf& x, DeviceBuf& weights, DeviceBuf& bias,
+                                      DeviceBuf& histIn, DeviceBuf& out, DeviceBuf& histOut,
+                                      uint32_t channels, uint32_t kernelWidth,
+                                      bool hasBias, bool applySiLU) {
+    if (!device_ || !x || !weights || !bias || !histIn || !out || !histOut ||
+        !channels || !kernelWidth) return false;
+    const uint64_t histWidth = (uint64_t)kernelWidth - 1u;
+    if (x.size < (VkDeviceSize)channels * sizeof(float) ||
+        out.size < (VkDeviceSize)channels * sizeof(float) ||
+        weights.size < (VkDeviceSize)channels * kernelWidth * sizeof(float) ||
+        (hasBias && bias.size < (VkDeviceSize)channels * sizeof(float)) ||
+        histIn.size < (VkDeviceSize)channels * histWidth * sizeof(float) ||
+        histOut.size < (VkDeviceSize)channels * histWidth * sizeof(float)) return false;
+    if (!ensureSsmConv1DPipeline()) return false;
+    DeviceBuf* bufs[6] = {&x, &weights, &bias, &histIn, &out, &histOut};
+    VkDescriptorBufferInfo infos[6]{}; VkWriteDescriptorSet w[6]{};
+    for (uint32_t i = 0; i < 6; ++i) {
+        infos[i] = {bufs[i]->buffer, 0, bufs[i]->size};
+        w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[i].dstSet = ssmConv1DDescriptorSet_;
+        w[i].dstBinding = i; w[i].descriptorCount = 1;
+        w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[i].pBufferInfo = &infos[i];
+    }
+    vkUpdateDescriptorSets(device_, 6, w, 0, nullptr);
+    VkCommandBuffer cmd = fusedCmd_; VkQueryPool query = fusedQuery_; const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+    struct Push { uint32_t channels, kernelWidth, hasBias, applySiLU; } p{
+        channels, kernelWidth, hasBias ? 1u : 0u, applySiLU ? 1u : 0u};
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmConv1DPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmConv1DPipelineLayout_, 0, 1,
+                            &ssmConv1DDescriptorSet_, 0, nullptr);
+    vkCmdPushConstants(cmd, ssmConv1DPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, (channels + 127u) / 128u, 1, 1);
+    recordComputeBarrier(cmd);
+    if (!own) return true;
+    return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
+                         (VkDeviceSize)channels * sizeof(float), workEpoch_, nullptr);
+}
+
 bool VulkanCompute::DispatchAttnDecodeSplitKV(
     DeviceBuf& q, DeviceBuf& kCache, DeviceBuf& vCache,
     DeviceBuf& out, uint32_t headDim,

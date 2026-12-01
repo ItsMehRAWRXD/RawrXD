@@ -240,6 +240,13 @@ public:
                                       uint32_t kvHeads, uint32_t seqLen,
                                       uint32_t ropeDim, uint32_t qgStride,
                                       float theta, float scale, float eps);
+    // Native SSM/Mamba-2 depthwise causal convolution (deep2_ssm_conv1d.spv).
+    // Six storage buffers: x, weights, bias, committed history, output, staged
+    // history.  Separate staged history keeps partial forwards transactional.
+    bool DispatchSsmConv1D(DeviceBuf& x, DeviceBuf& weights, DeviceBuf& bias,
+                           DeviceBuf& histIn, DeviceBuf& out, DeviceBuf& histOut,
+                           uint32_t channels, uint32_t kernelWidth,
+                           bool hasBias, bool applySiLU);
 
     bool DispatchAttnDecodeSplitKV(DeviceBuf& q, DeviceBuf& kCache, DeviceBuf& vCache,
                                    DeviceBuf& out, uint32_t headDim,
@@ -1598,6 +1605,7 @@ private:
                                 VkPipelineLayout& pipelineLayout,
                                 VkPipeline& pipeline);
     bool ensureQwen35GatedPipeline();
+    bool ensureSsmConv1DPipeline();
 
     bool createBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage,
                       VkMemoryPropertyFlags required,
@@ -1732,6 +1740,10 @@ private:
         VkPipelineLayout qwen35GatedPipelineLayout_ = VK_NULL_HANDLE;
         VkDescriptorSetLayout qwen35GatedSetLayout_ = VK_NULL_HANDLE;
         VkDescriptorSet qwen35GatedDescriptorSet_ = VK_NULL_HANDLE;
+        VkPipeline ssmConv1DPipeline_ = VK_NULL_HANDLE;
+        VkPipelineLayout ssmConv1DPipelineLayout_ = VK_NULL_HANDLE;
+        VkDescriptorSetLayout ssmConv1DSetLayout_ = VK_NULL_HANDLE;
+        VkDescriptorSet ssmConv1DDescriptorSet_ = VK_NULL_HANDLE;
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
