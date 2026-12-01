@@ -2845,7 +2845,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     GGUFLoadOptions options;
     options.loadTensors = !isMultiShard;  // Only load tensors for single-shard
     options.verbose = false;
-    options.metadataOnly = (std::getenv("RAWRXD_REAP_ROM_MANIFEST") != nullptr);
+    const bool directReapSelf = firstShard.extension() == ".reapsc";
+    options.metadataOnly = directReapSelf ||
+                           (std::getenv("RAWRXD_REAP_ROM_MANIFEST") != nullptr);
     options.mmap = !options.metadataOnly;
 
     GGUFLoadResult result = GGUFLoader::Load(firstShard.string().c_str(), options);
@@ -3592,7 +3594,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             wt.shardId = t.shardId;
             wt.fileOffset = t.dataOffset;
             wt.hasFileBacking = true;
-            wt.deferredRom = options.metadataOnly;
+            wt.deferredRom = options.metadataOnly ||
+                             (ggufResult.loader && ggufResult.loader->logicalOnly());
 
             if (name == "token_embd.weight" || name == "token_embeddings.weight")
             {
@@ -4286,7 +4289,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     // ROM mode must own its physical backend before registration.  Enabling
     // this only from generate() is too late: the logical descriptors would
     // already have been skipped and the first embedding would fail.
-    if (std::getenv("RAWRXD_REAP_ROM_MANIFEST") &&
+    const bool directReapSelfPath = ggufPath.size() >= 7 &&
+                                     ggufPath.substr(ggufPath.size() - 7) == ".reapsc";
+    if ((std::getenv("RAWRXD_REAP_ROM_MANIFEST") || directReapSelfPath) &&
         (!elasticResidencyEnabled_ || !elasticResidency_)) {
         enableElasticResidency(true);
     }
@@ -5584,6 +5589,10 @@ bool Deep2Engine::embedToken(int tokenId, float* output)
 {
     if (!modelWeights.loaded || !output)
     {
+        fprintf(stderr, "[FATAL_EMBED] invalid state token=%d loaded=%d output=%p hidden=%zu\n",
+                tokenId, modelWeights.loaded ? 1 : 0, static_cast<void*>(output),
+                config.hiddenDim);
+        fflush(stderr);
         if (output && config.hiddenDim > 0)
         {
             memset(output, 0, config.hiddenDim * sizeof(float));
@@ -5668,6 +5677,13 @@ bool Deep2Engine::embedToken(int tokenId, float* output)
         {
             memset(output, 0, config.hiddenDim * sizeof(float));
         }
+        fprintf(stderr,
+                "[FATAL_EMBED] no payload token=%d deferred=%d name=%s elastic=%d size=%zu vocab=%zu type=%d\n",
+                tokenId, modelWeights.tokenEmbed.deferredRom ? 1 : 0,
+                modelWeights.tokenEmbed.name.c_str(), elasticResidency_ ? 1 : 0,
+                modelWeights.tokenEmbed.sizeBytes, modelWeights.vocabSize,
+                modelWeights.tokenEmbed.type);
+        fflush(stderr);
         return false;
     }
 

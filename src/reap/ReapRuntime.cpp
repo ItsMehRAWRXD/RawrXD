@@ -73,6 +73,12 @@ bool resolveModel(const std::string& input, std::string& enginePath,
     {
         std::error_code directEc;
         const fs::path direct = fs::path(input);
+        if (fs::is_regular_file(direct, directEc) &&
+            direct.extension() == ".reapsc") {
+            enginePath = direct.string();
+            planPath = enginePath;
+            return true;
+        }
         if (fs::is_regular_file(direct, directEc) && direct.extension() == ".gguf") {
             fs::path first;
             if (!firstShardFor(direct, first, error)) return false;
@@ -158,6 +164,21 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
         return result;
     }
     RuntimeMark("MODEL_RESOLVED");
+
+    // A REAPSELF package is itself the authoritative physical backing. Keep
+    // the existing RomPhysicalBackend factory and make the package path
+    // discoverable only for this runtime invocation; callers may still use
+    // RAWRXD_REAPSELF_PACKAGE as an explicit compatibility override.
+    if (enginePath.size() >= 7 &&
+        enginePath.substr(enginePath.size() - 7) == ".reapsc" &&
+        (!std::getenv("RAWRXD_REAPSELF_PACKAGE") ||
+         !*std::getenv("RAWRXD_REAPSELF_PACKAGE"))) {
+#ifdef _WIN32
+        _putenv_s("RAWRXD_REAPSELF_PACKAGE", enginePath.c_str());
+#else
+        setenv("RAWRXD_REAPSELF_PACKAGE", enginePath.c_str(), 1);
+#endif
+    }
 
     RuntimePlan plan{};
     if (!BuildRuntimePlan(planPath, target, plan, error)) {

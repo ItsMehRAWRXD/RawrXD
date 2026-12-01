@@ -112,6 +112,18 @@ static int wrapRom(int argc, char** argv) {
         }
         shardPaths.push_back(std::move(record));
     }
+    json embeddedMetadata = json::object();
+    for (const auto& kv : loader.getMetaAllStrings())
+        embeddedMetadata[kv.first] = kv.second;
+    // Preserve tokenizer arrays needed by CanonicalTokenizer without forcing
+    // the package reader to reopen the original GGUF. These are metadata, not
+    // weight payloads, and are bounded by the GGUF metadata section.
+    std::vector<std::string> tokenizerTokens;
+    std::vector<std::string> tokenizerMerges;
+    if (loader.getMetaStringArray("tokenizer.ggml.tokens", tokenizerTokens))
+        embeddedMetadata["tokenizer.ggml.tokens"] = tokenizerTokens;
+    if (loader.getMetaStringArray("tokenizer.ggml.merges", tokenizerMerges))
+        embeddedMetadata["tokenizer.ggml.merges"] = tokenizerMerges;
     json cartridge = {
         {"format", "REAP-ROM"},
         {"version", 1},
@@ -126,11 +138,7 @@ static int wrapRom(int argc, char** argv) {
         {"shard_paths", shardPaths},
         {"tensor_count", loader.tensorCount()},
         {"metadata_count", loader.metadataCountHeader()},
-        {"metadata", {
-            {"general.name", loader.getMetaString("general.name", "")},
-            {"tokenizer.chat_template", loader.getMetaString("tokenizer.chat_template", "")},
-            {"tokenizer.ggml.model", loader.getMetaString("tokenizer.ggml.model", "")}
-        }},
+        {"metadata", std::move(embeddedMetadata)},
         {"tensors", json::array()}
     };
     for (const std::string& name : loader.listTensors()) {

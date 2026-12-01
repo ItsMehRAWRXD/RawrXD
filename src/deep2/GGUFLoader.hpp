@@ -23,6 +23,8 @@
 #include <utility>
 #include <vector>
 #include "QuantTypeTable.hpp"
+#include "ReapSelfContainedCodec.hpp"
+#include <nlohmann/json.hpp>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -113,6 +115,8 @@ public:
         error_.clear();
         logicalOnly_ = metadataOnly;
         if (path.empty()) return fail("empty GGUF path");
+        if (path.size() >= 7 && path.substr(path.size() - 7) == ".reapsc")
+            return loadReapSelf(path);
 
         std::string shardPrefix;
         uint32_t fileShardIndex = 0;
@@ -174,6 +178,7 @@ public:
         metaFloat_.clear();
         metaString_.clear();
         metaArrays_.clear();
+        reapSelfStringArrays_.clear();
         maps_.clear();
         path_.clear();
         loaded_ = false;
@@ -183,6 +188,8 @@ public:
         logicalOnly_ = false;
         tensorCountHeader_ = 0;
         metadataCountHeader_ = 0;
+        reapSelf_.close();
+        reapSelfMode_ = false;
     }
 
     /**
@@ -219,6 +226,7 @@ public:
     bool loaded() const { return loaded_; }    uint32_t version() const { return version_; }
     uint32_t shardCount() const { return shardCount_; }
     uint64_t mappedBytes() const { return totalMappedBytes_; }
+    bool logicalOnly() const { return logicalOnly_; }
     uint64_t tensorCountHeader() const { return tensorCountHeader_; }
     uint64_t metadataCountHeader() const { return metadataCountHeader_; }
     const std::string& path() const { return path_; }
@@ -369,7 +377,12 @@ public:
                             std::vector<std::string>& out) const {
         out.clear();
         auto it = metaArrays_.find(key);
-        if (it == metaArrays_.end()) return false;
+        if (it == metaArrays_.end()) {
+            auto owned = reapSelfStringArrays_.find(key);
+            if (owned == reapSelfStringArrays_.end()) return false;
+            out = owned->second;
+            return true;
+        }
         const MetaArrayView& a = it->second;
         if (a.elementType != static_cast<uint32_t>(GGUFMetaType::STRING))
             return false;
@@ -474,6 +487,81 @@ public:
     }
 
 private:
+    bool loadReapSelf(const std::string& path) {
+        std::string packageError;
+        if (!reapSelf_.open(path, packageError)) return fail(packageError);
+        try {
+            const auto doc = nlohmann::json::parse(reapSelf_.metadataJson());
+            if (doc.value("format", std::string{}) != "REAP-ROM" ||
+                !doc.contains("tensors") || !doc["tensors"].is_array())
+                return fail("REAPSELF metadata is not a tensor manifest");
+            const std::string arch = doc.value("architecture", std::string{"unknown"});
+            metaString_["general.architecture"] = arch;
+            const auto md = doc.find("metadata");
+            if (md != doc.end() && md->is_object()) {
+                for (auto it = md->begin(); it != md->end(); ++it) {
+                    if (it.value().is_string()) {
+                        const std::string value = it.value().get<std::string>();
+                        char* end = nullptr;
+                        const long long integer = std::strtoll(value.c_str(), &end, 10);
+                        if (end && *end == '\0' && end != value.c_str())
+                            metaInt_[it.key()] = static_cast<int64_t>(integer);
+                        else {
+                            end = nullptr;
+                            const double real = std::strtod(value.c_str(), &end);
+                            if (end && *end == '\0' && end != value.c_str() &&
+                                value.find_first_of(".eE") != std::string::npos)
+                                metaFloat_[it.key()] = real;
+                            else
+                                metaString_[it.key()] = value;
+                        }
+                    }
+                    else if (it.value().is_number_integer())
+                        metaInt_[it.key()] = it.value().get<int64_t>();
+                    else if (it.value().is_number_float())
+                        metaFloat_[it.key()] = it.value().get<double>();
+                    else if (it.value().is_array()) {
+                        std::vector<std::string> values;
+                        bool allStrings = true;
+                        for (const auto& value : it.value()) {
+                            if (!value.is_string()) { allStrings = false; break; }
+                            values.push_back(value.get<std::string>());
+                        }
+                        if (allStrings) reapSelfStringArrays_[it.key()] = std::move(values);
+                    }
+                }
+            }
+            tensors_.clear();
+            for (const auto& item : doc["tensors"]) {
+                GGUFTensor t;
+                t.name = item.value("name", std::string{});
+                t.type = static_cast<GGMLType>(item.value("type", 0));
+                t.fileOffset = item.value("offset", uint64_t{0});
+                t.tensorOffset = item.value("tensor_offset", uint64_t{0});
+                t.sizeBytes = item.value("bytes", uint64_t{0});
+                t.shardId = item.value("shard", 0u);
+                if (item.contains("dimensions") && item["dimensions"].is_array())
+                    for (const auto& d : item["dimensions"]) t.shape.push_back(d.get<int64_t>());
+                if (t.name.empty() || t.sizeBytes == 0 || t.shape.empty())
+                    return fail("REAPSELF tensor descriptor invalid");
+                tensors_.emplace(t.name, std::move(t));
+            }
+            if (tensors_.empty()) return fail("REAPSELF contains no tensors");
+            path_ = path;
+            version_ = 2;
+            shardCount_ = 1;
+            tensorCountHeader_ = tensors_.size();
+            metadataCountHeader_ = md != doc.end() && md->is_object() ? md->size() : 0;
+            totalMappedBytes_ = 0;
+            logicalOnly_ = true;
+            reapSelfMode_ = true;
+            loaded_ = true;
+            return true;
+        } catch (const std::exception& ex) {
+            return fail(std::string("REAPSELF metadata parse failed: ") + ex.what());
+        }
+    }
+
     static constexpr uint32_t kMagic = 0x46554747u; // bytes: G G U F
     static constexpr uint64_t kDefaultAlignment = 32;
     static constexpr uint64_t kMaxMetadata = 4ull * 1024ull * 1024ull;
@@ -1117,6 +1205,8 @@ private:
         uint64_t tensorCountHeader_ = 0;   // GGUF header tensor count
         uint64_t metadataCountHeader_ = 0; // GGUF header metadata count
         bool logicalOnly_ = false;
+        Deep2::ReapSelf::PackageReader reapSelf_;
+        bool reapSelfMode_ = false;
     std::string path_;
     std::string error_;
 
@@ -1126,6 +1216,7 @@ private:
     std::unordered_map<std::string, double> metaFloat_;
     std::unordered_map<std::string, std::string> metaString_;
     std::unordered_map<std::string, MetaArrayView> metaArrays_;
+    std::unordered_map<std::string, std::vector<std::string>> reapSelfStringArrays_;
 };
 
 } // namespace Deep2

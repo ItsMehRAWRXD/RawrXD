@@ -175,6 +175,8 @@ private:
     
     uint64_t fileSize_ = 0;
     uint64_t dataOffset_ = 0;
+    std::unique_ptr<ReapSelf::PackageReader> packageReader_;
+    bool packageMode_ = false;
     
     // All tensors from GGUF
     std::vector<TensorInfo> allTensors_;

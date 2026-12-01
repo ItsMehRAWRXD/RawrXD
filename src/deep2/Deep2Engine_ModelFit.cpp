@@ -255,7 +255,10 @@ bool Deep2Engine::buildFitGeometry(const std::string& ggufPath,
     uint64_t embed = 0, lmHead = 0;
     for (const auto& name : loader.listTensors()) {
         const GGUFTensor* t = loader.getTensor(name);
-        if (!t || !t->data || t->sizeBytes == 0) continue;
+        // WHA/REAPSELF tensors intentionally have null payload pointers:
+        // geometry and admission must be computed from logical descriptors,
+        // not from an eagerly mapped weight payload.
+        if (!t || t->sizeBytes == 0) continue;
         total += static_cast<uint64_t>(t->sizeBytes);
         if (name == "token_embd.weight" || name == "token_embeddings.weight")
             embed += static_cast<uint64_t>(t->sizeBytes);

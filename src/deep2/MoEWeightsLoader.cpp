@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <regex>
 #include <unordered_set>
+#include <limits>
 
 // QK4_0/QK_K/block_q4_0 and friends are defined in ggml-common.h, which is not
 // reachable from the public ggml include directory. Pull it in locally with the
@@ -50,6 +51,49 @@ MoEWeightsLoader::~MoEWeightsLoader() {
 bool MoEWeightsLoader::Open(const char* ggufPath) {
     Close();
 
+    const std::string path = ggufPath ? ggufPath : "";
+    if (path.size() >= 7 && path.substr(path.size() - 7) == ".reapsc") {
+        packageReader_ = std::make_unique<ReapSelf::PackageReader>();
+        std::string packageError;
+        if (!packageReader_->open(path, packageError)) {
+            fprintf(stderr, "MoEWeightsLoader: REAPSELF open failed: %s\n", packageError.c_str());
+            packageReader_.reset();
+            return false;
+        }
+        GGUFLoader logical;
+        if (!logical.load(path, true)) {
+            fprintf(stderr, "MoEWeightsLoader: REAPSELF metadata failed: %s\n", logical.error().c_str());
+            Close();
+            return false;
+        }
+        architecture_ = logical.getMetaString("general.architecture", "");
+        allTensors_.reserve(logical.tensorCount());
+        for (const auto& name : logical.listTensors()) {
+            const auto* source = logical.getTensor(name);
+            if (!source) continue;
+            TensorInfo info;
+            info.name = source->name;
+            info.shardId = source->shardId;
+            info.dimensions.assign(source->shape.begin(), source->shape.end());
+            info.type = static_cast<uint32_t>(source->type);
+            info.offset = source->fileOffset;
+            info.dataOffset = source->fileOffset;
+            info.size = source->sizeBytes;
+            info.data = nullptr;
+            tensorNameMap_[info.name] = allTensors_.size();
+            allTensors_.push_back(std::move(info));
+        }
+        if (allTensors_.empty()) { Close(); return false; }
+        fileSize_ = std::numeric_limits<uint64_t>::max();
+        packageMode_ = true;
+        progress_.tensorsTotal = allTensors_.size();
+        uint64_t totalBytes = 0;
+        for (const auto& t : allTensors_) totalBytes += t.size;
+        progress_.bytesTotal = totalBytes;
+        DiscoverExpertProjections();
+        return !expertProjections_.empty();
+    }
+
     if (!OpenFile(ggufPath)) {
         fprintf(stderr, "MoEWeightsLoader: OpenFile failed for %s\n", ggufPath);
         return false;
@@ -77,12 +121,15 @@ void MoEWeightsLoader::Close() {
         currentCacheBytes_ = 0;
     }
     CloseFile();
+    packageReader_.reset();
+    packageMode_ = false;
     allTensors_.clear();
     expertProjections_.clear();
     tensorNameMap_.clear();
 }
 
 bool MoEWeightsLoader::IsOpen() const {
+    if (packageMode_) return packageReader_ && packageReader_->isOpen();
 #ifdef _WIN32
     return fileHandle_ != INVALID_HANDLE_VALUE;
 #else
@@ -175,6 +222,11 @@ void MoEWeightsLoader::CloseFile() {
 
 bool MoEWeightsLoader::ReadAt(uint64_t offset, void* buffer, size_t size) {
     if (!buffer || size == 0) return false;
+    if (packageMode_) {
+        std::string error;
+        return packageReader_ && packageReader_->readLogicalRange(
+            offset, static_cast<uint64_t>(size), buffer, error);
+    }
     if (offset + size > fileSize_) {
         fprintf(stderr, "ReadAt: offset+size %llu+%zu > fileSize %llu\n",
                 (unsigned long long)offset, size, (unsigned long long)fileSize_);
