@@ -643,7 +643,7 @@ struct StreamingEncoder {
         if (!idx || !bin) { ok = false; return false; }
         const char m[8] = {'R','E','A','P','S','E','L','F'};
         if (std::fwrite(m,1,8,idx)!=8) { ok=false; return false; }
-        if (!WU32(idx,1)) { ok=false; return false; } // version
+        if (!WU32(idx,2)) { ok=false; return false; } // version 2 (RC03B)
         return true;
     }
     void encodeBlock(const uint8_t* data, uint32_t n) {
