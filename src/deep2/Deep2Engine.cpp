@@ -4232,7 +4232,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.wv);
             registerWt(lw.wo);
             registerWt(lw.attnNorm);
+            registerWt(lw.attnPostNorm);
             registerWt(lw.ffnNorm);
+            registerWt(lw.ffnPostNorm);
             registerWt(lw.wGate);
             registerWt(lw.wUp);
             registerWt(lw.wDown);
@@ -4245,6 +4247,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.attnV_b);
             registerWt(lw.attnO);
             registerWt(lw.moeRouter);
+            registerWt(lw.moeRouterBias);
             registerWt(lw.moeSharedGate);
             registerWt(lw.moeSharedUp);
             registerWt(lw.moeSharedDown);
@@ -4349,7 +4352,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerElastic(lw.wv, ~0u);
             registerElastic(lw.wo, ~0u);
             registerElastic(lw.attnNorm, ~0u);
+            registerElastic(lw.attnPostNorm, ~0u);
             registerElastic(lw.ffnNorm, ~0u);
+            registerElastic(lw.ffnPostNorm, ~0u);
             registerElastic(lw.wGate, ~0u);
             registerElastic(lw.wUp, ~0u);
             registerElastic(lw.wDown, ~0u);
@@ -4362,6 +4367,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerElastic(lw.attnV_b, ~0u);
             registerElastic(lw.attnO, ~0u);
             registerElastic(lw.moeRouter, ~0u);
+            registerElastic(lw.moeRouterBias, ~0u);
             registerElastic(lw.moeSharedGate, ~0u);
             registerElastic(lw.moeSharedUp, ~0u);
             registerElastic(lw.moeSharedDown, ~0u);
@@ -4891,19 +4897,55 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                     router->SetLayerIndex(layerIdx);
                     router->EnableReapObservation(std::getenv("RAWR_REAP_CALIBRATION") != nullptr);
                     const auto& lw = modelWeights.layers[layerIdx];
-                    if (lw.moeRouter.data && lw.moeRouter.type == (int)GGMLType::GGML_TYPE_F32)
+                    // WHA keeps logical router tensors payload-less.  Routing
+                    // still needs the complete (small) [experts, hidden]
+                    // matrix before the first expert can be selected, so
+                    // acquire exactly this active control operand through the
+                    // same residency provider used by LinearW.  Do not read
+                    // the null logical pointer or fall back to zero-filled
+                    // MoERouter storage: that silently routes experts 0..K-1
+                    // and destroys numerical parity.
+                    WeightTensor routerWt = lw.moeRouter;
+                    Deep2::ElasticResidencyManager::RangeHandle routerLease;
+                    bool routerLeaseHeld = false;
+                    const void* routerData = routerWt.data;
+                    if (!routerData && routerWt.deferredRom && elasticResidencyEnabled_ &&
+                        elasticResidency_ && routerWt.sizeBytes > 0 && !routerWt.name.empty())
                     {
-                        router->SetRouterWeights((const float*)lw.moeRouter.data, lw.moeRouter.rows, lw.moeRouter.cols);
+                        Deep2::ElasticResidencyManager::RangeRequest request;
+                        request.tensorName = routerWt.name;
+                        request.byteOffset = 0;
+                        request.byteLength = static_cast<uint64_t>(routerWt.sizeBytes);
+                        request.alignment = 4096;
+                        const auto status = elasticResidency_->AcquireRange(request, routerLease);
+                        if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready ||
+                            !routerLease.ready || !routerLease.cpuPtr)
+                        {
+                            throw std::runtime_error("MoE router ROM range acquisition failed: " +
+                                                     routerWt.name);
+                        }
+                        routerData = static_cast<const void*>(routerLease.cpuPtr);
+                        routerLeaseHeld = true;
+                        std::fprintf(stderr,
+                                     "[WHA_ROUTER_RANGE] layer=%zu tensor=%s bytes=%zu lease=%llu\n",
+                                     layerIdx, routerWt.name.c_str(), routerWt.sizeBytes,
+                                     static_cast<unsigned long long>(routerLease.leaseId));
+                        std::fflush(stderr);
                     }
-                    else if (lw.moeRouter.data)
+
+                    if (routerData && routerWt.type == (int)GGMLType::GGML_TYPE_F32)
+                    {
+                        router->SetRouterWeights((const float*)routerData, routerWt.rows, routerWt.cols);
+                    }
+                    else if (routerData)
                     {
                         // Dequantize quantized router weights to FP32 via direct dispatch
-                        size_t rows = lw.moeRouter.rows;
-                        size_t cols = lw.moeRouter.cols;
+                        size_t rows = routerWt.rows;
+                        size_t cols = routerWt.cols;
                         std::vector<float> dequant(rows * cols);
                         // Dispatch through the engine's own LinearW which handles all quant types
-                        WeightTensor tmpWt = lw.moeRouter;
-                        tmpWt.data = lw.moeRouter.data;
+                        WeightTensor tmpWt = routerWt;
+                        tmpWt.data = const_cast<void*>(routerData);
                         tmpWt.rows = rows;
                         tmpWt.cols = cols;
                         tmpWt.type = lw.moeRouter.type;
@@ -4985,34 +5027,64 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                                 router->SetRouterWeights(dequant.data(), rows, cols);
                                 printf("[Deep2Engine] Layer %zu router weights dequantized via registry from type=%d "
                                        "to FP32 (%zux%zu)\n",
-                                       layerIdx, lw.moeRouter.type, rows, cols);
+                                       layerIdx, routerWt.type, rows, cols);
                             }
                             else
                             {
                                 printf("[Deep2Engine] WARNING: Layer %zu router weights type=%d has no registry "
                                        "dequantizer, skipping injection\n",
-                                       layerIdx, lw.moeRouter.type);
+                                       layerIdx, routerWt.type);
                             }
                         }
+                    }
+
+                    if (routerLeaseHeld &&
+                        !elasticResidency_->ReleaseRange(routerLease.leaseId))
+                    {
+                        throw std::runtime_error("MoE router ROM range release failed: " +
+                                                 routerWt.name);
+                    }
+
+                    WeightTensor biasWt = lw.moeRouterBias;
+                    Deep2::ElasticResidencyManager::RangeHandle biasLease;
+                    bool biasLeaseHeld = false;
+                    const void* biasData = biasWt.data;
+                    if (!biasData && biasWt.deferredRom && elasticResidencyEnabled_ &&
+                        elasticResidency_ && biasWt.sizeBytes > 0 && !biasWt.name.empty())
+                    {
+                        Deep2::ElasticResidencyManager::RangeRequest request;
+                        request.tensorName = biasWt.name;
+                        request.byteOffset = 0;
+                        request.byteLength = static_cast<uint64_t>(biasWt.sizeBytes);
+                        request.alignment = 4096;
+                        const auto status = elasticResidency_->AcquireRange(request, biasLease);
+                        if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready ||
+                            !biasLease.ready || !biasLease.cpuPtr)
+                        {
+                            throw std::runtime_error("MoE router-bias ROM range acquisition failed: " +
+                                                     biasWt.name);
+                        }
+                        biasData = static_cast<const void*>(biasLease.cpuPtr);
+                        biasLeaseHeld = true;
                     }
 
                     // Selection-only correction bias (exp_probs_b) — R04.
                     // Never applied to the final expert weights; the core uses
                     // it only to pick which experts to activate.
-                    if (lw.moeRouterBias.data && modelWeights.numExperts > 0)
+                    if (biasData && modelWeights.numExperts > 0)
                     {
                         const size_t nE = modelWeights.numExperts;
                         std::vector<float> bias(nE, 0.0f);
                         bool ok = false;
-                        if (lw.moeRouterBias.type == (int)GGMLType::GGML_TYPE_F32)
+                        if (biasWt.type == (int)GGMLType::GGML_TYPE_F32)
                         {
-                            const float* src = static_cast<const float*>(lw.moeRouterBias.data);
+                            const float* src = static_cast<const float*>(biasData);
                             std::copy(src, src + nE, bias.begin());
                             ok = true;
                         }
-                        else if (lw.moeRouterBias.type == (int)GGMLType::GGML_TYPE_F16)
+                        else if (biasWt.type == (int)GGMLType::GGML_TYPE_F16)
                         {
-                            const uint16_t* src = static_cast<const uint16_t*>(lw.moeRouterBias.data);
+                            const uint16_t* src = static_cast<const uint16_t*>(biasData);
                             for (size_t i = 0; i < nE; ++i) bias[i] = fp16ToFloat(src[i]);
                             ok = true;
                         }
@@ -5020,10 +5092,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                         {
                             auto& reg = QuantKernelRegistry::Instance();
                             if (reg.GetRegisteredCount() == 0) reg.Initialize();
-                            auto deq = reg.GetDequant(lw.moeRouterBias.type);
+                            auto deq = reg.GetDequant(biasWt.type);
                             if (deq)
                             {
-                                deq(static_cast<const uint8_t*>(lw.moeRouterBias.data), bias.data(), nE);
+                                deq(static_cast<const uint8_t*>(biasData), bias.data(), nE);
                                 ok = true;
                             }
                         }
@@ -5031,7 +5103,13 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                         else
                             std::fprintf(stderr,
                                 "[Deep2Engine] WARNING: layer %zu exp_probs_b type=%d unsupported; "
-                                "routing without correction bias\n", layerIdx, lw.moeRouterBias.type);
+                                "routing without correction bias\n", layerIdx, biasWt.type);
+                    }
+                    if (biasLeaseHeld &&
+                        !elasticResidency_->ReleaseRange(biasLease.leaseId))
+                    {
+                        throw std::runtime_error("MoE router-bias ROM range release failed: " +
+                                                 biasWt.name);
                     }
                     moeRouters_[layerIdx] = std::move(router);
                 }
@@ -6559,6 +6637,44 @@ void Deep2Engine::RMSNormW(const WeightTensor& normWeight, const float* input, f
 {
     if (dim == 0)
         return;
+
+    // Norm vectors are small but are still logical operands in WHA mode.
+    // The legacy implementation treated a null deferred payload as an
+    // unweighted norm, which kept execution alive while corrupting every
+    // subsequent activation.  Acquire the exact tensor bytes, then reuse the
+    // established resident implementation and release only after it returns.
+    if (!normWeight.data && normWeight.deferredRom && elasticResidencyEnabled_ &&
+        elasticResidency_ && normWeight.sizeBytes > 0 && !normWeight.name.empty())
+    {
+        Deep2::ElasticResidencyManager::RangeRequest request;
+        request.tensorName = normWeight.name;
+        request.byteOffset = 0;
+        request.byteLength = static_cast<uint64_t>(normWeight.sizeBytes);
+        request.alignment = 4096;
+        Deep2::ElasticResidencyManager::RangeHandle lease;
+        const auto status = elasticResidency_->AcquireRange(request, lease);
+        if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready ||
+            !lease.ready || !lease.cpuPtr)
+        {
+            throw std::runtime_error("RMSNormW: ROM range acquisition failed: " + normWeight.name);
+        }
+        WeightTensor resident = normWeight;
+        resident.data = const_cast<void*>(static_cast<const void*>(lease.cpuPtr));
+        resident.deferredRom = false;
+        resident.mapped = false;
+        try
+        {
+            RMSNormW(resident, input, output, dim, eps);
+        }
+        catch (...)
+        {
+            elasticResidency_->ReleaseRange(lease.leaseId);
+            throw;
+        }
+        if (!elasticResidency_->ReleaseRange(lease.leaseId))
+            throw std::runtime_error("RMSNormW: ROM range release failed: " + normWeight.name);
+        return;
+    }
 
     // Refuse short F32/F16 norm views before the SIMD loop can read past the
     // mapped tensor. Q/K norms may be stored as either one shared head or a
@@ -12034,11 +12150,14 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     const size_t preOWorkspace =
         (attnConcat > hiddenDim) ? attnConcat : hiddenDim;
     size_t preOCount = (attnConcat > 0) ? attnConcat : hiddenDim;
-    if (lw.useMLA && lw.attnO.data != nullptr && lw.attnO.cols > 0)
+    const auto hasLogicalWeight = [](const WeightTensor& wt) noexcept {
+        return wt.hasLogicalBacking() && wt.sizeBytes > 0;
+    };
+    if (lw.useMLA && hasLogicalWeight(lw.attnO) && lw.attnO.cols > 0)
         preOCount = lw.attnO.cols;
-    else if (lw.wo.data != nullptr && lw.wo.cols > 0)
+    else if (hasLogicalWeight(lw.wo) && lw.wo.cols > 0)
         preOCount = lw.wo.cols;
-    else if (lw.attnO.data != nullptr && lw.attnO.cols > 0)
+    else if (hasLogicalWeight(lw.attnO) && lw.attnO.cols > 0)
         preOCount = lw.attnO.cols;
     if (preOCount == 0 || preOCount > preOWorkspace)
         preOCount = (attnConcat > 0 && attnConcat <= preOWorkspace)
@@ -12067,11 +12186,11 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         std::snprintf(key, sizeof(key), "ATTN_PRE_O_%zu", layer);
         B3_StageDigest(key, tokPos, output, preOCount);
     }
-    const auto* attnOutWeight = (lw.useMLA && lw.attnO.data != nullptr) ? &lw.attnO
-                                : (lw.wo.data != nullptr)               ? &lw.wo
-                                : (lw.attnO.data != nullptr)            ? &lw.attnO
+    const auto* attnOutWeight = (lw.useMLA && hasLogicalWeight(lw.attnO)) ? &lw.attnO
+                                : hasLogicalWeight(lw.wo)                  ? &lw.wo
+                                : hasLogicalWeight(lw.attnO)                ? &lw.attnO
                                                                         : nullptr;
-    if (attnOutWeight == nullptr || attnOutWeight->data == nullptr)
+    if (attnOutWeight == nullptr)
     {
         // No output projection: pass through unchanged (already correct size)
         if (layer == 0)
