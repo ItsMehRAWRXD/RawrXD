@@ -7729,8 +7729,19 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             tile.deferredRom = false;
             tile.mapped = false;
             tile.rows = last - first;
+            tile.sizeBytes = request.byteLength;
             try {
-                LinearW_Range(tile, input, output + first, 0, last - first, wt.cols);
+                const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
+                const char* whaGpu = std::getenv("RAWRXD_WHA_VULKAN");
+                const bool allowWhaGpu = whaGpu && whaGpu[0] == '1' &&
+                                         (!cpuOnly || cpuOnly[0] != '1') &&
+                                         vulkanEnabled_ && vulkanInitialized_ &&
+                                         !vulkanDevices_.empty();
+                bool gpuDone = false;
+                if (allowWhaGpu)
+                    gpuDone = tryVulkanGEMV(tile, input, output + first, last - first);
+                if (!gpuDone)
+                    LinearW_Range(tile, input, output + first, 0, last - first, wt.cols);
             } catch (...) {
                 elasticResidency_->ReleaseRange(range.leaseId);
                 throw;
