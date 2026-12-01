@@ -261,6 +261,11 @@ public:
                            uint32_t rows, uint32_t cols,
 uint64_t cacheKey = 0);
 
+    // D10-B: native GPU entropy reconstruction (host readback for validation;
+    // production keeps the decoded buffer device-resident).
+    bool DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
+                               uint8_t* dec, size_t decBytes);
+
     // Test-only explicit Q8_K dispatch (isolated harness). Never used by the
     // production forward path.
     bool DispatchGemvQ8KTest(const void* weights, size_t weightBytes,
@@ -770,6 +775,12 @@ uint64_t cacheKey = 0);
         uint32_t rows, uint32_t cols, uint32_t batch);
     VkPipeline qBatch4RowPipeline_ = VK_NULL_HANDLE;
     VkPipeline q4kQ8Pipeline_ = VK_NULL_HANDLE;
+    // D10-B: dedicated native entropy-decode pipeline (Deep2-owned, isolated).
+    VkDescriptorSetLayout entropySetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout entropyPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline entropyPipeline_ = VK_NULL_HANDLE;
+    bool EnsureEntropyDecodePipeline();
+    void DestroyEntropyDecodePipeline() noexcept;
     VkPipeline q4kDumpPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout q4kQ8PipelineLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout qBatch4RowPipelineLayout_ = VK_NULL_HANDLE;

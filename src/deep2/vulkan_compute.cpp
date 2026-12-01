@@ -9386,4 +9386,126 @@ VulkanCompute& GetDeep2VulkanCompute() {
     return *g_deep2_vk;
 }
 
+// ============================================================================
+// D10-B: Native REAPSELF entropy-decode pipeline (Deep2-owned, isolated).
+// Dedicated 2-storage-buffer descriptor layout; no dependency on the unrelated
+// global ::VulkanCompute class or the quant GEMV descriptor layout.
+// ============================================================================
+bool VulkanCompute::EnsureEntropyDecodePipeline() {
+    if (entropyPipeline_ && entropyPipelineLayout_ && entropySetLayout_) return true;
+    // Load the compiled SPIR-V (manual read; no global LoadSPIRVCode dependency).
+    std::vector<uint32_t> code;
+    std::vector<std::string> candidates;
+#ifdef DEEP2_SHADER_DIR
+    candidates.emplace_back(std::string(DEEP2_SHADER_DIR) + "\\deep2_entropy_decode.spv");
+#endif
+    candidates.emplace_back("src/deep2/shaders/deep2_entropy_decode.spv");
+    candidates.emplace_back("F:\\rawrxd\\src\\deep2\\shaders\\deep2_entropy_decode.spv");
+    std::string selected;
+    for (const auto& c : candidates) {
+        std::ifstream probe(c, std::ios::binary | std::ios::ate);
+        if (!probe.good()) continue;
+        const std::streamoff sz = probe.tellg();
+        if (sz <= 0 || (sz % 4) != 0) continue;
+        probe.seekg(0);
+        code.resize(static_cast<size_t>(sz / 4));
+        probe.read(reinterpret_cast<char*>(code.data()), sz);
+        if (probe.good() && !code.empty()) { selected = c; break; }
+    }
+    if (selected.empty()) return false;
+    VkShaderModuleCreateInfo sm{};
+    sm.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    sm.codeSize = code.size() * sizeof(uint32_t);
+    sm.pCode = code.data();
+    VkShaderModule mod = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(device_, &sm, nullptr, &mod) != VK_SUCCESS) return false;
+    // Dedicated 2-buffer descriptor layout (binding 0 = enc, 1 = dec).
+    VkDescriptorSetLayoutBinding b[2]{};
+    b[0].binding = 0; b[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[0].descriptorCount = 1; b[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    b[1].binding = 1; b[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[1].descriptorCount = 1; b[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    VkDescriptorSetLayoutCreateInfo dl{};
+    dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    dl.bindingCount = 2; dl.pBindings = b;
+    if (vkCreateDescriptorSetLayout(device_, &dl, nullptr, &entropySetLayout_) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, mod, nullptr);
+        return false;
+    }
+    VkPushConstantRange pc{};
+    pc.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT; pc.offset = 0; pc.size = 12;
+    VkPipelineLayoutCreateInfo pl{};
+    pl.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    pl.setLayoutCount = 1; pl.pSetLayouts = &entropySetLayout_;
+    pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pc;
+    if (vkCreatePipelineLayout(device_, &pl, nullptr, &entropyPipelineLayout_) != VK_SUCCESS) {
+        vkDestroyDescriptorSetLayout(device_, entropySetLayout_, nullptr); entropySetLayout_ = VK_NULL_HANDLE;
+        vkDestroyShaderModule(device_, mod, nullptr);
+        return false;
+    }
+    VkComputePipelineCreateInfo cp{};
+    cp.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    cp.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    cp.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; cp.stage.module = mod; cp.stage.pName = "main";
+    cp.layout = entropyPipelineLayout_;
+    if (vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &cp, nullptr, &entropyPipeline_) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, mod, nullptr);
+        DestroyEntropyDecodePipeline();
+        return false;
+    }
+    vkDestroyShaderModule(device_, mod, nullptr);
+    return true;
+}
+
+void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
+    if (entropyPipeline_) { vkDestroyPipeline(device_, entropyPipeline_, nullptr); entropyPipeline_ = VK_NULL_HANDLE; }
+    if (entropyPipelineLayout_) { vkDestroyPipelineLayout(device_, entropyPipelineLayout_, nullptr); entropyPipelineLayout_ = VK_NULL_HANDLE; }
+    if (entropySetLayout_) { vkDestroyDescriptorSetLayout(device_, entropySetLayout_, nullptr); entropySetLayout_ = VK_NULL_HANDLE; }
+}
+
+bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
+                                          uint8_t* dec, size_t decBytes) {
+    if (lostSeq_.lost) return false;
+    if (!enc || !dec || encBytes == 0 || decBytes == 0) return false;
+    if (!EnsureEntropyDecodePipeline()) return false;
+    const size_t encWords = (encBytes + 3) / 4;
+    const size_t decWords = (decBytes + 3) / 4;
+    if (!EnsureScratch(0, encWords) || !EnsureScratch(1, decWords)) return false;
+    DeviceBuf& eb = Scratch(0);
+    DeviceBuf& db = Scratch(1);
+    if (!UploadVector(eb, reinterpret_cast<const float*>(enc), encWords)) return false;
+    // Allocate a descriptor set from the Deep2 descriptor pool.
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &entropySetLayout_;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) return false;
+    VkDescriptorBufferInfo bi[2]{};
+    bi[0].buffer = eb.buffer; bi[0].offset = 0; bi[0].range = eb.size;
+    bi[1].buffer = db.buffer; bi[1].offset = 0; bi[1].range = db.size;
+    VkWriteDescriptorSet w[2]{};
+    w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = set; w[0].dstBinding = 0;
+    w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[0].pBufferInfo = &bi[0];
+    w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = set; w[1].dstBinding = 1;
+    w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[1].pBufferInfo = &bi[1];
+    vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipelineLayout_, 0, 1, &set, 0, nullptr);
+    struct { uint32_t encBytes; uint32_t decBytes; uint32_t payloadWordBase; } p{
+        static_cast<uint32_t>(encBytes), static_cast<uint32_t>(decBytes), 0u };
+    vkCmdPushConstants(cmd, entropyPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, 1, 1, 1);
+    recordComputeBarrier(cmd);
+    if (!own) return true;
+    if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) return false;
+    if (!DownloadVector(db, reinterpret_cast<float*>(dec), decWords)) return false;
+    return true;
+}
+
 } // namespace Deep2
