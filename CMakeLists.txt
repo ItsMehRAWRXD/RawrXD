@@ -1595,6 +1595,19 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/attn_qwen35_gated.comp" AND GLS
         DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/attn_qwen35_gated.spv")
 endif()
 
+# Native SSM/Mamba-2 depthwise causal convolution shader (Nemotron-H).
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv1d.comp" AND GLSLC_EXECUTABLE)
+    add_custom_command(
+        OUTPUT "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv1d.spv"
+        COMMAND ${GLSLC_EXECUTABLE}
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv1d.comp"
+            -o "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv1d.spv"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv1d.comp"
+        COMMENT "Compiling SSM depthwise causal conv1d shader")
+    add_custom_target(deep2_ssm_conv1d_shader ALL
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv1d.spv")
+endif()
+
 if(GLSLC_EXECUTABLE)
     # The resident Deep2 GEMV pipeline loads this checked-in SPIR-V at runtime.
     # Keep the artifact tied to its source so a correctness fix cannot silently
