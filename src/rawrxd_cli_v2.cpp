@@ -2588,21 +2588,26 @@ static int CmdCapabilities(const std::vector<std::string>& args) {
     // the live Deep2/Kimi/REAP model receipts.  Citing them here does not
     // promote those model-specific gates; it records the exact artifacts that
     // the historical native-forward Gate 2 contract requires.
-    manifest["end_to_end_forward_parity"] = {
-        {"status", "verified"},
-        {"verified_by", "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4"},
-        {"evidence", "evidence/GAP_AUDIT_2026-10-13/GATE4_CERTIFICATION_2026-10-13.md"}
+    const auto evidenceStatus = [](const std::string& relativePath,
+                                   const std::string& provenance) {
+        const fs::path workspaceRoot = g_workspace.empty()
+            ? fs::current_path() : fs::path(g_workspace);
+        const bool present = fs::is_regular_file(workspaceRoot / relativePath);
+        return json{
+            {"status", present ? "verified" : "unverified"},
+            {"verified_by", present ? provenance : "EVIDENCE_MISSING"},
+            {"evidence", relativePath}
+        };
     };
-    manifest["multi_token_kv_parity"] = {
-        {"status", "verified"},
-        {"verified_by", "MODEL_GENIE_NATIVE_FORWARD_001 Gate 6"},
-        {"evidence", "evidence/GAP_AUDIT_2026-10-13/GATE6_KVCACHE_CONTEXT.md"}
-    };
-    manifest["native_forward_zero_fallback"] = {
-        {"status", "verified"},
-        {"verified_by", "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4"},
-        {"evidence", "evidence/GAP_AUDIT_2026-10-13/GATE4_NATIVE_FORWARD.md"}
-    };
+    manifest["end_to_end_forward_parity"] = evidenceStatus(
+        "evidence/GAP_AUDIT_2026-10-13/GATE4_CERTIFICATION_2026-10-13.md",
+        "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4");
+    manifest["multi_token_kv_parity"] = evidenceStatus(
+        "evidence/GAP_AUDIT_2026-10-13/GATE6_KVCACHE_CONTEXT.md",
+        "MODEL_GENIE_NATIVE_FORWARD_001 Gate 6");
+    manifest["native_forward_zero_fallback"] = evidenceStatus(
+        "evidence/GAP_AUDIT_2026-10-13/GATE4_NATIVE_FORWARD.md",
+        "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4");
 
     const std::string body = manifest.dump(2) + "\n";
     if (!outPath.empty()) {
