@@ -2626,7 +2626,6 @@ static int selfContained(int argc, char** argv) {
               << ",\"package_bytes_estimate\":" << packageBytes
               << ",\"block_bytes\":" << blockBytes
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
-              << ",\"encoding_counts\":" << encJson
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
     return exact ? 0 : 4;
 }
@@ -2728,7 +2727,9 @@ static int codecSelfTest(int, char**) {
     };
     const size_t sizes[] = {0,1,2,3,7,8,15,16,31,64,127,128,255,256,1024,4096,65536};
     uint64_t total = 0, exact = 0, failClosed = 0, truncRejected = 0;
+    uint64_t directFail = 0, containerFail = 0;
     uint64_t byEnc[16] = {0};
+    bool reportedFirst = false;
     for (size_t sz : sizes) {
         for (int trial = 0; trial < 64; ++trial) {
             std::vector<uint8_t> data(sz);
@@ -2765,11 +2766,40 @@ static int codecSelfTest(int, char**) {
             }
             ++total;
             if (ok && ok2) ++exact;
+            else {
+                if (!ok) ++directFail;
+                if (ok && !ok2) ++containerFail;
+                if (!reportedFirst) {
+                    reportedFirst = true;
+                    size_t div = (size_t)-1;
+                    const size_t cmp = (std::min)(out.size(), data.size());
+                    for (size_t k = 0; k < cmp; ++k) if (out[k] != data[k]) { div = k; break; }
+                    if (div == (size_t)-1 && out.size() != data.size()) div = cmp;
+                    const uint8_t exp = div < data.size() ? data[div] : 0;
+                    const uint8_t act = div < out.size() ? out[div] : 0;
+                    std::cerr << "CODEC_FIRST_FAIL enc=" << static_cast<int>(e.records[0].enc)
+                              << " sz=" << sz << " mode=" << mode
+                              << " encBytes=" << e.records[0].encodedBytes
+                              << " ref=" << e.records[0].ref
+                              << " payloadOff=" << e.records[0].payloadOffset
+                              << " direct=" << (ok ? 1 : 0) << " container=" << (ok2 ? 1 : 0)
+                              << " divOffset=" << div << " expected=" << exp << " actual=" << act << "\n";
+                    std::cerr << "  packed:";
+                    for (size_t k = 0; k < e.records[0].encodedBytes && k < 16; ++k)
+                        std::cerr << " " << std::hex << (int)e.payload[e.records[0].payloadOffset + k] << std::dec;
+                    std::cerr << "\n  orig[40..48]:";
+                    for (size_t k = 40; k < 48 && k < data.size(); ++k) std::cerr << " " << (int)data[k];
+                    std::cerr << "\n  dec [40..48]:";
+                    for (size_t k = 40; k < 48 && k < out.size(); ++k) std::cerr << " " << (int)out[k];
+                    std::cerr << "\n";
+                }
+            }
             byEnc[static_cast<int>(e.records[0].enc)]++;
         }
     }
     std::cout << "{\"status\":\"" << (exact == total ? "CODEC_SELFTEST_PASS" : "CODEC_SELFTEST_FAIL")
               << "\",\"blocks\":" << total << ",\"exact\":" << exact
+              << ",\"direct_fail\":" << directFail << ",\"container_fail\":" << containerFail
               << ",\"fail_closed\":" << failClosed << ",\"trunc_rejected\":" << truncRejected
               << ",\"enc_counts\":[";
     for (int i = 0; i < 10; ++i) std::cout << (i ? "," : "") << byEnc[i];

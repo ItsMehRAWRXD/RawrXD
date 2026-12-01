@@ -314,18 +314,15 @@ struct Encoder {
                 std::vector<uint8_t> packed;
                 packed.reserve(static_cast<size_t>(packedBytes));
                 if (delta) packed.push_back(data[0]);
-                uint64_t bitpos = delta ? 8 : 0; // delta bits start after the stored first byte
-                for (uint32_t i = delta ? 1u : 0u; i < n; ++i) {
-                    const uint8_t v = delta ? static_cast<uint8_t>(data[i] - data[i - 1]) : data[i];
-                    for (uint32_t b = 0; b < bits; ++b) {
-                        if ((v >> b) & 1u) {
-                            const size_t byte = static_cast<size_t>(bitpos >> 3);
-                            if (byte >= packed.size()) packed.push_back(0);
-                            packed[byte] |= static_cast<uint8_t>(1u << (bitpos & 7));
-                        }
-                        ++bitpos;
-                    }
-                }
+                // MSB-first accumulator packing (mirror of the decoder below).
+                uint64_t acc = 0; int nacc = 0;
+                const auto put = [&](uint8_t val) {
+                    acc = (acc << bits) | (val & ((1u << bits) - 1u)); nacc += bits;
+                    while (nacc >= 8) { nacc -= 8; packed.push_back(static_cast<uint8_t>((acc >> nacc) & 0xFFu)); }
+                };
+                for (uint32_t i = delta ? 1u : 0u; i < n; ++i)
+                    put(delta ? static_cast<uint8_t>(data[i] - data[i - 1]) : data[i]);
+                if (nacc > 0) packed.push_back(static_cast<uint8_t>((acc << (8 - nacc)) & 0xFFu));
                 if (bestPacked.empty() || packed.size() < bestPacked.size()) {
                     bestPacked.swap(packed);
                     bestBits = bits;
@@ -443,15 +440,12 @@ struct Decoder {
             const uint64_t count = delta ? static_cast<uint64_t>(r.decodedBytes - 1) : r.decodedBytes;
             const uint64_t need = (count * bits + 7) / 8 + (delta ? 1 : 0);
             if (need != r.encodedBytes) return false;
-            uint64_t bitpos = delta ? 8 : 0;
+            // MSB-first accumulator decode (mirror of the encoder above).
+            uint64_t acc = 0; int nacc = 0; size_t inByte = delta ? 1 : 0;
             const auto next = [&]() -> uint8_t {
-                uint8_t v = 0;
-                for (uint32_t b = 0; b < bits; ++b) {
-                    const size_t byteIdx = static_cast<size_t>(bitpos >> 3);
-                    if (payload[r.payloadOffset + byteIdx] & (1u << (bitpos & 7))) v |= (1u << b);
-                    ++bitpos;
-                }
-                return v;
+                while (nacc < (int)bits) { acc = (acc << 8) | payload[r.payloadOffset + inByte++]; nacc += 8; }
+                nacc -= bits;
+                return static_cast<uint8_t>((acc >> nacc) & ((1u << bits) - 1u));
             };
             if (delta) {
                 if (r.decodedBytes == 0) return true;
