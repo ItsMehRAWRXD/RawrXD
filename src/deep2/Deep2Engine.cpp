@@ -4302,12 +4302,13 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
         for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
         {
-            const auto& lw = modelWeights.layers[layerIdx];
-            auto registerElastic = [&](const WeightTensor& wt, uint32_t expertIdx)
+            auto& lw = modelWeights.layers[layerIdx];
+            auto registerElastic = [&](WeightTensor& wt, uint32_t expertIdx)
             {
                 if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
                 {
                     const bool romBacked = reapRomBackend_ != nullptr && wt.hasFileBacking;
+                    if (romBacked) wt.deferredRom = true;
                     elasticResidency_->RegisterTensor(wt.name, static_cast<uint32_t>(layerIdx), expertIdx,
                                                       romBacked ? wt.fileOffset : 0,
                                                       wt.sizeBytes, ggmlTypeToTensorFormat(wt.type),
@@ -4350,6 +4351,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         if (modelWeights.tokenEmbed.data && modelWeights.tokenEmbed.sizeBytes > 0)
         {
             const bool romBacked = reapRomBackend_ != nullptr && modelWeights.tokenEmbed.hasFileBacking;
+            modelWeights.tokenEmbed.deferredRom = romBacked;
             elasticResidency_->RegisterTensor(
                 modelWeights.tokenEmbed.name, ~0u, ~0u,
                 romBacked ? modelWeights.tokenEmbed.fileOffset : 0,
@@ -4361,6 +4363,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         if (modelWeights.lmHead.data && modelWeights.lmHead.sizeBytes > 0)
         {
             const bool romBacked = reapRomBackend_ != nullptr && modelWeights.lmHead.hasFileBacking;
+            modelWeights.lmHead.deferredRom = romBacked;
             elasticResidency_->RegisterTensor(modelWeights.lmHead.name, ~0u, ~0u,
                                               romBacked ? modelWeights.lmHead.fileOffset : 0,
                                               modelWeights.lmHead.sizeBytes,
@@ -4371,6 +4374,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         if (modelWeights.finalNorm.data && modelWeights.finalNorm.sizeBytes > 0)
         {
             const bool romBacked = reapRomBackend_ != nullptr && modelWeights.finalNorm.hasFileBacking;
+            modelWeights.finalNorm.deferredRom = romBacked;
             elasticResidency_->RegisterTensor(
                 modelWeights.finalNorm.name, ~0u, ~0u,
                 romBacked ? modelWeights.finalNorm.fileOffset : 0,
@@ -7418,11 +7422,11 @@ static void LinearW_Range(const WeightTensor& wt, const float* input, float* out
 // ============================================================================
 void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const float* bias, float* output, size_t outDim)
 {
-    if (!wt.data || !input || !output || outDim == 0)
+    if ((!wt.data && !wt.deferredRom) || !input || !output || outDim == 0)
     {
         throw std::runtime_error(
             "LinearW: invalid arguments: name=" + wt.name +
-            ", wt.data=" + (wt.data ? "valid" : "null") +
+            ", wt.data=" + (wt.data ? "valid" : (wt.deferredRom ? "deferred-rom" : "null")) +
             ", input=" + (input ? "valid" : "null") +
             ", output=" + (output ? "valid" : "null") +
             ", outDim=" + std::to_string(outDim));
@@ -7469,6 +7473,39 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
 
     // --- CRITICAL FIX: zero output before accumulate-style kernels ---
     memset(output, 0, outDim * sizeof(float));
+
+    // WHA CPU path: acquire quantization-aligned row tiles only.  This path
+    // intentionally precedes the legacy whole-tensor acquisition and never
+    // exposes the mapped GGUF pointer to the quantized kernel.
+    if (wt.deferredRom && !vulkanEnabled_)
+    {
+        const size_t rowBytes = ggml_row_size(static_cast<ggml_type>(wt.type), wt.cols);
+        if (rowBytes == 0) throw std::runtime_error("LinearW: invalid ROM row geometry");
+        const size_t tileBytes = 16ULL * 1024ULL * 1024ULL;
+        const size_t rowsPerTile = (std::max)(size_t{1}, tileBytes / rowBytes);
+        for (size_t first = 0; first < outDim; first += rowsPerTile)
+        {
+            const size_t last = (std::min)(outDim, first + rowsPerTile);
+            Deep2::ElasticResidencyManager::RangeRequest request;
+            request.tensorName = wt.name;
+            request.byteOffset = static_cast<uint64_t>(first * rowBytes);
+            request.byteLength = static_cast<uint64_t>((last - first) * rowBytes);
+            request.alignment = 4096;
+            Deep2::ElasticResidencyManager::RangeHandle range;
+            if (elasticResidency_->AcquireRange(request, range) !=
+                    Deep2::ElasticResidencyManager::AcquireStatus::Ready)
+                throw std::runtime_error("LinearW: ROM range acquisition failed: " + wt.name);
+            WeightTensor tile = wt;
+            tile.data = range.cpuPtr;
+            tile.deferredRom = false;
+            tile.rows = last - first;
+            LinearW_Range(tile, input, output + first, 0, last - first, wt.cols);
+            elasticResidency_->ReleaseRange(range.leaseId);
+        }
+        if (bias)
+            for (size_t i = 0; i < outDim; ++i) output[i] += bias[i];
+        return;
+    }
 
     // Planned CPU slot: intentional CPU GEMV (not fallback).
     bool plannedCpu = false;
