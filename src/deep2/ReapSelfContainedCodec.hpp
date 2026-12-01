@@ -573,7 +573,7 @@ struct Container {
         bytes.clear();
         const char magic[8] = { 'R','E','A','P','S','E','L','F' };
         bytes.insert(bytes.end(), magic, magic + 8);
-        PutU32(bytes, 1); // version
+        PutU32(bytes, 2); // version 2: MSB-first BITPACK/DELTA + carry-aware ENTROPY (RC03B)
         PutU32(bytes, static_cast<uint32_t>(records.size()));
         PutU64(bytes, payload.size());
         for (const auto& r : records) {
@@ -592,7 +592,7 @@ struct Container {
         if (bytes.size() < 8) return false;
         for (int i = 0; i < 8; ++i) if (bytes[i] != magic[i]) return false;
         size_t o = 8; uint32_t ver = 0, n = 0; uint64_t psz = 0;
-        if (!GetU32(bytes, o, ver) || ver != 1) return false;
+        if (!GetU32(bytes, o, ver) || ver != 2) return false; // RC03B: reject legacy v1 (LSB BITPACK/DELTA) explicitly
         if (!GetU32(bytes, o, n)) return false;
         if (!GetU64(bytes, o, psz)) return false;
         records.resize(n);
