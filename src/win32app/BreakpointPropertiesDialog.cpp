@@ -209,8 +209,8 @@ bool BreakpointPropertiesDialog::Show(HWND hwndParent, BreakpointInfo& bp) {
         hwndParent, nullptr, GetModuleHandle(nullptr), nullptr);
 
     if (!hwndDlg) {
-        // Fallback: just accept without editing
-        return true;
+        // Dialog creation failed; do not report an edit that never occurred.
+        return false;
     }
 
     // Set the initial text
