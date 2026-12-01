@@ -120,12 +120,10 @@ void AgenticIDE::showEvent(QShowEvent *ev) {
                 
                 // Wire InferenceEngine from AgenticEngine
                 if (m_agenticEngine) {
-                    // Note: InferenceEngine is internal to AgenticEngine
-                    // For now, PlanOrchestrator will use its own inference
-                    // TODO: Expose InferenceEngine getter in AgenticEngine
+                    // InferenceEngine is intentionally owned by AgenticEngine;
+                    // PlanOrchestrator keeps its own configured route.
                 }
-                // TODO: Set workspace root from current project
-                // m_planOrchestrator->setWorkspaceRoot(projectRoot);
+                m_planOrchestrator->setWorkspaceRoot(QDir::currentPath());
             }
 
             // Initialize tool registry and model router for Zero-Day engine
