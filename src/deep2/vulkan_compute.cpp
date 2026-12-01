@@ -3430,6 +3430,46 @@ void VulkanCompute::FreeSsmConvHistory(SsmConvHistory& h) {
     h.allocatedBytes = 0;
 }
 
+bool VulkanCompute::AllocateSsmConvHistory(uint32_t channels, uint32_t kernelWidth,
+                                           SsmConvHistory& h) {
+    if (!device_ || channels == 0 || kernelWidth == 0) return false;
+    // B = 4 * max(1, C*(K-1)); checked arithmetic.
+    const uint64_t elements = static_cast<uint64_t>(channels) * (kernelWidth - 1u);
+    const uint64_t count = elements == 0 ? 1 : elements;
+    if (count > UINT64_MAX / sizeof(float)) return false;
+    const VkDeviceSize bytes = static_cast<VkDeviceSize>(count) * sizeof(float);
+    const VkBufferUsageFlags usage =
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const VkMemoryPropertyFlags req = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    DeviceBuf committed{};
+    DeviceBuf staged{};
+    if (!getScratchBuffer(bytes, usage, req, committed)) return false;
+    if (!getScratchBuffer(bytes, usage, req, staged)) { destroyBuffer(committed); return false; }
+    // Zero-initialize both with a transfer-write -> compute barrier.
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) {
+        destroyBuffer(committed); destroyBuffer(staged); return false;
+    }
+    vkCmdFillBuffer(cmd, committed.buffer, 0, bytes, 0);
+    vkCmdFillBuffer(cmd, staged.buffer, 0, bytes, 0);
+    recordComputeBarrier(cmd);
+    if (own && !endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, bytes, workEpoch_, nullptr)) {
+        destroyBuffer(committed); destroyBuffer(staged); return false;
+    }
+    // Publish only on full success; existing valid history is preserved on failure.
+    if (h.committed.buffer) destroyBuffer(h.committed);
+    if (h.staged.buffer) destroyBuffer(h.staged);
+    h.committed = committed;
+    h.staged = staged;
+    h.channels = channels;
+    h.kernelWidth = kernelWidth;
+    h.allocatedBytes = bytes;
+    h.initialized = true;
+    return true;
+}
+
 bool VulkanCompute::ensureSsmConv1DPipeline() {
     if (ssmConv1DPipeline_ != VK_NULL_HANDLE) return true;
     VkDescriptorSetLayoutBinding b[6]{};

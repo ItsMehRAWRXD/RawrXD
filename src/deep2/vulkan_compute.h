@@ -1765,6 +1765,10 @@ private:
             SsmConvHistory& operator=(const SsmConvHistory&) = delete;
         };
         void FreeSsmConvHistory(SsmConvHistory& h);
+        // 2D.3: checked allocation + zero-init of committed/staged history.
+        // Preserves existing valid history if reallocation fails.
+        bool AllocateSsmConvHistory(uint32_t channels, uint32_t kernelWidth,
+                                    SsmConvHistory& h);
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
