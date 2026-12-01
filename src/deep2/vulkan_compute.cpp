@@ -4617,7 +4617,7 @@ bool VulkanCompute::DispatchGemvQuant(
     {
         static bool s_weightReadback = false;
         const char* wrbEnv = std::getenv("RAWRXD_GPU_WEIGHT_READBACK");
-        if (!s_weightReadback && type == 10 && wrbEnv && wrbEnv[0] == '1' && wrbEnv[1] == '\0') {
+        if (!s_weightReadback && (type == 10 || type == 8) && wrbEnv && wrbEnv[0] == '1' && wrbEnv[1] == '\0') {
             s_weightReadback = true;
             std::vector<unsigned char> host(weightBytes, 0);
             const bool ok = downloadFromBuffer(*w, host.data(), weightBytes);
@@ -4628,8 +4628,8 @@ bool VulkanCompute::DispatchGemvQuant(
                 if (host[i] != src[i]) { if (firstMis == static_cast<size_t>(-1)) firstMis = i; ++mismatch; }
             }
             std::fprintf(stderr,
-                "[GPU_WEIGHT_READBACK] type=10 rows=%u cols=%u bytes=%zu dl=%d mismatch=%zu first=%lld\n",
-                rows, cols, weightBytes, ok ? 1 : 0, mismatch, static_cast<long long>(firstMis));
+                "[GPU_WEIGHT_READBACK] type=%d rows=%u cols=%u bytes=%zu dl=%d mismatch=%zu first=%lld\n",
+                type, rows, cols, weightBytes, ok ? 1 : 0, mismatch, static_cast<long long>(firstMis));
             std::fflush(stderr);
         }
     }
