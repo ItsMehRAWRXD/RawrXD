@@ -1622,6 +1622,7 @@ struct AutoTopology {
     bool minimumBoundKnown = false;
     std::set<uint32_t> moeLayers;
     std::vector<AutoLayer> layers;
+    std::map<uint32_t, uint64_t> typeBytes;  // per-source-quant byte ledger
 };
 
 // Explicit decimal/binary size parsing.  GB/MB/TB are decimal; GiB/MiB/TiB are
@@ -1661,7 +1662,10 @@ static bool analyzeAutoTopology(const std::string& path,
     uint64_t sumTensorBytes = 0;
     for (const auto& name : loader.listTensors()) {
         const auto* tensor = loader.getTensor(name);
-        if (tensor) sumTensorBytes += tensor->sizeBytes;
+        if (tensor) {
+            sumTensorBytes += tensor->sizeBytes;
+            t.typeBytes[static_cast<uint32_t>(tensor->type)] += tensor->sizeBytes;
+        }
     }
     t.metadataOverheadBytes = t.totalBytes > sumTensorBytes ? t.totalBytes - sumTensorBytes : 0;
 
@@ -1736,6 +1740,11 @@ static bool deriveActiveExperts(const AutoTopology& t, uint64_t target,
                                 std::string& error) {
     if (!t.minimumBoundKnown) {
         error = "minimum output size unknown: unsupported expert tensor bytes present";
+        return false;
+    }
+    if (t.moeLayers.empty()) {
+        error = "DENSE_ARCHITECTURE_NO_EXPERT_REDUCTION: no MoE expert tensors; "
+                "the immutable floor equals the full model size";
         return false;
     }
     if (target < t.minimumOutputBytes) {
@@ -1887,7 +1896,17 @@ static int processAutoModel(const std::string& model,
     const bool derived = fitsAlready ||
         deriveActiveExperts(topology, target, static_cast<uint32_t>(topology.maxExpertsPerLayer),
                             activeExperts, estimatedExpertBytes, estimatedOutputBytes, deriveError);
-    if (!derived) return fail("REAP_TARGET_BELOW_FLOOR", deriveError);
+    if (!derived) {
+        if (topology.moeLayers.empty()) {
+            std::string ledger;
+            for (const auto& entry : topology.typeBytes)
+                ledger += " type" + std::to_string(entry.first) + "=" +
+                          std::to_string(entry.second) + "B";
+            return fail("REAP_ARCHITECTURE_INELIGIBLE",
+                        deriveError + " | source_type_bytes:" + ledger);
+        }
+        return fail("REAP_TARGET_BELOW_FLOOR", deriveError);
+    }
 
     double qualityFloor = 0.95;
     if (!options.qualityFloorText.empty() &&
@@ -1913,6 +1932,16 @@ static int processAutoModel(const std::string& model,
     if (!options.expertBudgetText.empty() &&
         !parseSizeExplicit(options.expertBudgetText, expertBudget, binaryUnit, error))
         return fail("REAP_EXPERT_BUDGET_INVALID", options.expertBudgetText);
+
+    std::string typeLedger = "[";
+    bool firstType = true;
+    for (const auto& entry : topology.typeBytes) {
+        if (!firstType) typeLedger += ",";
+        firstType = false;
+        typeLedger += "{\"type\":" + std::to_string(entry.first) +
+                      ",\"bytes\":" + std::to_string(entry.second) + "}";
+    }
+    typeLedger += "]";
 
     std::ostringstream plan;
     plan << "{\"schema\":\"RAWRXD_REAP_AUTO_PLAN_001\""
@@ -1941,6 +1970,7 @@ static int processAutoModel(const std::string& model,
          << ",\"mode\":" << json_quote(options.mode)
          << ",\"already_fits\":" << (fitsAlready ? "true" : "false")
          << ",\"dry_run\":" << (options.dryRun ? "true" : "false")
+         << ",\"source_type_bytes\":" << typeLedger
          << ",\"source_immutable\":true}";
 
     if (options.dryRun || fitsAlready) {
