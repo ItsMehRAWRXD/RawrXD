@@ -3025,6 +3025,13 @@ static int reapSelfForward(int argc, char** argv) {
     const uint64_t gpuSubmits = gpu.opSubmits;
     const uint64_t gpuQ4k = gpu.q4kPackedOps;
     const uint64_t gpuQ6k = gpu.q6kPackedOps;
+    // D08: GPU weight upload bytes (cold vs warm residency reuse).
+    const uint64_t gpuUploadBytes = engine.vulkanGpuWeightBytes();
+    const uint64_t gpuRealLayers = engine.vulkanRealWeightLayers();
+    const uint64_t gpuGemvOk = engine.vulkanGemvSuccessCount();
+    // D08: actual device weight uploads (cacheKey residency effectiveness).
+    const uint64_t gpuSlotUploads =
+        engine.vulkanSlotWeightUploads(0) + engine.vulkanSlotWeightUploads(1);
 
     // Print JSON receipt.
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
@@ -3046,6 +3053,10 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"gpu_op_submits\":" << gpuSubmits
               << ",\"gpu_q4k_ops\":" << gpuQ4k
               << ",\"gpu_q6k_ops\":" << gpuQ6k
+              << ",\"gpu_upload_bytes\":" << gpuUploadBytes
+              << ",\"gpu_real_layers\":" << gpuRealLayers
+              << ",\"gpu_gemv_ok\":" << gpuGemvOk
+              << ",\"gpu_slot_uploads\":" << gpuSlotUploads
               << ",\"generated_text\":" << json_quote(generated)
               << "}\n";
 
