@@ -14,6 +14,7 @@
 #include "deep2/ReapSelfContainedCodec.hpp"
 
 #include <cstdlib>
+#include <cstdio>
 #include <string>
 
 namespace Deep2 {
@@ -21,6 +22,16 @@ namespace vwa {
 
 class RomPhysicalBackend final : public IPhysicalBackend {
 public:
+    ~RomPhysicalBackend() override {
+        if (selfContained_)
+            std::fprintf(stderr,
+                         "[REAPSELF_CACHE] path=%s hits=%llu unique_decodes=%llu decoded_bytes=%llu budget_bytes=%llu\n",
+                         manifestPath_.c_str(),
+                         static_cast<unsigned long long>(package_.cacheHits()),
+                         static_cast<unsigned long long>(package_.uniqueDecodes()),
+                         static_cast<unsigned long long>(package_.decodedBytes()),
+                         static_cast<unsigned long long>(package_.cacheBudgetBytes()));
+    }
     // Open the REAP-ROM manifest named by RAWRXD_REAP_ROM_MANIFEST (or `path`).
     bool Open(const std::string& path, std::string& error) {
         manifestPath_ = path;

@@ -17,6 +17,10 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <list>
+#include <unordered_map>
+#include <mutex>
+#include <cstdlib>
 #include <string>
 #include <unordered_map>
 #include <algorithm>
@@ -373,6 +377,12 @@ public:
         recordStart_ = end - 4 - recordCount_ * 29ull;
         if (recordStart_ < payloadStart_) { error = "REAPSELF payload bounds invalid"; close(); return false; }
         path_ = path;
+        if (const char* mib = std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
+            char* end = nullptr;
+            const unsigned long long value = std::strtoull(mib, &end, 10);
+            if (end && *end == '\0' && value > 0)
+                cacheBudgetBytes_ = value * 1024ull * 1024ull;
+        }
         return true;
     }
 
@@ -380,15 +390,30 @@ public:
         if (file_) std::fclose(file_);
         file_ = nullptr; metadata_.clear(); tensors_.clear(); path_.clear();
         payloadStart_ = recordStart_ = recordCount_ = 0;
+        std::lock_guard<std::mutex> lock(cacheMutex_);
+        blockCache_.clear();
+        cacheLru_.clear();
+        cacheBytes_ = cacheHits_ = uniqueDecodes_ = decodedBytes_ = 0;
     }
 
     bool isOpen() const noexcept { return file_ != nullptr; }
     const std::string& metadataJson() const noexcept { return metadata_; }
     uint64_t recordCount() const noexcept { return recordCount_; }
 
+    void setCacheBudgetBytes(uint64_t bytes) {
+        std::lock_guard<std::mutex> lock(cacheMutex_);
+        cacheBudgetBytes_ = bytes;
+        trimCacheLocked();
+    }
+    uint64_t cacheHits() const noexcept { return cacheHits_; }
+    uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_; }
+    uint64_t decodedBytes() const noexcept { return decodedBytes_; }
+    uint64_t cacheBudgetBytes() const noexcept { return cacheBudgetBytes_; }
+
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
+        std::lock_guard<std::mutex> lock(cacheMutex_);
         uint8_t* out = static_cast<uint8_t*>(dst);
         std::vector<uint8_t> block;
         uint64_t copied = 0;
@@ -401,7 +426,25 @@ public:
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             if (begin >= end) continue;
-            if (!decode(i, block, 0)) { error = "REAPSELF block decode failed"; return false; }
+            auto cached = blockCache_.find(i);
+            if (cached != blockCache_.end()) {
+                block = cached->second.bytes;
+                cacheLru_.splice(cacheLru_.end(), cacheLru_, cached->second.lru);
+                ++cacheHits_;
+            } else {
+                if (!decode(i, block, 0)) { error = "REAPSELF block decode failed"; return false; }
+                ++uniqueDecodes_;
+                decodedBytes_ += block.size();
+                if (cacheBudgetBytes_ >= block.size() && block.size() != 0) {
+                    CacheEntry entry;
+                    entry.bytes = block;
+                    cacheLru_.push_back(i);
+                    entry.lru = std::prev(cacheLru_.end());
+                    cacheBytes_ += entry.bytes.size();
+                    blockCache_.emplace(i, std::move(entry));
+                    trimCacheLocked();
+                }
+            }
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
             std::memcpy(out + (begin - offset), block.data() + srcOff, len);
@@ -412,6 +455,23 @@ public:
     }
 
 private:
+    struct CacheEntry {
+        std::vector<uint8_t> bytes;
+        std::list<uint64_t>::iterator lru;
+    };
+
+    void trimCacheLocked() {
+        while (cacheBytes_ > cacheBudgetBytes_ && !cacheLru_.empty()) {
+            const uint64_t victim = cacheLru_.front();
+            cacheLru_.pop_front();
+            auto it = blockCache_.find(victim);
+            if (it != blockCache_.end()) {
+                cacheBytes_ -= it->second.bytes.size();
+                blockCache_.erase(it);
+            }
+        }
+    }
+
     struct Tensor { std::string name; uint64_t blockStart = 0, blockCount = 0; };
     struct Record { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; Enc enc = Enc::Raw; };
 
@@ -458,6 +518,14 @@ private:
     FILE* file_ = nullptr; std::string path_, metadata_;
     std::vector<Tensor> tensors_;
     uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0;
+    mutable std::mutex cacheMutex_;
+    std::unordered_map<uint64_t, CacheEntry> blockCache_;
+    std::list<uint64_t> cacheLru_;
+    uint64_t cacheBudgetBytes_ = 256ull * 1024ull * 1024ull;
+    uint64_t cacheBytes_ = 0;
+    uint64_t cacheHits_ = 0;
+    uint64_t uniqueDecodes_ = 0;
+    uint64_t decodedBytes_ = 0;
 };
 
 } // namespace ReapSelf
