@@ -237,7 +237,12 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
                     return true;
                 });
         }
-        generationPass = generation.completed && generation.generatedTokens > 0;
+        // A requested generation is successful only when the runtime actually
+        // produces the requested number of tokens.  Treating any positive
+        // count as success masked truncated/EOS-terminated runs as PASS.
+        const uint32_t requiredTokens = (std::max)(uint32_t{1}, request.maxTokens);
+        generationPass = generation.completed &&
+                         generation.generatedTokens >= requiredTokens;
     }
 
     const bool loadPass = loaded;
