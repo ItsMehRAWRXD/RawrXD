@@ -1,0 +1,9 @@
+source_commit=fadd988bfc
+exe=E:\reap_final_build\bin-msvc\rawr-reap.exe
+sha256=AAE71B137A305C08763619041B4C68B9CB94F2CFED069E9D45F0EC7806BC1EDD
+selftest=CODEC_SELFTEST_PASS
+exact=1098/1098
+failures=0
+forced_encodings=10/10
+weights_copied=false
+
