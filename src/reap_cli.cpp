@@ -20,6 +20,9 @@
 #include <limits>
 #include <map>
 #include <process.h>
+#include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "psapi.lib")
 #include <sstream>
 #include <string>
 #include <set>
@@ -33,6 +36,7 @@ static void usage() {
     std::cerr << "rawr-reap inspect <first-shard.gguf>\n"
                  "rawr-reap wrap <first-shard.gguf> --output <manifest.reap.json>\n"
                  "rawr-reap verify-rom <manifest.reap.json>\n"
+                 "rawr-reap rom-resolve <manifest.reap.json> [--tensor <name>] [--buffer <MiB>]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -1936,23 +1940,37 @@ static int processAutoModel(const std::string& model,
     const std::string architecture = loader.getMetaString("general.architecture", "");
     const bool fitsAlready = inventory.totalBytes <= target;
 
+    std::string mode = options.mode;
+    std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
+    if (mode != "physical" && mode != "virtual" && mode != "streaming")
+        return fail("REAP_MODE_INVALID", options.mode);
+    // Virtual and streaming preserve the FULL logical expert topology and plan
+    // bounded residency.  They must never reuse the physical pruning count.
+    const bool virtualMode = (mode != "physical");
+
     uint32_t activeExperts = 0;
     uint64_t estimatedExpertBytes = 0;
     uint64_t estimatedOutputBytes = 0;
-    std::string deriveError;
-    const bool derived = fitsAlready ||
-        deriveActiveExperts(topology, target, static_cast<uint32_t>(topology.maxExpertsPerLayer),
-                            activeExperts, estimatedExpertBytes, estimatedOutputBytes, deriveError);
-    if (!derived) {
-        if (topology.moeLayers.empty()) {
-            std::string ledger;
-            for (const auto& entry : topology.typeBytes)
-                ledger += " type" + std::to_string(entry.first) + "=" +
-                          std::to_string(entry.second) + "B";
-            return fail("REAP_ARCHITECTURE_INELIGIBLE",
-                        deriveError + " | source_type_bytes:" + ledger);
+    if (virtualMode) {
+        activeExperts = static_cast<uint32_t>(topology.maxExpertsPerLayer);
+        estimatedExpertBytes = topology.expertBytes;
+        estimatedOutputBytes = 0;  // no physical package is produced
+    } else {
+        std::string deriveError;
+        const bool derived = fitsAlready ||
+            deriveActiveExperts(topology, target, static_cast<uint32_t>(topology.maxExpertsPerLayer),
+                                activeExperts, estimatedExpertBytes, estimatedOutputBytes, deriveError);
+        if (!derived) {
+            if (topology.moeLayers.empty()) {
+                std::string ledger;
+                for (const auto& entry : topology.typeBytes)
+                    ledger += " type" + std::to_string(entry.first) + "=" +
+                              std::to_string(entry.second) + "B";
+                return fail("REAP_ARCHITECTURE_INELIGIBLE",
+                            deriveError + " | source_type_bytes:" + ledger);
+            }
+            return fail("REAP_TARGET_BELOW_FLOOR", deriveError);
         }
-        return fail("REAP_TARGET_BELOW_FLOOR", deriveError);
     }
 
     // Evaluate routing-valid retention BEFORE invoking the writer.  A size-only
@@ -1961,7 +1979,7 @@ static int processAutoModel(const std::string& model,
     // never called with an incompatible layout.  If the valid minimum exceeds
     // the size-derived count, the smallest structurally valid artifact is
     // produced and the plan reports the true minimum (target may be exceeded).
-    if (!fitsAlready && options.activeExpertsText.empty()) {
+    if (!virtualMode && !fitsAlready && options.activeExpertsText.empty()) {
         const uint32_t snapped = snapToRoutingContract(
             loader, architecture, static_cast<uint32_t>(topology.maxExpertsPerLayer),
             activeExperts);
@@ -1976,7 +1994,7 @@ static int processAutoModel(const std::string& model,
     if (!options.qualityFloorText.empty() &&
         !RawrXD::Reap::ParseQualityFloor(options.qualityFloorText, qualityFloor))
         return fail("REAP_QUALITY_FLOOR_INVALID", options.qualityFloorText);
-    if (options.activeExpertsText.empty() == false) {
+    if (!virtualMode && options.activeExpertsText.empty() == false) {
         uint32_t overrideExperts = 0;
         if (!RawrXD::Reap::ParseActiveExperts(options.activeExpertsText, overrideExperts))
             return fail("REAP_ACTIVE_EXPERTS_INVALID", options.activeExpertsText);
@@ -2034,6 +2052,13 @@ static int processAutoModel(const std::string& model,
          << ",\"mode\":" << json_quote(options.mode)
          << ",\"already_fits\":" << (fitsAlready ? "true" : "false")
          << ",\"dry_run\":" << (options.dryRun ? "true" : "false")
+         << ",\"logical_experts_per_layer\":" << topology.maxExpertsPerLayer
+         << ",\"logical_expert_instances\":" << (topology.maxExpertsPerLayer * topology.moeLayers.size())
+         << ",\"physically_pruned_experts\":" << (virtualMode ? 0 : (topology.maxExpertsPerLayer - activeExperts) * topology.moeLayers.size())
+         << ",\"external_backing_required\":" << (virtualMode ? "true" : "false")
+         << ",\"full_model_materialization\":" << (virtualMode ? "false" : "true")
+         << ",\"demand_paging\":" << (virtualMode ? "true" : "false")
+         << ",\"resident_budget_bytes\":" << target
          << ",\"source_type_bytes\":" << typeLedger
          << ",\"source_immutable\":true}";
 
@@ -2042,10 +2067,6 @@ static int processAutoModel(const std::string& model,
         return 0;
     }
 
-    std::string mode = options.mode;
-    std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
-    if (mode != "physical" && mode != "virtual" && mode != "streaming")
-        return fail("REAP_MODE_INVALID", options.mode);
     const bool offlinePhysical = mode == "physical" && options.calibrationPath.empty();
 
     // ---- Optional calibration (required only for measured selection) ----
@@ -2298,10 +2319,78 @@ static int autoPipeline(int argc, char** argv) {
     return exitCode;
 }
 
+// Bounded-memory ROM tensor resolver.  Reads source shard bytes through a
+// fixed buffer (default 16 MiB) and never materializes the model.  Peak
+// working-set memory is reported to prove O(1) tensor-data residency.
+static int romResolve(int argc, char** argv) {
+    if (argc < 3) { usage(); return 2; }
+    const std::string manifestPath = argv[2];
+    std::string onlyTensor;
+    uint64_t bufferBytes = 16ull << 20;
+    for (int i = 3; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--tensor" && i + 1 < argc) onlyTensor = argv[++i];
+        else if (option == "--buffer" && i + 1 < argc)
+            bufferBytes = std::stoull(argv[++i]) << 20;
+        else { std::cerr << "REAP_ROM_RESOLVE_UNKNOWN_OPTION: " << option << "\n"; return 2; }
+    }
+    std::ifstream in(manifestPath, std::ios::binary);
+    if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
+    json manifest;
+    try { in >> manifest; }
+    catch (const std::exception& ex) { std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n"; return 4; }
+    if (manifest.value("format", std::string{}) != "REAP-ROM" ||
+        !manifest.contains("source") || !manifest["tensors"].is_array()) {
+        std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
+    }
+    const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
+    const auto resolve = [&](const std::string& value) {
+        const fs::path path(value);
+        return (path.is_relative() ? (base / path).lexically_normal() : path).string();
+    };
+    const std::string source = resolve(manifest["source"].get<std::string>());
+    std::ifstream src(source, std::ios::binary);
+    if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED: " << source << "\n"; return 4; }
+    std::vector<uint8_t> buffer(bufferBytes);
+    uint64_t totalRead = 0;
+    uint64_t resolved = 0;
+    for (const auto& tensor : manifest["tensors"]) {
+        const std::string name = tensor.value("name", std::string{});
+        if (!onlyTensor.empty() && name != onlyTensor) continue;
+        const uint64_t offset = tensor.value("offset", uint64_t{0});
+        const uint64_t bytes = tensor.value("bytes", uint64_t{0});
+        src.seekg(static_cast<std::streamoff>(offset));
+        if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
+        uint64_t remaining = bytes;
+        while (remaining) {
+            const uint64_t chunk = (std::min)(remaining, static_cast<uint64_t>(buffer.size()));
+            src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(chunk));
+            if (src.gcount() != static_cast<std::streamsize>(chunk)) {
+                std::cerr << "REAP_ROM_READ_FAILED: " << name << "\n"; return 4;
+            }
+            remaining -= chunk;
+            totalRead += chunk;
+        }
+        ++resolved;
+    }
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
+    std::cout << "{\"status\":\"ROM_RESOLVED\",\"manifest\":" << json_quote(manifestPath)
+              << ",\"source\":" << json_quote(source)
+              << ",\"tensors_resolved\":" << resolved
+              << ",\"bytes_read\":" << totalRead
+              << ",\"buffer_bytes\":" << bufferBytes
+              << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
+              << ",\"weights_copied\":false}\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "verify-rom") return verifyRom(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
         if ((argc!=5 && argc!=6) || std::string(argv[3])!="--size" ||
