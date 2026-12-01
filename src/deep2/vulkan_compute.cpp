@@ -3483,6 +3483,28 @@ bool VulkanCompute::EnsureSsmConvHistory(uint32_t layer, uint32_t channels,
 void VulkanCompute::FreeAllSsmConvHistories() {
     for (auto& kv : ssmConvHistories_) FreeSsmConvHistory(kv.second);
     ssmConvHistories_.clear();
+    stagedSsmLayers_.clear();
+}
+
+void VulkanCompute::StageSsmConv(uint32_t layer) {
+    for (uint32_t l : stagedSsmLayers_) if (l == layer) return;
+    stagedSsmLayers_.push_back(layer);
+}
+
+void VulkanCompute::CommitSsmConvToken() {
+    // Swap staged <-> committed only for layers staged this token.  After the
+    // swap, committed holds the new state and staged is the reusable buffer.
+    for (uint32_t layer : stagedSsmLayers_) {
+        auto it = ssmConvHistories_.find(layer);
+        if (it == ssmConvHistories_.end()) continue;
+        std::swap(it->second.committed, it->second.staged);
+    }
+    stagedSsmLayers_.clear();
+}
+
+void VulkanCompute::DiscardSsmConvToken() {
+    // Drop staged updates; committed state is untouched.
+    stagedSsmLayers_.clear();
 }
 
 bool VulkanCompute::ensureSsmConv1DPipeline() {

@@ -1775,6 +1775,13 @@ private:
         bool EnsureSsmConvHistory(uint32_t layer, uint32_t channels,
                                   uint32_t kernelWidth);
         void FreeAllSsmConvHistories();
+        // 2D.5: full-token transaction.  Only layers staged during the current
+        // token participate in the swap; committed state is preserved on any
+        // unsuccessful exit.
+        std::vector<uint32_t> stagedSsmLayers_;
+        void StageSsmConv(uint32_t layer);
+        void CommitSsmConvToken();
+        void DiscardSsmConvToken();
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
