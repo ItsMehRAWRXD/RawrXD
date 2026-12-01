@@ -231,6 +231,16 @@ struct OperandRef {
     uint32_t id = 0;
 };
 
+// Explicit contract for general dense MatMul. Dimensions are logical element
+// counts, not byte counts: A[M,K] x B[K,N] -> C[M,N]. The current contract is
+// row-major, non-transposed, and non-broadcasting; invalid shapes must fail
+// closed at binding rather than being inferred from storage sizes.
+struct MatMulContract {
+    uint32_t m = 0;
+    uint32_t k = 0;
+    uint32_t n = 0;
+};
+
 struct OperationIR {
     uint32_t opId = 0;
     OpCode opcode = OpCode::Invalid;
@@ -247,6 +257,7 @@ struct OperationIR {
 
     OperandRef output;
     uint32_t blockIndex = UINT32_MAX;
+    MatMulContract matmul;
 
     // Convenience accessors (constexpr for generated header compatibility)
     constexpr OperandRef input(uint32_t i) const noexcept {
