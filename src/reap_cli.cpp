@@ -3005,6 +3005,13 @@ static int reapSelfForward(int argc, char** argv) {
     const uint64_t externalBackingBytes =
         fullModelMaterialized ? materializedBytes : 0;
 
+    // BC02/BC03 package reconstruction telemetry: uniqueDecodes vs blockRequests
+    // shows whether the working set is being re-decoded (thrashing) or reused.
+    uint64_t pkgUniqueDecodes = 0, pkgCacheHits = 0, pkgBlockRequests = 0;
+    uint64_t pkgRepeatedRequests = 0, pkgPrefetched = 0;
+    engine.getPackageTelemetry(pkgUniqueDecodes, pkgCacheHits, pkgBlockRequests,
+                               pkgRepeatedRequests, pkgPrefetched);
+
     // Print JSON receipt.
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
               << ",\"package\":" << json_quote(pkg)
@@ -3017,6 +3024,11 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"external_backing_bytes\":" << externalBackingBytes
               << ",\"external_backing_used\":" << (externalBackingBytes > 0 ? "true" : "false")
               << ",\"full_model_materialized\":" << (fullModelMaterialized ? "true" : "false")
+              << ",\"pkg_unique_decodes\":" << pkgUniqueDecodes
+              << ",\"pkg_cache_hits\":" << pkgCacheHits
+              << ",\"pkg_block_requests\":" << pkgBlockRequests
+              << ",\"pkg_repeated_requests\":" << pkgRepeatedRequests
+              << ",\"pkg_prefetched\":" << pkgPrefetched
               << ",\"generated_text\":" << json_quote(generated)
               << "}\n";
 

@@ -497,6 +497,13 @@ namespace Deep2
         const EngineConfig &getConfig() const { return config; }
         const ModelWeights &getModelWeights() const { return modelWeights; }
 
+        // BC02/BC03 telemetry: package block-reconstruction counters (all zero
+        // when the model is not package-backed). uniqueDecodes vs blockRequests
+        // distinguishes real decode work from cache reuse / re-decode thrashing.
+        void getPackageTelemetry(uint64_t &uniqueDecodes, uint64_t &cacheHits,
+                                 uint64_t &blockRequests, uint64_t &repeatedRequests,
+                                 uint64_t &prefetched) const;
+
         // Public buffer accessors for BoltExecutor bridge
         float *getLayerTemp() { return layerTemp; }
         float *getFfnOutput() { return ffnOutput; }

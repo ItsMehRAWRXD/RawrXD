@@ -14331,6 +14331,21 @@ void Deep2Engine::enableKVCache(bool enable)
 // ============================================================================
 // Batch 15: Enable Elastic Residency
 // ============================================================================
+// BC02/BC03 telemetry: expose package block-reconstruction counters.
+void Deep2Engine::getPackageTelemetry(uint64_t &uniqueDecodes, uint64_t &cacheHits,
+                                      uint64_t &blockRequests, uint64_t &repeatedRequests,
+                                      uint64_t &prefetched) const {
+    uniqueDecodes = cacheHits = blockRequests = repeatedRequests = prefetched = 0;
+    if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
+        const auto &rd = pkg->reader();
+        uniqueDecodes = rd.uniqueDecodes();
+        cacheHits = rd.cacheHits();
+        blockRequests = rd.blockRequests();
+        repeatedRequests = rd.repeatedBlockRequests();
+        prefetched = rd.prefetchRequests();
+    }
+}
+
 void Deep2Engine::enableElasticResidency(bool enable)
 {
     elasticResidencyEnabled_ = enable;
