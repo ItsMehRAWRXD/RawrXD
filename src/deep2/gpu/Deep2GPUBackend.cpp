@@ -125,7 +125,9 @@ bool Deep2GPUBackend::AllocateVRAM(uint32_t deviceIndex,
         return false;
     }
 
-    // Simple allocation - in a real implementation this would use Vulkan memory allocation
+    if (bytes == 0) return false;
+    // This legacy facade has no live allocator. Never publish a successful
+    // allocation with null device pointers.
     allocation.deviceIndex = deviceIndex;
     allocation.sizeBytes = bytes;
     allocation.devicePtr = nullptr; // Would be actual GPU memory in full implementation
@@ -133,8 +135,7 @@ bool Deep2GPUBackend::AllocateVRAM(uint32_t deviceIndex,
     allocation.isHostVisible = false;
     allocation.tag = tag;
 
-    allocations_.push_back(allocation);
-    return true;
+    return false;
 }
 
 bool Deep2GPUBackend::FreeVRAM(VRAMAllocation& allocation) {
@@ -153,17 +154,15 @@ bool Deep2GPUBackend::FreeVRAM(VRAMAllocation& allocation) {
 bool Deep2GPUBackend::CopyToDevice(const VRAMAllocation& allocation,
                                     const void* hostData,
                                     size_t bytes) {
-    // In a real implementation, this would use Vulkan/Vulkan commands
-    // to copy data from host to device memory
-    return true; // Placeholder - actual implementation would use Vulkan commands
+    (void)allocation; (void)hostData; (void)bytes;
+    return false;
 }
 
 bool Deep2GPUBackend::CopyFromDevice(void* hostData,
                                       const VRAMAllocation& allocation,
                                       size_t bytes) {
-    // In a real implementation, this would use Vulkan commands
-    // to copy data from device to host memory
-    return true; // Placeholder
+    (void)allocation; (void)hostData; (void)bytes;
+    return false;
 }
 
 size_t Deep2GPUBackend::GetAllocatedVRAM(uint32_t deviceIndex) const {
@@ -195,9 +194,8 @@ bool Deep2GPUBackend::DispatchRMSNorm(uint32_t deviceIndex,
                                        VRAMAllocation& output,
                                        std::size_t dim,
                                        float eps) {
-    // In a real implementation, this would dispatch a Vulkan compute shader
-    // for RMS normalization
-    return true; // Placeholder
+    (void)deviceIndex; (void)input; (void)output; (void)dim; (void)eps;
+    return false;
 }
 
 bool Deep2GPUBackend::DispatchSwiGLU(uint32_t deviceIndex,
@@ -205,9 +203,8 @@ bool Deep2GPUBackend::DispatchSwiGLU(uint32_t deviceIndex,
                                       const VRAMAllocation& up,
                                       VRAMAllocation& output,
                                       std::size_t dim) {
-    // In a real implementation, this would dispatch a Vulkan compute shader
-    // for SwiGLU activation
-    return true; // Placeholder
+    (void)deviceIndex; (void)gate; (void)up; (void)output; (void)dim;
+    return false;
 }
 
 bool Deep2GPUBackend::DispatchVecDot(uint32_t deviceIndex,
@@ -215,9 +212,8 @@ bool Deep2GPUBackend::DispatchVecDot(uint32_t deviceIndex,
                                       const VRAMAllocation& b,
                                       float* result,
                                       std::size_t n) {
-    // In a real implementation, this would dispatch a Vulkan compute shader
-    // for vector dot product
-    return true; // Placeholder
+    (void)deviceIndex; (void)a; (void)b; (void)result; (void)n;
+    return false;
 }
 
 bool Deep2GPUBackend::DispatchMatMul(uint32_t deviceIndex,
@@ -227,30 +223,30 @@ bool Deep2GPUBackend::DispatchMatMul(uint32_t deviceIndex,
                                       std::size_t M,
                                       std::size_t N,
                                       std::size_t K) {
-    // In a real implementation, this would dispatch a Vulkan compute shader
-    // for matrix multiplication
-    return true; // Placeholder
+    (void)deviceIndex; (void)A; (void)B; (void)C; (void)M; (void)N; (void)K;
+    return false;
 }
 
 bool Deep2GPUBackend::PlaceTensor(const std::string& tensorName,
                                    std::size_t bytes,
                                    uint32_t deviceIndex) {
-    // Place tensor on specific device
-    return true; // Placeholder
+    (void)tensorName; (void)bytes; (void)deviceIndex;
+    return false;
 }
 
 uint32_t Deep2GPUBackend::GetTensorDevice(const std::string& tensorName) const {
-    return 0; // Placeholder - would track tensor->device mapping
+    (void)tensorName;
+    return UINT32_MAX;
 }
 
 bool Deep2GPUBackend::SynchronizeDevice(uint32_t deviceIndex) {
-    // Synchronize device - in real implementation would use vkDeviceWaitIdle
-    return true;
+    (void)deviceIndex;
+    return false;
 }
 
 bool Deep2GPUBackend::SynchronizeAll() {
     // Synchronize all devices
-    return true;
+    return false;
 }
 
 float Deep2GPUBackend::GetLastKernelTimeMs() const {
