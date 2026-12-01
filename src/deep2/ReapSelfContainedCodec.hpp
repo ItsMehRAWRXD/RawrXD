@@ -209,5 +209,118 @@ struct Container {
     }
 };
 
+// ============================================================================
+// Disk-backed streaming codec (bounded memory, append-only, footer index).
+//
+// Layout (two files, no model-sized RAM, no full-payload copy at finalize):
+//   <base>.idx : [magic8][version u32][records: recordCount * 32B][footer24]
+//   <base>.bin : [payload bytes]
+// Record (32B, explicit LE): logicalOff u64, payloadOff u64 (relative to .bin),
+//   decodedBytes u32, encodedBytes u32, ref u32, enc u8, pad3.
+// Footer (24B): recordCount u64, payloadBytes u64, binSize u64.
+// Working memory is bounded by the streaming buffer + a capped dictionary cache;
+// it does not grow with model size.
+// ============================================================================
+#include <cstdio>
+
+inline bool WU32(FILE* f, uint32_t v) { for (int i=0;i<4;++i){ uint8_t b=(uint8_t)(v>>(8*i)); if(std::fwrite(&b,1,1,f)!=1) return false; } return true; }
+inline bool WU64(FILE* f, uint64_t v) { for (int i=0;i<8;++i){ uint8_t b=(uint8_t)(v>>(8*i)); if(std::fwrite(&b,1,1,f)!=1) return false; } return true; }
+inline bool RU32(FILE* f, uint32_t& v) { v=0; for (int i=0;i<4;++i){ uint8_t b; if(std::fread(&b,1,1,f)!=1) return false; v|=(uint32_t)b<<(8*i);} return true; }
+inline bool RU64(FILE* f, uint64_t& v) { v=0; for (int i=0;i<8;++i){ uint8_t b; if(std::fread(&b,1,1,f)!=1) return false; v|=(uint64_t)b<<(8*i);} return true; }
+
+struct StreamingEncoder {
+    FILE* idx = nullptr;
+    FILE* bin = nullptr;
+    uint64_t logical = 0, payloadBytes = 0, recordCount = 0;
+    std::unordered_map<uint64_t, uint32_t> dict;
+    size_t dictCap = 8192; // bounded cache; overflow falls back to RAW (correctness unaffected)
+    bool ok = true;
+
+    bool open(const std::string& base) {
+        idx = std::fopen((base + ".idx").c_str(), "wb+");
+        bin = std::fopen((base + ".bin").c_str(), "wb+");
+        if (!idx || !bin) { ok = false; return false; }
+        const char m[8] = {'R','E','A','P','S','E','L','F'};
+        if (std::fwrite(m,1,8,idx)!=8) { ok=false; return false; }
+        if (!WU32(idx,1)) { ok=false; return false; } // version
+        return true;
+    }
+    void encodeBlock(const uint8_t* data, uint32_t n) {
+        if (!ok || n == 0) { if(n==0){ /* zero-length: ZERO record */ } else return; }
+        uint64_t payloadOff = payloadBytes;
+        uint32_t encBytes = 0; uint32_t ref = 0; Enc e = Enc::Raw;
+        if (n == 0) { e = Enc::Zero; }
+        else {
+            bool allZero = true; for (uint32_t i=0;i<n;++i) if(data[i]){allZero=false;break;}
+            bool constant = !allZero; if(constant) for(uint32_t i=1;i<n;++i) if(data[i]!=data[0]){constant=false;break;}
+            if (allZero) { e = Enc::Zero; }
+            else if (constant) { e = Enc::Constant; if(std::fwrite(&data[0],1,1,bin)!=1){ok=false;return;} encBytes=1; payloadBytes+=1; }
+            else {
+                bool repeated=false;
+                for (uint32_t p=1; p*2<=n; ++p){ if(n%p) continue; bool okp=true; for(uint32_t i=p;i<n;++i) if(data[i]!=data[i%p]){okp=false;break;} if(okp){ e=Enc::Repeat; if(std::fwrite(data,1,p,bin)!=(size_t)p){ok=false;return;} encBytes=p; ref=p; payloadBytes+=p; repeated=true; break; } }
+                if (!repeated) {
+                    uint64_t h = BlockHash(data,n);
+                    auto it = dict.find(h);
+                    if (it != dict.end()) { e = Enc::Dictionary; ref = it->second; }
+                    else { e = Enc::Raw; if(std::fwrite(data,1,n,bin)!=(size_t)n){ok=false;return;} encBytes=n; payloadBytes+=n; if(dict.size()<dictCap) dict.emplace(h,(uint32_t)recordCount); }
+                }
+            }
+        }
+        // write 32B record
+        if(!WU64(idx,logical)||!WU64(idx,payloadOff)||!WU32(idx,n)||!WU32(idx,encBytes)||!WU32(idx,ref)) { ok=false; return; }
+        uint8_t eb=(uint8_t)e; if(std::fwrite(&eb,1,1,idx)!=1){ok=false;return;}
+        uint8_t pad[3]={0,0,0}; if(std::fwrite(pad,1,3,idx)!=3){ok=false;return;}
+        logical += n; ++recordCount;
+    }
+    bool finalize() {
+        if(!ok) return false;
+        uint64_t binSize = payloadBytes;
+        if(!WU64(idx,recordCount)||!WU64(idx,payloadBytes)||!WU64(idx,binSize)) return false;
+        if(std::fclose(idx)!=0) return false; idx=nullptr;
+        if(std::fclose(bin)!=0) return false; bin=nullptr;
+        return true;
+    }
+};
+
+struct StreamingDecoder {
+    FILE* idx = nullptr;
+    FILE* bin = nullptr;
+    uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
+    bool ok = true;
+
+    bool open(const std::string& base) {
+        idx = std::fopen((base + ".idx").c_str(), "rb");
+        bin = std::fopen((base + ".bin").c_str(), "rb");
+        if(!idx||!bin){ok=false;return false;}
+        if(std::fseek(idx,-24,SEEK_END)!=0){ok=false;return false;}
+        if(!RU64(idx,recordCount)||!RU64(idx,payloadBytes)||!RU64(idx,binSize)){ok=false;return false;}
+        return true;
+    }
+    bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
+                    uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
+        if(i>=recordCount) return false;
+        if(std::fseek(idx,(long)(12+i*32),SEEK_SET)!=0) return false;
+        if(!RU64(idx,logicalOff)||!RU64(idx,payloadOff)||!RU32(idx,decoded)||!RU32(idx,encBytes)||!RU32(idx,ref)) return false;
+        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1) return false; e=(Enc)eb;
+        uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3) return false;
+        return true;
+    }
+    bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
+        if(depth>64) return false;
+        uint64_t lo,po; uint32_t dec,eb,ref; Enc e;
+        if(!readRecord(i,lo,po,dec,eb,ref,e)) return false;
+        out.resize(dec);
+        switch(e){
+        case Enc::Zero: std::memset(out.data(),0,out.size()); return true;
+        case Enc::Constant: { if(po+1>binSize) return false; uint8_t b; if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(&b,1,1,bin)!=1) return false; std::memset(out.data(),b,out.size()); return true; }
+        case Enc::Repeat: { if(ref==0||ref>dec||po+ref>binSize) return false; if(std::fseek(bin,(long)po,SEEK_SET)!=0) return false; std::vector<uint8_t> pat(ref); if(std::fread(pat.data(),1,ref,bin)!=(size_t)ref) return false; for(uint32_t k=0;k<dec;++k) out[k]=pat[k%ref]; return true; }
+        case Enc::Raw: { if(po+eb>binSize) return false; if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(out.data(),1,eb,bin)!=(size_t)eb) return false; return true; }
+        case Enc::Dictionary: { std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
+        default: return false;
+        }
+    }
+    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; }
+};
+
 } // namespace ReapSelf
 } // namespace Deep2
