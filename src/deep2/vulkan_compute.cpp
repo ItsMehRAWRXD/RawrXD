@@ -3422,6 +3422,14 @@ bool VulkanCompute::DispatchQwen35GatedAttention(
 }
 
 // ---- Native SSM depthwise causal convolution (deep2_ssm_conv1d.spv) ----
+void VulkanCompute::FreeSsmConvHistory(SsmConvHistory& h) {
+    if (!device_) return;
+    if (h.committed.buffer) { vkDestroyBuffer(device_, h.committed.buffer, nullptr); h.committed.buffer = VK_NULL_HANDLE; }
+    if (h.staged.buffer) { vkDestroyBuffer(device_, h.staged.buffer, nullptr); h.staged.buffer = VK_NULL_HANDLE; }
+    h.initialized = false;
+    h.allocatedBytes = 0;
+}
+
 bool VulkanCompute::ensureSsmConv1DPipeline() {
     if (ssmConv1DPipeline_ != VK_NULL_HANDLE) return true;
     VkDescriptorSetLayoutBinding b[6]{};

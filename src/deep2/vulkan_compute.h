@@ -1749,6 +1749,22 @@ private:
         // overwrite in-flight bindings.  The backend is synchronous, so the
         // lock is held through endSubmitWait (GPU completion).
         std::mutex ssmConv1DMutex_;
+        // 2D.2: request-local convolution history owner.  Holds committed and
+        // staged GPU buffers plus geometry.  Non-copyable (owns Vulkan memory);
+        // destruction goes through VulkanCompute::FreeSsmConvHistory so the
+        // device lifetime is respected and there is no double free.
+        struct SsmConvHistory {
+            DeviceBuf committed;
+            DeviceBuf staged;
+            uint32_t channels = 0;
+            uint32_t kernelWidth = 0;
+            uint64_t allocatedBytes = 0;
+            bool initialized = false;
+            SsmConvHistory() = default;
+            SsmConvHistory(const SsmConvHistory&) = delete;
+            SsmConvHistory& operator=(const SsmConvHistory&) = delete;
+        };
+        void FreeSsmConvHistory(SsmConvHistory& h);
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
