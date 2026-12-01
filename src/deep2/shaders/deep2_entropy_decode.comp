@@ -32,26 +32,31 @@ void main() {
     uint inPos = 0u;
     for (int k = 0; k < 5; ++k) code = (code << 8) | encByte(inPos++);
 
-    for (uint i = 0u; i < pc.decodedBytes; ++i) {
-        range /= total;
-        uint v = code / range;
-        uint cum = 0u;
-        uint sym = 0u;
-        for (; sym < 255u; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
-        code -= cum * range;
-        range *= freq[sym];
-        freq[sym] += 32u;
-        total += 32u;
-        if (total > (1u << 24)) {
-            total = 0u;
-            for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1u) >> 1; total += freq[j]; }
+    uint i = 0u;
+    uint wi = 0u;
+    while (i < pc.decodedBytes) {
+        uint packed = 0u;
+        for (uint lane = 0u; lane < 4u && i < pc.decodedBytes; ++lane, ++i) {
+            range /= total;
+            uint v = code / range;
+            uint cum = 0u;
+            uint sym = 0u;
+            for (; sym < 255u; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
+            code -= cum * range;
+            range *= freq[sym];
+            freq[sym] += 32u;
+            total += 32u;
+            if (total > (1u << 24)) {
+                total = 0u;
+                for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1u) >> 1; total += freq[j]; }
+            }
+            while (range < (1u << 24)) {
+                range <<= 8;
+                code = (code << 8) | encByte(inPos++);
+            }
+            packed |= (sym & 0xFFu) << (lane * 8u);
         }
-        while (range < (1u << 24)) {
-            range <<= 8;
-            code = (code << 8) | encByte(inPos++);
-        }
-        uint wi = i >> 2;
-        uint sh = (i & 3u) * 8u;
-        dec[wi] = (dec[wi] & ~(255u << sh)) | (sym << sh);
+        dec[wi] = packed;  // complete-word write (no scratch dependence)
+        wi++;
     }
 }
