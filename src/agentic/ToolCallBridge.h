@@ -51,8 +51,13 @@ inline json BuildToolSchema(const rawrxd::tools::Tool& tool) {
             {"required", json::array()}
         }}
     };
-    // Add placeholder for actual parameter schemas
-    // In production, each tool should declare its parameter schema
+    for (const auto& parameter : tool.required) {
+        schema["function"]["parameters"]["properties"][parameter] = {
+            {"type", "string"},
+            {"description", "Required argument for " + tool.name}
+        };
+        schema["function"]["parameters"]["required"].push_back(parameter);
+    }
     return schema;
 }
 
