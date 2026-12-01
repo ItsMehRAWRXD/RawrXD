@@ -230,8 +230,7 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
         range *= freq[sym];
         freq[sym] += 32; total += 32;
         if (total > (1u << 24)) { total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; } }
-        int gE = 0; while ((range >> 24) == 0 && range != 0 && ++gE < 200000) { shiftLow(); range <<= 8; }
-        if (range == 0) { out.clear(); return; }
+        while (range < (1u << 24)) { if (range == 0) { out.clear(); return; } range <<= 8; shiftLow(); }
     }
     for (int k = 0; k < 5; ++k) shiftLow();
 }
@@ -255,8 +254,7 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
         range *= freq[sym];
         freq[sym] += 32; total += 32;
         if (total > (1u << 24)) { total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; } }
-        int gD = 0; while ((range >> 24) == 0 && range != 0 && ++gD < 200000) { code = (code << 8) | nextByte(); range <<= 8; }
-        if (range == 0) return false;
+        while (range < (1u << 24)) { if (range == 0 || in >= encBytes) return false; range <<= 8; code = (code << 8) | nextByte(); }
         out[i] = sym;
     }
     return true;
