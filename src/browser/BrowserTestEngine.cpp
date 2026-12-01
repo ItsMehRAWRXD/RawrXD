@@ -1290,7 +1290,7 @@ public:
 private:
     std::shared_ptr<Page> m_page;
 
-    // Simple pixel comparison (placeholder for full implementation)
+    // RGBA pixel comparison used by visual baseline assertions.
     double computeDifference(const std::vector<uint8_t>& img1, const std::vector<uint8_t>& img2, double threshold);
     std::vector<uint8_t> loadImage(const std::string& path);
     bool saveImage(const std::string& path, const std::vector<uint8_t>& data);
