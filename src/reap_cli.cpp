@@ -40,6 +40,7 @@ static void usage() {
                  "rawr-reap verify <first-shard.gguf> [--receipt <receipt.json>] [--structural-only]\n"
                  "rawr-reap runtime <model-or-alias> --target <parameters>/<experts> "
                  "[--mode physical|virtual|streaming] [--prompt <text>] [--max-tokens <N>] [--receipt <receipt.json>]\n"
+                 "                 [--token-ids <id,id,...>]\n"
                  "rawr-reap reap <first-shard.gguf> --target-size|--size <B|MB|GB|TB> "
                  "--active-experts <N> --expert-budget <B|MB|GB|TB> "
                  "--quality-floor <0..1> [--calibration <receipt.json>] "
@@ -83,7 +84,16 @@ static int wrapRom(int argc, char** argv) {
         return 4;
     }
     json shardPaths = json::array();
-    for (const auto& shard : shardFiles) shardPaths.push_back(shard.string());
+    for (const auto& shard : shardFiles) {
+        std::array<uint8_t, 32> digest{};
+        uint64_t bytes = 0;
+        if (!deep2::sha256_file(shard.string(), digest, &bytes)) {
+            std::cerr << "REAP_WRAP_SHARD_HASH_FAILED: " << shard.string() << "\n";
+            return 4;
+        }
+        shardPaths.push_back({{"path", shard.string()}, {"bytes", bytes},
+                              {"sha256", deep2::hex32(digest)}});
+    }
     json cartridge = {
         {"format", "REAP-ROM"},
         {"version", 1},
@@ -162,8 +172,17 @@ static int verifyRom(int argc, char** argv) {
                 std::cerr << "REAP_ROM_SHARD_COUNT_MISMATCH\n"; return 4;
             }
             for (const auto& shard : manifest["shard_paths"]) {
-                if (!shard.is_string() || !fs::is_regular_file(shard.get<std::string>())) {
+                if (!shard.is_object() || !shard.contains("path") ||
+                    !fs::is_regular_file(shard["path"].get<std::string>())) {
                     std::cerr << "REAP_ROM_SHARD_MISSING\n"; return 4;
+                }
+                std::array<uint8_t, 32> digest{};
+                uint64_t bytes = 0;
+                const std::string path = shard["path"].get<std::string>();
+                if (!deep2::sha256_file(path, digest, &bytes) ||
+                    shard.value("bytes", UINT64_MAX) != bytes ||
+                    shard.value("sha256", std::string{}) != deep2::hex32(digest)) {
+                    std::cerr << "REAP_ROM_SHARD_IDENTITY_MISMATCH\n"; return 4;
                 }
             }
         }
@@ -1463,6 +1482,23 @@ static int runtimeInjection(int argc, char** argv) {
         const std::string value = argv[++i];
         if (option == "--target") request.target = value;
         else if (option == "--prompt") request.prompt = value;
+        else if (option == "--token-ids") {
+            std::stringstream ids(value);
+            std::string item;
+            while (std::getline(ids, item, ',')) {
+                char* end = nullptr;
+                const long parsed = std::strtol(item.c_str(), &end, 10);
+                if (!end || *end != '\0' || parsed < 0 || parsed > INT32_MAX) {
+                    std::cerr << "REAP_RUNTIME_INVALID_TOKEN_IDS\n";
+                    return 2;
+                }
+                request.tokenIds.push_back(static_cast<int>(parsed));
+            }
+            if (request.tokenIds.empty()) {
+                std::cerr << "REAP_RUNTIME_INVALID_TOKEN_IDS\n";
+                return 2;
+            }
+        }
         else if (option == "--max-tokens") {
             char* end = nullptr;
             const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
