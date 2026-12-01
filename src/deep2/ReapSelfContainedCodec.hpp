@@ -255,20 +255,20 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
     for (int i = 0; i < 256; ++i) bit[i + 1] = 1;
     for (int i = 1; i <= 256; ++i) { int j = i + (i & -i); if (j <= 256) bit[j] += bit[i]; }
     const auto bitUpdate = [&](int idx, uint32_t delta) { for (int i = idx + 1; i <= 256; i += i & -i) bit[i] += delta; };
-    const auto bitFind = [&](uint32_t v) -> int {
+    const auto bitFind = [&](uint32_t v, uint32_t& sumOut) -> int {
         int idx = 0; uint32_t sum = 0;
         for (int step = 256; step > 0; step >>= 1)
             if (idx + step <= 256 && sum + bit[idx + step] <= v) { idx += step; sum += bit[idx]; }
-        return idx;  // largest idx with prefix(idx) <= v  ==  symbol
+        sumOut = sum;  // prefix(idx) computed in the same pass (no second query)
+        return idx;    // largest idx with prefix(idx) <= v  ==  symbol
     };
     for (int k = 0; k < 5; ++k) code = (code << 8) | nextByte();
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
         const uint32_t v = code / range;
-        int sym = bitFind(v);
-        if (sym > 255) sym = 255;
-        // Compute cum = prefix(sym) exactly via a Fenwick query.
-        uint32_t c = 0; for (int x = sym; x > 0; x -= x & -x) c += bit[x];
+        uint32_t c = 0;
+        int sym = bitFind(v, c);
+        if (sym > 255) { sym = 255; c = 0; for (int x = sym; x > 0; x -= x & -x) c += bit[x]; }
         code -= static_cast<uint32_t>(c * range);
         range *= freq[sym];
         freq[sym] += 32; total += 32; bitUpdate(sym, 32);
