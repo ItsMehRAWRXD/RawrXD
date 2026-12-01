@@ -3019,6 +3019,12 @@ static int reapSelfForward(int argc, char** argv) {
     engine.getPackageTelemetry(pkgUniqueDecodes, pkgCacheHits, pkgBlockRequests,
                                pkgRepeatedRequests, pkgPrefetched);
 
+    // D01: GPU dispatch telemetry (zero when --gpu is not used).
+    const auto &gpu = engine.gpuForwardCounters();
+    const uint64_t gpuSubmits = gpu.opSubmits;
+    const uint64_t gpuQ4k = gpu.q4kPackedOps;
+    const uint64_t gpuQ6k = gpu.q6kPackedOps;
+
     // Print JSON receipt.
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
               << ",\"package\":" << json_quote(pkg)
@@ -3036,6 +3042,9 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"pkg_block_requests\":" << pkgBlockRequests
               << ",\"pkg_repeated_requests\":" << pkgRepeatedRequests
               << ",\"pkg_prefetched\":" << pkgPrefetched
+              << ",\"gpu_op_submits\":" << gpuSubmits
+              << ",\"gpu_q4k_ops\":" << gpuQ4k
+              << ",\"gpu_q6k_ops\":" << gpuQ6k
               << ",\"generated_text\":" << json_quote(generated)
               << "}\n";
 
