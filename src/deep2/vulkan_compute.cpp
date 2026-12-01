@@ -3473,6 +3473,18 @@ bool VulkanCompute::AllocateSsmConvHistory(uint32_t channels, uint32_t kernelWid
     return true;
 }
 
+bool VulkanCompute::EnsureSsmConvHistory(uint32_t layer, uint32_t channels,
+                                         uint32_t kernelWidth) {
+    auto it = ssmConvHistories_.try_emplace(layer).first;
+    if (it->second.initialized) return true;
+    return AllocateSsmConvHistory(channels, kernelWidth, it->second);
+}
+
+void VulkanCompute::FreeAllSsmConvHistories() {
+    for (auto& kv : ssmConvHistories_) FreeSsmConvHistory(kv.second);
+    ssmConvHistories_.clear();
+}
+
 bool VulkanCompute::ensureSsmConv1DPipeline() {
     if (ssmConv1DPipeline_ != VK_NULL_HANDLE) return true;
     VkDescriptorSetLayoutBinding b[6]{};

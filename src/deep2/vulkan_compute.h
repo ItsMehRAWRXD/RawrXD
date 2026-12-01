@@ -1769,6 +1769,12 @@ private:
         // Preserves existing valid history if reallocation fails.
         bool AllocateSsmConvHistory(uint32_t channels, uint32_t kernelWidth,
                                     SsmConvHistory& h);
+        // 2D.4: request-local (backend-instance) history, one per SSM layer.
+        // Lazily allocated on first use; released at request teardown.
+        std::map<uint32_t, SsmConvHistory> ssmConvHistories_;
+        bool EnsureSsmConvHistory(uint32_t layer, uint32_t channels,
+                                  uint32_t kernelWidth);
+        void FreeAllSsmConvHistories();
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
