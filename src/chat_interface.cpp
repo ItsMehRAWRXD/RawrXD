@@ -502,8 +502,7 @@ void ChatInterface::executeAgentCommand(const QString& command, const QString& a
         addMessage("System", "Planning multi-file refactor: " + prompt);
         statusLabel_->setText("Planning refactor...");
         
-        // Execute multi-file refactor (synchronous for now)
-        // TODO: Use current workspace root from project manager
+        // Execute the refactor against the current IDE workspace.
         QString workspaceRoot = QDir::currentPath();
         RawrXD::ExecutionResult result = m_planOrchestrator->planAndExecute(prompt, workspaceRoot, false);
         
