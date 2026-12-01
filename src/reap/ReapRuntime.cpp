@@ -66,6 +66,36 @@ bool firstShardFor(const fs::path& input, fs::path& first, std::string& error) {
 
 bool resolveModel(const std::string& input, std::string& enginePath,
                   std::string& planPath, std::string& error) {
+    // A reference-only REAP-ROM is an immutable descriptor, not a second
+    // weight format. Resolve its source GGUF through the same canonical
+    // runtime path used for direct model inputs.
+    {
+        std::ifstream manifest(input, std::ios::binary);
+        if (manifest) {
+            std::string text((std::istreambuf_iterator<char>(manifest)), {});
+            if (text.find("\"format\": \"REAP-ROM\"") != std::string::npos ||
+                text.find("\"format\":\"REAP-ROM\"") != std::string::npos) {
+                const std::string key = "\"source\"";
+                const size_t keyPos = text.find(key);
+                const size_t colon = keyPos == std::string::npos ? std::string::npos
+                                                                  : text.find(':', keyPos + key.size());
+                const size_t begin = colon == std::string::npos ? std::string::npos
+                                                                  : text.find('"', colon + 1);
+                const size_t end = begin == std::string::npos ? std::string::npos
+                                                               : text.find('"', begin + 1);
+                if (begin == std::string::npos || end == std::string::npos) {
+                    error = "REAP_ROM_SOURCE_MISSING:" + input;
+                    return false;
+                }
+                const std::string source = text.substr(begin + 1, end - begin - 1);
+                fs::path first;
+                if (!firstShardFor(fs::path(source), first, error)) return false;
+                enginePath = first.string();
+                planPath = enginePath;
+                return true;
+            }
+        }
+    }
     Deep2::rawr_run::AliasResolve alias{};
     if (!Deep2::rawr_run::ResolveModelAlias(input.c_str(), alias) || !alias.resolved) {
         error = "MODEL_ALIAS_UNRESOLVED:" + input;
