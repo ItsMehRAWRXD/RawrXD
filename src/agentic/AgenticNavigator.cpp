@@ -378,11 +378,17 @@ NavigationStrategy AgenticNavigator::recommendStrategy(const std::string& operat
 
 // Direct Win32 API implementation
 NavigationResult AgenticNavigator::navigateDirectAPI(const std::string& target) {
-    // Simulate direct API navigation
-    bool success = true; // This would implement actual Win32 API calls
-    std::string message = "Direct API navigation to " + target;
-    
-    return createResult(success, message);
+    const auto elements = detectElementsDirectAPI();
+    const auto it = std::find_if(elements.begin(), elements.end(),
+        [&target](const UIElement& element) {
+            if (!element.visible || !element.enabled) return false;
+            return element.name.find(target) != std::string::npos ||
+                   element.className.find(target) != std::string::npos ||
+                   element.text.find(target) != std::string::npos;
+        });
+    if (it == elements.end())
+        return createResult(false, "Direct API target not found: " + target);
+    return createResult(true, "Direct API target found: " + target, it->handle);
 }
 
 namespace {
