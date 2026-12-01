@@ -106,7 +106,7 @@ std::string AutonomyManager::planNextAction() {
     if (m_memory.empty()) {
         return "tool:list_dir path=."; // gather context
     }
-    // After some memory items, attempt summarization (placeholder prompt)
+    // Periodically summarize accumulated observations before continuing.
     if (m_memory.size() % 5 == 0) {
         return "prompt: Summarize recent observations concisely.";
     }
