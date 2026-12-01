@@ -23,6 +23,9 @@
 #include <mutex>
 #include <condition_variable>
 #include <memory>
+#include <queue>
+#include <functional>
+#include <thread>
 #include <cstdlib>
 #include <string>
 #include <unordered_map>
@@ -794,6 +797,9 @@ public:
     }
 
     void close() {
+        // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
+        // need cacheMutex_ to publish, so joining under the lock would deadlock.
+        if (pool_) { pool_->stop(); pool_.reset(); }
         if (file_) std::fclose(file_);
         file_ = nullptr; metadata_.clear(); tensors_.clear(); path_.clear();
         payloadStart_ = recordStart_ = recordCount_ = 0;
@@ -828,9 +834,13 @@ public:
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
         uint8_t* out = static_cast<uint8_t*>(dst);
-        std::vector<uint8_t> block;
-        uint64_t copied = 0;
-        for (uint64_t i = 0; i < recordCount_ && copied < bytes; ++i) {
+        // Collect overlapping blocks first, then reconstruct them concurrently
+        // on the persistent worker pool. Dictionary dependencies recurse inside
+        // a single worker (no task submission), so the pool cannot starve.
+        struct Item { uint64_t idx; Record r; };
+        std::vector<Item> items;
+        items.reserve(16);
+        for (uint64_t i = 0; i < recordCount_; ++i) {
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
             if (r.logicalOffset >= offset + bytes ||
@@ -844,17 +854,41 @@ public:
                 std::lock_guard<std::mutex> lock(cacheMutex_);
                 if (!seenBlocks_.insert(i).second) ++repeatedBlockRequests_;
             }
-            // BC02: single-flight acquisition. Concurrent requests for the same
-            // block share one decode; different blocks decode independently
-            // (no global lock held during reconstruction).
-            if (!acquireBlock(i, block, error)) return false;
+            items.push_back({i, r});
+        }
+        if (items.empty()) return bytes == 0;
+        // Parallel single-flight acquisition into per-item buffers.
+        std::vector<std::vector<uint8_t>> bufs(items.size());
+        std::vector<std::string> errs(items.size());
+        parallelFor(items.size(), [&](size_t k) {
+            acquireBlock(items[k].idx, bufs[k], errs[k]);
+        });
+        uint64_t copied = 0;
+        for (size_t k = 0; k < items.size(); ++k) {
+            const Record& r = items[k].r;
+            if (bufs[k].empty() && r.decodedBytes > 0) {
+                error = errs[k].empty() ? "REAPSELF block decode failed" : errs[k];
+                return false;
+            }
+            const uint64_t begin = (std::max)(offset, r.logicalOffset);
+            const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
-            std::memcpy(out + (begin - offset), block.data() + srcOff, len);
+            std::memcpy(out + (begin - offset), bufs[k].data() + srcOff, len);
             copied += len;
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
         return true;
+    }
+
+    // BC03: persistent bounded worker pool. parallelFor runs fn(k) for k in
+    // [0,n) concurrently (or sequentially for small n / single worker).
+    void parallelFor(size_t n, const std::function<void(size_t)>& fn) {
+        if (n <= 1) { for (size_t k = 0; k < n; ++k) fn(k); return; }
+        Pool& p = pool();
+        const int workers = p.workerCount;
+        if (workers <= 1 || n <= 2) { for (size_t k = 0; k < n; ++k) fn(k); return; }
+        p.run(n, fn);
     }
 
     // BC03: demand-driven adaptive prefetch. Decode the blocks covering
@@ -885,6 +919,76 @@ public:
     }
 
 private:
+    // BC03: persistent bounded worker pool for parallel block reconstruction.
+    struct Pool {
+        int workerCount = 4;
+        std::vector<std::thread> workers;
+        std::queue<std::function<void()>> q;
+        std::mutex m;
+        std::condition_variable cv;
+        std::condition_variable done;
+        bool stopping = false;
+        int active = 0;
+        void start(int n) {
+            workerCount = n;
+            for (int i = 0; i < n; ++i)
+                workers.emplace_back([this] { loop(); });
+        }
+        void loop() {
+            for (;;) {
+                std::function<void()> fn;
+                {
+                    std::unique_lock<std::mutex> lk(m);
+                    cv.wait(lk, [this] { return stopping || !q.empty(); });
+                    if (stopping && q.empty()) return;
+                    fn = std::move(q.front());
+                    q.pop();
+                    ++active;
+                }
+                fn();
+                {
+                    std::lock_guard<std::mutex> lk(m);
+                    --active;
+                }
+                done.notify_one();
+            }
+        }
+        void run(size_t n, const std::function<void(size_t)>& fn) {
+            {
+                std::lock_guard<std::mutex> lk(m);
+                for (size_t k = 0; k < n; ++k)
+                    q.emplace([fn, k] { fn(k); });
+            }
+            cv.notify_all();
+            std::unique_lock<std::mutex> lk(m);
+            done.wait(lk, [this] { return active == 0 && q.empty(); });
+        }
+        void stop() {
+            {
+                std::lock_guard<std::mutex> lk(m);
+                stopping = true;
+            }
+            cv.notify_all();
+            for (auto& t : workers)
+                if (t.joinable()) t.join();
+            workers.clear();
+        }
+        ~Pool() { stop(); }
+    };
+    Pool& pool() {
+        if (!pool_) {
+            pool_ = std::make_unique<Pool>();
+            int n = 4;
+            if (const char* w = std::getenv("RAWRXD_RECON_WORKERS")) {
+                int v = std::atoi(w);
+                if (v >= 1 && v <= 32) n = v;
+            }
+            pool_->start(n);
+        }
+        return *pool_;
+    }
+    std::unique_ptr<Pool> pool_;
+
     // BC02: per-block single-flight reconstruction registry. An owner decodes
     // the block outside the cache mutex; joiners wait on its condition variable
     // and share the immutable result. The cache mutex is never held while
