@@ -40,6 +40,7 @@ static void usage() {
                  "rawr-reap verify-rom <manifest.reap.json> [--fast|--cached|--full]\n"
                  "rawr-reap rom-resolve <manifest.reap.json> [--tensor <name>] [--buffer <MiB>]\n"
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
+                 "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -2463,7 +2464,14 @@ static int selfContained(int argc, char** argv) {
     out << "REAPSC";
     auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) out.put(static_cast<char>(v >> (8 * i))); };
     auto put64 = [&](uint64_t v) { for (int i = 0; i < 8; ++i) out.put(static_cast<char>(v >> (8 * i))); };
-    put32(1);
+    // REAPSELF v2 embeds the immutable model-loading contract ahead of the
+    // block index.  The JSON is the already validated ROM manifest, so the
+    // package can describe architecture, tokenizer, tensor geometry and
+    // quantization without reopening the source GGUF.
+    put32(2);
+    const std::string embeddedMetadata = manifest.dump();
+    put64(static_cast<uint64_t>(embeddedMetadata.size()));
+    out.write(embeddedMetadata.data(), static_cast<std::streamsize>(embeddedMetadata.size()));
     put32(static_cast<uint32_t>(manifest["tensors"].size()));
     const std::streampos indexPos = out.tellp();
     for (const auto& t : manifest["tensors"]) { const std::string n = t.value("name", std::string{}); put32(static_cast<uint32_t>(n.size())); out.write(n.data(), static_cast<std::streamsize>(n.size())); put64(0); put64(0); } // placeholder index (exact size)
@@ -2492,7 +2500,10 @@ static int selfContained(int argc, char** argv) {
             if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\n"; return 5; }
         }
         for (const auto& r : enc.records) {
-            RecOut ro; ro.logicalOffset = r.logicalOffset;
+            // Records address the original tensor-data coordinate space.  The
+            // physical backend can therefore satisfy the same shard/off/n
+            // requests against REAPSELF without a temporary GGUF.
+            RecOut ro; ro.logicalOffset = offset + r.logicalOffset;
             ro.payloadOffset = payloadBytes + r.payloadOffset;
             ro.decodedBytes = r.decodedBytes; ro.encodedBytes = r.encodedBytes;
             ro.ref = r.ref; ro.enc = static_cast<uint8_t>(r.enc);
@@ -2518,6 +2529,9 @@ static int selfContained(int argc, char** argv) {
         put64(r.logicalOffset); put64(r.payloadOffset);
         put32(r.decodedBytes); put32(r.encodedBytes); put32(r.ref); out.put(static_cast<char>(r.enc));
     }
+    // v2 footer: duplicate the record count so a reader can locate the
+    // fixed-width record directory without scanning the encoded payload.
+    put32(static_cast<uint32_t>(records.size()));
     out.flush();
 
     // Independent reconstruction: decode each block from disk payload and compare.
@@ -2553,7 +2567,9 @@ static int selfContained(int argc, char** argv) {
             }
             if (!exact) break;
             // Compare against the immutable source bytes.
-            src.seekg(static_cast<std::streamoff>(sourceOffsets[t.name] + r.logicalOffset));
+            const uint64_t tensorOffset = sourceOffsets[t.name];
+            if (r.logicalOffset < tensorOffset) { exact = false; break; }
+            src.seekg(static_cast<std::streamoff>(r.logicalOffset));
             std::vector<uint8_t> original(r.decodedBytes);
             src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes));
             if (original != decoded) { exact = false; }
@@ -2578,6 +2594,28 @@ static int selfContained(int argc, char** argv) {
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
     return exact ? 0 : 4;
+}
+
+static int selfContainedReadRange(int argc, char** argv) {
+    if (argc < 5) { usage(); return 2; }
+    const std::string package = argv[2];
+    const uint64_t offset = std::strtoull(argv[3], nullptr, 10);
+    const uint64_t bytes = std::strtoull(argv[4], nullptr, 10);
+    if (bytes > (1ull << 30)) { std::cerr << "REAPSELF_RANGE_TOO_LARGE\n"; return 2; }
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.open(package, error)) { std::cerr << "REAPSELF_OPEN_FAILED: " << error << "\n"; return 4; }
+    std::vector<uint8_t> data(static_cast<size_t>(bytes));
+    if (!reader.readLogicalRange(offset, bytes, data.data(), error)) {
+        std::cerr << "REAPSELF_RANGE_FAILED: " << error << "\n"; return 4;
+    }
+    std::cout << "{\"status\":\"REAPSELF_RANGE_OK\",\"package\":"
+              << json_quote(package) << ",\"offset\":" << offset
+              << ",\"bytes\":" << bytes << ",\"records\":"
+              << reader.recordCount() << ",\"metadata_bytes\":"
+              << reader.metadataJson().size() << ",\"hash\":"
+              << Deep2::ReapSelf::BlockHash(data.data(), data.size()) << "}\n";
+    return 0;
 }
 
 // ROM-backed bounded-memory tensor resolution.  Demand-pages a single logical
@@ -2650,6 +2688,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "rom-read-range") return romReadRange(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained") return selfContained(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "selfcontained-read-range") return selfContainedReadRange(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
         if ((argc!=5 && argc!=6) || std::string(argv[3])!="--size" ||

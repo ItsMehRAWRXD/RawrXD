@@ -11,6 +11,7 @@
 
 #include "deep2/vwa/VwaPhysical.hpp"
 #include "reap/reap_rom_resolver.hpp"
+#include "deep2/ReapSelfContainedCodec.hpp"
 
 #include <cstdlib>
 #include <string>
@@ -31,6 +32,15 @@ public:
     // Env-gated factory: returns nullptr when ROM mode is not configured, so the
     // caller keeps its existing backing (no silent fallback once configured).
     static RomPhysicalBackend* OpenFromEnv(std::string& error) {
+        const char* package = std::getenv("RAWRXD_REAPSELF_PACKAGE");
+        if (package && *package) {
+            auto* b = new RomPhysicalBackend();
+            if (!b->package_.open(package, error)) { delete b; return nullptr; }
+            b->selfContained_ = true;
+            b->manifestPath_ = package;
+            b->open_ = true;
+            return b;
+        }
         const char* env = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
         if (!env || !*env) return nullptr;
         auto* b = new RomPhysicalBackend();
@@ -41,17 +51,23 @@ public:
     bool Read(uint32_t shard, uint64_t off, uint64_t n, void* dst) override {
         if (!open_) return false;
         std::string error;
+        if (selfContained_)
+            return package_.readLogicalRange(off, n, dst, error);
         return resolver_.readShard(shard, off, n, dst, error);
     }
 
     const reap::ReapRomResolver& resolver() const { return resolver_; }
     reap::ReapRomResolver& resolver() { return resolver_; }
+    Deep2::ReapSelf::PackageReader& package() { return package_; }
+    bool isSelfContained() const noexcept { return selfContained_; }
     const std::string& manifestPath() const { return manifestPath_; }
 
 private:
     reap::ReapRomResolver resolver_;
+    Deep2::ReapSelf::PackageReader package_;
     std::string manifestPath_;
     bool open_ = false;
+    bool selfContained_ = false;
 };
 
 } // namespace vwa

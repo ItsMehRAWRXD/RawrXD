@@ -14,10 +14,12 @@
 // ============================================================================
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 #include <string>
 #include <unordered_map>
+#include <algorithm>
 
 namespace Deep2 {
 namespace ReapSelf {
@@ -320,6 +322,142 @@ struct StreamingDecoder {
         }
     }
     void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; }
+};
+
+// REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
+// tensor-data coordinate space, so callers can satisfy existing physical
+// Read(shard, absoluteOffset, bytes) requests without an intermediate GGUF.
+// Only one decoded block is materialized per request.
+class PackageReader {
+public:
+    ~PackageReader() { close(); }
+
+    bool open(const std::string& path, std::string& error) {
+        close();
+        file_ = std::fopen(path.c_str(), "rb");
+        if (!file_) { error = "REAPSELF package open failed"; return false; }
+        char magic[6]{};
+        uint32_t version = 0, tensorCount = 0;
+        uint64_t metadataBytes = 0;
+        if (std::fread(magic, 1, 6, file_) != 6 || std::memcmp(magic, "REAPSC", 6) != 0 ||
+            !read32(version) || version != 2 || !read64(metadataBytes) ||
+            metadataBytes > (1ull << 30)) {
+            error = "unsupported REAPSELF header"; close(); return false;
+        }
+        metadata_.resize(static_cast<size_t>(metadataBytes));
+        if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
+            error = "REAPSELF metadata truncated"; close(); return false;
+        }
+        if (!read32(tensorCount) || tensorCount > (1u << 20)) {
+            error = "REAPSELF tensor directory invalid"; close(); return false;
+        }
+        tensors_.clear();
+        tensors_.reserve(tensorCount);
+        for (uint32_t i = 0; i < tensorCount; ++i) {
+            uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
+            if (!read32(nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
+            Tensor t; t.name.resize(nameBytes);
+            if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
+            if (!read64(blockStart) || !read64(blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
+            t.blockStart = blockStart; t.blockCount = blockCount; tensors_.push_back(std::move(t));
+        }
+        payloadStart_ = tell();
+        const uint64_t end = fileSize();
+        if (end < 4) { error = "REAPSELF records missing"; close(); return false; }
+        uint32_t recordCount32 = 0;
+        if (!seek(end - 4) || !read32(recordCount32) ||
+            end < 4 + uint64_t(recordCount32) * 29ull) {
+            error = "REAPSELF record directory invalid"; close(); return false;
+        }
+        recordCount_ = recordCount32;
+        recordStart_ = end - 4 - recordCount_ * 29ull;
+        if (recordStart_ < payloadStart_) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        path_ = path;
+        return true;
+    }
+
+    void close() {
+        if (file_) std::fclose(file_);
+        file_ = nullptr; metadata_.clear(); tensors_.clear(); path_.clear();
+        payloadStart_ = recordStart_ = recordCount_ = 0;
+    }
+
+    bool isOpen() const noexcept { return file_ != nullptr; }
+    const std::string& metadataJson() const noexcept { return metadata_; }
+    uint64_t recordCount() const noexcept { return recordCount_; }
+
+    bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
+        if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
+        if (bytes == 0) return true;
+        uint8_t* out = static_cast<uint8_t*>(dst);
+        std::vector<uint8_t> block;
+        uint64_t copied = 0;
+        for (uint64_t i = 0; i < recordCount_ && copied < bytes; ++i) {
+            Record r{};
+            if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
+            if (r.logicalOffset >= offset + bytes ||
+                r.logicalOffset + r.decodedBytes <= offset)
+                continue;
+            const uint64_t begin = (std::max)(offset, r.logicalOffset);
+            const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
+            if (begin >= end) continue;
+            if (!decode(i, block, 0)) { error = "REAPSELF block decode failed"; return false; }
+            const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
+            const size_t len = static_cast<size_t>(end - begin);
+            std::memcpy(out + (begin - offset), block.data() + srcOff, len);
+            copied += len;
+        }
+        if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
+        return true;
+    }
+
+private:
+    struct Tensor { std::string name; uint64_t blockStart = 0, blockCount = 0; };
+    struct Record { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; Enc enc = Enc::Raw; };
+
+    static bool seekFile(FILE* f, uint64_t off) {
+#ifdef _WIN32
+        return _fseeki64(f, static_cast<__int64>(off), SEEK_SET) == 0;
+#else
+        return fseeko(f, static_cast<off_t>(off), SEEK_SET) == 0;
+#endif
+    }
+    static uint64_t tellFile(FILE* f) {
+#ifdef _WIN32
+        return static_cast<uint64_t>(_ftelli64(f));
+#else
+        return static_cast<uint64_t>(ftello(f));
+#endif
+    }
+    uint64_t tell() const { return tellFile(file_); }
+    uint64_t fileSize() {
+        const uint64_t cur = tell();
+        std::fseek(file_, 0, SEEK_END); const uint64_t end = tell(); seekFile(file_, cur); return end;
+    }
+    bool seek(uint64_t off) { return seekFile(file_, off); }
+    bool read32(uint32_t& v) { uint8_t b[4]; if (std::fread(b,1,4,file_) != 4) return false; v = b[0] | (uint32_t(b[1])<<8) | (uint32_t(b[2])<<16) | (uint32_t(b[3])<<24); return true; }
+    bool read64(uint64_t& v) { uint8_t b[8]; if (std::fread(b,1,8,file_) != 8) return false; v=0; for(int i=0;i<8;++i) v |= uint64_t(b[i]) << (8*i); return true; }
+    bool readRecord(uint64_t i, Record& r) {
+        if (i >= recordCount_ || !seek(recordStart_ + i * 29ull) || !read64(r.logicalOffset) || !read64(r.payloadOffset) ||
+            !read32(r.decodedBytes) || !read32(r.encodedBytes) || !read32(r.ref)) return false;
+        uint8_t e = 0; if (std::fread(&e,1,1,file_) != 1) return false; r.enc = static_cast<Enc>(e); return true;
+    }
+    bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
+        if (depth > 64) return false; Record r{}; if (!readRecord(i,r)) return false; out.resize(r.decodedBytes);
+        if (!seek(payloadStart_ + r.payloadOffset)) return false;
+        switch (r.enc) {
+        case Enc::Zero: std::memset(out.data(),0,out.size()); return true;
+        case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,file_)!=1) return false; std::memset(out.data(),v,out.size()); return true; }
+        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),file_)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
+        case Enc::Raw: if(std::fread(out.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return true;
+        case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
+        default: return false;
+        }
+    }
+
+    FILE* file_ = nullptr; std::string path_, metadata_;
+    std::vector<Tensor> tensors_;
+    uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0;
 };
 
 } // namespace ReapSelf
