@@ -31,6 +31,7 @@ using json = nlohmann::json;
 
 static void usage() {
     std::cerr << "rawr-reap inspect <first-shard.gguf>\n"
+                 "rawr-reap wrap <first-shard.gguf> --output <manifest.reap.json>\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -48,6 +49,66 @@ static void usage() {
                  "          [--output <dir>] [--receipt <receipt.json>] [--calibration <receipt.json>]\n"
                  "          [--prompt <text>] [--max-tokens <N>] [--quality-floor <0..1>]\n"
                  "          [--active-experts <N>] [--expert-budget <size>] [--authorize-rewrite]\n";
+}
+
+static std::string json_quote(const std::string& s);
+
+// Reference-only ROM cartridge wrapper.  This path intentionally uses the
+// canonical GGUFLoader directory and emits no weight payload: the cartridge
+// records immutable source references and exact tensor geometry only.
+static int wrapRom(int argc, char** argv) {
+    if (argc < 4) { usage(); return 2; }
+    const std::string model = argv[2];
+    std::string output;
+    for (int i = 3; i < argc; ++i) {
+        if (std::string(argv[i]) == "--output" && i + 1 < argc) output = argv[++i];
+        else { std::cerr << "REAP_WRAP_UNKNOWN_OPTION: " << argv[i] << "\n"; return 2; }
+    }
+    if (output.empty()) { std::cerr << "REAP_WRAP_OUTPUT_REQUIRED\n"; return 2; }
+
+    Deep2::GGUFLoader loader;
+    if (!loader.load(model)) {
+        std::cerr << "REAP_WRAP_OPEN_FAILED: " << loader.error() << "\n";
+        return 4;
+    }
+    json cartridge = {
+        {"format", "REAP-ROM"},
+        {"version", 1},
+        {"mode", "reference-only"},
+        {"source", model},
+        {"source_immutable", true},
+        {"architecture", loader.getMetaString("general.architecture", "unknown")},
+        {"gguf_version", loader.version()},
+        {"shards", loader.shardCount()},
+        {"tensor_count", loader.tensorCount()},
+        {"metadata_count", loader.metadataCountHeader()},
+        {"tensors", json::array()}
+    };
+    for (const std::string& name : loader.listTensors()) {
+        const auto* tensor = loader.getTensor(name);
+        if (!tensor) { std::cerr << "REAP_WRAP_TENSOR_LOOKUP_FAILED: " << name << "\n"; return 4; }
+        json dims = json::array();
+        for (const int64_t d : tensor->shape) dims.push_back(d);
+        cartridge["tensors"].push_back({
+            {"name", tensor->name},
+            {"type", static_cast<int>(tensor->type)},
+            {"dimensions", dims},
+            {"shard", tensor->shardId},
+            {"offset", tensor->fileOffset},
+            {"tensor_offset", tensor->tensorOffset},
+            {"bytes", tensor->sizeBytes}
+        });
+    }
+    std::ofstream out(output, std::ios::binary | std::ios::trunc);
+    if (!out) { std::cerr << "REAP_WRAP_OUTPUT_OPEN_FAILED\n"; return 5; }
+    out << cartridge.dump(2) << '\n';
+    if (!out.good()) { std::cerr << "REAP_WRAP_OUTPUT_WRITE_FAILED\n"; return 5; }
+    std::cout << "{\"status\":\"WRAPPED\",\"format\":\"REAP-ROM\",\"source\":"
+              << json_quote(model) << ",\"manifest\":" << json_quote(output)
+              << ",\"shards\":" << loader.shardCount()
+              << ",\"tensors\":" << loader.tensorCount()
+              << ",\"weights_copied\":false}\n";
+    return 0;
 }
 
 static std::string json_quote(const std::string& s);
@@ -1986,6 +2047,7 @@ static int autoPipeline(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
         if ((argc!=5 && argc!=6) || std::string(argv[3])!="--size" ||
