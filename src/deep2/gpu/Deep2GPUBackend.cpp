@@ -282,41 +282,10 @@ bool Deep2GPUBackend::InitializeROCm() {
 }
 
 void Deep2GPUBackend::DetectAMDDevices() {
-    // Device detection logic would go here
-    // For now, we create placeholder devices based on what we know
-    // about the system (R9700 32GB and RX 7800 XT 16GB)
-    
-    GPUDevice device1;
-    deviceIndex = 0;
-    device.name = "AMD Radeon AI PRO R9700";
-    device.shortName = "R9700";
-    device.vramBytes = 32ull * 1024 * 1024 * 1024; // 32 GB
-    device.vramMB = 32768;
-    device.gfxArch = 0x1201; // GFX12 (RDNA 3)
-    device.computeUnits = 64; // Approximate for R9700
-    device.maxWorkGroupSize = 256;
-    device.isAvailable = true;
-    device.isPrimary = true;
-    device.computeScore = 100.0f;
-    device.memoryBandwidth = 576.0f; // ~576 GB/s memory bandwidth
-    
-    devices_.push_back(device1);
-
-    GPUDevice device2;
-    device2.index = 1;
-    device2.name = "AMD Radeon RX 7800 XT";
-    device2.shortName = "RX 7800 XT";
-    device2.vramBytes = 16ull * 1024 * 1024 * 1024; // 16 GB
-    device2.vramMB = 16384;
-    device2.gfxArch = 0x1201; // GFX12 (RDNA 3)
-    device2.computeUnits = 60; // Approximate for RX 7800 XT
-    device2.maxWorkGroupSize = 256;
-    device2.isAvailable = true;
-    device2.isSecondary = true;
-    device2.computeScore = 70.0f;
-    device2.memoryBandwidth = 576.0f; // ~576 GB/s memory bandwidth
-    
-    devices_.push_back(device2);
+    // This legacy façade has no platform enumeration implementation. Never
+    // fabricate device identities or capacities; the live MultiGPU registry
+    // owns discovery for production execution.
+    devices_.clear();
 }
 
 uint32_t Deep2GPUBackend::ParseGfxArch(const std::string& deviceName) {
