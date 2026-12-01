@@ -67,6 +67,20 @@ bool firstShardFor(const fs::path& input, fs::path& first, std::string& error) {
 
 bool resolveModel(const std::string& input, std::string& enginePath,
                   std::string& planPath, std::string& error) {
+    // Direct GGUF paths are already authoritative.  Do not route them through
+    // alias resolution: that path may inspect model payloads before runtime
+    // registration and defeats metadata-only ROM startup.
+    {
+        std::error_code directEc;
+        const fs::path direct = fs::path(input);
+        if (fs::is_regular_file(direct, directEc) && direct.extension() == ".gguf") {
+            fs::path first;
+            if (!firstShardFor(direct, first, error)) return false;
+            enginePath = first.string();
+            planPath = enginePath;
+            return true;
+        }
+    }
     // A reference-only REAP-ROM is an immutable descriptor, not a second
     // weight format. Resolve its source GGUF through the same canonical
     // runtime path used for direct model inputs.
@@ -119,8 +133,14 @@ bool resolveModel(const std::string& input, std::string& enginePath,
 
 } // namespace
 
-RuntimeResult RunRuntime(const RuntimeRequest& request) {
+static void RuntimeMark(const char* stage) {
+    std::fprintf(stderr, "[REAP_RUNTIME_STAGE] %s\n", stage);
+    std::fflush(stderr);
+}
+
+static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
     RuntimeResult result{};
+    RuntimeMark("BEGIN");
     RuntimeTarget target{};
     std::string error;
     if (!ParseRuntimeTarget(request.target, target, error)) {
@@ -128,6 +148,7 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
                          ",\"writer_invoked\":false,\"source_immutable\":true}\n";
         return result;
     }
+    RuntimeMark("TARGET_PARSED");
 
     std::string enginePath;
     std::string planPath;
@@ -136,6 +157,7 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
                          ",\"writer_invoked\":false,\"source_immutable\":true}\n";
         return result;
     }
+    RuntimeMark("MODEL_RESOLVED");
 
     RuntimePlan plan{};
     if (!BuildRuntimePlan(planPath, target, plan, error)) {
@@ -143,6 +165,7 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
                          ",\"writer_invoked\":false,\"source_immutable\":true}\n";
         return result;
     }
+    RuntimeMark("PLAN_BUILT");
 
     // A01/A07: authoritative transformation-mode dispatch via the single
     // TransformMode contract. PHYSICAL materializes a reduced expert bank;
@@ -188,6 +211,7 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
         plan.streamerPath = "MoEWeightProxy+VulkanPrefetch";
         plan.reason = "DEMAND_PAGED_EXPERT_RESIDENCY";
     }
+    RuntimeMark("MODE_CONFIGURED");
 
     Deep2::Deep2Engine engine;
     RuntimeInjection injection{};
@@ -202,9 +226,11 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
             quote(receipt.reason) + ",\"writer_invoked\":false,\"source_immutable\":true}\n";
         return result;
     }
+    RuntimeMark("INJECTION_CONFIGURED");
 
     const auto started = std::chrono::steady_clock::now();
     const bool loaded = engine.loadModel(enginePath);
+    RuntimeMark(loaded ? "MODEL_LOADED" : "MODEL_LOAD_FAILED");
     const auto elapsedLoad = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started).count();
     const auto& configuredReceipt = engine.reapRuntimeReceipt();
@@ -215,6 +241,7 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
     bool generationRequested = directTokens || !request.prompt.empty();
     bool generationPass = !generationRequested;
     if (loaded && generationRequested) {
+        RuntimeMark("GENERATION_BEGIN");
         Deep2::GenerationOptions options{};
         options.maxTokens = (std::max)(uint32_t{1}, request.maxTokens);
         options.temperature = 0.0f;
@@ -248,6 +275,7 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
         const uint32_t requiredTokens = (std::max)(uint32_t{1}, request.maxTokens);
         generationPass = generation.completed &&
                          generation.generatedTokens >= requiredTokens;
+        RuntimeMark(generationPass ? "GENERATION_COMPLETE" : "GENERATION_FAILED");
     }
 
     const bool loadPass = loaded;
@@ -306,6 +334,26 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
         }
     }
     return result;
+}
+
+RuntimeResult RunRuntime(const RuntimeRequest& request) {
+    try {
+        return RunRuntimeImpl(request);
+    } catch (const std::exception& ex) {
+        RuntimeMark("EXCEPTION");
+        RuntimeResult result{};
+        result.exitCode = 4;
+        result.receipt = std::string("{\"schema\":\"rawrxd.reap.runtime_receipt.v1\",\"status\":\"EXCEPTION\",\"reason\":") + quote(ex.what()) + "}\n";
+        std::fprintf(stderr, "[REAP_RUNTIME_ERROR] %s\n", ex.what());
+        std::fflush(stderr);
+        return result;
+    } catch (...) {
+        RuntimeMark("UNKNOWN_EXCEPTION");
+        RuntimeResult result{};
+        result.exitCode = 4;
+        result.receipt = "{\"schema\":\"rawrxd.reap.runtime_receipt.v1\",\"status\":\"UNKNOWN_EXCEPTION\"}\n";
+        return result;
+    }
 }
 
 } // namespace RawrXD::Reap

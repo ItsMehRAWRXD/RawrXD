@@ -4265,6 +4265,14 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                (void*)residencyManager_.get(), regCount, regBytes, residencyManager_->GetMaxResidentBytes());
     }
 
+    // ROM mode must own its physical backend before registration.  Enabling
+    // this only from generate() is too late: the logical descriptors would
+    // already have been skipped and the first embedding would fail.
+    if (std::getenv("RAWRXD_REAP_ROM_MANIFEST") &&
+        (!elasticResidencyEnabled_ || !elasticResidency_)) {
+        enableElasticResidency(true);
+    }
+
     // ── Batch 15: Register all tensors with ElasticResidencyManager ──
     if (elasticResidencyEnabled_ && elasticResidency_)
     {
@@ -4310,7 +4318,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             auto& lw = modelWeights.layers[layerIdx];
             auto registerElastic = [&](WeightTensor& wt, uint32_t expertIdx)
             {
-                if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
+                if (wt.hasLogicalBacking() && wt.sizeBytes > 0 && !wt.name.empty())
                 {
                     const bool romBacked = reapRomBackend_ != nullptr && wt.hasFileBacking;
                     if (romBacked) wt.deferredRom = true;
@@ -4353,7 +4361,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerElastic(lw.ssmIn, ~0u);
             registerElastic(lw.ssmD, ~0u);
         }
-        if (modelWeights.tokenEmbed.data && modelWeights.tokenEmbed.sizeBytes > 0)
+        if (modelWeights.tokenEmbed.hasLogicalBacking() && modelWeights.tokenEmbed.sizeBytes > 0)
         {
             const bool romBacked = reapRomBackend_ != nullptr && modelWeights.tokenEmbed.hasFileBacking;
             modelWeights.tokenEmbed.deferredRom = romBacked;
@@ -4365,7 +4373,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 romBacked ? nullptr : modelWeights.tokenEmbed.data,
                 static_cast<uint32_t>(modelWeights.tokenEmbed.shardId));
         }
-        if (modelWeights.lmHead.data && modelWeights.lmHead.sizeBytes > 0)
+        if (modelWeights.lmHead.hasLogicalBacking() && modelWeights.lmHead.sizeBytes > 0)
         {
             const bool romBacked = reapRomBackend_ != nullptr && modelWeights.lmHead.hasFileBacking;
             modelWeights.lmHead.deferredRom = romBacked;
@@ -4376,7 +4384,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                                               romBacked ? nullptr : modelWeights.lmHead.data,
                                               static_cast<uint32_t>(modelWeights.lmHead.shardId));
         }
-        if (modelWeights.finalNorm.data && modelWeights.finalNorm.sizeBytes > 0)
+        if (modelWeights.finalNorm.hasLogicalBacking() && modelWeights.finalNorm.sizeBytes > 0)
         {
             const bool romBacked = reapRomBackend_ != nullptr && modelWeights.finalNorm.hasFileBacking;
             modelWeights.finalNorm.deferredRom = romBacked;
@@ -5487,6 +5495,68 @@ bool Deep2Engine::embedToken(int tokenId, float* output)
         return false;
     }
 
+    // ROM/WHA embedding lookup is a row operation, not a tensor operation.
+    // Acquire only the quantized row and reuse the canonical decoder below by
+    // temporarily presenting that bounded lease as the operand.
+    if (modelWeights.tokenEmbed.deferredRom && elasticResidency_ &&
+        !modelWeights.tokenEmbed.name.empty())
+    {
+        if (tokenId < 0 || tokenId >= static_cast<int>(modelWeights.vocabSize)) {
+            std::memset(output, 0, config.hiddenDim * sizeof(float));
+            fprintf(stderr, "[FATAL_EMBED] token=%d out of range vocabSize=%zu\n", tokenId,
+                    modelWeights.vocabSize);
+            return false;
+        }
+        const size_t hidden = modelWeights.hiddenDim;
+        size_t rowBytes = 0;
+        switch (modelWeights.tokenEmbed.type) {
+        case (int)GGMLType::GGML_TYPE_F32: rowBytes = hidden * sizeof(float); break;
+        case (int)GGMLType::GGML_TYPE_F16: rowBytes = hidden * sizeof(uint16_t); break;
+        case (int)GGMLType::GGML_TYPE_Q4_0: rowBytes = ((hidden + 31) / 32) * sizeof(block_q4_0); break;
+        case (int)GGMLType::GGML_TYPE_Q8_0: rowBytes = ((hidden + 31) / 32) * sizeof(block_q8_0); break;
+        case (int)GGMLType::GGML_TYPE_Q2_K: rowBytes = ((hidden + 255) / 256) * sizeof(block_q2_K); break;
+        case (int)GGMLType::GGML_TYPE_Q3_K: rowBytes = ((hidden + 255) / 256) * sizeof(block_q3_K); break;
+        case (int)GGMLType::GGML_TYPE_Q4_K: rowBytes = ((hidden + 255) / 256) * sizeof(block_q4_K); break;
+        case (int)GGMLType::GGML_TYPE_Q6_K: rowBytes = ((hidden + 255) / 256) * sizeof(block_q6_K); break;
+        default: rowBytes = modelWeights.tokenEmbed.sizeBytes / std::max<size_t>(1, modelWeights.vocabSize); break;
+        }
+        if (rowBytes == 0 || static_cast<uint64_t>(tokenId) * rowBytes + rowBytes > modelWeights.tokenEmbed.sizeBytes) {
+            std::memset(output, 0, config.hiddenDim * sizeof(float));
+            fprintf(stderr, "[FATAL_EMBED] invalid row geometry type=%d rowBytes=%zu tensorBytes=%zu\n",
+                    modelWeights.tokenEmbed.type, rowBytes, modelWeights.tokenEmbed.sizeBytes);
+            return false;
+        }
+        Deep2::ElasticResidencyManager::RangeRequest request{};
+        request.tensorName = modelWeights.tokenEmbed.name;
+        request.byteOffset = static_cast<uint64_t>(tokenId) * rowBytes;
+        request.byteLength = rowBytes;
+        request.alignment = 4096;
+        Deep2::ElasticResidencyManager::RangeHandle lease{};
+        const auto status = elasticResidency_->AcquireRange(request, lease);
+        if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !lease.ready || !lease.cpuPtr) {
+            std::memset(output, 0, config.hiddenDim * sizeof(float));
+            fprintf(stderr, "[FATAL_EMBED] range acquisition failed token=%d status=%u\n", tokenId,
+                    static_cast<unsigned>(status));
+            return false;
+        }
+        void* previousData = modelWeights.tokenEmbed.data;
+        const bool previousDeferred = modelWeights.tokenEmbed.deferredRom;
+        const bool previousElastic = elasticResidencyEnabled_;
+        modelWeights.tokenEmbed.data = lease.cpuPtr;
+        activeEmbeddingRow_ = static_cast<const uint8_t*>(lease.cpuPtr);
+        modelWeights.tokenEmbed.deferredRom = false;
+        elasticResidencyEnabled_ = false;
+        bool ok = false;
+        try { ok = embedToken(tokenId, output); }
+        catch (...) { ok = false; }
+        elasticResidencyEnabled_ = previousElastic;
+        modelWeights.tokenEmbed.data = previousData;
+        modelWeights.tokenEmbed.deferredRom = previousDeferred;
+        activeEmbeddingRow_ = nullptr;
+        elasticResidency_->ReleaseRange(lease.leaseId);
+        return ok;
+    }
+
     // For multi-shard models, token_embd.weight data is not eagerly loaded into
     // modelWeights.tokenEmbed.data (options.loadTensors = false). Fall back to
     // reading the single token row from the GGUF shard via GlobalTensorIndex +
@@ -5597,7 +5667,7 @@ bool Deep2Engine::embedToken(int tokenId, float* output)
         const uint8_t* embedData = (const uint8_t*)embedDataPtr;
         if (tokenId >= 0 && tokenId < (int)modelWeights.vocabSize)
         {
-            const uint8_t* row = embedData + tokenId * rowBytes;
+            const uint8_t* row = activeEmbeddingRow_ ? activeEmbeddingRow_ : embedData + tokenId * rowBytes;
             // Use the registry dequantizer for correctness
             auto& reg = Deep2::QuantKernelRegistry::Instance();
             auto dequant = reg.GetDequant((int)GGMLType::GGML_TYPE_Q4_K);
@@ -5667,7 +5737,7 @@ bool Deep2Engine::embedToken(int tokenId, float* output)
                 rowBytes = modelWeights.tokenEmbed.sizeBytes / modelWeights.vocabSize;
             }
 
-            const uint8_t* row = embedData + tokenId * rowBytes;
+            const uint8_t* row = activeEmbeddingRow_ ? activeEmbeddingRow_ : embedData + tokenId * rowBytes;
 
             auto& reg = Deep2::QuantKernelRegistry::Instance();
             // Ensure registry is initialized before use

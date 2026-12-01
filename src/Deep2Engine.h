@@ -970,6 +970,8 @@ namespace Deep2
 
         // Real model weights
         ModelWeights modelWeights;
+        // Non-owning pointer used only while decoding a leased ROM embedding row.
+        const uint8_t* activeEmbeddingRow_ = nullptr;
 
         // Per-layer topology descriptors — classifies each layer's mixer and FFN config
         std::vector<LayerTopology> layerTopology_;
