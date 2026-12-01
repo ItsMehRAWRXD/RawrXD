@@ -88,8 +88,12 @@ bool resolveModel(const std::string& input, std::string& enginePath,
                     return false;
                 }
                 const std::string source = text.substr(begin + 1, end - begin - 1);
+                fs::path sourcePath(source);
+                if (sourcePath.is_relative()) {
+                    sourcePath = fs::path(input).parent_path() / sourcePath;
+                }
                 fs::path first;
-                if (!firstShardFor(fs::path(source), first, error)) return false;
+                if (!firstShardFor(sourcePath.lexically_normal(), first, error)) return false;
                 enginePath = first.string();
                 planPath = enginePath;
                 return true;
