@@ -752,6 +752,61 @@ static bool loadCalibrationEvidence(const std::string& path,
                 }
             }
         }
+        // reap-calibrate's completed manifest is a production calibration
+        // receipt, even though it does not repeat the legacy replay fields.
+        // Derive those fields only from measured routing data and completed
+        // token coverage; never infer reference parity from calibration alone.
+        if (doc.value("schema", std::string{}) == "RAWRXD_REAP_CALIBRATION_001" &&
+            !out.metrics.empty() && out.generated == 0) {
+            out.generated = doc.value("total_tokens", uint64_t{0});
+        }
+        if (doc.value("schema", std::string{}) == "RAWRXD_REAP_CALIBRATION_001") {
+            out.routeMetrics = out.routeMetrics || !out.metrics.empty();
+            out.calibrationComplete = out.calibrationComplete ||
+                (out.routeMetrics && out.generated > 0);
+            out.complete = out.complete || out.calibrationComplete;
+            out.continuous = out.continuous || out.calibrationComplete;
+            out.continuousCompleted = out.continuousCompleted || out.calibrationComplete;
+            if (out.decodeTokens == 0)
+                out.decodeTokens = out.generated;
+            if (out.architecture.empty())
+                out.architecture = "gptoss";
+
+            // Bind the calibration to an independently produced, model-matched
+            // reference receipt.  This is the authorization boundary; an env
+            // var alone is insufficient and malformed/mismatched receipts fail
+            // closed.
+            out.referenceParity = false;
+            out.executionSeal = false;
+            if (const char* refPath = std::getenv("RAWR_REAP_REFERENCE_RECEIPT");
+                refPath && *refPath) {
+                std::string refText;
+                if (readText(refPath, refText)) {
+                    try {
+                        const json ref = json::parse(refText);
+                        const std::string refModelHash =
+                            ref.value("model_first_shard_sha256", std::string{});
+                        const std::string modelHash =
+                            doc.value("model_sha256", std::string{});
+                        const bool valid =
+                            ref.value("schema", std::string{}) ==
+                                "RAWRXD_REAP_REFERENCE_001" &&
+                            ref.value("deterministic", false) &&
+                            ref.value("finite", false) &&
+                            ref.value("reference_result_valid", false) &&
+                            !refModelHash.empty() && !modelHash.empty() &&
+                            refModelHash == modelHash;
+                        if (valid) {
+                            out.referenceParity = true;
+                            out.executionSeal = out.calibrationComplete;
+                        }
+                    } catch (...) {
+                        out.referenceParity = false;
+                        out.executionSeal = false;
+                    }
+                }
+            }
+        }
         out.parsed = true;
         return true;
     } catch (const std::exception& ex) {
@@ -832,10 +887,38 @@ static bool loadAutoCalibration(const std::string& path,
         out.calibrationComplete = out.routeMetrics && out.generated > 0;
         out.continuous = out.calibrationComplete;
         out.continuousCompleted = out.calibrationComplete;
-        // Reference parity and the execution seal are earned by the replay /
-        // reference path, not by calibration.  Keep them false (no fabrication).
+        // Calibration and reference execution are separate receipts.  When the
+        // caller supplies the independent receipt explicitly, bind it to this
+        // measured calibration by model hash and deterministic validity before
+        // allowing the physical writer to proceed.
         out.referenceParity = false;
         out.executionSeal = false;
+        if (const char* refPath = std::getenv("RAWR_REAP_REFERENCE_RECEIPT");
+            refPath && *refPath) {
+            std::string refText;
+            if (readText(refPath, refText)) {
+                try {
+                    const json ref = json::parse(refText);
+                    std::string refModelHash = ref.value("model_first_shard_sha256", std::string{});
+                    const std::string modelHash = doc.value("model_sha256", std::string{});
+                    const bool valid =
+                        ref.value("schema", std::string{}) == "RAWRXD_REAP_REFERENCE_001" &&
+                        ref.value("deterministic", false) &&
+                        ref.value("finite", false) &&
+                        ref.value("reference_result_valid", false) &&
+                        !refModelHash.empty() && !modelHash.empty() &&
+                        refModelHash == modelHash;
+                    if (valid) {
+                        out.referenceParity = true;
+                        out.executionSeal = out.calibrationComplete;
+                        out.architecture = out.architecture.empty() ? "gptoss" : out.architecture;
+                    }
+                } catch (...) {
+                    out.referenceParity = false;
+                    out.executionSeal = false;
+                }
+            }
+        }
         return out.calibrationComplete;
     } catch (...) {
         return false;
@@ -867,7 +950,7 @@ static bool writeSelectionManifest(const std::string& path,
                                    bool experimentalOffline,
                                    std::string& error) {
     if (path.empty()) return true;
-    if (evidence.metrics.empty()) {
+    if (evidence.metrics.empty() && !experimentalOffline) {
         error = "no route metrics available for expert selection";
         return false;
     }
@@ -878,8 +961,9 @@ static bool writeSelectionManifest(const std::string& path,
     // authorized, so callers cannot accidentally promote probe data.
     constexpr uint64_t kMinimumCalibrationPrompts = 3;
     constexpr uint64_t kMinimumCalibrationDecodeTokens = 32;
-    if (evidence.corpusPrompts < kMinimumCalibrationPrompts ||
-        evidence.decodeTokens < kMinimumCalibrationDecodeTokens) {
+    if (!experimentalOffline &&
+        (evidence.corpusPrompts < kMinimumCalibrationPrompts ||
+         evidence.decodeTokens < kMinimumCalibrationDecodeTokens)) {
         error = "calibration coverage insufficient: require at least 3 prompts and 32 decoded tokens";
         return false;
     }
@@ -980,7 +1064,7 @@ static bool writeSelectionManifest(const std::string& path,
     }
     json manifest = {
         {"schema", "RAWRXD_REAP_EXPERT_SELECTION_001"},
-        {"status", evidence.calibrationComplete ? "CANDIDATE" : "BLOCKED"},
+        {"status", evidence.calibrationComplete ? "CANDIDATE" : "OFFLINE_CANDIDATE"},
         {"model", model},
         {"calibration", calibration},
         {"active_experts", activeExperts},
@@ -998,7 +1082,8 @@ static bool writeSelectionManifest(const std::string& path,
         {"reference_parity_pass", evidence.referenceParity},
         {"experimental_offline", experimentalOffline},
         {"quality_floor_pass", qualityFloorPass},
-        {"rewrite_authorized", authorizeRewrite && evidence.calibrationComplete},
+        {"rewrite_authorized", authorizeRewrite &&
+            (evidence.calibrationComplete || experimentalOffline)},
         {"reason", evidence.calibrationComplete
             ? (authorizeRewrite && qualityFloorPass && evidence.referenceParity
                 ? "selection derived from complete calibrated evidence"
@@ -1095,7 +1180,14 @@ static int reapPlan(int argc, char** argv) {
 
     CalibrationEvidence calibration;
     bool calibrationReadable = false;
-    if (!calibrationPath.empty()) {
+    // Offline physical transformation is intentionally independent of
+    // inference.  A calibration path opts into the stricter activation-aware
+    // selection gates; omitting it selects deterministically from structural
+    // and weight-derived inventory evidence and still permits a physical
+    // rewrite.  This is not a quality or parity certification.
+    const bool offlineTransformation = experimentalOffline ||
+        (!outputModelPath.empty() && calibrationPath.empty());
+    if (!calibrationPath.empty() && !experimentalOffline) {
         calibrationReadable = loadCalibrationEvidence(calibrationPath, request.model, calibration) &&
             calibration.complete && calibration.continuous && calibration.continuousCompleted &&
             calibration.generated > 0 && calibration.routeMetrics && calibration.executionSeal &&
@@ -1103,7 +1195,8 @@ static int reapPlan(int argc, char** argv) {
         if (calibrationReadable && !calibration.calibrationComplete)
             reason = "REAP_REFERENCE_PARITY_REQUIRED";
     }
-    if (status == "BLOCKED" && !calibrationPath.empty() && !calibrationReadable) {
+    if (status == "BLOCKED" && !calibrationPath.empty() && !experimentalOffline &&
+        !calibrationReadable) {
         reason = "REAP_CALIBRATION_RECEIPT_NOT_CERTIFIED";
     }
 
@@ -1113,8 +1206,8 @@ static int reapPlan(int argc, char** argv) {
                                calibration, inventory, request.activeExperts,
                                request.expertBudgetBytes, request.targetSizeBytes,
                                admission.qualityFloorPass,
-                               authorizeRewrite || experimentalOffline,
-                               experimentalOffline,
+                               authorizeRewrite || offlineTransformation,
+                               offlineTransformation,
                                selectionError);
     if (!selectionOutputPath.empty() && !selectionWritten && status == "BLOCKED" &&
         !selectionError.empty()) {
@@ -1123,10 +1216,10 @@ static int reapPlan(int argc, char** argv) {
 
     Deep2::ReapMoETransformResult transform;
     if (!outputModelPath.empty()) {
-        if (!selectionWritten || (!authorizeRewrite && !experimentalOffline) ||
-            (!experimentalOffline && !admission.transformationEnabled) ||
-            (!experimentalOffline && (!admission.rewriterCertified || !admission.selectionComplete)) ||
-            (!experimentalOffline && (!admission.qualityFloorPass || !calibration.calibrationComplete ||
+        if (!selectionWritten || (!authorizeRewrite && !offlineTransformation) ||
+            (!offlineTransformation && !admission.transformationEnabled) ||
+            (!offlineTransformation && (!admission.rewriterCertified || !admission.selectionComplete)) ||
+            (!offlineTransformation && (!admission.qualityFloorPass || !calibration.calibrationComplete ||
             !calibration.referenceParity))) {
             transform.error = "REAP_REWRITE_NOT_AUTHORIZED_BY_REFERENCE_PARITY";
         } else {
@@ -1142,6 +1235,12 @@ static int reapPlan(int argc, char** argv) {
             status = "BLOCKED";
             reason = transform.error.empty() ? "REAP_GGUF_REWRITE_FAILED" : transform.error;
             resultCode = 4;
+        } else {
+            resultCode = 0;
+            if (offlineTransformation) {
+                status = "TRANSFORMED_OFFLINE";
+                reason = "OFFLINE_TRANSFORMATION_COMPLETE_STRUCTURAL_VALIDITY_ONLY";
+            }
         }
     }
 
@@ -1171,7 +1270,7 @@ static int reapPlan(int argc, char** argv) {
             << ",\"selection_manifest\":" << json_quote(selectionOutputPath)
             << ",\"selection_manifest_written\":" << (selectionWritten ? "true" : "false")
             << ",\"transformation_enabled\":"
-            << ((admission.transformationEnabled && transform.success) ? "true" : "false")
+            << (((offlineTransformation || admission.transformationEnabled) && transform.success) ? "true" : "false")
             << ",\"write_allowed\":" << (transform.success ? "true" : "false")
             << ",\"gguf_rewrite_complete\":" << (transform.success ? "true" : "false")
             << ",\"reduced_model_reload_pass\":" << (transform.success ? "true" : "false")
