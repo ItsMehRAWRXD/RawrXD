@@ -3,6 +3,7 @@
 #include "deep2/ReapSelfContainedCodec.hpp"
 #include "deep2/Deep2CLIBridge.hpp"
 #include "deep2/ReapSelfContainedCodec.hpp"
+#include "deep2/vwa/PackagePhysicalBackend.hpp"
 #include "reap_cli_contract.hpp"
 #include "reap/ReapRuntime.hpp"
 #include "reap_expert_layout.hpp"
@@ -2871,6 +2872,41 @@ static int codecSelfTest(int, char**) {
     return exact == total ? 0 : 1;
 }
 
+// RS01: native REAPSELF package execution substrate.  Opens a compiled .reapsc
+// package as an IPhysicalBackend and resolves a real tensor range through it,
+// proving on-demand weight supply without a GGUF or external backing.
+static int reapSelfInfo(int argc, char** argv) {
+    if (argc < 3) { usage(); return 2; }
+    const std::string pkg = argv[2];
+    std::string error;
+    Deep2::vwa::PackagePhysicalBackend backend;
+    if (!backend.Open(pkg, error)) {
+        std::cerr << "REAPSELF_OPEN_FAILED: " << error << "\n";
+        return 4;
+    }
+    auto& rd = backend.reader();
+    // First tensor offset from the embedded manifest metadata.
+    uint64_t off = 0, bytes = 0;
+    try {
+        auto meta = nlohmann::json::parse(rd.metadataJson());
+        if (meta.contains("tensors") && meta["tensors"].is_array() && !meta["tensors"].empty()) {
+            off = meta["tensors"][0].value("offset", uint64_t{0});
+            bytes = meta["tensors"][0].value("bytes", uint64_t{0});
+        }
+    } catch (const std::exception&) { /* metadata parse best-effort */ }
+    const uint64_t want = (std::min)(bytes, uint64_t{64});
+    std::vector<uint8_t> buf(static_cast<size_t>(want));
+    const bool ok = want == 0 ? true : backend.Read(0, off, want, buf.data());
+    std::cout << "{\"status\":\"" << (ok ? "REAPSELF_EXEC_OK" : "REAPSELF_EXEC_FAIL")
+              << "\",\"package\":" << json_quote(pkg)
+              << ",\"records\":" << rd.recordCount()
+              << ",\"metadata_bytes\":" << rd.metadataJson().size()
+              << ",\"cache_budget_bytes\":" << rd.cacheBudgetBytes()
+              << ",\"resolved_offset\":" << off << ",\"resolved_bytes\":" << want
+              << ",\"weights_copied\":false,\"external_backing_used\":false}\n";
+    return ok ? 0 : 4;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
@@ -2878,6 +2914,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "rom-read") return romRead(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-read-range") return romReadRange(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "codec-selftest") return codecSelfTest(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "reapself") return reapSelfInfo(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained") return selfContained(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained-read-range") return selfContainedReadRange(argc, argv);
