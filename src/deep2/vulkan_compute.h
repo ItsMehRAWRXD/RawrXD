@@ -1744,6 +1744,11 @@ private:
         VkPipelineLayout ssmConv1DPipelineLayout_ = VK_NULL_HANDLE;
         VkDescriptorSetLayout ssmConv1DSetLayout_ = VK_NULL_HANDLE;
         VkDescriptorSet ssmConv1DDescriptorSet_ = VK_NULL_HANDLE;
+        // Serializes the synchronous SSM conv dispatch (descriptor update ->
+        // record -> submit -> GPU completion) so concurrent agents cannot
+        // overwrite in-flight bindings.  The backend is synchronous, so the
+        // lock is held through endSubmitWait (GPU completion).
+        std::mutex ssmConv1DMutex_;
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
