@@ -238,6 +238,7 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
 
 inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
     if ((!enc && encBytes) || (!out && decodedBytes)) return false;
+    if (encBytes == 0 && decodedBytes > 0) return false; // empty encoding cannot reconstruct a non-empty block
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
     uint32_t total = 256;
     uint32_t range = 0xFFFFFFFFu;
