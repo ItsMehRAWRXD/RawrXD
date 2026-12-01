@@ -2921,6 +2921,7 @@ static int reapSelfForward(int argc, char** argv) {
     const std::string pkg = argv[3];
     uint32_t maxTokens = 1;
     std::string prompt = "The meaning of life is";
+    bool useGpu = false;
     for (int i = 4; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--tokens" && i + 1 < argc) {
@@ -2932,9 +2933,22 @@ static int reapSelfForward(int argc, char** argv) {
             maxTokens = static_cast<uint32_t>(v);
         } else if (arg == "--prompt" && i + 1 < argc) {
             prompt = argv[++i];
+        } else if (arg == "--gpu") {
+            useGpu = true;
         } else {
             std::cerr << "REAPSELF_FORWARD_UNKNOWN_OPTION: " << arg << "\n"; return 2;
         }
+    }
+
+    // RS04/D01: engage native Vulkan GEMV + dual-GPU layer split. Q6_K is
+    // routed to the CPU authority because the current Vulkan Q6_K path is not
+    // yet bit-exact (per-tile maxAbs ~1e-2); Q4_K is per-tile correct (~1e-6).
+    // _putenv_s updates the CRT environ that std::getenv reads (unlike
+    // SetEnvironmentVariableA), so the settings are visible to the engine.
+    if (useGpu) {
+        _putenv_s("RAWRXD_WHA_VULKAN", "1");
+        _putenv_s("DEEP2_FORCE_MULTI_GPU", "1");
+        _putenv_s("RAWRXD_DEEP2_DISABLE_Q6K_GPU", "1");
     }
 
     // Construct engine directly (not via CLI bridge) to control lifecycle.
