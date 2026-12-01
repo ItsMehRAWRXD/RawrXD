@@ -2583,11 +2583,40 @@ static int selfContained(int argc, char** argv) {
         std::vector<uint8_t> decoded;
         for (uint32_t b = 0; b < t.blockCount && exact; ++b) {
             const RecOut& r = records[t.blockStart + b];
-            if (!dec.resolve(b, decoded)) { exact = false; break; }
+            if (!dec.resolve(b, decoded)) {
+                std::cerr << "[RC04_FAIL] reason=" << (r.enc == static_cast<uint8_t>(Deep2::ReapSelf::Enc::Dictionary) ? "REFERENCE_INVALID" : "RESOLVE_FAILED")
+                          << " tensor=" << t.name << " local=" << b << " global=" << (t.blockStart + b)
+                          << " enc=" << static_cast<int>(r.enc) << " logical=" << r.logicalOffset
+                          << " payload=" << r.payloadOffset << " rel=" << (r.payloadOffset - pStart)
+                          << " decoded=" << r.decodedBytes << " encoded=" << r.encodedBytes
+                          << " ref=" << r.ref << " slice=" << payload.size() << "\n";
+                exact = false; break;
+            }
+            if (decoded.size() != r.decodedBytes) {
+                std::cerr << "[RC04_FAIL] reason=DECODED_SIZE_MISMATCH tensor=" << t.name
+                          << " local=" << b << " got=" << decoded.size() << " expected=" << r.decodedBytes << "\n";
+                exact = false; break;
+            }
             src.seekg(static_cast<std::streamoff>(sourceOffsets[t.name] + r.logicalOffset));
             std::vector<uint8_t> original(r.decodedBytes);
             src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes));
-            if (original != decoded) exact = false;
+            if (src.gcount() != static_cast<std::streamsize>(r.decodedBytes)) {
+                std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name << " local=" << b << "\n";
+                exact = false; break;
+            }
+            if (original != decoded) {
+                size_t fd = 0; for (size_t k = 0; k < original.size(); ++k) if (original[k] != decoded[k]) { fd = k; break; }
+                std::cerr << "[RC04_FAIL] reason=BYTE_MISMATCH tensor=" << t.name
+                          << " local=" << b << " global=" << (t.blockStart + b)
+                          << " enc=" << static_cast<int>(r.enc) << " logical=" << r.logicalOffset
+                          << " payload=" << r.payloadOffset << " rel=" << (r.payloadOffset - pStart)
+                          << " decoded=" << r.decodedBytes << " encoded=" << r.encodedBytes
+                          << " ref=" << r.ref << " slice=" << payload.size()
+                          << " firstDiff=" << fd
+                          << " expected=" << (fd < original.size() ? (int)original[fd] : -1)
+                          << " actual=" << (fd < decoded.size() ? (int)decoded[fd] : -1) << "\n";
+                exact = false; break;
+            }
             verifiedBytes += r.decodedBytes;
         }
         if (!exact) break;

@@ -647,44 +647,21 @@ struct StreamingEncoder {
         return true;
     }
     void encodeBlock(const uint8_t* data, uint32_t n) {
-        if (!ok || n == 0) { if(n==0){ /* zero-length: ZERO record */ } else return; }
-        uint64_t payloadOff = payloadBytes;
-        uint32_t encBytes = 0; uint32_t ref = 0; Enc e = Enc::Raw;
-        if (n == 0) { e = Enc::Zero; }
-        else {
-            bool allZero = true; for (uint32_t i=0;i<n;++i) if(data[i]){allZero=false;break;}
-            bool constant = !allZero; if(constant) for(uint32_t i=1;i<n;++i) if(data[i]!=data[0]){constant=false;break;}
-            if (allZero) { e = Enc::Zero; }
-            else if (constant) { e = Enc::Constant; if(std::fwrite(&data[0],1,1,bin)!=1){ok=false;return;} encBytes=1; payloadBytes+=1; }
-            else {
-                bool repeated=false;
-                for (uint32_t p=1; p*2<=n; ++p){ if(n%p) continue; bool okp=true; for(uint32_t i=p;i<n;++i) if(data[i]!=data[i%p]){okp=false;break;} if(okp){ e=Enc::Repeat; if(std::fwrite(data,1,p,bin)!=(size_t)p){ok=false;return;} encBytes=p; ref=p; payloadBytes+=p; repeated=true; break; } }
-                if (!repeated) {
-                    std::vector<uint8_t> compressed;
-                    bool useLz = EncodeLz(data, n, compressed);
-                    std::vector<uint8_t> rle;
-                    if (EncodeRle(data, n, rle) && (!useLz || rle.size() < compressed.size())) {
-                        compressed.swap(rle); useLz = false;
-                    }
-                    if (useLz || !compressed.empty()) {
-                        e = useLz ? Enc::Lz : Enc::Rle;
-                        if (std::fwrite(compressed.data(), 1, compressed.size(), bin) != compressed.size()) { ok=false; return; }
-                        encBytes = static_cast<uint32_t>(compressed.size());
-                        payloadBytes += compressed.size();
-                        repeated = true;
-                    }
-                }
-                if (!repeated) {
-                    uint64_t h = BlockHash(data,n);
-                    auto it = dict.find(h);
-                    if (it != dict.end()) { e = Enc::Dictionary; ref = it->second; }
-                    else { e = Enc::Raw; if(std::fwrite(data,1,n,bin)!=(size_t)n){ok=false;return;} encBytes=n; payloadBytes+=n; if(dict.size()<dictCap) dict.emplace(h,(uint32_t)recordCount); }
-                }
-            }
-        }
-        // write 32B record
-        if(!WU64(idx,logical)||!WU64(idx,payloadOff)||!WU32(idx,n)||!WU32(idx,encBytes)||!WU32(idx,ref)) { ok=false; return; }
-        uint8_t eb=(uint8_t)e; if(std::fwrite(&eb,1,1,idx)!=1){ok=false;return;}
+        if (!ok) return;
+        // Delegate to the canonical verified block codec (single source of truth).
+        // A fresh Encoder per block keeps memory bounded and avoids cross-block
+        // dictionary state; all ten encodings except Dictionary are produced by
+        // the same arithmetic that passes the 1098/1098 in-memory self-test.
+        Encoder e;
+        e.encodeBlock(data, n);
+        if (e.records.empty()) return;
+        const BlockRec& r = e.records[0];
+        const uint64_t payloadOff = payloadBytes;
+        if (r.encodedBytes &&
+            std::fwrite(e.payload.data() + r.payloadOffset, 1, r.encodedBytes, bin) != r.encodedBytes) { ok = false; return; }
+        payloadBytes += r.encodedBytes;
+        if(!WU64(idx,logical)||!WU64(idx,payloadOff)||!WU32(idx,n)||!WU32(idx,r.encodedBytes)||!WU32(idx,r.ref)) { ok=false; return; }
+        uint8_t eb=(uint8_t)r.enc; if(std::fwrite(&eb,1,1,idx)!=1){ok=false;return;}
         uint8_t pad[3]={0,0,0}; if(std::fwrite(pad,1,3,idx)!=3){ok=false;return;}
         logical += n; ++recordCount;
     }
@@ -725,17 +702,14 @@ struct StreamingDecoder {
         if(depth>64) return false;
         uint64_t lo,po; uint32_t dec,eb,ref; Enc e;
         if(!readRecord(i,lo,po,dec,eb,ref,e)) return false;
-        out.resize(dec);
-        switch(e){
-        case Enc::Zero: std::memset(out.data(),0,out.size()); return true;
-        case Enc::Constant: { if(po+1>binSize) return false; uint8_t b; if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(&b,1,1,bin)!=1) return false; std::memset(out.data(),b,out.size()); return true; }
-        case Enc::Repeat: { if(ref==0||ref>dec||po+ref>binSize) return false; if(std::fseek(bin,(long)po,SEEK_SET)!=0) return false; std::vector<uint8_t> pat(ref); if(std::fread(pat.data(),1,ref,bin)!=(size_t)ref) return false; for(uint32_t k=0;k<dec;++k) out[k]=pat[k%ref]; return true; }
-        case Enc::Raw: { if(po+eb>binSize) return false; if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(out.data(),1,eb,bin)!=(size_t)eb) return false; return true; }
-        case Enc::Rle: { if(po+eb>binSize) return false; std::vector<uint8_t> encoded(eb); if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(encoded.data(),1,eb,bin)!=(size_t)eb) return false; return DecodeRle(encoded.data(), eb, out.data(), dec); }
-        case Enc::Lz: { if(po+eb>binSize) return false; std::vector<uint8_t> encoded(eb); if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(encoded.data(),1,eb,bin)!=(size_t)eb) return false; return DecodeLz(encoded.data(), eb, out.data(), dec); }
-        case Enc::Dictionary: { std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
-        default: return false;
-        }
+        // Delegate to the canonical verified block decoder (single source of truth).
+        std::vector<uint8_t> payload(eb);
+        if(eb){ if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(payload.data(),1,eb,bin)!=(size_t)eb) return false; }
+        if(e==Enc::Dictionary){ std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
+        BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
+        std::vector<BlockRec> recs; recs.push_back(r);
+        Decoder d(payload, recs);
+        return d.resolve(0, out);
     }
     void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; }
 };
