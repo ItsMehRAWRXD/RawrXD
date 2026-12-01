@@ -83,6 +83,11 @@ static int wrapRom(int argc, char** argv) {
         {"shards", loader.shardCount()},
         {"tensor_count", loader.tensorCount()},
         {"metadata_count", loader.metadataCountHeader()},
+        {"metadata", {
+            {"general.name", loader.getMetaString("general.name", "")},
+            {"tokenizer.chat_template", loader.getMetaString("tokenizer.chat_template", "")},
+            {"tokenizer.ggml.model", loader.getMetaString("tokenizer.ggml.model", "")}
+        }},
         {"tensors", json::array()}
     };
     for (const std::string& name : loader.listTensors()) {
@@ -134,10 +139,33 @@ static int verifyRom(int argc, char** argv) {
             manifest["tensors"].size() != loader.tensorCount()) {
             std::cerr << "REAP_ROM_TENSOR_COUNT_MISMATCH\n"; return 4;
         }
+        if (manifest.value("architecture", std::string{}) !=
+                loader.getMetaString("general.architecture", "unknown") ||
+            manifest.value("shards", 0u) != loader.shardCount()) {
+            std::cerr << "REAP_ROM_HEADER_MISMATCH\n"; return 4;
+        }
+        if (manifest.contains("metadata") && manifest["metadata"].is_object()) {
+            const auto& metadata = manifest["metadata"];
+            if (metadata.value("general.name", std::string{}) !=
+                    loader.getMetaString("general.name", "") ||
+                metadata.value("tokenizer.chat_template", std::string{}) !=
+                    loader.getMetaString("tokenizer.chat_template", "") ||
+                metadata.value("tokenizer.ggml.model", std::string{}) !=
+                    loader.getMetaString("tokenizer.ggml.model", "")) {
+                std::cerr << "REAP_ROM_METADATA_MISMATCH\n"; return 4;
+            }
+        }
         for (const auto& item : manifest["tensors"]) {
             const std::string name = item.value("name", std::string{});
             const auto* t = loader.getTensor(name);
-            if (!t || item.value("type", -1) != static_cast<int>(t->type) ||
+            const auto dims = item.find("dimensions");
+            bool dimsMatch = t && dims != item.end() && dims->is_array() &&
+                dims->size() == t->shape.size();
+            if (dimsMatch) {
+                for (size_t i = 0; i < t->shape.size(); ++i)
+                    dimsMatch = dimsMatch && (*dims)[i].get<int64_t>() == t->shape[i];
+            }
+            if (!t || !dimsMatch || item.value("type", -1) != static_cast<int>(t->type) ||
                 item.value("shard", UINT32_MAX) != t->shardId ||
                 item.value("offset", UINT64_MAX) != t->fileOffset ||
                 item.value("tensor_offset", UINT64_MAX) != t->tensorOffset ||
