@@ -152,6 +152,42 @@ public:
         return true;
     }
 
+    // Resolve a sub-range [byteOffset, byteOffset+bytes) of a logical tensor
+    // directly from ROM backing WITHOUT materializing the full tensor.  Enables
+    // tensors larger than the residency budget to be consumed through aligned
+    // partial-range reads.  Uses the fixed stream buffer; no full-tensor copy.
+    bool readRange(const std::string& name, uint64_t byteOffset, uint64_t bytes,
+                   std::vector<uint8_t>& out, std::string& error) {
+        auto it = tensors_.find(name);
+        if (it == tensors_.end()) { error = "unknown tensor: " + name; return false; }
+        const RomTensorRef& r = it->second;
+        if (byteOffset + bytes > r.bytes) { error = "range exceeds tensor bytes"; return false; }
+        const std::string& shardPath = (r.shard < shardPaths_.size())
+            ? shardPaths_[r.shard] : source_;
+        std::ifstream in(shardPath, std::ios::binary);
+        if (!in) { error = "shard open failed: " + shardPath; return false; }
+        in.seekg(static_cast<std::streamoff>(r.offset + byteOffset), std::ios::beg);
+        if (!in) { error = "shard seek failed"; return false; }
+        out.resize(static_cast<size_t>(bytes));
+        uint64_t remaining = bytes;
+        size_t wrote = 0;
+        while (remaining) {
+            const size_t chunk = static_cast<size_t>(
+                (std::min)(remaining, static_cast<uint64_t>(buffer_.size())));
+            in.read(reinterpret_cast<char*>(out.data() + wrote),
+                    static_cast<std::streamsize>(chunk));
+            if (in.gcount() != static_cast<std::streamsize>(chunk)) {
+                error = "short range read: " + name;
+                return false;
+            }
+            wrote += chunk;
+            remaining -= chunk;
+            ++stats_.reads;
+            stats_.bytesRead += chunk;
+        }
+        return true;
+    }
+
 private:
     static std::string fsParent(const std::string& p) {
         const size_t slash = p.find_last_of("\\/");

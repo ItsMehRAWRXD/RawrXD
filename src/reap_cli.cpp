@@ -2437,7 +2437,7 @@ static int selfContained(int argc, char** argv) {
     put32(1);
     put32(static_cast<uint32_t>(manifest["tensors"].size()));
     const std::streampos indexPos = out.tellp();
-    for (uint64_t i = 0; i < manifest["tensors"].size(); ++i) { put32(0); put64(0); put64(0); } // placeholder index
+    for (const auto& t : manifest["tensors"]) { const std::string n = t.value("name", std::string{}); put32(static_cast<uint32_t>(n.size())); out.write(n.data(), static_cast<std::streamsize>(n.size())); put64(0); put64(0); } // placeholder index (exact size)
     const std::streampos payloadStart = out.tellp();
 
     for (const auto& tensor : manifest["tensors"]) {
@@ -2584,11 +2584,40 @@ static int romRead(int argc, char** argv) {
     return 0;
 }
 
+// Partial-range ROM read: consume a sub-range of a tensor larger than the
+// residency budget via aligned reads, never materializing the full tensor.
+static int romReadRange(int argc, char** argv) {
+    if (argc < 6) { usage(); return 2; }
+    const std::string manifest = argv[2];
+    const std::string tensorName = argv[3];
+    const uint64_t off = std::strtoull(argv[4], nullptr, 10);
+    const uint64_t len = std::strtoull(argv[5], nullptr, 10);
+    reap::ReapRomResolver resolver;
+    std::string error;
+    if (!resolver.open(manifest, error)) {
+        std::cerr << "REAP_ROM_RANGE_OPEN_FAILED: " << error << "\n";
+        return 4;
+    }
+    std::vector<uint8_t> data;
+    if (!resolver.readRange(tensorName, off, len, data, error)) {
+        std::cerr << "REAP_ROM_RANGE_FAILED: " << error << "\n";
+        return 4;
+    }
+    const auto& s = resolver.stats();
+    std::cout << "{\"status\":\"ROM_RANGE_OK\",\"tensor\":" << json_quote(tensorName)
+              << ",\"offset\":" << off << ",\"bytes\":" << data.size()
+              << ",\"peak_resident_bytes\":" << s.peakResidentBytes
+              << ",\"reads\":" << s.reads << ",\"bytes_read\":" << s.bytesRead
+              << ",\"weights_copied\":false}\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "verify-rom") return verifyRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-read") return romRead(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "rom-read-range") return romReadRange(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained") return selfContained(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
