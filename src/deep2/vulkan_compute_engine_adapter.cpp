@@ -45,7 +45,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
+#include <cmath>
 #include <cstring>
+#include <algorithm>
 #include <string>
 #include <vector>
 

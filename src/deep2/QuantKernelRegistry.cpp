@@ -1234,26 +1234,19 @@ static void gemv_q8_0_avx2(
             const block_q8_0& blk = rowBlocks[b];
             __m256 dVec = _mm256_set1_ps(f16_to_f32(blk.d));
 
-            // Load 32 int8 weights
-            __m256i qs = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(blk.qs));
-            
-            // Convert first 16 int8 to int32, then to float
-            __m128i qs_lo = _mm256_castsi256_si128(qs);
-            __m256i i32_lo = _mm256_cvtepi8_epi32(qs_lo);
-            __m256 wv_lo = _mm256_cvtepi32_ps(i32_lo);
-            
-            // Load first 16 activations and FMA
-            __m256 xv_lo = _mm256_loadu_ps(x + b * 32);
-            acc = _mm256_fmadd_ps(_mm256_mul_ps(wv_lo, dVec), xv_lo, acc);
-            
-            // Convert second 16 int8 to int32, then to float
-            __m128i qs_hi = _mm256_extracti128_si256(qs, 1);
-            __m256i i32_hi = _mm256_cvtepi8_epi32(qs_hi);
-            __m256 wv_hi = _mm256_cvtepi32_ps(i32_hi);
-            
-            // Load second 16 activations and FMA
-            __m256 xv_hi = _mm256_loadu_ps(x + b * 32 + 16);
-            acc = _mm256_fmadd_ps(_mm256_mul_ps(wv_hi, dVec), xv_hi, acc);
+            // _mm256_cvtepi8_epi32 consumes eight source bytes, not sixteen.
+            // The old two-call implementation therefore skipped qs[8..15]
+            // and qs[24..31], making the CPU authority disagree with the
+            // native Vulkan Q8 GEMV for non-sparse activations.  Consume all
+            // four 8-byte lanes explicitly.
+            for (size_t lane = 0; lane < 4; ++lane) {
+                const __m128i q8 = _mm_loadl_epi64(
+                    reinterpret_cast<const __m128i*>(blk.qs + lane * 8));
+                const __m256i i32 = _mm256_cvtepi8_epi32(q8);
+                const __m256 wv = _mm256_cvtepi32_ps(i32);
+                const __m256 xv = _mm256_loadu_ps(x + b * 32 + lane * 8);
+                acc = _mm256_fmadd_ps(_mm256_mul_ps(wv, dVec), xv, acc);
+            }
         }
         
         // Horizontal sum
