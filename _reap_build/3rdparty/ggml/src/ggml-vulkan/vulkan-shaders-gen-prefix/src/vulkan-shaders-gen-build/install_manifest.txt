@@ -1,1 +1,1 @@
-F:/rawrxd/_reap_build/Release/vulkan-shaders-gen.exe
+F:/rawrxd/_reap_build/Debug/vulkan-shaders-gen.exe

@@ -467,18 +467,16 @@ bool Deep2Engine::forwardLayerGpuResident(
     auto gemv = [&](const WeightTensor& wt, DeviceBuf& input,
                     DeviceBuf& output, uint32_t rows, uint32_t cols) -> bool {
         if (!supportedDenseWeight(wt)) return false;
-        // MXFP4 is a packed GGML format.  It is intentionally executed by
-        // the canonical GGML Vulkan backend because Deep2's hand-written
-        // quant-dot shader does not implement its block layout.  Keep the
-        // activation transfer explicit: this is a GPU matvec, not a host
-        // dequantization or F32 expansion fallback.
-        if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4)) {
+        // GPT-OSS MXFP4 and dense BF16 use the canonical GGML Vulkan backend
+        // until the Deep2 hand-written kernels have validated specializations.
+        if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) ||
+            wt.type == static_cast<int>(GGMLType::GGML_TYPE_BF16)) {
             std::vector<float> inputHost(cols);
             std::vector<float> outputHost(rows);
             if (!gpu->DownloadBuf(input, inputHost.data(), cols)) return false;
             const bool ok = RawrXD::Deep2::GenericVulkan::MatVec(
                 static_cast<int32_t>(gpu->Backend()->physicalInfo().ordinal),
-                static_cast<ggml_type>(GGML_TYPE_MXFP4),
+                static_cast<ggml_type>(wt.type),
                 wt.data, wt.sizeBytes, rows, cols,
                 inputHost.data(), outputHost.data());
             if (!ok || !gpu->UploadBuf(output, outputHost.data(), rows))
@@ -571,7 +569,10 @@ bool Deep2Engine::forwardLayerGpuResident(
     if (!gpu->DispatchRope(gpu->ArenaQ(), gpu->ArenaK(), headDim, heads,
                            kvHeads, pos, modelWeights.ropeTheta,
                            ropeConvention, ropeRotaryDim))
+    {
+        gpuForwardTrace("layer fail: DispatchRope");
         return fail();
+    }
     ++counters.ropeOps;
 
     // The adapter's final argument is the cache layer selector even though
