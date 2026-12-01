@@ -19,6 +19,7 @@
 #include <vector>
 #include <list>
 #include <unordered_map>
+#include <unordered_set>
 #include <mutex>
 #include <cstdlib>
 #include <string>
@@ -394,6 +395,8 @@ public:
         blockCache_.clear();
         cacheLru_.clear();
         cacheBytes_ = cacheHits_ = uniqueDecodes_ = decodedBytes_ = 0;
+        blockRequests_ = repeatedBlockRequests_ = 0;
+        seenBlocks_.clear();
     }
 
     bool isOpen() const noexcept { return file_ != nullptr; }
@@ -409,6 +412,9 @@ public:
     uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_; }
     uint64_t decodedBytes() const noexcept { return decodedBytes_; }
     uint64_t cacheBudgetBytes() const noexcept { return cacheBudgetBytes_; }
+    uint64_t blockRequests() const noexcept { return blockRequests_; }
+    uint64_t repeatedBlockRequests() const noexcept { return repeatedBlockRequests_; }
+    uint64_t uniqueBlockIdentities() const noexcept { return seenBlocks_.size(); }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
@@ -426,6 +432,8 @@ public:
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             if (begin >= end) continue;
+            ++blockRequests_;
+            if (!seenBlocks_.insert(i).second) ++repeatedBlockRequests_;
             auto cached = blockCache_.find(i);
             if (cached != blockCache_.end()) {
                 block = cached->second.bytes;
@@ -526,6 +534,9 @@ private:
     uint64_t cacheHits_ = 0;
     uint64_t uniqueDecodes_ = 0;
     uint64_t decodedBytes_ = 0;
+    uint64_t blockRequests_ = 0;
+    uint64_t repeatedBlockRequests_ = 0;
+    std::unordered_set<uint64_t> seenBlocks_;
 };
 
 } // namespace ReapSelf

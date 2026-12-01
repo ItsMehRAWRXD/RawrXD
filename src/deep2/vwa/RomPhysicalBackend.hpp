@@ -25,8 +25,11 @@ public:
     ~RomPhysicalBackend() override {
         if (selfContained_)
             std::fprintf(stderr,
-                         "[REAPSELF_CACHE] path=%s hits=%llu unique_decodes=%llu decoded_bytes=%llu budget_bytes=%llu\n",
+                         "[REAPSELF_CACHE] path=%s requests=%llu unique_blocks=%llu repeated=%llu hits=%llu unique_decodes=%llu decoded_bytes=%llu budget_bytes=%llu\n",
                          manifestPath_.c_str(),
+                         static_cast<unsigned long long>(package_.blockRequests()),
+                         static_cast<unsigned long long>(package_.uniqueBlockIdentities()),
+                         static_cast<unsigned long long>(package_.repeatedBlockRequests()),
                          static_cast<unsigned long long>(package_.cacheHits()),
                          static_cast<unsigned long long>(package_.uniqueDecodes()),
                          static_cast<unsigned long long>(package_.decodedBytes()),
