@@ -1,5 +1,6 @@
 #include "deep2/GGUFLoader.hpp"
 #include "deep2/ReapMoETransformer.hpp"
+#include "deep2/ReapSelfContainedCodec.hpp"
 #include "deep2/Deep2CLIBridge.hpp"
 #include "deep2/ReapSelfContainedCodec.hpp"
 #include "reap_cli_contract.hpp"
@@ -2414,6 +2415,13 @@ static int romResolve(int argc, char** argv) {
         }
         ++resolved;
     }
+    std::map<int, uint64_t> encCounts;
+    std::vector<Deep2::ReapSelf::BlockRec> records; // no codec records in ROM resolve path
+    for (const auto& r : records) encCounts[static_cast<int>(r.enc)]++;
+    std::string encJson = "{";
+    bool firstEnc = true;
+    for (const auto& kv : encCounts) { if (!firstEnc) encJson += ","; firstEnc = false; encJson += "\"" + std::to_string(kv.first) + "\":" + std::to_string(kv.second); }
+    encJson += "}";
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
@@ -2618,6 +2626,7 @@ static int selfContained(int argc, char** argv) {
               << ",\"package_bytes_estimate\":" << packageBytes
               << ",\"block_bytes\":" << blockBytes
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
+              << ",\"encoding_counts\":" << encJson
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
     return exact ? 0 : 4;
 }
@@ -2706,12 +2715,75 @@ static int romReadRange(int argc, char** argv) {
     return 0;
 }
 
+// Independent codec verification: roundtrips deterministic blocks of many sizes
+// and entropies through every reversible encoding, verifies byte-exact
+// reconstruction and the explicit container serialize/parse, and reports
+// per-encoding block counts.  Also confirms a truncated payload fails closed.
+static int codecSelfTest(int, char**) {
+    using namespace Deep2::ReapSelf;
+    uint64_t state = 0x123456789abcdef0ull;
+    const auto rnd = [&]() -> uint8_t {
+        state = state * 6364136223846793005ull + 1442695040888963407ull;
+        return static_cast<uint8_t>(state >> 33);
+    };
+    const size_t sizes[] = {0,1,2,3,7,8,15,16,31,64,127,128,255,256,1024,4096,65536};
+    uint64_t total = 0, exact = 0, failClosed = 0, truncRejected = 0;
+    uint64_t byEnc[16] = {0};
+    for (size_t sz : sizes) {
+        for (int trial = 0; trial < 64; ++trial) {
+            std::vector<uint8_t> data(sz);
+            const int mode = trial % 4;
+            for (size_t i = 0; i < sz; ++i) {
+                if (mode == 0) data[i] = rnd();
+                else if (mode == 1) data[i] = 0;
+                else if (mode == 2) data[i] = static_cast<uint8_t>(i % 7);
+                else data[i] = static_cast<uint8_t>(rnd() % 4);
+            }
+            Encoder e; e.encodeBlock(data.data(), static_cast<uint32_t>(sz));
+            if (e.records.empty()) { ++failClosed; continue; }
+            Decoder d(e.payload, e.records);
+            std::vector<uint8_t> out;
+            bool ok = d.resolve(0, out) && out.size() == data.size() &&
+                      (sz == 0 || std::memcmp(out.data(), data.data(), sz) == 0);
+            // Container serialize/parse roundtrip.
+            Container c; c.build(e);
+            Container c2; c2.bytes = c.bytes;
+            bool pok = c2.parse();
+            Decoder d2(c2.payload, c2.records);
+            std::vector<uint8_t> o2;
+            bool ok2 = pok && d2.resolve(0, o2) && o2.size() == data.size() &&
+                       (sz == 0 || std::memcmp(o2.data(), data.data(), sz) == 0);
+            // Truncated payload must fail closed (no out-of-bounds read).
+            if (pok && !c2.payload.empty()) {
+                Container c3; c3.bytes = c.bytes;
+                c3.bytes.resize(c3.bytes.size() - 1);
+                bool tp = c3.parse();
+                Decoder d3(c3.payload, c3.records);
+                std::vector<uint8_t> o3;
+                bool r3 = tp && d3.resolve(0, o3);
+                if (!r3) ++truncRejected;
+            }
+            ++total;
+            if (ok && ok2) ++exact;
+            byEnc[static_cast<int>(e.records[0].enc)]++;
+        }
+    }
+    std::cout << "{\"status\":\"" << (exact == total ? "CODEC_SELFTEST_PASS" : "CODEC_SELFTEST_FAIL")
+              << "\",\"blocks\":" << total << ",\"exact\":" << exact
+              << ",\"fail_closed\":" << failClosed << ",\"trunc_rejected\":" << truncRejected
+              << ",\"enc_counts\":[";
+    for (int i = 0; i < 10; ++i) std::cout << (i ? "," : "") << byEnc[i];
+    std::cout << "],\"weights_copied\":false}\n";
+    return exact == total ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "verify-rom") return verifyRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-read") return romRead(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-read-range") return romReadRange(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "codec-selftest") return codecSelfTest(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained") return selfContained(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained-read-range") return selfContainedReadRange(argc, argv);

@@ -314,7 +314,7 @@ struct Encoder {
                 std::vector<uint8_t> packed;
                 packed.reserve(static_cast<size_t>(packedBytes));
                 if (delta) packed.push_back(data[0]);
-                uint64_t bitpos = 0;
+                uint64_t bitpos = delta ? 8 : 0; // delta bits start after the stored first byte
                 for (uint32_t i = delta ? 1u : 0u; i < n; ++i) {
                     const uint8_t v = delta ? static_cast<uint8_t>(data[i] - data[i - 1]) : data[i];
                     for (uint32_t b = 0; b < bits; ++b) {
