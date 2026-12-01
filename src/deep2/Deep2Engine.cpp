@@ -7497,6 +7497,14 @@ static void LinearW_Range(const WeightTensor& wt, const float* input, float* out
 // ============================================================================
 void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const float* bias, float* output, size_t outDim)
 {
+    static std::atomic<uint64_t> s_linearEntryTrace{0};
+    if (s_linearEntryTrace.fetch_add(1) < 24) {
+        std::fprintf(stderr, "[WHA_OPERAND] tensor=%s data=%p deferred=%d fileBacking=%d fileOffset=%llu bytes=%zu vulkan=%d elastic=%d\n",
+                     wt.name.c_str(), wt.data, wt.deferredRom ? 1 : 0, wt.hasFileBacking ? 1 : 0,
+                     static_cast<unsigned long long>(wt.fileOffset), wt.sizeBytes,
+                     vulkanEnabled_ ? 1 : 0, elasticResidency_ ? 1 : 0);
+        std::fflush(stderr);
+    }
     if ((!wt.data && !wt.deferredRom) || !input || !output || outDim == 0)
     {
         throw std::runtime_error(
@@ -7513,7 +7521,7 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
     WeightTensor wtEffective = wt;
     Deep2::ElasticResidencyManager::ResidencyHandle resHandle;
     bool acquired = false;
-    if (elasticResidencyEnabled_ && elasticResidency_ && !wt.name.empty() && !vulkanEnabled_)
+    if (!wt.deferredRom && elasticResidencyEnabled_ && elasticResidency_ && !wt.name.empty() && !vulkanEnabled_)
     {
         auto status = elasticResidency_->AcquireTensor(wt.name, 0, 0, resHandle);
         if (status == Deep2::ElasticResidencyManager::AcquireStatus::Ready && resHandle.ready)
@@ -7552,8 +7560,9 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
     // WHA CPU path: acquire quantization-aligned row tiles only.  This path
     // intentionally precedes the legacy whole-tensor acquisition and never
     // exposes the mapped GGUF pointer to the quantized kernel.
-    if (wt.deferredRom && !vulkanEnabled_)
+    if (wt.deferredRom && elasticResidencyEnabled_ && elasticResidency_)
     {
+        static std::atomic<uint64_t> s_whaRangeCalls{0};
         const size_t rowBytes = ggml_row_size(static_cast<ggml_type>(wt.type), wt.cols);
         if (rowBytes == 0) throw std::runtime_error("LinearW: invalid ROM row geometry");
         const size_t tileBytes = 16ULL * 1024ULL * 1024ULL;
@@ -7569,12 +7578,22 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             request.byteLength = static_cast<uint64_t>((last - first) * rowBytes);
             request.alignment = 4096;
             Deep2::ElasticResidencyManager::RangeHandle range;
-            if (elasticResidency_->AcquireRange(request, range) !=
-                    Deep2::ElasticResidencyManager::AcquireStatus::Ready)
+            const auto rangeStatus = elasticResidency_->AcquireRange(request, range);
+            if (s_whaRangeCalls.fetch_add(1) < 16) {
+                std::fprintf(stderr, "[WHA_RANGE] tensor=%s globalRow=%zu..%zu offset=%llu bytes=%llu status=%u lease=%llu ptr=%p\n",
+                             wt.name.c_str(), first, last,
+                             static_cast<unsigned long long>(request.byteOffset),
+                             static_cast<unsigned long long>(request.byteLength),
+                             static_cast<unsigned>(rangeStatus),
+                             static_cast<unsigned long long>(range.leaseId), range.cpuPtr);
+                std::fflush(stderr);
+            }
+            if (rangeStatus != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !range.ready || !range.cpuPtr)
                 throw std::runtime_error("LinearW: ROM range acquisition failed: " + wt.name);
             WeightTensor tile = wt;
             tile.data = range.cpuPtr;
             tile.deferredRom = false;
+            tile.mapped = false;
             tile.rows = last - first;
             try {
                 LinearW_Range(tile, input, output + first, 0, last - first, wt.cols);
