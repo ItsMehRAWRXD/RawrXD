@@ -14353,6 +14353,18 @@ void Deep2Engine::setPackageCacheBudgetBytes(uint64_t bytes) {
     }
 }
 
+void Deep2Engine::getEntropyTelemetry(uint64_t &attempts, uint64_t &completions,
+                                      uint64_t &fallbacks, uint64_t &bytes) const {
+    attempts = completions = fallbacks = bytes = 0;
+    if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
+        const auto &rd = pkg->reader();
+        attempts = rd.entropyAttempts();
+        completions = rd.entropyCompletions();
+        fallbacks = rd.entropyFallbacks();
+        bytes = rd.entropyBytes();
+    }
+}
+
 void Deep2Engine::enableElasticResidency(bool enable)
 {
     elasticResidencyEnabled_ = enable;

@@ -3032,6 +3032,9 @@ static int reapSelfForward(int argc, char** argv) {
     // D08: actual device weight uploads (cacheKey residency effectiveness).
     const uint64_t gpuSlotUploads =
         engine.vulkanSlotWeightUploads(0) + engine.vulkanSlotWeightUploads(1);
+    // D10-G: GPU entropy reconstruction counters.
+    uint64_t entAttempts = 0, entCompletions = 0, entFallbacks = 0, entBytes = 0;
+    engine.getEntropyTelemetry(entAttempts, entCompletions, entFallbacks, entBytes);
 
     // Print JSON receipt.
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
@@ -3057,6 +3060,10 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"gpu_real_layers\":" << gpuRealLayers
               << ",\"gpu_gemv_ok\":" << gpuGemvOk
               << ",\"gpu_slot_uploads\":" << gpuSlotUploads
+              << ",\"entropy_attempts\":" << entAttempts
+              << ",\"entropy_completions\":" << entCompletions
+              << ",\"entropy_fallbacks\":" << entFallbacks
+              << ",\"entropy_bytes\":" << entBytes
               << ",\"generated_text\":" << json_quote(generated)
               << "}\n";
 

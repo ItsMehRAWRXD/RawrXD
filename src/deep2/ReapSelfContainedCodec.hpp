@@ -829,6 +829,11 @@ public:
     uint64_t repeatedBlockRequests() const noexcept { return repeatedBlockRequests_; }
     uint64_t uniqueBlockIdentities() const noexcept { return seenBlocks_.size(); }
     uint64_t prefetchRequests() const noexcept { return prefetchRequests_; }
+    // D10-G: GPU entropy execution counters.
+    uint64_t entropyAttempts() const noexcept { return entropyAttempts_.load(std::memory_order_relaxed); }
+    uint64_t entropyCompletions() const noexcept { return entropyCompletions_.load(std::memory_order_relaxed); }
+    uint64_t entropyFallbacks() const noexcept { return entropyFallbacks_.load(std::memory_order_relaxed); }
+    uint64_t entropyBytes() const noexcept { return entropyBytes_.load(std::memory_order_relaxed); }
 
     // D10-E: optional native GPU entropy decoder (byte-exact vs CPU). When set,
     // Entropy (0x07) blocks are reconstructed on GPU first; on failure the
@@ -997,6 +1002,12 @@ private:
     }
     std::unique_ptr<Pool> pool_;
     std::function<bool(const uint8_t*, size_t, uint8_t*, size_t)> gpuDecoder_;
+    // D10-G: GPU entropy execution counters (byte-exact validation).
+    mutable std::atomic<uint64_t> entropyAttempts_{0};
+    mutable std::atomic<uint64_t> entropyCompletions_{0};
+    mutable std::atomic<uint64_t> entropyFallbacks_{0};
+    mutable std::atomic<uint64_t> entropyBytes_{0};
+    mutable std::atomic<uint64_t> entropyParityFails_{0};
 
     using Block = std::vector<uint8_t>;
     // BC02: per-block single-flight reconstruction registry. An owner decodes
@@ -1150,7 +1161,30 @@ private:
         case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
-            if (gpuDecoder_ && gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes)) return true;
+            if (gpuDecoder_) {
+                entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
+                if (gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes)) {
+                    entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
+                    entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
+                    // D10-G: optional byte-exact validation vs CPU reference.
+                    static const bool validate = std::getenv("RAWRXD_ENTROPY_VALIDATE") != nullptr;
+                    if (validate) {
+                        std::vector<uint8_t> ref(r.decodedBytes);
+                        if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes) ||
+                            std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
+                            std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
+                                         (unsigned long long)i, r.encodedBytes, r.decodedBytes);
+                            entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
+                            // GPU bytes are wrong: fall back to CPU for correctness.
+                            DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes);
+                            entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
+                            return true;
+                        }
+                    }
+                    return true;
+                }
+                entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
+            }
             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=outBytes) return false; std::memcpy(out,base.data(),outBytes); return true; }

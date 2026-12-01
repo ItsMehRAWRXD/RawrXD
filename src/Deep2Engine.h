@@ -509,6 +509,10 @@ namespace Deep2
         // split that makes SetEnvironmentVariableA invisible to std::getenv.
         void setPackageCacheBudgetBytes(uint64_t bytes);
 
+        // D10-G: GPU entropy reconstruction counters (all zero if not package-backed).
+        void getEntropyTelemetry(uint64_t &attempts, uint64_t &completions,
+                                 uint64_t &fallbacks, uint64_t &bytes) const;
+
         // Public buffer accessors for BoltExecutor bridge
         float *getLayerTemp() { return layerTemp; }
         float *getFfnOutput() { return ffnOutput; }
