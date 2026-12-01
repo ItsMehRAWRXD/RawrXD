@@ -4035,7 +4035,21 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     // are mapped. Must run before KV alloc consumers read config.headDim.
     if (!modelWeights.useMLA && modelWeights.numHeads > 0 && !modelWeights.layers.empty())
     {
-        const auto& lw0 = modelWeights.layers[0];
+        // Nemotron layer 0 is SSM-only; derive attention geometry from the
+        // first layer that actually owns Q/K/V projections, not from the
+        // SSM layer or RoPE dimension metadata.
+        const LayerWeights* attnGeometryLayer = nullptr;
+        for (const auto& candidate : modelWeights.layers) {
+            if (candidate.wq.rows > 0 && candidate.wk.rows > 0 && candidate.wv.rows > 0) {
+                attnGeometryLayer = &candidate;
+                break;
+            }
+        }
+        if (!attnGeometryLayer) {
+            std::fprintf(stderr, "[Deep2Engine] attention geometry unavailable after bind\n");
+        }
+        if (attnGeometryLayer) {
+        const auto& lw0 = *attnGeometryLayer;
         if (lw0.wq.rows > 0 && (lw0.wq.rows % modelWeights.numHeads) == 0)
         {
             const size_t boundHeadDim = lw0.wq.rows / modelWeights.numHeads;
@@ -4062,6 +4076,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         printf("[Deep2Engine] HEADDIM_SYNC_POST_BIND config.headDim=%zu modelWeights.headDim=%zu "
                "kvHeads=%zu\n",
                config.headDim, modelWeights.headDim, config.numKVHeads);
+        }
     }
 
     // MLA Q-B is authoritative for the cached Q/K head width.  GLM-4.7 and
