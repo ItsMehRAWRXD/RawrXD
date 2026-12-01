@@ -12336,9 +12336,10 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     const auto& lw = modelWeights.layers[layer];
     size_t hiddenDim = config.hiddenDim;
 
-    if (!lw.hasSSM || !lw.ssmIn.data || !lw.ssmOut.data || !lw.ssmA.data ||
-        !lw.ssmD.data || !lw.ssmConv1d.data || !lw.ssmConv1dBias.data ||
-        !lw.ssmNorm.data)
+    if (!lw.hasSSM || !lw.ssmIn.hasLogicalBacking() || !lw.ssmOut.hasLogicalBacking() ||
+        !lw.ssmA.hasLogicalBacking() || !lw.ssmD.hasLogicalBacking() ||
+        !lw.ssmConv1d.hasLogicalBacking() || !lw.ssmConv1dBias.hasLogicalBacking() ||
+        !lw.ssmNorm.hasLogicalBacking())
     {
         fprintf(stderr,
                 "[SSM_FATAL] layer=%zu missing required Mamba-2 SSM tensors "
@@ -12477,6 +12478,36 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     if (layer == 86)
         traceActivation("L86.ssm_in", proj, ssmInRows);
 
+    // Small SSM vectors and the depthwise convolution are consumed directly
+    // by the selective scan, so acquire them through the same physical range
+    // provider instead of dereferencing a null logical descriptor.
+    std::vector<uint8_t> convWLease, convBiasLease, aLease, dLease, dtLease, normLease;
+    auto acquireDirect = [&](const WeightTensor& wt, std::vector<uint8_t>& storage) -> const void* {
+        if (wt.data) return wt.data;
+        if (!wt.deferredRom || !elasticResidency_) return nullptr;
+        Deep2::ElasticResidencyManager::RangeRequest req{};
+        req.tensorName = wt.name;
+        req.byteOffset = 0;
+        req.byteLength = wt.sizeBytes;
+        req.alignment = 4096;
+        Deep2::ElasticResidencyManager::RangeHandle lease{};
+        const auto status = elasticResidency_->AcquireRange(req, lease);
+        if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !lease.ready || !lease.cpuPtr)
+            throw std::runtime_error("SSM ROM range acquisition failed: " + wt.name);
+        storage.resize(wt.sizeBytes);
+        std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        elasticResidency_->ReleaseRange(lease.leaseId);
+        return storage.data();
+    };
+    const void* convWPtr = acquireDirect(lw.ssmConv1d, convWLease);
+    const void* convBiasPtr = acquireDirect(lw.ssmConv1dBias, convBiasLease);
+    const void* aPtr = acquireDirect(lw.ssmA, aLease);
+    const void* dPtr = acquireDirect(lw.ssmD, dLease);
+    const void* dtPtr = acquireDirect(lw.ssmDtBias, dtLease);
+    const void* normPtr = acquireDirect(lw.ssmNorm, normLease);
+    if (!convWPtr || !convBiasPtr || !aPtr || !dPtr || !dtPtr || !normPtr)
+        throw std::runtime_error("SSM deferred operand unavailable");
+
     // Split proj: z [d_inner], xBC [d_conv_dim], dt [d_dt]
     float* z = proj;                                       // [d_inner]
     float* xBC = proj + dInner;                            // [d_conv_dim]
@@ -12485,8 +12516,8 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     // ── Step 2: Causal conv1d on xBC (in-place) ──
     float* convStatePtr = ssmMambaConvState + layer * dConv * dConvDim;
 
-    const float* convW = (const float*)lw.ssmConv1d.data;
-    const float* convBias = (const float*)lw.ssmConv1dBias.data;
+    const float* convW = (const float*)convWPtr;
+    const float* convBias = (const float*)convBiasPtr;
     // Shift conv state: state[k] = state[k-1] for k=d_conv-1..1
     // Use memmove because source and destination ranges overlap.
     for (size_t k = dConv - 1; k > 0; --k)
@@ -12522,9 +12553,9 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     float* C = convOut + dInner + groups * groupState;           // [groups * groupState]
 
     // ── Step 4: Selective scan (Mamba-2) ──
-    const float* aParam = (const float*)lw.ssmA.data;
-    const float* dParam = (const float*)lw.ssmD.data;
-    const float* dtBias = (const float*)lw.ssmDtBias.data;
+    const float* aParam = (const float*)aPtr;
+    const float* dParam = (const float*)dPtr;
+    const float* dtBias = (const float*)dtPtr;
     float* statePtr = ssmMambaState + layer * ssmMambaDInner * ssmMambaDState;      // [d_inner, d_state]
     float* yInner = ssmTemp;                                   // [d_inner]
 
@@ -12588,7 +12619,7 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     // one RMS over all inner channels.  This mirrors the production reference
     // in runtime_graph_executor.cpp and avoids the previous double-gating /
     // per-group scale error that inflated the residual stream.
-    const float* normW = (const float*)lw.ssmNorm.data;
+    const float* normW = (const float*)normPtr;
     double gatedSumSq = 0.0;
     for (size_t i = 0; i < dInner; ++i)
     {
