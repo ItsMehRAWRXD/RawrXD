@@ -152,6 +152,37 @@ public:
         return true;
     }
 
+    // Raw shard read [off, off+n) from ROM backing via the fixed buffer.  This
+    // is the production supplier entry point for ElasticResidencyManager's
+    // IPhysicalBackend: the residency state machine (Cold→WarmCompressed) reads
+    // quantized ranges through here instead of an eager full-model mapping.
+    bool readShard(uint32_t shard, uint64_t off, uint64_t n, void* dst,
+                   std::string& error) {
+        if (shard >= shardPaths_.size()) { error = "shard index out of range"; return false; }
+        std::ifstream in(shardPaths_[shard], std::ios::binary);
+        if (!in) { error = "shard open failed: " + shardPaths_[shard]; return false; }
+        in.seekg(static_cast<std::streamoff>(off), std::ios::beg);
+        if (!in) { error = "shard seek failed"; return false; }
+        uint8_t* out = static_cast<uint8_t*>(dst);
+        uint64_t remaining = n;
+        size_t wrote = 0;
+        while (remaining) {
+            const size_t chunk = static_cast<size_t>(
+                (std::min)(remaining, static_cast<uint64_t>(buffer_.size())));
+            in.read(reinterpret_cast<char*>(out + wrote),
+                    static_cast<std::streamsize>(chunk));
+            if (in.gcount() != static_cast<std::streamsize>(chunk)) {
+                error = "short shard read";
+                return false;
+            }
+            wrote += chunk;
+            remaining -= chunk;
+            ++stats_.reads;
+            stats_.bytesRead += chunk;
+        }
+        return true;
+    }
+
     // Resolve a sub-range [byteOffset, byteOffset+bytes) of a logical tensor
     // directly from ROM backing WITHOUT materializing the full tensor.  Enables
     // tensors larger than the residency budget to be consumed through aligned

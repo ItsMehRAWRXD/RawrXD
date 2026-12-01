@@ -4,6 +4,7 @@
 #include "StreamEngine.hpp"
 #include "NVMeStream.h"
 #include "PlasmaGovernor.hpp"
+#include "deep2/vwa/RomPhysicalBackend.hpp"
 
 namespace Deep2 {
 bool LivePath_SampleThermal(rawrxd::PlasmaGovernor* plasma);

@@ -31,6 +31,7 @@
 #include "TensorResidencyCache.hpp"
 #include "ResidencyManager.hpp"
 #include "ElasticResidencyManager.hpp"
+#include "deep2/vwa/RomPhysicalBackend.hpp"
 #include "CycloneScheduler.hpp"
 #include "Deep2LivePath.hpp"
 #include "RouterPrefetchTelemetry.hpp"
@@ -1042,6 +1043,10 @@ namespace Deep2
 
         // Batch 15: ElasticResidencyManager — representation-aware, async prefetch
         std::unique_ptr<ElasticResidencyManager> elasticResidency_;
+        // Owned for the lifetime of the Elastic manager.  When
+        // RAWRXD_REAP_ROM_MANIFEST is set this is the sole Cold->Warm source;
+        // registrations deliberately omit mapped sourceData below.
+        std::unique_ptr<Deep2::vwa::RomPhysicalBackend> reapRomBackend_;
         bool elasticResidencyEnabled_ = false;
 
         // Cyclone: temporal prediction over Elastic (live generate)

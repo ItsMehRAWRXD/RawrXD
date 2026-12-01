@@ -2483,6 +2483,7 @@ static int selfContained(int argc, char** argv) {
         put64(t.blockCount);
     }
     // Write records.
+    out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
     put32(static_cast<uint32_t>(records.size()));
     for (const auto& r : records) {
         put64(r.logicalOffset); put64(r.payloadOffset);

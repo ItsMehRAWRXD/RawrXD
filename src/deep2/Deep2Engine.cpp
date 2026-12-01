@@ -4307,9 +4307,12 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             {
                 if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
                 {
+                    const bool romBacked = reapRomBackend_ != nullptr && wt.hasFileBacking;
                     elasticResidency_->RegisterTensor(wt.name, static_cast<uint32_t>(layerIdx), expertIdx,
-                                                      0,  // fileOffset: not used for single-shard (data already mapped)
-                                                      wt.sizeBytes, ggmlTypeToTensorFormat(wt.type), wt.data);
+                                                      romBacked ? wt.fileOffset : 0,
+                                                      wt.sizeBytes, ggmlTypeToTensorFormat(wt.type),
+                                                      romBacked ? nullptr : wt.data,
+                                                      static_cast<uint32_t>(wt.shardId));
                 }
             };
             registerElastic(lw.wq, ~0u);
@@ -4346,21 +4349,35 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         }
         if (modelWeights.tokenEmbed.data && modelWeights.tokenEmbed.sizeBytes > 0)
         {
+            const bool romBacked = reapRomBackend_ != nullptr && modelWeights.tokenEmbed.hasFileBacking;
             elasticResidency_->RegisterTensor(
-                modelWeights.tokenEmbed.name, ~0u, ~0u, 0, modelWeights.tokenEmbed.sizeBytes,
-                ggmlTypeToTensorFormat(modelWeights.tokenEmbed.type), modelWeights.tokenEmbed.data);
+                modelWeights.tokenEmbed.name, ~0u, ~0u,
+                romBacked ? modelWeights.tokenEmbed.fileOffset : 0,
+                modelWeights.tokenEmbed.sizeBytes,
+                ggmlTypeToTensorFormat(modelWeights.tokenEmbed.type),
+                romBacked ? nullptr : modelWeights.tokenEmbed.data,
+                static_cast<uint32_t>(modelWeights.tokenEmbed.shardId));
         }
         if (modelWeights.lmHead.data && modelWeights.lmHead.sizeBytes > 0)
         {
-            elasticResidency_->RegisterTensor(modelWeights.lmHead.name, ~0u, ~0u, 0, modelWeights.lmHead.sizeBytes,
+            const bool romBacked = reapRomBackend_ != nullptr && modelWeights.lmHead.hasFileBacking;
+            elasticResidency_->RegisterTensor(modelWeights.lmHead.name, ~0u, ~0u,
+                                              romBacked ? modelWeights.lmHead.fileOffset : 0,
+                                              modelWeights.lmHead.sizeBytes,
                                               ggmlTypeToTensorFormat(modelWeights.lmHead.type),
-                                              modelWeights.lmHead.data);
+                                              romBacked ? nullptr : modelWeights.lmHead.data,
+                                              static_cast<uint32_t>(modelWeights.lmHead.shardId));
         }
         if (modelWeights.finalNorm.data && modelWeights.finalNorm.sizeBytes > 0)
         {
+            const bool romBacked = reapRomBackend_ != nullptr && modelWeights.finalNorm.hasFileBacking;
             elasticResidency_->RegisterTensor(
-                modelWeights.finalNorm.name, ~0u, ~0u, 0, modelWeights.finalNorm.sizeBytes,
-                ggmlTypeToTensorFormat(modelWeights.finalNorm.type), modelWeights.finalNorm.data);
+                modelWeights.finalNorm.name, ~0u, ~0u,
+                romBacked ? modelWeights.finalNorm.fileOffset : 0,
+                modelWeights.finalNorm.sizeBytes,
+                ggmlTypeToTensorFormat(modelWeights.finalNorm.type),
+                romBacked ? nullptr : modelWeights.finalNorm.data,
+                static_cast<uint32_t>(modelWeights.finalNorm.shardId));
         }
         printf("[Deep2Engine] ElasticResidencyManager: registered all tensors\n");
     }
@@ -13866,6 +13883,27 @@ void Deep2Engine::enableElasticResidency(bool enable)
     if (enable && !elasticResidency_)
     {
         elasticResidency_ = std::make_unique<ElasticResidencyManager>();
+        {
+            std::string romError;
+            reapRomBackend_.reset(Deep2::vwa::RomPhysicalBackend::OpenFromEnv(romError));
+            if (const char* manifest = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
+                manifest && *manifest && !reapRomBackend_)
+            {
+                std::fprintf(stderr,
+                             "[Deep2Engine] REAP ROM manifest rejected: %s\n",
+                             romError.c_str());
+                elasticResidency_.reset();
+                elasticResidencyEnabled_ = false;
+                return;
+            }
+            if (reapRomBackend_)
+            {
+                elasticResidency_->SetPhysicalBackend(reapRomBackend_.get());
+                std::fprintf(stderr,
+                             "[Deep2Engine] REAP ROM physical backend bound: %s\n",
+                             reapRomBackend_->manifestPath().c_str());
+            }
+        }
         ElasticDynamicProbe probe{};
         ElasticBudget_ProbeHost(probe);
         probe.layers = (uint32_t)(config.numLayers ? config.numLayers : modelWeights.numLayers);
@@ -13909,6 +13947,7 @@ void Deep2Engine::enableElasticResidency(bool enable)
         enableCyclone(false);
         elasticResidency_->Shutdown();
         elasticResidency_.reset();
+        reapRomBackend_.reset();
         printf("[Deep2Engine] ElasticResidencyManager shut down\n");
     }
 }
