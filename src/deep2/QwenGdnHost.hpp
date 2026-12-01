@@ -10,7 +10,7 @@
 namespace Deep2 {
 
 inline bool GdnWtOk(const WeightTensor& w) {
-    return w.data != nullptr && w.sizeBytes > 0;
+    return w.hasLogicalBacking() && w.sizeBytes > 0;
 }
 
 // Descriptor-only: true when GDN tensors are bound even before residency

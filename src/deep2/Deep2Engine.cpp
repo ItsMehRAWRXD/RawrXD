@@ -10106,6 +10106,9 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
 
     const auto& lw = modelWeights.layers[layer];
     size_t hiddenDim = config.hiddenDim;
+    const auto logical = [](const WeightTensor& wt) noexcept {
+        return wt.hasLogicalBacking() && wt.sizeBytes > 0;
+    };
     // Nemotron-H is a hybrid stack: some blocks contain attention, some a
     // selective-scan mixer, and some a dense MLP.  Do not force every block
     // through the Llama attention-residual + FFN-residual schedule.  The
@@ -10116,13 +10119,20 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     const bool isNemotronSsm = IsNemotronSsmLayer(lw);
     const bool hasAttention =
         (isGdn || !lw.hasSSM) &&
-        (lw.wq.data || lw.wqkv.data ||
-         (modelWeights.useMLA && lw.attnQ_a.data && lw.attnQ_b.data) ||
-         (modelWeights.useMLA && lw.wq.data && lw.attnKV_a_mqa.data && lw.attnK_b.data));
-    const bool hasMoEFFN = lw.moeRouter.data && lw.moeRouter.sizeBytes > 0;
-    const bool hasDenseFFN = lw.wGate.data || lw.wUp.data || lw.wDown.data;
+        (logical(lw.wq) || logical(lw.wqkv) ||
+         (modelWeights.useMLA && logical(lw.attnQ_a) && logical(lw.attnQ_b)) ||
+         (modelWeights.useMLA && logical(lw.wq) && logical(lw.attnKV_a_mqa) && logical(lw.attnK_b)));
+    const bool hasMoEFFN = logical(lw.moeRouter);
+    const bool hasDenseFFN = logical(lw.wGate) || logical(lw.wUp) || logical(lw.wDown);
     const bool hasMixer = isNemotronSsm || hasMoEFFN || hasDenseFFN;
-    const bool hasDedicatedMixerNorm = lw.ffnNorm.data != nullptr;
+    const bool hasDedicatedMixerNorm = logical(lw.ffnNorm);
+    if (layer < 4) {
+        std::fprintf(stderr, "[WHA_LAYER] layer=%zu ssm=%d attention=%d moe=%d dense=%d mixer=%d ssmIn=%d ssmOut=%d\n",
+                     layer, isNemotronSsm ? 1 : 0, hasAttention ? 1 : 0,
+                     hasMoEFFN ? 1 : 0, hasDenseFFN ? 1 : 0, hasMixer ? 1 : 0,
+                     logical(lw.ssmIn) ? 1 : 0, logical(lw.ssmOut) ? 1 : 0);
+        std::fflush(stderr);
+    }
     if (Deep2DebugEnabled()) {
         fprintf(stderr, "[DBG-FWD] enter layer=%zu seqLen=%zu liveSeq=%zu\n", layer, seqLen, liveSeq);
         fflush(stderr);
@@ -10400,7 +10410,7 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
         {
             RMSNormW(lw.ffnNorm, output, layerTemp, hiddenDim, modelWeights.normEps);
         }
-        else if (lw.attnPostNorm.data && lw.attnPostNorm.sizeBytes > 0)
+        else if (logical(lw.attnPostNorm))
         {
             RMSNormW(lw.attnPostNorm, output, layerTemp, hiddenDim, modelWeights.normEps);
         }
@@ -10512,7 +10522,7 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     Deep2ValidateVector("FFN_OUTPUT", layer, ffnOutput, hiddenDim);
 
     // Gemma sandwich: post_ffw_norm on FFN out BEFORE residual add.
-    if (hasMixer && lw.ffnPostNorm.data && lw.ffnPostNorm.sizeBytes > 0)
+    if (hasMixer && logical(lw.ffnPostNorm))
     {
         static bool s_sandwichFfnLogged = false;
         if (!s_sandwichFfnLogged)
@@ -13529,17 +13539,14 @@ void Deep2Engine::computeSharedExpertFFN(size_t layer, const float* input, float
 {
     size_t hiddenDim = config.hiddenDim;
 
-    if (!moeWeightsLoader_)
-    {
-        memset(output, 0, hiddenDim * sizeof(float));
-        return;
-    }
-
-    // Use the layer's shared expert weights if mapped from GGUF
+    // Use the layer's shared expert weights when logically bound.  ROM mode
+    // intentionally has no eager MoEWeightsLoader; the projections below use
+    // LinearW, which owns the range lease for deferred operands.
     const auto& lw = modelWeights.layers[layer];
 
     // Check if shared expert weights were mapped during loadModel
-    if (lw.moeSharedGate.data && lw.moeSharedUp.data && lw.moeSharedDown.data)
+    if (lw.moeSharedGate.hasLogicalBacking() && lw.moeSharedUp.hasLogicalBacking() &&
+        lw.moeSharedDown.hasLogicalBacking())
     {
         // Prefer tensor geometry (shexp rows = n_shared * expert_ff).
         size_t sharedDim = lw.moeSharedGate.rows > 0 ? lw.moeSharedGate.rows
