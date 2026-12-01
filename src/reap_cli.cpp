@@ -1123,6 +1123,53 @@ static double tokenRetention(const std::string& reference,
     return static_cast<double>(prefix) / static_cast<double>(n);
 }
 
+// Topology-aware retention: snap a size-derived expert count to the nearest
+// routing-contract-valid count.  The contract (ReapExport::Router) requires
+// keep % groups == 0 and top <= used*(keep/groups); the minimum valid count is
+// ceil(top/used)*groups.  A physical size target that falls below this minimum
+// cannot be met by pruning alone -- the smallest valid topology is returned so
+// the caller produces the smallest structurally valid artifact and reports the
+// true minimum instead of failing or forcing an invalid layout.  Best-effort:
+// if the routing metadata is absent the size-derived count is returned unchanged.
+static uint32_t snapToRoutingContract(Deep2::GGUFLoader& loader,
+                                      const std::string& arch,
+                                      uint32_t original,
+                                      uint32_t derived) {
+    auto readU = [&](const std::string& field, uint64_t& out) -> bool {
+        for (const std::string& key : {arch + "." + field, std::string(field)}) {
+            const std::string v = loader.getMetaString(key, "");
+            if (!v.empty()) {
+                try { out = std::stoull(v); return true; } catch (...) {}
+            }
+        }
+        return false;
+    };
+    if (!original || derived == 0) return derived;
+    uint64_t top = 0, groups = 0, used = 0, width = 0;
+    readU("expert_used_count", top);
+    readU("expert_group_count", groups);
+    readU("expert_group_used_count", used);
+    readU("experts_per_group", width);
+    uint64_t g = groups;
+    if (width && original % width == 0) {
+        const uint64_t d = original / width;
+        if (g && g != d) return derived; // contradictory metadata: leave as-is
+        g = d;
+    }
+    if (!g) g = 1;
+    if (g > 1 && !used) return derived; // grouped but no used-count: cannot resolve
+    const uint64_t u = used ? used : 1;
+    uint64_t minKeep = (top + u - 1) / u;
+    if (minKeep < 1) minKeep = 1;
+    uint64_t minValid = minKeep * g;
+    if (minValid > original) return derived;
+    uint64_t keep = (static_cast<uint64_t>(derived) / g) * g; // snap down to group multiple
+    if (keep < minValid) keep = minValid;                     // never below top-k minimum
+    if (keep > original) keep = original;
+    if (top > u * (keep / g)) keep = minValid;                // re-check top constraint
+    return static_cast<uint32_t>(keep);
+}
+
 static bool writeSelectionManifest(const std::string& path,
                                    const std::string& model,
                                    const std::string& calibration,
@@ -1906,6 +1953,23 @@ static int processAutoModel(const std::string& model,
                         deriveError + " | source_type_bytes:" + ledger);
         }
         return fail("REAP_TARGET_BELOW_FLOOR", deriveError);
+    }
+
+    // Evaluate routing-valid retention BEFORE invoking the writer.  A size-only
+    // count can violate the checkpoint bank/top-k/group contract (e.g. Kimi
+    // top-k=8); snap to the nearest valid topology so the physical writer is
+    // never called with an incompatible layout.  If the valid minimum exceeds
+    // the size-derived count, the smallest structurally valid artifact is
+    // produced and the plan reports the true minimum (target may be exceeded).
+    if (!fitsAlready && options.activeExpertsText.empty()) {
+        const uint32_t snapped = snapToRoutingContract(
+            loader, architecture, static_cast<uint32_t>(topology.maxExpertsPerLayer),
+            activeExperts);
+        if (snapped != activeExperts) {
+            activeExperts = snapped;
+            estimatedExpertBytes = activeExperts * topology.sumSliceBytes;
+            estimatedOutputBytes = topology.nonExpertBytes + estimatedExpertBytes;
+        }
     }
 
     double qualityFloor = 0.95;
