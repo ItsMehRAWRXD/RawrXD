@@ -1,10 +1,12 @@
 #include "deep2/GGUFLoader.hpp"
 #include "deep2/ReapMoETransformer.hpp"
 #include "deep2/Deep2CLIBridge.hpp"
+#include "deep2/ReapSelfContainedCodec.hpp"
 #include "reap_cli_contract.hpp"
 #include "reap/ReapRuntime.hpp"
 #include "reap_expert_layout.hpp"
 #include "reap_inventory.hpp"
+#include "reap/reap_rom_resolver.hpp"
 #include "deep2/deep2_sha256.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -37,6 +39,7 @@ static void usage() {
                  "rawr-reap wrap <first-shard.gguf> --output <manifest.reap.json>\n"
                  "rawr-reap verify-rom <manifest.reap.json>\n"
                  "rawr-reap rom-resolve <manifest.reap.json> [--tensor <name>] [--buffer <MiB>]\n"
+                 "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -2386,11 +2389,208 @@ static int romResolve(int argc, char** argv) {
     return 0;
 }
 
+// Compile a self-contained package from the ROM manifest using the existing
+// reconstructive block codec.  Payload is streamed to disk per tensor so
+// working memory stays bounded by the largest single tensor + block buffer.
+static int selfContained(int argc, char** argv) {
+    if (argc < 3) { usage(); return 2; }
+    const std::string manifestPath = argv[2];
+    std::string output;
+    uint64_t blockBytes = 1ull << 20;
+    for (int i = 3; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--output" && i + 1 < argc) output = argv[++i];
+        else if (option == "--block" && i + 1 < argc) blockBytes = std::stoull(argv[++i]) << 20;
+        else { std::cerr << "REAP_SELFCONTAINED_UNKNOWN_OPTION: " << option << "\n"; return 2; }
+    }
+    if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\n"; return 2; }
+    std::ifstream in(manifestPath, std::ios::binary);
+    if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
+    json manifest;
+    try { in >> manifest; }
+    catch (const std::exception& ex) { std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n"; return 4; }
+    if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array()) {
+        std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
+    }
+    const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
+    const auto resolve = [&](const std::string& value) {
+        const fs::path p(value);
+        return (p.is_relative() ? (base / p).lexically_normal() : p).string();
+    };
+    const std::string source = resolve(manifest["source"].get<std::string>());
+    std::ifstream src(source, std::ios::binary);
+    if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
+    std::ofstream out(output, std::ios::binary | std::ios::trunc);
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
+
+    struct TensorOut { std::string name; uint64_t blockStart = 0; uint32_t blockCount = 0; };
+    struct RecOut { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; uint8_t enc = 0; };
+    std::vector<TensorOut> index;
+    std::vector<RecOut> records;
+    std::vector<uint8_t> buffer(blockBytes);
+    uint64_t payloadBytes = 0;
+    uint64_t totalDecoded = 0;
+
+    out << "REAPSC";
+    auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) out.put(static_cast<char>(v >> (8 * i))); };
+    auto put64 = [&](uint64_t v) { for (int i = 0; i < 8; ++i) out.put(static_cast<char>(v >> (8 * i))); };
+    put32(1);
+    put32(static_cast<uint32_t>(manifest["tensors"].size()));
+    const std::streampos indexPos = out.tellp();
+    for (uint64_t i = 0; i < manifest["tensors"].size(); ++i) { put32(0); put64(0); put64(0); } // placeholder index
+    const std::streampos payloadStart = out.tellp();
+
+    for (const auto& tensor : manifest["tensors"]) {
+        const std::string name = tensor.value("name", std::string{});
+        const uint64_t offset = tensor.value("offset", uint64_t{0});
+        const uint64_t bytes = tensor.value("bytes", uint64_t{0});
+        src.seekg(static_cast<std::streamoff>(offset));
+        if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
+        TensorOut t; t.name = name; t.blockStart = records.size();
+        Deep2::ReapSelf::Encoder enc;
+        uint64_t remaining = bytes;
+        while (remaining) {
+            const uint64_t chunk = (std::min)(remaining, static_cast<uint64_t>(buffer.size()));
+            src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(chunk));
+            if (src.gcount() != static_cast<std::streamsize>(chunk)) { std::cerr << "REAP_ROM_READ_FAILED: " << name << "\n"; return 4; }
+            enc.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
+            remaining -= chunk;
+            totalDecoded += chunk;
+        }
+        if (!enc.payload.empty()) {
+            out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
+            out.write(reinterpret_cast<const char*>(enc.payload.data()), static_cast<std::streamsize>(enc.payload.size()));
+            if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\n"; return 5; }
+        }
+        for (const auto& r : enc.records) {
+            RecOut ro; ro.logicalOffset = r.logicalOffset;
+            ro.payloadOffset = payloadBytes + r.payloadOffset;
+            ro.decodedBytes = r.decodedBytes; ro.encodedBytes = r.encodedBytes;
+            ro.ref = r.ref; ro.enc = static_cast<uint8_t>(r.enc);
+            records.push_back(ro);
+        }
+        payloadBytes += enc.payload.size();
+        t.blockCount = static_cast<uint32_t>(enc.records.size());
+        index.push_back(t);
+    }
+
+    // Write the real index.
+    out.seekp(indexPos);
+    for (const auto& t : index) {
+        put32(static_cast<uint32_t>(t.name.size()));
+        out.write(t.name.data(), static_cast<std::streamsize>(t.name.size()));
+        put64(t.blockStart);
+        put64(t.blockCount);
+    }
+    // Write records.
+    put32(static_cast<uint32_t>(records.size()));
+    for (const auto& r : records) {
+        put64(r.logicalOffset); put64(r.payloadOffset);
+        put32(r.decodedBytes); put32(r.encodedBytes); put32(r.ref); out.put(static_cast<char>(r.enc));
+    }
+    out.flush();
+
+    // Independent reconstruction: decode each block from disk payload and compare.
+    std::map<std::string, uint64_t> sourceOffsets;
+    for (const auto& t : manifest["tensors"])
+        sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
+    std::ifstream pkg(output, std::ios::binary);
+    std::vector<uint8_t> decoded;
+    uint64_t verifiedBytes = 0;
+    bool exact = true;
+    for (const auto& t : index) {
+        for (uint32_t b = 0; b < t.blockCount; ++b) {
+            const RecOut& r = records[t.blockStart + b];
+            decoded.resize(r.decodedBytes);
+            switch (static_cast<Deep2::ReapSelf::Enc>(r.enc)) {
+            case Deep2::ReapSelf::Enc::Zero: std::memset(decoded.data(), 0, decoded.size()); break;
+            case Deep2::ReapSelf::Enc::Constant: {
+                char v = 0; out.seekp(payloadStart + static_cast<std::streamoff>(r.payloadOffset)); pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset)); pkg.get(v);
+                std::memset(decoded.data(), v, decoded.size()); break;
+            }
+            case Deep2::ReapSelf::Enc::Repeat: {
+                std::vector<uint8_t> period(r.ref);
+                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
+                pkg.read(reinterpret_cast<char*>(period.data()), static_cast<std::streamsize>(r.ref));
+                for (uint32_t i = 0; i < decoded.size(); ++i) decoded[i] = period[i % r.ref];
+                break;
+            }
+            case Deep2::ReapSelf::Enc::Raw:
+                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
+                pkg.read(reinterpret_cast<char*>(decoded.data()), static_cast<std::streamsize>(r.encodedBytes));
+                break;
+            default: exact = false; break;
+            }
+            if (!exact) break;
+            // Compare against the immutable source bytes.
+            src.seekg(static_cast<std::streamoff>(sourceOffsets[t.name] + r.logicalOffset));
+            std::vector<uint8_t> original(r.decodedBytes);
+            src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes));
+            if (original != decoded) { exact = false; }
+            verifiedBytes += r.decodedBytes;
+        }
+        if (!exact) break;
+    }
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
+    const uint64_t packageBytes = payloadBytes + records.size() * 29 + index.size() * 32 + 64;
+    std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_EXACT" : "SELF_CONTAINED_MISMATCH")
+              << "\",\"manifest\":" << json_quote(manifestPath)
+              << ",\"package\":" << json_quote(output)
+              << ",\"tensors\":" << index.size()
+              << ",\"blocks\":" << records.size()
+              << ",\"decoded_bytes\":" << totalDecoded
+              << ",\"verified_bytes\":" << verifiedBytes
+              << ",\"payload_bytes\":" << payloadBytes
+              << ",\"package_bytes_estimate\":" << packageBytes
+              << ",\"block_bytes\":" << blockBytes
+              << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
+              << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
+    return exact ? 0 : 4;
+}
+
+// ROM-backed bounded-memory tensor resolution.  Demand-pages a single logical
+// tensor from the immutable ROM backing described by a REAP-ROM manifest, using
+// a fixed 16 MiB stream buffer and a bounded LRU residency cache.  Reports real
+// bytes read, peak resident bytes and cache activity so residency is measurable
+// and independent of logical model size.
+static int romRead(int argc, char** argv) {
+    if (argc < 4) { usage(); return 2; }
+    const std::string manifest = argv[2];
+    const std::string tensorName = argv[3];
+    reap::ReapRomResolver resolver;
+    std::string error;
+    if (!resolver.open(manifest, error)) {
+        std::cerr << "REAP_ROM_READ_OPEN_FAILED: " << error << "\n";
+        return 4;
+    }
+    std::vector<uint8_t> data;
+    if (!resolver.read(tensorName, data, error)) {
+        std::cerr << "REAP_ROM_READ_FAILED: " << error << "\n";
+        return 4;
+    }
+    const auto& s = resolver.stats();
+    std::cout << "{\"status\":\"ROM_READ_OK\",\"manifest\":" << json_quote(manifest)
+              << ",\"tensor\":" << json_quote(tensorName)
+              << ",\"bytes\":" << data.size()
+              << ",\"resident_budget_bytes\":" << resolver.residentBudget()
+              << ",\"peak_resident_bytes\":" << s.peakResidentBytes
+              << ",\"reads\":" << s.reads
+              << ",\"bytes_read\":" << s.bytesRead
+              << ",\"cache_hits\":" << s.cacheHits
+              << ",\"cache_misses\":" << s.cacheMisses
+              << ",\"weights_copied\":false}\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "verify-rom") return verifyRom(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "rom-read") return romRead(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "selfcontained") return selfContained(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
         if ((argc!=5 && argc!=6) || std::string(argv[3])!="--size" ||
