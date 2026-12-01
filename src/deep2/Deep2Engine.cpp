@@ -7482,6 +7482,8 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
         const size_t rowBytes = ggml_row_size(static_cast<ggml_type>(wt.type), wt.cols);
         if (rowBytes == 0) throw std::runtime_error("LinearW: invalid ROM row geometry");
         const size_t tileBytes = 16ULL * 1024ULL * 1024ULL;
+        if (rowBytes > tileBytes)
+            throw std::runtime_error("LinearW: quantized row exceeds ROM tile budget: " + wt.name);
         const size_t rowsPerTile = (std::max)(size_t{1}, tileBytes / rowBytes);
         for (size_t first = 0; first < outDim; first += rowsPerTile)
         {
@@ -7499,8 +7501,14 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             tile.data = range.cpuPtr;
             tile.deferredRom = false;
             tile.rows = last - first;
-            LinearW_Range(tile, input, output + first, 0, last - first, wt.cols);
-            elasticResidency_->ReleaseRange(range.leaseId);
+            try {
+                LinearW_Range(tile, input, output + first, 0, last - first, wt.cols);
+            } catch (...) {
+                elasticResidency_->ReleaseRange(range.leaseId);
+                throw;
+            }
+            if (!elasticResidency_->ReleaseRange(range.leaseId))
+                throw std::runtime_error("LinearW: ROM range release failed: " + wt.name);
         }
         if (bias)
             for (size_t i = 0; i < outDim; ++i) output[i] += bias[i];
