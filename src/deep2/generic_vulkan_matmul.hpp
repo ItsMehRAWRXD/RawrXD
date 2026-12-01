@@ -16,7 +16,7 @@ struct MatVecSlice {
 // Vulkan backend.  The weight layout is the ordinary GGUF row-major layout:
 // [cols, rows], with one complete quantization row per output.  This adapter
 // is deliberately narrow: it exists for quantization formats that Deep2's
-// hand-written quant-dot shader does not cover yet (currently IQ2_S/MXFP4/BF16).
+// hand-written quant-dot shader does not cover yet (currently F32/IQ2_S/MXFP4/BF16).
 // It never silently substitutes a CPU result; false means no GPU result was
 // produced and the caller owns the explicit fallback decision.
 bool MatVec(int32_t device,

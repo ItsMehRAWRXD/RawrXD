@@ -526,7 +526,8 @@ Role ClassifyRole(const std::string& n, int32_t& block) {
     if (n.find(".attn_k.weight") != std::string::npos) return Role::AttnK;
     if (n.find(".attn_v.weight") != std::string::npos) return Role::AttnV;
     if (n.find(".attn_o.weight") != std::string::npos) return Role::AttnO;
-    if (n.find(".attn_output.weight") != std::string::npos) return Role::AttnOutput;
+    if (n.find(".attn_output.weight") != std::string::npos ||
+        n.find(".attn_out.weight") != std::string::npos) return Role::AttnOutput;
     if (n.find(".ffn_norm.weight") != std::string::npos ||
         n.find(".post_attention_norm.weight") != std::string::npos) return Role::FfnNorm;
     // RAWRXD_GATE7_MAMBA2_001: .ssm_norm.weight is the SSM block's GATED norm,
@@ -759,6 +760,8 @@ void FillSpec(ModelSpec& s, const std::map<std::string, std::string>& m) {
     pick("expert_used_count", s.expert_used);
     pick("expert_shared_count", s.expert_shared);
     pick("expert_feed_forward_length", s.expert_ffn);
+    // GPT-OSS GGUFs use feed_forward_length for the expert width.
+    if (s.expert_ffn == 0) s.expert_ffn = s.ffn;
     s.expert_weights_norm =
         GetU(m, p + "expert_weights_norm", GetU(m, "expert_weights_norm", 0)) != 0;
     s.expert_weights_scale =

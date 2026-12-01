@@ -524,9 +524,24 @@ bool metadataCountValue(const MetaEntry& entry, uint64_t& value) {
     return value!=0 && value<=UINT32_MAX;
 }
 
+// Memoryless REAP: the tensor-data working buffer is fixed-size and independent
+// of source model size (O(1) relative to model size).  Default 16 MiB,
+// overridable via RAWRXD_REAP_STREAM_BUFFER_MB.  Never allocate a buffer
+// proportional to total model size.
+size_t streamBufferBytes() {
+    static const size_t v = [] {
+        const char* e = std::getenv("RAWRXD_REAP_STREAM_BUFFER_MB");
+        long mb = (e && *e) ? std::strtol(e, nullptr, 10) : 16;
+        if (mb < 1) mb = 1;
+        if (mb > 4096) mb = 4096;
+        return static_cast<size_t>(mb) << 20;
+    }();
+    return v;
+}
+
 bool copyRange(std::ifstream& in, std::ofstream& out, uint64_t offset, uint64_t bytes) {
     if (!in.seekg(static_cast<std::streamoff>(offset), std::ios::beg)) return false;
-    std::vector<char> buffer(1u << 20);
+    std::vector<char> buffer(streamBufferBytes());
     while (bytes) {
         const size_t chunk = static_cast<size_t>((std::min)(bytes, static_cast<uint64_t>(buffer.size())));
         in.read(buffer.data(), static_cast<std::streamsize>(chunk));
@@ -540,7 +555,7 @@ bool copyRange(std::ifstream& in, std::ofstream& out, uint64_t offset, uint64_t 
 }
 
 bool writeZeros(std::ofstream& out, uint64_t bytes) {
-    static const std::vector<char> zeros(1u << 20, 0);
+    static const std::vector<char> zeros(streamBufferBytes(), 0);
     while (bytes) {
         const size_t chunk = static_cast<size_t>((std::min)(bytes, static_cast<uint64_t>(zeros.size())));
         if (!permitTestWrite(chunk)) return false;

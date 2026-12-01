@@ -167,7 +167,7 @@ bool MatVec(int32_t device,
             float* output) {
     if (!weights || !input || !output || rows == 0 || cols == 0) return false;
     if (type != GGML_TYPE_IQ2_S && type != GGML_TYPE_MXFP4 &&
-        type != GGML_TYPE_BF16) return false;
+        type != GGML_TYPE_BF16 && type != GGML_TYPE_F32) return false;
 
     const size_t row_bytes = ggml_row_size(type, cols);
     size_t required = 0;
@@ -231,7 +231,7 @@ bool MatVecBatch(int32_t device,
     if (!slices || count == 0 || !inputs || !outputs || rows == 0 || cols == 0)
         return false;
     if (type != GGML_TYPE_IQ2_S && type != GGML_TYPE_MXFP4 &&
-        type != GGML_TYPE_BF16)
+        type != GGML_TYPE_BF16 && type != GGML_TYPE_F32)
         return false;
     if (ggml_blck_size(type) <= 0 ||
         cols % static_cast<size_t>(ggml_blck_size(type)) != 0)

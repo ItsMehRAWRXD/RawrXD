@@ -1,0 +1,11 @@
+RAWRXD_REAP_ROUTING_STATE_002
+"source hash"
+"config"
+4 8 2 3
+"first \"quoted\"
+line" 3
+"second" 2
+"third" 0
+5 2
+1 0 5 2.5 2.5
+1 2 5 2.5 2.5

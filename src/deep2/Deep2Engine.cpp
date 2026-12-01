@@ -14905,6 +14905,20 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
             std::fflush(stderr);
         }
     };
+    // A successful tryVulkanGEMV dispatch is one completed GPU operation
+    // submission.  The streaming (LinearW) path applies every projection
+    // through here rather than the resident forwardLayer() path, so without
+    // this the gpuFwd_ op counter stays zero even while real GPU GEMV
+    // dispatches execute.  Only opSubmits is incremented here: a single
+    // transformer layer contains many GEMV operations (qkv/o/gate/up/down),
+    // so layerSubmits and forwardLayers must be counted at layer-level
+    // completion, not per GEMV, or one layer of ten GEMVs would falsely
+    // report ten completed layers.  This is a counter, not a certification:
+    // the strict resident witness (Deep2GpuForward_IsReal) still requires the
+    // full op set and zero host materializations.
+    auto noteGpuForward = [&]() {
+        ++gpuFwd_.opSubmits;
+    };
     if (!vulkanInitialized_ || !vulkanEnabled_ || vulkanDevices_.empty())
     {
         gemvTrace(0, "not_initialized_or_disabled");
@@ -15017,6 +15031,7 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
                 ++vulkanRealWeightLayers_;
             QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeSubmissions.fetch_add(
                 1, std::memory_order_relaxed);
+            noteGpuForward();
             return true;
         }
         gemvTrace(7, "packed_quant_dispatch_failed");
@@ -15080,6 +15095,7 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
                 ++vulkanRealWeightLayers_;
             QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeSubmissions.fetch_add(
                 1, std::memory_order_relaxed);
+            noteGpuForward();
             return true;
         }
         else
@@ -15123,6 +15139,7 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
         }
         QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeSubmissions.fetch_add(
             1, std::memory_order_relaxed);
+        noteGpuForward();
         return true;
     }
     ++vulkanGemvFail_;

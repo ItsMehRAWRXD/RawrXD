@@ -1948,6 +1948,10 @@ static int processAutoModel(const std::string& model,
         return 0;
     }
 
+    std::string mode = options.mode;
+    std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
+    if (mode != "physical" && mode != "virtual" && mode != "streaming")
+        return fail("REAP_MODE_INVALID", options.mode);
     const bool offlinePhysical = mode == "physical" && options.calibrationPath.empty();
 
     // ---- Optional calibration (required only for measured selection) ----
@@ -2045,12 +2049,14 @@ static int processAutoModel(const std::string& model,
         if (!validated)
             return fail("REAP_PHYSICAL_VALIDATION_FAILED", check.error());
 
-        Deep2EngineHandle* engine = deep2_load_model(outputModel.c_str());
-        if (engine) {
-            generationOk = deep2_generate(engine, options.prompt.c_str(),
-                                          options.maxTokens, generated);
-            generatedTokens = generationOk ? 1 : 0;
-            deep2_free(engine);
+        if (!offlinePhysical) {
+            Deep2EngineHandle* engine = deep2_load_model(outputModel.c_str());
+            if (engine) {
+                generationOk = deep2_generate(engine, options.prompt.c_str(),
+                                              options.maxTokens, generated);
+                generatedTokens = generationOk ? 1 : 0;
+                deep2_free(engine);
+            }
         }
         // Measured original-vs-reduced comparison (objective token retention).
         if (generationOk && !options.prompt.empty()) {
@@ -2088,8 +2094,9 @@ static int processAutoModel(const std::string& model,
 #endif
     }
 
-    const bool overallPass = generationOk && validated &&
-                             (mode == "physical" ? qualityFloorPass : true);
+    const bool overallPass = transformed && validated &&
+                             (offlinePhysical || generationOk) &&
+                             (mode == "physical" && !offlinePhysical ? qualityFloorPass : true);
     std::ostringstream out;
     out << "{\"schema\":\"RAWRXD_REAP_AUTO_RESULT_001\""
         << ",\"status\":" << json_quote(overallPass ? "PASS" : "PARTIAL")

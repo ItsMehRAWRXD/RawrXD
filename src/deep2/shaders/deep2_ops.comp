@@ -29,6 +29,7 @@ const uint OP_SWIGLU   = 4u;
 const uint OP_ROPE     = 5u;
 const uint OP_ATTN     = 6u;
 const uint OP_MLA_ATTN = 7u;
+const uint OP_GPTOSS_GLU = 8u;
 
 void main() {
     uint gid = gl_GlobalInvocationID.x;
@@ -71,6 +72,16 @@ void main() {
                 ? g / (1.0 + exp(-g))
                 : g * exp(g) / (1.0 + exp(g));
             c[gid] = silu * b[gid];
+        }
+        return;
+    }
+
+    if (pc.op == OP_GPTOSS_GLU) {
+        if (gid < pc.n) {
+            float g = min(a[gid], 7.0);
+            float u = clamp(b[gid], -7.0, 7.0);
+            float silu = g * (1.0 / (1.0 + exp(-1.702 * g)));
+            c[gid] = silu * (u + 1.0);
         }
         return;
     }

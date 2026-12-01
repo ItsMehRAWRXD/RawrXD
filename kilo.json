@@ -29,7 +29,7 @@
     "skill": "allow",
     "external_directory": "allow"
   },
-  "snapshot": true,
+  "snapshot": false,
   "share": "manual",
   "compaction": {
     "auto": true,

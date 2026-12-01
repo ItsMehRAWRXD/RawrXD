@@ -1,0 +1,12 @@
+{"time_ms":15542281,"type":"begin","id":1,"thread":22468,"name":"prefill/layer_0","elapsed_ms":0,"units":0}
+{"time_ms":15542406,"type":"no_operation_progress","id":1,"thread":22468,"name":"prefill/layer_0","elapsed_ms":125,"units":0}
+{"time_ms":15542406,"type":"global_no_progress","id":0,"thread":0,"name":"inference","elapsed_ms":125,"units":0}
+{"time_ms":15542453,"type":"progress","id":1,"thread":22468,"name":"prefill/layer_0","elapsed_ms":172,"units":1}
+{"time_ms":15542453,"type":"counter","id":0,"thread":22468,"name":"gpu_dispatches","elapsed_ms":0,"units":0}
+{"time_ms":15542453,"type":"end","id":1,"thread":22468,"name":"prefill/layer_0","elapsed_ms":172,"units":1}
+{"time_ms":16048703,"type":"begin","id":1,"thread":26840,"name":"prefill/layer_0","elapsed_ms":0,"units":0}
+{"time_ms":16048812,"type":"no_operation_progress","id":1,"thread":26840,"name":"prefill/layer_0","elapsed_ms":109,"units":0}
+{"time_ms":16048812,"type":"global_no_progress","id":0,"thread":0,"name":"inference","elapsed_ms":109,"units":0}
+{"time_ms":16048859,"type":"progress","id":1,"thread":26840,"name":"prefill/layer_0","elapsed_ms":156,"units":1}
+{"time_ms":16048859,"type":"counter","id":0,"thread":26840,"name":"gpu_dispatches","elapsed_ms":0,"units":0}
+{"time_ms":16048859,"type":"end","id":1,"thread":26840,"name":"prefill/layer_0","elapsed_ms":156,"units":1}

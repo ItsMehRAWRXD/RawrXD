@@ -348,6 +348,13 @@ bool VulkanCompute::DispatchRouter(const GpuWeightView& routerWeights,
                                    std::vector<float>& weights,
                                    int topK)
 {
+    if (std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
+        std::fprintf(stderr, "[MOE_ROUTER_ADAPTER] init=%d backend=%d valid=%d type=%d rows=%u cols=%u bytes=%zu\n",
+                     initialized_ ? 1 : 0, backend_ ? 1 : 0,
+                     routerWeights.valid() ? 1 : 0, routerWeights.type,
+                     routerWeights.rows, routerWeights.cols, routerWeights.bytes);
+        std::fflush(stderr);
+    }
     if (!initialized_ || backend_ == nullptr || !routerWeights.valid()) {
         return false;
     }

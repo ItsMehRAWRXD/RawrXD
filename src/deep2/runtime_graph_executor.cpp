@@ -1678,6 +1678,21 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
         return true;
     }
 
+    // GPT-OSS router and bias tensors are F32.  Keep them on the same
+    // canonical GGML Vulkan adapter as the packed expert tensors; otherwise
+    // they fall through to the bounded CPU dequant path and invalidate the
+    // GPU-only parity receipt even though the native router dispatch exists.
+    if (w.ggml_type == GGML_TYPE_F32 && n_in > 0 && n_out > 0 &&
+        !force_cpu_ && std::getenv("DEEP2_GENERIC_VULKAN") != nullptr &&
+        GenericVulkan::MatVec(BlockVkFor(w.name), w.ggml_type, w.data,
+                              w.bytes, n_out, n_in, x.data(), y.data())) {
+        ++gpu_calls_;
+        trace_dispatch_backend_ = "vulkan-generic-ggml-f32";
+        trace_dispatch_forced_ = false;
+        trace_dispatch_fallback_.clear();
+        return true;
+    }
+
     const bool generic_quant_type =
         w.ggml_type == GGML_TYPE_IQ2_S || w.ggml_type == GGML_TYPE_MXFP4;
     if (generic_quant_type && n_in > 0 && n_out > 0) {
@@ -3839,6 +3854,10 @@ bool Executor::OpMoEExecute(const Instr& moe, const std::vector<float>& x,
         else
         {
             if (dIn > ffn) {
+                std::fprintf(stderr,
+                             "[MOE_SHAPE] block=%d down=%s dIn=%zu ffn=%zu dOut=%zu embd=%zu generic=%d kind=%d\n",
+                             (int) moe.block, downT->name.c_str(), dIn, ffn, dOut,
+                             embd, genericDownType ? 1 : 0, dKind);
                 err = "moe: down input width exceeds expert activation width";
                 return false;
             }

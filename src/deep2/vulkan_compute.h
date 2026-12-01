@@ -221,6 +221,8 @@ public:
                          uint32_t n, float eps);
     bool DispatchResidualAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& out, uint32_t n);
     bool DispatchSwiGLU(DeviceBuf& gate, DeviceBuf& up, DeviceBuf& out, uint32_t n);
+    bool DispatchGptOssActivation(DeviceBuf& gate, DeviceBuf& up,
+                                  DeviceBuf& out, uint32_t n);
     bool DispatchRope(DeviceBuf& q, DeviceBuf& k,
                       uint32_t headDim, uint32_t heads, uint32_t kvHeads,
                       uint32_t pos, float theta,

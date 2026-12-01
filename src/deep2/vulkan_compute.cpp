@@ -73,6 +73,7 @@ constexpr uint32_t OP_SWIGLU   = 4;
 constexpr uint32_t OP_ROPE     = 5;
 constexpr uint32_t OP_ATTN     = 6;
 constexpr uint32_t OP_MLA_ATTN = 7;
+constexpr uint32_t OP_GPTOSS_GLU = 8;
 
 bool mulOverflow(size_t a, size_t b, size_t& out) {
     if (a != 0 && b > std::numeric_limits<size_t>::max() / a) return true;
@@ -3230,6 +3231,13 @@ bool VulkanCompute::DispatchSwiGLU(
     return n && dispatchOps(gate,up,out,out,p,(n+63u)/64u);
 }
 
+bool VulkanCompute::DispatchGptOssActivation(
+    DeviceBuf& gate, DeviceBuf& up, DeviceBuf& out, uint32_t n)
+{
+    OpsPush p{}; p.op=OP_GPTOSS_GLU; p.n=n;
+    return n && dispatchOps(gate, up, out, out, p, (n+63u)/64u);
+}
+
 bool VulkanCompute::DispatchRope(
     DeviceBuf& q, DeviceBuf& k, uint32_t headDim,
     uint32_t heads, uint32_t kvHeads, uint32_t pos, float theta,
@@ -4724,6 +4732,84 @@ bool VulkanCompute::DispatchGemvQuant(
         // Default path stays CPU (return false) so behavior is unchanged until
         // the GPU logits/top-k are validated against a reference on hardware.
         if (std::getenv("DEEP2_GPU_ROUTER") == nullptr) return false;
+        if (std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
+            std::fprintf(stderr, "[MOE_ROUTER_BIND] type=%d rows=%u cols=%u bytes=%zu topK=%d\n",
+                         routerWeights.type, routerWeights.rows, routerWeights.cols,
+                         routerWeights.bytes, topK);
+            std::fflush(stderr);
+        }
+
+        // GPT-OSS router projections are BF16.  Use the canonical GGML
+        // Vulkan matvec for this narrow router operation, then retain the
+        // existing host top-k/softmax selection contract.
+        if (routerWeights.type == static_cast<int>(GGMLType::GGML_TYPE_F32)) {
+            std::vector<float> logits(routerWeights.rows, 0.0f);
+            if (!EnsureScratch(6, routerWeights.cols) ||
+                !EnsureScratch(7, routerWeights.rows)) return false;
+            DeviceBuf& routerInput = Scratch(6);
+            DeviceBuf& routerOutput = Scratch(7);
+            const bool upOk = UploadVector(routerInput, hiddenState, routerWeights.cols);
+            const bool gemvOk = upOk && DispatchGemvDevice(
+                static_cast<const float*>(routerWeights.data), routerWeights.key,
+                routerInput, routerOutput, routerWeights.rows, routerWeights.cols);
+            const bool downOk = gemvOk &&
+                DownloadVector(routerOutput, logits.data(), routerWeights.rows);
+            if (std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+                std::fprintf(stderr, "[MOE_ROUTER_F32] upload=%d gemv=%d download=%d in=%llu out=%llu\n",
+                             upOk ? 1 : 0, gemvOk ? 1 : 0, downOk ? 1 : 0,
+                             static_cast<unsigned long long>(routerInput.size),
+                             static_cast<unsigned long long>(routerOutput.size));
+            if (!downOk)
+                return false;
+            std::vector<int> order(routerWeights.rows);
+            for (uint32_t i = 0; i < routerWeights.rows; ++i)
+                order[i] = static_cast<int>(i);
+            const int k = std::min<int>(topK, static_cast<int>(routerWeights.rows));
+            if (k <= 0) return false;
+            std::partial_sort(order.begin(), order.begin() + k, order.end(),
+                              [&](int a, int b) { return logits[a] > logits[b]; });
+            const double maxv = logits[order[0]];
+            double sum = 0.0;
+            for (int i = 0; i < k; ++i)
+                sum += std::exp(static_cast<double>(logits[order[i]]) - maxv);
+            const int n = std::min<int>(k, static_cast<int>(expertIds.size()));
+            for (int i = 0; i < n; ++i) {
+                expertIds[i] = order[i];
+                weights[i] = static_cast<float>(
+                    std::exp(static_cast<double>(logits[order[i]]) - maxv) /
+                    (sum > 0.0 ? sum : 1.0));
+            }
+            return true;
+        } else if (routerWeights.type == static_cast<int>(GGMLType::GGML_TYPE_BF16)) {
+            std::vector<float> logits(routerWeights.rows, 0.0f);
+            if (!RawrXD::Deep2::GenericVulkan::MatVec(
+                    static_cast<int32_t>(info_.ordinal),
+                    static_cast<ggml_type>(routerWeights.type),
+                    routerWeights.data, routerWeights.bytes,
+                    routerWeights.rows, routerWeights.cols,
+                    hiddenState, logits.data()))
+                return false;
+
+            std::vector<int> order(routerWeights.rows);
+            for (uint32_t i = 0; i < routerWeights.rows; ++i)
+                order[i] = static_cast<int>(i);
+            const int k = std::min<int>(topK, static_cast<int>(routerWeights.rows));
+            if (k <= 0) return false;
+            std::partial_sort(order.begin(), order.begin() + k, order.end(),
+                              [&](int a, int b) { return logits[a] > logits[b]; });
+            const double maxv = logits[order[0]];
+            double sum = 0.0;
+            for (int i = 0; i < k; ++i)
+                sum += std::exp(static_cast<double>(logits[order[i]]) - maxv);
+            const int n = std::min<int>(k, static_cast<int>(expertIds.size()));
+            for (int i = 0; i < n; ++i) {
+                expertIds[i] = order[i];
+                weights[i] = static_cast<float>(
+                    std::exp(static_cast<double>(logits[order[i]]) - maxv) /
+                    (sum > 0.0 ? sum : 1.0));
+            }
+            return true;
+        }
 
         DeviceBuf* wbuf = nullptr;
         if (!ensureWeightQuant(routerWeights.type, routerWeights.data,
@@ -5172,10 +5258,50 @@ bool VulkanCompute::RunExpertFFN(
     DeviceBuf& act = Scratch(3);
     DeviceBuf& y = Scratch(4);
 
+    // The Deep2 quant-dot shader accepts MXFP4 structurally but does not yet
+    // produce numerically valid GPT-OSS MXFP4 results (zero expert vectors).
+    // Keep the packed weights and use the canonical GGML Vulkan implementation
+    // for the expert projections until the native shader has parity.
+    if (gate.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) &&
+        up.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) &&
+        down.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4)) {
+        std::vector<float> projections(2u * intermediate);
+        const RawrXD::Deep2::GenericVulkan::MatVecSlice slices[2] = {
+            {gate.data, gate.bytes}, {up.data, up.bytes}
+        };
+        if (!RawrXD::Deep2::GenericVulkan::MatVecBatch(
+                static_cast<int32_t>(info_.ordinal),
+                static_cast<ggml_type>(GGML_TYPE_MXFP4), slices, 2,
+                intermediate, hidden, input, 0, projections.data(), intermediate))
+            return false;
+        std::vector<float> activation(intermediate);
+        for (uint32_t i = 0; i < intermediate; ++i) {
+            const float g = std::min(projections[i], 7.0f);
+            const float u = std::clamp(projections[intermediate + i], -7.0f, 7.0f);
+            activation[i] = (g / (1.0f + std::exp(-1.702f * g))) * (u + 1.0f);
+        }
+        std::vector<float> result(hidden);
+        if (!RawrXD::Deep2::GenericVulkan::MatVec(
+                static_cast<int32_t>(info_.ordinal),
+                static_cast<ggml_type>(GGML_TYPE_MXFP4), down.data, down.bytes,
+                hidden, intermediate, activation.data(), result.data()))
+            return false;
+        std::copy(result.begin(), result.end(), output);
+        return true;
+    }
+
     if (!UploadVector(x,input,hidden)) return false;
     if (!DispatchWeight(gate,x,g)) return false;
     if (!DispatchWeight(up,x,u)) return false;
-    if (!DispatchSwiGLU(g,u,act,intermediate)) return false;
+    const bool gptOssExperts =
+        gate.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) &&
+        up.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) &&
+        down.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4);
+    if (gptOssExperts) {
+        if (!DispatchGptOssActivation(g, u, act, intermediate)) return false;
+    } else if (!DispatchSwiGLU(g, u, act, intermediate)) {
+        return false;
+    }
     if (!DispatchWeight(down,act,y)) return false;
     return DownloadVector(y,output,hidden);
 }

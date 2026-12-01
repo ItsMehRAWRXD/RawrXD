@@ -469,13 +469,27 @@ void DistributedTrainer::handleNodeFailure(int rank)
         return;
     }
 
-    // In production fault tolerance:
-    // 1. Remove failed node from process group
-    // 2. Redistribute its work to healthy nodes
-    // 3. Restore from last checkpoint if needed
-    // 4. Resume training
-    
-    qInfo() << "[DistributedTrainer] Node failure handled (stub)";
+    const auto failed = std::find_if(m_devices.begin(), m_devices.end(),
+        [rank](const DeviceInfo& device) { return device.deviceId == rank; });
+    if (failed == m_devices.end()) {
+        qWarning() << "[DistributedTrainer] Failed rank is not registered:" << rank;
+        return;
+    }
+    m_devices.erase(failed);
+    if (m_devices.empty()) {
+        qCritical() << "[DistributedTrainer] No healthy devices remain after rank failure" << rank;
+        emit errorOccurred("All training devices failed");
+        return;
+    }
+
+    redistributeWork();
+    if (!m_checkpointDir.isEmpty() && !recoverFromFailure()) {
+        qCritical() << "[DistributedTrainer] Checkpoint recovery failed after rank failure" << rank;
+        emit errorOccurred("Checkpoint recovery failed after node failure");
+        return;
+    }
+    qInfo() << "[DistributedTrainer] Node failure recovered" << rank
+            << "healthy devices:" << m_devices.size();
     emit nodeRecovered(rank);
 }
 
