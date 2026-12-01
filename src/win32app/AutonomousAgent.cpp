@@ -42,8 +42,10 @@ void AutonomousAgent::SetIDEProcessId(unsigned long pid) {
 
 bool AutonomousAgent::Start() {
     if (!g_ideWindow && g_idePid == 0) {
-        // Allow start without HWND when only PID is set, but require at least one bind.
-        // Production path always sets HWND via Win32IDE_AutonomousAgent.
+        // An autonomous agent must be attached to a real IDE owner. Do not
+        // report a running agent when neither HWND nor process binding exists.
+        g_running.store(false);
+        return false;
     }
     g_running.store(true);
     return true;
