@@ -301,9 +301,11 @@ bool HardwareBackendSelector::detectCuda()
 
 bool HardwareBackendSelector::detectVulkan()
 {
-    // Try to create Vulkan instance
-    // This is a simplified check
-    return true; // Assume available on Windows for now
+    HMODULE vulkan = LoadLibraryW(L"vulkan-1.dll");
+    if (!vulkan) return false;
+    const bool hasEntryPoint = GetProcAddress(vulkan, "vkGetInstanceProcAddr") != nullptr;
+    FreeLibrary(vulkan);
+    return hasEntryPoint;
 }
 
 bool HardwareBackendSelector::detectRocm()
@@ -426,8 +428,34 @@ void HardwareBackendSelector::onApplyConfiguration()
 
 void HardwareBackendSelector::loadBackendCapabilities()
 {
-    // This would load actual GPU capabilities from the system
-    // For now, we use placeholder values
+    IDXGIFactory* factory = nullptr;
+    if (FAILED(CreateDXGIFactory(__uuidof(IDXGIFactory),
+                                 reinterpret_cast<void**>(&factory)))) return;
+
+    IDXGIAdapter* adapter = nullptr;
+    DXGI_ADAPTER_DESC best{};
+    bool found = false;
+    for (UINT index = 0; factory->EnumAdapters(index, &adapter) != DXGI_ERROR_NOT_FOUND; ++index) {
+        DXGI_ADAPTER_DESC desc{};
+        if (SUCCEEDED(adapter->GetDesc(&desc)) &&
+            !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
+            (!found || desc.DedicatedVideoMemory > best.DedicatedVideoMemory)) {
+            best = desc;
+            found = true;
+        }
+        adapter->Release();
+        adapter = nullptr;
+    }
+    factory->Release();
+    if (!found) return;
+
+    for (auto& backend : m_backends) {
+        if (backend.backend != Backend::Vulkan && backend.backend != Backend::ROCm) continue;
+        backend.deviceName = QString::fromWCharArray(best.Description);
+        backend.vramBytes = static_cast<uint64_t>(best.DedicatedVideoMemory);
+        backend.details += QString("\nDetected adapter memory: %1 GB.")
+            .arg(static_cast<double>(backend.vramBytes) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
+    }
 }
 
 HardwareBackendSelector::Backend HardwareBackendSelector::getSelectedBackend() const
