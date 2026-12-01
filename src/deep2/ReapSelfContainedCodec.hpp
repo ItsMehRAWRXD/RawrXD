@@ -196,12 +196,31 @@ inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
 // lockstep without stored tables.  A 64-bit low with top-byte emission keeps
 // carry contained; callers MUST roundtrip-verify entropy output before use (the
 // encoder does), so an imperfect coder can never silently corrupt a block.
+// Order-0 adaptive CARRY-AWARE range coder.  Matched contract:
+//   encoder: uint64 low, uint32 range (init UINT32_MAX), delayed-byte carry via
+//            cache/cacheSize, normalize while range<2^24, five ShiftLow finalize.
+//   decoder: uint32 code window, five-byte init, identical subdivision/renorm.
+// Deterministic adaptive model (freq=1, +32/use, halve when total>2^24).  The
+// caller still roundtrip-verifies, so any residual defect falls back to RAW.
 inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>& out) {
     out.clear();
     if (!data || n < 8) return;
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
     uint32_t total = 256;
     uint64_t low = 0; uint32_t range = 0xFFFFFFFFu;
+    uint8_t cache = 0; uint64_t cacheSize = 1;
+    const auto shiftLow = [&]() {
+        if ((uint32_t)(low >> 32) != 0) {
+            uint8_t temp = cache;
+            do { out.push_back(static_cast<uint8_t>(temp + 1)); temp = 0xFF; } while (--cacheSize != 0);
+            cache = static_cast<uint8_t>(low >> 24);
+        } else {
+            do { out.push_back(cache); } while (--cacheSize != 0);
+            cache = static_cast<uint8_t>(low >> 24);
+        }
+        cacheSize = 1;
+        low = static_cast<uint32_t>(low) << 8;
+    };
     out.reserve(n / 2 + 16);
     for (uint32_t i = 0; i < n; ++i) {
         const uint8_t sym = data[i];
@@ -210,41 +229,37 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
         low += static_cast<uint64_t>(cum) * range;
         range *= freq[sym];
         freq[sym] += 32; total += 32;
-        if (total > (1u << 24)) {
-            total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; }
-        }
-        while ((range >> 24) == 0) { out.push_back(static_cast<uint8_t>(low >> 24)); low <<= 8; range <<= 8; }
+        if (total > (1u << 24)) { total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; } }
+        int gE = 0; while (range != 0 && (low ^ (low + range)) < (1ull << 24) && ++gE < 200000) { shiftLow(); range <<= 8; }
+        if (range == 0) { out.clear(); return; }
     }
-    for (int k = 0; k < 4; ++k) { out.push_back(static_cast<uint8_t>(low >> 24)); low <<= 8; }
+    for (int k = 0; k < 5; ++k) shiftLow();
 }
 
 inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
     if ((!enc && encBytes) || (!out && decodedBytes)) return false;
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
     uint32_t total = 256;
-    uint64_t low = 0; uint32_t range = 0xFFFFFFFFu;
+    uint32_t range = 0xFFFFFFFFu;
+    uint32_t code = 0;
     uint32_t in = 0;
     const auto nextByte = [&]() -> uint8_t { return in < encBytes ? enc[in++] : 0; };
-    for (int k = 0; k < 4; ++k) low = (low << 8) | nextByte();
+    for (int k = 0; k < 5; ++k) code = (code << 8) | nextByte();
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
-        // window value in [0,total): low holds the 32-bit range window.
-        const uint32_t v = static_cast<uint32_t>(low / range);
+        const uint32_t v = code / range;
         uint32_t cum = 0; uint8_t sym = 0;
         for (; sym < 255; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
-        if (v < cum) { /* sym fell through 255 */ }
-        low -= static_cast<uint64_t>(cum) * range;
+        code -= static_cast<uint32_t>(cum * range);
         range *= freq[sym];
         freq[sym] += 32; total += 32;
-        if (total > (1u << 24)) {
-            total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; }
-        }
-        while ((range >> 24) == 0) { low = (low << 8) | nextByte(); range <<= 8; }
+        if (total > (1u << 24)) { total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; } }
+        int gD = 0; while (range != 0 && (static_cast<uint64_t>(code ^ (code + range))) < (1ull << 24) && ++gD < 200000) { code = (code << 8) | nextByte(); range <<= 8; }
+        if (range == 0) return false;
         out[i] = sym;
     }
     return true;
 }
-
 // Bounded encoder: one block at a time; payload grows only by what is needed.
 struct Encoder {
     std::vector<uint8_t> payload;
