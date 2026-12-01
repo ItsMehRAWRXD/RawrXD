@@ -440,15 +440,6 @@ void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Req
         frame["line"] = line;
         frame["column"] = col;
         stackFrames.push_back(frame);
-    } else {
-        // Return minimal frame when no debug session or engine unavailable
-        json frame;
-        frame["id"] = 0;
-        frame["name"] = "main";
-        frame["source"]["path"] = "program.cpp";
-        frame["line"] = 1;
-        frame["column"] = 0;
-        stackFrames.push_back(frame);
     }
 
     json body;
