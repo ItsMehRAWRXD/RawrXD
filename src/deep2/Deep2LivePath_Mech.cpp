@@ -5,6 +5,7 @@
 #include "NVMeStream.h"
 #include "PlasmaGovernor.hpp"
 #include "deep2/vwa/RomPhysicalBackend.hpp"
+#include "deep2/vwa/PackagePhysicalBackend.hpp"
 #include "deep2/ElasticResidencyManager.hpp"
 
 namespace Deep2 {
@@ -16,11 +17,55 @@ StreamEngine g_stream;
 NVMeStream* g_nvme = nullptr;
 rawrxd::PlasmaGovernor* g_plasma = nullptr;
 ElasticResidencyManager* g_elastic = nullptr;
-vwa::RomPhysicalBackend* g_romBackend = nullptr;
 uint32_t g_layers = 0;
 uint32_t g_heads = 0;
 bool g_streamReady = false;
 bool g_nvmeEverActive = false;
+}
+
+// RS04-B: single canonical physical-backend binding (shared by
+// enableElasticResidency and LivePath_BindOwners). Prefers an explicit .reapsc
+// model path over the legacy environment override, opens exactly one
+// package/ROM reader, binds it, and transfers ownership to `owner`
+// (shared_ptr<IPhysicalBackend> so the virtual destructor runs correctly).
+bool BindCanonicalPhysicalBackend(ElasticResidencyManager& residency,
+                                  const std::string& modelPath,
+                                  std::shared_ptr<vwa::IPhysicalBackend>& owner,
+                                  std::string& description,
+                                  std::string& error) {
+    error.clear();
+    description.clear();
+    // 1. Legacy environment compatibility override (ROM manifest or package).
+    std::string romError;
+    auto* rom = vwa::RomPhysicalBackend::OpenFromEnv(romError);
+    if (rom) {
+        vwa::IPhysicalBackend* raw = rom;
+        owner = std::shared_ptr<vwa::IPhysicalBackend>(rom);
+        residency.SetPhysicalBackend(raw);
+        description = "rom-env";
+        return true;
+    }
+    if (const char* manifest = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
+        manifest && *manifest && *manifest != '0') {
+        error = "REAP ROM manifest rejected: " + romError;
+        return false;
+    }
+    // 2. Direct package selection from the loaded model path (preferred).
+    if (modelPath.size() >= 7 &&
+        modelPath.compare(modelPath.size() - 7, 7, ".reapsc") == 0) {
+        auto pkg = std::make_unique<vwa::PackagePhysicalBackend>();
+        std::string pkgError;
+        if (!pkg->Open(modelPath, pkgError)) {
+            error = "REAPSELF package rejected: " + pkgError;
+            return false;
+        }
+        vwa::IPhysicalBackend* raw = pkg.get();
+        owner = std::shared_ptr<vwa::IPhysicalBackend>(pkg.release());
+        residency.SetPhysicalBackend(raw);
+        description = "package-direct";
+        return true;
+    }
+    return false;  // ordinary GGUF execution; no package/ROM backing
 }
 
 StreamEngine& LivePath_MechStream() { return g_stream; }
@@ -39,16 +84,9 @@ void LivePath_BindOwners(ElasticResidencyManager* elastic, NVMeStream* nvme,
     g_layers = numLayers;
     g_heads = numHeads ? numHeads : 8;
     if (nvme && nvme->isReverseBunnyHop()) g_nvmeEverActive = true;
-    // REAP Ultimate: when RAWRXD_REAP_ROM_MANIFEST is configured, the residency
-    // manager's Cold→WarmCompressed supplier becomes the ROM-backed resolver
-    // (bounded 16 MiB reads from the immutable original shards).  No eager
-    // full-model load and no silent fallback: if the manifest fails to open the
-    // backend stays null and the existing backing is used unchanged.
-    if (elastic && !g_romBackend) {
-        std::string romError;
-        g_romBackend = vwa::RomPhysicalBackend::OpenFromEnv(romError);
-        if (g_romBackend) elastic->SetPhysicalBackend(g_romBackend);
-    }
+    // Physical backend is already bound by the engine's enableElasticResidency
+    // during loadModel for .reapsc packages. LivePath does not create a
+    // second owner to avoid cross-model interference.
 }
 
 void LivePath_MechArm(ElasticResidencyManager* elastic) {

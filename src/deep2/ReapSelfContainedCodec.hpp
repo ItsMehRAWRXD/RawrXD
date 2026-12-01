@@ -825,7 +825,7 @@ public:
                 cacheLru_.splice(cacheLru_.end(), cacheLru_, cached->second.lru);
                 ++cacheHits_;
             } else {
-                if (!decode(i, block, 0)) { error = "REAPSELF block decode failed"; return false; }
+                if (!decode(i, block, 0)) { error = "REAPSELF block decode failed: rec=" + std::to_string(i) + " enc=" + std::to_string(static_cast<int>(r.enc)) + " ref=" + std::to_string(r.ref) + " decoded=" + std::to_string(r.decodedBytes) + " encoded=" + std::to_string(r.encodedBytes); return false; }
                 ++uniqueDecodes_;
                 decodedBytes_ += block.size();
                 if (cacheBudgetBytes_ >= block.size() && block.size() != 0) {
@@ -904,6 +904,7 @@ private:
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),file_)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
         case Enc::Raw: if(std::fread(out.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return true;
         case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
+        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return DecodeEntropy(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
         case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
         case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
         default: return false;

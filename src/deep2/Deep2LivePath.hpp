@@ -3,10 +3,30 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstddef>
+#include <memory>
+#include <string>
 
 namespace rawrxd { class PlasmaGovernor; }
 
 namespace Deep2 {
+
+class ElasticResidencyManager;
+namespace vwa { struct IPhysicalBackend; }
+
+// RS04-B: single canonical physical-backend binding shared by
+// enableElasticResidency and LivePath_BindOwners. Detects a direct .reapsc
+// package from `modelPath` (preferred) or the legacy environment override
+// (RAWRXD_REAP_ROM_MANIFEST / RAWRXD_REAPSELF_PACKAGE), opens exactly one
+// package/ROM reader, and binds it through SetPhysicalBackend.
+// `owner` receives shared ownership and MUST outlive `residency`.
+// Returns true when a backend was bound. Returns false with a non-empty `error`
+// on a hard failure (e.g. a selected package cannot be opened). Returns false
+// with an empty `error` when no package/ROM backing applies (ordinary GGUF).
+bool BindCanonicalPhysicalBackend(ElasticResidencyManager& residency,
+                                  const std::string& modelPath,
+                                  std::shared_ptr<vwa::IPhysicalBackend>& owner,
+                                  std::string& description,
+                                  std::string& error);
 
 struct LivePathCounters {
     uint32_t vacuumArmed = 0;

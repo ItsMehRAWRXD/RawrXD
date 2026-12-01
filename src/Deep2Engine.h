@@ -1060,7 +1060,14 @@ namespace Deep2
         // Owned for the lifetime of the Elastic manager.  When
         // RAWRXD_REAP_ROM_MANIFEST is set this is the sole Cold->Warm source;
         // registrations deliberately omit mapped sourceData below.
-        std::unique_ptr<Deep2::vwa::RomPhysicalBackend> reapRomBackend_;
+        // RS04-B: canonical package/ROM physical-backend owner. Holds exactly
+        // one IPhysicalBackend for the entire elastic-residency lifetime —
+        // either a RomPhysicalBackend (legacy manifest env) or a
+        // PackagePhysicalBackend (direct .reapsc model-path selection). The
+        // ElasticResidencyManager stores a non-owning raw pointer, so this
+        // shared owner must outlive the residency and be released only after
+        // the residency is detached at shutdown.
+        std::shared_ptr<Deep2::vwa::IPhysicalBackend> physicalBackendOwner_;
         bool elasticResidencyEnabled_ = false;
 
         // Cyclone: temporal prediction over Elastic (live generate)

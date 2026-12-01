@@ -4306,6 +4306,11 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     // ROM mode must own its physical backend before registration.  Enabling
     // this only from generate() is too late: the logical descriptors would
     // already have been skipped and the first embedding would fail.
+    // RS04-B: record the model path before the in-load residency binding so the
+    // canonical backend helper can detect a direct .reapsc package. config.
+    // modelPath is normally assigned later (line ~5241); set it here first.
+    if (config.modelPath[0] == '\0' && !ggufPath.empty())
+        strncpy(config.modelPath, ggufPath.c_str(), sizeof(config.modelPath) - 1);
     const bool directReapSelfPath = ggufPath.size() >= 7 &&
                                      ggufPath.substr(ggufPath.size() - 7) == ".reapsc";
     if ((std::getenv("RAWRXD_REAP_ROM_MANIFEST") || directReapSelfPath) &&
@@ -4360,7 +4365,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             {
                 if (wt.hasLogicalBacking() && wt.sizeBytes > 0 && !wt.name.empty())
                 {
-                    const bool romBacked = reapRomBackend_ != nullptr && wt.hasFileBacking;
+const bool romBacked =
+                        physicalBackendOwner_ != nullptr && wt.hasFileBacking;
                     if (romBacked) wt.deferredRom = true;
                     elasticResidency_->RegisterTensor(wt.name, static_cast<uint32_t>(layerIdx), expertIdx,
                                                       romBacked ? wt.fileOffset : 0,
@@ -4406,7 +4412,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         }
         if (modelWeights.tokenEmbed.hasLogicalBacking() && modelWeights.tokenEmbed.sizeBytes > 0)
         {
-            const bool romBacked = reapRomBackend_ != nullptr && modelWeights.tokenEmbed.hasFileBacking;
+const bool romBacked =
+                physicalBackendOwner_ != nullptr && modelWeights.tokenEmbed.hasFileBacking;
             modelWeights.tokenEmbed.deferredRom = romBacked;
             elasticResidency_->RegisterTensor(
                 modelWeights.tokenEmbed.name, ~0u, ~0u,
@@ -4418,7 +4425,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         }
         if (modelWeights.lmHead.hasLogicalBacking() && modelWeights.lmHead.sizeBytes > 0)
         {
-            const bool romBacked = reapRomBackend_ != nullptr && modelWeights.lmHead.hasFileBacking;
+const bool romBacked =
+                physicalBackendOwner_ != nullptr && modelWeights.lmHead.hasFileBacking;
             modelWeights.lmHead.deferredRom = romBacked;
             elasticResidency_->RegisterTensor(modelWeights.lmHead.name, ~0u, ~0u,
                                               romBacked ? modelWeights.lmHead.fileOffset : 0,
@@ -4429,7 +4437,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         }
         if (modelWeights.finalNorm.hasLogicalBacking() && modelWeights.finalNorm.sizeBytes > 0)
         {
-            const bool romBacked = reapRomBackend_ != nullptr && modelWeights.finalNorm.hasFileBacking;
+const bool romBacked =
+                physicalBackendOwner_ != nullptr && modelWeights.finalNorm.hasFileBacking;
             modelWeights.finalNorm.deferredRom = romBacked;
             elasticResidency_->RegisterTensor(
                 modelWeights.finalNorm.name, ~0u, ~0u,
@@ -12341,18 +12350,18 @@ void Deep2Engine::computeFFN(size_t layer, const float* input, float* output)
     // ── Phi-3 / self-gating SwiGLU: no separate gate tensor ──────────────
     // Some models (e.g. Phi-3) store only ffn_up and ffn_down, using the up
     // projection as both gate and up in SwiGLU: silu(up) * up.
-    bool hasGate = (lw.wGate.data != nullptr && lw.wGate.sizeBytes > 0);
+    bool hasGate = (lw.wGate.data != nullptr || lw.wGate.deferredRom) && lw.wGate.sizeBytes > 0;
 
     // FFN requires both up and down projections. If up is missing but gate
     // exists, use gate as up (self-gating SwiGLU: silu(gate) * gate).
-    bool hasUp   = (lw.wUp.data   != nullptr && lw.wUp.sizeBytes   > 0);
+    bool hasUp   = (lw.wUp.data   != nullptr || lw.wUp.deferredRom)   && lw.wUp.sizeBytes   > 0;
     const WeightTensor* upWt = &lw.wUp;
-    if (!hasUp && hasGate && lw.wGate.data)
+    if (!hasUp && hasGate && (lw.wGate.data || lw.wGate.deferredRom))
     {
         upWt = &lw.wGate;
         hasUp = true;
     }
-    bool hasDown = (lw.wDown.data != nullptr && lw.wDown.sizeBytes > 0);
+    bool hasDown = (lw.wDown.data != nullptr || lw.wDown.deferredRom) && lw.wDown.sizeBytes > 0;
 
     // Nemotron-H stores mixer and MLP blocks as separate GGUF blocks.  An
     // attention-only block has a valid Q/K/V/O path but intentionally has no
@@ -14317,24 +14326,29 @@ void Deep2Engine::enableElasticResidency(bool enable)
     {
         elasticResidency_ = std::make_unique<ElasticResidencyManager>();
         {
-            std::string romError;
-            reapRomBackend_.reset(Deep2::vwa::RomPhysicalBackend::OpenFromEnv(romError));
-            if (const char* manifest = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
-                manifest && *manifest && !reapRomBackend_)
-            {
+            // RS04-B: bind the canonical package/ROM physical backend through
+            // the shared helper. A direct .reapsc model path is preferred over
+            // the legacy environment override. Ownership is retained in
+            // physicalBackendOwner_ for the entire residency lifetime.
+            std::string bindError, description;
+            std::shared_ptr<Deep2::vwa::IPhysicalBackend> owner;
+            const std::string modelPath = getModelPath();
+            if (!BindCanonicalPhysicalBackend(*elasticResidency_, modelPath, owner,
+                                              description, bindError)) {
+                if (!bindError.empty()) {
+                    std::fprintf(stderr,
+                                 "[Deep2Engine] physical backend rejected: %s\n",
+                                 bindError.c_str());
+                    elasticResidency_.reset();
+                    elasticResidencyEnabled_ = false;
+                    return;
+                }
+                // No package/ROM backing: ordinary GGUF execution.
+            } else {
+                physicalBackendOwner_ = std::move(owner);
                 std::fprintf(stderr,
-                             "[Deep2Engine] REAP ROM manifest rejected: %s\n",
-                             romError.c_str());
-                elasticResidency_.reset();
-                elasticResidencyEnabled_ = false;
-                return;
-            }
-            if (reapRomBackend_)
-            {
-                elasticResidency_->SetPhysicalBackend(reapRomBackend_.get());
-                std::fprintf(stderr,
-                             "[Deep2Engine] REAP ROM physical backend bound: %s\n",
-                             reapRomBackend_->manifestPath().c_str());
+                             "[Deep2Engine] physical backend bound: %s\n",
+                             description.c_str());
             }
         }
         ElasticDynamicProbe probe{};
@@ -14380,7 +14394,8 @@ void Deep2Engine::enableElasticResidency(bool enable)
         enableCyclone(false);
         elasticResidency_->Shutdown();
         elasticResidency_.reset();
-        reapRomBackend_.reset();
+        // Detach the residency first, then release the backend owner.
+        physicalBackendOwner_.reset();
         printf("[Deep2Engine] ElasticResidencyManager shut down\n");
     }
 }
