@@ -63,7 +63,7 @@ static bool enumerateShards(const std::string& firstPath,
 // records immutable source references and exact tensor geometry only.
 static int wrapRom(int argc, char** argv) {
     if (argc < 4) { usage(); return 2; }
-    const std::string model = argv[2];
+    const std::string model = fs::absolute(fs::path(argv[2])).lexically_normal().string();
     std::string output;
     for (int i = 3; i < argc; ++i) {
         if (std::string(argv[i]) == "--output" && i + 1 < argc) output = argv[++i];
