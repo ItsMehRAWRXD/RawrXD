@@ -2597,7 +2597,9 @@ static int selfContained(int argc, char** argv) {
                           << " local=" << b << " got=" << decoded.size() << " expected=" << r.decodedBytes << "\n";
                 exact = false; break;
             }
-            src.seekg(static_cast<std::streamoff>(sourceOffsets[t.name] + r.logicalOffset));
+            // ro.logicalOffset is already the global source offset (offset + local);
+            // do not add the tensor source base a second time (RC04 double-count fix).
+            src.seekg(static_cast<std::streamoff>(r.logicalOffset));
             std::vector<uint8_t> original(r.decodedBytes);
             src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes));
             if (src.gcount() != static_cast<std::streamsize>(r.decodedBytes)) {
@@ -2841,6 +2843,10 @@ static int codecSelfTest(int, char**) {
         std::vector<uint8_t> bp(64); for (size_t i=0;i<64;++i) bp[i]=(uint8_t)(i%4); forced("BITPACK", Enc::Bitpack, bp);
         std::vector<uint8_t> dl(64); for (size_t i=0;i<64;++i) dl[i]=(uint8_t)(i); forced("DELTA", Enc::Delta, dl);
         std::vector<uint8_t> en(64); for (size_t i=0;i<64;++i) en[i]=(uint8_t)(i%4); forced("ENTROPY", Enc::Entropy, en);
+        // Production-sized LZ roundtrips (reproduce RC04 large-block defect).
+        { std::vector<uint8_t> b(1u<<20); for (size_t i=0;i<b.size();++i) b[i]=(uint8_t)((i/7)%251); forced("LZ_1MB", Enc::Lz, b); }
+        { std::vector<uint8_t> b(294912); for (size_t i=0;i<b.size();++i) b[i]=(uint8_t)((i*13+5)%256); forced("LZ_288K", Enc::Lz, b); }
+        { std::vector<uint8_t> b(1u<<21); for (size_t i=0;i<b.size();++i) b[i]=(uint8_t)((i/131)%256); forced("LZ_2MB", Enc::Lz, b); }
         // DICTIONARY: two-pass, identical incompressible (Raw) block twice.
         Encoder e9; std::vector<uint8_t> same(64); for (size_t i=0;i<64;++i) same[i]=rnd();
         e9.encodeBlock(same.data(), 64); e9.encodeBlock(same.data(), 64);
