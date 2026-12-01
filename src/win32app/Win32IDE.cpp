@@ -9498,29 +9498,10 @@ void Win32IDE::insertSnippet(const std::string& snippetName)
 
             
 
-            // Insert snippet content
-
-            std::string content = snippet.code;
-
-            // Simple placeholder replacement
-
-            size_t pos = content.find("${1:");
-
-            if (pos != std::string::npos) {
-
-                size_t endPos = content.find("}", pos);
-
-                if (endPos != std::string::npos) {
-
-                    content.erase(pos, endPos - pos + 1);
-
-                }
-
-            }
-
-            
-
-            SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE, (LPARAM)content.c_str());
+            // Use the canonical VS Code-compatible snippet engine so all
+            // tab-stops, defaults, nesting, escaping, and cursor placement
+            // are handled consistently.
+            insertSnippetWithTabStops(snippet.code);
 
             break;
 
