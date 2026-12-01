@@ -117,6 +117,11 @@ int main(int argc, char** argv) {
         std::cerr << "not a GGUF file\n"; std::fclose(f); return 2;
     }
     uint32_t version = readU32(f);
+    if (version < 2 || version > 3) {
+        std::cerr << "unsupported GGUF version: " << version << "\n";
+        std::fclose(f);
+        return 2;
+    }
     uint64_t nTensors = readU64(f);
     uint64_t nMeta = readU64(f);
     uint64_t alignment = 32;
