@@ -834,9 +834,16 @@ bool AgenticLoopBridge::IsAbandonedProcess(const rawrxd::snap::Process& proc)
     // This would require the Job Object handle to be passed in
     // For now, just use the identity check
 
-    // Verify process is still alive but not making progress
-    // This is a simplified check - in production, check task lease
-    return true; // Only called after identity verification
+    HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                 FALSE, proc.pid);
+    if (!process) return true;
+    DWORD exitCode = STILL_ACTIVE;
+    const bool queried = GetExitCodeProcess(process, &exitCode) != FALSE;
+    CloseHandle(process);
+    if (!queried) return true;
+    // A live process is not abandoned solely because it has not emitted a
+    // progress event; lease/watchdog policy decides that separately.
+    return exitCode != STILL_ACTIVE;
 }
 
 void AgenticLoopBridge::HandleSnapEvent(const rawrxd::snap::Event& event)
