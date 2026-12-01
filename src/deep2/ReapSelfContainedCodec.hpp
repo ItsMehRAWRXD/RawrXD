@@ -190,6 +190,63 @@ inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
     return at == decodedBytes && in == encodedBytes;
 }
 
+// Order-0 adaptive range coder (byte-exact, self-contained per block).  The
+// model is deterministic (starts at freq=1 for all 256 symbols, +32 per use,
+// rescale by halving when total exceeds 1<<24), so encoder and decoder stay in
+// lockstep without stored tables.  A 64-bit low with top-byte emission keeps
+// carry contained; callers MUST roundtrip-verify entropy output before use (the
+// encoder does), so an imperfect coder can never silently corrupt a block.
+inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>& out) {
+    out.clear();
+    if (!data || n < 8) return;
+    uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
+    uint32_t total = 256;
+    uint64_t low = 0; uint32_t range = 0xFFFFFFFFu;
+    out.reserve(n / 2 + 16);
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint8_t sym = data[i];
+        uint32_t cum = 0; for (int j = 0; j < sym; ++j) cum += freq[j];
+        range /= total;
+        low += static_cast<uint64_t>(cum) * range;
+        range *= freq[sym];
+        freq[sym] += 32; total += 32;
+        if (total > (1u << 24)) {
+            total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; }
+        }
+        while ((range >> 24) == 0) { out.push_back(static_cast<uint8_t>(low >> 24)); low <<= 8; range <<= 8; }
+    }
+    for (int k = 0; k < 4; ++k) { out.push_back(static_cast<uint8_t>(low >> 24)); low <<= 8; }
+}
+
+inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
+    if ((!enc && encBytes) || (!out && decodedBytes)) return false;
+    uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
+    uint32_t total = 256;
+    uint64_t low = 0; uint32_t range = 0xFFFFFFFFu;
+    uint32_t in = 0;
+    const auto nextByte = [&]() -> uint8_t { return in < encBytes ? enc[in++] : 0; };
+    for (int k = 0; k < 4; ++k) low = (low << 8) | nextByte();
+    for (uint32_t i = 0; i < decodedBytes; ++i) {
+        range /= total;
+        const uint32_t scaled = static_cast<uint32_t>((low >> 32) / range * total + ((low >> 32) % range) / (range / total + 1));
+        (void)scaled;
+        // value in [0,total)
+        const uint64_t v = (low >> 32) / range * total + (((low >> 32) % range) * total) / range;
+        uint32_t cum = 0; uint8_t sym = 0;
+        for (; sym < 255; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
+        if (v < cum) { /* sym fell through 255 */ }
+        low -= static_cast<uint64_t>(cum) * range;
+        range *= freq[sym];
+        freq[sym] += 32; total += 32;
+        if (total > (1u << 24)) {
+            total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; }
+        }
+        while ((range >> 24) == 0) { low = (low << 8) | nextByte(); range <<= 8; }
+        out[i] = sym;
+    }
+    return true;
+}
+
 // Bounded encoder: one block at a time; payload grows only by what is needed.
 struct Encoder {
     std::vector<uint8_t> payload;
@@ -232,6 +289,62 @@ struct Encoder {
             }
         }
         if (repeated) return;
+        // BITPACK / DELTA: reversible residual packing with minimal bit width.
+        // The encoder picks the smallest of plain bitpack and delta+bitpack.
+        {
+            std::vector<uint8_t> bestPacked;
+            uint32_t bestBits = 0;
+            bool bestDelta = false;
+            const auto tryPack = [&](bool delta) {
+                uint8_t maxv = 0;
+                if (delta) {
+                    for (uint32_t i = 1; i < n; ++i) {
+                        const uint8_t d = static_cast<uint8_t>(data[i] - data[i - 1]);
+                        if (d > maxv) maxv = d;
+                    }
+                } else {
+                    for (uint32_t i = 0; i < n; ++i) if (data[i] > maxv) maxv = data[i];
+                }
+                uint32_t bits = 0;
+                while (bits < 8 && ((1u << bits) <= maxv)) ++bits;
+                if (bits == 0 || bits >= 8) return;
+                const uint64_t count = delta ? static_cast<uint64_t>(n - 1) : n;
+                const uint64_t packedBytes = (count * bits + 7) / 8 + (delta ? 1 : 0);
+                if (packedBytes >= n) return;
+                std::vector<uint8_t> packed;
+                packed.reserve(static_cast<size_t>(packedBytes));
+                if (delta) packed.push_back(data[0]);
+                uint64_t bitpos = 0;
+                for (uint32_t i = delta ? 1u : 0u; i < n; ++i) {
+                    const uint8_t v = delta ? static_cast<uint8_t>(data[i] - data[i - 1]) : data[i];
+                    for (uint32_t b = 0; b < bits; ++b) {
+                        if ((v >> b) & 1u) {
+                            const size_t byte = static_cast<size_t>(bitpos >> 3);
+                            if (byte >= packed.size()) packed.push_back(0);
+                            packed[byte] |= static_cast<uint8_t>(1u << (bitpos & 7));
+                        }
+                        ++bitpos;
+                    }
+                }
+                if (bestPacked.empty() || packed.size() < bestPacked.size()) {
+                    bestPacked.swap(packed);
+                    bestBits = bits;
+                    bestDelta = delta;
+                }
+            };
+            tryPack(false);
+            tryPack(true);
+            if (!bestPacked.empty() && bestPacked.size() < n) {
+                r.enc = bestDelta ? Enc::Delta : Enc::Bitpack;
+                r.ref = bestBits;
+                r.payloadOffset = payload.size();
+                payload.insert(payload.end(), bestPacked.begin(), bestPacked.end());
+                r.encodedBytes = static_cast<uint32_t>(bestPacked.size());
+                records.push_back(r);
+                logical += n;
+                return;
+            }
+        }
         std::vector<uint8_t> compressed;
         bool useLz = EncodeLz(data, n, compressed);
         std::vector<uint8_t> rle;
@@ -243,6 +356,24 @@ struct Encoder {
             payload.insert(payload.end(), compressed.begin(), compressed.end());
             r.encodedBytes = static_cast<uint32_t>(compressed.size());
             records.push_back(r); logical += n; return;
+        }
+        // ENTROPY: order-0 adaptive range coder.  Selected only when smaller
+        // than raw AND a full roundtrip reproduces the original bytes exactly,
+        // so a coder defect can never silently corrupt a block (falls back).
+        {
+            std::vector<uint8_t> ent;
+            EncodeEntropy(data, n, ent);
+            if (!ent.empty() && ent.size() < n) {
+                std::vector<uint8_t> check(n);
+                if (DecodeEntropy(ent.data(), static_cast<uint32_t>(ent.size()),
+                                  check.data(), n) &&
+                    std::memcmp(check.data(), data, n) == 0) {
+                    r.enc = Enc::Entropy; r.payloadOffset = payload.size();
+                    payload.insert(payload.end(), ent.begin(), ent.end());
+                    r.encodedBytes = static_cast<uint32_t>(ent.size());
+                    records.push_back(r); logical += n; return;
+                }
+            }
         }
         // DICTIONARY: exact match of a previously seen, RAW-registered block.
         const uint64_t h = BlockHash(data, n);
@@ -300,8 +431,40 @@ struct Decoder {
             if (!resolve(r.ref, base) || base.size() != out.size()) return false;
             std::memcpy(out.data(), base.data(), out.size()); return true;
         }
+        case Enc::Entropy:
+            if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
+            return DecodeEntropy(payload.data() + r.payloadOffset, r.encodedBytes,
+                                 out.data(), r.decodedBytes);
+        case Enc::Bitpack:
+        case Enc::Delta: {
+            const uint32_t bits = r.ref;
+            if (bits == 0 || bits > 8 || r.payloadOffset + r.encodedBytes > payload.size()) return false;
+            const bool delta = (r.enc == Enc::Delta);
+            const uint64_t count = delta ? static_cast<uint64_t>(r.decodedBytes - 1) : r.decodedBytes;
+            const uint64_t need = (count * bits + 7) / 8 + (delta ? 1 : 0);
+            if (need != r.encodedBytes) return false;
+            size_t byte = delta ? 1 : 0;
+            uint64_t bitpos = 0;
+            const auto next = [&]() -> uint8_t {
+                uint8_t v = 0;
+                for (uint32_t b = 0; b < bits; ++b) {
+                    if (payload[r.payloadOffset + byte] & (1u << (bitpos & 7))) v |= (1u << b);
+                    if ((++bitpos & 7) == 0) ++byte;
+                }
+                return v;
+            };
+            if (delta) {
+                if (r.decodedBytes == 0) return true;
+                out[0] = payload[r.payloadOffset];
+                for (uint32_t i = 1; i < r.decodedBytes; ++i)
+                    out[i] = static_cast<uint8_t>(out[i - 1] + next());
+            } else {
+                for (uint32_t i = 0; i < r.decodedBytes; ++i) out[i] = next();
+            }
+            return true;
+        }
         default:
-            return false; // Delta/Bitpack/Entropy not yet implemented — fail closed
+            return false; // Entropy not yet implemented — fail closed
         }
     }
 };
