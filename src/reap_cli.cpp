@@ -2525,7 +2525,8 @@ static int selfContained(int argc, char** argv) {
             ro.ref = r.ref; ro.enc = static_cast<uint8_t>(r.enc);
             records.push_back(ro);
         }
-        payloadBytes += enc.payload.size();
+        const std::streampos payloadEndPos = out.tellp();
+        payloadBytes = static_cast<uint64_t>(payloadEndPos - payloadStart);
         t.blockCount = static_cast<uint32_t>(enc.records.size());
         index.push_back(t);
     }
