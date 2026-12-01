@@ -32,6 +32,7 @@ using json = nlohmann::json;
 static void usage() {
     std::cerr << "rawr-reap inspect <first-shard.gguf>\n"
                  "rawr-reap wrap <first-shard.gguf> --output <manifest.reap.json>\n"
+                 "rawr-reap verify-rom <manifest.reap.json>\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -109,6 +110,51 @@ static int wrapRom(int argc, char** argv) {
               << ",\"tensors\":" << loader.tensorCount()
               << ",\"weights_copied\":false}\n";
     return 0;
+}
+
+static int verifyRom(int argc, char** argv) {
+    if (argc != 3) { usage(); return 2; }
+    std::ifstream in(argv[2], std::ios::binary);
+    if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
+    try {
+        json manifest; in >> manifest;
+        if (manifest.value("format", std::string{}) != "REAP-ROM" ||
+            manifest.value("mode", std::string{}) != "reference-only" ||
+            !manifest.value("source_immutable", false) ||
+            !manifest.contains("source") || !manifest["tensors"].is_array()) {
+            std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
+        }
+        const std::string source = manifest["source"].get<std::string>();
+        Deep2::GGUFLoader loader;
+        if (!loader.load(source)) {
+            std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED: " << loader.error() << "\n";
+            return 4;
+        }
+        if (manifest.value("tensor_count", 0u) != loader.tensorCount() ||
+            manifest["tensors"].size() != loader.tensorCount()) {
+            std::cerr << "REAP_ROM_TENSOR_COUNT_MISMATCH\n"; return 4;
+        }
+        for (const auto& item : manifest["tensors"]) {
+            const std::string name = item.value("name", std::string{});
+            const auto* t = loader.getTensor(name);
+            if (!t || item.value("type", -1) != static_cast<int>(t->type) ||
+                item.value("shard", UINT32_MAX) != t->shardId ||
+                item.value("offset", UINT64_MAX) != t->fileOffset ||
+                item.value("tensor_offset", UINT64_MAX) != t->tensorOffset ||
+                item.value("bytes", UINT64_MAX) != t->sizeBytes) {
+                std::cerr << "REAP_ROM_TENSOR_MISMATCH: " << name << "\n"; return 4;
+            }
+        }
+        std::cout << "{\"status\":\"ROM_VALID\",\"manifest\":"
+                  << json_quote(argv[2]) << ",\"source\":" << json_quote(source)
+                  << ",\"shards\":" << loader.shardCount()
+                  << ",\"tensors\":" << loader.tensorCount()
+                  << ",\"weights_copied\":false}\n";
+        return 0;
+    } catch (const std::exception& ex) {
+        std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n";
+        return 4;
+    }
 }
 
 static std::string json_quote(const std::string& s);
@@ -2048,6 +2094,7 @@ static int autoPipeline(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "verify-rom") return verifyRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
         if ((argc!=5 && argc!=6) || std::string(argv[3])!="--size" ||
