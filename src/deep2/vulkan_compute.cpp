@@ -9467,6 +9467,17 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
                                           uint8_t* dec, size_t decBytes) {
     if (lostSeq_.lost) return false;
     if (!enc || !dec || encBytes == 0 || decBytes == 0) return false;
+    // D10-G: synchronous host-output completion contract.
+    // When a fused layer is recording (fused_ == true) the dispatch would be
+    // appended to the shared fused command buffer and only submitted at
+    // EndFusedLayer. Returning success here would report reconstruction before
+    // the device has executed and before the host destination `dec` is
+    // populated, so the caller would compare stale memory against the CPU
+    // reference. Reject unsupported fused execution up front -- before any
+    // transient dispatch resource (descriptor set) is allocated or any command
+    // is recorded -- so the caller falls back to the byte-exact CPU decoder.
+    // Production asynchronous completion is a separate, explicit contract.
+    if (fused_) return false;
     if (!EnsureEntropyDecodePipeline()) return false;
     const size_t encWords = (encBytes + 3) / 4;
     const size_t decWords = (decBytes + 3) / 4;
@@ -9493,8 +9504,9 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
     vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
     VkCommandBuffer cmd = fusedCmd_;
     VkQueryPool query = fusedQuery_;
-    const bool own = !fused_;
-    if (own && !beginCommand(cmd, query, true)) return false;
+    // fused_ was rejected above, so this submission is owned and synchronous:
+    // it is recorded, submitted and waited to completion before returning.
+    if (!beginCommand(cmd, query, true)) return false;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipelineLayout_, 0, 1, &set, 0, nullptr);
     struct { uint32_t encBytes; uint32_t decBytes; uint32_t payloadWordBase; } p{
@@ -9502,7 +9514,8 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
     vkCmdPushConstants(cmd, entropyPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
     vkCmdDispatch(cmd, 1, 1, 1);
     recordComputeBarrier(cmd);
-    if (!own) return true;
+    // D10-G: do not report success until the device has executed and the host
+    // destination `dec` has been populated by the readback.
     if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) return false;
     if (!DownloadVector(db, reinterpret_cast<float*>(dec), decWords)) return false;
     return true;

@@ -1,9 +1,11 @@
 #version 450
-// D10-A: Native Vulkan range-decoder for REAPSELF Entropy (0x07) blocks.
+// D10-A/G: Native Vulkan range-decoder for REAPSELF Entropy (0x07) blocks.
 // One workgroup per compressed block; thread 0 performs the serial range
 // decode (the coder is sequential within a block, but blocks are independent
 // and scheduled across workgroups). Arithmetic is byte-identical to the
-// canonical CPU DecodeEntropy (ReapSelfContainedCodec.hpp).
+// canonical CPU DecodeEntropy (ReapSelfContainedCodec.hpp), including the
+// Fenwick (one-based) frequency tree, the +32 frequency update, the 1<<24
+// rescale threshold and the full tree rebuild on rescale.
 layout(local_size_x = 256) in;
 
 layout(set=0, binding=0, std430) readonly  buffer Enc { uint enc[]; };   // encoded payload (bytes packed in uint)
@@ -21,16 +23,57 @@ uint encByte(uint i) {
     return (w >> ((i & 3u) * 8u)) & 255u;
 }
 
+// D10-G: one-based Fenwick tree over freq[0..255] (tree index = symbol + 1).
+// Identical to the CPU reference bitUpdate/bitFind/bitRebuild.
+uint freq[256];
+uint bit[257];
+
+void bitUpdate(uint symbol, uint delta) {
+    uint i = symbol + 1u;
+    while (i <= 256u) {
+        bit[i] += delta;
+        i += i & (0u - i);
+    }
+}
+
+uint bitFind(uint value, out uint sumOut) {
+    uint idx = 0u;
+    uint sum = 0u;
+    for (uint step = 256u; step != 0u; step >>= 1u) {
+        uint next = idx + step;
+        if (next <= 256u) {
+            uint candidate = sum + bit[next];
+            if (candidate <= value) {
+                idx = next;
+                sum = candidate;
+            }
+        }
+    }
+    sumOut = sum;  // prefix(idx) computed in the same pass (no second query)
+    return idx;    // largest idx with prefix(idx) <= value  ==  symbol (zero-based)
+}
+
+void bitRebuild() {
+    bit[0] = 0u;
+    for (int i = 1; i <= 256; ++i)
+        bit[i] = freq[i - 1];
+    for (int i = 1; i <= 256; ++i) {
+        uint parent = uint(i) + (uint(i) & (0u - uint(i)));
+        if (parent <= 256u)
+            bit[parent] += bit[i];
+    }
+}
+
 void main() {
     if (gl_LocalInvocationID.x != 0u) return;  // single serial decoder per block
 
-    uint freq[256];
     for (int i = 0; i < 256; ++i) freq[i] = 1u;
     uint total = 256u;
     uint range = 0xFFFFFFFFu;
     uint code = 0u;
     uint inPos = 0u;
     for (int k = 0; k < 5; ++k) code = (code << 8) | encByte(inPos++);
+    bitRebuild();
 
     uint i = 0u;
     uint wi = 0u;
@@ -40,15 +83,17 @@ void main() {
             range /= total;
             uint v = code / range;
             uint cum = 0u;
-            uint sym = 0u;
-            for (; sym < 255u; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
+            uint sym = bitFind(v, cum);
+            if (sym > 255u) { sym = 255u; cum = 0u; for (uint x = sym; x > 0u; x -= x & (0u - x)) cum += bit[x]; }
             code -= cum * range;
             range *= freq[sym];
             freq[sym] += 32u;
             total += 32u;
+            bitUpdate(sym, 32u);
             if (total > (1u << 24)) {
                 total = 0u;
                 for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1u) >> 1; total += freq[j]; }
+                bitRebuild();
             }
             while (range < (1u << 24)) {
                 range <<= 8;
