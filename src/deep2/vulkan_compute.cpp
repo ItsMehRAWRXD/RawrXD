@@ -3471,6 +3471,9 @@ bool VulkanCompute::DispatchSsmConv1D(DeviceBuf& x, DeviceBuf& weights, DeviceBu
                                       DeviceBuf& histIn, DeviceBuf& out, DeviceBuf& histOut,
                                       uint32_t channels, uint32_t kernelWidth,
                                       bool hasBias, bool applySiLU) {
+    // 2D.1: serialize the whole synchronous dispatch through GPU completion so
+    // concurrent agents cannot overwrite the shared descriptor set's bindings.
+    std::lock_guard<std::mutex> lock(ssmConv1DMutex_);
     if (!device_ || !x || !weights || !bias || !histIn || !out || !histOut ||
         !channels || !kernelWidth) return false;
     const uint64_t histWidth = (uint64_t)kernelWidth - 1u;
