@@ -5,6 +5,7 @@
 #include "NVMeStream.h"
 #include "PlasmaGovernor.hpp"
 #include "deep2/vwa/RomPhysicalBackend.hpp"
+#include "deep2/ElasticResidencyManager.hpp"
 
 namespace Deep2 {
 bool LivePath_SampleThermal(rawrxd::PlasmaGovernor* plasma);
@@ -15,6 +16,7 @@ StreamEngine g_stream;
 NVMeStream* g_nvme = nullptr;
 rawrxd::PlasmaGovernor* g_plasma = nullptr;
 ElasticResidencyManager* g_elastic = nullptr;
+vwa::RomPhysicalBackend* g_romBackend = nullptr;
 uint32_t g_layers = 0;
 uint32_t g_heads = 0;
 bool g_streamReady = false;
@@ -37,6 +39,16 @@ void LivePath_BindOwners(ElasticResidencyManager* elastic, NVMeStream* nvme,
     g_layers = numLayers;
     g_heads = numHeads ? numHeads : 8;
     if (nvme && nvme->isReverseBunnyHop()) g_nvmeEverActive = true;
+    // REAP Ultimate: when RAWRXD_REAP_ROM_MANIFEST is configured, the residency
+    // manager's Cold→WarmCompressed supplier becomes the ROM-backed resolver
+    // (bounded 16 MiB reads from the immutable original shards).  No eager
+    // full-model load and no silent fallback: if the manifest fails to open the
+    // backend stays null and the existing backing is used unchanged.
+    if (elastic && !g_romBackend) {
+        std::string romError;
+        g_romBackend = vwa::RomPhysicalBackend::OpenFromEnv(romError);
+        if (g_romBackend) elastic->SetPhysicalBackend(g_romBackend);
+    }
 }
 
 void LivePath_MechArm(ElasticResidencyManager* elastic) {
