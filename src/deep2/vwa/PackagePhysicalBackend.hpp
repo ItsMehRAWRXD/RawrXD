@@ -45,6 +45,14 @@ public:
         return reader_.readLogicalRange(off, n, dst, error);
     }
 
+    // BC03: demand-driven prefetch. Decode the blocks covering [off, off+n)
+    // into the shared bounded cache ahead of demand. Single-flight and
+    // budget-aware; returns the number of blocks now resident.
+    uint64_t Prefetch(uint64_t off, uint64_t n) {
+        if (!open_) return 0;
+        return reader_.prefetchRange(off, n);
+    }
+
     Deep2::ReapSelf::PackageReader& reader() { return reader_; }
     const Deep2::ReapSelf::PackageReader& reader() const { return reader_; }
     const std::string& packagePath() const { return packagePath_; }

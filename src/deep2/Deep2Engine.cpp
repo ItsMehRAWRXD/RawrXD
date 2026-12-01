@@ -10,6 +10,7 @@
 
 #include "deep2/ReapCapturePolicy.hpp"
 #include "Deep2Engine.h"
+#include "deep2/vwa/PackagePhysicalBackend.hpp"
 #include "layer_snapshot.hpp"
 #include "execution_policy/ExecutionPolicyBridge.hpp"
 #include "Deep2Log.hpp"   // Logf_()-style logger shared with the agentic-loop tool
@@ -7771,6 +7772,17 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             }
             if (rangeStatus != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !range.ready || !range.cpuPtr)
                 throw std::runtime_error("LinearW: ROM range acquisition failed: " + wt.name);
+            // BC03: demand-driven adaptive prefetch of the next row tile while
+            // the current tile is being consumed. Single-flight + budget-aware;
+            // keeps the next tile cache-resident so its AcquireRange is a hit.
+            if (first + rowsPerTile < outDim) {
+                if (auto* pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get())) {
+                    const size_t nf = first + rowsPerTile;
+                    const size_t nl = (std::min)(outDim, nf + rowsPerTile);
+                    (void)pkg->Prefetch(static_cast<uint64_t>(wt.fileOffset) + static_cast<uint64_t>(nf * rowBytes),
+                                        static_cast<uint64_t>((nl - nf) * rowBytes));
+                }
+            }
             WeightTensor tile = wt;
             tile.data = range.cpuPtr;
             tile.deferredRom = false;

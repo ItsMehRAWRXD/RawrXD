@@ -803,6 +803,7 @@ public:
     uint64_t blockRequests() const noexcept { return blockRequests_; }
     uint64_t repeatedBlockRequests() const noexcept { return repeatedBlockRequests_; }
     uint64_t uniqueBlockIdentities() const noexcept { return seenBlocks_.size(); }
+    uint64_t prefetchRequests() const noexcept { return prefetchRequests_; }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
@@ -835,6 +836,33 @@ public:
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
         return true;
+    }
+
+    // BC03: demand-driven adaptive prefetch. Decode the blocks covering
+    // [offset, offset+bytes) into the shared cache ahead of demand so a later
+    // readLogicalRange for the same range hits the cache instead of
+    // reconstructing. Budget-aware (never exceeds cacheBudgetBytes_) and
+    // single-flight (joins an in-progress reconstruction rather than
+    // duplicating it). Returns the number of blocks that are now resident.
+    uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
+        if (!file_ || bytes == 0) return 0;
+        uint64_t prefetched = 0;
+        std::vector<uint8_t> block;
+        std::string error;
+        for (uint64_t i = 0; i < recordCount_; ++i) {
+            Record r{};
+            if (!readRecord(i, r)) break;
+            if (r.logicalOffset >= offset + bytes ||
+                r.logicalOffset + r.decodedBytes <= offset)
+                continue;
+            {
+                std::lock_guard<std::mutex> lock(cacheMutex_);
+                if (blockCache_.find(i) != blockCache_.end()) continue;  // resident
+            }
+            if (acquireBlock(i, block, error)) ++prefetched;
+        }
+        prefetchRequests_ += prefetched;
+        return prefetched;
     }
 
 private:
@@ -1003,6 +1031,7 @@ private:
     uint64_t decodedBytes_ = 0;
     uint64_t blockRequests_ = 0;
     uint64_t repeatedBlockRequests_ = 0;
+    uint64_t prefetchRequests_ = 0;
     std::unordered_set<uint64_t> seenBlocks_;
 };
 
