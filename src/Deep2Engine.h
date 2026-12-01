@@ -107,6 +107,11 @@ namespace Deep2
         bool mapped = false; // true if data is externally owned (do not free)
         bool hasFileBacking = false; // true if weight data is file-backed (mmap/mmap_range)
         uint64_t fileOffset = 0;    // byte offset in the backing GGUF file
+        bool deferredRom = false;   // valid logical operand; payload acquired by range lease
+
+        bool hasLogicalBacking() const noexcept {
+            return deferredRom || hasFileBacking || data != nullptr;
+        }
     };
 
     // ============================================================================

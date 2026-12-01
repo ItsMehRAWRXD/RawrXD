@@ -226,6 +226,80 @@ void ElasticResidencyManager::SetPhysicalBackend(vwa::IPhysicalBackend* backend)
     physicalBackend_ = backend;
 }
 
+ElasticResidencyManager::AcquireStatus
+ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& out) {
+    out = {};
+    if (request.byteLength == 0 || request.alignment == 0) return AcquireStatus::Failed;
+    auto tensor = FindTensor(request.tensorName);
+    if (!tensor || request.byteOffset > tensor->compressedBytes ||
+        request.byteLength > tensor->compressedBytes - request.byteOffset)
+        return tensor ? AcquireStatus::Failed : AcquireStatus::NotFound;
+
+    const size_t alignment = request.alignment;
+    const size_t reserved = (static_cast<size_t>(request.byteLength) + alignment - 1) /
+                            alignment * alignment;
+    if (reserved == 0 || !ReserveWarmCompressed(reserved)) {
+        EvictLeastRecentlyUsed(reserved);
+        if (reserved == 0 || !ReserveWarmCompressed(reserved)) return AcquireStatus::Failed;
+    }
+#ifdef _WIN32
+    void* data = VirtualAlloc(nullptr, reserved, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+#else
+    void* data = aligned_alloc(alignment, reserved);
+#endif
+    if (!data) { ReleaseWarmCompressed(reserved); return AcquireStatus::Failed; }
+
+    bool ok = false;
+    if (tensor->sourceData) {
+        std::memcpy(data, static_cast<const uint8_t*>(tensor->sourceData) + request.byteOffset,
+                    static_cast<size_t>(request.byteLength));
+        ok = true;
+    } else if (physicalBackend_) {
+        ok = physicalBackend_->Read(tensor->shardId,
+                                    static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset,
+                                    request.byteLength, data);
+    }
+    if (!ok) {
+#ifdef _WIN32
+        VirtualFree(data, 0, MEM_RELEASE);
+#else
+        free(data);
+#endif
+        ReleaseWarmCompressed(reserved);
+        return AcquireStatus::Failed;
+    }
+    const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        rangeLeases_.emplace(lease, RangeLease{data, static_cast<size_t>(request.byteLength), reserved});
+    }
+    out.leaseId = lease;
+    out.cpuPtr = data;
+    out.byteOffset = request.byteOffset;
+    out.byteLength = request.byteLength;
+    out.ready = true;
+    return AcquireStatus::Ready;
+}
+
+bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
+    RangeLease lease;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        auto it = rangeLeases_.find(leaseId);
+        if (it == rangeLeases_.end()) return false;
+        lease = it->second;
+        rangeLeases_.erase(it);
+    }
+#ifdef _WIN32
+    VirtualFree(lease.data, 0, MEM_RELEASE);
+#else
+    free(lease.data);
+#endif
+    ReleaseWarmCompressed(lease.reserved);
+    telemetry_.cpuReleaseCount.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
 bool ElasticResidencyManager::SetPlannedPlacement(const std::string& name,
                                                   int plannedGpu,
                                                   bool pinned) {

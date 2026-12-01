@@ -275,6 +275,19 @@ public:
 // ============================================================================
 class ElasticResidencyManager {
 public:
+    struct RangeRequest {
+        std::string tensorName;
+        uint64_t byteOffset = 0;
+        uint64_t byteLength = 0;
+        uint32_t alignment = 4096;
+    };
+    struct RangeHandle {
+        uint64_t leaseId = 0;
+        void* cpuPtr = nullptr;
+        uint64_t byteOffset = 0;
+        uint64_t byteLength = 0;
+        bool ready = false;
+    };
     ElasticResidencyManager();
     ~ElasticResidencyManager();
 
@@ -357,6 +370,11 @@ public:
      * by at least one live lease cannot be selected as an eviction victim, so
      * an eviction never frees a mapping a concurrent compute still reads. */
     bool IsLeasePinned(const std::string& name) const;
+
+    // WHA range contract. Reads one quantization-aligned logical range into a
+    // bounded staging allocation; no tensor-sized residency is created.
+    AcquireStatus AcquireRange(const RangeRequest& request, RangeHandle& out);
+    bool ReleaseRange(uint64_t leaseId);
 
     // ── Legacy API (kept for backward compatibility) ────────────────────
     const void* AcquireForCpu(const std::string& name, TensorFormat desiredFormat);
@@ -506,6 +524,10 @@ private:
 
     // LRU sequence counter
     std::atomic<uint64_t> useSequence_{0};
+
+    struct RangeLease { void* data = nullptr; size_t bytes = 0; size_t reserved = 0; };
+    std::map<uint64_t, RangeLease> rangeLeases_;
+    std::atomic<uint64_t> nextRangeLease_{1};
 
     // RAWRXD_TICKLATCH_001 — set true ONLY on the first ExecuteNvmeToRam
     // completion. Written once from the transfer path and read on every prefetch
