@@ -293,10 +293,12 @@ void HardwareBackendSelector::detectAvailableBackends()
 
 bool HardwareBackendSelector::detectCuda()
 {
-    // Check if CUDA is available on the system
-    // This would normally use CUDA runtime API calls
-    // For now, we return false as CUDA detection requires CUDA toolkit
-    return false;
+    HMODULE cuda = LoadLibraryW(L"nvcuda.dll");
+    if (!cuda) return false;
+    const bool available = GetProcAddress(cuda, "cuInit") != nullptr &&
+                           GetProcAddress(cuda, "cuDeviceGetCount") != nullptr;
+    FreeLibrary(cuda);
+    return available;
 }
 
 bool HardwareBackendSelector::detectVulkan()
@@ -310,16 +312,22 @@ bool HardwareBackendSelector::detectVulkan()
 
 bool HardwareBackendSelector::detectRocm()
 {
-    // Check for AMD HIP runtime
-    // Would use HIP API to detect
-    return false; // Not detected by default
+    HMODULE hip = LoadLibraryW(L"amdhip64.dll");
+    if (!hip) return false;
+    const bool available = GetProcAddress(hip, "hipInit") != nullptr &&
+                           GetProcAddress(hip, "hipGetDeviceCount") != nullptr;
+    FreeLibrary(hip);
+    return available;
 }
 
 bool HardwareBackendSelector::detectOneAPI()
 {
-    // Check for Intel oneAPI runtime
-    // Would use oneAPI API to detect
-    return false; // Not detected by default
+    HMODULE levelZero = LoadLibraryW(L"ze_loader.dll");
+    if (!levelZero) return false;
+    const bool available = GetProcAddress(levelZero, "zeInit") != nullptr &&
+                           GetProcAddress(levelZero, "zeDriverGet") != nullptr;
+    FreeLibrary(levelZero);
+    return available;
 }
 
 bool HardwareBackendSelector::detectMetal()
