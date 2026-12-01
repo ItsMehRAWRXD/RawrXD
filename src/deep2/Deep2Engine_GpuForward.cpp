@@ -1309,7 +1309,42 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
     return true;
 }
 
-bool Deep2Engine::tryGpuTokenForward(float* hidden) {
+    // ---- Increment 1: native Vulkan SSM operand binding + input projection ----
+    bool Deep2Engine::ssmLayerReady(const LayerWeights &lw) const {
+        // A Mamba-2/SSM layer is complete only when the fused input projection,
+        // causal conv, gated norm, diagonal state and output projection are all
+        // present.  This is an operand-readiness check, not a numerical claim.
+        return lw.hasSSM && usableWeight(lw.ssmIn) && usableWeight(lw.ssmOut) &&
+               usableWeight(lw.ssmConv1d) && usableWeight(lw.ssmNorm) &&
+               usableWeight(lw.ssmA);
+    }
+
+    bool Deep2Engine::forwardLayerGpuSSM(size_t layerIdx, float *hidden) {
+        if (layerIdx >= modelWeights.layers.size()) { gpuForwardTrace("ssm: bad layer index"); return false; }
+        const LayerWeights &lw = modelWeights.layers[layerIdx];
+        if (!ssmLayerReady(lw)) { gpuForwardTrace("ssm: operands incomplete"); return false; }
+        if (!hidden || !vulkanEnabled_ || !vulkanInitialized_ || vulkanDevices_.empty()) {
+            gpuForwardTrace("ssm: Vulkan not ready"); return false;
+        }
+        // Fused input projection: hidden -> [z | x | dt] via the existing real
+        // Vulkan GEMV dispatch (the same per-op path used by attention/FFN).
+        const uint32_t projRows = static_cast<uint32_t>(lw.ssmIn.rows);
+        const uint32_t hd = static_cast<uint32_t>(config.hiddenDim);
+        if (projRows == 0 || hd == 0) { gpuForwardTrace("ssm: bad projection geometry"); return false; }
+        static thread_local std::vector<float> proj;
+        proj.resize(projRows);
+        if (!tryVulkanGEMV(lw.ssmIn, hidden, proj.data(), projRows)) {
+            gpuForwardTrace("ssm: input projection dispatch failed"); return false;
+        }
+        ++gpuFwd_.opSubmits;
+        // Convolution, selective state update, gated RMSNorm and output
+        // projection are implemented in increments 2-5.  The full layer is not
+        // yet complete, so return false without publishing a partial result.
+        gpuForwardTrace("ssm: input projection dispatched; conv/scan pending");
+        return false;
+    }
+
+    bool Deep2Engine::tryGpuTokenForward(float* hidden) {
     if (!hidden) { gpuForwardTrace("reject: null hidden"); return false; }
     if (!modelWeights.loaded) { gpuForwardTrace("reject: model not loaded"); return false; }
     if (!vulkanEnabled_) { gpuForwardTrace("reject: Vulkan disabled"); return false; }

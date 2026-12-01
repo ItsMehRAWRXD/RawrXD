@@ -600,6 +600,13 @@ namespace Deep2
                                        const float *hostIn, float *hostOut);
         bool forwardGpuMultiMap(const float *hostIn, float *hostOut);
         bool tryGpuTokenForward(float *hidden);
+        // Increment 1: native Vulkan SSM/Mamba-2 layer entry.  Binds the SSM
+        // operands and dispatches the fused input projection (ssm_in) through
+        // the existing Vulkan GEMV path.  Convolution / selective scan / gated
+        // norm are added in subsequent increments; until then this returns false
+        // (full layer not complete) so no partial GPU result is published.
+        bool forwardLayerGpuSSM(size_t layerIdx, float *hidden);
+        bool ssmLayerReady(const struct LayerWeights &lw) const;
         bool forwardTokenAllLayers(float *hidden, size_t seqLen);
         bool gpuResidentDecodeEnabled() const;
         void emitHotpathWitnesses();
