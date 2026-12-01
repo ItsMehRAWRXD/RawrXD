@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace RawrXD::Reap {
 
@@ -9,6 +10,7 @@ struct RuntimeRequest {
     std::string model;
     std::string target;
     std::string prompt;
+    std::vector<int> tokenIds; // optional exact teacher-forced prompt sequence
     uint32_t maxTokens = 1;
     std::string receiptPath;
     // A01: transformation-mode selector (PHYSICAL|VIRTUAL|STREAMING). Empty = PHYSICAL.

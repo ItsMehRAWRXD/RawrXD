@@ -206,7 +206,8 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
 
     std::string generated;
     Deep2::GenerationResult generation{};
-    bool generationRequested = !request.prompt.empty();
+    const bool directTokens = !request.tokenIds.empty();
+    bool generationRequested = directTokens || !request.prompt.empty();
     bool generationPass = !generationRequested;
     if (loaded && generationRequested) {
         Deep2::GenerationOptions options{};
@@ -216,12 +217,26 @@ RuntimeResult RunRuntime(const RuntimeRequest& request) {
         options.topK = 1;
         options.repeatPenalty = 1.0f;
         options.seed = 0;
-        generation = engine.generateStream(
-            request.prompt, options,
-            [&](int32_t, const std::string& token) {
-                generated += token;
-                return true;
-            });
+        if (directTokens) {
+            std::vector<int> output(options.maxTokens);
+            const size_t count = engine.generate(
+                request.tokenIds.data(), request.tokenIds.size(), output.data(),
+                output.size(), nullptr,
+                [&](int token) {
+                    generated += engine.detokenize(std::vector<int>{token});
+                    return true;
+                });
+            generation.promptTokens = request.tokenIds.size();
+            generation.generatedTokens = count;
+            generation.completed = count > 0;
+        } else {
+            generation = engine.generateStream(
+                request.prompt, options,
+                [&](int32_t, const std::string& token) {
+                    generated += token;
+                    return true;
+                });
+        }
         generationPass = generation.completed && generation.generatedTokens > 0;
     }
 
