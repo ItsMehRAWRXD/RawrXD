@@ -14383,6 +14383,20 @@ void Deep2Engine::enableElasticResidency(bool enable)
                 std::fprintf(stderr,
                              "[Deep2Engine] physical backend bound: %s\n",
                              description.c_str());
+                // D10-E: connect the package reader to the native GPU entropy
+                // decoder via the wrapper's Backend() (Deep2::VulkanCompute).
+                if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(
+                        physicalBackendOwner_.get())) {
+                    pkg->reader().setGpuDecoder(
+                        [this](const uint8_t *enc, size_t encBytes,
+                               uint8_t *dec, size_t decBytes) -> bool {
+                            if (vulkanDevices_.empty() || !vulkanDevices_[0]) return false;
+                            auto *backend = vulkanDevices_[0]->Backend();
+                            if (!backend) return false;
+                            return backend->DispatchEntropyDecode(
+                                enc, encBytes, dec, decBytes);
+                        });
+                }
             }
         }
         ElasticDynamicProbe probe{};
