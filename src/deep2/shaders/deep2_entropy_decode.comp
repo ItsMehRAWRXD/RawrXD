@@ -16,6 +16,7 @@ layout(push_constant) uniform Push {
 } pc;
 
 uint encByte(uint i) {
+    if (i >= pc.encodedBytes) return 0u;  // zero-extension past payload (matches CPU nextByte)
     uint w = enc[pc.payloadWordBase + (i >> 2)];
     return (w >> ((i & 3u) * 8u)) & 255u;
 }
