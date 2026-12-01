@@ -242,6 +242,30 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     }
 
     if (!backend_->UploadVector(in, input, cols)) return false;
+    // One-shot Q8 arithmetic isolation: prove the activation upload is
+    // identical before attributing a mismatch to the shader or reduction.
+    // This is deliberately opt-in and never adds a readback to production.
+    if (ggmlType == 8) {
+        static bool s_q8InputChecked = false;
+        const char* e = std::getenv("RAWRXD_GPU_Q8_INPUT_READBACK");
+        if (!s_q8InputChecked && e && e[0] == '1' && e[1] == '\0') {
+            s_q8InputChecked = true;
+            std::vector<float> back(cols, 0.0f);
+            const bool ok = backend_->DownloadVector(in, back.data(), cols);
+            size_t mismatch = 0;
+            float maxAbs = 0.0f;
+            for (uint32_t i = 0; i < cols; ++i) {
+                const float d = std::fabs(back[i] - input[i]);
+                maxAbs = std::max(maxAbs, d);
+                if (d != 0.0f) ++mismatch;
+            }
+            std::fprintf(stderr,
+                         "[GPU_Q8_INPUT_READBACK] dl=%d cols=%u mismatch=%zu maxAbs=%.9g input0=%.9g gpu0=%.9g\n",
+                         ok ? 1 : 0, cols, mismatch, maxAbs,
+                         cols ? input[0] : 0.0f, cols ? back[0] : 0.0f);
+            std::fflush(stderr);
+        }
+    }
     // Diagnostic (RAWRXD_LMHEAD_INPUT_CHECK=1): compare the GPU-resident input
     // vector (ArenaNormed) against the host post-norm vector, at the lm_head.
     // Distinguishes a broken upload/staging/sync from GEMV arithmetic.
