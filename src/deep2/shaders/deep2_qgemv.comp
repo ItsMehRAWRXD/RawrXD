@@ -33,6 +33,11 @@ shared float q8Raw[256];
 shared int q8Quant[256];
 shared float q8InvScale;
 shared float q8D;
+// D06/D07: exact int32 accumulation scratch (matches CPU aux32/bsum partitioning).
+shared int q8Prod[256];
+shared int aux32[8];
+shared int bsumArr[8];
+shared int mnArr[8];
 
 uint getb(uint byteIndex) {
     uint word = w[byteIndex >> 2u];
@@ -396,18 +401,10 @@ void main() {
                 for (uint i = 0u; i < 256u; ++i) {
                     const float value = q8Raw[i];
                     const float av = abs(value);
-                    if (av > amax) {
-                        amax = av;
-                        maxValue = value;
-                    }
+                    if (av > amax) { amax = av; maxValue = value; }
                 }
-                if (amax == 0.0) {
-                    q8InvScale = 0.0;
-                    q8D = 0.0;
-                } else {
-                    q8InvScale = -127.0 / maxValue;
-                    q8D = 1.0 / q8InvScale;
-                }
+                if (amax == 0.0) { q8InvScale = 0.0; q8D = 0.0; }
+                else { q8InvScale = -127.0 / maxValue; q8D = 1.0 / q8InvScale; }
             }
             barrier();
 
@@ -416,10 +413,37 @@ void main() {
                 q8 = int(floatBitsToInt(q8InvScale * q8Raw[lane] + 12582912.0) & 0x007fffff) - 0x00400000;
             q8 = clamp(q8, -127, 127);
             q8Quant[lane] = q8;
+
+            // D06: exact int32 product (q4 nibble * q8 activation).
+            const uint b = rb + block * 144u;
+            const uint sb = lane / 32u;
+            const uint l = lane % 32u;
+            uint sc, mn; q4kScaleMin(b, sb, sc, mn);
+            const uint pair = sb / 2u;
+            const uint packed = getb(b + 16u + pair * 32u + l);
+            const uint q = (sb & 1u) == 0u ? (packed & 15u) : (packed >> 4u);
+            q8Prod[lane] = q8 * int(q);
             barrier();
 
-            if (col < pc.cols)
-                acc += q8D * float(q8) * q4k_weight(rb, col);
+            // 8 subblocks x 32 lanes -> int32 subblock sums (exact, no FP32 rounding).
+            if (lane % 32u == 0u) {
+                int sumi = 0; int bsum = 0;
+                for (int i = 0; i < 32; ++i) { sumi += q8Prod[lane + i]; bsum += q8Quant[lane + i]; }
+                aux32[sb] = int(sc) * sumi;
+                bsumArr[sb] = bsum;
+                mnArr[sb] = int(mn);
+            }
+            barrier();
+
+            // Reference-order FP32 combine (lane 0): d*aux32 - dmin*mn*bsum.
+            if (lane == 0u) {
+                const float d = geth(b + 0u) * q8D;
+                const float dmin = geth(b + 2u) * q8D;
+                float sumf = 0.0;
+                for (int s2 = 0; s2 < 8; ++s2)
+                    sumf += d * float(aux32[s2]) - dmin * float(mnArr[s2] * bsumArr[s2]);
+                acc += sumf;
+            }
             barrier();
         }
     } else if (pc.type == 14u) {
@@ -457,41 +481,52 @@ void main() {
                 q8 = int(floatBitsToInt(q8InvScale * q8Raw[lane] + 12582912.0) & 0x007fffff) - 0x00400000;
             q8 = clamp(q8, -127, 127);
             q8Quant[lane] = q8;
+
+            // D07: exact int32 product (signed q6 * scale * q8 activation).
+            const uint b = rb + block * 210u;
+            const uint idx = lane;
+            const uint hi128 = idx / 128u;
+            const uint within = idx % 128u;
+            const uint cat = within / 32u;
+            const uint l = within % 32u;
+            const uint is = l / 16u;
+            const uint qlBase = b + hi128 * 64u;
+            const uint qhBase = b + 128u + hi128 * 32u;
+            const uint scBase = b + 192u + hi128 * 8u;
+            uint q = 0u;
+            uint scIndex = 0u;
+            if (cat == 0u) {
+                q = (getb(qlBase + l) & 15u) | (((getb(qhBase + l) >> 0u) & 3u) << 4u);
+                scIndex = is + 0u;
+            } else if (cat == 1u) {
+                q = (getb(qlBase + l + 32u) & 15u) | (((getb(qhBase + l) >> 2u) & 3u) << 4u);
+                scIndex = is + 2u;
+            } else if (cat == 2u) {
+                q = (getb(qlBase + l) >> 4u) | (((getb(qhBase + l) >> 4u) & 3u) << 4u);
+                scIndex = is + 4u;
+            } else {
+                q = (getb(qlBase + l + 32u) >> 4u) | (((getb(qhBase + l) >> 6u) & 3u) << 4u);
+                scIndex = is + 6u;
+            }
+            const int qs = int(q) - 32;
+            const int scale = gets8(scBase + scIndex);
+            const uint sb = lane / 32u;
+            q8Prod[lane] = q8 * qs * scale;
             barrier();
 
-            if (col < pc.cols) {
-                const uint b = rb + block * 210u;
-                const uint idx = lane;
-                const uint hi128 = idx / 128u;
-                const uint within = idx % 128u;
-                const uint cat = within / 32u;
-                const uint l = within % 32u;
-                const uint is = l / 16u;
-                const uint qlBase = b + hi128 * 64u;
-                const uint qhBase = b + 128u + hi128 * 32u;
-                const uint scBase = b + 192u + hi128 * 8u;
-                uint q = 0u;
-                uint scIndex = 0u;
-                if (cat == 0u) {
-                    q = (getb(qlBase + l) & 15u) |
-                        (((getb(qhBase + l) >> 0u) & 3u) << 4u);
-                    scIndex = is + 0u;
-                } else if (cat == 1u) {
-                    q = (getb(qlBase + l + 32u) & 15u) |
-                        (((getb(qhBase + l) >> 2u) & 3u) << 4u);
-                    scIndex = is + 2u;
-                } else if (cat == 2u) {
-                    q = (getb(qlBase + l) >> 4u) |
-                        (((getb(qhBase + l) >> 4u) & 3u) << 4u);
-                    scIndex = is + 4u;
-                } else {
-                    q = (getb(qlBase + l + 32u) >> 4u) |
-                        (((getb(qhBase + l) >> 6u) & 3u) << 4u);
-                    scIndex = is + 6u;
-                }
-                const int qs = int(q) - 32;
-                const int scale = gets8(scBase + scIndex);
-                acc += q8D * float(q8) * geth(b + 208u) * float(scale) * float(qs);
+            if (lane % 32u == 0u) {
+                int sumi = 0;
+                for (int i = 0; i < 32; ++i) sumi += q8Prod[lane + i];
+                aux32[sb] = sumi;
+            }
+            barrier();
+
+            if (lane == 0u) {
+                const float d = geth(b + 208u) * q8D;
+                float sumf = 0.0;
+                for (int s2 = 0; s2 < 8; ++s2)
+                    sumf += d * float(aux32[s2]);
+                acc += sumf;
             }
             barrier();
         }
