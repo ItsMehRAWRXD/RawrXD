@@ -246,18 +246,37 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
     uint32_t code = 0;
     uint32_t in = 0;
     const auto nextByte = [&]() -> uint8_t { return in < encBytes ? enc[in++] : 0; };
+    // Fenwick tree over freq (1-indexed) for O(log 256) prefix search, replacing
+    // the O(sym) linear scan. Arithmetic is identical (same freq/total/rescale).
+    uint32_t bit[257]; for (int i = 0; i <= 256; ++i) bit[i] = 0;
+    for (int i = 0; i < 256; ++i) bit[i + 1] = 1;
+    for (int i = 1; i <= 256; ++i) { int j = i + (i & -i); if (j <= 256) bit[j] += bit[i]; }
+    const auto bitUpdate = [&](int idx, uint32_t delta) { for (int i = idx + 1; i <= 256; i += i & -i) bit[i] += delta; };
+    const auto bitFind = [&](uint32_t v) -> int {
+        int idx = 0; uint32_t sum = 0;
+        for (int step = 256; step > 0; step >>= 1)
+            if (idx + step <= 256 && sum + bit[idx + step] <= v) { idx += step; sum += bit[idx]; }
+        return idx;  // largest idx with prefix(idx) <= v  ==  symbol
+    };
     for (int k = 0; k < 5; ++k) code = (code << 8) | nextByte();
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
         const uint32_t v = code / range;
-        uint32_t cum = 0; uint8_t sym = 0;
-        for (; sym < 255; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
-        code -= static_cast<uint32_t>(cum * range);
+        int sym = bitFind(v);
+        if (sym > 255) sym = 255;
+        // Compute cum = prefix(sym) exactly via a Fenwick query.
+        uint32_t c = 0; for (int x = sym; x > 0; x -= x & -x) c += bit[x];
+        code -= static_cast<uint32_t>(c * range);
         range *= freq[sym];
-        freq[sym] += 32; total += 32;
-        if (total > (1u << 24)) { total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; } }
+        freq[sym] += 32; total += 32; bitUpdate(sym, 32);
+        if (total > (1u << 24)) {
+            total = 0;
+            for (int j = 0; j <= 256; ++j) bit[j] = 0;
+            for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; bit[j + 1] = freq[j]; }
+            for (int j = 1; j <= 256; ++j) { int k = j + (j & -j); if (k <= 256) bit[k] += bit[j]; }
+        }
         while (range < (1u << 24)) { if (range == 0 || in >= encBytes) return false; range <<= 8; code = (code << 8) | nextByte(); }
-        out[i] = sym;
+        out[i] = static_cast<uint8_t>(sym);
     }
     return true;
 }
