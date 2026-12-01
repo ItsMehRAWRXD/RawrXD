@@ -14346,6 +14346,13 @@ void Deep2Engine::getPackageTelemetry(uint64_t &uniqueDecodes, uint64_t &cacheHi
     }
 }
 
+// BC03: set the package block-cache budget directly (bytes).
+void Deep2Engine::setPackageCacheBudgetBytes(uint64_t bytes) {
+    if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
+        pkg->reader().setCacheBudgetBytes(bytes);
+    }
+}
+
 void Deep2Engine::enableElasticResidency(bool enable)
 {
     elasticResidencyEnabled_ = enable;

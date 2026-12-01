@@ -504,6 +504,11 @@ namespace Deep2
                                  uint64_t &blockRequests, uint64_t &repeatedRequests,
                                  uint64_t &prefetched) const;
 
+        // BC03: set the package block-cache budget directly (bytes). No-op when
+        // the model is not package-backed. Avoids the CRT/Win32 environment
+        // split that makes SetEnvironmentVariableA invisible to std::getenv.
+        void setPackageCacheBudgetBytes(uint64_t bytes);
+
         // Public buffer accessors for BoltExecutor bridge
         float *getLayerTemp() { return layerTemp; }
         float *getFfnOutput() { return ffnOutput; }

@@ -2937,35 +2937,28 @@ static int reapSelfForward(int argc, char** argv) {
         }
     }
 
-    // BC03: size the package block cache to hold the model's decoded working
-    // set so sustained generation does not thrash (the default 256 MB is far
-    // smaller than a 660 MB+ model). The budget is capped at half of physical
-    // memory so the cache never starves the rest of the process. An explicit
-    // RAWRXD_REAPSELF_CACHE_MIB from the caller still wins (open() reads it).
-    {
-        std::error_code ec;
-        const uint64_t pkgSize = std::filesystem::file_size(pkg, ec);
-        if (!ec && pkgSize > 0 && !std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
-            // Decoded blocks can exceed the (entropy-compressed) package size;
-            // use a 1.5x margin so the working set stays resident without
-            // over-allocating (the budget is capped at half of RAM anyway).
-            uint64_t budget = pkgSize + pkgSize / 2;
-            MEMORYSTATUSEX msx{};
-            msx.dwLength = sizeof(msx);
-            if (GlobalMemoryStatusEx(&msx) && msx.ullTotalPhys > 0)
-                budget = (std::min)(budget, msx.ullTotalPhys / 2);
-            if (budget > (4ull << 30)) budget = 4ull << 30;  // hard cap 4 GiB
-            char buf[32];
-            std::snprintf(buf, sizeof(buf), "%llu",
-                          static_cast<unsigned long long>(budget / (1024ull * 1024ull)));
-            SetEnvironmentVariableA("RAWRXD_REAPSELF_CACHE_MIB", buf);
-        }
-    }
-
     // Construct engine directly (not via CLI bridge) to control lifecycle.
     Deep2::Deep2Engine engine;
     if (!engine.loadModel(pkg)) {
         std::cerr << "REAPSELF_FORWARD_LOAD_FAILED\n"; return 4;
+    }
+
+    // BC03: size the package block cache to the model's decoded working set so
+    // sustained generation does not re-decode the whole model every token. Set
+    // directly on the reader (SetEnvironmentVariableA is invisible to the CRT
+    // std::getenv used inside open()). Capped at half of physical memory.
+    if (!std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
+        std::error_code ec;
+        const uint64_t pkgSize = std::filesystem::file_size(pkg, ec);
+        if (!ec && pkgSize > 0) {
+            uint64_t budget = pkgSize + pkgSize / 2;  // 1.5x decoded margin
+            MEMORYSTATUSEX msx{};
+            msx.dwLength = sizeof(msx);
+            if (GlobalMemoryStatusEx(&msx) && msx.ullTotalPhys > 0)
+                budget = (std::min)(budget, msx.ullTotalPhys / 2);
+            if (budget > (4ull << 30)) budget = 4ull << 30;
+            engine.setPackageCacheBudgetBytes(budget);
+        }
     }
 
     // Elastic residency is already enabled during loadModel for .reapsc
