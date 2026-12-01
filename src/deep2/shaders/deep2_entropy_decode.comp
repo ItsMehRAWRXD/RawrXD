@@ -1,0 +1,56 @@
+#version 450
+// D10-A: Native Vulkan range-decoder for REAPSELF Entropy (0x07) blocks.
+// One workgroup per compressed block; thread 0 performs the serial range
+// decode (the coder is sequential within a block, but blocks are independent
+// and scheduled across workgroups). Arithmetic is byte-identical to the
+// canonical CPU DecodeEntropy (ReapSelfContainedCodec.hpp).
+layout(local_size_x = 256) in;
+
+layout(set=0, binding=0, std430) readonly  buffer Enc { uint enc[]; };   // encoded payload (bytes packed in uint)
+layout(set=0, binding=1, std430) buffer Dec { uint dec[]; };   // decoded block (bytes packed in uint)
+
+layout(push_constant) uniform Push {
+    uint encodedBytes;      // payload length
+    uint decodedBytes;      // reconstructed length
+    uint payloadWordBase;   // first enc[] word index of this block's payload
+} pc;
+
+uint encByte(uint i) {
+    uint w = enc[pc.payloadWordBase + (i >> 2)];
+    return (w >> ((i & 3u) * 8u)) & 255u;
+}
+
+void main() {
+    if (gl_LocalInvocationID.x != 0u) return;  // single serial decoder per block
+
+    uint freq[256];
+    for (int i = 0; i < 256; ++i) freq[i] = 1u;
+    uint total = 256u;
+    uint range = 0xFFFFFFFFu;
+    uint code = 0u;
+    uint inPos = 0u;
+    for (int k = 0; k < 5; ++k) code = (code << 8) | encByte(inPos++);
+
+    for (uint i = 0u; i < pc.decodedBytes; ++i) {
+        range /= total;
+        uint v = code / range;
+        uint cum = 0u;
+        uint sym = 0u;
+        for (; sym < 255u; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
+        code -= cum * range;
+        range *= freq[sym];
+        freq[sym] += 32u;
+        total += 32u;
+        if (total > (1u << 24)) {
+            total = 0u;
+            for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1u) >> 1; total += freq[j]; }
+        }
+        while (range < (1u << 24)) {
+            range <<= 8;
+            code = (code << 8) | encByte(inPos++);
+        }
+        uint wi = i >> 2;
+        uint sh = (i & 3u) * 8u;
+        dec[wi] = (dec[wi] & ~(255u << sh)) | (sym << sh);
+    }
+}

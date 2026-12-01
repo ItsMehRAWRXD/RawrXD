@@ -1642,6 +1642,22 @@ if(GLSLC_EXECUTABLE)
     add_custom_target(deep2_tiled4x_qgemv_shader
         DEPENDS "${_deep2_tiled4x_qgemv_output}")
 
+    # D10-A: native Vulkan range-decoder for REAPSELF Entropy blocks.
+    set(_deep2_entropy_decode_source
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_entropy_decode.comp")
+    set(_deep2_entropy_decode_output
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_entropy_decode.spv")
+    add_custom_command(
+        OUTPUT "${_deep2_entropy_decode_output}"
+        COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.2
+            "${_deep2_entropy_decode_source}"
+            -o "${_deep2_entropy_decode_output}"
+        DEPENDS "${_deep2_entropy_decode_source}"
+        VERBATIM
+        COMMENT "Compiling native REAPSELF entropy decode shader")
+    add_custom_target(deep2_entropy_decode_shader
+        DEPENDS "${_deep2_entropy_decode_output}")
+
     # REC-05B: independent CPU Q4_K numerical oracle (no GPU deps).
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_q4k_cpu_oracle.cpp")
         add_executable(deep2_q4k_cpu_oracle tools/deep2_q4k_cpu_oracle.cpp)
@@ -3362,6 +3378,9 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
     if(TARGET deep2_tiled4x_qgemv_shader)
         add_dependencies(rawrxd_gpu_compute deep2_tiled4x_qgemv_shader)
     endif()
+    if(TARGET deep2_entropy_decode_shader)
+        add_dependencies(rawrxd_gpu_compute deep2_entropy_decode_shader)
+    endif()
     target_include_directories(rawrxd_gpu_compute PUBLIC
         ${CMAKE_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/src
@@ -3781,6 +3800,9 @@ endforeach()
         add_dependencies(deep2_engine_lib deep2_resident_qgemv_shader)
         if(TARGET deep2_tiled4x_qgemv_shader)
             add_dependencies(deep2_engine_lib deep2_tiled4x_qgemv_shader)
+        endif()
+        if(TARGET deep2_entropy_decode_shader)
+            add_dependencies(deep2_engine_lib deep2_entropy_decode_shader)
         endif()
         add_dependencies(deep2_engine_lib deep2_spec_ops_shader)
         set_target_properties(deep2_engine_lib PROPERTIES
