@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include <nlohmann/json.hpp>
 
 namespace {
 
@@ -222,7 +223,8 @@ std::string Win32IDE::getPowerShellVariable(const std::string& varName) {
 
 bool Win32IDE::setPowerShellVariable(const std::string& varName, const std::string& value) {
     std::string command = "$" + varName + " = \"" + escapePowerShellString(value) + "\"";
-    executePowerShellCommand(command, false);
+    const std::string result = executePowerShellCommand(command, false);
+    if (result.find("ERROR") != std::string::npos) return false;
     m_psState.sessionVariables[varName] = value;
     return true;
 }
@@ -230,8 +232,18 @@ bool Win32IDE::setPowerShellVariable(const std::string& varName, const std::stri
 std::map<std::string, std::string> Win32IDE::getAllPowerShellVariables() {
     std::string output = executePowerShellCommand("Get-Variable | Select-Object Name,Value | ConvertTo-Json", false);
     
-    // Return cached variables for now
-    return m_psState.sessionVariables;
+    std::map<std::string, std::string> result;
+    try {
+        const auto values = nlohmann::json::parse(output);
+        auto consume = [&](const nlohmann::json& item) {
+            if (!item.is_object()) return;
+            const std::string name = item.value("Name", std::string{});
+            if (!name.empty()) result[name] = item.value("Value", std::string{});
+        };
+        if (values.is_array()) for (const auto& item : values) consume(item);
+        else consume(values);
+    } catch (...) { return {}; }
+    return result;
 }
 
 // ============================================================================
@@ -638,14 +650,24 @@ bool Win32IDE::setPowerShellExecutionPolicy(const std::string& policy) {
 std::map<std::string, std::string> Win32IDE::getPowerShellEnvironmentVariables() {
     std::string output = executePowerShellCommand("Get-ChildItem Env: | ConvertTo-Json", false);
     
-    // Return empty for now - could parse JSON
-    return std::map<std::string, std::string>();
+    std::map<std::string, std::string> result;
+    try {
+        const auto values = nlohmann::json::parse(output);
+        auto consume = [&](const nlohmann::json& item) {
+            if (!item.is_object()) return;
+            const std::string name = item.value("Name", std::string{});
+            if (!name.empty()) result[name] = item.value("Value", std::string{});
+        };
+        if (values.is_array()) for (const auto& item : values) consume(item);
+        else consume(values);
+    } catch (...) { return {}; }
+    return result;
 }
 
 bool Win32IDE::setPowerShellEnvironmentVariable(const std::string& name, const std::string& value) {
     std::string command = "$env:" + name + " = \"" + escapePowerShellString(value) + "\"";
-    executePowerShellCommand(command, false);
-    return true;
+    const std::string result = executePowerShellCommand(command, false);
+    return result.find("ERROR") == std::string::npos;
 }
 
 // ============================================================================
