@@ -46,18 +46,19 @@ bool firstShardFor(const fs::path& input, fs::path& first, std::string& error) {
         return false;
     }
 
-    fs::path fallback;
+    std::vector<fs::path> shards;
     for (const auto& entry : fs::directory_iterator(input, ec)) {
         if (ec || !entry.is_regular_file(ec) || entry.path().extension() != ".gguf") continue;
-        if (fallback.empty()) fallback = entry.path();
+        shards.push_back(entry.path());
         const std::string name = entry.path().filename().string();
         if (name.find("-00001-of-") != std::string::npos) {
             first = entry.path();
             return true;
         }
     }
-    if (!fallback.empty()) {
-        first = fallback;
+    if (!shards.empty()) {
+        std::sort(shards.begin(), shards.end());
+        first = shards.front();
         return true;
     }
     error = "NO_GGUF_SHARD_FOUND:" + input.string();
