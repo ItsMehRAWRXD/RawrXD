@@ -15,6 +15,7 @@
 #include "QuantKernelRegistry.hpp"
 #include "generic_vulkan_matmul.hpp"
 #include "MoEWeightsLoader.hpp"
+#include "ReapPhysicalBank.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -582,6 +583,7 @@ bool Deep2Engine::forwardLayerGpuResident(
         gpuForwardTrace("layer fail: AppendKV");
         return fail();
     }
+    gpuForwardTrace("stage ok: AppendKV");
 
     // Attention: MLA or standard MHA/GQA
     bool attnOk = false;
@@ -653,12 +655,14 @@ bool Deep2Engine::forwardLayerGpuResident(
                 gpu->ArenaQ(), gpu->ArenaKCache(), gpu->ArenaVCache(),
                 gpu->ArenaAttn(), pos + 1, headDim, heads, kvHeads,
                 1.0f / std::sqrt(static_cast<float>(headDim)), layer);
+            if (!attnOk) gpuForwardTrace("layer fail: DispatchAttnDecode");
         }
     }
     if (!attnOk) {
         gpuForwardTrace("layer fail: DispatchAttnDecode");
         return fail();
     }
+    gpuForwardTrace("stage ok: attention");
     ++counters.attnScoreOps;
     ++counters.softmaxOps;
     ++counters.attnValueOps;
@@ -668,7 +672,10 @@ bool Deep2Engine::forwardLayerGpuResident(
               static_cast<uint32_t>(wo.cols)) ||
         !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
                                   gpu->ArenaResidual(), hidden))
+    {
+        gpuForwardTrace("layer fail: output projection or residual");
         return fail();
+    }
     ++counters.oProjOps;
     ++counters.residualOps;
 
@@ -697,7 +704,18 @@ bool Deep2Engine::forwardLayerGpuResident(
         std::vector<int> expertIds(topK, -1);
         std::vector<float> expertWeights(topK, 0.0f);
         if (!gpu->DispatchRouter(routerView, normedHiddenHost.data(), expertIds, expertWeights, static_cast<int>(topK))) {
+            gpuForwardTrace("layer fail: DispatchRouter");
             return fail();
+        }
+        // Record the routing decision at the production GPU call site.  The
+        // physical-bank counters are intentionally observational: they do not
+        // alter selection or admission, and inactive banks count all routes
+        // as allowed through ReapPhysicalExpertAllowed().
+        ReapPhysicalNoteTopK(static_cast<uint32_t>(expertIds.size()), topK);
+        for (const int expertId : expertIds) {
+            if (expertId >= 0)
+                ReapPhysicalNoteRoute(static_cast<uint32_t>(expertId),
+                                      ReapPhysicalExpertAllowed(static_cast<uint32_t>(expertId)));
         }
         ++counters.routerOps;
         
@@ -840,6 +858,17 @@ bool Deep2Engine::forwardLayerGpuResident(
                                    workEpoch_)) {
                 return fail();
             }
+            if (gpuForwardTraceEnabled()) {
+                double ss = 0.0; size_t nonfinite = 0;
+                for (float v : expertOutput) {
+                    if (!std::isfinite(v)) ++nonfinite;
+                    else ss += static_cast<double>(v) * v;
+                }
+                std::fprintf(stderr, "[MOE_EXPERT_STATS] layer=%u expert=%d nonfinite=%zu l2=%.7e weight=%.7e\n",
+                             layer, expertId, nonfinite, std::sqrt(ss), weight);
+                std::fflush(stderr);
+                if (nonfinite) return fail();
+            }
             ++counters.expertOps;
             
             // Scale and accumulate expert output
@@ -848,15 +877,29 @@ bool Deep2Engine::forwardLayerGpuResident(
             }
             ++counters.ffnActOps;
         }
+
+        if (gpuForwardTraceEnabled()) {
+            double ss = 0.0; size_t nonfinite = 0;
+            for (float v : ffnOutputHost) {
+                if (!std::isfinite(v)) ++nonfinite;
+                else ss += static_cast<double>(v) * v;
+            }
+            std::fprintf(stderr, "[MOE_ACCUM_STATS] layer=%u nonfinite=%zu l2=%.7e\n",
+                         layer, nonfinite, std::sqrt(ss));
+            std::fflush(stderr);
+            if (nonfinite) return fail();
+        }
         
         // Upload FFN output to GPU
         if (!gpu->UploadBuf(gpu->ArenaDown(), ffnOutputHost.data(), hidden)) {
+            gpuForwardTrace("layer fail: FFN upload");
             return fail();
         }
         
         // Add FFN output to residual
         if (!gpu->DispatchResidualAdd(gpu->ArenaResidual(), gpu->ArenaDown(),
                                       gpu->ArenaHidden(), hidden)) {
+            gpuForwardTrace("layer fail: FFN residual");
             return fail();
         }
         ffnOk = true;
