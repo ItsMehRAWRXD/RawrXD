@@ -3397,7 +3397,12 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_vulkan_gdn_dispatch_probe.cpp")
         add_executable(deep2_vulkan_gdn_dispatch_probe
             tools/deep2_vulkan_gdn_dispatch_probe.cpp
-            src/deep2/op_gdn.cpp)
+            src/deep2/op_gdn.cpp
+            # rawrxd_gpu_compute owns Deep2 VulkanCompute, whose router and
+            # expert paths reference the canonical generic GGML Vulkan adapter.
+            # Keep that production implementation in this standalone target;
+            # never satisfy these references with the unavailable stub.
+            src/deep2/generic_vulkan_matmul.cpp)
         target_include_directories(deep2_vulkan_gdn_dispatch_probe PRIVATE
             ${CMAKE_SOURCE_DIR}/src
             ${CMAKE_SOURCE_DIR}/src/deep2
@@ -7334,7 +7339,11 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
   # DispatchGemvQuant(type=13) entry used by Kimi, and compares each result
   # against ggml's independent Q5_K dequantizer before repeating dispatches.
   if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q5k_gpu_stress.cpp")
-      add_executable(deep2_q5k_gpu_stress src/deep2/q5k_gpu_stress.cpp)
+      add_executable(deep2_q5k_gpu_stress
+          src/deep2/q5k_gpu_stress.cpp
+          # DispatchGemvQuant shares the production VulkanCompute object,
+          # which has real GenericVulkan router/expert references.
+          src/deep2/generic_vulkan_matmul.cpp)
       target_include_directories(deep2_q5k_gpu_stress PRIVATE
           ${CMAKE_SOURCE_DIR}/src
           ${CMAKE_SOURCE_DIR}

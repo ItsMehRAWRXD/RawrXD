@@ -36,8 +36,8 @@ using json = nlohmann::json;
 
 static void usage() {
     std::cerr << "rawr-reap inspect <first-shard.gguf>\n"
-                 "rawr-reap wrap <first-shard.gguf> --output <manifest.reap.json>\n"
-                 "rawr-reap verify-rom <manifest.reap.json>\n"
+                 "rawr-reap wrap <first-shard.gguf> --output <manifest.reap.json> [--fast|--cached|--full]\n"
+                 "rawr-reap verify-rom <manifest.reap.json> [--fast|--cached|--full]\n"
                  "rawr-reap rom-resolve <manifest.reap.json> [--tensor <name>] [--buffer <MiB>]\n"
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
@@ -72,8 +72,12 @@ static int wrapRom(int argc, char** argv) {
     if (argc < 4) { usage(); return 2; }
     const std::string model = fs::absolute(fs::path(argv[2])).lexically_normal().string();
     std::string output;
+    enum class VerifyMode { Fast, Cached, Full } mode = VerifyMode::Fast;
     for (int i = 3; i < argc; ++i) {
         if (std::string(argv[i]) == "--output" && i + 1 < argc) output = argv[++i];
+        else if (std::string(argv[i]) == "--fast") mode = VerifyMode::Fast;
+        else if (std::string(argv[i]) == "--cached") mode = VerifyMode::Cached;
+        else if (std::string(argv[i]) == "--full") mode = VerifyMode::Full;
         else { std::cerr << "REAP_WRAP_UNKNOWN_OPTION: " << argv[i] << "\n"; return 2; }
     }
     if (output.empty()) { std::cerr << "REAP_WRAP_OUTPUT_REQUIRED\n"; return 2; }
@@ -92,14 +96,20 @@ static int wrapRom(int argc, char** argv) {
     }
     json shardPaths = json::array();
     for (const auto& shard : shardFiles) {
-        std::array<uint8_t, 32> digest{};
-        uint64_t bytes = 0;
-        if (!deep2::sha256_file(shard.string(), digest, &bytes)) {
-            std::cerr << "REAP_WRAP_SHARD_HASH_FAILED: " << shard.string() << "\n";
-            return 4;
+        std::error_code ec;
+        const uint64_t bytes = fs::file_size(shard, ec);
+        if (ec) { std::cerr << "REAP_WRAP_SHARD_STAT_FAILED: " << shard.string() << "\n"; return 4; }
+        json record = {{"path", shard.string()}, {"bytes", bytes}};
+        if (mode == VerifyMode::Full) {
+            std::array<uint8_t, 32> digest{};
+            uint64_t hashed = 0;
+            if (!deep2::sha256_file(shard.string(), digest, &hashed)) {
+                std::cerr << "REAP_WRAP_SHARD_HASH_FAILED: " << shard.string() << "\n"; return 4;
+            }
+            record["sha256"] = deep2::hex32(digest);
+            record["sha256_scope"] = "full";
         }
-        shardPaths.push_back({{"path", shard.string()}, {"bytes", bytes},
-                              {"sha256", deep2::hex32(digest)}});
+        shardPaths.push_back(std::move(record));
     }
     json cartridge = {
         {"format", "REAP-ROM"},
@@ -107,6 +117,8 @@ static int wrapRom(int argc, char** argv) {
         {"mode", "reference-only"},
         {"source", model},
         {"source_immutable", true},
+        {"verification", mode == VerifyMode::Full ? "full_sha256" :
+                         (mode == VerifyMode::Cached ? "cached_sha256" : "structural_only")},
         {"architecture", loader.getMetaString("general.architecture", "unknown")},
         {"gguf_version", loader.version()},
         {"shards", loader.shardCount()},
@@ -148,7 +160,15 @@ static int wrapRom(int argc, char** argv) {
 }
 
 static int verifyRom(int argc, char** argv) {
-    if (argc != 3) { usage(); return 2; }
+    enum class VerifyMode { Fast, Cached, Full } mode = VerifyMode::Fast;
+    for (int i = 3; i < argc; ++i) {
+        const std::string opt = argv[i];
+        if (opt == "--fast") mode = VerifyMode::Fast;
+        else if (opt == "--cached") mode = VerifyMode::Cached;
+        else if (opt == "--full") mode = VerifyMode::Full;
+        else { std::cerr << "REAP_VERIFY_ROM_UNKNOWN_OPTION: " << opt << "\n"; return 2; }
+    }
+    if (argc < 3) { usage(); return 2; }
     std::ifstream in(argv[2], std::ios::binary);
     if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
     try {
@@ -189,16 +209,22 @@ static int verifyRom(int argc, char** argv) {
                 if (!shard.is_object() || !shard.contains("path")) {
                     std::cerr << "REAP_ROM_SHARD_MISSING\n"; return 4;
                 }
-                std::array<uint8_t, 32> digest{};
-                uint64_t bytes = 0;
                 const std::string path = resolveManifestPath(shard["path"].get<std::string>()).string();
                 if (!fs::is_regular_file(path)) {
                     std::cerr << "REAP_ROM_SHARD_MISSING\n"; return 4;
                 }
-                if (!deep2::sha256_file(path, digest, &bytes) ||
-                    shard.value("bytes", UINT64_MAX) != bytes ||
-                    shard.value("sha256", std::string{}) != deep2::hex32(digest)) {
-                    std::cerr << "REAP_ROM_SHARD_IDENTITY_MISMATCH\n"; return 4;
+                std::error_code ec;
+                const uint64_t bytes = fs::file_size(path, ec);
+                if (ec || shard.value("bytes", UINT64_MAX) != bytes) {
+                    std::cerr << "REAP_ROM_SHARD_SIZE_MISMATCH\n"; return 4;
+                }
+                if (mode == VerifyMode::Full || (mode == VerifyMode::Cached && shard.contains("sha256"))) {
+                    std::array<uint8_t, 32> digest{};
+                    uint64_t hashed = 0;
+                    if (!deep2::sha256_file(path, digest, &hashed) ||
+                        shard.value("sha256", std::string{}) != deep2::hex32(digest)) {
+                        std::cerr << "REAP_ROM_SHARD_IDENTITY_MISMATCH\n"; return 4;
+                    }
                 }
             }
         }
@@ -235,7 +261,10 @@ static int verifyRom(int argc, char** argv) {
                   << json_quote(argv[2]) << ",\"source\":" << json_quote(source)
                   << ",\"shards\":" << loader.shardCount()
                   << ",\"tensors\":" << loader.tensorCount()
-                  << ",\"weights_copied\":false}\n";
+                  << ",\"verification\":\""
+                  << (mode == VerifyMode::Full ? "full_sha256" :
+                      (mode == VerifyMode::Cached ? "cached_or_structural" : "structural_only"))
+                  << "\",\"weights_copied\":false}\n";
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n";
