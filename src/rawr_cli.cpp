@@ -43,6 +43,7 @@
 #include <csignal>
 #include <cctype>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -3226,21 +3227,25 @@ static int cmdCapabilities(const std::vector<std::string>& args) {
     // This CLI still does not link the deep2 registry TU, so it cannot
     // introspect these; the citation IS the provenance, and the ctest is the
     // enforcement.
-    manifest["end_to_end_forward_parity"] = {
-        {"status", "verified"},
-        {"verified_by", "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4 (native CPU+GPU forward, zero fallback)"},
-        {"evidence", "evidence/GAP_AUDIT_2026-10-13/GATE4_CERTIFICATION_2026-10-13.md"}
+    const auto evidenceStatus = [](const std::string& relativePath,
+                                   const std::string& provenance) {
+        const bool present = std::filesystem::is_regular_file(
+            std::filesystem::path(g_workspace_root) / relativePath);
+        return nlohmann::json{
+            {"status", present ? "verified" : "unverified"},
+            {"verified_by", present ? provenance : "EVIDENCE_MISSING"},
+            {"evidence", relativePath}
+        };
     };
-    manifest["multi_token_kv_parity"] = {
-        {"status", "verified"},
-        {"verified_by", "MODEL_GENIE_NATIVE_FORWARD_001 Gate 6 (multi-token KV cache)"},
-        {"evidence", "evidence/GAP_AUDIT_2026-10-13/GATE6_KVCACHE_CONTEXT.md"}
-    };
-    manifest["native_forward_zero_fallback"] = {
-        {"status", "verified"},
-        {"verified_by", "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4 (no unauthorized CPU or GPU fallback, cpu+gpu)"},
-        {"evidence", "evidence/GAP_AUDIT_2026-10-13/GATE4_NATIVE_FORWARD.md"}
-    };
+    manifest["end_to_end_forward_parity"] = evidenceStatus(
+        "evidence/GAP_AUDIT_2026-10-13/GATE4_CERTIFICATION_2026-10-13.md",
+        "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4 (native CPU+GPU forward, zero fallback)");
+    manifest["multi_token_kv_parity"] = evidenceStatus(
+        "evidence/GAP_AUDIT_2026-10-13/GATE6_KVCACHE_CONTEXT.md",
+        "MODEL_GENIE_NATIVE_FORWARD_001 Gate 6 (multi-token KV cache)");
+    manifest["native_forward_zero_fallback"] = evidenceStatus(
+        "evidence/GAP_AUDIT_2026-10-13/GATE4_NATIVE_FORWARD.md",
+        "MODEL_GENIE_NATIVE_FORWARD_001 Gate 4 (no unauthorized CPU or GPU fallback, cpu+gpu)");
 
     const std::string body = manifest.dump(2) + "\n";
 
