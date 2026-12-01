@@ -23,6 +23,7 @@
 #include <string>
 #include <memory>
 #include <algorithm>
+#include <utility>
 
 // Semantic code intelligence includes
 #include "../core/semantic_code_intelligence.hpp"
@@ -36,9 +37,9 @@ class SemanticIndexWindow {
 public:
     static const char* CLASS_NAME;
 
-    SemanticIndexWindow(HINSTANCE hInstance, HWND hwndParent)
+    SemanticIndexWindow(HINSTANCE hInstance, HWND hwndParent, std::string currentFile)
         : hInstance_(hInstance), hwndParent_(hwndParent), hwnd_(nullptr),
-          currentFile_(""), currentSymbolId_(0) {
+          currentFile_(std::move(currentFile)), currentSymbolId_(0) {
         registerClass();
     }
 
@@ -305,10 +306,6 @@ private:
     }
 
     void initSemanticIndex() {
-        // Get current file from parent IDE
-        // This would need to be passed from the main IDE
-        currentFile_ = "current_file.cpp"; // Placeholder
-
         // Update symbol list
         updateSymbolList();
 
@@ -465,7 +462,8 @@ static std::unique_ptr<SemanticIndexWindow> g_semanticWindow;
 
 void Win32IDE::showSemanticIndex() {
     if (!g_semanticWindow) {
-        g_semanticWindow = std::make_unique<SemanticIndexWindow>(m_hInstance, m_hwndMain);
+        g_semanticWindow = std::make_unique<SemanticIndexWindow>(
+            m_hInstance, m_hwndMain, m_currentFile);
         if (!g_semanticWindow->create()) {
             LOG_ERROR("Failed to create semantic index window");
             g_semanticWindow.reset();
