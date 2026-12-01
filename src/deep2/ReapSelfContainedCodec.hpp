@@ -830,6 +830,14 @@ public:
     uint64_t uniqueBlockIdentities() const noexcept { return seenBlocks_.size(); }
     uint64_t prefetchRequests() const noexcept { return prefetchRequests_; }
 
+    // D10-E: optional native GPU entropy decoder (byte-exact vs CPU). When set,
+    // Entropy (0x07) blocks are reconstructed on GPU first; on failure the
+    // canonical CPU decoder is used. Production keeps the decoded buffer
+    // device-resident; this callback may read back for validation.
+    void setGpuDecoder(std::function<bool(const uint8_t*, size_t, uint8_t*, size_t)> fn) {
+        gpuDecoder_ = std::move(fn);
+    }
+
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
@@ -988,6 +996,7 @@ private:
         return *pool_;
     }
     std::unique_ptr<Pool> pool_;
+    std::function<bool(const uint8_t*, size_t, uint8_t*, size_t)> gpuDecoder_;
 
     using Block = std::vector<uint8_t>;
     // BC02: per-block single-flight reconstruction registry. An owner decodes
@@ -1139,7 +1148,10 @@ private:
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
         case Enc::Raw: if(std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
+            // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
+            if (gpuDecoder_ && gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes)) return true;
+            return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=outBytes) return false; std::memcpy(out,base.data(),outBytes); return true; }
         default: return false;
