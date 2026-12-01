@@ -15384,6 +15384,8 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
     const bool disableQ4kGpu = disableQ4kGpuEnv && disableQ4kGpuEnv[0] == '1';
     const char* disableQ6kGpuEnv = std::getenv("RAWRXD_DEEP2_DISABLE_Q6K_GPU");
     const bool disableQ6kGpu = disableQ6kGpuEnv && disableQ6kGpuEnv[0] == '1';
+    const char* enableQ8GpuEnv = std::getenv("RAWRXD_WHA_VULKAN_Q8");
+    const bool enableQ8Gpu = enableQ8GpuEnv && enableQ8GpuEnv[0] == '1';
     const char* disableGpuGemvEnv = std::getenv("RAWRXD_DEEP2_DISABLE_GPU_GEMV");
     if (disableGpuGemvEnv && disableGpuGemvEnv[0] == '1')
     {
@@ -15401,6 +15403,15 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
         ++vulkanGemvFail_;
         return false;
     }
+    // The current Vulkan Q8_0 shader does not yet match the canonical CPU
+    // block interpretation for all Nemotron attention-V tiles. Keep that
+    // format on the CPU authority unless explicitly enabled for diagnostics.
+    if (!enableQ8Gpu && wt.type == (int)GGMLType::GGML_TYPE_Q8_0)
+    {
+        gemvTrace(12, "q8_gpu_not_enabled_for_parity");
+        ++vulkanGemvFail_;
+        return false;
+    }
 
     if (wt.data && wt.sizeBytes &&
         (wt.type == (int)GGMLType::GGML_TYPE_Q8_0 || wt.type == (int)GGMLType::GGML_TYPE_Q2_K ||
@@ -15411,6 +15422,32 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
                                               static_cast<uint32_t>(wt.rows), static_cast<uint32_t>(wt.cols), cacheKey);
         if (ok)
         {
+            if (std::getenv("RAWRXD_VK_TILE_PARITY"))
+            {
+                auto& qreg = QuantKernelRegistry::Instance();
+                qreg.Initialize();
+                auto cpuGemv = qreg.GetGEMV(wt.type);
+                if (cpuGemv && wt.rows <= 4096)
+                {
+                    std::vector<float> cpuOut(wt.rows, 0.0f);
+                    cpuGemv(static_cast<const uint8_t*>(wt.data), input, cpuOut.data(),
+                            wt.rows, wt.cols);
+                    float maxAbs = 0.0f;
+                    size_t firstBad = wt.rows;
+                    for (size_t r = 0; r < wt.rows; ++r)
+                    {
+                        const float diff = std::fabs(output[r] - cpuOut[r]);
+                        if (diff > maxAbs) maxAbs = diff;
+                        if (firstBad == wt.rows && diff > 1.0e-3f) firstBad = r;
+                    }
+                    std::fprintf(stderr,
+                                 "[WHA_VK_TILE_PARITY] tensor=%s type=%d rows=%zu cols=%zu "
+                                 "bytes=%zu firstBad=%zu maxAbs=%.9g gpu0=%.9g cpu0=%.9g\n",
+                                 wt.name.c_str(), wt.type, wt.rows, wt.cols, wt.sizeBytes,
+                                 firstBad, maxAbs, output[0], cpuOut[0]);
+                    std::fflush(stderr);
+                }
+            }
             gemvTrace(6, "packed_quant_ok");
             ++vulkanGemvOk_;
             if (wt.type == (int)GGMLType::GGML_TYPE_Q4_K)
