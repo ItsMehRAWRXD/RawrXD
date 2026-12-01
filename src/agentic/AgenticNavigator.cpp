@@ -438,16 +438,34 @@ std::vector<UIElement> AgenticNavigator::detectElementsDirectAPI() {
 }
 
 NavigationResult AgenticNavigator::clickElementDirectAPI(const UIElement& element) {
-    // Simulate direct API click
-    bool success = true; // This would implement actual Win32 API click
+    const HWND hwnd = reinterpret_cast<HWND>(element.handle);
+    if (!IsWindow(hwnd))
+        return createResult(false, "Direct API click target is not a valid window", element.handle);
+    const RECT rect = [&] { RECT r{}; GetClientRect(hwnd, &r); return r; }();
+    const LPARAM point = MAKELPARAM((rect.right - rect.left) / 2,
+                                    (rect.bottom - rect.top) / 2);
+    SendMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, point);
+    SendMessageW(hwnd, WM_LBUTTONUP, 0, point);
+    const bool success = true;
     std::string message = "Direct API click on " + element.name;
     
     return createResult(success, message, element.handle);
 }
 
 NavigationResult AgenticNavigator::sendTextDirectAPI(const UIElement& element, const std::string& text) {
-    // Simulate direct API text sending
-    bool success = true; // This would implement actual Win32 API text sending
+    const HWND hwnd = reinterpret_cast<HWND>(element.handle);
+    if (!IsWindow(hwnd))
+        return createResult(false, "Direct API text target is not a valid window", element.handle);
+    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                           static_cast<int>(text.size()), nullptr, 0);
+    std::wstring wide(static_cast<size_t>(std::max(length, 0)), L'\0');
+    if (length > 0)
+        MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                            wide.data(), length);
+    const bool success = SendMessageW(hwnd, WM_SETTEXT, 0,
+                                      reinterpret_cast<LPARAM>(wide.c_str())) != 0;
+    if (!success)
+        return createResult(false, "Direct API text operation was rejected", element.handle);
     std::string message = "Direct API sent text to " + element.name;
     
     return createResult(success, message, element.handle);
