@@ -1331,6 +1331,14 @@ static int reapPlan(int argc, char** argv) {
         std::cerr << validation.code << ": " << validation.message << "\n";
         return 2;
     }
+    // Offline transformation needs a selection manifest to drive the physical
+    // rewrite.  Derive a default path from the output model directory when the
+    // caller did not supply one, so offline REAP is usable without extra flags.
+    if (selectionOutputPath.empty() && !outputModelPath.empty()) {
+        fs::path base = outputPath.empty() ? fs::current_path()
+                                           : fs::path(outputPath).parent_path();
+        selectionOutputPath = (base / "reap_selection.json").string();
+    }
     RawrXD::Reap::ParseSizeBytes(request.targetSizeText, request.targetSizeBytes);
     RawrXD::Reap::ParseSizeBytes(request.expertBudgetText, request.expertBudgetBytes);
     RawrXD::Reap::ParseActiveExperts(request.activeExpertsText, request.activeExperts);
@@ -1366,13 +1374,16 @@ static int reapPlan(int argc, char** argv) {
 
     CalibrationEvidence calibration;
     bool calibrationReadable = false;
-    // Offline physical transformation is intentionally independent of
-    // inference.  A calibration path opts into the stricter activation-aware
-    // selection gates; omitting it selects deterministically from structural
-    // and weight-derived inventory evidence and still permits a physical
-    // rewrite.  This is not a quality or parity certification.
-    const bool offlineTransformation = experimentalOffline ||
-        (!outputModelPath.empty() && calibrationPath.empty());
+    // Offline physical transformation is INDEPENDENT of inference and runtime
+    // certification.  Requesting an output model always selects the offline
+    // path: model inspection, (optionally activation-aware) expert selection,
+    // pruning, GGUF reconstruction and structural validation run without any
+    // reference engine, calibration receipt, GPU execution or MLA seal.  A
+    // calibration path, when supplied, only upgrades selection to activation
+    // awareness; it never gates permission to transform.  Reference parity and
+    // the execution seal are runtime-certification facts recorded in the
+    // receipt, not transformation prerequisites.
+    const bool offlineTransformation = experimentalOffline || !outputModelPath.empty();
     if (!calibrationPath.empty() && !experimentalOffline) {
         calibrationReadable = loadCalibrationEvidence(calibrationPath, request.model, calibration) &&
             calibration.complete && calibration.continuous && calibration.continuousCompleted &&
@@ -1402,12 +1413,13 @@ static int reapPlan(int argc, char** argv) {
 
     Deep2::ReapMoETransformResult transform;
     if (!outputModelPath.empty()) {
-        if (!selectionWritten || (!authorizeRewrite && !offlineTransformation) ||
-            (!offlineTransformation && !admission.transformationEnabled) ||
-            (!offlineTransformation && (!admission.rewriterCertified || !admission.selectionComplete)) ||
-            (!offlineTransformation && (!admission.qualityFloorPass || !calibration.calibrationComplete ||
-            !calibration.referenceParity))) {
-            transform.error = "REAP_REWRITE_NOT_AUTHORIZED_BY_REFERENCE_PARITY";
+        // Offline transformation gate: authorized by an explicit rewrite request
+        // (or --experimental-offline) plus a written selection manifest.  It is
+        // deliberately NOT gated on reference parity, calibration completeness,
+        // quality floor or admission certification -- those are runtime
+        // certification concerns and must never block file transformation.
+        if (!selectionWritten || (!authorizeRewrite && !experimentalOffline)) {
+            transform.error = "REAP_REWRITE_NOT_AUTHORIZED";
         } else {
             Deep2::ReapMoETransformRequest transformRequest;
             transformRequest.sourceFirstShard = request.model;
@@ -1936,7 +1948,9 @@ static int processAutoModel(const std::string& model,
         return 0;
     }
 
-    // ---- Calibration (automatic unless valid measured evidence is supplied) ----
+    const bool offlinePhysical = mode == "physical" && options.calibrationPath.empty();
+
+    // ---- Optional calibration (required only for measured selection) ----
     std::string calibrationPath = options.calibrationPath;
     CalibrationEvidence calibration;
     bool calibrationReadable = false;
@@ -1947,22 +1961,23 @@ static int processAutoModel(const std::string& model,
             return true;
         return loadAutoCalibration(path, model, calibration);
     };
-    if (!calibrationPath.empty())
+    if (!offlinePhysical && !calibrationPath.empty())
         calibrationReadable = tryLoadCalibration(calibrationPath);
-    if (!calibrationReadable) {
+    if (!offlinePhysical && !calibrationReadable) {
+        // Calibration is opt-in for automatic physical transformation.  The
+        // offline path must not start inference just to obtain a selection.
         const std::string calibDir = (fs::path(options.outputDir.empty()
                                                    ? model + ".reap-auto"
                                                    : options.outputDir) / "calibration").string();
         const std::string exe = locateCalibrationExe(argv0);
-        if (!runCalibrationPipeline(exe, model, calibDir, options.calibSamples,
-                                    static_cast<int>(options.maxTokens), error))
-            return fail("REAP_AUTOCALIBRATION_FAILED", error);
-        calibrationPath = (fs::path(calibDir) / "calibration_manifest.json").string();
-        if (!tryLoadCalibration(calibrationPath)) {
-            return fail("REAP_AUTOCALIBRATION_NOT_CERTIFIED",
-                        "calibration produced no usable route metrics");
+        if (runCalibrationPipeline(exe, model, calibDir, options.calibSamples,
+                                    static_cast<int>(options.maxTokens), error)) {
+            calibrationPath = (fs::path(calibDir) / "calibration_manifest.json").string();
+            if (tryLoadCalibration(calibrationPath))
+                calibrationReadable = true;
         }
-        calibrationReadable = true;
+        // Intentionally continue with static selection when calibration did not
+        // produce usable route metrics.  offlineCandidate below stays true.
     }
 
     const std::string outputDir = options.outputDir.empty()
@@ -1996,11 +2011,6 @@ static int processAutoModel(const std::string& model,
         true, offlineCandidate, selectionError);
     if (!selectionWritten)
         return fail("REAP_SELECTION_FAILED", selectionError);
-
-    std::string mode = options.mode;
-    std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
-    if (mode != "physical" && mode != "virtual" && mode != "streaming")
-        return fail("REAP_MODE_INVALID", options.mode);
 
     std::string generated;
     bool generationOk = false;
