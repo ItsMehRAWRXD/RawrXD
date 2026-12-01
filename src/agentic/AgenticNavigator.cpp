@@ -288,9 +288,9 @@ NavigationResult AgenticNavigator::executeCommand(int commandId) {
     // This uses IDE command infrastructure directly
     auto start = std::chrono::high_resolution_clock::now();
     
-    // Simulate command execution
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = success ? "Command executed successfully" : "Command execution failed";
+    (void)commandId;
+    const bool success = false;
+    std::string message = "IDE command bridge is not attached";
     
     auto end = std::chrono::high_resolution_clock::now();
     double executionTime = std::chrono::duration<double, std::milli>(end - start).count();
@@ -473,27 +473,18 @@ NavigationResult AgenticNavigator::sendTextDirectAPI(const UIElement& element, c
 
 // IDE Command implementation
 NavigationResult AgenticNavigator::navigateIDECommands(const std::string& target) {
-    // Simulate IDE command navigation
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = "IDE command navigation to " + target;
-    
-    return createResult(success, message);
+    return createResult(false, "IDE command bridge is not attached for navigation to " + target);
 }
 
 NavigationResult AgenticNavigator::clickElementIDECommands(const UIElement& element) {
-    // Simulate IDE command click
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = "IDE command click on " + element.name;
-    
-    return createResult(success, message, element.handle);
+    return createResult(false, "IDE command bridge is not attached for click on " + element.name,
+                        element.handle);
 }
 
 NavigationResult AgenticNavigator::sendTextIDECommands(const UIElement& element, const std::string& text) {
-    // Simulate IDE command text sending
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = "IDE command sent text to " + element.name;
-    
-    return createResult(success, message, element.handle);
+    (void)text;
+    return createResult(false, "IDE command bridge is not attached for text input on " + element.name,
+                        element.handle);
 }
 
 // Hybrid implementation
