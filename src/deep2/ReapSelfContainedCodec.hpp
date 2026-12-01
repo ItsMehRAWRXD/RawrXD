@@ -857,16 +857,16 @@ public:
             items.push_back({i, r});
         }
         if (items.empty()) return bytes == 0;
-        // Parallel single-flight acquisition into per-item buffers.
-        std::vector<std::vector<uint8_t>> bufs(items.size());
+        // D10-C: acquire shared immutable blocks (no per-item payload buffers).
+        std::vector<std::shared_ptr<const Block>> blocks(items.size());
         std::vector<std::string> errs(items.size());
         parallelFor(items.size(), [&](size_t k) {
-            acquireBlock(items[k].idx, bufs[k], errs[k]);
+            blocks[k] = acquireBlock(items[k].idx, errs[k]);
         });
         uint64_t copied = 0;
         for (size_t k = 0; k < items.size(); ++k) {
             const Record& r = items[k].r;
-            if (bufs[k].empty() && r.decodedBytes > 0) {
+            if (!blocks[k] && r.decodedBytes > 0) {
                 error = errs[k].empty() ? "REAPSELF block decode failed" : errs[k];
                 return false;
             }
@@ -874,7 +874,8 @@ public:
             const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
-            std::memcpy(out + (begin - offset), bufs[k].data() + srcOff, len);
+            // D10-D: direct nonoverlapping write from the shared block.
+            std::memcpy(out + (begin - offset), blocks[k]->data() + srcOff, len);
             copied += len;
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
@@ -900,7 +901,6 @@ public:
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
         if (!file_ || bytes == 0) return 0;
         uint64_t prefetched = 0;
-        std::vector<uint8_t> block;
         std::string error;
         for (uint64_t i = 0; i < recordCount_; ++i) {
             Record r{};
@@ -912,7 +912,7 @@ public:
                 std::lock_guard<std::mutex> lock(cacheMutex_);
                 if (blockCache_.find(i) != blockCache_.end()) continue;  // resident
             }
-            if (acquireBlock(i, block, error)) ++prefetched;
+            if (acquireBlock(i, error)) ++prefetched;
         }
         prefetchRequests_ += prefetched;
         return prefetched;
@@ -989,6 +989,7 @@ private:
     }
     std::unique_ptr<Pool> pool_;
 
+    using Block = std::vector<uint8_t>;
     // BC02: per-block single-flight reconstruction registry. An owner decodes
     // the block outside the cache mutex; joiners wait on its condition variable
     // and share the immutable result. The cache mutex is never held while
@@ -999,20 +1000,19 @@ private:
         bool done = false;
         bool ok = false;
         std::string error;
-        std::vector<uint8_t> bytes;
+        std::shared_ptr<const Block> block;
     };
-    // Returns the decoded block `i` (shared immutable copy) via single-flight.
-    bool acquireBlock(uint64_t i, std::vector<uint8_t>& out, std::string& error) {
+    // D10: returns the decoded block `i` as a shared immutable pointer (no copy).
+    std::shared_ptr<const Block> acquireBlock(uint64_t i, std::string& error) {
         std::shared_ptr<Inflight> entry;
         bool owner = false;
         {
             std::lock_guard<std::mutex> lock(cacheMutex_);
             auto cached = blockCache_.find(i);
             if (cached != blockCache_.end()) {
-                out = cached->second.bytes;  // shared immutable block copy
                 cacheLru_.splice(cacheLru_.end(), cacheLru_, cached->second.lru);
                 ++cacheHits_;
-                return true;
+                return cached->second.block;  // shared immutable, zero copy
             }
             auto it = inflight_.find(i);
             if (it != inflight_.end()) {
@@ -1024,18 +1024,23 @@ private:
             }
         }
         if (owner) {
-            std::vector<uint8_t> decoded;
-            const bool ok = decode(i, decoded, 0);
+            // D10-B: allocate the final block once; decode directly into it.
+            Record r{};
+            std::shared_ptr<Block> block;
+            bool ok = false;
+            if (readRecord(i, r)) {
+                block = std::make_shared<Block>(r.decodedBytes);
+                ok = decodeInto(i, block->data(), block->size(), 0);
+            }
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
                 inflight_.erase(i);
-                // Account the decoded block within the unified cache budget.
-                if (ok && !decoded.empty() && cacheBudgetBytes_ >= decoded.size()) {
+                if (ok && block && cacheBudgetBytes_ >= block->size()) {
                     CacheEntry ce;
-                    ce.bytes = decoded;
+                    ce.block = block;
                     cacheLru_.push_back(i);
                     ce.lru = std::prev(cacheLru_.end());
-                    cacheBytes_ += ce.bytes.size();
+                    cacheBytes_ += block->size();
                     blockCache_.emplace(i, std::move(ce));
                     trimCacheLocked();
                 }
@@ -1045,25 +1050,23 @@ private:
                 entry->ok = ok;
                 entry->error = ok ? std::string{} :
                     ("REAPSELF block decode failed: rec=" + std::to_string(i));
-                entry->bytes = std::move(decoded);
+                entry->block = ok ? std::static_pointer_cast<const Block>(block) : nullptr;
                 entry->done = true;
             }
             entry->cv.notify_all();
-            if (!ok) { error = entry->error; return false; }
-            out = std::move(entry->bytes);
+            if (!ok) { error = entry->error; return nullptr; }
             ++uniqueDecodes_;
-            decodedBytes_ += out.size();
-            return true;
+            decodedBytes_ += block->size();
+            return entry->block;
         }
         // Joiner: wait for the owner's immutable result (no cache lock held).
         std::unique_lock<std::mutex> lk(entry->m);
         entry->cv.wait(lk, [&] { return entry->done; });
-        if (!entry->ok) { error = entry->error; return false; }
-        out = entry->bytes;
-        return true;
+        if (!entry->ok) { error = entry->error; return nullptr; }
+        return entry->block;
     }
     struct CacheEntry {
-        std::vector<uint8_t> bytes;
+        std::shared_ptr<const Block> block;
         std::list<uint64_t>::iterator lru;
     };
 
@@ -1073,7 +1076,7 @@ private:
             cacheLru_.pop_front();
             auto it = blockCache_.find(victim);
             if (it != blockCache_.end()) {
-                cacheBytes_ -= it->second.bytes.size();
+                cacheBytes_ -= it->second.block->size();
                 blockCache_.erase(it);
             }
         }
@@ -1123,21 +1126,30 @@ private:
             !read32(f, r.decodedBytes) || !read32(f, r.encodedBytes) || !read32(f, r.ref)) return false;
         uint8_t e = 0; if (std::fread(&e,1,1,f) != 1) return false; r.enc = static_cast<Enc>(e); return true;
     }
-    bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
-        if (depth > 64) return false; Record r{}; if (!readRecord(i,r)) return false; out.resize(r.decodedBytes);
+    // D10-B: decode directly into a caller-provided final allocation.
+    bool decodeInto(uint64_t i, uint8_t* out, size_t outBytes, uint32_t depth) {
+        if (depth > 64) return false;
+        Record r{}; if (!readRecord(i,r)) return false;
+        if (r.decodedBytes != outBytes) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {
-        case Enc::Zero: std::memset(out.data(),0,out.size()); return true;
-        case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out.data(),v,out.size()); return true; }
+        case Enc::Zero: std::memset(out,0,outBytes); return true;
+        case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
-        case Enc::Raw: if(std::fread(out.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
-        case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
-        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeEntropy(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
-        case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
-        case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
+        case Enc::Raw: if(std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
+        case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=outBytes) return false; std::memcpy(out,base.data(),outBytes); return true; }
         default: return false;
         }
+    }
+    bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
+        if (depth > 64) return false;
+        Record r{}; if (!readRecord(i,r)) return false;
+        out.resize(r.decodedBytes);
+        return decodeInto(i, out.data(), out.size(), depth);
     }
 
     FILE* file_ = nullptr; std::string path_, metadata_;
