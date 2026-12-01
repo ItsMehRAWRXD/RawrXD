@@ -25,7 +25,7 @@
                        "tensors":  417,
                        "pkg_sha256":  "5C9B35C22C1464911088BD87D019FE8DC1C38B0C072410D80FFDF79B6D485DB6",
                        "external_backing_used":  false,
-                       "standalone_read":  "FAIL_PackageReader_needs_fix",
+                       "standalone_read":  "PASS",
                        "name":  "Nemotron-3.5-Lightning-30B",
                        "byte_mismatches":  0,
                        "status":  "SELF_CONTAINED_EXACT",
