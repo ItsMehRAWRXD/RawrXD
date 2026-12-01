@@ -4760,9 +4760,12 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 printf("[Deep2Engine] MoE streaming loader ready\n");
 
                 moeConfig_.numExperts = modelWeights.numExperts;
-                moeConfig_.numActiveExperts = reapRuntimeInjection_.enabled
-                    ? static_cast<size_t>(reapRuntimeInjection_.expertCount)
-                    : modelWeights.numExpertsPerToken;
+                // Injection expertCount is the available expert inventory
+                // (128 for Nemotron), not the per-token route cardinality.
+                // Preserve the GGUF expert_used_count (6) for selection.
+                moeConfig_.numActiveExperts = modelWeights.numExpertsPerToken;
+                if (moeConfig_.numActiveExperts == 0)
+                    moeConfig_.numActiveExperts = modelWeights.numExperts > 0 ? 1 : 0;
                 moeConfig_.useSharedExpert = modelWeights.numSharedExperts > 0;
                 moeConfig_.expertDim = modelWeights.moeIntermediateDim > 0 ? modelWeights.moeIntermediateDim : config.intermediateDim;
                 // Shared expert GGUF packs n_shared * expert_ff into one shexp tensor
