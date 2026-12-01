@@ -2550,68 +2550,48 @@ static int selfContained(int argc, char** argv) {
     put32(static_cast<uint32_t>(records.size()));
     out.flush();
 
-    // Independent reconstruction: decode each block from disk payload and compare.
+    // Independent reconstruction via the canonical production Decoder (all 10 encodings).
     std::map<std::string, uint64_t> sourceOffsets;
     for (const auto& t : manifest["tensors"])
         sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
     std::ifstream pkg(output, std::ios::binary);
-    std::vector<uint8_t> decoded;
     uint64_t verifiedBytes = 0;
     bool exact = true;
     for (const auto& t : index) {
+        uint64_t pStart = records[t.blockStart].payloadOffset;
+        uint64_t pEnd = pStart;
         for (uint32_t b = 0; b < t.blockCount; ++b) {
             const RecOut& r = records[t.blockStart + b];
-            decoded.resize(r.decodedBytes);
-            switch (static_cast<Deep2::ReapSelf::Enc>(r.enc)) {
-            case Deep2::ReapSelf::Enc::Zero: std::memset(decoded.data(), 0, decoded.size()); break;
-            case Deep2::ReapSelf::Enc::Constant: {
-                char v = 0; out.seekp(payloadStart + static_cast<std::streamoff>(r.payloadOffset)); pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset)); pkg.get(v);
-                std::memset(decoded.data(), v, decoded.size()); break;
-            }
-            case Deep2::ReapSelf::Enc::Repeat: {
-                std::vector<uint8_t> period(r.ref);
-                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
-                pkg.read(reinterpret_cast<char*>(period.data()), static_cast<std::streamsize>(r.ref));
-                for (uint32_t i = 0; i < decoded.size(); ++i) decoded[i] = period[i % r.ref];
-                break;
-            }
-            case Deep2::ReapSelf::Enc::Raw:
-                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
-                pkg.read(reinterpret_cast<char*>(decoded.data()), static_cast<std::streamsize>(r.encodedBytes));
-                break;
-            case Deep2::ReapSelf::Enc::Rle: {
-                std::vector<uint8_t> encoded(r.encodedBytes);
-                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
-                pkg.read(reinterpret_cast<char*>(encoded.data()), static_cast<std::streamsize>(r.encodedBytes));
-                if (!pkg || !Deep2::ReapSelf::DecodeRle(encoded.data(), r.encodedBytes,
-                                                        decoded.data(), r.decodedBytes))
-                    exact = false;
-                break;
-            }
-            case Deep2::ReapSelf::Enc::Lz: {
-                std::vector<uint8_t> encoded(r.encodedBytes);
-                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
-                pkg.read(reinterpret_cast<char*>(encoded.data()), static_cast<std::streamsize>(r.encodedBytes));
-                if (!pkg || !Deep2::ReapSelf::DecodeLz(encoded.data(), r.encodedBytes,
-                                                       decoded.data(), r.decodedBytes))
-                    exact = false;
-                break;
-            }
-            default: exact = false; break;
-            }
-            if (!exact) break;
-            // Compare against the immutable source bytes.
-            const uint64_t tensorOffset = sourceOffsets[t.name];
-            if (r.logicalOffset < tensorOffset) { exact = false; break; }
-            src.seekg(static_cast<std::streamoff>(r.logicalOffset));
+            pEnd = (std::max)(pEnd, r.payloadOffset + r.encodedBytes);
+        }
+        std::vector<uint8_t> payload(static_cast<size_t>(pEnd - pStart));
+        pkg.seekg(payloadStart + static_cast<std::streamoff>(pStart));
+        pkg.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        std::vector<Deep2::ReapSelf::BlockRec> recs;
+        for (uint32_t b = 0; b < t.blockCount; ++b) {
+            const RecOut& r = records[t.blockStart + b];
+            Deep2::ReapSelf::BlockRec br;
+            br.logicalOffset = r.logicalOffset;
+            br.payloadOffset = r.payloadOffset - pStart;
+            br.decodedBytes = r.decodedBytes;
+            br.encodedBytes = r.encodedBytes;
+            br.ref = r.ref;
+            br.enc = static_cast<Deep2::ReapSelf::Enc>(r.enc);
+            recs.push_back(br);
+        }
+        Deep2::ReapSelf::Decoder dec(payload, recs);
+        std::vector<uint8_t> decoded;
+        for (uint32_t b = 0; b < t.blockCount && exact; ++b) {
+            const RecOut& r = records[t.blockStart + b];
+            if (!dec.resolve(b, decoded)) { exact = false; break; }
+            src.seekg(static_cast<std::streamoff>(sourceOffsets[t.name] + r.logicalOffset));
             std::vector<uint8_t> original(r.decodedBytes);
             src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes));
-            if (original != decoded) { exact = false; }
+            if (original != decoded) exact = false;
             verifiedBytes += r.decodedBytes;
         }
         if (!exact) break;
-    }
-    PROCESS_MEMORY_COUNTERS counters{};
+    }    PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
     const uint64_t packageBytes = payloadBytes + records.size() * 29 + index.size() * 32 + 64;
