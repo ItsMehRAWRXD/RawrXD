@@ -812,7 +812,12 @@ void DistributedTrainer::updateMetrics(float stepTimeMs)
     NodePerformance metrics;
     metrics.nodeId = m_config.pgConfig.rank;
     metrics.rank = m_config.pgConfig.rank;
-    metrics.hostname = "localhost";  // Placeholder
+    char hostName[MAX_COMPUTERNAME_LENGTH + 1] = {};
+    DWORD hostNameLength = static_cast<DWORD>(sizeof(hostName));
+    if (GetComputerNameA(hostName, &hostNameLength))
+        metrics.hostname = QString::fromLocal8Bit(hostName, static_cast<int>(hostNameLength));
+    else
+        metrics.hostname = QStringLiteral("unknown-host");
     metrics.throughput = 1000.0f / avgStepTime;  // Steps per second
     metrics.avgLatency = avgStepTime;
     metrics.communicationOverhead = (m_lastSyncTimeMs / avgStepTime) * 100.0f;
