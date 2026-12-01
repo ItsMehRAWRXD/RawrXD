@@ -288,6 +288,12 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
     const bool runtimePass = loadPass && generationPass &&
                              configuredReceipt.sourceImmutable &&
                              reapApplied;
+    const bool routeEvidence = configuredReceipt.effectiveExperts == 0 ||
+                               (Deep2::ReapPhysicalRouteOk() > 0 &&
+                                Deep2::ReapPhysicalAcquireOk() > 0 &&
+                                Deep2::ReapPhysicalRouteDenied() == 0 &&
+                                Deep2::ReapPhysicalAcquireDenied() == 0 &&
+                                Deep2::ReapPhysicalTopKMismatch() == 0);
     std::ostringstream receipt;
     receipt << "{\"schema\":\"rawrxd.reap.runtime_receipt.v1\""
             << ",\"status\":" << quote(runtimePass ? "PASS" : (loadPass ? "PARTIAL" : "LOAD_FAILED"))
@@ -314,7 +320,8 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
             << ",\"ACQUIRE_DENIED\":" << Deep2::ReapPhysicalAcquireDenied()
             << ",\"TOPK_MISMATCH\":" << Deep2::ReapPhysicalTopKMismatch()
             << ",\"PASS\":"
-            << ((Deep2::ReapPhysicalRouteDenied() == 0 &&
+            << ((routeEvidence &&
+                 Deep2::ReapPhysicalRouteDenied() == 0 &&
                  Deep2::ReapPhysicalTopKMismatch() == 0)
                     ? "true"
                     : "false")

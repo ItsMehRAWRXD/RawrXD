@@ -110,6 +110,17 @@ TokenRoute MoERouter::Route(const float* hiddenState) {
 
     moe::RoutingResult routed = moe::Route(logits.data(), static_cast<int>(nExp), params);
 
+    // Record every production route, including the ordinary deferred-ROM
+    // path.  Previously this telemetry was emitted only by the physical-bank
+    // pruning branch, leaving successful WHA routing falsely reported as
+    // ROUTE_OK=0.
+    if (!ReapPhysicalBankActive()) {
+        ReapPhysicalNoteTopK(static_cast<uint32_t>(routed.expertIds.size()),
+                             static_cast<uint32_t>(nExp > 0 ? config_.numActiveExperts : 0));
+        for (int expertId : routed.expertIds)
+            ReapPhysicalNoteRoute(static_cast<uint32_t>(expertId), true);
+    }
+
     route.topExperts.clear();
     route.topExperts.reserve(routed.expertIds.size());
     for (size_t i = 0; i < routed.expertIds.size(); ++i) {
