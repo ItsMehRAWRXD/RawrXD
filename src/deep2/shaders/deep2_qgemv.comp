@@ -410,11 +410,11 @@ void main() {
 
             int q8 = 0;
             if (q8InvScale != 0.0)
-                q8 = int(floatBitsToInt(q8InvScale * q8Raw[lane] + 12582912.0) & 0x007fffff) - 0x00400000;
-            q8 = clamp(q8, -127, 127);
-            q8Quant[lane] = q8;
+                q8 = int(round(q8InvScale * q8Raw[lane]));
+                q8 = clamp(q8, -127, 127);
+                q8Quant[lane] = q8;
 
-            // D06: exact int32 product (q4 nibble * q8 activation).
+                // D06: exact int32 product (q4 nibble * q8 activation).
             const uint b = rb + block * 144u;
             const uint sb = lane / 32u;
             const uint l = lane % 32u;
@@ -478,7 +478,7 @@ void main() {
 
             int q8 = 0;
             if (q8InvScale != 0.0)
-                q8 = int(floatBitsToInt(q8InvScale * q8Raw[lane] + 12582912.0) & 0x007fffff) - 0x00400000;
+                q8 = int(round(q8InvScale * q8Raw[lane]));
             q8 = clamp(q8, -127, 127);
             q8Quant[lane] = q8;
 
@@ -508,26 +508,10 @@ void main() {
                 q = (getb(qlBase + l + 32u) >> 4u) | (((getb(qhBase + l) >> 6u) & 3u) << 4u);
                 scIndex = is + 6u;
             }
-            const int qs = int(q) - 32;
-            const int scale = gets8(scBase + scIndex);
-            const uint sb = lane / 32u;
-            q8Prod[lane] = q8 * qs * scale;
-            barrier();
-
-            if (lane % 32u == 0u) {
-                int sumi = 0;
-                for (int i = 0; i < 32; ++i) sumi += q8Prod[lane + i];
-                aux32[sb] = sumi;
-            }
-            barrier();
-
-            if (lane == 0u) {
-                const float d = geth(b + 208u) * q8D;
-                float sumf = 0.0;
-                for (int s2 = 0; s2 < 8; ++s2)
-                    sumf += d * float(aux32[s2]);
-                acc += sumf;
-            }
+            // D07: CPU authority (rxd_q6k_gemv_reference, VAL-051.11) uses
+            // FP32 dequant for Q6_K, NOT Q8_K integer. Match it exactly.
+            if (col < pc.cols)
+                acc += q6k_weight(rb, col) * x[col];
             barrier();
         }
     } else {

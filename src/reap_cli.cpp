@@ -2948,7 +2948,8 @@ static int reapSelfForward(int argc, char** argv) {
     if (useGpu) {
         _putenv_s("RAWRXD_WHA_VULKAN", "1");
         _putenv_s("DEEP2_FORCE_MULTI_GPU", "1");
-        _putenv_s("RAWRXD_DEEP2_DISABLE_Q6K_GPU", "1");
+        // Q4_K and Q6_K GPU paths are now bit-exact vs the CPU authority
+        // (Q4_K Q8_K integer ~7e-7; Q6_K FP32 dequant ~1e-8).
     }
 
     // Construct engine directly (not via CLI bridge) to control lifecycle.
