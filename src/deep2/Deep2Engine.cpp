@@ -2845,7 +2845,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     GGUFLoadOptions options;
     options.loadTensors = !isMultiShard;  // Only load tensors for single-shard
     options.verbose = false;
-    options.mmap = true;
+    options.metadataOnly = (std::getenv("RAWRXD_REAP_ROM_MANIFEST") != nullptr);
+    options.mmap = !options.metadataOnly;
 
     GGUFLoadResult result = GGUFLoader::Load(firstShard.string().c_str(), options);
     if (!result.success)
@@ -3588,6 +3589,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             wt.dimensions.assign(t.dimensions.begin(), t.dimensions.end());
             // Owned by ggufResult (VirtualAlloc / FreeTensorData) — not alignedFree.
             wt.mapped = true;
+            wt.shardId = t.shardId;
+            wt.fileOffset = t.dataOffset;
+            wt.hasFileBacking = true;
+            wt.deferredRom = options.metadataOnly;
 
             if (name == "token_embd.weight" || name == "token_embeddings.weight")
             {
@@ -4202,7 +4207,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             const auto& lw = modelWeights.layers[layerIdx];
             auto registerWt = [&](const WeightTensor& wt)
             {
-                if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
+                if ((wt.data || wt.deferredRom) && wt.sizeBytes > 0 && !wt.name.empty())
                 {
                     residencyManager_->RegisterTensor(wt.name, 0, wt.sizeBytes, wt.data);
                 }
@@ -4239,17 +4244,17 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.ssmIn);
             registerWt(lw.ssmD);
         }
-        if (modelWeights.tokenEmbed.data && modelWeights.tokenEmbed.sizeBytes > 0)
+        if ((modelWeights.tokenEmbed.data || modelWeights.tokenEmbed.deferredRom) && modelWeights.tokenEmbed.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name, 0, modelWeights.tokenEmbed.sizeBytes,
                                               modelWeights.tokenEmbed.data);
         }
-        if (modelWeights.lmHead.data && modelWeights.lmHead.sizeBytes > 0)
+        if ((modelWeights.lmHead.data || modelWeights.lmHead.deferredRom) && modelWeights.lmHead.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.lmHead.name, 0, modelWeights.lmHead.sizeBytes,
                                               modelWeights.lmHead.data);
         }
-        if (modelWeights.finalNorm.data && modelWeights.finalNorm.sizeBytes > 0)
+        if ((modelWeights.finalNorm.data || modelWeights.finalNorm.deferredRom) && modelWeights.finalNorm.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.finalNorm.name, 0, modelWeights.finalNorm.sizeBytes,
                                               modelWeights.finalNorm.data);

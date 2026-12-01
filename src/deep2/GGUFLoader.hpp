@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <limits>
 #include <memory>
@@ -52,6 +53,7 @@ struct GGUFLoadOptions {
     bool loadTensors = true;   // populate tensor descriptors (larger result)
     bool verbose = false;      // progress output to stdout
     bool mmap = true;          // memory-map instead of read into heap
+    bool metadataOnly = false; // parse directory; never map tensor payloads
 };
 
 namespace Deep2 {
@@ -106,9 +108,10 @@ public:
     GGUFLoader(const GGUFLoader&) = delete;
     GGUFLoader& operator=(const GGUFLoader&) = delete;
 
-    bool load(const std::string& path) {
+    bool load(const std::string& path, bool metadataOnly = false) {
         close();
         error_.clear();
+        logicalOnly_ = metadataOnly;
         if (path.empty()) return fail("empty GGUF path");
 
         std::string shardPrefix;
@@ -177,6 +180,7 @@ public:
         version_ = 0;
         shardCount_ = 0;
         totalMappedBytes_ = 0;
+        logicalOnly_ = false;
         tensorCountHeader_ = 0;
         metadataCountHeader_ = 0;
     }
@@ -482,6 +486,8 @@ private:
         std::string path;
         const uint8_t* data = nullptr;
         size_t size = 0;
+        uint64_t fileSize = 0;
+        std::vector<uint8_t> ownedPrefix;
 #ifdef _WIN32
         HANDLE file = INVALID_HANDLE_VALUE;
         HANDLE mapping = nullptr;
@@ -495,9 +501,27 @@ private:
         MappedFile& operator=(const MappedFile&) = delete;
         MappedFile() = default;
 
-        bool openReadOnly(const std::string& p, std::string& err) {
+        bool openReadOnly(const std::string& p, std::string& err, bool metadataOnly = false) {
             close();
             path = p;
+            if (metadataOnly) {
+                std::ifstream in(p, std::ios::binary);
+                if (!in) { err = "open failed for " + p; return false; }
+                in.seekg(0, std::ios::end);
+                const std::streamoff end = in.tellg();
+                if (end <= 0) { err = "invalid GGUF file size: " + p; return false; }
+                fileSize = static_cast<uint64_t>(end);
+                in.seekg(0, std::ios::beg);
+                const size_t prefixBytes = static_cast<size_t>((std::min<uint64_t>)(fileSize, 64ull * 1024ull * 1024ull));
+                ownedPrefix.resize(prefixBytes);
+                in.read(reinterpret_cast<char*>(ownedPrefix.data()), static_cast<std::streamsize>(prefixBytes));
+                if (in.gcount() != static_cast<std::streamsize>(prefixBytes)) {
+                    err = "short GGUF metadata read: " + p; return false;
+                }
+                data = ownedPrefix.data();
+                size = ownedPrefix.size();
+                return true;
+            }
 #ifdef _WIN32
             file = CreateFileA(p.c_str(), GENERIC_READ,
                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -515,6 +539,7 @@ private:
                 return false;
             }
             size = static_cast<size_t>(li.QuadPart);
+            fileSize = static_cast<uint64_t>(size);
             mapping = CreateFileMappingA(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
             if (!mapping) {
                 err = "CreateFileMappingA failed for " + p;
@@ -543,6 +568,7 @@ private:
                 return false;
             }
             size = static_cast<size_t>(st.st_size);
+            fileSize = static_cast<uint64_t>(size);
             void* view = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
             if (view == MAP_FAILED) {
                 err = "mmap failed for " + p;
@@ -569,6 +595,8 @@ private:
             fd = -1;
 #endif
             size = 0;
+            fileSize = 0;
+            ownedPrefix.clear();
             path.clear();
         }
     };
@@ -870,7 +898,7 @@ private:
 
     bool loadOneShard(const std::string& path, uint32_t shardId) {
         auto mf = std::make_unique<MappedFile>();
-        if (!mf->openReadOnly(path, error_)) return false;
+        if (!mf->openReadOnly(path, error_, logicalOnly_)) return false;
 
         const uint8_t* p = mf->data;
         const uint8_t* end = mf->data + mf->size;
@@ -993,8 +1021,8 @@ private:
 
             uint64_t abs = 0;
             if (addOverflow(dataStart, pt.relativeOffset, abs) ||
-                abs > mf->size ||
-                bytes > static_cast<size_t>(mf->size - static_cast<size_t>(abs))) {
+                abs > mf->fileSize ||
+                bytes > static_cast<size_t>(mf->fileSize - static_cast<size_t>(abs))) {
                 return fail("GGUF tensor range outside mapped shard: " + pt.name +
                     " shard=" + std::to_string(shardId + 1) +
                     " data_start=" + std::to_string(dataStart) +
@@ -1010,19 +1038,19 @@ private:
             t.name = pt.name;
             t.type = pt.type;
             t.shape = pt.shape;
-            t.data = mf->data + static_cast<size_t>(abs);
+            t.data = logicalOnly_ ? nullptr : mf->data + static_cast<size_t>(abs);
             t.sizeBytes = bytes;
             t.fileOffset = abs;
             t.tensorOffset = pt.relativeOffset;
             t.shardId = shardId;
-            t.mapped = true;
+            t.mapped = !logicalOnly_;
             tensors_.emplace(t.name, std::move(t));
         }
 
         if (totalMappedBytes_ >
             std::numeric_limits<uint64_t>::max() - static_cast<uint64_t>(mf->size))
             return fail("mapped-byte counter overflow");
-        totalMappedBytes_ += static_cast<uint64_t>(mf->size);
+        totalMappedBytes_ += logicalOnly_ ? 0ull : static_cast<uint64_t>(mf->size);
         maps_.emplace_back(std::move(mf));
         return true;
     }
@@ -1088,6 +1116,7 @@ private:
         uint64_t totalMappedBytes_ = 0;
         uint64_t tensorCountHeader_ = 0;   // GGUF header tensor count
         uint64_t metadataCountHeader_ = 0; // GGUF header metadata count
+        bool logicalOnly_ = false;
     std::string path_;
     std::string error_;
 
@@ -1351,7 +1380,7 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
         result.mmapBound = 1;
     }
 
-    if (!loader->load(std::string(filepath))) {
+    if (!loader->load(std::string(filepath), options.metadataOnly)) {
         result.success = false;
         result.ok = false;
         result.error = loader->error();
@@ -1360,12 +1389,12 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
 
     result.success = true;
     result.ok = true;
-    result.mmapBound = loader->mappedBytes() > 0 ? 1 : 0;
+    result.mmapBound = options.metadataOnly ? 0 : (loader->mappedBytes() > 0 ? 1 : 0);
     result.shardCount = loader->shardCount();
     result.ggufVersion = loader->version();
     result.tensorCountHeader = loader->tensorCountHeader();
     result.metadataCountHeader = loader->metadataCountHeader();
-    result.totalSize = loader->mappedBytes();
+    result.totalSize = options.metadataOnly ? 0 : loader->mappedBytes();
     result.loader = std::move(loader);
 
     // Populate rawKv so callers can audit every GGUF key without re-reading.
