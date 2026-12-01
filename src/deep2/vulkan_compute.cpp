@@ -3443,8 +3443,11 @@ bool VulkanCompute::AllocateSsmConvHistory(uint32_t channels, uint32_t kernelWid
     const VkMemoryPropertyFlags req = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     DeviceBuf committed{};
     DeviceBuf staged{};
-    if (!getScratchBuffer(bytes, usage, req, committed)) return false;
-    if (!getScratchBuffer(bytes, usage, req, staged)) { destroyBuffer(committed); return false; }
+    // 2D.4: persistent history MUST use dedicated allocations (createBuffer),
+    // not recyclable scratch buffers, so request-lifetime ownership is exclusive
+    // and cannot be aliased/recycled by transient dispatches.
+    if (!createBuffer(bytes, usage, req, committed)) return false;
+    if (!createBuffer(bytes, usage, req, staged)) { destroyBuffer(committed); return false; }
     // Zero-initialize both with a transfer-write -> compute barrier.
     VkCommandBuffer cmd = fusedCmd_;
     VkQueryPool query = fusedQuery_;
