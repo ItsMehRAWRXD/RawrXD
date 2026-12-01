@@ -38,6 +38,8 @@ enum class Enc : uint8_t {
     Delta = 0x05,     // reserved (reversible residual) — not yet selected
     Bitpack = 0x06,   // reserved
     Entropy = 0x07,   // reserved
+    Rle = 0x08,       // PackBits-style literal/run stream; selected only when smaller
+    Lz = 0x09,        // bounded 64 KiB-window match stream; selected only when smaller
 };
 
 struct BlockRec {
@@ -53,6 +55,139 @@ inline uint64_t BlockHash(const uint8_t* p, size_t n) noexcept {
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < n; ++i) { h ^= p[i]; h *= 1099511628211ull; }
     return h;
+}
+
+// Encode a bounded byte stream using PackBits-style tokens.  Literal tokens
+// carry 1..128 bytes; run tokens carry 3..130 copies of one byte.  The format
+// is deliberately self-delimiting and has no model-global state, so a block
+// can still be decoded independently.  Returning false means the encoded
+// representation is not smaller and the caller must retain the raw block.
+inline bool EncodeRle(const uint8_t* data, uint32_t n, std::vector<uint8_t>& encoded) {
+    encoded.clear();
+    if (!data || n < 3) return false;
+    encoded.reserve(n);
+    uint32_t i = 0;
+    while (i < n) {
+        uint32_t run = 1;
+        while (i + run < n && run < 130 && data[i + run] == data[i]) ++run;
+        if (run >= 3) {
+            encoded.push_back(static_cast<uint8_t>(0x80u | (run - 3u)));
+            encoded.push_back(data[i]);
+            i += run;
+            continue;
+        }
+        const uint32_t literalStart = i++;
+        while (i < n && i - literalStart < 128) {
+            run = 1;
+            while (i + run < n && run < 130 && data[i + run] == data[i]) ++run;
+            if (run >= 3) break;
+            ++i;
+        }
+        const uint32_t literalBytes = i - literalStart;
+        encoded.push_back(static_cast<uint8_t>(literalBytes - 1u));
+        encoded.insert(encoded.end(), data + literalStart, data + i);
+    }
+    if (encoded.size() >= n) { encoded.clear(); return false; }
+    return true;
+}
+
+inline bool DecodeRle(const uint8_t* encoded, uint32_t encodedBytes,
+                     uint8_t* out, uint32_t decodedBytes) {
+    if ((!encoded && encodedBytes) || (!out && decodedBytes)) return false;
+    uint32_t in = 0, at = 0;
+    while (at < decodedBytes) {
+        if (in >= encodedBytes) return false;
+        const uint8_t token = encoded[in++];
+        if (token & 0x80u) {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
+            if (in >= encodedBytes || count > decodedBytes - at) return false;
+            std::memset(out + at, encoded[in++], count);
+            at += count;
+        } else {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 1u;
+            if (count > decodedBytes - at || count > encodedBytes - in) return false;
+            std::memcpy(out + at, encoded + in, count);
+            in += count;
+            at += count;
+        }
+    }
+    return at == decodedBytes && in == encodedBytes;
+}
+
+// A deliberately small LZ stream for independently addressable blocks.  A
+// literal token is 0..127 plus one literal byte count; a match token is 0x80
+// plus (length-3), followed by a little-endian 16-bit backwards distance.
+// The encoder keeps one position per four-byte hash, bounded to 256 KiB of
+// state, and caps matches at 130 bytes so decode work remains predictable.
+inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& encoded) {
+    encoded.clear();
+    if (!data || n < 8) return false;
+    std::vector<int32_t> last(65536, -1);
+    auto keyAt = [&](uint32_t p) -> uint32_t {
+        uint32_t v = uint32_t(data[p]) | (uint32_t(data[p + 1]) << 8) |
+                     (uint32_t(data[p + 2]) << 16) | (uint32_t(data[p + 3]) << 24);
+        v ^= v >> 16; v *= 0x7feb352du; v ^= v >> 15;
+        return v & 65535u;
+    };
+    auto emitLiteral = [&](uint32_t begin, uint32_t count) {
+        while (count) {
+            const uint32_t part = (std::min)(count, 128u);
+            encoded.push_back(static_cast<uint8_t>(part - 1u));
+            encoded.insert(encoded.end(), data + begin, data + begin + part);
+            begin += part; count -= part;
+        }
+    };
+    uint32_t pos = 0, literalStart = 0;
+    while (pos + 3 < n) {
+        const uint32_t key = keyAt(pos);
+        const int32_t previous = last[key];
+        last[key] = static_cast<int32_t>(pos);
+        if (previous >= 0 && pos - static_cast<uint32_t>(previous) <= 65535u &&
+            std::memcmp(data + previous, data + pos, 4) == 0) {
+            const uint32_t distance = pos - static_cast<uint32_t>(previous);
+            uint32_t length = 4;
+            while (length < 130 && pos + length < n &&
+                   data[previous + (length % distance)] == data[pos + length]) ++length;
+            if (length >= 4) {
+                emitLiteral(literalStart, pos - literalStart);
+                encoded.push_back(static_cast<uint8_t>(0x80u | (length - 3u)));
+                encoded.push_back(static_cast<uint8_t>(distance));
+                encoded.push_back(static_cast<uint8_t>(distance >> 8));
+                pos += length;
+                literalStart = pos;
+                continue;
+            }
+        }
+        ++pos;
+    }
+    emitLiteral(literalStart, n - literalStart);
+    if (encoded.size() >= n) { encoded.clear(); return false; }
+    return true;
+}
+
+inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
+                    uint8_t* out, uint32_t decodedBytes) {
+    if ((!encoded && encodedBytes) || (!out && decodedBytes)) return false;
+    uint32_t in = 0, at = 0;
+    while (at < decodedBytes) {
+        if (in >= encodedBytes) return false;
+        const uint8_t token = encoded[in++];
+        if ((token & 0x80u) == 0) {
+            const uint32_t count = static_cast<uint32_t>(token) + 1u;
+            if (count > decodedBytes - at || count > encodedBytes - in) return false;
+            std::memcpy(out + at, encoded + in, count);
+            in += count; at += count;
+        } else {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
+            if (in + 2 > encodedBytes) return false;
+            const uint32_t distance = uint32_t(encoded[in]) | (uint32_t(encoded[in + 1]) << 8);
+            in += 2;
+            if (distance == 0 || distance > at || count > decodedBytes - at) return false;
+            for (uint32_t i = 0; i < count; ++i) out[at + i] = out[at - distance + i];
+            at += count;
+        }
+    }
+    return at == decodedBytes && in == encodedBytes;
 }
 
 // Bounded encoder: one block at a time; payload grows only by what is needed.
@@ -97,6 +232,18 @@ struct Encoder {
             }
         }
         if (repeated) return;
+        std::vector<uint8_t> compressed;
+        bool useLz = EncodeLz(data, n, compressed);
+        std::vector<uint8_t> rle;
+        if (EncodeRle(data, n, rle) && (!useLz || rle.size() < compressed.size())) {
+            compressed.swap(rle); useLz = false;
+        }
+        if (useLz || !compressed.empty()) {
+            r.enc = useLz ? Enc::Lz : Enc::Rle; r.payloadOffset = payload.size();
+            payload.insert(payload.end(), compressed.begin(), compressed.end());
+            r.encodedBytes = static_cast<uint32_t>(compressed.size());
+            records.push_back(r); logical += n; return;
+        }
         // DICTIONARY: exact match of a previously seen, RAW-registered block.
         const uint64_t h = BlockHash(data, n);
         auto it = dict.find(h);
@@ -140,6 +287,14 @@ struct Decoder {
         case Enc::Raw:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             std::memcpy(out.data(), payload.data() + r.payloadOffset, r.encodedBytes); return true;
+        case Enc::Rle:
+            if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
+            return DecodeRle(payload.data() + r.payloadOffset, r.encodedBytes,
+                             out.data(), r.decodedBytes);
+        case Enc::Lz:
+            if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
+            return DecodeLz(payload.data() + r.payloadOffset, r.encodedBytes,
+                            out.data(), r.decodedBytes);
         case Enc::Dictionary: {
             std::vector<uint8_t> base;
             if (!resolve(r.ref, base) || base.size() != out.size()) return false;
@@ -266,6 +421,21 @@ struct StreamingEncoder {
                 bool repeated=false;
                 for (uint32_t p=1; p*2<=n; ++p){ if(n%p) continue; bool okp=true; for(uint32_t i=p;i<n;++i) if(data[i]!=data[i%p]){okp=false;break;} if(okp){ e=Enc::Repeat; if(std::fwrite(data,1,p,bin)!=(size_t)p){ok=false;return;} encBytes=p; ref=p; payloadBytes+=p; repeated=true; break; } }
                 if (!repeated) {
+                    std::vector<uint8_t> compressed;
+                    bool useLz = EncodeLz(data, n, compressed);
+                    std::vector<uint8_t> rle;
+                    if (EncodeRle(data, n, rle) && (!useLz || rle.size() < compressed.size())) {
+                        compressed.swap(rle); useLz = false;
+                    }
+                    if (useLz || !compressed.empty()) {
+                        e = useLz ? Enc::Lz : Enc::Rle;
+                        if (std::fwrite(compressed.data(), 1, compressed.size(), bin) != compressed.size()) { ok=false; return; }
+                        encBytes = static_cast<uint32_t>(compressed.size());
+                        payloadBytes += compressed.size();
+                        repeated = true;
+                    }
+                }
+                if (!repeated) {
                     uint64_t h = BlockHash(data,n);
                     auto it = dict.find(h);
                     if (it != dict.end()) { e = Enc::Dictionary; ref = it->second; }
@@ -322,6 +492,8 @@ struct StreamingDecoder {
         case Enc::Constant: { if(po+1>binSize) return false; uint8_t b; if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(&b,1,1,bin)!=1) return false; std::memset(out.data(),b,out.size()); return true; }
         case Enc::Repeat: { if(ref==0||ref>dec||po+ref>binSize) return false; if(std::fseek(bin,(long)po,SEEK_SET)!=0) return false; std::vector<uint8_t> pat(ref); if(std::fread(pat.data(),1,ref,bin)!=(size_t)ref) return false; for(uint32_t k=0;k<dec;++k) out[k]=pat[k%ref]; return true; }
         case Enc::Raw: { if(po+eb>binSize) return false; if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(out.data(),1,eb,bin)!=(size_t)eb) return false; return true; }
+        case Enc::Rle: { if(po+eb>binSize) return false; std::vector<uint8_t> encoded(eb); if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(encoded.data(),1,eb,bin)!=(size_t)eb) return false; return DecodeRle(encoded.data(), eb, out.data(), dec); }
+        case Enc::Lz: { if(po+eb>binSize) return false; std::vector<uint8_t> encoded(eb); if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(encoded.data(),1,eb,bin)!=(size_t)eb) return false; return DecodeLz(encoded.data(), eb, out.data(), dec); }
         case Enc::Dictionary: { std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
         default: return false;
         }
@@ -518,6 +690,8 @@ private:
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,file_)!=1) return false; std::memset(out.data(),v,out.size()); return true; }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),file_)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
         case Enc::Raw: if(std::fread(out.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return true;
+        case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
+        case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,file_) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out.data(), r.decodedBytes); }
         case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=out.size()) return false; std::memcpy(out.data(),base.data(),out.size()); return true; }
         default: return false;
         }

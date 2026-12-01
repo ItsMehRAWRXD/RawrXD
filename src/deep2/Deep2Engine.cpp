@@ -2809,11 +2809,13 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                : 1,
            shardDir.string().c_str());
 
+    const bool directReapSelf = firstShard.extension() == ".reapsc";
+
     // ── Stage 0: ReverseHotpatch pipeline (single shard only for now) ──
     // UNREVERSE_HOTPATCH: skip repair pipeline; load raw GGUF bytes as on disk.
     const bool unreverseHotpatch =
         envFlagEnabled("RAWRXD_UNREVERSE_HOTPATCH") || envFlagEnabled("RAWRXD_SKIP_REVERSE_HOTPATCH");
-    if (!isMultiShard && !unreverseHotpatch)
+    if (!isMultiShard && !directReapSelf && !unreverseHotpatch)
     {
         ReverseHotpatchEngine patcher;
         patcher.SetVerbose(false);
@@ -2839,13 +2841,16 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     {
         printf("[Deep2Engine] UNREVERSE_HOTPATCH=1 — ReverseHotpatch skipped (raw load)\n");
     }
+    else if (directReapSelf)
+    {
+        printf("[Deep2Engine] REAPSELF metadata directory is authoritative; ReverseHotpatch skipped\n");
+    }
     lap("reverse-hotpatch");
 
     // ── Load metadata from first shard (no tensor data for multi-shard) ─
     GGUFLoadOptions options;
     options.loadTensors = !isMultiShard;  // Only load tensors for single-shard
     options.verbose = false;
-    const bool directReapSelf = firstShard.extension() == ".reapsc";
     options.metadataOnly = directReapSelf ||
                            (std::getenv("RAWRXD_REAP_ROM_MANIFEST") != nullptr);
     options.mmap = !options.metadataOnly;
@@ -3739,7 +3744,15 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 // ── Layer topology: dense vs MoE ──
                 // If numExperts == 0, this is a dense model: ALL layers use dense FFN.
                 // If numExperts > 0, leadingDenseBlockCount layers are dense, rest are MoE.
-                bool isDenseLayer = (meta.numExperts == 0) || (layerIdx < (int)meta.leadingDenseBlockCount);
+                const bool tensorIsMoE =
+                    name.find("ffn_gate_inp") != std::string::npos ||
+                    name.find("ffn_gate_exps") != std::string::npos ||
+                    name.find("ffn_up_exps") != std::string::npos ||
+                    name.find("ffn_down_exps") != std::string::npos ||
+                    name.find("_shexp") != std::string::npos;
+                bool isDenseLayer = !tensorIsMoE &&
+                                    ((meta.numExperts == 0) ||
+                                     (layerIdx < (int)meta.leadingDenseBlockCount));
                 if (isDenseLayer)
                 {
                     // Dense FFN (no MoE)
@@ -3761,13 +3774,17 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                     else if (name.find("ffn_gate_exps") == std::string::npos &&
                              name.find("ffn_up_exps") == std::string::npos &&
                              name.find("ffn_down_exps") == std::string::npos &&
-                             name.find("shared_experts") != std::string::npos)
+                             (name.find("shared_experts") != std::string::npos ||
+                              name.find("_shexp") != std::string::npos))
                     {
-                        if (name.find("gate_proj") != std::string::npos || name.find("w1") != std::string::npos)
+                        if (name.find("gate_proj") != std::string::npos || name.find("w1") != std::string::npos ||
+                            name.find("ffn_gate_shexp") != std::string::npos)
                             lw.moeSharedGate = wt;
-                        else if (name.find("up_proj") != std::string::npos || name.find("w3") != std::string::npos)
+                        else if (name.find("up_proj") != std::string::npos || name.find("w3") != std::string::npos ||
+                                 name.find("ffn_up_shexp") != std::string::npos)
                             lw.moeSharedUp = wt;
-                        else if (name.find("down_proj") != std::string::npos || name.find("w2") != std::string::npos)
+                        else if (name.find("down_proj") != std::string::npos || name.find("w2") != std::string::npos ||
+                                 name.find("ffn_down_shexp") != std::string::npos)
                             lw.moeSharedDown = wt;
                     }
                 }
@@ -4803,6 +4820,11 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                         if (layerW.moeSharedGate.rows > 0)
                         {
                             sharedDim = layerW.moeSharedGate.rows;
+                            break;
+                        }
+                        if (layerW.moeSharedUp.rows > 0)
+                        {
+                            sharedDim = layerW.moeSharedUp.rows;
                             break;
                         }
                     }
@@ -13088,33 +13110,59 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
     {
         std::vector<float> sharedRef(hiddenDim, 0.0f);
         const auto& lw = modelWeights.layers[layer];
-        if (lw.moeSharedGate.data && lw.moeSharedUp.data && lw.moeSharedDown.data)
+        if (lw.moeSharedUp.data && lw.moeSharedDown.data)
         {
-            size_t sharedDim = lw.moeSharedGate.rows > 0 ? lw.moeSharedGate.rows
-                                                        : moeConfig_.sharedExpertDim;
+            const bool gated = lw.moeSharedGate.data != nullptr;
+            size_t sharedDim = gated && lw.moeSharedGate.rows > 0
+                                   ? lw.moeSharedGate.rows
+                                   : (lw.moeSharedUp.rows > 0 ? lw.moeSharedUp.rows
+                                                              : moeConfig_.sharedExpertDim);
             if (sharedDim == 0) sharedDim = moeConfig_.expertDim;
-            std::vector<float> gateRef(sharedDim, 0.0f);
             std::vector<float> upRef(sharedDim, 0.0f);
             auto& reg = Deep2::QuantKernelRegistry::Instance();
-            auto gk = reg.GetGEMV((int)lw.moeSharedGate.type);
             auto uk = reg.GetGEMV((int)lw.moeSharedUp.type);
             auto dk = reg.GetGEMV((int)lw.moeSharedDown.type);
-            if (gk && uk && dk)
+            if (uk && dk)
             {
-                gk(static_cast<const uint8_t*>(lw.moeSharedGate.data), input, gateRef.data(), sharedDim, hiddenDim);
                 uk(static_cast<const uint8_t*>(lw.moeSharedUp.data), input, upRef.data(), sharedDim, hiddenDim);
-                SwiGLU(gateRef.data(), upRef.data(), gateRef.data(), sharedDim);
-                dk(static_cast<const uint8_t*>(lw.moeSharedDown.data), gateRef.data(), sharedRef.data(), hiddenDim, sharedDim);
+                if (gated)
+                {
+                    std::vector<float> gateRef(sharedDim, 0.0f);
+                    auto gk = reg.GetGEMV((int)lw.moeSharedGate.type);
+                    if (gk)
+                    {
+                        gk(static_cast<const uint8_t*>(lw.moeSharedGate.data), input,
+                           gateRef.data(), sharedDim, hiddenDim);
+                        SwiGLU(gateRef.data(), upRef.data(), gateRef.data(), sharedDim);
+                        dk(static_cast<const uint8_t*>(lw.moeSharedDown.data), gateRef.data(),
+                           sharedRef.data(), hiddenDim, sharedDim);
+                    }
+                }
+                else
+                {
+                    for (size_t i = 0; i < sharedDim; ++i)
+                        upRef[i] = upRef[i] / (1.0f + std::exp(-upRef[i]));
+                    dk(static_cast<const uint8_t*>(lw.moeSharedDown.data), upRef.data(),
+                       sharedRef.data(), hiddenDim, sharedDim);
+                }
             }
         }
-        double maxDiff = 0.0;
-        for (size_t i = 0; i < hiddenDim; ++i)
+        if (lw.moeSharedUp.data && lw.moeSharedDown.data)
         {
-            double diff = std::abs(static_cast<double>(output[i]) - sharedRef[i]);
-            maxDiff = std::max(maxDiff, diff);
+            double maxDiff = 0.0;
+            for (size_t i = 0; i < hiddenDim; ++i)
+            {
+                double diff = std::abs(static_cast<double>(output[i]) - sharedRef[i]);
+                maxDiff = std::max(maxDiff, diff);
+            }
+            std::fprintf(stderr,
+                "[L1_DIAG] shared_expert native_vs_cpu maxDiff=%.9e\n", maxDiff);
         }
-        std::fprintf(stderr,
-            "[L1_DIAG] shared_expert native_vs_cpu maxDiff=%.9e\n", maxDiff);
+        else
+        {
+            std::fprintf(stderr,
+                "[L1_DIAG] shared_expert native_vs_cpu skipped=deferred_payload\n");
+        }
         std::fflush(stderr);
     }
 
@@ -13737,12 +13785,18 @@ void Deep2Engine::computeSharedExpertFFN(size_t layer, const float* input, float
     const auto& lw = modelWeights.layers[layer];
 
     // Check if shared expert weights were mapped during loadModel
-    if (lw.moeSharedGate.hasLogicalBacking() && lw.moeSharedUp.hasLogicalBacking() &&
-        lw.moeSharedDown.hasLogicalBacking())
+    if (lw.moeSharedUp.hasLogicalBacking() && lw.moeSharedDown.hasLogicalBacking())
     {
-        // Prefer tensor geometry (shexp rows = n_shared * expert_ff).
-        size_t sharedDim = lw.moeSharedGate.rows > 0 ? lw.moeSharedGate.rows
-                                                    : moeConfig_.sharedExpertDim;
+        // Nemotron-H stores the shared expert as two projections
+        // (ffn_up_shexp -> SiLU -> ffn_down_shexp), while other MoE
+        // families store a gated three-projection SwiGLU expert.  Do not
+        // require a nonexistent gate tensor: the tensor geometry is the
+        // authoritative shared width.
+        const bool gated = lw.moeSharedGate.hasLogicalBacking();
+        size_t sharedDim = gated && lw.moeSharedGate.rows > 0
+                               ? lw.moeSharedGate.rows
+                               : (lw.moeSharedUp.rows > 0 ? lw.moeSharedUp.rows
+                                                          : moeConfig_.sharedExpertDim);
         if (sharedDim == 0)
             sharedDim = moeConfig_.expertDim;
         if (sharedDim == 0 || sharedDim > 100000)
@@ -13766,19 +13820,29 @@ void Deep2Engine::computeSharedExpertFFN(size_t layer, const float* input, float
             return;
         }
 
-        // Gate projection (use gateBuf as temp - hiddenDim*4 sized)
-        float* gateOut = gateBuf;
-        LinearW(lw.moeSharedGate, input, nullptr, gateOut, sharedDim);
+        float* activation = gateBuf;
+        if (gated)
+        {
+            // Gate projection (use gateBuf as temp - hiddenDim*4 sized)
+            LinearW(lw.moeSharedGate, input, nullptr, activation, sharedDim);
 
-        // Up projection (use upBuf as temp)
-        float* upOut = upBuf;
-        LinearW(lw.moeSharedUp, input, nullptr, upOut, sharedDim);
+            // Up projection (use upBuf as temp)
+            float* upOut = upBuf;
+            LinearW(lw.moeSharedUp, input, nullptr, upOut, sharedDim);
 
-        // SwiGLU
-        SwiGLU(gateOut, upOut, gateOut, sharedDim);
+            // SwiGLU
+            SwiGLU(activation, upOut, activation, sharedDim);
+        }
+        else
+        {
+            // Nemotron-H shared expert: up projection followed by SiLU.
+            LinearW(lw.moeSharedUp, input, nullptr, activation, sharedDim);
+            for (size_t i = 0; i < sharedDim; ++i)
+                activation[i] = activation[i] / (1.0f + std::exp(-activation[i]));
+        }
 
         // Down projection
-        LinearW(lw.moeSharedDown, gateOut, nullptr, output, hiddenDim);
+        LinearW(lw.moeSharedDown, activation, nullptr, output, hiddenDim);
         return;
     }
 

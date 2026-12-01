@@ -2571,6 +2571,24 @@ static int selfContained(int argc, char** argv) {
                 pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
                 pkg.read(reinterpret_cast<char*>(decoded.data()), static_cast<std::streamsize>(r.encodedBytes));
                 break;
+            case Deep2::ReapSelf::Enc::Rle: {
+                std::vector<uint8_t> encoded(r.encodedBytes);
+                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
+                pkg.read(reinterpret_cast<char*>(encoded.data()), static_cast<std::streamsize>(r.encodedBytes));
+                if (!pkg || !Deep2::ReapSelf::DecodeRle(encoded.data(), r.encodedBytes,
+                                                        decoded.data(), r.decodedBytes))
+                    exact = false;
+                break;
+            }
+            case Deep2::ReapSelf::Enc::Lz: {
+                std::vector<uint8_t> encoded(r.encodedBytes);
+                pkg.seekg(payloadStart + static_cast<std::streamoff>(r.payloadOffset));
+                pkg.read(reinterpret_cast<char*>(encoded.data()), static_cast<std::streamsize>(r.encodedBytes));
+                if (!pkg || !Deep2::ReapSelf::DecodeLz(encoded.data(), r.encodedBytes,
+                                                       decoded.data(), r.decodedBytes))
+                    exact = false;
+                break;
+            }
             default: exact = false; break;
             }
             if (!exact) break;
