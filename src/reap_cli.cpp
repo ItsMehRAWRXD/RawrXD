@@ -2946,7 +2946,10 @@ static int reapSelfForward(int argc, char** argv) {
         std::error_code ec;
         const uint64_t pkgSize = std::filesystem::file_size(pkg, ec);
         if (!ec && pkgSize > 0 && !std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
-            uint64_t budget = pkgSize + pkgSize / 5;  // 20% margin over package
+            // Decoded blocks can exceed the (entropy-compressed) package size;
+            // use a 1.5x margin so the working set stays resident without
+            // over-allocating (the budget is capped at half of RAM anyway).
+            uint64_t budget = pkgSize + pkgSize / 2;
             MEMORYSTATUSEX msx{};
             msx.dwLength = sizeof(msx);
             if (GlobalMemoryStatusEx(&msx) && msx.ullTotalPhys > 0)
