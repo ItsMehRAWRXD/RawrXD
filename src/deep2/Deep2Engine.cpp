@@ -4145,7 +4145,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     config.vocabSize = modelWeights.vocabSize;
 
     // Check if tied embeddings
-    if (modelWeights.lmHead.data == nullptr && modelWeights.tokenEmbed.data != nullptr)
+    if (!modelWeights.lmHead.hasLogicalBacking() && modelWeights.tokenEmbed.hasLogicalBacking())
     {
         modelWeights.lmHead = modelWeights.tokenEmbed;
         modelWeights.tieEmbeddings = true;
@@ -9040,7 +9040,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         }
 
         // Final norm before logits (if not done in last layer)
-        if (modelWeights.finalNorm.data)
+        if (modelWeights.finalNorm.hasLogicalBacking())
         {
             RMSNormW(modelWeights.finalNorm, h, h, config.hiddenDim, modelWeights.normEps);
         }
@@ -9239,7 +9239,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 }
             }
         }
-        if (modelWeights.finalNorm.data)
+        if (modelWeights.finalNorm.hasLogicalBacking())
         {
             RMSNormW(modelWeights.finalNorm, h, h, config.hiddenDim, modelWeights.normEps);
         }
@@ -13704,7 +13704,7 @@ void Deep2Engine::computeSharedExpertFFN(size_t layer, const float* input, float
 // ============================================================================
 void Deep2Engine::computeLogits(const float* hiddenState, float* logits)
 {
-    if (!modelWeights.loaded || !modelWeights.lmHead.data)
+    if (!modelWeights.loaded || !modelWeights.lmHead.hasLogicalBacking())
     {
         // No model loaded - error
         memset(logits, 0, config.vocabSize * sizeof(float));
