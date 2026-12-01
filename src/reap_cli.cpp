@@ -2937,6 +2937,28 @@ static int reapSelfForward(int argc, char** argv) {
         }
     }
 
+    // BC03: size the package block cache to hold the model's decoded working
+    // set so sustained generation does not thrash (the default 256 MB is far
+    // smaller than a 660 MB+ model). The budget is capped at half of physical
+    // memory so the cache never starves the rest of the process. An explicit
+    // RAWRXD_REAPSELF_CACHE_MIB from the caller still wins (open() reads it).
+    {
+        std::error_code ec;
+        const uint64_t pkgSize = std::filesystem::file_size(pkg, ec);
+        if (!ec && pkgSize > 0 && !std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
+            uint64_t budget = pkgSize + pkgSize / 5;  // 20% margin over package
+            MEMORYSTATUSEX msx{};
+            msx.dwLength = sizeof(msx);
+            if (GlobalMemoryStatusEx(&msx) && msx.ullTotalPhys > 0)
+                budget = (std::min)(budget, msx.ullTotalPhys / 2);
+            if (budget > (4ull << 30)) budget = 4ull << 30;  // hard cap 4 GiB
+            char buf[32];
+            std::snprintf(buf, sizeof(buf), "%llu",
+                          static_cast<unsigned long long>(budget / (1024ull * 1024ull)));
+            SetEnvironmentVariableA("RAWRXD_REAPSELF_CACHE_MIB", buf);
+        }
+    }
+
     // Construct engine directly (not via CLI bridge) to control lifecycle.
     Deep2::Deep2Engine engine;
     if (!engine.loadModel(pkg)) {
