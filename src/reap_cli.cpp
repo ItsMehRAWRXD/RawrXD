@@ -152,7 +152,14 @@ static int verifyRom(int argc, char** argv) {
             !manifest.contains("source") || !manifest["tensors"].is_array()) {
             std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
         }
-        const std::string source = manifest["source"].get<std::string>();
+        const fs::path manifestPath = fs::absolute(fs::path(argv[2]));
+        const fs::path manifestBase = manifestPath.parent_path();
+        const auto resolveManifestPath = [&](const std::string& value) {
+            const fs::path path(value);
+            return path.is_relative() ? (manifestBase / path).lexically_normal() : path;
+        };
+        const fs::path sourcePath = resolveManifestPath(manifest["source"].get<std::string>());
+        const std::string source = sourcePath.string();
         Deep2::GGUFLoader loader;
         if (!loader.load(source)) {
             std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED: " << loader.error() << "\n";
@@ -172,13 +179,15 @@ static int verifyRom(int argc, char** argv) {
                 std::cerr << "REAP_ROM_SHARD_COUNT_MISMATCH\n"; return 4;
             }
             for (const auto& shard : manifest["shard_paths"]) {
-                if (!shard.is_object() || !shard.contains("path") ||
-                    !fs::is_regular_file(shard["path"].get<std::string>())) {
+                if (!shard.is_object() || !shard.contains("path")) {
                     std::cerr << "REAP_ROM_SHARD_MISSING\n"; return 4;
                 }
                 std::array<uint8_t, 32> digest{};
                 uint64_t bytes = 0;
-                const std::string path = shard["path"].get<std::string>();
+                const std::string path = resolveManifestPath(shard["path"].get<std::string>()).string();
+                if (!fs::is_regular_file(path)) {
+                    std::cerr << "REAP_ROM_SHARD_MISSING\n"; return 4;
+                }
                 if (!deep2::sha256_file(path, digest, &bytes) ||
                     shard.value("bytes", UINT64_MAX) != bytes ||
                     shard.value("sha256", std::string{}) != deep2::hex32(digest)) {
