@@ -298,7 +298,7 @@ MoEWeightHandle MoEWeightProxy::AcquireInternal(int layer, int expert) {
         }
     }
 
-    h.gateWeights = packed;
+    h.gateWeights = gateBytes ? packed : nullptr;
     h.upWeights   = static_cast<const uint8_t*>(packed) + gateBytes;
     h.downWeights = static_cast<const uint8_t*>(packed) + gateBytes + upBytes;
     h.expertBytes = gateBytes + upBytes + downBytes;

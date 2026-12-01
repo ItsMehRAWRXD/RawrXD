@@ -11003,7 +11003,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     }
 
     // ── Fused QKV path (Phi-3, etc.) ────────────────────────────────────
-    if (lw.wqkv.data && !lw.hasSSM)
+    if (lw.wqkv.hasLogicalBacking() && !lw.hasSSM)
     {
         // For fused QKV (Phi-3 etc.), lw.wqkv is set but lw.wk/lw.wv are null.
         // Use hiddenDim as kvDim so qkvDim = 3*hiddenDim covers Q+K+V.
@@ -11028,7 +11028,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     // No K/V projections → no standard attention. The 8192 output is split into
     // two 4096 halves: first half is the projection, second half is the gate.
     // Output = projection * silu(gate), then attn_gate projects to hiddenDim.
-    else if (lw.wqkv.data && lw.hasSSM)
+    else if (lw.wqkv.hasLogicalBacking() && lw.hasSSM)
     {
         // Project input to 8192 via attn_qkv
         size_t qDim = numHeads * headDim;  // 8192 = 32 × 256
@@ -11051,7 +11051,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         }
 
         // Output projection via attn_gate (mapped to attnO): [4096] -> [4096]
-        if (lw.attnO.data)
+        if (lw.attnO.hasLogicalBacking())
         {
             memset(output, 0, hiddenDim * sizeof(float));
             LinearW(lw.attnO, proj, nullptr, output, hiddenDim);
@@ -11069,12 +11069,12 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         return;
     }
     // ── Standard MHA / GQA path ────────────────────────────────────────
-    else if (lw.wq.data)
+    else if (lw.wq.hasLogicalBacking())
     {
         // Guard: weight matrix rows must not exceed projection buffer sizes
         // (kProj/vProj are sized hiddenDim in allocateBuffers()).  A mismatch
         // between model metadata and engine config would overflow the heap.
-        if (!lw.wk.data || !lw.wv.data || lw.wq.rows == 0 || lw.wk.rows == 0 || lw.wv.rows == 0 ||
+        if (!lw.wk.hasLogicalBacking() || !lw.wv.hasLogicalBacking() || lw.wq.rows == 0 || lw.wk.rows == 0 || lw.wv.rows == 0 ||
             numHeads == 0)
         {
             fprintf(stderr,
@@ -12888,6 +12888,16 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
     // sharedOut — forwardLayer uses attentionOutput as its output buffer and
     // it holds the attention+input residual that must be preserved.
     computeSharedExpertFFN(layer, input, output);
+    if (layer == 1) {
+        size_t bad = 0; double n2 = 0.0;
+        for (size_t i = 0; i < hiddenDim; ++i) {
+            if (!std::isfinite(output[i])) ++bad;
+            else n2 += static_cast<double>(output[i]) * output[i];
+        }
+        std::fprintf(stderr, "[MOE_TRACE] layer=1 shared bad=%zu l2=%.9e\n", bad, std::sqrt(n2));
+        std::fflush(stderr);
+        if (bad) throw std::runtime_error("shared MoE output nonfinite");
+    }
 
     // Parity reference: the shared expert's contribution, already accumulated
     // into the layer output. Captured here so an independent implementation can
@@ -13237,6 +13247,18 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
             // Execute expert FFN: gate/up SwiGLU -> down projection
             computeExpertFFN(handle, input, expertOut, hiddenDim, moeConfig_.expertDim);
         }
+        if (layer == 1) {
+            size_t bad = 0; double n2 = 0.0;
+            for (size_t i = 0; i < hiddenDim; ++i) {
+                if (!std::isfinite(expertOut[i])) ++bad;
+                else n2 += static_cast<double>(expertOut[i]) * expertOut[i];
+            }
+            std::fprintf(stderr, "[MOE_TRACE] layer=1 expert=%d weight=%.7g qt=%d/%d/%d ptr=%p/%p/%p bad=%zu l2=%.9e\n",
+                         expertId, weight, handle.gateQuantType, handle.upQuantType, handle.downQuantType,
+                         handle.gateWeights, handle.upWeights, handle.downWeights, bad, std::sqrt(n2));
+            std::fflush(stderr);
+            if (bad) throw std::runtime_error("routed MoE expert output nonfinite");
+        }
 
         // --- Layer-1 FFN diagnostic: per-expert output vs CPU reference ---
         if (layer == 1 && std::getenv("DEEP2_L1_DIAG"))
@@ -13470,7 +13492,7 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
 void Deep2Engine::computeExpertFFN(const MoEWeightHandle& handle, const float* input, float* output, size_t hiddenDim,
                                    size_t expertDim)
 {
-    if (!handle.valid || !handle.gateWeights)
+    if (!handle.valid || !handle.upWeights || !handle.downWeights)
     {
         throw std::runtime_error("invalid MoE expert handle");
     }
@@ -13520,12 +13542,18 @@ void Deep2Engine::computeExpertFFN(const MoEWeightHandle& handle, const float* i
     float* gateOut = gateBuf;
     float* upOut = upBuf;
     std::memset(gateOut, 0, expertDim * sizeof(float));
-    gateK((const uint8_t*)handle.gateWeights, input, gateOut, expertDim, hiddenDim);
-
-    std::memset(upOut, 0, expertDim * sizeof(float));
-    upK((const uint8_t*)handle.upWeights, input, upOut, expertDim, hiddenDim);
-
-    SwiGLU(gateOut, upOut, gateOut, expertDim);
+    if (handle.gateWeights) {
+        gateK((const uint8_t*)handle.gateWeights, input, gateOut, expertDim, hiddenDim);
+        std::memset(upOut, 0, expertDim * sizeof(float));
+        upK((const uint8_t*)handle.upWeights, input, upOut, expertDim, hiddenDim);
+        SwiGLU(gateOut, upOut, gateOut, expertDim);
+    } else {
+        // Nemotron-H routed experts are up/down ReLU² experts; there is no
+        // separate gate tensor. Preserve the packed up/down geometry.
+        upK((const uint8_t*)handle.upWeights, input, gateOut, expertDim, hiddenDim);
+        for (size_t i = 0; i < expertDim; ++i)
+            gateOut[i] = gateOut[i] > 0.0f ? gateOut[i] * gateOut[i] : 0.0f;
+    }
 
     // Down may be a different quant (Lite: Q8_0) than gate/up (Q4_K).
     std::memset(output, 0, hiddenDim * sizeof(float));

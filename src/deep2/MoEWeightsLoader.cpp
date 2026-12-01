@@ -608,6 +608,14 @@ size_t MoEWeightsLoader::DiscoverExpertProjections() {
             size_t typeSize = GGMLTypeSizeStatic(static_cast<Deep2::GGMLType>(tensor.type));
             size_t numBlocks = (elementsPerExpert + blockSize - 1) / blockSize;
             info.bytesPerExpert = numBlocks * typeSize;
+            // Metadata-only GGUF descriptors may not populate the canonical
+            // type-size table for every RawrXD quant id. The tensor byte size
+            // and expert count are authoritative for the packed slice.
+            const size_t packedSlice = info.numExperts > 0
+                ? static_cast<size_t>(tensor.size) / info.numExperts : 0;
+            if (packedSlice > 0 && (info.bytesPerExpert == 0 ||
+                                    info.bytesPerExpert * info.numExperts != static_cast<size_t>(tensor.size)))
+                info.bytesPerExpert = packedSlice;
             if (info.numExperts > maxExperts) maxExperts = info.numExperts;
         } else {
             info.numExperts = 1;
