@@ -443,13 +443,13 @@ struct Decoder {
             const uint64_t count = delta ? static_cast<uint64_t>(r.decodedBytes - 1) : r.decodedBytes;
             const uint64_t need = (count * bits + 7) / 8 + (delta ? 1 : 0);
             if (need != r.encodedBytes) return false;
-            size_t byte = delta ? 1 : 0;
-            uint64_t bitpos = 0;
+            uint64_t bitpos = delta ? 8 : 0;
             const auto next = [&]() -> uint8_t {
                 uint8_t v = 0;
                 for (uint32_t b = 0; b < bits; ++b) {
-                    if (payload[r.payloadOffset + byte] & (1u << (bitpos & 7))) v |= (1u << b);
-                    if ((++bitpos & 7) == 0) ++byte;
+                    const size_t byteIdx = static_cast<size_t>(bitpos >> 3);
+                    if (payload[r.payloadOffset + byteIdx] & (1u << (bitpos & 7))) v |= (1u << b);
+                    ++bitpos;
                 }
                 return v;
             };
