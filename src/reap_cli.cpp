@@ -53,6 +53,9 @@ static void usage() {
 }
 
 static std::string json_quote(const std::string& s);
+static bool enumerateShards(const std::string& firstPath,
+                            std::vector<fs::path>& shards,
+                            std::string& error);
 
 // Reference-only ROM cartridge wrapper.  This path intentionally uses the
 // canonical GGUFLoader directory and emits no weight payload: the cartridge
@@ -72,6 +75,15 @@ static int wrapRom(int argc, char** argv) {
         std::cerr << "REAP_WRAP_OPEN_FAILED: " << loader.error() << "\n";
         return 4;
     }
+    std::vector<fs::path> shardFiles;
+    std::string shardError;
+    if (!enumerateShards(model, shardFiles, shardError) ||
+        shardFiles.size() != loader.shardCount()) {
+        std::cerr << "REAP_WRAP_SHARD_ENUMERATION_FAILED: " << shardError << "\n";
+        return 4;
+    }
+    json shardPaths = json::array();
+    for (const auto& shard : shardFiles) shardPaths.push_back(shard.string());
     json cartridge = {
         {"format", "REAP-ROM"},
         {"version", 1},
@@ -81,6 +93,7 @@ static int wrapRom(int argc, char** argv) {
         {"architecture", loader.getMetaString("general.architecture", "unknown")},
         {"gguf_version", loader.version()},
         {"shards", loader.shardCount()},
+        {"shard_paths", shardPaths},
         {"tensor_count", loader.tensorCount()},
         {"metadata_count", loader.metadataCountHeader()},
         {"metadata", {
@@ -143,6 +156,16 @@ static int verifyRom(int argc, char** argv) {
                 loader.getMetaString("general.architecture", "unknown") ||
             manifest.value("shards", 0u) != loader.shardCount()) {
             std::cerr << "REAP_ROM_HEADER_MISMATCH\n"; return 4;
+        }
+        if (manifest.contains("shard_paths") && manifest["shard_paths"].is_array()) {
+            if (manifest["shard_paths"].size() != loader.shardCount()) {
+                std::cerr << "REAP_ROM_SHARD_COUNT_MISMATCH\n"; return 4;
+            }
+            for (const auto& shard : manifest["shard_paths"]) {
+                if (!shard.is_string() || !fs::is_regular_file(shard.get<std::string>())) {
+                    std::cerr << "REAP_ROM_SHARD_MISSING\n"; return 4;
+                }
+            }
         }
         if (manifest.contains("metadata") && manifest["metadata"].is_object()) {
             const auto& metadata = manifest["metadata"];
