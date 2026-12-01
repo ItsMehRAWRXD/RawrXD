@@ -2797,44 +2797,53 @@ static int codecSelfTest(int, char**) {
             byEnc[static_cast<int>(e.records[0].enc)]++;
         }
     }
-    // RC03: forced per-encoding coverage (independent of auto selection).
-    const auto forced = [&](const char* label, const std::vector<uint8_t>& data,
-                            Encoder& e, int expectEnc) {
-        e.encodeBlock(data.data(), static_cast<uint32_t>(data.size()));
-        if (e.records.empty()) { std::cerr << "FORCED " << label << " NO_RECORD\n"; return; }
-        Decoder d(e.payload, e.records);
-        std::vector<uint8_t> out;
-        bool ok = d.resolve(0, out) && out.size() == data.size() &&
-                  (data.empty() || std::memcmp(out.data(), data.data(), data.size()) == 0);
-        Container c; c.build(e); Container c2; c2.bytes = c.bytes; bool pok = c2.parse();
-        Decoder d2(c2.payload, c2.records); std::vector<uint8_t> o2;
-        bool ok2 = pok && d2.resolve(0, o2) && o2.size() == data.size() &&
-                   (data.empty() || std::memcmp(o2.data(), data.data(), o2.size()) == 0);
-        const int got = static_cast<int>(e.records[0].enc);
-        ++total; if (ok && ok2) ++exact;
-        byEnc[got]++;
-        std::cerr << "FORCED " << label << " enc=" << got << " expect=" << expectEnc
-                  << " direct=" << ok << " container=" << ok2 << "\n";
+    // RC03A: forced per-encoding coverage via DIRECT encoder invocation.
+    // Asserts the produced encoding identifier equals the requested one.
+    const auto forced = [&](const char* label, Enc enc, const std::vector<uint8_t>& data) {
+        Encoder e;
+        const bool produced = EncodeForced(enc, data.data(), static_cast<uint32_t>(data.size()), e);
+        const int got = (produced && !e.records.empty()) ? static_cast<int>(e.records[0].enc) : -1;
+        const bool idMatch = produced && got == static_cast<int>(enc);
+        bool ok = false, ok2 = false;
+        if (produced) {
+            Decoder d(e.payload, e.records);
+            std::vector<uint8_t> out;
+            ok = d.resolve(0, out) && out.size() == data.size() &&
+                 (data.empty() || std::memcmp(out.data(), data.data(), data.size()) == 0);
+            Container c; c.build(e); Container c2; c2.bytes = c.bytes; const bool pok = c2.parse();
+            Decoder d2(c2.payload, c2.records); std::vector<uint8_t> o2;
+            ok2 = pok && d2.resolve(0, o2) && o2.size() == data.size() &&
+                  (data.empty() || std::memcmp(o2.data(), data.data(), data.size()) == 0);
+        }
+        ++total;
+        if (idMatch && ok && ok2) ++exact;
+        if (idMatch) byEnc[got]++;
+        std::cerr << "FORCED " << label << " enc=" << got << " expect=" << static_cast<int>(enc)
+                  << " idMatch=" << idMatch << " direct=" << ok << " container=" << ok2 << "\n";
     };
     {
-        Encoder e; std::vector<uint8_t> d(64, 0xAB); forced("CONSTANT", d, e, 2);
-        Encoder e2; std::vector<uint8_t> z(64, 0); forced("ZERO", z, e2, 1);
-        Encoder e3; std::vector<uint8_t> r(64); for (size_t i=0;i<64;++i) r[i]=(uint8_t)(i%8); forced("REPEAT", r, e3, 3);
-        Encoder e4; std::vector<uint8_t> rr; for (int v=0;v<16;++v) for(int k=0;k<4;++k) rr.push_back((uint8_t)v); forced("RLE", rr, e4, 8);
-        Encoder e5; std::vector<uint8_t> lz; for (int k=0;k<8;++k){ const char* s="abcdabcd"; for(const char* p=s;*p;++p) lz.push_back((uint8_t)*p);} forced("LZ", lz, e5, 9);
-        Encoder e6; std::vector<uint8_t> bp(64); for (size_t i=0;i<64;++i) bp[i]=(uint8_t)(i%4); forced("BITPACK", bp, e6, 6);
-        Encoder e7; std::vector<uint8_t> dl(64); for (size_t i=0;i<64;++i) dl[i]=(uint8_t)(i); forced("DELTA", dl, e7, 5);
-        Encoder e8; std::vector<uint8_t> raw(64); for (size_t i=0;i<64;++i) raw[i]=(uint8_t)(i*37+11); forced("RAW", raw, e8, 0);
-        // DICTIONARY: same Encoder, identical Raw block twice.
-        Encoder e9; std::vector<uint8_t> same(64); for (size_t i=0;i<64;++i) same[i]=(uint8_t)(i*53+7);
+        std::vector<uint8_t> raw(64); for (size_t i=0;i<64;++i) raw[i]=(uint8_t)(i*37+11);
+        forced("RAW", Enc::Raw, raw);
+        std::vector<uint8_t> z(64, 0); forced("ZERO", Enc::Zero, z);
+        std::vector<uint8_t> c(64, 0xAB); forced("CONSTANT", Enc::Constant, c);
+        std::vector<uint8_t> r(64); for (size_t i=0;i<64;++i) r[i]=(uint8_t)(i%8); forced("REPEAT", Enc::Repeat, r);
+        std::vector<uint8_t> rr; for (int v=0;v<16;++v) for(int k=0;k<4;++k) rr.push_back((uint8_t)(v*3+1)); forced("RLE", Enc::Rle, rr);
+        std::vector<uint8_t> lz; for (int k=0;k<8;++k){ const char* s="abcdX"; for(const char* p=s;*p;++p) lz.push_back((uint8_t)*p);} forced("LZ", Enc::Lz, lz);
+        std::vector<uint8_t> bp(64); for (size_t i=0;i<64;++i) bp[i]=(uint8_t)(i%4); forced("BITPACK", Enc::Bitpack, bp);
+        std::vector<uint8_t> dl(64); for (size_t i=0;i<64;++i) dl[i]=(uint8_t)(i); forced("DELTA", Enc::Delta, dl);
+        std::vector<uint8_t> en(64); for (size_t i=0;i<64;++i) en[i]=(uint8_t)(i%4); forced("ENTROPY", Enc::Entropy, en);
+        // DICTIONARY: two-pass, identical incompressible (Raw) block twice.
+        Encoder e9; std::vector<uint8_t> same(64); for (size_t i=0;i<64;++i) same[i]=rnd();
         e9.encodeBlock(same.data(), 64); e9.encodeBlock(same.data(), 64);
+        const int dgot = e9.records.size() > 1 ? static_cast<int>(e9.records[1].enc) : -1;
+        const bool didMatch = dgot == static_cast<int>(Enc::Dictionary);
         Decoder d9(e9.payload, e9.records); std::vector<uint8_t> o9;
         bool d9ok = d9.resolve(1, o9) && o9.size()==64 && std::memcmp(o9.data(), same.data(), 64)==0;
         Container c9; c9.build(e9); Container c9b; c9b.bytes=c9.bytes; bool p9=c9b.parse();
         Decoder d9b(c9b.payload,c9b.records); std::vector<uint8_t> o9b;
         bool d9c = p9 && d9b.resolve(1,o9b) && o9b.size()==64 && std::memcmp(o9b.data(),same.data(),64)==0;
-        ++total; if(d9ok&&d9c) ++exact; byEnc[(int)e9.records[1].enc]++;
-        std::cerr << "FORCED DICTIONARY enc=" << (int)e9.records[1].enc << " direct=" << d9ok << " container=" << d9c << "\n";
+        ++total; if(didMatch&&d9ok&&d9c) ++exact; if(didMatch) byEnc[dgot]++;
+        std::cerr << "FORCED DICTIONARY enc=" << dgot << " idMatch=" << didMatch << " direct=" << d9ok << " container=" << d9c << "\n";
     }
     std::cout << "{\"status\":\"" << (exact == total ? "CODEC_SELFTEST_PASS" : "CODEC_SELFTEST_FAIL")
               << "\",\"blocks\":" << total << ",\"exact\":" << exact

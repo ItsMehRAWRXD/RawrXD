@@ -228,10 +228,8 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
     for (int k = 0; k < 4; ++k) low = (low << 8) | nextByte();
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
-        const uint32_t scaled = static_cast<uint32_t>((low >> 32) / range * total + ((low >> 32) % range) / (range / total + 1));
-        (void)scaled;
-        // value in [0,total)
-        const uint64_t v = (low >> 32) / range * total + (((low >> 32) % range) * total) / range;
+        // window value in [0,total): low holds the 32-bit range window.
+        const uint32_t v = static_cast<uint32_t>(low / range);
         uint32_t cum = 0; uint8_t sym = 0;
         for (; sym < 255; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
         if (v < cum) { /* sym fell through 255 */ }
@@ -386,6 +384,76 @@ struct Encoder {
         records.push_back(r); logical += n;
     }
 };
+
+// Test-only direct encoder invocation (RC03A).  Produces a single-block Encoder
+// whose record uses EXACTLY the requested encoding, bypassing automatic
+// selection.  The caller supplies input compatible with the encoding (e.g. all
+// zeros for Zero, a clean period for Repeat).  Returns false if the input cannot
+// be represented by the requested encoding.  Production selection is unchanged.
+inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
+    out.reset();
+    if (n == 0 && e != Enc::Zero) return false;
+    BlockRec r; r.logicalOffset = 0; r.decodedBytes = n; r.payloadOffset = out.payload.size();
+    switch (e) {
+    case Enc::Zero:
+        for (uint32_t i = 0; i < n; ++i) if (data[i]) return false;
+        r.enc = Enc::Zero; r.encodedBytes = 0; break;
+    case Enc::Constant:
+        for (uint32_t i = 1; i < n; ++i) if (data[i] != data[0]) return false;
+        out.payload.push_back(data[0]); r.enc = Enc::Constant; r.encodedBytes = 1; break;
+    case Enc::Repeat: {
+        uint32_t p = 0;
+        for (uint32_t cand = 1; cand * 2 <= n; ++cand) {
+            if (n % cand) continue;
+            bool ok = true;
+            for (uint32_t i = cand; i < n; ++i) if (data[i] != data[i % cand]) { ok = false; break; }
+            if (ok) { p = cand; break; }
+        }
+        if (!p) return false;
+        out.payload.insert(out.payload.end(), data, data + p);
+        r.enc = Enc::Repeat; r.encodedBytes = p; r.ref = p; break;
+    }
+    case Enc::Raw:
+        out.payload.insert(out.payload.end(), data, data + n);
+        r.enc = Enc::Raw; r.encodedBytes = n; break;
+    case Enc::Rle:
+        if (!EncodeRle(data, n, out.payload)) return false;
+        r.enc = Enc::Rle; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
+    case Enc::Lz:
+        if (!EncodeLz(data, n, out.payload)) return false;
+        r.enc = Enc::Lz; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
+    case Enc::Entropy:
+        EncodeEntropy(data, n, out.payload);
+        if (out.payload.empty()) return false;
+        r.enc = Enc::Entropy; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
+    case Enc::Bitpack:
+    case Enc::Delta: {
+        const bool delta = (e == Enc::Delta);
+        uint8_t maxv = 0;
+        if (delta) { for (uint32_t i = 1; i < n; ++i) { uint8_t d = static_cast<uint8_t>(data[i]-data[i-1]); if (d>maxv) maxv=d; } }
+        else { for (uint32_t i = 0; i < n; ++i) if (data[i]>maxv) maxv=data[i]; }
+        uint32_t bits = 0; while (bits < 8 && ((1u<<bits) <= maxv)) ++bits;
+        if (bits == 0 || bits >= 8) return false;
+        if (delta) out.payload.push_back(data[0]);
+        uint64_t acc = 0; int nacc = 0;
+        const auto put = [&](uint8_t val) {
+            acc = (acc << bits) | (val & ((1u<<bits)-1u)); nacc += bits;
+            while (nacc >= 8) { nacc -= 8; out.payload.push_back(static_cast<uint8_t>((acc>>nacc)&0xFFu)); }
+        };
+        for (uint32_t i = delta?1:0; i < n; ++i) put(delta ? static_cast<uint8_t>(data[i]-data[i-1]) : data[i]);
+        if (nacc > 0) out.payload.push_back(static_cast<uint8_t>((acc<<(8-nacc))&0xFFu));
+        r.enc = e; r.ref = bits; r.encodedBytes = static_cast<uint32_t>(out.payload.size() - r.payloadOffset); break;
+    }
+    case Enc::Dictionary:
+        // Requires a previously registered identical Raw block; handled by the
+        // two-pass dictionary test, not single-block forced encoding.
+        return false;
+    default:
+        return false;
+    }
+    out.records.push_back(r);
+    return true;
+}
 
 // Bounded decoder: reconstructs one block on demand.  No full tensor/model.
 struct Decoder {
