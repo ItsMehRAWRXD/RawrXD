@@ -57,8 +57,24 @@ public:
     const Deep2::ReapSelf::PackageReader& reader() const { return reader_; }
     const std::string& packagePath() const { return packagePath_; }
 
+    // G07: device-resident logical-range acquisition.
+    // Contiguous assembly: reconstruct [off,off+n) into a single device lease.
+    using AssembleFn = Deep2::ReapSelf::PackageReader::AssembleFn;
+    using DeviceSpan = Deep2::ReapSelf::PackageReader::DeviceSpan;
+    void setDeviceAssembler(AssembleFn fn) { deviceAssembler_ = std::move(fn); }
+    bool ReadDevice(uint64_t off, uint64_t n, int& leaseOut) {
+        if (!deviceAssembler_) return false;
+        return reader_.assembleRangeDevice(off, n, deviceAssembler_, leaseOut);
+    }
+    // Segmented: return the device spans covering [off,off+n) for span-aware
+    // quantized kernels (no assembly / no duplicate VRAM allocation).
+    bool ReadDeviceSpans(uint64_t off, uint64_t n, std::vector<DeviceSpan>& spans) {
+        return reader_.decodeRangeToDevice(off, n, spans);
+    }
+
 private:
     Deep2::ReapSelf::PackageReader reader_;
+    AssembleFn deviceAssembler_;
     std::string packagePath_;
     bool open_ = false;
 };

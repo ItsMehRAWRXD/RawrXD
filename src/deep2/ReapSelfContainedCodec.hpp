@@ -1427,6 +1427,22 @@ public:
         }
         return true;
     }
+    // G07: contiguous device assembly. Reconstructs the range into spans, then
+    // allocates a contiguous device buffer of `bytes` and copies each span into
+    // it at the correct offset via the allocator/copy callback (no host readback).
+    // Returns a lease for the assembled buffer. Segmented consumers may instead
+    // use decodeRangeToDevice() directly (span-aware kernels).
+    using AssembleFn = std::function<int(uint64_t bytes, uint64_t rangeOffset,
+                                         const std::vector<DeviceSpan>& spans)>;
+    bool assembleRangeDevice(uint64_t offset, uint64_t bytes, AssembleFn fn,
+                             int& leaseOut) {
+        leaseOut = -1;
+        std::vector<DeviceSpan> spans;
+        if (!decodeRangeToDevice(offset, bytes, spans)) return false;
+        if (spans.empty()) return bytes == 0;
+        leaseOut = fn(bytes, offset, spans);
+        return leaseOut >= 0;
+    }
     bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
