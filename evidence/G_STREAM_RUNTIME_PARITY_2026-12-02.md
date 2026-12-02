@@ -43,3 +43,20 @@ GENSTREAM: 128009 10.606743 128006 14.514355 128006 22.519011
 gpu_calls=788 cpu_calls=0 fallback=<none>
 
 Identical tiled vs. baseline. Runtime parity now proven for Q2_K and Q3_K.
+
+## TPS benchmark (deep2_bench_tps, gemma3-1b-Q2_K, R9700, decode 64, runs 3)
+
+Baseline (no tiling):
+  PREFILL_TPS=5.564  DECODE_TPS=3.118  STEADY_DECODE_TPS=3.167  E2E_TPS=0.097
+  gpu_calls=11998 cpu_calls=0 fallback=<none>  VERDICT PASS
+
+Tiled (RAWRXD_GPU_STREAM_TILE=1):
+  RUN1 PREFILL=2.225 DECODE=3.200 STEADY=3.413
+  RUN2 PREFILL=5.553 DECODE=3.379 STEADY=3.391
+  RUN3 PREFILL=5.857 DECODE=3.304 STEADY=3.314
+  gpu_calls=11998 cpu_calls=0 fallback=<none>  VERDICT PASS  (GENSTREAM identical)
+
+Observation: tiled path is modestly faster (~+5-8% steady decode) with IDENTICAL
+tokens. Dominant bottleneck is HOST ORCHESTRATION, not GPU compute:
+gpu_time_share ~56% of the window; ~104 submits/token (6678 submits / 64 tokens).
+Reducing per-token submit/queue overhead (NCRO) is the primary throughput lever.
