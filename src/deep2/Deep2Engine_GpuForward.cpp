@@ -1471,14 +1471,9 @@ bool Deep2Engine::forwardLayerGpuResident(
         }
         ++counters.routerOps;
 
-        // The legacy expert implementation still consumes host activations;
-        // retain this explicit compatibility bridge until the device-resident
-        // expert reducer is selected. Router input itself now stays on device.
-        std::vector<float> normedHiddenHost(hidden);
-        if (!gpu->DownloadBuf(gpu->ArenaNormed(), normedHiddenHost.data(), hidden))
-            return fail();
-        
-        // Allocate host buffer for FFN output
+        // G-stream: expert inputs are consumed device-side (ArenaNormed); no host
+        // activation bridge is needed for the router or the experts.
+        // Allocate host buffer for FFN output reduction (final host consumer).
         std::vector<float> ffnOutputHost(hidden, 0.0f);
         
         // Shared expert (if present)
@@ -1617,12 +1612,18 @@ bool Deep2Engine::forwardLayerGpuResident(
             downView.key = weightKey(*downWt);
             
             std::vector<float> expertOutput(static_cast<uint32_t>(upWt->rows));
-            if (!gpu->RunExpertFFN(gateView, upView, downView,
-                                   normedHiddenHost.data(), expertOutput.data(),
-                                   hidden, static_cast<uint32_t>(upWt->rows),
-                                   workEpoch_)) {
+            // G-stream item 1: device-resident routed expert. Consume ArenaNormed
+            // directly; record gate/up/SwiGLU/down into the fused command buffer;
+            // download only this expert's final FFN output for host reduction.
+            Gpu::DeviceBuf expertOut = gpu->ArenaGate();
+            if (!gpu->RunExpertFFNDevice(gateView, upView, downView,
+                                         gpu->ArenaNormed(), expertOut,
+                                         hidden, static_cast<uint32_t>(upWt->rows))) {
                 return fail();
             }
+            if (!gpu->DownloadBuf(expertOut, expertOutput.data(),
+                                  static_cast<uint32_t>(upWt->rows)))
+                return fail();
             if (gpuForwardTraceEnabled()) {
                 double ss = 0.0; size_t nonfinite = 0;
                 for (float v : expertOutput) {
