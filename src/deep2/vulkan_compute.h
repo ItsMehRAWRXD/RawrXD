@@ -460,6 +460,19 @@ public:
     bool DispatchSsmCausalConvHost(std::vector<float>& hist, const float* cur, const float* w,
                                    const float* bias, float* out, uint32_t convCh, uint32_t K);
 
+    // V04: native selective recurrent scan (Nemotron-H Mamba-2).
+    struct SsmScanPush { uint32_t D = 0; uint32_t N = 0; uint32_t heads = 0; uint32_t headDim = 0; uint32_t groups = 0; };
+    static_assert(sizeof(SsmScanPush) == 20, "SsmScanPush must be 20 bytes");
+    bool DispatchSsmSelectiveScan(DeviceBuf& st, DeviceBuf& x, DeviceBuf& b, DeviceBuf& c,
+                                  DeviceBuf& dt, DeviceBuf& dtb, DeviceBuf& a, DeviceBuf& d,
+                                  DeviceBuf& out, uint32_t D, uint32_t N, uint32_t heads,
+                                  uint32_t headDim, uint32_t groups);
+    bool DispatchSsmSelectiveScanHost(std::vector<float>& st, const float* x, const float* b,
+                                      const float* c, const float* dt, const float* dtb,
+                                      const float* a, const float* d, float* out,
+                                      uint32_t D, uint32_t N, uint32_t heads, uint32_t headDim,
+                                      uint32_t groups);
+
     // ===== Canonical GPU MoE top-k (device-resident routing) =====
     // Router GEMV + top-k run on the device; only the compact [k] record is
     // read back. Routing matches moe::Route exactly. hostBias may be null.
@@ -536,6 +549,11 @@ public:
     VkPipelineLayout ssmConvPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline ssmConvPipeline_ = VK_NULL_HANDLE;
     bool EnsureSsmConvPipeline();
+    // V04: selective scan pipeline (9-binding set layout).
+    VkDescriptorSetLayout ssmScanSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout ssmScanPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline ssmScanPipeline_ = VK_NULL_HANDLE;
+    bool EnsureSsmScanPipeline();
     struct ArgmaxPush { uint32_t rows = 0, batch = 0; };
     bool DispatchArgmaxBatch(
         DeviceBuf& logits, DeviceBuf& values, DeviceBuf& indices,

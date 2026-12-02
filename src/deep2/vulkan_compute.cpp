@@ -2471,6 +2471,134 @@ bool VulkanCompute::DispatchSsmCausalConvHost(std::vector<float>& hist, const fl
     return ok;
 }
 
+// V04: lazy one-time pipeline creation (9-binding set layout).
+bool VulkanCompute::EnsureSsmScanPipeline()
+{
+    if (ssmScanPipeline_) return true;
+    if (!device_) return false;
+    VkDescriptorSetLayoutBinding bindings[9]{};
+    for (uint32_t i = 0; i < 9; ++i) {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo li{};
+    li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    li.bindingCount = 9;
+    li.pBindings = bindings;
+    if (vkCreateDescriptorSetLayout(device_, &li, nullptr, &ssmScanSetLayout_) != VK_SUCCESS)
+        return false;
+    const std::string spv = shaderPath("deep2_ssm_scan.spv");
+    if (spv.empty()) return false;
+    return createPipelineFromFile(spv, ssmScanSetLayout_, sizeof(SsmScanPush),
+                                  ssmScanPipelineLayout_, ssmScanPipeline_);
+}
+
+// V04: native selective recurrent scan.
+bool VulkanCompute::DispatchSsmSelectiveScan(DeviceBuf& st, DeviceBuf& x, DeviceBuf& b, DeviceBuf& c,
+                                             DeviceBuf& dt, DeviceBuf& dtb, DeviceBuf& a, DeviceBuf& d,
+                                             DeviceBuf& out, uint32_t D, uint32_t N, uint32_t heads,
+                                             uint32_t headDim, uint32_t groups)
+{
+    if (lostSeq_.lost || D == 0 || N == 0 || heads == 0 || headDim == 0 || groups == 0 ||
+        (heads % groups) != 0) return false;
+    if (!st || !x || !b || !c || !dt || !dtb || !a || !d || !out) return false;
+    const size_t dBytes = static_cast<size_t>(D) * sizeof(float);
+    const size_t hBytes = static_cast<size_t>(heads) * sizeof(float);
+    const size_t gNBytes = static_cast<size_t>(groups) * N * sizeof(float);
+    if (x.size < dBytes || out.size < dBytes || st.size < static_cast<size_t>(D) * N * sizeof(float) ||
+        b.size < gNBytes || c.size < gNBytes || dt.size < hBytes || dtb.size < hBytes ||
+        a.size < hBytes || d.size < hBytes) return false;
+    if (!EnsureSsmScanPipeline()) return false;
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &ssmScanSetLayout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) {
+        if (own) vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        return false;
+    }
+    VkDescriptorBufferInfo bi[9]{};
+    VkWriteDescriptorSet wr[9]{};
+    DeviceBuf* bufs[9] = {&st, &x, &b, &c, &dt, &dtb, &a, &d, &out};
+    for (uint32_t i = 0; i < 9; ++i) {
+        bi[i].buffer = bufs[i]->buffer; bi[i].offset = 0; bi[i].range = bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wr[i].dstSet = set; wr[i].dstBinding = i;
+        wr[i].descriptorCount = 1; wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 9, wr, 0, nullptr);
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmScanPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmScanPipelineLayout_, 0, 1, &set, 0, nullptr);
+    SsmScanPush p{}; p.D = D; p.N = N; p.heads = heads; p.headDim = headDim; p.groups = groups;
+    vkCmdPushConstants(cmd, ssmScanPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, (D + 255u) / 256u, 1, 1);
+    recordComputeBarrier(cmd);
+
+    if (own) {
+        if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, workEpoch_, nullptr)) {
+            vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+            return false;
+        }
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    } else {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingTileDescriptorFrees_.push_back(set);
+    }
+    return true;
+}
+
+// V04-C: host-driven parity helper with persistent state.
+bool VulkanCompute::DispatchSsmSelectiveScanHost(std::vector<float>& st, const float* x, const float* b,
+                                                 const float* c, const float* dt, const float* dtb,
+                                                 const float* a, const float* d, float* out,
+                                                 uint32_t D, uint32_t N, uint32_t heads, uint32_t headDim,
+                                                 uint32_t groups)
+{
+    if (!x || !b || !c || !dt || !dtb || !a || !d || !out || D == 0 || N == 0 || heads == 0) return false;
+    if (st.size() != static_cast<size_t>(D) * N) st.assign(static_cast<size_t>(D) * N, 0.0f);
+    DeviceBuf stb{}, xb{}, bb{}, cb{}, dtb_{}, dtbb{}, ab{}, db{}, ob{};
+    const uint32_t usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const size_t dBytes = static_cast<size_t>(D) * sizeof(float);
+    const size_t hBytes = static_cast<size_t>(heads) * sizeof(float);
+    const size_t gNBytes = static_cast<size_t>(groups) * N * sizeof(float);
+    const size_t sBytes = static_cast<size_t>(D) * N * sizeof(float);
+    if (!createBuffer(sBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, stb) ||
+        !createBuffer(dBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, xb) ||
+        !createBuffer(gNBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, bb) ||
+        !createBuffer(gNBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, cb) ||
+        !createBuffer(hBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dtb_) ||
+        !createBuffer(hBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dtbb) ||
+        !createBuffer(hBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ab) ||
+        !createBuffer(hBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, db) ||
+        !createBuffer(dBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ob)) {
+        if(stb)destroyBuffer(stb); if(xb)destroyBuffer(xb); if(bb)destroyBuffer(bb); if(cb)destroyBuffer(cb);
+        if(dtb_)destroyBuffer(dtb_); if(dtbb)destroyBuffer(dtbb); if(ab)destroyBuffer(ab);
+        if(db)destroyBuffer(db); if(ob)destroyBuffer(ob);
+        return false;
+    }
+    bool ok = uploadToBuffer(stb, st.data(), sBytes) && uploadToBuffer(xb, x, dBytes) &&
+              uploadToBuffer(bb, b, gNBytes) && uploadToBuffer(cb, c, gNBytes) &&
+              uploadToBuffer(dtb_, dt, hBytes) && uploadToBuffer(dtbb, dtb, hBytes) &&
+              uploadToBuffer(ab, a, hBytes) && uploadToBuffer(db, d, hBytes) &&
+              DispatchSsmSelectiveScan(stb, xb, bb, cb, dtb_, dtbb, ab, db, ob,
+                                       D, N, heads, headDim, groups) &&
+              DownloadBufIsolated(ob, out, dBytes) &&
+              DownloadBufIsolated(stb, st.data(), sBytes);
+    destroyBuffer(stb); destroyBuffer(xb); destroyBuffer(bb); destroyBuffer(cb);
+    destroyBuffer(dtb_); destroyBuffer(dtbb); destroyBuffer(ab); destroyBuffer(db); destroyBuffer(ob);
+    return ok;
+}
+
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {
     if (!dst || !src || !bytes || bytes > dst.size) return false;
 
