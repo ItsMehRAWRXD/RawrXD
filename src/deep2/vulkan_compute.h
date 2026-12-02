@@ -478,6 +478,40 @@ public:
         DeviceBuf& logits, DeviceBuf& values, DeviceBuf& indices,
         uint32_t rows, uint32_t batch);
 
+    // ========== Canonical GPU MoE top-k (deep2_moe_topk.spv) ==========
+    // Device-resident top-k reproducing moe::Route (MoERoutingCore.hpp)
+    // exactly. Consumes the router-logits DEVICE buffer and writes selected
+    // expert ids + weights to DEVICE buffers; no host logits download is
+    // required to obtain the routing decision. Architecture-specific behavior
+    // is passed explicitly via MoeTopKPush (never hardcoded).
+    VkDescriptorSetLayout moeTopkSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout moeTopkPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline moeTopkPipeline_ = VK_NULL_HANDLE;
+    struct MoeTopKPush {
+        uint32_t numExperts = 0;
+        uint32_t topK = 0;
+        uint32_t scoring = 0;          // 0 = softmax, 1 = sigmoid
+        uint32_t nGroup = 1;           // <= 1 disables group-limited routing
+        uint32_t topkGroup = 0;        // <= 0 or >= nGroup disables limiting
+        uint32_t normTopkProb = 1;     // renormalize selected weights to sum 1
+        uint32_t hasBias = 0;          // selection-only correction bias present
+        uint32_t retainedExperts = 0;  // experts >= this are unroutable (0 = all)
+        float    routedScalingFactor = 1.0f;
+    };
+    static_assert(sizeof(MoeTopKPush) == 36, "MoeTopKPush must be 36 bytes");
+    bool EnsureMoeTopKPipeline();
+    void DestroyMoeTopKPipeline() noexcept;
+    VkDescriptorSet getMoeTopkDescriptor(DeviceBuf& logits, DeviceBuf& bias,
+                                         DeviceBuf& ids, DeviceBuf& weights,
+                                         DeviceBuf& meta);
+    // Records (or submits, when not fused) the top-k dispatch. `outK` receives
+    // min(topK, numExperts); the exact selected count after group/retained
+    // masking is written to meta[0] by the shader and can be read back as part
+    // of the compact routing record.
+    bool DispatchMoeTopK(DeviceBuf& logits, DeviceBuf& bias,
+                         DeviceBuf& ids, DeviceBuf& weights, DeviceBuf& meta,
+                         const MoeTopKPush& push, uint32_t& outK);
+
     // ========== Spec ops host batch ==========
     bool RunSpecRmsNormHostBatch(
         const float* input, const float* weight, float* output,

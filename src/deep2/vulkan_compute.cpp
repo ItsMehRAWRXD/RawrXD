@@ -1970,6 +1970,115 @@ VkDescriptorSet VulkanCompute::getQuantDescriptorOut(
     return set;
 }
 
+// ============================================================================
+// Canonical GPU MoE top-k (deep2_moe_topk.spv). Device-resident routing that
+// reproduces moe::Route exactly; consumes router logits on the device and
+// writes selected ids + weights to device buffers (no host logits download).
+// ============================================================================
+bool VulkanCompute::EnsureMoeTopKPipeline() {
+    if (moeTopkPipeline_) return true;
+    if (!device_) return false;
+    VkDescriptorSetLayoutBinding b[5]{};
+    for (uint32_t i = 0; i < 5; ++i) {
+        b[i].binding = i;
+        b[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        b[i].descriptorCount = 1;
+        b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo li{};
+    li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    li.bindingCount = 5;
+    li.pBindings = b;
+    if (vkCreateDescriptorSetLayout(device_, &li, nullptr, &moeTopkSetLayout_) != VK_SUCCESS) {
+        moeTopkSetLayout_ = VK_NULL_HANDLE;
+        return false;
+    }
+    const std::string spv = shaderPath("deep2_moe_topk.spv");
+    if (spv.empty()) return false;
+    return createPipelineFromFile(spv, moeTopkSetLayout_, sizeof(MoeTopKPush),
+                                  moeTopkPipelineLayout_, moeTopkPipeline_);
+}
+
+void VulkanCompute::DestroyMoeTopKPipeline() noexcept {
+    if (!device_) return;
+    if (moeTopkPipeline_)      vkDestroyPipeline(device_, moeTopkPipeline_, nullptr);
+    if (moeTopkPipelineLayout_) vkDestroyPipelineLayout(device_, moeTopkPipelineLayout_, nullptr);
+    if (moeTopkSetLayout_)     vkDestroyDescriptorSetLayout(device_, moeTopkSetLayout_, nullptr);
+    moeTopkPipeline_ = VK_NULL_HANDLE;
+    moeTopkPipelineLayout_ = VK_NULL_HANDLE;
+    moeTopkSetLayout_ = VK_NULL_HANDLE;
+}
+
+VkDescriptorSet VulkanCompute::getMoeTopkDescriptor(
+    DeviceBuf& logits, DeviceBuf& bias, DeviceBuf& ids,
+    DeviceBuf& weights, DeviceBuf& meta)
+{
+    // When no correction bias is present the shader never reads binding 1, so
+    // bind the logits buffer there to keep the descriptor valid.
+    DeviceBuf* biasPtr = bias ? &bias : &logits;
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &moeTopkSetLayout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
+
+    DeviceBuf* bufs[5] = { &logits, biasPtr, &ids, &weights, &meta };
+    VkDescriptorBufferInfo bi[5]{};
+    VkWriteDescriptorSet wr[5]{};
+    for (uint32_t i = 0; i < 5; ++i) {
+        bi[i].buffer = bufs[i]->buffer;
+        bi[i].offset = 0;
+        bi[i].range = bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wr[i].dstSet = set;
+        wr[i].dstBinding = i;
+        wr[i].descriptorCount = 1;
+        wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 5, wr, 0, nullptr);
+    return set;
+}
+
+bool VulkanCompute::DispatchMoeTopK(
+    DeviceBuf& logits, DeviceBuf& bias, DeviceBuf& ids,
+    DeviceBuf& weights, DeviceBuf& meta,
+    const MoeTopKPush& push, uint32_t& outK)
+{
+    outK = 0;
+    if (lostSeq_.lost) return false;
+    if (!logits || !ids || !weights || !meta || !push.numExperts || !push.topK)
+        return false;
+    if (!EnsureMoeTopKPipeline()) return false;
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+
+    VkDescriptorSet set = getMoeTopkDescriptor(logits, bias, ids, weights, meta);
+    if (set == VK_NULL_HANDLE) {
+        if (own) vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        return false;
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, moeTopkPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
+                            moeTopkPipelineLayout_, 0, 1, &set, 0, nullptr);
+    vkCmdPushConstants(cmd, moeTopkPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT,
+                       0, sizeof(MoeTopKPush), &push);
+    vkCmdDispatch(cmd, 1, 1, 1);
+    recordComputeBarrier(cmd);
+    if (own && !endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0,
+                              workEpoch_, nullptr))
+        return false;
+
+    outK = (push.topK < push.numExperts) ? push.topK : push.numExperts;
+    return true;
+}
+
 // G-stream: cached device minStorageBufferOffsetAlignment (spec min 256).
 VkDeviceSize VulkanCompute::minStorageBufferOffsetAlignment() {
     if (minStorageBufferOffsetAlignment_ == 0 && physical_) {
@@ -8895,6 +9004,7 @@ void VulkanCompute::cleanup() {
     if(device_ && opsSetLayout_) vkDestroyDescriptorSetLayout(device_,opsSetLayout_,nullptr);
     if(device_ && qSetLayout_) vkDestroyDescriptorSetLayout(device_,qSetLayout_,nullptr);
     if(device_ && gdnSetLayout_) vkDestroyDescriptorSetLayout(device_,gdnSetLayout_,nullptr);
+    DestroyMoeTopKPipeline();
     if(device_ && descriptorPool_) vkDestroyDescriptorPool(device_,descriptorPool_,nullptr);
     if(device_ && commandPool_) vkDestroyCommandPool(device_,commandPool_,nullptr);
     if(device_) vkDestroyDevice(device_,nullptr);
