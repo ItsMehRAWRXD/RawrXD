@@ -14729,6 +14729,18 @@ void Deep2Engine::enableElasticResidency(bool enable)
         resConfig.retainStagedAfterUpload = false;
         resConfig.useQuantizedGpuPath = true;
         ElasticBudget_Emit(stdout, resConfig, probe);
+        // G08/G12/G13: Beaconism residency scheduler with per-device budgets.
+        // Enforces RAM/VRAM admission/backpressure and per-device quarantine
+        // for device-resident weight acquisition in the forward path.
+        beaconism_ = std::make_unique<Deep2::Beaconism::ResidencyScheduler>();
+        {
+            const size_t vramBudget = resConfig.maxHotBytes;
+            const size_t ramBudget = resConfig.maxWarmStagedBytes + resConfig.maxWarmCompressedBytes;
+            const unsigned slots = static_cast<unsigned>(
+                vulkanDevices_.empty() ? 1u : vulkanDevices_.size());
+            for (unsigned s = 0; s < slots; ++s)
+                beaconism_->addDevice("gpu" + std::to_string(s), vramBudget, ramBudget);
+        }
         if (!elasticResidency_->Initialize(resConfig))
         {
             printf("[Deep2Engine] WARNING: ElasticResidencyManager initialization failed\n");
@@ -14756,10 +14768,21 @@ void Deep2Engine::enableElasticResidency(bool enable)
         enableCyclone(false);
         elasticResidency_->Shutdown();
         elasticResidency_.reset();
+        beaconism_.reset();
         // Detach the residency first, then release the backend owner.
         physicalBackendOwner_.reset();
         printf("[Deep2Engine] ElasticResidencyManager shut down\n");
     }
+}
+
+void Deep2Engine::CompleteBeaconismBids()
+{
+    if (!beaconism_ || pendingBeaconismBids_.empty()) return;
+    for (const auto& b : pendingBeaconismBids_) {
+        beaconism_->complete(b);   // GPU fence signalled: clear pending
+        beaconism_->release(b);    // drop this request's reference (cache stays)
+    }
+    pendingBeaconismBids_.clear();
 }
 
 void Deep2Engine::refreshElasticDynamicBudget()

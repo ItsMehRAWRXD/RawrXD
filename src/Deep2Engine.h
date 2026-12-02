@@ -68,6 +68,7 @@
 #include "Deep2MultiGpuLayerPlan.hpp"
 #include "Deep2GpuForward.hpp"
 #include "reap/ReapRuntimePlan.hpp"
+#include "deep2/BeaconismResidency.h"
 // Standard library includes - must be BEFORE namespace Deep2
 #include <memory>
 #include <string>
@@ -83,6 +84,11 @@ namespace Deep2
     // Forward declarations
     class ReverseIntegration;
     class Deep2TelemetryController;
+
+    // G07 defect 7 (request-scoped): the device slot that will consume a
+    // device-resident tensor is request/thread-scoped, NOT a shared atomic, so
+    // concurrent agents on different threads select devices independently.
+    inline thread_local unsigned t_consumingDeviceSlot = 0;
 
     // ============================================================================
     // Weight Tensor - Real quantized weight storage
@@ -605,8 +611,8 @@ namespace Deep2
         CPUInference::VulkanCompute *getVulkanCompute() const { return getVulkanComputeSlot(0); }
         CPUInference::VulkanCompute *getVulkanComputeSlot(unsigned slot) const;
         // G07 defect 7: the slot that will consume device-resident tensors.
-        void setConsumingDeviceSlot(unsigned slot) { consumingDeviceSlot_.store(slot, std::memory_order_relaxed); }
-        unsigned consumingDeviceSlot() const { return consumingDeviceSlot_.load(std::memory_order_relaxed); }
+        void setConsumingDeviceSlot(unsigned slot) { t_consumingDeviceSlot = slot; }
+        unsigned consumingDeviceSlot() const { return t_consumingDeviceSlot; }
         unsigned vulkanDeviceCount() const { return (unsigned)vulkanDevices_.size(); }
         const MultiGpuLayerPlan &multiGpuLayerPlan() const { return multiGpuLayerPlan_; }
         uint64_t vulkanGemvSuccessCount() const { return vulkanGemvOk_; }
@@ -1196,12 +1202,16 @@ namespace Deep2
         // Vulkan GPU backend (slot 0 = primary; extras for MULTI contiguous plan)
         std::unique_ptr<CPUInference::VulkanCompute> vulkanCompute_;
         std::vector<std::unique_ptr<CPUInference::VulkanCompute>> vulkanDevices_;
-        // G07 defect 7: the device slot that will actually consume a
-        // device-resident assembled tensor. The package assembler must allocate
-        // on this slot's backend, not blindly on slot 0. Defaults to the
-        // primary slot; a multi-GPU forward sets it to the consuming slot
-        // before acquiring device-resident weights.
-        std::atomic<unsigned> consumingDeviceSlot_{0};
+        // G08/G12/G13: Beaconism residency scheduler — enforced RAM/VRAM
+        // admission/backpressure, shared refcounted residency, predictive
+        // prefetch and per-device quarantine. Governs device-resident weight
+        // acquisition in the forward path.
+        std::unique_ptr<Deep2::Beaconism::ResidencyScheduler> beaconism_;
+        // G12: reservations whose GPU transfer/dispatch is still in flight.
+        // Completed (and reclaimed if unreferenced) only after the layer/token
+        // fence signals — never freed under the GPU.
+        std::vector<Deep2::Beaconism::BlockId> pendingBeaconismBids_;
+        void CompleteBeaconismBids();
         MultiGpuLayerPlan multiGpuLayerPlan_{};
         bool vulkanEnabled_ = false;
         bool vulkanInitialized_ = false;

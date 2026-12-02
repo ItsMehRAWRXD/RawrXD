@@ -956,38 +956,66 @@ bool Deep2Engine::forwardLayerGpuResident(
                 physicalBackendOwner_.get());
             auto* backend = gpu->Backend();
             if (pkg && backend) {
-                // Cache hit: a lease already registered for this tensor name.
-                if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
-                                          rows, cols)) {
-                    ++counters.opSubmits;
-                    return true;
-                }
-                // Segmented fast path: exactly one device span that exactly
-                // matches the tensor is consumed directly (no assembly, no
-                // duplicate VRAM allocation).
-                std::vector<Deep2::vwa::PackagePhysicalBackend::DeviceSpan> spans;
-                if (pkg->ReadDeviceSpans(wt.fileOffset, wt.sizeBytes, spans) &&
-                    spans.size() == 1 && spans[0].lease >= 0 &&
-                    spans[0].logicalOffset == wt.fileOffset &&
-                    spans[0].decodedBytes == wt.sizeBytes) {
-                    backend->RegisterLease(wt.name, spans[0].lease);
+                // G08/G12: Beaconism request-scoped admission + backpressure.
+                // admit() returns a retained reservation (refcount>=1); the
+                // request drops it in CompleteBeaconismBids() after the fence.
+                Deep2::Beaconism::BlockId bid{0, wt.fileOffset};
+                const int adm = beaconism_
+                    ? beaconism_->admit(bid, wt.sizeBytes, static_cast<int>(slot))
+                    : 0;
+                if (adm == -2) {
+                    // Backpressure: no RAM/VRAM budget -> host fallback.
+                    if (gpuForwardTraceEnabled()) {
+                        std::fprintf(stderr,
+                            "[GPU_BEACONISM] backpressure name=%s bytes=%zu\n",
+                            wt.name.c_str(), wt.sizeBytes);
+                        std::fflush(stderr);
+                    }
+                } else {
+                    auto markPending = [&]() {
+                        if (beaconism_) {
+                            beaconism_->setPending(bid, true);
+                            pendingBeaconismBids_.push_back(bid);
+                        }
+                    };
+                    // Cache hit: a lease already registered for this tensor name.
                     if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                               rows, cols)) {
+                        markPending();
                         ++counters.opSubmits;
                         return true;
                     }
-                }
-                // Contiguous path: assemble the whole tensor range into one
-                // device lease (correctly handles multi-record / offset spans).
-                int lease = -1;
-                if (pkg->ReadDevice(wt.fileOffset, wt.sizeBytes, lease) &&
-                    lease >= 0) {
-                    backend->RegisterLease(wt.name, lease);
-                    if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
-                                              rows, cols)) {
-                        ++counters.opSubmits;
-                        return true;
+                    // Segmented fast path: exactly one device span that exactly
+                    // matches the tensor is consumed directly (no assembly, no
+                    // duplicate VRAM allocation).
+                    std::vector<Deep2::vwa::PackagePhysicalBackend::DeviceSpan> spans;
+                    if (pkg->ReadDeviceSpans(wt.fileOffset, wt.sizeBytes, spans) &&
+                        spans.size() == 1 && spans[0].lease >= 0 &&
+                        spans[0].logicalOffset == wt.fileOffset &&
+                        spans[0].decodedBytes == wt.sizeBytes) {
+                        backend->RegisterLease(wt.name, spans[0].lease);
+                        if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
+                                                  rows, cols)) {
+                            markPending();
+                            ++counters.opSubmits;
+                            return true;
+                        }
                     }
+                    // Contiguous path: assemble the whole tensor range into one
+                    // device lease (correctly handles multi-record / offset spans).
+                    int lease = -1;
+                    if (pkg->ReadDevice(wt.fileOffset, wt.sizeBytes, lease) &&
+                        lease >= 0) {
+                        backend->RegisterLease(wt.name, lease);
+                        if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
+                                                  rows, cols)) {
+                            markPending();
+                            ++counters.opSubmits;
+                            return true;
+                        }
+                    }
+                    // No device path succeeded: drop the unused reservation.
+                    if (beaconism_) beaconism_->release(bid);
                 }
             }
         }
@@ -1757,6 +1785,11 @@ bool Deep2Engine::forwardGpuContiguousRange(
         gpuForwardTrace("reject: contiguousRange EndFusedLayer");
         return false;
     }
+    // G12: the token's GPU work has been submitted and fenced — the Beaconism
+    // reservations acquired during this token are now complete. Drop the
+    // request references (completion-driven reclamation; cached tensors stay
+    // resident until budget pressure).
+    CompleteBeaconismBids();
     if (!gpu->DownloadHidden(hostOut, static_cast<uint32_t>(modelWeights.hiddenDim))) {
         gpuForwardTrace("reject: contiguousRange DownloadHidden");
         return false;
