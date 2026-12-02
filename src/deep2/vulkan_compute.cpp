@@ -4855,8 +4855,12 @@ bool VulkanCompute::DispatchGemvQuantTiled(
     uint32_t rowStart, uint32_t tileRows) {
     if (lostSeq_.lost) return false;
     if (!weights || !input || !output || !rows || !cols || weightBytes == 0 || tileRows == 0) return false;
-    if (type != 12 || !q4kQ8Pipeline_) return false;
-    const size_t expected = QuantPackedRowBytes(12, cols) * static_cast<size_t>(tileRows);
+    if (!q4kQ8Pipeline_) return false;
+    // G-stream: universal tiled GEMV — any format the authoritative gemv_q4k
+    // shader implements (Q4_0/Q5_0/Q5_1/Q8_0/Q2_K/Q3_K/Q4_K/Q5_K/Q6_K/IQ4_NL).
+    const size_t rowBytes = QuantPackedRowBytes(type, cols);
+    if (rowBytes == 0) return false;   // type not supported by the shader
+    const size_t expected = rowBytes * static_cast<size_t>(tileRows);
     if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
     // G-stream: the output byte offset must satisfy the device's storage-buffer
     // offset alignment (a real Vulkan descriptor requirement).

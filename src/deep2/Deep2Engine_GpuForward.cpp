@@ -983,17 +983,21 @@ bool Deep2Engine::forwardLayerGpuResident(
                             pendingBeaconismBids_.push_back(bid);
                         }
                     };
-                    // G-stream: bounded rolling-window tiled execution (opt-in).
-                    // Reconstruct and dispatch one tile of rows at a time so the
-                    // full tensor is never resident; prefetch the next tile while
-                    // the current one executes. Q4_K (type 12) only.
+                    // Universal tiled streaming (opt-in): reconstruct + dispatch
+                    // one bounded tile of rows at a time for ANY shader-supported
+                    // quantized format, prefetching the next tile to overlap
+                    // reconstruction with computation.
                     static const bool s_tileStream = [] {
                         const char* e = std::getenv("RAWRXD_GPU_STREAM_TILE");
                         return e && e[0] == '1' && e[1] == '\0';
                     }();
-                    if (s_tileStream && wt.type == 12 && rows > 64) {
-                        const uint32_t rowBytes =
-                            ((cols + 255u) / 256u) * 144u;   // Q4_K: 144B / 256 vals
+                    const uint32_t tileRowBytes =
+                        (s_tileStream && gpuPackedType(wt.type) && rows > 64)
+                        ? static_cast<uint32_t>(
+                              Deep2::VulkanCompute::QuantPackedRowBytes(wt.type, cols))
+                        : 0u;
+                    if (tileRowBytes != 0u) {
+                        const uint32_t rowBytes = tileRowBytes;
                         // Align tile rows so rowStart*4 is a multiple of the
                         // device minStorageBufferOffsetAlignment.
                         const uint64_t align =
