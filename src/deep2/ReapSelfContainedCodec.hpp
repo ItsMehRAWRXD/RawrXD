@@ -1406,6 +1406,27 @@ public:
         leaseOut = lease;
         return true;
     }
+    // G07: device-resident logical-range acquisition. Resolves every package
+    // record covering [offset, offset+bytes) into a device lease, returning the
+    // per-record logical spans so the consumer assembles the tensor range with
+    // correct offsets/geometry. Only Entropy records are device-decoded.
+    struct DeviceSpan { int lease = -1; uint64_t logicalOffset = 0; uint32_t decodedBytes = 0; };
+    bool decodeRangeToDevice(uint64_t offset, uint64_t bytes, std::vector<DeviceSpan>& out) {
+        out.clear();
+        if (!gpuDecoderAsync_ || bytes == 0) return bytes == 0;
+        for (uint64_t i = 0; i < recordCount_; ++i) {
+            Record r{}; if (!readRecord(i, r)) return false;
+            if (r.logicalOffset >= offset + bytes || r.logicalOffset + r.decodedBytes <= offset) continue;
+            const uint64_t begin = (std::max)(offset, r.logicalOffset);
+            const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
+            if (begin >= end) continue;
+            if (r.enc != Enc::Entropy) return false;   // device path is Entropy-only
+            int lease = -1;
+            if (!decodeIntoDevice(i, lease)) return false;
+            out.push_back({lease, r.logicalOffset, r.decodedBytes});
+        }
+        return true;
+    }
     bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
