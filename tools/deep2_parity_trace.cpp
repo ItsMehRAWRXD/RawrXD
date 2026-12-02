@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +29,7 @@
 
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
+#include "deep2/vulkan_compute.h"   // V01-D: complete ::Deep2::VulkanCompute::DeviceBuf
 
 using namespace RawrXD::Deep2;
 
@@ -75,6 +77,7 @@ int main(int argc, char* argv[])
 
     std::string model, outdir = "parity_out", tokensArg = "1 185", gate4;
     bool gpu_native = false;
+    bool v01_test = false;
     int generate = 0;
     for (int i = 1; i < argc; ++i)
     {
@@ -91,6 +94,8 @@ int main(int argc, char* argv[])
             gate4 = argv[++i];
         else if (a == "--gpu")
             gpu_native = true;
+        else if (a == "--v01-test")
+            v01_test = true;
         else
         {
             std::printf("unknown arg %s\n", a.c_str());
@@ -169,6 +174,29 @@ int main(int argc, char* argv[])
         return 1;
     }
     std::printf("bound ops=%zu\n", ex.Stats().ops_total);
+
+    if (v01_test)
+    {
+        auto& vc = ::Deep2::GetDeep2VulkanCompute();
+        const size_t stateElems = 524288, convElems = 18432;  // Nemotron geometry
+        int fails = 0;
+        // T02: non-fused alloc/free (public backend API)
+        {
+            auto a = vc.AllocDeviceBuffer(stateElems * sizeof(float));
+            auto b = vc.AllocDeviceBuffer(convElems * sizeof(float));
+            if (!a || !b) { std::printf("T02_ALLOC_FAIL\n"); ++fails; }
+            else { vc.FreeDeviceBuffer(a); vc.FreeDeviceBuffer(b); }
+        }
+        // T09: 100 alloc/release cycles
+        for (int it = 0; it < 100; ++it) {
+            auto t = vc.AllocDeviceBuffer(stateElems * sizeof(float));
+            if (!t) { std::printf("T09_ALLOC_FAIL it=%d\n", it); ++fails; break; }
+            vc.FreeDeviceBuffer(t);
+        }
+        std::printf("V01_TEST: fails=%d (T02/T09) stateElems=%zu convElems=%zu bytes/layer=%zu\n",
+                    fails, stateElems, convElems, (stateElems + convElems) * sizeof(float));
+        return fails == 0 ? 0 : 2;
+    }
 
     for (size_t pos = 0; pos < tokens.size(); ++pos)
     {
