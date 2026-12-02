@@ -4880,13 +4880,21 @@ bool VulkanCompute::DispatchGemvQuantTiled(
     }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
-    QBatchPush p{}; p.type = 12; p.rows = tileRows; p.cols = cols;
+    QBatchPush p{}; p.type = static_cast<uint32_t>(type); p.rows = tileRows; p.cols = cols;
     p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
     vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
     vkCmdDispatch(cmd, tileRows, 1, 1);
     recordComputeBarrier(cmd);
     const bool ok = endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr);
-    vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    // G-stream: free the tile descriptor only on confirmed completion. On
+    // timeout / device loss the GPU may still reference it, so retain it in the
+    // pending list and drain once the device has had time to quiesce.
+    if (ok) {
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    } else {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingTileDescriptorFrees_.push_back(set);
+    }
     return ok;
 }
 
@@ -5061,6 +5069,14 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
 void VulkanCompute::DrainPendingAssemblyReclaim() {
     std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
     if (!device_) return;
+    // G-stream: free tile descriptors retained after a failed (timeout/lost)
+    // dispatch. By the next drain the 30s fence wait has elapsed and the GPU
+    // has quiesced, so freeing is safe.
+    for (auto sit = pendingTileDescriptorFrees_.begin();
+         sit != pendingTileDescriptorFrees_.end();) {
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &*sit);
+        sit = pendingTileDescriptorFrees_.erase(sit);
+    }
     for (auto it = pendingAssemblyReclaim_.begin(); it != pendingAssemblyReclaim_.end();) {
         const VkResult st = vkGetFenceStatus(device_, it->fence);
         if (st == VK_SUCCESS || st == VK_ERROR_DEVICE_LOST) {

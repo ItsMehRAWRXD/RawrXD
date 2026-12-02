@@ -1949,6 +1949,9 @@ public:
     };
     std::vector<PendingAssemblyReclaim> pendingAssemblyReclaim_;
     mutable std::mutex assemblyReclaimMu_;
+    // G-stream: tile descriptors retained after a timeout/device-loss dispatch;
+    // freed by DrainPendingAssemblyReclaim once the device has quiesced.
+    std::vector<VkDescriptorSet> pendingTileDescriptorFrees_;
     void DrainPendingAssemblyReclaim();         // reclaim signalled fences
     // G06: complete a ticket by transferring the device-resident result into a
     // lease (survives context reuse). Returns lease id, or -1 on failure.
