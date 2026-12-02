@@ -1471,10 +1471,8 @@ bool Deep2Engine::forwardLayerGpuResident(
         }
         ++counters.routerOps;
 
-        // G-stream: expert inputs are consumed device-side (ArenaNormed); no host
-        // activation bridge is needed for the router or the experts.
-        // Allocate host buffer for FFN output reduction (final host consumer).
-        std::vector<float> ffnOutputHost(hidden, 0.0f);
+        // G-stream: expert inputs and the reduction remain device-resident.
+        bool deviceAccumReady = false;
         
         // Shared expert (if present)
         if (lw.moeSharedDown.data && lw.moeSharedDown.sizeBytes > 0) {
@@ -1500,7 +1498,6 @@ bool Deep2Engine::forwardLayerGpuResident(
             downView.bytes = lw.moeSharedDown.sizeBytes;
             downView.key = weightKey(lw.moeSharedDown);
             
-            std::vector<float> sharedOutput(static_cast<uint32_t>(lw.moeSharedDown.cols));
             // G-stream item 1: device-resident shared expert. Consume ArenaNormed
             // directly (no host input download); record gate/up/SwiGLU/down into
             // the active fused command buffer; download only the final FFN output.
@@ -1510,15 +1507,9 @@ bool Deep2Engine::forwardLayerGpuResident(
                                          hidden, static_cast<uint32_t>(lw.moeSharedDown.cols))) {
                 return fail();
             }
+            if (!gpu->CopyVector(sharedOut, gpu->ArenaDown(), hidden)) return fail();
+            deviceAccumReady = true;
             ++counters.expertOps;
-            if (!gpu->DownloadBuf(sharedOut, sharedOutput.data(),
-                                  static_cast<uint32_t>(lw.moeSharedDown.cols)))
-                return fail();
-            
-            // Accumulate shared expert output
-            for (uint32_t i = 0; i < static_cast<uint32_t>(lw.moeSharedDown.cols); ++i) {
-                if (i < hidden) ffnOutputHost[i] += sharedOutput[i];
-            }
             ++counters.ffnActOps;
         }
         
@@ -1611,7 +1602,6 @@ bool Deep2Engine::forwardLayerGpuResident(
             downView.bytes = downWt->sizeBytes;
             downView.key = weightKey(*downWt);
             
-            std::vector<float> expertOutput(static_cast<uint32_t>(upWt->rows));
             // G-stream item 1: device-resident routed expert. Consume ArenaNormed
             // directly; record gate/up/SwiGLU/down into the fused command buffer;
             // download only this expert's final FFN output for host reduction.
@@ -1621,46 +1611,17 @@ bool Deep2Engine::forwardLayerGpuResident(
                                          hidden, static_cast<uint32_t>(upWt->rows))) {
                 return fail();
             }
-            if (!gpu->DownloadBuf(expertOut, expertOutput.data(),
-                                  static_cast<uint32_t>(upWt->rows)))
+            if (!deviceAccumReady) {
+                if (!gpu->CopyVector(expertOut, gpu->ArenaDown(), hidden)) return fail();
+                deviceAccumReady = true;
+            } else if (!gpu->DispatchScaledAdd(gpu->ArenaDown(), expertOut,
+                                               weight, hidden)) {
                 return fail();
-            if (gpuForwardTraceEnabled()) {
-                double ss = 0.0; size_t nonfinite = 0;
-                for (float v : expertOutput) {
-                    if (!std::isfinite(v)) ++nonfinite;
-                    else ss += static_cast<double>(v) * v;
-                }
-                std::fprintf(stderr, "[MOE_EXPERT_STATS] layer=%u expert=%d nonfinite=%zu l2=%.7e weight=%.7e\n",
-                             layer, expertId, nonfinite, std::sqrt(ss), weight);
-                std::fflush(stderr);
-                if (nonfinite) return fail();
             }
             ++counters.expertOps;
-            
-            // Scale and accumulate expert output
-            for (uint32_t j = 0; j < static_cast<uint32_t>(upWt->rows); ++j) {
-                if (j < hidden) ffnOutputHost[j] += expertOutput[j] * weight;
-            }
             ++counters.ffnActOps;
         }
-
-        if (gpuForwardTraceEnabled()) {
-            double ss = 0.0; size_t nonfinite = 0;
-            for (float v : ffnOutputHost) {
-                if (!std::isfinite(v)) ++nonfinite;
-                else ss += static_cast<double>(v) * v;
-            }
-            std::fprintf(stderr, "[MOE_ACCUM_STATS] layer=%u nonfinite=%zu l2=%.7e\n",
-                         layer, nonfinite, std::sqrt(ss));
-            std::fflush(stderr);
-            if (nonfinite) return fail();
-        }
-        
-        // Upload FFN output to GPU
-        if (!gpu->UploadBuf(gpu->ArenaDown(), ffnOutputHost.data(), hidden)) {
-            gpuForwardTrace("layer fail: FFN upload");
-            return fail();
-        }
+        if (!deviceAccumReady) return fail();
         
         // Add FFN output to residual
         if (!gpu->DispatchResidualAdd(gpu->ArenaResidual(), gpu->ArenaDown(),
@@ -1812,12 +1773,13 @@ bool Deep2Engine::forwardGpuContiguousRange(
     // per-layer-fence path is the default. Set RAWRXD_GPU_FUSED=1 to opt in
     // to the (currently unsafe) fused recording for the correctness bisect.
     static const bool unfused = [] {
-        const char* f = std::getenv("RAWRXD_GPU_FUSED");
-        const bool fusedOptIn = f && f[0] == '1' && f[1] == '\0';
-        if (fusedOptIn) return false;          // explicit opt-in -> fused
-        const char* v = std::getenv("RAWRXD_GPU_UNFUSED");
-        if (v && v[0] == '1' && v[1] == '\0') return true;
-        return true;                            // default: safe unfused path
+        // G-stream: the fully-fused single-command-buffer path is DROPPED. It was
+        // observed to race on shared arena buffers (divergent tokens + a GPU device
+        // loss / Kernel-Power 41) and is never used in production. The safe
+        // per-layer-fenced path is always used; there is no opt-in.
+        (void)std::getenv("RAWRXD_GPU_FUSED");
+        (void)std::getenv("RAWRXD_GPU_UNFUSED");
+        return true;
     }();
     if (!unfused) {
         if (!gpu->BeginFusedLayer()) {
