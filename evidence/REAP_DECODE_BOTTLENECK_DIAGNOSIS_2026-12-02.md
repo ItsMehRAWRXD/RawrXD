@@ -33,31 +33,45 @@ Additionally, several hot-path dispatches hard-refuse fused mode
 (e.g. DispatchGemvQuantFromDevice: `if (fused_) return false;`), so even when
 fused recording is active those ops cannot join the batch.
 
-## Precise mechanism (runtime_graph_executor.cpp)
+## Precise mechanism (runtime_graph_executor.cpp + vulkan_compute.cpp)
 
 `Executor::ExecuteToken` (line ~4997) ALREADY opens a per-token fused window:
 `runtime_fuse_ = !getenv("DEEP2_NO_RUNTIME_FUSE")` (default ON) ->
 `QuantDot::BeginFusedLayer()` (line ~5159), guarded by a FuseGuard that calls
 `EndFusedLayer()` on exit.
 
-But the window is INEFFECTIVE: `decode_submits_per_fwd = 106`. Only the
-quant-dot dispatches join the batch. The other ~106 ops per token
-(UploadBuf / DownloadBuf / OpRmsNorm / OpAttention / residual / SSM / MoE)
-each call their own beginCommand + endSubmitWait (submit + vkWaitForFences),
-so they serialize the GPU. The fused window collapses the dots but not the
-rest of the layer.
+`dispatchOps` (vulkan_compute.cpp:2292) ALREADY honors fused mode:
+`cmd = fusedCmd_; own = !fused_; if(own) beginCommand; ... if(!own) return true;`
+So RMSNorm / ResidualAdd / SwiGLU / SiLU / ReLU2 / GPTOSS all RECORD into the
+fused buffer and do NOT submit. Those are already batched.
+
+The remaining `decode_submits_per_fwd = 106` come from ops that require
+SYNCHRONOUS completion and therefore still submit+wait individually:
+- `DispatchGemvQuantFromDevice` (vulkan_compute.cpp:~4789):
+  `if (fused_) return false;  // synchronous consumer requires an owned submission`
+  -> the device-resident GEMV path REFUSES fused mode, so every dot either
+  submits on its own or falls to the host/batch path.
+- Attention / MLA / SSM / MoE device ops that read back synchronously.
+- `UploadBuf` / `DownloadBuf` transfers (per-token logits readback + any
+  uncached weight upload).
+
+Root: the Executor's per-op contract assumes each op completes synchronously
+(so the host can read its output immediately). That assumption is what forces
+106 submit+fence round trips and idles the GPU ~44-47%.
 
 ## Fix (throughput lever)
 
-1. Make EVERY per-token op record into the shared fused command buffer instead
-   of calling beginCommand/endSubmitWait: they must check `fused_` and, when
-   set, record + `recordComputeBarrier` and return (no submit). Most already do
-   (`own = !fused_`); the remaining non-dot ops (UploadBuf/DownloadBuf/attention/
-   residual/SSM/MoE) must be converted.
+1. Remove the synchronous-completion assumption on the hot path: let GEMV /
+   attention / MoE / SSM record into the fused buffer (drop
+   `if (fused_) return false`) and defer ALL host readbacks to the single
+   EndFusedLayer completion (logits, KV, recurrent state).
 2. Keep the single terminal EndFusedLayer submit+fence per token.
 3. Fix the intra-batch barrier scope (the documented fused race is ordering).
 4. Target: collapse 106 submits/token -> ~1, recovering the ~44% idle GPU time
    (theoretical decode ceiling ~ 3.15 / 0.56 ~= 5.6 tok/s at parity).
+
+Note: `dispatchOps`-based ops are ALREADY fused; the conversion work is
+concentrated in the GEMV/attention/transfers that read back synchronously.
 
 ## Note
 
