@@ -983,6 +983,62 @@ bool Deep2Engine::forwardLayerGpuResident(
                             pendingBeaconismBids_.push_back(bid);
                         }
                     };
+                    // G-stream: bounded rolling-window tiled execution (opt-in).
+                    // Reconstruct and dispatch one tile of rows at a time so the
+                    // full tensor is never resident; prefetch the next tile while
+                    // the current one executes. Q4_K (type 12) only.
+                    static const bool s_tileStream = [] {
+                        const char* e = std::getenv("RAWRXD_GPU_STREAM_TILE");
+                        return e && e[0] == '1' && e[1] == '\0';
+                    }();
+                    if (s_tileStream && wt.type == 12 && rows > 64) {
+                        const uint32_t rowBytes =
+                            ((cols + 255u) / 256u) * 144u;   // Q4_K: 144B / 256 vals
+                        // Align tile rows so rowStart*4 is a multiple of the
+                        // device minStorageBufferOffsetAlignment.
+                        const uint64_t align =
+                            backend->minStorageBufferOffsetAlignment();
+                        const uint32_t alignFloats = align
+                            ? static_cast<uint32_t>(align / sizeof(float)) : 1u;
+                        uint32_t tileRows = 64u;
+                        if (alignFloats > 1u)
+                            tileRows = ((tileRows + alignFloats - 1u) /
+                                        alignFloats) * alignFloats;
+                        if (tileRows == 0u) tileRows = alignFloats;
+                        bool allOk = true;
+                        for (uint32_t r0 = 0; r0 < rows && allOk; r0 += tileRows) {
+                            const uint32_t tr = (std::min)(tileRows, rows - r0);
+                            int lease = -1;
+                            if (!pkg->ReadDevice(wt.fileOffset +
+                                                     static_cast<uint64_t>(r0) * rowBytes,
+                                                 static_cast<uint64_t>(tr) * rowBytes,
+                                                 lease) || lease < 0) {
+                                // Reconstruction failure is a hard execution
+                                // failure (not "unsupported"): fail the gemv.
+                                return false;
+                            }
+                            const std::string tname =
+                                wt.name + "#" + std::to_string(r0);
+                            backend->RegisterLease(tname, lease);
+                            // Overlap: warm the next tile's records.
+                            pkg->Prefetch(wt.fileOffset +
+                                              static_cast<uint64_t>(r0 + tr) * rowBytes,
+                                          static_cast<uint64_t>(tr) * rowBytes);
+                            if (!gpu->TryGemvTiledFromLease(tname, wt.type, input,
+                                                             output, rows, cols,
+                                                             r0, tr)) {
+                                // A submitted tile that fails (timeout / device
+                                // loss) is a hard failure — do NOT silently fall
+                                // back to host and double-submit.
+                                return false;
+                            }
+                        }
+                        if (allOk) {
+                            markPending();
+                            ++counters.opSubmits;
+                            return true;
+                        }
+                    }
                     // Cache hit: a lease already registered for this tensor name.
                     if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                               rows, cols)) {

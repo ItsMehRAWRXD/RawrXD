@@ -262,6 +262,17 @@ public:
                            uint32_t cols, uint64_t cacheKey);
     bool DispatchGemvQ6kPacked(const void* packed, size_t bytes, DeviceBuf& in,
                                DeviceBuf& out, uint32_t rows, uint32_t cols);
+    // G07: zero-copy forwarder — dispatch against a device-resident reconstructed
+    // lease looked up by tensor name (no host round-trip). Returns false only when
+    // no lease is registered; a registered-but-failed GPU op also returns false
+    // (caller must not re-dispatch after a partial/device-lost execution).
+    bool TryGemvFromLease(const std::string& name, int ggmlType, DeviceBuf& in,
+                          DeviceBuf& out, uint32_t rows, uint32_t cols);
+
+    // G-stream: tiled variant — dispatch `tileRows` rows to output row `rowStart`.
+    bool TryGemvTiledFromLease(const std::string& name, int ggmlType, DeviceBuf& in,
+                               DeviceBuf& out, uint32_t rows, uint32_t cols,
+                               uint32_t rowStart, uint32_t tileRows);
 
     // ---- Weight pin residency ----------------------------------------------
     bool EnsurePinnedPackedWeight(const void* packed, size_t bytes,
@@ -374,7 +385,9 @@ public:
                       const GpuWeightView& down,
                       const float* input, float* output,
                       uint32_t hidden, uint32_t intermediate,
-                      uint64_t epoch);
+                      uint64_t epoch,
+                      bool reluSquared = false,
+                      bool siluOnly = false);
 
 private:
     // Host-side preparation of a quantized weight into a resident F32 window.

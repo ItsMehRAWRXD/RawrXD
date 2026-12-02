@@ -1936,6 +1936,50 @@ VkDescriptorSet VulkanCompute::getQuantDescriptorRange(
     return set;
 }
 
+// G-stream: descriptor binding the OUTPUT buffer at a byte offset so a tiled
+// dispatch writes its rows to the correct arena slice. Not cached.
+VkDescriptorSet VulkanCompute::getQuantDescriptorOut(
+    DeviceBuf& w, DeviceBuf& in, DeviceBuf& out,
+    VkDeviceSize outOffset, VkDeviceSize outRange)
+{
+    if (!w || !in || !out || outRange == 0 || outOffset + outRange > out.size)
+        return VK_NULL_HANDLE;
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &qSetLayout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
+    VkDescriptorBufferInfo bi[3]{};
+    VkWriteDescriptorSet wr[3]{};
+    DeviceBuf* bufs[3] = {&w, &in, &out};
+    for (uint32_t i = 0; i < 3; ++i) {
+        bi[i].buffer = bufs[i]->buffer;
+        bi[i].offset = (i == 2) ? outOffset : 0;
+        bi[i].range  = (i == 2) ? outRange  : bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wr[i].dstSet = set;
+        wr[i].dstBinding = i;
+        wr[i].descriptorCount = 1;
+        wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 3, wr, 0, nullptr);
+    return set;
+}
+
+// G-stream: cached device minStorageBufferOffsetAlignment (spec min 256).
+VkDeviceSize VulkanCompute::minStorageBufferOffsetAlignment() {
+    if (minStorageBufferOffsetAlignment_ == 0 && physical_) {
+        VkPhysicalDeviceProperties p{};
+        vkGetPhysicalDeviceProperties(physical_, &p);
+        minStorageBufferOffsetAlignment_ = p.limits.minStorageBufferOffsetAlignment;
+    }
+    return minStorageBufferOffsetAlignment_ ? minStorageBufferOffsetAlignment_ : 256u;
+}
+
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {
     if (!dst || !src || !bytes || bytes > dst.size) return false;
 
@@ -4786,6 +4830,67 @@ bool VulkanCompute::TryGemvFromLease(const std::string& name, int type,
         wbuf = deviceLeases_[static_cast<size_t>(lease)].buf;   // copy handle
     }
     return DispatchGemvQuantFromDevice(type, wbuf, wbuf.size, input, output, rows, cols);
+}
+
+// G-stream: tiled quantized GEMV. Same Q4_K x Q8_K superkernel as
+// DispatchGemvQuantFromDevice, but dispatches only `tileRows` rows and writes
+// them at output offset `rowStart`. The weight buffer must contain exactly the
+// tile's rows (assembled by the caller via a bounded rolling window).
+bool VulkanCompute::DispatchGemvQuantTiled(
+    int type, DeviceBuf& weights, size_t weightBytes,
+    DeviceBuf& input, DeviceBuf& output, uint32_t rows, uint32_t cols,
+    uint32_t rowStart, uint32_t tileRows) {
+    if (lostSeq_.lost) return false;
+    if (!weights || !input || !output || !rows || !cols || weightBytes == 0 || tileRows == 0) return false;
+    if (type != 12 || !q4kQ8Pipeline_) return false;
+    const size_t expected = QuantPackedRowBytes(12, cols) * static_cast<size_t>(tileRows);
+    if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
+    // G-stream: the output byte offset must satisfy the device's storage-buffer
+    // offset alignment (a real Vulkan descriptor requirement).
+    const VkDeviceSize align = minStorageBufferOffsetAlignment();
+    const VkDeviceSize outOff = static_cast<VkDeviceSize>(rowStart) * sizeof(float);
+    if (align == 0 || (outOff % align) != 0) return false;
+    if (fused_) return false;
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    if (!beginCommand(cmd, query, true)) return false;
+    VkDescriptorSet set = getQuantDescriptorOut(
+        weights, input, output, outOff,
+        static_cast<VkDeviceSize>(tileRows) * sizeof(float));
+    if (set == VK_NULL_HANDLE) {
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        return false;
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
+    QBatchPush p{}; p.type = 12; p.rows = tileRows; p.cols = cols;
+    p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
+    vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, tileRows, 1, 1);
+    recordComputeBarrier(cmd);
+    const bool ok = endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr);
+    vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    return ok;
+}
+
+bool VulkanCompute::TryGemvTiledFromLease(const std::string& name, int type,
+                                          DeviceBuf& input, DeviceBuf& output,
+                                          uint32_t rows, uint32_t cols,
+                                          uint32_t rowStart, uint32_t tileRows) {
+    int lease;
+    {
+        std::lock_guard<std::mutex> lk(leaseNameMu_);
+        auto it = leaseByName_.find(name);
+        if (it == leaseByName_.end()) return false;
+        lease = it->second;
+    }
+    DeviceBuf wbuf;
+    {
+        std::lock_guard<std::mutex> lk(leaseMu_);
+        if (lease < 0 || static_cast<size_t>(lease) >= deviceLeases_.size()) return false;
+        wbuf = deviceLeases_[static_cast<size_t>(lease)].buf;
+    }
+    return DispatchGemvQuantTiled(type, wbuf, wbuf.size, input, output, rows, cols, rowStart, tileRows);
 }
 
 // G07: device-side contiguous assembly (no host readback). Allocates a VRAM

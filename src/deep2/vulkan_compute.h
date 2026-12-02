@@ -287,6 +287,22 @@ public:
     bool TryGemvFromLease(const std::string& name, int type,
                           DeviceBuf& input, DeviceBuf& output,
                           uint32_t rows, uint32_t cols);
+    // G-stream: tiled (bounded rolling window) quantized GEMV. Dispatches
+    // `tileRows` output rows starting at output row `rowStart`, consuming a
+    // device-resident weight buffer that holds exactly those rows. Enables
+    // reconstruction/compute overlap without full-tensor residency.
+    bool DispatchGemvQuantTiled(int type, DeviceBuf& weights, size_t weightBytes,
+                                DeviceBuf& input, DeviceBuf& output,
+                                uint32_t rows, uint32_t cols,
+                                uint32_t rowStart, uint32_t tileRows);
+    bool TryGemvTiledFromLease(const std::string& name, int type,
+                               DeviceBuf& input, DeviceBuf& output,
+                               uint32_t rows, uint32_t cols,
+                               uint32_t rowStart, uint32_t tileRows);
+    // G-stream: device's minStorageBufferOffsetAlignment (cached). A tiled
+    // dispatch's output byte offset (rowStart*sizeof(float)) must be a multiple
+    // of this. Returns the spec-guaranteed minimum (256) if not yet queried.
+    VkDeviceSize minStorageBufferOffsetAlignment();
     // G07: device-side contiguous assembly. Allocates a VRAM buffer of `bytes`
     // and device-to-device copies each lease segment into it at the correct
     // offset (partial-record aware). Returns a lease for the assembled buffer.
@@ -1745,6 +1761,7 @@ private:
     VkInstance instance_ = VK_NULL_HANDLE;
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
+    VkDeviceSize minStorageBufferOffsetAlignment_ = 0;   // G-stream cached query
     VkQueue queue_ = VK_NULL_HANDLE;
     uint32_t queueFamily_ = UINT32_MAX;
     uint32_t transferQueueFamilyIndex_ = UINT32_MAX;
@@ -2150,6 +2167,12 @@ public:
     VkDescriptorSet getQuantDescriptorRange(
         DeviceBuf& w, VkDeviceSize wOffset, VkDeviceSize wRange,
         DeviceBuf& in, DeviceBuf& out);
+    // G-stream: like getQuantDescriptor, but binds the OUTPUT buffer at a byte
+    // offset (rowStart*sizeof(float)) so a tiled dispatch writes its tileRows
+    // rows to the correct slice of the arena. Not cached (freed after fence).
+    VkDescriptorSet getQuantDescriptorOut(
+        DeviceBuf& w, DeviceBuf& in, DeviceBuf& out,
+        VkDeviceSize outOffset, VkDeviceSize outRange);
     bool ensureReusableFusedSubmitObjects();
     bool uploadToBufferRange(DeviceBuf& dst, const void* src, size_t bytes,
                              VkDeviceSize dstOffset);
