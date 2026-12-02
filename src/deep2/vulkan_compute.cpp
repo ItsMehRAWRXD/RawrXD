@@ -2190,6 +2190,36 @@ VkDeviceSize VulkanCompute::minStorageBufferOffsetAlignment() {
     return minStorageBufferOffsetAlignment_ ? minStorageBufferOffsetAlignment_ : 256u;
 }
 
+// V01: request-scoped device-state allocation (zero-initialized).
+VulkanCompute::DeviceBuf VulkanCompute::AllocDeviceBuffer(size_t bytes)
+{
+    DeviceBuf b{};
+    if (bytes == 0 || lostSeq_.lost) return b;
+    if (!createBuffer(bytes,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                      VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, b))
+        return DeviceBuf{};
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) { destroyBuffer(b); return DeviceBuf{}; }
+    vkCmdFillBuffer(cmd, b.buffer, 0, static_cast<VkDeviceSize>(bytes), 0);
+    recordComputeBarrier(cmd);
+    if (own && !endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, workEpoch_, nullptr)) {
+        destroyBuffer(b);
+        return DeviceBuf{};
+    }
+    return b;
+}
+
+void VulkanCompute::FreeDeviceBuffer(DeviceBuf& buf)
+{
+    if (buf) destroyBuffer(buf);
+    buf = DeviceBuf{};
+}
+
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {
     if (!dst || !src || !bytes || bytes > dst.size) return false;
 

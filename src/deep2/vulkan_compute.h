@@ -435,6 +435,12 @@ public:
     DeviceBuf& ArenaKCache()   { return arenaKCache_; }
     DeviceBuf& ArenaVCache()   { return arenaVCache_; }
 
+    // V01: request-scoped device-state ownership. Allocate a zero-initialized
+    // device-local buffer (recurrent SSM state / conv history) and release it.
+    // Returns a DeviceBuf; !buf on failure. Honors the active fused context.
+    DeviceBuf AllocDeviceBuffer(size_t bytes);
+    void FreeDeviceBuffer(DeviceBuf& buf);
+
     // ===== Canonical GPU MoE top-k (device-resident routing) =====
     // Router GEMV + top-k run on the device; only the compact [k] record is
     // read back. Routing matches moe::Route exactly. hostBias may be null.
