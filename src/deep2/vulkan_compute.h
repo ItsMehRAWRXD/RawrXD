@@ -273,7 +273,12 @@ public:
     bool DispatchGemvQuant(int type, const void* weights, size_t weightBytes,
                            DeviceBuf& input, DeviceBuf& output,
                            uint32_t rows, uint32_t cols,
-uint64_t cacheKey = 0);
+                           uint64_t cacheKey = 0);
+    // G07: zero-copy quantized GEMV consuming a device-resident weight buffer
+    // (e.g. a REAPSELF device lease) directly -- no host round-trip or re-upload.
+    bool DispatchGemvQuantFromDevice(int type, DeviceBuf& weights, size_t weightBytes,
+                                     DeviceBuf& input, DeviceBuf& output,
+                                     uint32_t rows, uint32_t cols);
 
     // D10-B: native GPU entropy reconstruction (host readback for validation;
     // production keeps the decoded buffer device-resident).

@@ -4708,6 +4708,35 @@ bool VulkanCompute::DispatchGemvQ8KDump(
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr);
 }
 
+// G07: zero-copy quantized GEMV. Binds a device-resident weight buffer (a
+// REAPSELF device lease) directly as the quantized operand and records a
+// compute-write -> consumer-read barrier. No host readback or re-upload.
+bool VulkanCompute::DispatchGemvQuantFromDevice(
+    int type, DeviceBuf& weights, size_t weightBytes,
+    DeviceBuf& input, DeviceBuf& output, uint32_t rows, uint32_t cols) {
+    if (lostSeq_.lost) return false;
+    if (!weights || !input || !output || !rows || !cols || weightBytes == 0) return false;
+    // Zero-copy path is defined for the Q4_K x Q8_K superkernel (type 12).
+    if (type != 12 || !q4kQ8Pipeline_) return false;
+    const size_t expected = QuantPackedRowBytes(12, cols) * static_cast<size_t>(rows);
+    if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
+    if (fused_) return false;   // synchronous consumer requires an owned submission
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    if (!beginCommand(cmd, query, true)) return false;
+    VkDescriptorSet set = getQuantDescriptor(weights, input, output);
+    if (set == VK_NULL_HANDLE) return false;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
+    QBatchPush p{}; p.type = 12; p.rows = rows; p.cols = cols;
+    p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
+    vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, rows, 1, 1);
+    recordComputeBarrier(cmd);
+    if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) return false;
+    return true;
+}
+
 bool VulkanCompute::DispatchGemvQuant(
     int type,const void* weights,size_t weightBytes,
     DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols,
