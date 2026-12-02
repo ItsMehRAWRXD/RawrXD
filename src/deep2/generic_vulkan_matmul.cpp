@@ -294,4 +294,129 @@ bool MatVecBatch(int32_t device,
     return true;
 }
 
+namespace {
+
+struct OneShotGraph {
+    ggml_backend_t backend = nullptr;
+    ggml_context* context = nullptr;
+    ggml_backend_buffer_t buffer = nullptr;
+    ggml_cgraph* graph = nullptr;
+
+    ~OneShotGraph() {
+        if (buffer) ggml_backend_buffer_free(buffer);
+        if (context) ggml_free(context);
+    }
+};
+
+OneShotGraph MakeGraph(ggml_backend_t backend, size_t tensor_count) {
+    OneShotGraph out;
+    ggml_init_params params{};
+    params.mem_size = ggml_tensor_overhead() * tensor_count +
+                      ggml_graph_overhead_custom(32, false);
+    params.no_alloc = true;
+    out.backend = backend;
+    out.context = ggml_init(params);
+    if (!out.context) return out;
+    out.buffer = nullptr;
+    out.graph = ggml_new_graph_custom(out.context, 32, false);
+    if (!out.graph) return out;
+    return out;
+}
+
+bool FinishGraph(OneShotGraph& graph,
+                 ggml_tensor* result, const std::vector<std::pair<ggml_tensor*, const void*>>& inputs,
+                 void* output, size_t output_bytes) {
+    graph.buffer = ggml_backend_alloc_ctx_tensors(graph.context, graph.backend);
+    if (!graph.buffer) return false;
+    // Allocation must precede tensor_set for no_alloc contexts. Re-set inputs
+    // after allocation; this is harmless for host-backed implementations and
+    // required by the Vulkan backend.
+    for (const auto& input : inputs)
+        ggml_backend_tensor_set(input.first, input.second, 0, ggml_nbytes(input.first));
+    ggml_build_forward_expand(graph.graph, result);
+    if (ggml_backend_graph_compute(graph.backend, graph.graph) != GGML_STATUS_SUCCESS)
+        return false;
+    ggml_backend_synchronize(graph.backend);
+    ggml_backend_tensor_get(result, output, 0, output_bytes);
+    return true;
+}
+
+} // namespace
+
+bool SSMConv(int32_t device, const float* state_and_input,
+             const float* conv_weights, size_t d_conv,
+             size_t d_conv_dim, float* output) {
+    if (!state_and_input || !conv_weights || !output || d_conv == 0 || d_conv_dim == 0)
+        return false;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    ggml_backend_t backend = BackendFor(device);
+    if (!backend) return false;
+    OneShotGraph graph = MakeGraph(backend, 5);
+    if (!graph.context || !graph.graph) return false;
+    ggml_tensor* sx = ggml_new_tensor_3d(graph.context, GGML_TYPE_F32,
+                                         static_cast<int64_t>(d_conv),
+                                         static_cast<int64_t>(d_conv_dim), 1);
+    ggml_tensor* weights = ggml_new_tensor_2d(graph.context, GGML_TYPE_F32,
+                                              static_cast<int64_t>(d_conv),
+                                              static_cast<int64_t>(d_conv_dim));
+    if (!sx || !weights) return false;
+    ggml_tensor* result = ggml_ssm_conv(graph.context, sx, weights);
+    if (!result) return false;
+    std::vector<std::pair<ggml_tensor*, const void*>> inputs = {
+        {sx, state_and_input}, {weights, conv_weights}};
+    const size_t out_bytes = d_conv_dim * sizeof(float);
+    return FinishGraph(graph, result, inputs, output, out_bytes);
+}
+
+bool SSMScan(int32_t device, const float* state, const float* x,
+             const float* dt, const float* a, const float* b,
+             const float* c, size_t d_state, size_t head_dim,
+             size_t n_heads, size_t n_groups, float* output,
+             float* next_state) {
+    if (!state || !x || !dt || !a || !b || !c || !output || !next_state ||
+        d_state == 0 || head_dim == 0 || n_heads == 0 || n_groups == 0 ||
+        n_heads % n_groups != 0)
+        return false;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    ggml_backend_t backend = BackendFor(device);
+    if (!backend) return false;
+    OneShotGraph graph = MakeGraph(backend, 12);
+    if (!graph.context || !graph.graph) return false;
+    ggml_tensor* s = ggml_new_tensor_3d(graph.context, GGML_TYPE_F32,
+                                        static_cast<int64_t>(d_state),
+                                        static_cast<int64_t>(head_dim),
+                                        static_cast<int64_t>(n_heads));
+    ggml_tensor* xt = ggml_new_tensor_3d(graph.context, GGML_TYPE_F32,
+                                         static_cast<int64_t>(head_dim),
+                                         static_cast<int64_t>(n_heads), 1);
+    ggml_tensor* dtt = ggml_new_tensor_3d(graph.context, GGML_TYPE_F32,
+                                          static_cast<int64_t>(n_heads), 1, 1);
+    ggml_tensor* at = ggml_new_tensor_2d(graph.context, GGML_TYPE_F32, 1,
+                                         static_cast<int64_t>(n_heads));
+    ggml_tensor* bt = ggml_new_tensor_3d(graph.context, GGML_TYPE_F32,
+                                         static_cast<int64_t>(d_state),
+                                         static_cast<int64_t>(n_groups), 1);
+    ggml_tensor* ct = ggml_new_tensor_3d(graph.context, GGML_TYPE_F32,
+                                         static_cast<int64_t>(d_state),
+                                         static_cast<int64_t>(n_groups), 1);
+    ggml_tensor* ids = ggml_new_tensor_1d(graph.context, GGML_TYPE_I32, 1);
+    if (!s || !xt || !dtt || !at || !bt || !ct || !ids) return false;
+    const int32_t sequence_id = 0;
+    ggml_tensor* result = ggml_ssm_scan(graph.context, s, xt, dtt, at, bt, ct, ids);
+    if (!result) return false;
+    std::vector<std::pair<ggml_tensor*, const void*>> inputs = {
+        {s, state}, {xt, x}, {dtt, dt}, {at, a}, {bt, b}, {ct, c},
+        {ids, &sequence_id}};
+    const size_t y_count = head_dim * n_heads;
+    const size_t state_count = d_state * head_dim * n_heads;
+    std::vector<float> combined(y_count + state_count);
+    if (!FinishGraph(graph, result,
+                     inputs, combined.data(), combined.size() * sizeof(float)))
+        return false;
+    std::memcpy(output, combined.data(), y_count * sizeof(float));
+    std::memcpy(next_state, combined.data() + y_count,
+                state_count * sizeof(float));
+    return true;
+}
+
 }  // namespace RawrXD::Deep2::GenericVulkan

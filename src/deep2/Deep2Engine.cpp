@@ -12749,16 +12749,35 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     // loader exposes rows=channels and cols=kernel, so the packed data is
     // channel-major: W[i * dConv + k].
     float* convOut = ssmY;  // [d_conv_dim] — checked <= hiddenDim above
-    for (size_t i = 0; i < dConvDim; ++i)
-    {
-        float sum = convBias ? convBias[i] : 0.0f;
-        for (size_t k = 0; k < dConv; ++k)
-        {
-            sum += convW[i * dConv + k] * convStatePtr[k * dConvDim + i];
+    const bool wantVulkanSsm = [] {
+        const char* e = std::getenv("RAWRXD_WHA_VULKAN_SSM");
+        return e && e[0] == '1' && e[1] == '\0';
+    }();
+    bool vulkanConv = false;
+    if (wantVulkanSsm && vulkanInitialized_ && vulkanEnabled_) {
+        std::vector<float> rawConv(dConvDim, 0.0f);
+        vulkanConv = RawrXD::Deep2::GenericVulkan::SSMConv(
+            0, convStatePtr, convW, dConv, dConvDim, rawConv.data());
+        if (vulkanConv) {
+            for (size_t i = 0; i < dConvDim; ++i) {
+                const float sum = rawConv[i] + (convBias ? convBias[i] : 0.0f);
+                convOut[i] = sum / (1.0f + expf(-sum));
+            }
+            std::fprintf(stderr, "[WHA_VULKAN_SSM] layer=%zu conv=1\n", layer);
+            std::fflush(stderr);
         }
-        convOut[i] = sum / (1.0f + expf(-sum));  // silu
-        if (!std::isfinite(convOut[i]))
+    }
+    if (!vulkanConv) {
+        for (size_t i = 0; i < dConvDim; ++i)
         {
+            float sum = convBias ? convBias[i] : 0.0f;
+            for (size_t k = 0; k < dConv; ++k)
+                sum += convW[i * dConv + k] * convStatePtr[k * dConvDim + i];
+            convOut[i] = sum / (1.0f + expf(-sum));  // silu
+        }
+    }
+    for (size_t i = 0; i < dConvDim; ++i) {
+        if (!std::isfinite(convOut[i])) {
             fprintf(stderr, "[SSM_FATAL] layer=%zu nonfinite conv output channel=%zu\n", layer, i);
             throw std::runtime_error("SSM convolution output is nonfinite");
         }
@@ -12783,7 +12802,24 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         return log1pf(expf(x));
     };
 
-    for (size_t h = 0; h < heads; ++h)
+    bool vulkanScan = false;
+    if (wantVulkanSsm && vulkanInitialized_ && vulkanEnabled_) {
+        std::vector<float> nextState(dInner * dState, 0.0f);
+        vulkanScan = RawrXD::Deep2::GenericVulkan::SSMScan(
+            0, statePtr, x, dt, aParam, B, C, dState, headDim,
+            heads, groups, yInner, nextState.data());
+        if (vulkanScan) {
+            std::memcpy(statePtr, nextState.data(), nextState.size() * sizeof(float));
+            for (size_t h = 0; h < heads; ++h)
+                for (size_t d = 0; d < headDim; ++d) {
+                    const size_t i = h * headDim + d;
+                    yInner[i] += x[i] * (dParam ? dParam[h] : 0.0f);
+                }
+            std::fprintf(stderr, "[WHA_VULKAN_SSM] layer=%zu scan=1\n", layer);
+            std::fflush(stderr);
+        }
+    }
+    if (!vulkanScan) for (size_t h = 0; h < heads; ++h)
     {
         const float dt_h = dt[h];
         const float dth = softplus(dt_h + (dtBias ? dtBias[h] : 0.0f));

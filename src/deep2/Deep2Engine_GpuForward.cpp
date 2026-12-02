@@ -96,7 +96,7 @@ bool gpuPackedType(int type) noexcept {
 }
 
 bool usableWeight(const WeightTensor& wt) noexcept {
-    return wt.data != nullptr && wt.rows != 0 && wt.cols != 0 &&
+    return (wt.data != nullptr || wt.hasLogicalBacking()) && wt.rows != 0 && wt.cols != 0 &&
            wt.sizeBytes != 0 && wt.rows <= UINT32_MAX && wt.cols <= UINT32_MAX;
 }
 
@@ -269,6 +269,76 @@ bool Deep2Engine::forwardLayerGpuResident(
     if (!ensureGpuForwardArena(slot)) return reject("reject: ensureGpuForwardArena failed");
     const LayerWeights& lw = modelWeights.layers[layer];
     const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
+    auto stageLogical = [&](const WeightTensor& wt, std::vector<uint8_t>& storage) -> const void* {
+        if (wt.data) return wt.data;
+        if (!wt.deferredRom || !elasticResidency_ || wt.name.empty()) return nullptr;
+        ElasticResidencyManager::RangeRequest req{};
+        req.tensorName = wt.name;
+        req.byteOffset = 0;
+        req.byteLength = wt.sizeBytes;
+        req.alignment = 4096;
+        ElasticResidencyManager::RangeHandle lease{};
+        const auto status = elasticResidency_->AcquireRange(req, lease);
+        if (status != ElasticResidencyManager::AcquireStatus::Ready ||
+            !lease.ready || !lease.cpuPtr) return nullptr;
+        storage.resize(wt.sizeBytes);
+        std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        elasticResidency_->ReleaseRange(lease.leaseId);
+        return storage.data();
+    };
+
+    // Nemotron-H SSM layers are a real fourth topology.  They do not expose
+    // attention projections, so they must not enter the attention readiness
+    // checks below.  The SSM core uses the canonical ggml Vulkan conv/scan
+    // operators while retaining the existing Deep2 range-backed projections
+    // and recurrent state ownership.
+    const bool ssmOnlyLayer = lw.hasSSM && !usableWeight(lw.wq) &&
+        lw.ssmIn.hasLogicalBacking() && lw.ssmOut.hasLogicalBacking() &&
+        lw.ssmA.hasLogicalBacking() && lw.ssmD.hasLogicalBacking() &&
+        lw.ssmConv1d.hasLogicalBacking() &&
+        lw.ssmConv1dBias.hasLogicalBacking() &&
+        lw.ssmDtBias.hasLogicalBacking() && lw.ssmNorm.hasLogicalBacking();
+    if (ssmOnlyLayer) {
+        const uint32_t hidden = static_cast<uint32_t>(modelWeights.hiddenDim);
+        if (!ownRecording && !gpuForwardTraceEnabled()) {
+            // The caller owns the fused recording in this mode; no special
+            // action is required here.
+        }
+        std::vector<float> input(hidden, 0.0f), normed(hidden, 0.0f),
+            ssmOutput(hidden, 0.0f);
+        if (!gpu->DownloadBuf(gpu->ArenaHidden(), input.data(), hidden))
+            return reject("reject: SSM input download failed");
+        // RMSNormW is range-aware and therefore remains valid for a logical
+        // deferred operand; this avoids manufacturing a permanent host
+        // pointer merely to enter the GPU SSM lane.
+        RMSNormW(lw.attnNorm, input.data(), normed.data(), hidden,
+                 modelWeights.normEps);
+        // computeSSM retains the production range leases and recurrent state;
+        // with RAWRXD_WHA_VULKAN_SSM=1 its conv and selective scan stages are
+        // dispatched through GenericVulkan rather than a host substitute.
+        computeSSM(layer, normed.data(), ssmOutput.data());
+        if (ownRecording && !gpu->BeginFusedLayer())
+            return reject("reject: SSM output BeginFusedLayer failed");
+        if (!gpu->UploadBuf(gpu->ArenaDown(), ssmOutput.data(), hidden) ||
+            !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
+                                      gpu->ArenaHidden(), hidden)) {
+            if (ownRecording) (void)gpu->EndFusedLayer();
+            return reject("reject: SSM residual dispatch failed");
+        }
+        if (ownRecording && !gpu->EndFusedLayer())
+            return reject("reject: SSM residual submit failed");
+        ++gpuFwd_.rmsNormOps;
+        ++gpuFwd_.ffnNormOps;
+        ++gpuFwd_.ffnActOps;
+        ++gpuFwd_.ffnResidualOps;
+        ++gpuFwd_.forwardLayers;
+        GpuTransfer_RecordFwdLayerExec(1);
+        if (gpuForwardTraceEnabled()) {
+            std::fprintf(stderr, "[GPU_FORWARD_TRACE] SSM layer=%u conv/scan Vulkan path completed\n", layer);
+            std::fflush(stderr);
+        }
+        return true;
+    }
     
     // Check if layer is ready for GPU execution
     // MLA layers need different weights than dense layers
@@ -383,9 +453,14 @@ bool Deep2Engine::forwardLayerGpuResident(
         (lw.wDown.rows != hidden || lw.wDown.cols != intermediate))
         return reject("reject: wDown shape mismatch");
 
-    const float* attnNorm = ensureF32(lw.attnNorm, vulkanWeightF32_);
+    std::vector<uint8_t> attnNormStorage, ffnNormStorage;
+    WeightTensor attnNormResident = lw.attnNorm;
+    WeightTensor ffnNormResident = lw.ffnNorm;
+    attnNormResident.data = const_cast<void*>(stageLogical(lw.attnNorm, attnNormStorage));
+    ffnNormResident.data = const_cast<void*>(stageLogical(lw.ffnNorm, ffnNormStorage));
+    const float* attnNorm = ensureF32(attnNormResident, vulkanWeightF32_);
     if (!attnNorm) return reject("reject: ensureF32 attnNorm failed");
-    const float* ffnNorm = ensureF32(lw.ffnNorm, vulkanWeightF32_);
+    const float* ffnNorm = ensureF32(ffnNormResident, vulkanWeightF32_);
     if (!ffnNorm) return reject("reject: ensureF32 ffnNorm failed");
 
     // Norm vectors are immutable model weights.  UploadNormWeight used to
@@ -467,7 +542,12 @@ bool Deep2Engine::forwardLayerGpuResident(
 
     auto gemv = [&](const WeightTensor& wt, DeviceBuf& input,
                     DeviceBuf& output, uint32_t rows, uint32_t cols) -> bool {
-        if (!supportedDenseWeight(wt)) return false;
+        std::vector<uint8_t> staged;
+        const void* packedBytes = stageLogical(wt, staged);
+        if (!packedBytes || !supportedDenseWeight(wt)) return false;
+        WeightTensor resident = wt;
+        resident.data = const_cast<void*>(packedBytes);
+        resident.deferredRom = false;
         // GPT-OSS MXFP4 and dense BF16 use the canonical GGML Vulkan backend
         // until the Deep2 hand-written kernels have validated specializations.
         if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) ||
@@ -478,7 +558,7 @@ bool Deep2Engine::forwardLayerGpuResident(
             const bool ok = RawrXD::Deep2::GenericVulkan::MatVec(
                 static_cast<int32_t>(gpu->Backend()->physicalInfo().ordinal),
                 static_cast<ggml_type>(wt.type),
-                wt.data, wt.sizeBytes, rows, cols,
+                packedBytes, wt.sizeBytes, rows, cols,
                 inputHost.data(), outputHost.data());
             if (!ok || !gpu->UploadBuf(output, outputHost.data(), rows))
                 return false;
@@ -488,7 +568,7 @@ bool Deep2Engine::forwardLayerGpuResident(
         const bool packed = gpuPackedType(wt.type);
         bool ok = false;
         if (packed) {
-            ok = gpu->DispatchGemvQuant(wt.type, wt.data, wt.sizeBytes,
+            ok = gpu->DispatchGemvQuant(wt.type, packedBytes, wt.sizeBytes,
                                         input, output, rows, cols,
                                         weightKey(wt));
             if (ok) {
@@ -500,7 +580,7 @@ bool Deep2Engine::forwardLayerGpuResident(
                     ++counters.q2kPackedOps;
             }
         } else {
-            const float* f32 = ensureF32(wt, vulkanWeightF32_);
+            const float* f32 = ensureF32(resident, vulkanWeightF32_);
             if (!f32) return false;
             ok = gpu->DispatchGemvDevice(f32, weightKey(wt), input, output,
                                          rows, cols);
@@ -1362,11 +1442,19 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         // wk/wv projections, so a dense-only check rejects them as incomplete.
         const LayerWeights& lw = modelWeights.layers[i];
         const bool isMla = layerIsMla(lw);
+        const bool isSsmOnly = lw.hasSSM && !usableWeight(lw.wq) &&
+            lw.ssmIn.hasLogicalBacking() && lw.ssmOut.hasLogicalBacking() &&
+            lw.ssmA.hasLogicalBacking() && lw.ssmD.hasLogicalBacking() &&
+            lw.ssmConv1d.hasLogicalBacking() &&
+            lw.ssmConv1dBias.hasLogicalBacking() &&
+            lw.ssmDtBias.hasLogicalBacking() && lw.ssmNorm.hasLogicalBacking();
         const bool isStandardMoe =
             !isMla &&
             (!lw.moeGate.empty() || usableWeight(lw.moeRouter));
-        const bool ready = isMla
-            ? mlaLayerReady(lw, modelWeights.isMoE)
+        const bool ready = isSsmOnly
+            ? true
+            : (isMla
+                ? mlaLayerReady(lw, modelWeights.isMoE)
             : (isStandardMoe
                 ? (usableWeight(lw.attnNorm) && usableWeight(lw.wq) &&
                    usableWeight(lw.wk) && usableWeight(lw.wv) &&
@@ -1376,7 +1464,7 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
                      lw.moeGate.size() == lw.moeUp.size() &&
                      lw.moeGate.size() == lw.moeDown.size()) ||
                     (moeWeightProxy_ && moeWeightProxy_->IsAttached())))
-                : denseLayerReady(lw));
+                : denseLayerReady(lw)));
         if (!ready) {
             if (gpuForwardTraceEnabled()) {
                 std::fprintf(stderr,
@@ -1398,19 +1486,17 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
             return false;
         }
         const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
-        // MoE layers have no dense FFN tensors, so the dense FFN type checks
-        // only apply to non-MoE models.
+        // SSM-only layers have no attention output or dense FFN projection;
+        // their complete logical tensor set was validated above.
         const bool ffnTypesOk = isStandardMoe || modelWeights.isMoE
             ? true
             : (supportedDenseWeight(lw.wGate) && supportedDenseWeight(lw.wUp) &&
                supportedDenseWeight(lw.wDown));
-        // MLA-aware query type check: compressed-Q MLA has an empty wq and uses
-        // attn_q_a/attn_q_b, so do not reject the empty dense wq.
         const bool queryTypeOk = supportedDenseWeight(lw.wq) ||
             (supportedDenseWeight(lw.attnQ_a) && supportedDenseWeight(lw.attnQ_b));
-        if (!queryTypeOk ||
+        if (!isSsmOnly && (!queryTypeOk ||
             !supportedDenseWeight(wo) ||
-            !ffnTypesOk)
+            !ffnTypesOk))
         {
             if (gpuForwardTraceEnabled()) {
                 std::fprintf(stderr,

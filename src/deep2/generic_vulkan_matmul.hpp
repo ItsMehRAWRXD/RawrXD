@@ -44,4 +44,17 @@ bool MatVecBatch(int32_t device,
                  float* outputs,
                  size_t output_stride);
 
+// Execute the canonical ggml SSM operators on the selected Vulkan device.
+// These helpers operate on one decode step and keep all temporary tensors
+// bounded to the active SSM state; they do not materialize model weights.
+bool SSMConv(int32_t device, const float* state_and_input,
+             const float* conv_weights, size_t d_conv,
+             size_t d_conv_dim, float* output);
+
+bool SSMScan(int32_t device, const float* state, const float* x,
+             const float* dt, const float* a, const float* b,
+             const float* c, size_t d_state, size_t head_dim,
+             size_t n_heads, size_t n_groups, float* output,
+             float* next_state);
+
 }  // namespace RawrXD::Deep2::GenericVulkan
