@@ -9964,6 +9964,20 @@ std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
     return out;
 }
 
+// G08: predictive prefetch. Issues real asynchronous reconstruction workloads
+// (deduplicated) for predicted blocks and retains the device-resident leases so
+// downstream consumers hit a warm lease instead of re-decoding.
+std::vector<int> VulkanCompute::PrefetchBlocks(const std::vector<BlockReq>& reqs) {
+    std::vector<int> leases;
+    leases.reserve(reqs.size());
+    for (const auto& r : reqs) {
+        const int ticket = SubmitBlockShared(r.key, r.enc, r.encBytes);
+        if (ticket < 0) { leases.push_back(-1); continue; }
+        leases.push_back(CompleteEntropyTicketToLease(ticket, 30000000000ull));
+    }
+    return leases;
+}
+
 bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
                                           uint8_t* dec, size_t decBytes) {
     if (lostSeq_.lost) return false;

@@ -1935,6 +1935,9 @@ public:
     struct BlockReq { BlockKey key; const uint8_t* enc; size_t encBytes; };
     struct BatchOut { size_t index = 0; int lease = -1; bool ok = false; };
     std::vector<BatchOut> SubmitBlockBatch(const std::vector<BlockReq>& reqs);
+    // G08: predictive prefetch — submits real asynchronous reconstruction
+    // workloads (via dedup) for predicted blocks and retains device leases.
+    std::vector<int> PrefetchBlocks(const std::vector<BlockReq>& reqs);
 
     uint32_t hidden_ = 0, intermediate_ = 0, heads_ = 0;
     uint32_t kvHeads_ = 0, headDim_ = 0, maxSeq_ = 0, layers_ = 0;
