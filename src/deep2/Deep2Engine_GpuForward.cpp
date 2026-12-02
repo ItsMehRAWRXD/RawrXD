@@ -1156,7 +1156,7 @@ bool Deep2Engine::forwardLayerGpuResident(
             // G07: prefer a device-resident reconstructed lease (zero-copy).
             // If no lease is registered, fall through to the host-upload path;
             // if the device is lost, DispatchGemvQuant refuses (lostSeq_.lost).
-            ok = gpu->TryGemvFromLease(wt.name, wt.type, input, output, rows, cols);
+                    ok = gpu->TryGemvFromLease(wt.name, wt.type, input, output, rows, cols);
             if (!ok)
                 ok = gpu->DispatchGemvQuant(wt.type, packedBytes, wt.sizeBytes,
                                             input, output, rows, cols,
@@ -1441,12 +1441,6 @@ bool Deep2Engine::forwardLayerGpuResident(
     if (modelWeights.isMoE &&
         (!lw.moeGate.empty() ||
          (lw.moeRouter.data && moeWeightProxy_ && moeWeightProxy_->IsAttached()))) {
-        // MoE FFN path - download normed hidden, run MoE on CPU, upload result
-        std::vector<float> normedHiddenHost(hidden);
-        if (!gpu->DownloadBuf(gpu->ArenaNormed(), normedHiddenHost.data(), hidden)) {
-            return fail();
-        }
-        
         // Build router weight view
         Gpu::GpuWeightView routerView;
         routerView.data = lw.moeRouter.data;
@@ -1460,7 +1454,8 @@ bool Deep2Engine::forwardLayerGpuResident(
         const uint32_t topK = static_cast<uint32_t>(modelWeights.numExpertsPerToken);
         std::vector<int> expertIds(topK, -1);
         std::vector<float> expertWeights(topK, 0.0f);
-        if (!gpu->DispatchRouter(routerView, normedHiddenHost.data(), expertIds, expertWeights, static_cast<int>(topK))) {
+        if (!gpu->DispatchRouterDevice(routerView, gpu->ArenaNormed(), expertIds,
+                                       expertWeights, static_cast<int>(topK))) {
             gpuForwardTrace("layer fail: DispatchRouter");
             return fail();
         }
@@ -1475,6 +1470,13 @@ bool Deep2Engine::forwardLayerGpuResident(
                                       ReapPhysicalExpertAllowed(static_cast<uint32_t>(expertId)));
         }
         ++counters.routerOps;
+
+        // The legacy expert implementation still consumes host activations;
+        // retain this explicit compatibility bridge until the device-resident
+        // expert reducer is selected. Router input itself now stays on device.
+        std::vector<float> normedHiddenHost(hidden);
+        if (!gpu->DownloadBuf(gpu->ArenaNormed(), normedHiddenHost.data(), hidden))
+            return fail();
         
         // Allocate host buffer for FFN output
         std::vector<float> ffnOutputHost(hidden, 0.0f);
@@ -1504,13 +1506,19 @@ bool Deep2Engine::forwardLayerGpuResident(
             downView.key = weightKey(lw.moeSharedDown);
             
             std::vector<float> sharedOutput(static_cast<uint32_t>(lw.moeSharedDown.cols));
-            if (!gpu->RunExpertFFN(gateView, upView, downView,
-                                   normedHiddenHost.data(), sharedOutput.data(),
-                                   hidden, static_cast<uint32_t>(lw.moeSharedDown.cols),
-                                   workEpoch_)) {
+            // G-stream item 1: device-resident shared expert. Consume ArenaNormed
+            // directly (no host input download); record gate/up/SwiGLU/down into
+            // the active fused command buffer; download only the final FFN output.
+            Gpu::DeviceBuf sharedOut = gpu->ArenaGate();
+            if (!gpu->RunExpertFFNDevice(gateView, upView, downView,
+                                         gpu->ArenaNormed(), sharedOut,
+                                         hidden, static_cast<uint32_t>(lw.moeSharedDown.cols))) {
                 return fail();
             }
             ++counters.expertOps;
+            if (!gpu->DownloadBuf(sharedOut, sharedOutput.data(),
+                                  static_cast<uint32_t>(lw.moeSharedDown.cols)))
+                return fail();
             
             // Accumulate shared expert output
             for (uint32_t i = 0; i < static_cast<uint32_t>(lw.moeSharedDown.cols); ++i) {
