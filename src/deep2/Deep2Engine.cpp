@@ -3575,6 +3575,67 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     // Allocate layer weights
     modelWeights.layers.resize(modelWeights.numLayers);
 
+    // Multi-shard: the single-shard tensor→layer mapping below is skipped, so
+    // bind per-layer descriptors from the GlobalTensorIndex metadata here. Data
+    // stays null (streamed on demand through the residency cache); rows/cols/
+    // type come from the index shape. Without this, every layer is classified
+    // "unknown" and no forward graph is constructed (zero GPU ops).
+    if (isMultiShard && globalIndex_)
+    {
+        globalIndex_->ForEach([&](const GlobalTensorRef& r) {
+            if (r.layerIndex < 0 ||
+                static_cast<size_t>(r.layerIndex) >= modelWeights.layers.size())
+                return;
+            auto& lw = modelWeights.layers[static_cast<size_t>(r.layerIndex)];
+            const std::string& name = r.name;
+            WeightTensor wt;
+            wt.type = static_cast<int>(r.ggmlType);
+            // GGUF dims are [input, output]; LinearW wants rows=output, cols=input.
+            if (r.shape.size() >= 2) {
+                wt.cols = static_cast<size_t>(r.shape[0]);
+                wt.rows = static_cast<size_t>(r.shape[1]);
+            } else if (r.shape.size() == 1) {
+                wt.rows = static_cast<size_t>(r.shape[0]);
+                wt.cols = 1;
+            }
+            wt.sizeBytes = static_cast<size_t>(r.byteSize);
+            wt.name = name;
+            wt.shardId = r.shardId;
+            wt.fileOffset = r.fileOffset;
+            wt.hasFileBacking = true;
+            wt.mapped = true;
+            wt.deferredRom = true;
+            if (name.find("attn_output") != std::string::npos)
+                lw.wo = wt;
+            else if (name.find("attn_q.") != std::string::npos)
+                lw.wq = wt;
+            else if (name.find("attn_k.") != std::string::npos)
+                lw.wk = wt;
+            else if (name.find("attn_v.") != std::string::npos)
+                lw.wv = wt;
+            else if (name.find("ffn_gate_inp") != std::string::npos ||
+                     name.find("gate_inp") != std::string::npos)
+                lw.moeRouter = wt;
+            else if (name.find("exp_probs_b") != std::string::npos)
+                lw.moeRouterBias = wt;
+            else if (name.find("ffn_norm") != std::string::npos)
+                lw.ffnNorm = wt;
+            else if (name.find("shared_experts") != std::string::npos ||
+                     name.find("_shexp") != std::string::npos) {
+                if (name.find("gate_proj") != std::string::npos ||
+                    name.find("ffn_gate_shexp") != std::string::npos)
+                    lw.moeSharedGate = wt;
+                else if (name.find("up_proj") != std::string::npos ||
+                         name.find("ffn_up_shexp") != std::string::npos)
+                    lw.moeSharedUp = wt;
+                else if (name.find("down_proj") != std::string::npos ||
+                         name.find("ffn_down_shexp") != std::string::npos)
+                    lw.moeSharedDown = wt;
+            }
+            // Expert gate/up/down (ffn_*_exps) are 3D; topology only needs the router.
+        });
+    }
+
     // Map tensors to layer weights (only for single-shard; multi-shard uses streaming)
     if (!isMultiShard)
     {
