@@ -516,6 +516,12 @@ private:
       // ((kernel-1) samples per channel) across tokens.
       std::vector<std::vector<float> > ssm_state_;
       std::vector<std::vector<float> > ssm_conv_;
+      // V01: request-scoped device-resident SSM state (recurrent + conv history).
+      // Sized from validated geometry: nHeads*headDim*N and (K-1)*convCh per block.
+      std::vector<Deep2::VulkanCompute::DeviceBuf> ssm_state_gpu_;
+      std::vector<Deep2::VulkanCompute::DeviceBuf> ssm_conv_gpu_;
+      bool EnsureSsmStateGpu(size_t block, size_t stateElems, size_t convElems);
+      void ReleaseSsmStateGpu();
       // Per-block flag: set when block `i` has an active GDN device state key
       // registered with GetDeep2VulkanCompute(). Used by ResetState() to tear
       // down device state before rebinding.

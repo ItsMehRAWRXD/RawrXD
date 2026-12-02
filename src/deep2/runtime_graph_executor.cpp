@@ -6483,6 +6483,35 @@ bool Executor::OpGdn(const Instr& in, const std::vector<float>& x,
 }
 
 // ---------------------------------------------------------------------------
+// V01: request-scoped device-resident SSM state ownership.
+// ---------------------------------------------------------------------------
+bool Executor::EnsureSsmStateGpu(size_t block, size_t stateElems, size_t convElems) {
+    if (stateElems == 0 || convElems == 0) return false;
+    if (block >= ssm_state_gpu_.size()) {
+        ssm_state_gpu_.resize(block + 1);
+        ssm_conv_gpu_.resize(block + 1);
+    }
+    auto& vc = ::Deep2::GetDeep2VulkanCompute();
+    if (!ssm_state_gpu_[block]) {
+        ssm_state_gpu_[block] = vc.AllocDeviceBuffer(stateElems * sizeof(float));
+        if (!ssm_state_gpu_[block]) return false;
+    }
+    if (!ssm_conv_gpu_[block]) {
+        ssm_conv_gpu_[block] = vc.AllocDeviceBuffer(convElems * sizeof(float));
+        if (!ssm_conv_gpu_[block]) return false;
+    }
+    return true;
+}
+
+void Executor::ReleaseSsmStateGpu() {
+    auto& vc = ::Deep2::GetDeep2VulkanCompute();
+    for (auto& b : ssm_state_gpu_) vc.FreeDeviceBuffer(b);
+    for (auto& b : ssm_conv_gpu_) vc.FreeDeviceBuffer(b);
+    ssm_state_gpu_.clear();
+    ssm_conv_gpu_.clear();
+}
+
+// ---------------------------------------------------------------------------
 // OpSsmScan - Mamba2 selective scan (RAWRXD_GATE7_MAMBA2_001).
 //
 // The previous implementation was a Mamba1-style SISO recurrence. It never
