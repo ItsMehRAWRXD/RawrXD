@@ -19,6 +19,7 @@
 #include <cerrno>
 #include <chrono>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -78,6 +79,7 @@ int main(int argc, char* argv[])
     std::string model, outdir = "parity_out", tokensArg = "1 185", gate4;
     bool gpu_native = false;
     bool v01_test = false;
+    bool v02_test = false;
     int generate = 0;
     for (int i = 1; i < argc; ++i)
     {
@@ -96,6 +98,8 @@ int main(int argc, char* argv[])
             gpu_native = true;
         else if (a == "--v01-test")
             v01_test = true;
+        else if (a == "--v02-test")
+            v02_test = true;
         else
         {
             std::printf("unknown arg %s\n", a.c_str());
@@ -196,6 +200,53 @@ int main(int argc, char* argv[])
         std::printf("V01_TEST: fails=%d (T02/T09) stateElems=%zu convElems=%zu bytes/layer=%zu\n",
                     fails, stateElems, convElems, (stateElems + convElems) * sizeof(float));
         return fails == 0 ? 0 : 2;
+    }
+
+    if (v02_test)
+    {
+        auto& vc = ::Deep2::GetDeep2VulkanCompute();
+        const uint32_t D = 4096, G = 8;
+        const uint32_t W = D / G;   // 512
+        const float scales[G] = {0.125f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f};
+        std::vector<float> x(D), z(D), w(D), ref(D), out(D, 0.0f);
+        for (uint32_t g = 0; g < G; ++g)
+            for (uint32_t j = 0; j < W; ++j) {
+                const uint32_t i = g * W + j;
+                x[i] = scales[g] * ((j % 2) ? -1.0f : 1.0f) * (1.0f + 0.01f * (float)j);
+                z[i] = ((j % 3) - 1) * 0.5f;   // mixed sign gate
+                w[i] = 0.5f + 0.1f * (float)(i % 7);
+            }
+        // CPU reference (group-local, gate-before-norm).
+        for (uint32_t g = 0; g < G; ++g) {
+            const uint32_t base = g * W;
+            double ss = 0.0;
+            for (uint32_t j = 0; j < W; ++j) {
+                const uint32_t i = base + j;
+                const float u = x[i] * (z[i] / (1.0f + std::exp(-z[i])));
+                ss += (double)u * u;
+            }
+            const float inv = 1.0f / std::sqrt((float)(ss / W) + 1e-5f);
+            for (uint32_t j = 0; j < W; ++j) {
+                const uint32_t i = base + j;
+                const float u = x[i] * (z[i] / (1.0f + std::exp(-z[i])));
+                ref[i] = u * inv * w[i];
+            }
+        }
+        const bool ok = vc.DispatchGroupedGatedRmsNormHost(x.data(), z.data(), w.data(), out.data(), D, G, 1e-5f);
+        double mx = 0.0, ss = 0.0, dot = 0.0, na = 0.0, nb = 0.0;
+        size_t nonfinite = 0;
+        for (uint32_t i = 0; i < D; ++i) {
+            if (!std::isfinite(out[i])) { ++nonfinite; continue; }
+            const double e = std::fabs((double)out[i] - ref[i]);
+            if (e > mx) mx = e;
+            ss += e * e; dot += (double)out[i] * ref[i]; na += (double)out[i]*out[i]; nb += (double)ref[i]*ref[i];
+        }
+        const double rmse = std::sqrt(ss / D);
+        const double cos = dot / (std::sqrt(na) * std::sqrt(nb));
+        std::printf("V02_TEST: ok=%d max_abs=%.6f rmse=%.6f cos=%.6f nonfinite=%zu D=%u G=%u W=%u\n",
+                    ok ? 1 : 0, mx, rmse, cos, nonfinite, D, G, W);
+        const bool pass = ok && nonfinite == 0 && mx < 1e-3 && cos > 0.9999;
+        return pass ? 0 : 3;
     }
 
     for (size_t pos = 0; pos < tokens.size(); ++pos)

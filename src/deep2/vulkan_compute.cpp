@@ -2167,8 +2167,7 @@ bool VulkanCompute::DispatchGemvQuantLmHead(
     if (!output || rows == 0) return false;
     const VkDeviceSize need = static_cast<VkDeviceSize>(rows) * sizeof(float);
     if (!lmHeadOut_ || lmHeadOut_.size < need) {
-    if (lmHeadOut_) destroyBuffer(lmHeadOut_);
-    if (largeGemvIn_) destroyBuffer(largeGemvIn_);
+        if (lmHeadOut_) destroyBuffer(lmHeadOut_);
         const VkBufferUsageFlags u =
             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
@@ -2332,6 +2331,31 @@ bool VulkanCompute::DispatchGroupedGatedRmsNorm(DeviceBuf& x, DeviceBuf& z, Devi
         pendingTileDescriptorFrees_.push_back(set);
     }
     return true;
+}
+
+// V02-C: host-driven parity helper (test only).
+bool VulkanCompute::DispatchGroupedGatedRmsNormHost(const float* x, const float* z, const float* w,
+                                                    float* out, uint32_t D, uint32_t G, float eps)
+{
+    if (!x || !z || !w || !out || D == 0) return false;
+    const size_t bytes = static_cast<size_t>(D) * sizeof(float);
+    DeviceBuf xb{}, zb{}, wb{}, ob{};
+    const uint32_t usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    if (!createBuffer(bytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, xb) ||
+        !createBuffer(bytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, zb) ||
+        !createBuffer(bytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, wb) ||
+        !createBuffer(bytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ob)) {
+        if (xb) destroyBuffer(xb); if (zb) destroyBuffer(zb);
+        if (wb) destroyBuffer(wb); if (ob) destroyBuffer(ob);
+        return false;
+    }
+    bool ok = uploadToBuffer(xb, x, bytes) && uploadToBuffer(zb, z, bytes) &&
+              uploadToBuffer(wb, w, bytes) &&
+              DispatchGroupedGatedRmsNorm(xb, zb, wb, ob, D, G, eps) &&
+              DownloadBufIsolated(ob, out, bytes);
+    destroyBuffer(xb); destroyBuffer(zb); destroyBuffer(wb); destroyBuffer(ob);
+    return ok;
 }
 
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {

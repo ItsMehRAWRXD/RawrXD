@@ -446,6 +446,10 @@ public:
     static_assert(sizeof(SsmNormPush) == 12, "SsmNormPush must be 12 bytes");
     bool DispatchGroupedGatedRmsNorm(DeviceBuf& x, DeviceBuf& z, DeviceBuf& w,
                                      DeviceBuf& out, uint32_t D, uint32_t G, float eps);
+    // V02-C: host-driven convenience for parity testing (uploads, dispatches,
+    // downloads). Not used by the production device-resident path.
+    bool DispatchGroupedGatedRmsNormHost(const float* x, const float* z, const float* w,
+                                         float* out, uint32_t D, uint32_t G, float eps);
 
     // ===== Canonical GPU MoE top-k (device-resident routing) =====
     // Router GEMV + top-k run on the device; only the compact [k] record is
