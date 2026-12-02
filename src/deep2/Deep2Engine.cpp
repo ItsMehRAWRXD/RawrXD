@@ -12851,7 +12851,10 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         {
             float sum = convBias ? convBias[i] : 0.0f;
             for (size_t k = 0; k < dConv; ++k)
-                sum += convW[i * dConv + k] * convStatePtr[k * dConvDim + i];
+                // Causal conv: the newest input (state[0]) must multiply the
+                // LAST kernel tap W[dConv-1] (GGML natural order). The previous
+                // W[k] applied the taps in reverse, corrupting every SSM conv.
+                sum += convW[i * dConv + (dConv - 1 - k)] * convStatePtr[k * dConvDim + i];
             convOut[i] = sum / (1.0f + expf(-sum));  // silu
         }
     }
