@@ -6523,6 +6523,15 @@ bool Executor::OpSsmScan(const Instr& in, const std::vector<float>& x,
         err = "ssm: ssm geometry (inner_size/state_size/group_count/conv_kernel) not declared";
         return false;
     }
+    {
+        static bool s_geomOnce = false;
+        if (!s_geomOnce) {
+            s_geomOnce = true;
+            std::fprintf(stderr, "[SSM_GEOM] block=%d D=%zu N=%zu G=%zu K=%zu (expect D=4096 N=128 G=8 K=4)\n",
+                         in.block, D, N, G, K);
+            std::fflush(stderr);
+        }
+    }
     if (in.b < 0) { err = "ssm: no in-projection slot"; return false; }
     if (in.c < 0) { err = "ssm: no conv1d weight slot"; return false; }
 
@@ -6745,10 +6754,19 @@ bool Executor::OpSsmScan(const Instr& in, const std::vector<float>& x,
         const float gate = z[i] / (1.0f + std::exp(-z[i]));
         y[i] = y[i] * gate;
     }
-    double ss = 0.0;
-    for (size_t i = 0; i < D; ++i) ss += (double)y[i] * (double)y[i];
-    const float rms = std::sqrt((float)(ss / (double)D) + 1e-5f);
-    for (size_t i = 0; i < D; ++i) y[i] = y[i] / rms * NormW[i];
+    // Gated RMSNorm is GROUP-LOCAL: G groups of D/G elements (8 x 512), each
+    // normalized by its own RMS. The previous code used a single GLOBAL sum
+    // over all D and divided by D, which is mathematically wrong and the
+    // layer-one divergence. Gate-before-norm ordering is correct.
+    const size_t groupWidth = D / G;   // 512
+    for (size_t g = 0; g < G; ++g) {
+        const size_t begin = g * groupWidth;
+        const size_t end = begin + groupWidth;
+        double ss = 0.0;
+        for (size_t i = begin; i < end; ++i) ss += (double)y[i] * (double)y[i];
+        const float rms = std::sqrt((float)(ss / (double)groupWidth) + 1e-5f);
+        for (size_t i = begin; i < end; ++i) y[i] = y[i] / rms * NormW[i];
+    }
 
     if (trace) {
         std::fprintf(stderr, "[ssm] block=%d D=%zu N=%zu G=%zu K=%zu heads=%zu headDim=%zu "
