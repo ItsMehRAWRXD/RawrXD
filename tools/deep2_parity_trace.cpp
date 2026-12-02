@@ -81,6 +81,7 @@ int main(int argc, char* argv[])
     bool v01_test = false;
     bool v02_test = false;
     bool v03_test = false;
+    bool v04_test = false;
     int generate = 0;
     for (int i = 1; i < argc; ++i)
     {
@@ -103,6 +104,8 @@ int main(int argc, char* argv[])
             v02_test = true;
         else if (a == "--v03-test")
             v03_test = true;
+        else if (a == "--v04-test")
+            v04_test = true;
         else
         {
             std::printf("unknown arg %s\n", a.c_str());
@@ -310,6 +313,22 @@ int main(int argc, char* argv[])
         }
         std::printf("V03_TEST: fails=%d\n", fails);
         return fails == 0 ? 0 : 4;
+    }
+
+    if (v04_test)
+    {
+        auto& vc = ::Deep2::GetDeep2VulkanCompute();
+        // Scalar oracle: D=1,N=1,heads=1,headDim=1,groups=1; softplus(0.5413)=1.
+        const uint32_t D = 1, N = 1, heads = 1, headDim = 1, groups = 1;
+        std::vector<float> st(1, 0.0f), x(1, 1.0f), b(1, 2.0f), c(1, 3.0f);
+        std::vector<float> dt(1, 0.5413f), dtb(1, 0.0f), A(1, -1.0f), Dp(1, 4.0f), y(1, 0.0f);
+        bool ok1 = vc.DispatchSsmSelectiveScanHost(st, x.data(), b.data(), c.data(), dt.data(), dtb.data(), A.data(), Dp.data(), y.data(), D, N, heads, headDim, groups);
+        std::printf("V04_scalar tok1: state=%.6f out=%.6f (expect 2.000000 10.000000)\n", st[0], y[0]);
+        bool ok2 = vc.DispatchSsmSelectiveScanHost(st, x.data(), b.data(), c.data(), dt.data(), dtb.data(), A.data(), Dp.data(), y.data(), D, N, heads, headDim, groups);
+        std::printf("V04_scalar tok2: state=%.6f out=%.6f (expect 2.735759 12.207277)\n", st[0], y[0]);
+        const bool pass = ok1 && ok2 && std::fabs(st[0]-2.735759)<1e-3 && std::fabs(y[0]-12.207277)<1e-3;
+        std::printf("V04_TEST: pass=%d\n", pass?1:0);
+        return pass ? 0 : 5;
     }
 
     for (size_t pos = 0; pos < tokens.size(); ++pos)
