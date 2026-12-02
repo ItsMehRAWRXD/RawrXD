@@ -1645,6 +1645,23 @@ if(GLSLC_EXECUTABLE)
         DEPENDS "${_deep2_q4k_resident_output}")
     add_dependencies(deep2_resident_qgemv_shader deep2_q4k_resident_shader)
 
+    # V02: authoritative group-local gated RMSNorm shader (Nemotron-H Mamba-2).
+    set(_deep2_ssm_norm_source
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_norm.comp")
+    set(_deep2_ssm_norm_output
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_norm.spv")
+    add_custom_command(
+        OUTPUT "${_deep2_ssm_norm_output}"
+        COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.2
+            "${_deep2_ssm_norm_source}"
+            -o "${_deep2_ssm_norm_output}"
+        DEPENDS "${_deep2_ssm_norm_source}"
+        VERBATIM
+        COMMENT "Compiling Deep2 group-local gated RMSNorm shader")
+    add_custom_target(deep2_ssm_norm_shader
+        DEPENDS "${_deep2_ssm_norm_output}")
+    add_dependencies(deep2_resident_qgemv_shader deep2_ssm_norm_shader)
+
     set(_deep2_tiled4x_qgemv_source
         "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_tiled4x.comp")
     set(_deep2_tiled4x_qgemv_output
@@ -4473,6 +4490,12 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             # handler's SymFromAddr resolves the exact faulting function +
             # source line instead of folded/nearby ICF-mangled frames
             # (e.g. GetHwnd+0x242c4 release-folded symbol).
+        )
+        # /OPT:NOICF is a linker option, not a cl.exe compile option. Passing
+        # it through target_compile_options makes MSVC split it into the
+        # invalid /OP, /OT, ... switches and silently ignores the intended
+        # crash-symbolization policy.
+        target_link_options(RawrXD-Win32IDE-Native PRIVATE
             $<$<CONFIG:Release>:/OPT:NOICF>
         )
         # RichEdit 2.0 ("RichEdit20A" / RICHEDIT_CLASSA) is used by the editor,
