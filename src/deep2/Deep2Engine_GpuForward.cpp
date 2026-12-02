@@ -972,6 +972,11 @@ bool Deep2Engine::forwardLayerGpuResident(
                         std::fflush(stderr);
                     }
                 } else {
+                    // G08: automatic predictive prefetch — model weights are
+                    // laid out sequentially in the package, so warm the next
+                    // tensor's records while this one is consumed. Single-flight
+                    // + budget-aware inside PackageReader::Prefetch.
+                    pkg->Prefetch(wt.fileOffset + wt.sizeBytes, wt.sizeBytes);
                     auto markPending = [&]() {
                         if (beaconism_) {
                             beaconism_->setPending(bid, true);
