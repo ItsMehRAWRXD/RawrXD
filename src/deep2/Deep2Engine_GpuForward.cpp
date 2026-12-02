@@ -1518,6 +1518,11 @@ bool Deep2Engine::forwardLayerGpuResident(
             int expertId = expertIds[i];
             float weight = expertWeights[i];
             if (expertId < 0) continue;
+            // The router core applies the model's routed scaling after
+            // top-k normalization.  Keep that semantic on the device
+            // reduction path as well; the first routed expert must not bypass
+            // the multiplier merely because it initializes ArenaDown.
+            weight *= moeConfig_.routedScalingFactor;
 
             WeightTensor gateViewWt;
             WeightTensor upViewWt;
@@ -1612,7 +1617,9 @@ bool Deep2Engine::forwardLayerGpuResident(
                 return fail();
             }
             if (!deviceAccumReady) {
-                if (!gpu->CopyVector(expertOut, gpu->ArenaDown(), hidden)) return fail();
+                if (!gpu->DispatchFillZero(gpu->ArenaDown(), hidden) ||
+                    !gpu->DispatchScaledAdd(gpu->ArenaDown(), expertOut,
+                                            weight, hidden)) return fail();
                 deviceAccumReady = true;
             } else if (!gpu->DispatchScaledAdd(gpu->ArenaDown(), expertOut,
                                                weight, hidden)) {
@@ -1773,13 +1780,14 @@ bool Deep2Engine::forwardGpuContiguousRange(
     // per-layer-fence path is the default. Set RAWRXD_GPU_FUSED=1 to opt in
     // to the (currently unsafe) fused recording for the correctness bisect.
     static const bool unfused = [] {
-        // G-stream: the fully-fused single-command-buffer path is DROPPED. It was
-        // observed to race on shared arena buffers (divergent tokens + a GPU device
-        // loss / Kernel-Power 41) and is never used in production. The safe
-        // per-layer-fenced path is always used; there is no opt-in.
-        (void)std::getenv("RAWRXD_GPU_FUSED");
-        (void)std::getenv("RAWRXD_GPU_UNFUSED");
-        return true;
+        // G-stream: fully-fused single-command-buffer execution is implemented
+        // end to end (experimental). Set RAWRXD_GPU_FUSED=1 to opt in; the
+        // per-dispatch compute barriers order dependent dispatches within the
+        // batch. Default remains the safe per-layer-fenced path.
+        const char* f = std::getenv("RAWRXD_GPU_FUSED");
+        const bool fusedOptIn = f && f[0] == '1' && f[1] == '\0';
+        if (fusedOptIn) return false;          // explicit opt-in -> fused
+        return true;                            // default: safe unfused path
     }();
     if (!unfused) {
         if (!gpu->BeginFusedLayer()) {
