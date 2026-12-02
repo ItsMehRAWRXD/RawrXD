@@ -312,6 +312,19 @@ bool Deep2Engine::forwardLayerGpuResident(
             !lease.ready || !lease.cpuPtr) return nullptr;
         storage.resize(wt.sizeBytes);
         std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        if (gpuForwardTraceEnabled() && wt.name.find("blk.5.attn_") != std::string::npos) {
+            uint32_t digest = 2166136261u;
+            const size_t sample = (std::min)(wt.sizeBytes, static_cast<size_t>(256));
+            for (size_t i = 0; i < sample; ++i) {
+                digest ^= storage[i];
+                digest *= 16777619u;
+            }
+            std::fprintf(stderr, "[GPU_WEIGHT_STAGE] name=%s type=%d bytes=%zu digest=%08x first=%02x %02x %02x %02x\n",
+                         wt.name.c_str(), wt.type, wt.sizeBytes, digest,
+                         sample > 0 ? storage[0] : 0, sample > 1 ? storage[1] : 0,
+                         sample > 2 ? storage[2] : 0, sample > 3 ? storage[3] : 0);
+            std::fflush(stderr);
+        }
         elasticResidency_->ReleaseRange(lease.leaseId);
         return storage.data();
     };
@@ -1033,7 +1046,10 @@ bool Deep2Engine::forwardLayerGpuResident(
                                                              r0, tr)) {
                                 // A submitted tile that fails (timeout / device
                                 // loss) is a hard failure — do NOT silently fall
-                                // back to host and double-submit.
+                                // back to host and double-submit. Retire the
+                                // tile lease at the next completion boundary
+                                // (never under the GPU).
+                                pendingTileLeaseFrees_.push_back(tname);
                                 return false;
                             }
                             // Completion-driven reclamation: the tile's fence

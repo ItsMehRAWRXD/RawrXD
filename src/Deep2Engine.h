@@ -1212,6 +1212,11 @@ namespace Deep2
         // fence signals — never freed under the GPU.
         std::vector<Deep2::Beaconism::BlockId> pendingBeaconismBids_;
         void CompleteBeaconismBids();
+        // G-stream: tile leases whose dispatch failed (timeout/device loss) and
+        // must NOT be released while the GPU may still reference them. Retired
+        // (ReleaseLease) at the next completion boundary once the device has
+        // quiesced.
+        std::vector<std::string> pendingTileLeaseFrees_;
         MultiGpuLayerPlan multiGpuLayerPlan_{};
         bool vulkanEnabled_ = false;
         bool vulkanInitialized_ = false;

@@ -14777,6 +14777,16 @@ void Deep2Engine::enableElasticResidency(bool enable)
 
 void Deep2Engine::CompleteBeaconismBids()
 {
+    // G-stream: retire tile leases whose dispatch failed, now that the device
+    // has quiesced (next completion boundary). Never freed under the GPU.
+    if (!pendingTileLeaseFrees_.empty()) {
+        if (auto* vc = getVulkanComputeSlot(consumingDeviceSlot())) {
+            if (auto* b = vc->Backend()) {
+                for (const auto& n : pendingTileLeaseFrees_) b->ReleaseLease(n);
+            }
+        }
+        pendingTileLeaseFrees_.clear();
+    }
     if (!beaconism_ || pendingBeaconismBids_.empty()) return;
     for (const auto& b : pendingBeaconismBids_) {
         beaconism_->complete(b);   // GPU fence signalled: clear pending
