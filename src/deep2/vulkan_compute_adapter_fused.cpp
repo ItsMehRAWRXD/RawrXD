@@ -27,6 +27,7 @@
 //   WeightBudgetBytes                 the adapter's own pin budget
 // ============================================================================
 #include "vulkan_compute_cpu_ns.hpp"
+#include <algorithm>
 #include "vulkan_compute.h"
 
 #include <cstdint>
@@ -759,17 +760,60 @@ bool VulkanCompute::DispatchResidualAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& o
     return true;
 }
 
+bool VulkanCompute::DispatchFillZero(DeviceBuf& out, uint32_t n) {
+    if (backend_ == nullptr || n == 0) return false;
+    Deep2::VulkanCompute::DeviceBuf bo = ToBackend(out);
+    if (!backend_->DispatchFillZero(bo, n)) return false;
+    out = FromBackend(bo);
+    return true;
+}
+
 bool VulkanCompute::DispatchScaledAdd(DeviceBuf& accum, DeviceBuf& src, float scale, uint32_t n) {
     if (backend_ == nullptr || n == 0) return false;
     Deep2::VulkanCompute::DeviceBuf ba = ToBackend(accum);
     Deep2::VulkanCompute::DeviceBuf bs = ToBackend(src);
-    /* op=3 is the dedicated scaled-add branch.  The previous implementation
-       accidentally selected op=0 (RMSNorm) and wrote into the source buffer,
-       leaving the MoE accumulator at zero while still reporting a successful
-       dispatch. */
-    if (!backend_->dispatchSpecOps(ba, bs, ba, bs, {3, n, 1, 0, scale})) return false;
+    // Record the weighted reduction through the canonical fused ops shader.
+    // op=11 performs accum[i] += src[i] * scale in the active transaction.
+    if (!backend_->dispatchSpecOps(ba, bs, ba, bs, {11, n, 1, 0, scale})) return false;
     accum = FromBackend(ba);
     src = FromBackend(bs);
+    return true;
+}
+
+bool VulkanCompute::CopyVector(DeviceBuf& src, DeviceBuf& dst, uint32_t n) {
+    if (!backend_ || n == 0) return false;
+    Deep2::VulkanCompute::DeviceBuf bs = ToBackend(src);
+    Deep2::VulkanCompute::DeviceBuf bd = ToBackend(dst);
+    if (!backend_->CopyVector(bs, bd, n)) return false;
+    src = FromBackend(bs);
+    dst = FromBackend(bd);
+    return true;
+}
+
+bool VulkanCompute::RunExpertFFNDevice(const GpuWeightView& gate,
+                                       const GpuWeightView& up,
+                                       const GpuWeightView& down,
+                                       DeviceBuf& input,
+                                       DeviceBuf& output,
+                                       uint32_t hidden,
+                                       uint32_t intermediate) {
+    if (!backend_ || !gate.valid() || !up.valid() || !down.valid() ||
+        !input.buffer || !hidden || !intermediate) return false;
+    Deep2::VulkanCompute::DeviceBuf bi = ToBackend(input);
+    if (!backend_->EnsureScratch(1, intermediate) ||
+        !backend_->EnsureScratch(2, intermediate) ||
+        !backend_->EnsureScratch(3, intermediate) ||
+        !backend_->EnsureScratch(4, hidden)) return false;
+    auto& bg = backend_->Scratch(1);
+    auto& bu = backend_->Scratch(2);
+    auto& ba = backend_->Scratch(3);
+    auto& bo = backend_->Scratch(4);
+    if (!backend_->DispatchWeight(gate, bi, bg) ||
+        !backend_->DispatchWeight(up, bi, bu) ||
+        !backend_->DispatchSwiGLU(bg, bu, ba, intermediate) ||
+        !backend_->DispatchWeight(down, ba, bo)) return false;
+    input = FromBackend(bi);
+    output = FromBackend(bo);
     return true;
 }
 
@@ -930,9 +974,57 @@ bool VulkanCompute::DispatchGemvQuant(int ggmlType, const void* packed, size_t b
     if (backend_ == nullptr) return false;
     Deep2::VulkanCompute::DeviceBuf bi = ToBackend(in);
     Deep2::VulkanCompute::DeviceBuf bo = ToBackend(out);
-    if (!backend_->DispatchGemvQuant(ggmlType, packed, bytes, bi, bo, rows, cols)) return false;
+    // Preserve the caller's stable tensor identity through the adapter.  The
+    // Deep2 backend keys quantized weight residency and descriptor reuse by
+    // this value; dropping it aliases independently staged K/V tensors when
+    // their temporary host addresses are recycled.
+    if (!backend_->DispatchGemvQuant(ggmlType, packed, bytes, bi, bo, rows, cols,
+                                     cacheKey)) return false;
     in = FromBackend(bi);
     out = FromBackend(bo);
+    return true;
+}
+
+bool VulkanCompute::DispatchRouterDevice(const GpuWeightView& routerWeights,
+                                         DeviceBuf& hiddenDevice,
+                                         std::vector<int>& expertIds,
+                                         std::vector<float>& weights,
+                                         int topK) {
+    if (!backend_ || !routerWeights.valid() || hiddenDevice.buffer == VK_NULL_HANDLE ||
+        hiddenDevice.bytes == 0 || topK <= 0)
+        return false;
+    if (routerWeights.type != 0 ||
+        routerWeights.rows == 0 || routerWeights.cols == 0 ||
+        hiddenDevice.bytes < static_cast<size_t>(routerWeights.cols) * sizeof(float))
+        return false;
+
+    Deep2::VulkanCompute::DeviceBuf in = ToBackend(hiddenDevice);
+    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
+    if (out.size < static_cast<size_t>(routerWeights.rows) * sizeof(float))
+        return false;
+    if (!backend_->DispatchGemvDevice(static_cast<const float*>(routerWeights.data),
+                                      routerWeights.key, in, out,
+                                      routerWeights.rows, routerWeights.cols))
+        return false;
+
+    std::vector<float> logits(routerWeights.rows, 0.0f);
+    if (!backend_->DownloadVector(out, logits.data(), logits.size())) return false;
+    const int k = (std::min)(topK, static_cast<int>(routerWeights.rows));
+    std::vector<int> order(routerWeights.rows);
+    for (uint32_t i = 0; i < routerWeights.rows; ++i) order[i] = static_cast<int>(i);
+    std::partial_sort(order.begin(), order.begin() + k, order.end(),
+                      [&](int a, int b) { return logits[a] > logits[b]; });
+    expertIds.assign(order.begin(), order.begin() + k);
+    weights.resize(k);
+    float maxLogit = logits[expertIds[0]];
+    float sum = 0.0f;
+    for (int i = 0; i < k; ++i) {
+        weights[i] = std::exp(logits[expertIds[i]] - maxLogit);
+        sum += weights[i];
+    }
+    if (sum > 0.0f)
+        for (float& w : weights) w /= sum;
+    hiddenDevice = FromBackend(in);
     return true;
 }
 

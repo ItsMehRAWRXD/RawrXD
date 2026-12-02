@@ -232,6 +232,9 @@ public:
     bool DispatchRmsNorm(DeviceBuf& input, DeviceBuf& weight, DeviceBuf& output,
                          uint32_t n, float eps);
     bool DispatchResidualAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& out, uint32_t n);
+    // G-stream: zero a device buffer (records vkCmdFillBuffer into the active
+    // fused context). Used for device-side MoE weighted reduction.
+    bool DispatchFillZero(DeviceBuf& out, uint32_t n);
     bool DispatchSwiGLU(DeviceBuf& gate, DeviceBuf& up, DeviceBuf& out, uint32_t n);
     bool DispatchReLUSquared(DeviceBuf& input, DeviceBuf& out, uint32_t n);
     bool DispatchSiLU(DeviceBuf& input, DeviceBuf& out, uint32_t n);

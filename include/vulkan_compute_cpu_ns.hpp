@@ -162,8 +162,10 @@ public:
     bool ExecuteSiLU(float* data, uint32_t size);
     bool DispatchResidualAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& out,
                              uint32_t n);
+    bool DispatchFillZero(DeviceBuf& out, uint32_t n);
     bool DispatchScaledAdd(DeviceBuf& accum, DeviceBuf& src, float scale,
                            uint32_t n);
+    bool CopyVector(DeviceBuf& src, DeviceBuf& dst, uint32_t n);
      bool DispatchRope(DeviceBuf& q, DeviceBuf& k, uint32_t headDim,
                        uint32_t nHeads, uint32_t nope, uint32_t rope, float theta,
                        uint32_t convention = 0, uint32_t rotaryDim = 0);
@@ -380,6 +382,14 @@ public:
                         std::vector<int>& expertIds,
                         std::vector<float>& weights,
                         int topK);
+    // Device-resident router input. The activation remains in the active
+    // forward arena; only the compact router logits are read back for the
+    // existing routing policy.
+    bool DispatchRouterDevice(const GpuWeightView& routerWeights,
+                              DeviceBuf& hiddenDevice,
+                              std::vector<int>& expertIds,
+                              std::vector<float>& weights,
+                              int topK);
 
     // Expert FFN: gate/up SwiGLU -> down projection on GPU
     // Returns true on successful GPU dispatch and download
@@ -391,6 +401,13 @@ public:
                       uint64_t epoch,
                       bool reluSquared = false,
                       bool siluOnly = false);
+    bool RunExpertFFNDevice(const GpuWeightView& gate,
+                            const GpuWeightView& up,
+                            const GpuWeightView& down,
+                            DeviceBuf& input,
+                            DeviceBuf& output,
+                            uint32_t hidden,
+                            uint32_t intermediate);
 
 private:
     // Host-side preparation of a quantized weight into a resident F32 window.

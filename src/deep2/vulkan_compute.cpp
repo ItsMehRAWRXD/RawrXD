@@ -3298,6 +3298,20 @@ bool VulkanCompute::DispatchResidualAdd(
     return n && dispatchOps(a,b,out,out,p,(n+63u)/64u);
 }
 
+// G-stream: zero a device buffer via vkCmdFillBuffer, honoring the fused context.
+bool VulkanCompute::DispatchFillZero(DeviceBuf& out, uint32_t n)
+{
+    if (!out || n == 0 || out.size < static_cast<size_t>(n) * sizeof(float)) return false;
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+    vkCmdFillBuffer(cmd, out.buffer, 0, static_cast<VkDeviceSize>(n) * sizeof(float), 0);
+    recordComputeBarrier(cmd);
+    if (own && !endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, workEpoch_, nullptr)) return false;
+    return true;
+}
+
 bool VulkanCompute::DispatchSwiGLU(
     DeviceBuf& gate, DeviceBuf& up, DeviceBuf& out, uint32_t n)
 {
