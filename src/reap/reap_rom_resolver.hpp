@@ -19,6 +19,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
+#include <limits>
 #include <list>
 #include <mutex>
 #include <string>
@@ -79,6 +81,17 @@ public:
                 shardPaths_.push_back(resolve(s.value("path", std::string{})));
         }
         tensors_.clear();
+        if (shardPaths_.empty()) shardPaths_.push_back(source_);
+        std::vector<uint64_t> shardSizes;
+        for (const auto& path : shardPaths_) {
+            std::error_code ec;
+            const auto size = std::filesystem::file_size(path, ec);
+            if (ec || size > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
+                error = "invalid ROM shard: " + path;
+                return false;
+            }
+            shardSizes.push_back(size);
+        }
         for (const auto& t : manifest_["tensors"]) {
             RomTensorRef r;
             r.name = t.value("name", std::string{});
@@ -88,7 +101,13 @@ public:
             r.type = t.value("type", -1);
             if (t.contains("dimensions") && t["dimensions"].is_array())
                 for (const auto& d : t["dimensions"]) r.dims.push_back(d.get<int64_t>());
-            tensors_[r.name] = std::move(r);
+            if (r.name.empty() || r.shard >= shardSizes.size() ||
+                r.offset > shardSizes[r.shard] || r.bytes > shardSizes[r.shard] - r.offset ||
+                tensors_.find(r.name) != tensors_.end()) {
+                error = "invalid or duplicate ROM tensor address: " + r.name;
+                return false;
+            }
+            tensors_.emplace(r.name, std::move(r));
         }
         // Resident budget: fixed, independent of logical model size.
         const char* env = std::getenv("RAWRXD_REAP_RESIDENT_MB");
@@ -192,7 +211,10 @@ public:
         auto it = tensors_.find(name);
         if (it == tensors_.end()) { error = "unknown tensor: " + name; return false; }
         const RomTensorRef& r = it->second;
-        if (byteOffset + bytes > r.bytes) { error = "range exceeds tensor bytes"; return false; }
+        if (byteOffset > r.bytes || bytes > r.bytes - byteOffset || bytes > out.max_size()) {
+            error = "range exceeds tensor bytes or output capacity";
+            return false;
+        }
         const std::string& shardPath = (r.shard < shardPaths_.size())
             ? shardPaths_[r.shard] : source_;
         std::ifstream in(shardPath, std::ios::binary);

@@ -2389,48 +2389,44 @@ static int romResolve(int argc, char** argv) {
         !manifest.contains("source") || !manifest["tensors"].is_array()) {
         std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
     }
-    const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
-    const auto resolve = [&](const std::string& value) {
-        const fs::path path(value);
-        return (path.is_relative() ? (base / path).lexically_normal() : path).string();
-    };
-    const std::string source = resolve(manifest["source"].get<std::string>());
-    std::ifstream src(source, std::ios::binary);
-    if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED: " << source << "\n"; return 4; }
-    std::vector<uint8_t> buffer(bufferBytes);
+    if (bufferBytes == 0 || bufferBytes > (1ull << 30)) {
+        std::cerr << "REAP_ROM_RESOLVE_INVALID_BUFFER\n";
+        return 2;
+    }
+    reap::ReapRomResolver resolver;
+    std::string error;
+    if (!resolver.open(manifestPath, error)) {
+        std::cerr << "REAP_ROM_OPEN_FAILED: " << error << '\n';
+        return 4;
+    }
+    std::vector<uint8_t> buffer;
     uint64_t totalRead = 0;
     uint64_t resolved = 0;
     for (const auto& tensor : manifest["tensors"]) {
         const std::string name = tensor.value("name", std::string{});
         if (!onlyTensor.empty() && name != onlyTensor) continue;
-        const uint64_t offset = tensor.value("offset", uint64_t{0});
         const uint64_t bytes = tensor.value("bytes", uint64_t{0});
-        src.seekg(static_cast<std::streamoff>(offset));
-        if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
         uint64_t remaining = bytes;
         while (remaining) {
-            const uint64_t chunk = (std::min)(remaining, static_cast<uint64_t>(buffer.size()));
-            src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(chunk));
-            if (src.gcount() != static_cast<std::streamsize>(chunk)) {
-                std::cerr << "REAP_ROM_READ_FAILED: " << name << "\n"; return 4;
+            const uint64_t chunk = (std::min)(remaining, bufferBytes);
+            if (!resolver.readRange(name, bytes - remaining, chunk, buffer, error)) {
+                std::cerr << "REAP_ROM_READ_FAILED: " << error << '\n';
+                return 4;
             }
             remaining -= chunk;
             totalRead += chunk;
         }
         ++resolved;
     }
-    std::map<int, uint64_t> encCounts;
-    std::vector<Deep2::ReapSelf::BlockRec> records; // no codec records in ROM resolve path
-    for (const auto& r : records) encCounts[static_cast<int>(r.enc)]++;
-    std::string encJson = "{";
-    bool firstEnc = true;
-    for (const auto& kv : encCounts) { if (!firstEnc) encJson += ","; firstEnc = false; encJson += "\"" + std::to_string(kv.first) + "\":" + std::to_string(kv.second); }
-    encJson += "}";
+    if (!resolved) {
+        std::cerr << "REAP_ROM_TENSOR_NOT_FOUND: " << onlyTensor << '\n';
+        return 4;
+    }
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
     std::cout << "{\"status\":\"ROM_RESOLVED\",\"manifest\":" << json_quote(manifestPath)
-              << ",\"source\":" << json_quote(source)
+              << ",\"source\":" << json_quote(resolver.source())
               << ",\"tensors_resolved\":" << resolved
               << ",\"bytes_read\":" << totalRead
               << ",\"buffer_bytes\":" << bufferBytes
