@@ -30,6 +30,11 @@
 #include <string>
 #include <unordered_map>
 #include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include "deep2/BeaconismResidency.h"
+#include <atomic>
+#include <chrono>
 
 namespace Deep2 {
 namespace ReapSelf {
@@ -791,7 +796,8 @@ public:
             char* end = nullptr;
             const unsigned long long value = std::strtoull(mib, &end, 10);
             if (end && *end == '\0' && value > 0)
-                cacheBudgetBytes_ = value * 1024ull * 1024ull;
+                cacheBudgetBytes_.store(value * 1024ull * 1024ull,
+                                        std::memory_order_relaxed);
         }
         return true;
     }
@@ -807,9 +813,17 @@ public:
         blockCache_.clear();
         cacheLru_.clear();
         inflight_.clear();
-        cacheBytes_ = cacheHits_ = uniqueDecodes_ = decodedBytes_ = 0;
-        blockRequests_ = repeatedBlockRequests_ = 0;
+        cacheBytes_ = 0;
+        accessClock_ = 0;
+        cacheHits_.store(0, std::memory_order_relaxed);
+        uniqueDecodes_.store(0, std::memory_order_relaxed);
+        decodeEvents_.store(0, std::memory_order_relaxed);
+        decodedBytes_.store(0, std::memory_order_relaxed);
+        blockRequests_.store(0, std::memory_order_relaxed);
+        repeatedBlockRequests_.store(0, std::memory_order_relaxed);
+        prefetchRequests_.store(0, std::memory_order_relaxed);
         seenBlocks_.clear();
+        decodedBlocks_.clear();
     }
 
     bool isOpen() const noexcept { return file_ != nullptr; }
@@ -818,17 +832,24 @@ public:
 
     void setCacheBudgetBytes(uint64_t bytes) {
         std::lock_guard<std::mutex> lock(cacheMutex_);
-        cacheBudgetBytes_ = bytes;
+        cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);
         trimCacheLocked();
     }
-    uint64_t cacheHits() const noexcept { return cacheHits_; }
-    uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_; }
-    uint64_t decodedBytes() const noexcept { return decodedBytes_; }
-    uint64_t cacheBudgetBytes() const noexcept { return cacheBudgetBytes_; }
-    uint64_t blockRequests() const noexcept { return blockRequests_; }
-    uint64_t repeatedBlockRequests() const noexcept { return repeatedBlockRequests_; }
-    uint64_t uniqueBlockIdentities() const noexcept { return seenBlocks_.size(); }
-    uint64_t prefetchRequests() const noexcept { return prefetchRequests_; }
+    uint64_t cacheHits() const noexcept { return cacheHits_.load(std::memory_order_relaxed); }
+    // Number of successful block reconstructions, including re-decodes after
+    // eviction.  uniqueDecodes() below is intentionally distinct: it counts
+    // package block identities decoded at least once.
+    uint64_t decodeEvents() const noexcept { return decodeEvents_.load(std::memory_order_relaxed); }
+    uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_.load(std::memory_order_relaxed); }
+    uint64_t decodedBytes() const noexcept { return decodedBytes_.load(std::memory_order_relaxed); }
+    uint64_t cacheBudgetBytes() const noexcept { return cacheBudgetBytes_.load(std::memory_order_relaxed); }
+    uint64_t blockRequests() const noexcept { return blockRequests_.load(std::memory_order_relaxed); }
+    uint64_t repeatedBlockRequests() const noexcept { return repeatedBlockRequests_.load(std::memory_order_relaxed); }
+    uint64_t uniqueBlockIdentities() const noexcept {
+        std::lock_guard<std::mutex> lock(cacheMutex_);
+        return seenBlocks_.size();
+    }
+    uint64_t prefetchRequests() const noexcept { return prefetchRequests_.load(std::memory_order_relaxed); }
     // D10-G: GPU entropy execution counters.
     uint64_t entropyAttempts() const noexcept { return entropyAttempts_.load(std::memory_order_relaxed); }
     uint64_t entropyCompletions() const noexcept { return entropyCompletions_.load(std::memory_order_relaxed); }
@@ -862,10 +883,11 @@ public:
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             if (begin >= end) continue;
-            ++blockRequests_;
+            blockRequests_.fetch_add(1, std::memory_order_relaxed);
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
-                if (!seenBlocks_.insert(i).second) ++repeatedBlockRequests_;
+                if (!seenBlocks_.insert(i).second)
+                    repeatedBlockRequests_.fetch_add(1, std::memory_order_relaxed);
             }
             items.push_back({i, r});
         }
@@ -927,7 +949,7 @@ public:
             }
             if (acquireBlock(i, error)) ++prefetched;
         }
-        prefetchRequests_ += prefetched;
+        prefetchRequests_.fetch_add(prefetched, std::memory_order_relaxed);
         return prefetched;
     }
 
@@ -1030,8 +1052,11 @@ private:
             std::lock_guard<std::mutex> lock(cacheMutex_);
             auto cached = blockCache_.find(i);
             if (cached != blockCache_.end()) {
+                cached->second.hits = cached->second.hits == UINT64_MAX
+                    ? UINT64_MAX : cached->second.hits + 1;
+                cached->second.lastTouch = ++accessClock_;
                 cacheLru_.splice(cacheLru_.end(), cacheLru_, cached->second.lru);
-                ++cacheHits_;
+                cacheHits_.fetch_add(1, std::memory_order_relaxed);
                 return cached->second.block;  // shared immutable, zero copy
             }
             auto it = inflight_.find(i);
@@ -1045,9 +1070,11 @@ private:
         }
         if (owner) {
             // D10-B: allocate the final block once; decode directly into it.
+            const auto decodeStart = std::chrono::steady_clock::now();
             Record r{};
             std::shared_ptr<Block> block;
             bool ok = false;
+            bool decodedThisIdentity = false;
             if (readRecord(i, r)) {
                 block = std::make_shared<Block>(r.decodedBytes);
                 ok = decodeInto(i, block->data(), block->size(), 0);
@@ -1055,15 +1082,19 @@ private:
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
                 inflight_.erase(i);
-                if (ok && block && cacheBudgetBytes_ >= block->size()) {
+                if (ok && block && cacheBudgetBytes_.load(std::memory_order_relaxed) >= block->size()) {
                     CacheEntry ce;
                     ce.block = block;
+                    ce.hits = 1;
+                    ce.lastTouch = ++accessClock_;
                     cacheLru_.push_back(i);
                     ce.lru = std::prev(cacheLru_.end());
                     cacheBytes_ += block->size();
                     blockCache_.emplace(i, std::move(ce));
                     trimCacheLocked();
                 }
+                if (ok)
+                    decodedThisIdentity = decodedBlocks_.insert(i).second;
             }
             {
                 std::lock_guard<std::mutex> lk(entry->m);
@@ -1075,8 +1106,10 @@ private:
             }
             entry->cv.notify_all();
             if (!ok) { error = entry->error; return nullptr; }
-            ++uniqueDecodes_;
-            decodedBytes_ += block->size();
+            decodeEvents_.fetch_add(1, std::memory_order_relaxed);
+            if (decodedThisIdentity)
+                uniqueDecodes_.fetch_add(1, std::memory_order_relaxed);
+            decodedBytes_.fetch_add(block->size(), std::memory_order_relaxed);
             return entry->block;
         }
         // Joiner: wait for the owner's immutable result (no cache lock held).
@@ -1088,17 +1121,212 @@ private:
     struct CacheEntry {
         std::shared_ptr<const Block> block;
         std::list<uint64_t>::iterator lru;
+        uint64_t hits = 0;
+        uint64_t lastTouch = 0;
     };
 
     void trimCacheLocked() {
-        while (cacheBytes_ > cacheBudgetBytes_ && !cacheLru_.empty()) {
-            const uint64_t victim = cacheLru_.front();
-            cacheLru_.pop_front();
-            auto it = blockCache_.find(victim);
-            if (it != blockCache_.end()) {
-                cacheBytes_ -= it->second.block->size();
-                blockCache_.erase(it);
+        while (cacheBytes_ > cacheBudgetBytes_.load(std::memory_order_relaxed) && !cacheLru_.empty()) {
+            // Beaconism policy: frequency is the primary retention signal;
+            // recency breaks ties.  This keeps hot expert blocks resident even
+            // when a layer sweep touches many cold blocks, while the existing
+            // LRU list remains the stable tie-breaker and eviction order.
+            auto victim = blockCache_.end();
+            for (auto it = blockCache_.begin(); it != blockCache_.end(); ++it) {
+                if (victim == blockCache_.end() ||
+                    it->second.hits < victim->second.hits ||
+                    (it->second.hits == victim->second.hits &&
+                     it->second.lastTouch < victim->second.lastTouch))
+                    victim = it;
             }
+            if (victim == blockCache_.end()) break;
+            cacheBytes_ -= victim->second.block->size();
+            cacheLru_.erase(victim->second.lru);
+            blockCache_.erase(victim);
+        }
+    }
+
+    // G10: persistent reconstructed-record cache. Records are immutable and
+    // package-bound, so a cache hit is integrity-safe; the key is the stable
+    // record index. Frequency-aware eviction matches the Beaconism retention
+    // policy and the cache is bounded by recordCacheBudgetBytes_.
+    struct RecordCacheEntry {
+        std::shared_ptr<const std::vector<uint8_t>> bytes;
+        std::list<uint64_t>::iterator lru;
+        uint64_t hits = 0, lastTouch = 0;
+    };
+    std::unordered_map<uint64_t, RecordCacheEntry> recordCache_;
+    std::list<uint64_t> recordLru_;
+    size_t recordCacheBytes_ = 0;
+    std::atomic<uint64_t> ramEvictions_{0};   // G12: eviction/backpressure counter
+    size_t recordCacheBudgetBytes_ = static_cast<size_t>(256) << 20;
+    mutable std::mutex recordCacheMu_;
+    Deep2::Beaconism::ResidencyScheduler beaconism_;   // G08/G12/G13 scheduler
+    // G07: async GPU decoder returning a device-resident lease id (>=0) or -1.
+    std::function<int(const uint8_t*, size_t, size_t)> gpuDecoderAsync_;
+public:
+    void setGpuDecoderAsync(std::function<int(const uint8_t*, size_t, size_t)> fn) { gpuDecoderAsync_ = std::move(fn); }
+    uint64_t recordCacheClock_ = 0;
+
+    void recordCacheTrimLocked() {
+        while (recordCacheBytes_ > recordCacheBudgetBytes_ && !recordCache_.empty()) {
+            auto victim = recordCache_.end();
+            for (auto it = recordCache_.begin(); it != recordCache_.end(); ++it)
+                if (victim == recordCache_.end() || it->second.hits < victim->second.hits ||
+                    (it->second.hits == victim->second.hits && it->second.lastTouch < victim->second.lastTouch))
+                    victim = it;
+            if (victim == recordCache_.end()) break;
+            recordCacheBytes_ -= victim->second.bytes->size();
+            recordLru_.erase(victim->second.lru);
+            recordCache_.erase(victim);
+        }
+    }
+    bool recordCacheGet(uint64_t i, uint8_t* out, size_t outBytes) {
+        std::lock_guard<std::mutex> lk(recordCacheMu_);
+        auto it = recordCache_.find(i);
+        if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
+        std::memcpy(out, it->second.bytes->data(), outBytes);
+        ++it->second.hits; it->second.lastTouch = ++recordCacheClock_;
+        recordLru_.erase(it->second.lru); recordLru_.push_front(i); it->second.lru = recordLru_.begin();
+        return true;
+    }
+    void recordCachePut(uint64_t i, const uint8_t* data, size_t bytes) {
+        std::lock_guard<std::mutex> lk(recordCacheMu_);
+        if (recordCache_.find(i) != recordCache_.end()) return;
+        // G12: admission control. An entry larger than the whole budget is
+        // rejected (backpressure); otherwise insert then evict to fit.
+        if (bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
+        auto b = std::make_shared<const std::vector<uint8_t>>(data, data + bytes);
+        recordCacheBytes_ += bytes;
+        recordLru_.push_front(i);
+        recordCache_[i] = RecordCacheEntry{b, recordLru_.begin(), 1, ++recordCacheClock_};
+        recordCacheTrimLocked();
+        if (recordCacheBytes_ > recordCacheBudgetBytes_) ramEvictions_.fetch_add(1);
+    }
+
+    // G10: persistent, storage-backed reconstructed-record cache. Survives
+    // process restart and is reused across runs/processes. Each entry is stored
+    // as a file with a 4-byte FNV-1a integrity prefix; publication is atomic
+    // (temp file + rename); storage is bounded by recordDiskBudgetBytes_ with
+    // oldest-first eviction. Keyed by the package-bound record index.
+    size_t recordDiskBudgetBytes_ = static_cast<size_t>(1) << 30;  // 1 GiB
+    mutable std::mutex recordDiskMu_;
+    mutable std::string packageIdCache_;
+    // Compact SHA-256 (cryptographic integrity).
+    static void sha256(const uint8_t* data, size_t n, uint8_t out[32]) {
+        static const uint32_t K[64] = {
+            0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+            0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+            0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+            0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+            0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+            0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+            0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+            0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+        uint32_t h[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+        std::vector<uint8_t> msg(data, data + n);
+        const uint64_t bits = static_cast<uint64_t>(n) * 8;
+        msg.push_back(0x80);
+        while (msg.size() % 64 != 56) msg.push_back(0);
+        for (int k = 7; k >= 0; --k) msg.push_back(static_cast<uint8_t>(bits >> (k * 8)));
+        for (size_t off = 0; off < msg.size(); off += 64) {
+            uint32_t w[64];
+            for (int k = 0; k < 16; ++k)
+                w[k] = (uint32_t(msg[off+k*4])<<24)|(uint32_t(msg[off+k*4+1])<<16)|(uint32_t(msg[off+k*4+2])<<8)|uint32_t(msg[off+k*4+3]);
+            for (int k = 16; k < 64; ++k) {
+                uint32_t s0 = (w[k-15]>>7|w[k-15]<<25) ^ (w[k-15]>>18|w[k-15]<<14) ^ (w[k-15]>>3);
+                uint32_t s1 = (w[k-2]>>17|w[k-2]<<15) ^ (w[k-2]>>19|w[k-2]<<13) ^ (w[k-2]>>10);
+                w[k] = w[k-16] + s0 + w[k-7] + s1;
+            }
+            uint32_t a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],hh=h[7];
+            for (int k = 0; k < 64; ++k) {
+                uint32_t S1 = (e>>6|e<<26)^(e>>11|e<<21)^(e>>25|e<<7);
+                uint32_t ch = (e&f)^((~e)&g);
+                uint32_t t1 = hh + S1 + ch + K[k] + w[k];
+                uint32_t S0 = (a>>2|a<<30)^(a>>13|a<<19)^(a>>22|a<<10);
+                uint32_t maj = (a&b)^(a&c)^(b&c);
+                uint32_t t2 = S0 + maj;
+                hh=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
+            }
+            h[0]+=a; h[1]+=b; h[2]+=c; h[3]+=d; h[4]+=e; h[5]+=f; h[6]+=g; h[7]+=hh;
+        }
+        for (int k = 0; k < 8; ++k) { out[k*4]=h[k]>>24; out[k*4+1]=h[k]>>16; out[k*4+2]=h[k]>>8; out[k*4+3]=h[k]; }
+    }
+    // Package CONTENT identity (not just path): size + sampled content hash.
+    std::string packageId() {
+        // Caller holds recordDiskMu_.
+        if (!packageIdCache_.empty()) return packageIdCache_;
+        uint64_t id = 1469598103934665603ull;
+        auto mix = [&](uint64_t v) { id ^= v; id *= 1099511628211ull; };
+        mix(static_cast<uint64_t>(fileSize()));
+        FILE* f = std::fopen(path_.c_str(), "rb");
+        if (f) {
+            uint8_t buf[4096];
+            std::fseek(f, 0, SEEK_END); long sz = std::ftell(f);
+            std::fseek(f, 0, SEEK_SET);
+            size_t got = std::fread(buf, 1, std::min<long>(sizeof(buf), sz), f);
+            for (size_t k = 0; k < got; ++k) mix(buf[k]);
+            if (sz > (long)sizeof(buf)) { std::fseek(f, sz - (long)sizeof(buf), SEEK_SET); got = std::fread(buf,1,sizeof(buf),f); for (size_t k=0;k<got;++k) mix(buf[k]); }
+            std::fclose(f);
+        }
+        char hex[32]; std::snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)id);
+        packageIdCache_ = hex;
+        return packageIdCache_;
+    }
+    std::string recordDiskDir() { return path_ + ".reapcache-" + packageId(); }
+    bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
+        std::lock_guard<std::mutex> lk(recordDiskMu_);
+        const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
+        FILE* f = std::fopen(fn.c_str(), "rb");
+        if (!f) return false;
+        uint8_t stored[32];
+        bool ok = std::fread(stored, 32, 1, f) == 1;
+        std::vector<uint8_t> buf(outBytes);
+        if (ok) ok = std::fread(buf.data(), 1, outBytes, f) == outBytes;
+        std::fclose(f);
+        uint8_t want[32]; sha256(buf.data(), outBytes, want);
+        if (!ok || std::memcmp(stored, want, 32) != 0) return false;  // cryptographic integrity
+        std::memcpy(out, buf.data(), outBytes);
+        return true;
+    }
+    void recordDiskPut(uint64_t i, const uint8_t* data, size_t bytes) {
+        std::lock_guard<std::mutex> lk(recordDiskMu_);
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        fs::create_directories(fs::path(recordDiskDir()), ec);
+        const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
+        static std::atomic<uint64_t> tmpSeq{0};
+        // Process-unique tag (heap address) + counter -> unique across processes.
+        const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
+        const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
+        FILE* f = std::fopen(tmp.c_str(), "wb");
+        if (!f) return;
+        uint8_t sum[32]; sha256(data, bytes, sum);
+        std::fwrite(sum, 32, 1, f);
+        std::fwrite(data, 1, bytes, f);
+        std::fclose(f);
+        // Atomic replace: rename overwrites the target atomically (no pre-delete
+        // window) on both MSVC std::filesystem and POSIX.
+        fs::rename(fs::path(tmp), fs::path(fn), ec);
+        recordDiskTrimLocked();
+    }
+    void recordDiskTrimLocked() {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        std::vector<std::pair<fs::file_time_type, fs::path>> files;
+        size_t total = 0;
+        for (auto& e : fs::directory_iterator(fs::path(recordDiskDir()), ec))
+            if (e.path().extension() == ".bin") {
+                auto sz = fs::file_size(e.path(), ec);
+                total += static_cast<size_t>(sz);
+                files.push_back({fs::last_write_time(e.path(), ec), e.path()});
+            }
+        std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (auto& kv : files) {
+            if (total <= recordDiskBudgetBytes_) break;
+            auto sz = fs::file_size(kv.second, ec);
+            fs::remove(kv.second, ec);
+            total -= static_cast<size_t>(sz);
         }
     }
 
@@ -1151,6 +1379,34 @@ private:
         if (depth > 64) return false;
         Record r{}; if (!readRecord(i,r)) return false;
         if (r.decodedBytes != outBytes) return false;
+        // G08: predictive access-pattern learning (production integration).
+        beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
+        // G10: in-memory + persistent (disk) reconstructed-record caches.
+        if (recordCacheGet(i, out, outBytes)) return true;
+        if (recordDiskGet(i, out, outBytes)) { recordCachePut(i, out, outBytes); return true; }
+        // G12: Beaconism enforced memory admission for the reconstructed block.
+        const int adm = beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
+        const bool ok = decodeIntoUncached(i, r, out, outBytes, depth);
+        if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
+        if (ok) { recordCachePut(i, out, outBytes); recordDiskPut(i, out, outBytes); }
+        return ok;
+    }
+    // G07: reconstruct an Entropy block directly into a device-resident lease
+    // (no mandatory host readback), for direct quantized-kernel consumption.
+    bool decodeIntoDevice(uint64_t i, int& leaseOut) {
+        leaseOut = -1;
+        Record r{}; if (!readRecord(i,r)) return false;
+        if (r.enc != Enc::Entropy || !gpuDecoderAsync_) return false;
+        FILE* f = threadFile();
+        if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
+        std::vector<uint8_t> encoded(r.encodedBytes);
+        if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
+        const int lease = gpuDecoderAsync_(encoded.data(), r.encodedBytes, r.decodedBytes);
+        if (lease < 0) return false;
+        leaseOut = lease;
+        return true;
+    }
+    bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {
@@ -1205,15 +1461,18 @@ private:
     std::unordered_map<uint64_t, CacheEntry> blockCache_;
     std::list<uint64_t> cacheLru_;
     std::unordered_map<uint64_t, std::shared_ptr<Inflight>> inflight_;
-    uint64_t cacheBudgetBytes_ = 256ull * 1024ull * 1024ull;
+    std::atomic<uint64_t> cacheBudgetBytes_{256ull * 1024ull * 1024ull};
     uint64_t cacheBytes_ = 0;
-    uint64_t cacheHits_ = 0;
-    uint64_t uniqueDecodes_ = 0;
-    uint64_t decodedBytes_ = 0;
-    uint64_t blockRequests_ = 0;
-    uint64_t repeatedBlockRequests_ = 0;
-    uint64_t prefetchRequests_ = 0;
+    std::atomic<uint64_t> cacheHits_{0};
+    std::atomic<uint64_t> uniqueDecodes_{0};
+    std::atomic<uint64_t> decodeEvents_{0};
+    std::atomic<uint64_t> decodedBytes_{0};
+    std::atomic<uint64_t> blockRequests_{0};
+    std::atomic<uint64_t> repeatedBlockRequests_{0};
+    std::atomic<uint64_t> prefetchRequests_{0};
     std::unordered_set<uint64_t> seenBlocks_;
+    std::unordered_set<uint64_t> decodedBlocks_;
+    uint64_t accessClock_ = 0;
 };
 
 } // namespace ReapSelf

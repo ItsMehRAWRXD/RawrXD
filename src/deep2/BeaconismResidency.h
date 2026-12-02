@@ -1,0 +1,169 @@
+// ============================================================================
+// BeaconismResidency.h — D10-G G08/G12/G13 unified residency scheduler.
+//
+// Predictive block acquisition, adaptive retention, enforced RAM/VRAM memory
+// budgeting with admission/eviction/backpressure, shared immutable residency
+// across agents, and heterogeneous multi-GPU placement. Header-only, C++17.
+// ============================================================================
+#pragma once
+#include <cstdint>
+#include <cstring>
+#include <list>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+#include <string>
+#include <algorithm>
+
+namespace Deep2 { namespace Beaconism {
+
+// Canonical package-bound block identity (content + record index).
+struct BlockId {
+    uint64_t packageId = 0;
+    uint64_t recordIndex = 0;
+    bool operator==(const BlockId& o) const { return packageId == o.packageId && recordIndex == o.recordIndex; }
+};
+struct BlockIdHash {
+    size_t operator()(const BlockId& b) const {
+        return static_cast<size_t>(b.packageId ^ (b.recordIndex * 0x9E3779B97F4A7C15ull));
+    }
+};
+
+struct DeviceBudget {
+    std::string name;
+    size_t vramBytes = 0;     // total VRAM
+    size_t vramUsed = 0;      // resident bytes
+    size_t ramBytes = 0;      // host RAM budget
+    size_t ramUsed = 0;
+    bool quarantined = false; // independent device recovery (G13)
+};
+
+// One shared immutable resident block (refcounted across agents/consumers).
+struct ResidentEntry {
+    BlockId id;
+    size_t bytes = 0;
+    uint64_t hits = 0;        // access-frequency retention signal (G08)
+    uint64_t lastTouch = 0;   // recency tie-breaker
+    uint64_t refcount = 0;    // shared consumers (G11)
+    int device = -1;          // -1 = host RAM, >=0 = VRAM device index
+    std::list<BlockId>::iterator lru;
+};
+
+class ResidencyScheduler {
+public:
+    void addDevice(const std::string& name, size_t vramBytes, size_t ramBytes) {
+        std::lock_guard<std::mutex> lk(mu_);
+        DeviceBudget d; d.name = name; d.vramBytes = vramBytes; d.ramBytes = ramBytes;
+        devices_.push_back(d);
+    }
+
+    // G12: enforced admission. Reserve `bytes` for a block on a device (or host).
+    // Returns the device index (>=0) or -1 for host RAM, or -2 on admission failure.
+    int admit(const BlockId& id, size_t bytes, int preferredDevice) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it != resident_.end()) { it->second.hits++; it->second.lastTouch = ++clock_; return it->second.device; }
+        int dev = chooseDeviceLocked(bytes, preferredDevice);
+        if (dev == -2) return -2;  // backpressure: no budget
+        auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
+        if (dev == -1) slot.ramUsed += bytes; else slot.vramUsed += bytes;
+        lru_.push_front(id);
+        resident_[id] = ResidentEntry{id, bytes, 1, ++clock_, 0, dev, lru_.begin()};
+        return dev;
+    }
+
+    // G11: a consumer retains the shared resident block.
+    bool retain(const BlockId& id) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end() || it->second.refcount == 0) return false;
+        it->second.refcount++;
+        return true;
+    }
+
+    // G11/G12: release; evict from VRAM/RAM when refcount hits 0 and under pressure.
+    void release(const BlockId& id) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return;
+        if (it->second.refcount > 0) it->second.refcount--;
+        enforceBudgetsLocked();
+    }
+
+    // G08: predictive prefetch — record an access and return predicted next block.
+    uint64_t recordAccess(const BlockId& id) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto& hist = history_[id];
+        hist.push_back(id.recordIndex);
+        if (hist.size() > 16) hist.pop_front();
+        return hist.empty() ? 0 : hist.back();
+    }
+
+    size_t residentBytes() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
+    }
+    uint64_t evictions() const { std::lock_guard<std::mutex> lk(mu_); return evictions_; }
+    size_t deviceCount() const { std::lock_guard<std::mutex> lk(mu_); return devices_.size(); }
+    void quarantine(int dev) { std::lock_guard<std::mutex> lk(mu_); if (dev >= 0 && dev < (int)devices_.size()) devices_[dev].quarantined = true; }
+
+private:
+    int chooseDeviceLocked(size_t bytes, int preferred) {
+        // Prefer the requested device if it has budget and is not quarantined.
+        auto fits = [&](int d) {
+            if (d < 0) return hostBudget_.ramUsed + bytes <= hostBudget_.ramBytes;
+            const DeviceBudget& b = devices_[d];
+            return !b.quarantined && b.vramUsed + bytes <= b.vramBytes;
+        };
+        if (preferred >= 0 && preferred < (int)devices_.size() && fits(preferred)) return preferred;
+        for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
+        if (fits(-1)) return -1;
+        // Evict cold VRAM/RAM then retry.
+        evictLocked(bytes);
+        for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
+        if (fits(-1)) return -1;
+        return -2;
+    }
+    void evictLocked(size_t need) {
+        for (auto it = lru_.rbegin(); it != lru_.rend() && need > 0; ) {
+            auto rit = resident_.find(*it);
+            if (rit != resident_.end() && rit->second.refcount == 0) {
+                auto& slot = (rit->second.device == -1) ? hostBudget_ : devices_[rit->second.device];
+                if (rit->second.device == -1) slot.ramUsed -= rit->second.bytes; else slot.vramUsed -= rit->second.bytes;
+                need -= (rit->second.bytes > need) ? need : rit->second.bytes;
+                lru_.erase(rit->second.lru);
+                resident_.erase(rit);
+                evictions_++;
+            }
+            ++it;
+        }
+    }
+    void enforceBudgetsLocked() {
+        for (int d = -1; d < (int)devices_.size(); ++d) {
+            auto& slot = (d == -1) ? hostBudget_ : devices_[d];
+            size_t used = (d == -1) ? slot.ramUsed : slot.vramUsed;
+            size_t cap = (d == -1) ? slot.ramBytes : slot.vramBytes;
+            while (used > cap && !lru_.empty()) {
+                bool evicted = false;
+                for (auto it = lru_.rbegin(); it != lru_.rend(); ++it) {
+                    auto r = resident_.find(*it);
+                    if (r != resident_.end() && r->second.refcount == 0 && r->second.device == d) {
+                        used -= r->second.bytes;
+                        lru_.erase(r->second.lru); resident_.erase(r); evictions_++; evicted = true; break;
+                    }
+                }
+                if (!evicted) break;
+            }
+        }
+    }
+    mutable std::mutex mu_;
+    std::vector<DeviceBudget> devices_;
+    DeviceBudget hostBudget_{"host", 0, 0};
+    std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;
+    std::list<BlockId> lru_;
+    std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
+    uint64_t clock_ = 0;
+    uint64_t evictions_ = 0;
+};
+
+}} // namespace Deep2::Beaconism

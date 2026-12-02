@@ -74,6 +74,8 @@ constexpr uint32_t OP_ROPE     = 5;
 constexpr uint32_t OP_ATTN     = 6;
 constexpr uint32_t OP_MLA_ATTN = 7;
 constexpr uint32_t OP_GPTOSS_GLU = 8;
+constexpr uint32_t OP_RELU2 = 9;
+constexpr uint32_t OP_SILU = 10;
 
 bool mulOverflow(size_t a, size_t b, size_t& out) {
     if (a != 0 && b > std::numeric_limits<size_t>::max() / a) return true;
@@ -2110,10 +2112,13 @@ bool VulkanCompute::downloadFromBuffer(
 
     if (!src || !dst || !bytes || bytes > src.size) return false;
 
-    // RAWRXD_VULKAN_RESOURCE_LIFETIME_022: small transfers (the 8 KB D2H class
-    // that preceded the device-lost submission) use a DEDICATED per-call staging
-    // with completion-backed retention, eliminating the shared downloadStaging_
-    // reuse race. Large weight transfers keep the shared path for throughput.
+    // Small readbacks use dedicated completion-backed staging.  Although the
+    // transfer is normally synchronous, the shared staging object can still
+    // be referenced by a driver submission from the preceding router/expert
+    // boundary on the AMD path.  Reusing it here causes a delayed device loss
+    // after the first pure-MoE block.  The dedicated allocation is bounded to
+    // the active transfer and is retained on ambiguous completion, so no
+    // buffer is reclaimed before the driver has finished with it.
     if (bytes <= 64u * 1024u) return DownloadBufIsolated(src, dst, bytes);
 
     DeviceBuf* staging = nullptr;
@@ -3229,6 +3234,20 @@ bool VulkanCompute::DispatchSwiGLU(
 {
     OpsPush p{}; p.op=OP_SWIGLU; p.n=n;
     return n && dispatchOps(gate,up,out,out,p,(n+63u)/64u);
+}
+
+bool VulkanCompute::DispatchReLUSquared(
+    DeviceBuf& input, DeviceBuf& out, uint32_t n)
+{
+    OpsPush p{}; p.op=OP_RELU2; p.n=n;
+    return n && dispatchOps(input,input,out,out,p,(n+63u)/64u);
+}
+
+bool VulkanCompute::DispatchSiLU(
+    DeviceBuf& input, DeviceBuf& out, uint32_t n)
+{
+    OpsPush p{}; p.op=OP_SILU; p.n=n;
+    return n && dispatchOps(input,input,out,out,p,(n+63u)/64u);
 }
 
 bool VulkanCompute::DispatchGptOssActivation(
@@ -4900,10 +4919,16 @@ bool VulkanCompute::DispatchGemvQuant(
         if(topK <= 0) return false;
         if(routerWeights.type < 0 || routerWeights.type > 40) return false;
 
-        // GPU MoE router — OPT-IN (DEEP2_GPU_ROUTER) and PARITY-PENDING.
-        // Default path stays CPU (return false) so behavior is unchanged until
-        // the GPU logits/top-k are validated against a reference on hardware.
-        if (std::getenv("DEEP2_GPU_ROUTER") == nullptr) return false;
+        // GPU MoE router — enabled with the production Vulkan-MoE graph.  Both
+        // environment names remain explicit disable switches for quarantine
+        // and controlled CPU comparison; otherwise the router must be present
+        // whenever a native MoE forward is requested.
+        const char* routerEnv = std::getenv("DEEP2_GPU_ROUTER");
+        const char* moeEnv = std::getenv("RAWRXD_WHA_VULKAN_MOE");
+        const bool routerEnabled =
+            !((routerEnv && routerEnv[0] == '0' && routerEnv[1] == '\0') ||
+              (moeEnv && moeEnv[0] == '0' && moeEnv[1] == '\0'));
+        if (!routerEnabled) return false;
         if (std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
             std::fprintf(stderr, "[MOE_ROUTER_BIND] type=%d rows=%u cols=%u bytes=%zu topK=%d\n",
                          routerWeights.type, routerWeights.rows, routerWeights.cols,
@@ -5407,7 +5432,9 @@ bool VulkanCompute::RunExpertFFN(
     const GpuWeightView& down,
     const float* input, float* output,
     uint32_t hidden, uint32_t intermediate,
-    uint64_t epoch)
+    uint64_t epoch,
+    bool reluSquared,
+    bool siluOnly)
 {
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     if (!input || !output || !hidden || !intermediate ||
@@ -5463,18 +5490,59 @@ bool VulkanCompute::RunExpertFFN(
     }
 
     if (!UploadVector(x,input,hidden)) return false;
-    if (!DispatchWeight(gate,x,g)) return false;
-    if (!DispatchWeight(up,x,u)) return false;
+    if (reluSquared || siluOnly) {
+        if (!DispatchWeight(up, x, g)) return false;
+        if (reluSquared) {
+            if (!DispatchReLUSquared(g, act, intermediate)) return false;
+        } else {
+            if (!DispatchSiLU(g, act, intermediate)) return false;
+        }
+    } else {
+        if (!DispatchWeight(gate,x,g)) return false;
+        if (!DispatchWeight(up,x,u)) return false;
+    }
     const bool gptOssExperts =
         gate.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) &&
         up.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) &&
         down.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4);
-    if (gptOssExperts) {
+    if (reluSquared || siluOnly) {
+        // The ReLU^2 activation was produced above.
+    } else if (gptOssExperts) {
         if (!DispatchGptOssActivation(g, u, act, intermediate)) return false;
     } else if (!DispatchSwiGLU(g, u, act, intermediate)) {
         return false;
     }
     if (!DispatchWeight(down,act,y)) return false;
+    {
+        static bool s_expertStageTrace = false;
+        const char* trace = std::getenv("DEEP2_GPU_FORWARD_TRACE");
+        if (!s_expertStageTrace && trace && trace[0] == '1' && trace[1] == '\0') {
+            s_expertStageTrace = true;
+            auto summarize = [&](const char* name, DeviceBuf& buf, uint32_t count) {
+                std::vector<float> values(count, 0.0f);
+                const bool ok = DownloadVector(buf, values.data(), count);
+                double ss = 0.0;
+                size_t bad = 0;
+                if (ok) {
+                    for (float v : values) {
+                        if (!std::isfinite(v)) ++bad;
+                        else ss += static_cast<double>(v) * static_cast<double>(v);
+                    }
+                }
+                std::fprintf(stderr,
+                    "[GPU_EXPERT_STAGE] name=%s dl=%d bad=%zu norm=%.9e first=%.9e %.9e %.9e %.9e\n",
+                    name, ok ? 1 : 0, bad, std::sqrt(ss),
+                    values[0], values.size() > 1 ? values[1] : 0.0f,
+                    values.size() > 2 ? values[2] : 0.0f,
+                    values.size() > 3 ? values[3] : 0.0f);
+            };
+            summarize("gate", g, intermediate);
+            summarize("up", u, intermediate);
+            summarize("activation", act, intermediate);
+            summarize("down", y, hidden);
+            std::fflush(stderr);
+        }
+    }
     return DownloadVector(y,output,hidden);
 }
 
@@ -9458,55 +9526,151 @@ bool VulkanCompute::EnsureEntropyDecodePipeline() {
 }
 
 void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
+    // D10-G: release the independent entropy dispatch contexts (pools + buffers)
+    // before the pipeline objects, so a device reset/rebuild starts clean.
+    {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        for (auto& c : entropyContexts_) {
+            if (device_) {
+                if (c.descPool) { vkDestroyDescriptorPool(device_, c.descPool, nullptr); c.descPool = VK_NULL_HANDLE; }
+                if (c.cmdPool) { vkDestroyCommandPool(device_, c.cmdPool, nullptr); c.cmdPool = VK_NULL_HANDLE; }
+            }
+            destroyBuffer(c.enc);
+            destroyBuffer(c.dec);
+            c.encWords = c.decWords = 0;
+        }
+        entropyContexts_.clear();
+        entropyContextsReady_ = false;
+    }
     if (entropyPipeline_) { vkDestroyPipeline(device_, entropyPipeline_, nullptr); entropyPipeline_ = VK_NULL_HANDLE; }
     if (entropyPipelineLayout_) { vkDestroyPipelineLayout(device_, entropyPipelineLayout_, nullptr); entropyPipelineLayout_ = VK_NULL_HANDLE; }
     if (entropySetLayout_) { vkDestroyDescriptorSetLayout(device_, entropySetLayout_, nullptr); entropySetLayout_ = VK_NULL_HANDLE; }
 }
 
-bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
-                                          uint8_t* dec, size_t decBytes) {
-    if (lostSeq_.lost) return false;
-    if (!enc || !dec || encBytes == 0 || decBytes == 0) return false;
-    // D10-G: synchronous host-output completion contract.
-    // When a fused layer is recording (fused_ == true) the dispatch would be
-    // appended to the shared fused command buffer and only submitted at
-    // EndFusedLayer. Returning success here would report reconstruction before
-    // the device has executed and before the host destination `dec` is
-    // populated, so the caller would compare stale memory against the CPU
-    // reference. Reject unsupported fused execution up front -- before any
-    // transient dispatch resource (descriptor set) is allocated or any command
-    // is recorded -- so the caller falls back to the byte-exact CPU decoder.
-    // Production asynchronous completion is a separate, explicit contract.
-    if (fused_) return false;
-    if (!EnsureEntropyDecodePipeline()) return false;
+bool VulkanCompute::EnsureEntropyContextsLocked() {
+    if (entropyContextsReady_) return true;
+    if (!device_ || !initialized_) return false;
+    const uint32_t qfam = queueFamily_;
+    while (entropyContexts_.size() < entropyContextTarget_) {
+        EntropyContext ctx;
+        VkCommandPoolCreateInfo pci{};
+        pci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        pci.queueFamilyIndex = qfam;
+        pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+        if (vkCreateCommandPool(device_, &pci, nullptr, &ctx.cmdPool) != VK_SUCCESS)
+            return false;
+        VkDescriptorPoolSize ps{};
+        ps.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        ps.descriptorCount = 16;   // 8 sets x 2 storage-buffer bindings
+        VkDescriptorPoolCreateInfo dpci{};
+        dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+        dpci.maxSets = 8;
+        dpci.poolSizeCount = 1;
+        dpci.pPoolSizes = &ps;
+        if (vkCreateDescriptorPool(device_, &dpci, nullptr, &ctx.descPool) != VK_SUCCESS) {
+            vkDestroyCommandPool(device_, ctx.cmdPool, nullptr);
+            ctx.cmdPool = VK_NULL_HANDLE;
+            return false;
+        }
+        entropyContexts_.push_back(std::move(ctx));
+    }
+    entropyContextsReady_ = true;
+    return true;
+}
+
+int VulkanCompute::AcquireEntropyContext() {
+    std::unique_lock<std::mutex> lk(entropyCtxMu_);
+    if (!EnsureEntropyContextsLocked()) return -1;
+    // Bounded backpressure: wait (never spin) until a context is free.
+    entropyCtxCv_.wait(lk, [this] {
+        for (const auto& c : entropyContexts_) if (!c.busy) return true;
+        return false;
+    });
+    for (size_t i = 0; i < entropyContexts_.size(); ++i) {
+        if (!entropyContexts_[i].busy) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
+    }
+    return -1;
+}
+
+void VulkanCompute::ReleaseEntropyContext(int idx) {
+    std::lock_guard<std::mutex> lk(entropyCtxMu_);
+    if (idx >= 0 && static_cast<size_t>(idx) < entropyContexts_.size()) {
+        entropyContexts_[idx].busy = false;
+        entropyCtxCv_.notify_one();
+    }
+}
+
+// G04: asynchronous entropy submission. Records and submits the dispatch against
+// an exclusively leased context and returns a completion ticket (the context
+// index). The context stays busy/inFlight until CompleteEntropyTicket or
+// CancelEntropyTicket reclaims it. No host readback happens here.
+int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
+                                      size_t decBytes) {
+    if (lostSeq_.lost || !enc || encBytes == 0 || decBytes == 0) return -1;
+    if (!EnsureEntropyDecodePipeline()) return -1;
+    const int ctxIdx = AcquireEntropyContext();
+    if (ctxIdx < 0) return -1;
+    EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
     const size_t encWords = (encBytes + 3) / 4;
     const size_t decWords = (decBytes + 3) / 4;
-    if (!EnsureScratch(0, encWords) || !EnsureScratch(1, decWords)) return false;
-    DeviceBuf& eb = Scratch(0);
-    DeviceBuf& db = Scratch(1);
-    if (!UploadVector(eb, reinterpret_cast<const float*>(enc), encWords)) return false;
-    // Allocate a descriptor set from the Deep2 descriptor pool.
+    if (ctx.encWords < encWords) {
+        DeviceBuf nb{};
+        if (!createBuffer(encWords * 4,
+                          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                          VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) {
+            ReleaseEntropyContext(ctxIdx); return -1;
+        }
+        destroyBuffer(ctx.enc); ctx.enc = nb; ctx.encWords = encWords;
+    }
+    if (ctx.decWords < decWords) {
+        DeviceBuf nb{};
+        if (!createBuffer(decWords * 4,
+                          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                          VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) {
+            ReleaseEntropyContext(ctxIdx); return -1;
+        }
+        destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
+    }
+    if (!UploadVector(ctx.enc, reinterpret_cast<const float*>(enc), encWords)) {
+        ReleaseEntropyContext(ctxIdx); return -1;
+    }
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkDescriptorSetAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    ai.descriptorPool = descriptorPool_;
+    ai.descriptorPool = ctx.descPool;
     ai.descriptorSetCount = 1;
     ai.pSetLayouts = &entropySetLayout_;
-    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) return false;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) {
+        vkResetDescriptorPool(device_, ctx.descPool, 0);
+        ReleaseEntropyContext(ctxIdx); return -1;
+    }
     VkDescriptorBufferInfo bi[2]{};
-    bi[0].buffer = eb.buffer; bi[0].offset = 0; bi[0].range = eb.size;
-    bi[1].buffer = db.buffer; bi[1].offset = 0; bi[1].range = db.size;
+    bi[0].buffer = ctx.enc.buffer; bi[0].offset = 0; bi[0].range = ctx.enc.size;
+    bi[1].buffer = ctx.dec.buffer; bi[1].offset = 0; bi[1].range = ctx.dec.size;
     VkWriteDescriptorSet w[2]{};
     w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = set; w[0].dstBinding = 0;
     w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[0].pBufferInfo = &bi[0];
     w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = set; w[1].dstBinding = 1;
     w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[1].pBufferInfo = &bi[1];
     vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
-    VkCommandBuffer cmd = fusedCmd_;
-    VkQueryPool query = fusedQuery_;
-    // fused_ was rejected above, so this submission is owned and synchronous:
-    // it is recorded, submitted and waited to completion before returning.
-    if (!beginCommand(cmd, query, true)) return false;
+
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkCommandBufferAllocateInfo cai{};
+    cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cai.commandPool = ctx.cmdPool;
+    cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cai.commandBufferCount = 1;
+    if (vkAllocateCommandBuffers(device_, &cai, &cmd) != VK_SUCCESS) {
+        vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
+    }
+    VkCommandBufferBeginInfo bi2{};
+    bi2.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    bi2.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vkBeginCommandBuffer(cmd, &bi2) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
+        vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
+    }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipelineLayout_, 0, 1, &set, 0, nullptr);
     struct { uint32_t encBytes; uint32_t decBytes; uint32_t payloadWordBase; } p{
@@ -9514,11 +9678,412 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
     vkCmdPushConstants(cmd, entropyPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
     vkCmdDispatch(cmd, 1, 1, 1);
     recordComputeBarrier(cmd);
-    // D10-G: do not report success until the device has executed and the host
-    // destination `dec` has been populated by the readback.
-    if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) return false;
-    if (!DownloadVector(db, reinterpret_cast<float*>(dec), decWords)) return false;
+    if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
+        vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
+    }
+    VkFence fence = VK_NULL_HANDLE;
+    VkFenceCreateInfo fi{};
+    fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    if (vkCreateFence(device_, &fi, nullptr, &fence) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
+        vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
+    }
+    VkSubmitInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cmd;
+    VkResult submit;
+    {
+        std::unique_lock<std::recursive_mutex> gate(g_gpuSubmitGate);
+        submit = vkQueueSubmit(queue_, 1, &si, fence);
+    }
+    if (submit != VK_SUCCESS) {
+        vkDestroyFence(device_, fence, nullptr);
+        vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
+        vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
+    }
+    ctx.cmd = cmd;
+    ctx.fence = fence;
+    ctx.decBytes = decBytes;   // result stays device-resident in ctx.dec (G06)
+    ctx.inFlight = true;
+    ctx.cancelled = false;
+    ++ctx.generation;
+    {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        entropyBudget_.outstandingBytes += decBytes;
+    }
+    return EncodeTicket(ctx.generation, ctxIdx);   // generation-safe handle
+}
+
+// G04/G06/G11: complete a generation-safe async ticket. Waits on the context
+// fence, copies the DEVICE-RESIDENT result to the caller's host destination
+// (only at completion, so no host pointer is retained across the async window),
+// then reclaims command/descriptor/fence resources and releases the lease.
+bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
+                                          uint64_t timeoutNs) {
+    const int idx = TicketIndex(ticket);
+    const uint64_t gen = TicketGen(ticket);
+    EntropyContext* ctxp = nullptr;
+    {
+        std::unique_lock<std::mutex> lk(entropyCtxMu_);
+        if (idx < 0 || static_cast<size_t>(idx) >= entropyContexts_.size()) return false;
+        EntropyContext& c = entropyContexts_[static_cast<size_t>(idx)];
+        // Reject stale tickets: the generation must match the current lease.
+        if (!c.inFlight || c.generation != gen) return false;
+        ctxp = &c;
+        c.inFlight = false;   // exclusive owner still holds the busy lease
+    }
+    EntropyContext& ctx = *ctxp;   // stable: vector fixed after ready, ctx busy
+    const size_t doneBytes = ctx.decBytes;
+    VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
+    if (ok && hostDst)
+        ok = DownloadVector(ctx.dec, reinterpret_cast<float*>(hostDst), (ctx.decBytes + 3) / 4);
+    vkDestroyFence(device_, ctx.fence, nullptr);
+    if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
+    vkResetDescriptorPool(device_, ctx.descPool, 0);
+    ctx.fence = VK_NULL_HANDLE;
+    ctx.decBytes = 0; ctx.cancelled = false;
+    {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        entropyBudget_.outstandingBytes =
+            (doneBytes <= entropyBudget_.outstandingBytes) ? entropyBudget_.outstandingBytes - doneBytes : 0;
+    }
+    ReleaseEntropyContext(idx);
+    return ok;
+}
+
+// G11: request-scoped cancellation. Marks the ticket cancelled (suppresses the
+// host copy) without destroying the in-flight submission or any shared/leased
+// resource; reclamation still happens in CompleteEntropyTicket.
+void VulkanCompute::CancelEntropyTicket(int ticket) {
+    const int idx = TicketIndex(ticket);
+    const uint64_t gen = TicketGen(ticket);
+    std::lock_guard<std::mutex> lk(entropyCtxMu_);
+    if (idx >= 0 && static_cast<size_t>(idx) < entropyContexts_.size()) {
+        EntropyContext& c = entropyContexts_[static_cast<size_t>(idx)];
+        if (c.inFlight && c.generation == gen) c.cancelled = true;
+    }
+}
+
+// G12: unified memory budget snapshot (pool + staging + persistent + outstanding).
+VulkanCompute::EntropyBudget VulkanCompute::EntropyBudgetSnapshot() const {
+    std::lock_guard<std::mutex> lk(entropyCtxMu_);
+    EntropyBudget b = entropyBudget_;
+    b.poolBytes = 0;
+    for (const auto& c : entropyContexts_) b.poolBytes += c.enc.size + c.dec.size;
+    if (b.budgetBytes == 0) b.budgetBytes = static_cast<size_t>(1) << 30;  // 1 GiB default
+    return b;
+}
+
+void VulkanCompute::SetEntropyBudgetBytes(size_t bytes) {
+    std::lock_guard<std::mutex> lk(entropyCtxMu_);
+    entropyBudget_.budgetBytes = bytes;
+}
+
+size_t VulkanCompute::EntropyPoolBytes() const {
+    std::lock_guard<std::mutex> lk(entropyCtxMu_);
+    size_t b = 0;
+    for (const auto& c : entropyContexts_) b += c.enc.size + c.dec.size;
+    return b;
+}
+
+// G06: move a device buffer into an independently refcounted lease.
+int VulkanCompute::AcquireDeviceLease(DeviceBuf&& buf) {
+    std::lock_guard<std::mutex> lk(leaseMu_);
+    DeviceLease l;
+    l.buf = std::move(buf);
+    l.refcount = 1;
+    l.generation = static_cast<uint64_t>(deviceLeases_.size()) + 1;
+    deviceLeases_.push_back(std::move(l));
+    return static_cast<int>(deviceLeases_.size() - 1);
+}
+
+// G11: a shared consumer retains the lease (refcount++).
+bool VulkanCompute::RetainDeviceLease(int id) {
+    std::lock_guard<std::mutex> lk(leaseMu_);
+    if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size()) return false;
+    DeviceLease& l = deviceLeases_[id];
+    if (l.refcount == 0) return false;
+    ++l.refcount;
     return true;
+}
+
+// G11: release a lease; the device buffer is destroyed only at refcount 0.
+void VulkanCompute::ReleaseDeviceLease(int id) {
+    std::lock_guard<std::mutex> lk(leaseMu_);
+    if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size()) return;
+    DeviceLease& l = deviceLeases_[id];
+    if (l.refcount > 0) --l.refcount;
+    if (l.refcount == 0 && l.buf) destroyBuffer(l.buf);
+}
+
+// G06: complete a ticket by transferring the device-resident result into a
+// lease that survives context reuse. Returns the lease id, or -1 on failure.
+int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) {
+    const int idx = TicketIndex(ticket);
+    const uint64_t gen = TicketGen(ticket);
+    EntropyContext* ctxp = nullptr;
+    {
+        std::unique_lock<std::mutex> lk(entropyCtxMu_);
+        if (idx < 0 || static_cast<size_t>(idx) >= entropyContexts_.size()) return -1;
+        EntropyContext& c = entropyContexts_[static_cast<size_t>(idx)];
+        if (!c.inFlight || c.generation != gen) return -1;   // stale ticket
+        ctxp = &c;
+        c.inFlight = false;
+    }
+    EntropyContext& ctx = *ctxp;
+    const size_t doneBytes = ctx.decBytes;
+    VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
+    vkDestroyFence(device_, ctx.fence, nullptr);
+    if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
+    vkResetDescriptorPool(device_, ctx.descPool, 0);
+    ctx.fence = VK_NULL_HANDLE;
+    ctx.decBytes = 0; ctx.cancelled = false;
+    int lease = -1;
+    if (ok) {
+        DeviceBuf moved = std::move(ctx.dec);
+        ctx.dec = DeviceBuf{};
+        ctx.decWords = 0;   // context recreates its dec buffer on next use
+        lease = AcquireDeviceLease(std::move(moved));
+    }
+    {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        entropyBudget_.outstandingBytes =
+            (doneBytes <= entropyBudget_.outstandingBytes) ? entropyBudget_.outstandingBytes - doneBytes : 0;
+    }
+    ReleaseEntropyContext(idx);
+    return lease;
+}
+
+// G09: submit-or-join by canonical block identity. The first consumer submits
+// an async reconstruction; later consumers for the same block join the shared
+// ticket (waiters++). The dedup table is keyed by (hash, decBytes).
+int VulkanCompute::SubmitBlockShared(const BlockKey& key, const uint8_t* enc,
+                                     size_t encBytes) {
+    std::lock_guard<std::mutex> lk(dedupMu_);
+    auto it = blockDedup_.find(key);
+    if (it != blockDedup_.end() && it->second.ticket >= 0 && !it->second.completed) {
+        ++it->second.waiters;
+        return it->second.ticket;
+    }
+    int t = SubmitEntropyAsync(enc, encBytes, key.decBytes);
+    if (t < 0) return -1;
+    InFlightBlock b;
+    b.ticket = t;
+    b.waiters = 1;
+    blockDedup_[key] = b;
+    return t;
+}
+
+// G09/G06/G11: each waiter completes by downloading from the shared
+// device-resident lease; the last waiter releases the lease and erases the entry.
+bool VulkanCompute::CompleteBlockShared(const BlockKey& key, uint8_t* hostDst,
+                                        uint64_t timeoutNs) {
+    std::lock_guard<std::mutex> lk(dedupMu_);
+    auto it = blockDedup_.find(key);
+    if (it == blockDedup_.end()) return false;
+    InFlightBlock& b = it->second;
+    if (!b.completed) {
+        int lease = CompleteEntropyTicketToLease(b.ticket, timeoutNs);
+        if (lease < 0) return false;
+        b.lease = lease;
+        b.completed = true;
+        b.ticket = -1;
+    }
+    bool ok = true;
+    if (hostDst && b.lease >= 0) {
+        std::lock_guard<std::mutex> ll(leaseMu_);
+        DeviceLease& dl = deviceLeases_[static_cast<size_t>(b.lease)];
+        if (dl.buf) ok = DownloadVector(dl.buf, reinterpret_cast<float*>(hostDst), (key.decBytes + 3) / 4);
+    }
+    if (b.waiters > 0) --b.waiters;
+    if (b.waiters == 0) {
+        if (b.lease >= 0) {
+            std::lock_guard<std::mutex> ll(leaseMu_);
+            ReleaseDeviceLease(b.lease);
+        }
+        blockDedup_.erase(it);
+    }
+    return ok;
+}
+
+// G11: request-scoped cancellation of a shared block. The in-flight submission
+// is marked cancelled; reclamation still happens when waiters complete.
+void VulkanCompute::CancelBlockShared(const BlockKey& key) {
+    std::lock_guard<std::mutex> lk(dedupMu_);
+    auto it = blockDedup_.find(key);
+    if (it == blockDedup_.end()) return;
+    it->second.cancelled = true;
+    if (it->second.ticket >= 0) CancelEntropyTicket(it->second.ticket);
+}
+
+// G05: real adaptive batch submission. Each batch submits up to `target`
+// independent blocks concurrently (one per leased context), then completes them
+// into device-resident leases. The target adapts from measured throughput and is
+// capped at the context-pool size to avoid submit-phase starvation.
+std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
+    const std::vector<BlockReq>& reqs) {
+    std::vector<BatchOut> out(reqs.size());
+    if (reqs.empty()) return out;
+    if (!EnsureEntropyDecodePipeline()) return out;
+    size_t target = entropyBatchTarget_;
+    if (target > entropyContextTarget_) target = entropyContextTarget_;
+    if (target == 0) target = 1;
+    const uint64_t startNs = nowNs();
+    size_t processed = 0;
+    for (size_t base = 0; base < reqs.size(); base += target) {
+        const size_t end = (base + target < reqs.size()) ? base + target : reqs.size();
+        // Submit phase: one context per block (bounded by pool size).
+        std::vector<int> tickets(end - base, -1);
+        for (size_t i = base; i < end; ++i)
+            tickets[i - base] = SubmitEntropyAsync(reqs[i].enc, reqs[i].encBytes, reqs[i].key.decBytes);
+        // Complete phase: transfer each result into a device-resident lease.
+        for (size_t i = base; i < end; ++i) {
+            const int t = tickets[i - base];
+            out[i].index = i;
+            if (t < 0) { out[i].ok = false; out[i].lease = -1; continue; }
+            const int lease = CompleteEntropyTicketToLease(t, 30000000000ull);
+            out[i].lease = lease;
+            out[i].ok = (lease >= 0);
+        }
+        processed = end;
+    }
+    // Adapt the batch target from measured throughput (blocks/second).
+    const uint64_t elapsedNs = nowNs() - startNs;
+    if (elapsedNs > 0 && processed > 0) {
+        const double rate = static_cast<double>(processed) * 1e9 / static_cast<double>(elapsedNs);
+        if (rate > 200.0) {
+            if (entropyBatchTarget_ < entropyContextTarget_) ++entropyBatchTarget_;
+        } else if (rate < 50.0) {
+            if (entropyBatchTarget_ > 1) --entropyBatchTarget_;
+        }
+    }
+    return out;
+}
+
+bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
+                                          uint8_t* dec, size_t decBytes) {
+    if (lostSeq_.lost) return false;
+    if (!enc || !dec || encBytes == 0 || decBytes == 0) return false;
+    // D10-G (G02/G03): lease an INDEPENDENT dispatch context. The context owns
+    // its encoded/decoded buffers, command pool and descriptor pool for the
+    // whole submit+wait, so parallel block reconstruction never shares mutable
+    // dispatch state and no global dispatch lock is held across recording,
+    // execution, fence wait or readback. This removes both the shared-Scratch
+    // race and the fused_ fallback dependency.
+    if (!EnsureEntropyDecodePipeline()) return false;
+    const int ctxIdx = AcquireEntropyContext();
+    if (ctxIdx < 0) {
+        if (std::getenv("RAWRXD_ENTROPY_TRACE"))
+            std::fprintf(stderr, "[ENTROPY_CTX_FAIL] stage=0 (acquire)\n");
+        return false;
+    }
+    EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
+    bool ok = false;
+    int failStage = 0;
+    do {
+        const size_t encWords = (encBytes + 3) / 4;
+        const size_t decWords = (decBytes + 3) / 4;
+        // Grow the context's own buffers on demand (exclusive ownership).
+        if (ctx.encWords < encWords) {
+            DeviceBuf nb{};
+            if (!createBuffer(encWords * 4,
+                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) { failStage = 1; break; }
+            destroyBuffer(ctx.enc); ctx.enc = nb; ctx.encWords = encWords;
+        }
+        if (ctx.decWords < decWords) {
+            DeviceBuf nb{};
+            if (!createBuffer(decWords * 4,
+                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) { failStage = 2; break; }
+            destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
+        }
+        if (!UploadVector(ctx.enc, reinterpret_cast<const float*>(enc), encWords)) { failStage = 3; break; }
+
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        VkDescriptorSetAllocateInfo ai{};
+        ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        ai.descriptorPool = ctx.descPool;
+        ai.descriptorSetCount = 1;
+        ai.pSetLayouts = &entropySetLayout_;
+        if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) { failStage = 4; break; }
+        VkDescriptorBufferInfo bi[2]{};
+        bi[0].buffer = ctx.enc.buffer; bi[0].offset = 0; bi[0].range = ctx.enc.size;
+        bi[1].buffer = ctx.dec.buffer; bi[1].offset = 0; bi[1].range = ctx.dec.size;
+        VkWriteDescriptorSet w[2]{};
+        w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = set; w[0].dstBinding = 0;
+        w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[0].pBufferInfo = &bi[0];
+        w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = set; w[1].dstBinding = 1;
+        w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[1].pBufferInfo = &bi[1];
+        vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
+
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        VkCommandBufferAllocateInfo cai{};
+        cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        cai.commandPool = ctx.cmdPool;
+        cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        cai.commandBufferCount = 1;
+        if (vkAllocateCommandBuffers(device_, &cai, &cmd) != VK_SUCCESS) { failStage = 5; break; }
+        VkCommandBufferBeginInfo bi2{};
+        bi2.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi2.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (vkBeginCommandBuffer(cmd, &bi2) != VK_SUCCESS) {
+            vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd); failStage = 6; break;
+        }
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyPipelineLayout_, 0, 1, &set, 0, nullptr);
+        struct { uint32_t encBytes; uint32_t decBytes; uint32_t payloadWordBase; } p{
+            static_cast<uint32_t>(encBytes), static_cast<uint32_t>(decBytes), 0u };
+        vkCmdPushConstants(cmd, entropyPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+        vkCmdDispatch(cmd, 1, 1, 1);
+        recordComputeBarrier(cmd);
+        if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+            vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd); failStage = 7; break;
+        }
+
+        VkFence fence = VK_NULL_HANDLE;
+        VkFenceCreateInfo fi{};
+        fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+        if (vkCreateFence(device_, &fi, nullptr, &fence) != VK_SUCCESS) {
+            vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd); failStage = 8; break;
+        }
+        VkSubmitInfo si{};
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1;
+        si.pCommandBuffers = &cmd;
+        // VkQueue is externally synchronized: ALWAYS serialize the submission
+        // (entropy decodes run on parallel reconstruction workers). The gate is
+        // held only for the submit call, never across the fence wait or readback.
+        VkResult submit = VK_ERROR_UNKNOWN;
+        {
+            std::unique_lock<std::recursive_mutex> globalLock(g_gpuSubmitGate);
+            submit = vkQueueSubmit(queue_, 1, &si, fence);
+        }
+        VkResult wait = VK_SUCCESS;
+        if (submit == VK_SUCCESS)
+            wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, 30000000000ull);
+        vkDestroyFence(device_, fence, nullptr);
+        vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
+        if (submit != VK_SUCCESS || wait != VK_SUCCESS) { failStage = (submit != VK_SUCCESS) ? 9 : 10; break; }
+
+        if (!DownloadVector(ctx.dec, reinterpret_cast<float*>(dec), decWords)) { failStage = 11; break; }
+        ok = true;
+    } while (false);
+    if (!ok && std::getenv("RAWRXD_ENTROPY_TRACE"))
+        std::fprintf(stderr, "[ENTROPY_CTX_FAIL] stage=%d enc=%zu dec=%zu\n", failStage, encBytes, decBytes);
+    // The fence has completed (or we failed before submit); safe to recycle the
+    // context's descriptor pool for the next lease.
+    vkResetDescriptorPool(device_, ctx.descPool, 0);
+    ReleaseEntropyContext(ctxIdx);
+    return ok;
 }
 
 } // namespace Deep2
