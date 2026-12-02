@@ -90,6 +90,21 @@ namespace Deep2
     // concurrent agents on different threads select devices independently.
     inline thread_local unsigned t_consumingDeviceSlot = 0;
 
+    // G07 (explicit request-scoped ownership): RAII guard that binds the
+    // consuming device to the request's forward scope and restores the prior
+    // value on exit. Unlike a bare thread-local set, ownership is explicitly
+    // scoped to the request lifetime, so an async workload that migrates
+    // threads can re-establish it by constructing a new scope.
+    struct RequestDeviceScope {
+        unsigned prev;
+        explicit RequestDeviceScope(unsigned slot) : prev(t_consumingDeviceSlot) {
+            t_consumingDeviceSlot = slot;
+        }
+        ~RequestDeviceScope() { t_consumingDeviceSlot = prev; }
+        RequestDeviceScope(const RequestDeviceScope&) = delete;
+        RequestDeviceScope& operator=(const RequestDeviceScope&) = delete;
+    };
+
     // ============================================================================
     // Weight Tensor - Real quantized weight storage
     // ============================================================================

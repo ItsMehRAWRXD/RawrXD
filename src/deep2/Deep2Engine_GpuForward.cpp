@@ -289,8 +289,9 @@ bool Deep2Engine::forwardLayerGpuResident(
     Gpu* gpu = getVulkanComputeSlot(slot);
     if (!gpu) return reject("reject: no gpu slot");
     // G07 defect 7: this slot is the actual consumer of any device-resident
-    // tensor acquired below; the package assembler must allocate on it.
-    setConsumingDeviceSlot(slot);
+    // tensor acquired below; the package assembler must target it. Explicit
+    // request-scoped ownership (RAII) — restored on scope exit.
+    const RequestDeviceScope devScope(slot);
     // Arena ownership belongs to the enclosing contiguous range (or the
     // multi-GPU slot owner), which calls ensureGpuForwardArena() once before
     // entering this layer loop. Re-entering arena initialization here can
