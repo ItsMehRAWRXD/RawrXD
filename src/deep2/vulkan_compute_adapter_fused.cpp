@@ -204,6 +204,10 @@ bool VulkanCompute::EnsureGemvActDevice(size_t inBytes, size_t outBytes) {
         const uint32_t hidden = inBytes / sizeof(float);
         const uint32_t rows = outBytes / sizeof(float);
         if (hidden == 0 || rows == 0) return false;
+        // The canonical forward path owns K/V and its arena geometry for the
+        // duration of a token.  A legacy host-pointer GEMV request must not
+        // replace that storage with a 1x1 scratch arena.
+        if (backend_->ForwardArenaInitialized()) return false;
         if (!backend_->EnsureForwardArena(hidden, hidden, 1, 1, 1, 1, 1)) return false;
         if (backend_->ArenaNormed().size < inBytes ||
             backend_->ArenaResidual().size < outBytes) {
@@ -271,6 +275,7 @@ bool VulkanCompute::DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
     Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
+        if (backend_->ForwardArenaInitialized()) return false;
         if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1)) return false;
     }
     if (!backend_->UploadVector(in, input, cols)) return false;
@@ -298,6 +303,7 @@ bool VulkanCompute::DispatchGEMVQ6kPacked(const void* packed, size_t bytes,
 
     Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
     if (in.size < static_cast<size_t>(cols) * sizeof(float)) {
+        if (backend_->ForwardArenaInitialized()) return false;
         if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1)) return false;
     }
     if (!backend_->UploadVector(in, input, cols)) return false;
@@ -307,6 +313,7 @@ bool VulkanCompute::DispatchGEMVQ6kPacked(const void* packed, size_t bytes,
     // kernel runs.
     Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
     if (out.size < static_cast<size_t>(rows) * sizeof(float)) {
+        if (backend_->ForwardArenaInitialized()) return false;
         if (!backend_->EnsureForwardArena(rows, rows, 1, 1, 1, 1, 1)) return false;
     }
     if (!backend_->DispatchGemvQuant(GGML_TYPE_Q6_K, packed, bytes, in, out, rows, cols)) {
@@ -364,6 +371,7 @@ bool VulkanCompute::DispatchGEMVPacked(const void* packed, size_t bytes,
         // initialization. Do not resize the shared forward arena here: this
         // adapter is called while fused command buffers are in flight, and a
         // per-call resize can destroy buffers referenced by queued work.
+        if (backend_->ForwardArenaInitialized()) return fail("arena_preserved");
         if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1))
             return fail("arena");
     }
@@ -935,6 +943,19 @@ bool VulkanCompute::DispatchGemvQ6kPacked(const void* packed, size_t bytes,
     Deep2::VulkanCompute::DeviceBuf bi = ToBackend(in);
     Deep2::VulkanCompute::DeviceBuf bo = ToBackend(out);
     if (!backend_->DispatchGemvQuant(GGML_TYPE_Q6_K, packed, bytes, bi, bo, rows, cols)) return false;
+    in = FromBackend(bi);
+    out = FromBackend(bo);
+    return true;
+}
+
+// G07: zero-copy forwarder to the backend lease dispatch.
+bool VulkanCompute::TryGemvFromLease(const std::string& name, int ggmlType,
+                                     DeviceBuf& in, DeviceBuf& out,
+                                     uint32_t rows, uint32_t cols) {
+    if (backend_ == nullptr) return false;
+    Deep2::VulkanCompute::DeviceBuf bi = ToBackend(in);
+    Deep2::VulkanCompute::DeviceBuf bo = ToBackend(out);
+    if (!backend_->TryGemvFromLease(name, ggmlType, bi, bo, rows, cols)) return false;
     in = FromBackend(bi);
     out = FromBackend(bo);
     return true;

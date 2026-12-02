@@ -18,6 +18,7 @@
 #include "ReapPhysicalBank.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -87,6 +88,8 @@ bool gpuPackedType(int type) noexcept {
     // Deep2::VulkanCompute::dispatchQuant, reached through
     // DispatchGemvQuant's type gate in src/deep2/vulkan_compute.cpp.
     return type == static_cast<int>(GGMLType::GGML_TYPE_Q8_0) ||
+           type == static_cast<int>(GGMLType::GGML_TYPE_Q5_0) ||
+           type == static_cast<int>(GGMLType::GGML_TYPE_Q5_1) ||
            type == static_cast<int>(GGMLType::GGML_TYPE_Q2_K) ||
            type == static_cast<int>(GGMLType::GGML_TYPE_Q3_K) ||
            type == static_cast<int>(GGMLType::GGML_TYPE_Q4_K) ||
@@ -96,8 +99,12 @@ bool gpuPackedType(int type) noexcept {
 }
 
 bool usableWeight(const WeightTensor& wt) noexcept {
-    return wt.data != nullptr && wt.rows != 0 && wt.cols != 0 &&
+    return (wt.data != nullptr || wt.hasLogicalBacking()) && wt.rows != 0 && wt.cols != 0 &&
            wt.sizeBytes != 0 && wt.rows <= UINT32_MAX && wt.cols <= UINT32_MAX;
+}
+
+const WeightTensor& mixerNormWeight(const LayerWeights& lw) noexcept {
+    return lw.ffnNorm.hasLogicalBacking() ? lw.ffnNorm : lw.attnPostNorm;
 }
 
 const float* ensureF32(
@@ -129,10 +136,10 @@ const float* ensureF32(
 }
 
 bool denseLayerReady(const LayerWeights& lw) noexcept {
-    const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
+    const WeightTensor& wo = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
     return usableWeight(lw.attnNorm) && usableWeight(lw.wq) &&
            usableWeight(lw.wk) && usableWeight(lw.wv) && usableWeight(wo) &&
-           usableWeight(lw.ffnNorm) && usableWeight(lw.wGate) &&
+           usableWeight(mixerNormWeight(lw)) && usableWeight(lw.wGate) &&
            usableWeight(lw.wUp) && usableWeight(lw.wDown);
 }
 
@@ -150,7 +157,7 @@ bool layerIsMla(const LayerWeights& lw) noexcept {
 bool mlaLayerReady(const LayerWeights& lw, bool isMoe) noexcept {
     // The output projection may be stored in lw.wo (raw load) or lw.attnO
     // (mapped load); denseLayerReady resolves the same alias.
-    const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
+    const WeightTensor& wo = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
     // MoE layers carry no dense FFN tensors; their experts live in the proxy.
     const bool ffnReady = isMoe ? true
         : (usableWeight(lw.wGate) && usableWeight(lw.wUp) && usableWeight(lw.wDown));
@@ -160,7 +167,21 @@ bool mlaLayerReady(const LayerWeights& lw, bool isMoe) noexcept {
         (usableWeight(lw.attnQ_a) && usableWeight(lw.attnQ_b));
     return usableWeight(lw.attnNorm) && queryReady &&
            usableWeight(wo) &&
-           usableWeight(lw.ffnNorm) && ffnReady;
+           usableWeight(mixerNormWeight(lw)) && ffnReady;
+}
+
+// The pure-MoE Vulkan graph is the production path when a Vulkan device is
+// selected.  It records bounded router/expert submissions and remains
+// transactionally rejectable: an explicit `RAWRXD_WHA_VULKAN_MOE=0` keeps the
+// CPU WHA path for driver quarantine or controlled comparison.  This avoids
+// making native MoE an accidental opt-in feature after its package-only path
+// has been validated on the target device.
+bool pureMoeVulkanOptIn() noexcept {
+    static const bool enabled = [] {
+        const char* v = std::getenv("RAWRXD_WHA_VULKAN_MOE");
+        return !(v && v[0] == '0' && v[1] == '\0');
+    }();
+    return enabled;
 }
 
 bool supportedDenseWeight(const WeightTensor& wt) noexcept {
@@ -230,7 +251,7 @@ bool Deep2Engine::ensureGpuForwardArena(unsigned slot) {
         largest = std::max(largest, weightBytes(lw.wq));
         largest = std::max(largest, weightBytes(lw.wk));
         largest = std::max(largest, weightBytes(lw.wv));
-        largest = std::max(largest, weightBytes(lw.wo.data ? lw.wo : lw.attnO));
+        largest = std::max(largest, weightBytes(lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO));
         largest = std::max(largest, weightBytes(lw.wGate));
         largest = std::max(largest, weightBytes(lw.wUp));
         largest = std::max(largest, weightBytes(lw.wDown));
@@ -266,13 +287,419 @@ bool Deep2Engine::forwardLayerGpuResident(
 
     Gpu* gpu = getVulkanComputeSlot(slot);
     if (!gpu) return reject("reject: no gpu slot");
-    if (!ensureGpuForwardArena(slot)) return reject("reject: ensureGpuForwardArena failed");
+    // Arena ownership belongs to the enclosing contiguous range (or the
+    // multi-GPU slot owner), which calls ensureGpuForwardArena() once before
+    // entering this layer loop. Re-entering arena initialization here can
+    // invalidate the persistent hidden/KV buffers between adjacent layers and
+    // turn a valid completed layer into an all-zero next-layer input.
     const LayerWeights& lw = modelWeights.layers[layer];
-    const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
+    const WeightTensor& wo = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
+    auto stageLogical = [&](const WeightTensor& wt, std::vector<uint8_t>& storage) -> const void* {
+        if (wt.data) return wt.data;
+        if (!wt.deferredRom || !elasticResidency_ || wt.name.empty()) return nullptr;
+        ElasticResidencyManager::RangeRequest req{};
+        req.tensorName = wt.name;
+        req.byteOffset = 0;
+        req.byteLength = wt.sizeBytes;
+        req.alignment = 4096;
+        ElasticResidencyManager::RangeHandle lease{};
+        const auto status = elasticResidency_->AcquireRange(req, lease);
+        if (status != ElasticResidencyManager::AcquireStatus::Ready ||
+            !lease.ready || !lease.cpuPtr) return nullptr;
+        storage.resize(wt.sizeBytes);
+        std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        elasticResidency_->ReleaseRange(lease.leaseId);
+        return storage.data();
+    };
+
+    // Nemotron-H SSM layers are a real fourth topology.  They do not expose
+    // attention projections, so they must not enter the attention readiness
+    // checks below.  The SSM core uses the canonical ggml Vulkan conv/scan
+    // operators while retaining the existing Deep2 range-backed projections
+    // and recurrent state ownership.
+    const bool ssmOnlyLayer = lw.hasSSM && !usableWeight(lw.wq) &&
+        lw.ssmIn.hasLogicalBacking() && lw.ssmOut.hasLogicalBacking() &&
+        lw.ssmA.hasLogicalBacking() && lw.ssmD.hasLogicalBacking() &&
+        lw.ssmConv1d.hasLogicalBacking() &&
+        lw.ssmConv1dBias.hasLogicalBacking() &&
+        lw.ssmDtBias.hasLogicalBacking() && lw.ssmNorm.hasLogicalBacking();
+    if (ssmOnlyLayer) {
+        const uint32_t hidden = static_cast<uint32_t>(modelWeights.hiddenDim);
+        if (!ownRecording && !gpuForwardTraceEnabled()) {
+            // The caller owns the fused recording in this mode; no special
+            // action is required here.
+        }
+        std::vector<float> input(hidden, 0.0f), normed(hidden, 0.0f),
+            ssmOutput(hidden, 0.0f);
+        if (!gpu->DownloadBuf(gpu->ArenaHidden(), input.data(), hidden))
+            return reject("reject: SSM input download failed");
+        // RMSNormW is range-aware and therefore remains valid for a logical
+        // deferred operand; this avoids manufacturing a permanent host
+        // pointer merely to enter the GPU SSM lane.
+        // Nemotron-H SSM-only blocks normalize the mixer input with the
+        // dedicated ffn_norm, exactly as the canonical CPU forward path does.
+        // attn_norm is only the fallback for older bindings that do not carry
+        // a separate mixer norm.  Using attn_norm unconditionally changes the
+        // recurrent input after the first token and breaks CPU/GPU decode
+        // parity even when the initial token happens to match.
+        const WeightTensor& ssmMixerNorm = lw.ffnNorm.hasLogicalBacking()
+            ? lw.ffnNorm : lw.attnNorm;
+        RMSNormW(ssmMixerNorm, input.data(), normed.data(), hidden,
+                 modelWeights.normEps);
+        if (gpuForwardTraceEnabled() && layer == 0) {
+            double in2 = 0.0, norm2 = 0.0;
+            for (uint32_t i = 0; i < hidden; ++i) {
+                in2 += static_cast<double>(input[i]) * input[i];
+                norm2 += static_cast<double>(normed[i]) * normed[i];
+            }
+            std::fprintf(stderr,
+                "[GPU_SSM_INPUT] layer=0 in_l2=%.9e norm_l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                std::sqrt(in2), std::sqrt(norm2), normed[0], normed[1], normed[2], normed[3]);
+            std::fflush(stderr);
+        }
+        // computeSSM retains the production range leases and recurrent state;
+        // with RAWRXD_WHA_VULKAN_SSM=1 its conv and selective scan stages are
+        // dispatched through GenericVulkan rather than a host substitute.
+        computeSSM(layer, normed.data(), ssmOutput.data());
+        if (ownRecording && !gpu->BeginFusedLayer())
+            return reject("reject: SSM output BeginFusedLayer failed");
+        if (!gpu->UploadBuf(gpu->ArenaDown(), ssmOutput.data(), hidden) ||
+            !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
+                                      gpu->ArenaHidden(), hidden)) {
+            if (ownRecording) (void)gpu->EndFusedLayer();
+            return reject("reject: SSM residual dispatch failed");
+        }
+        if (ownRecording && !gpu->EndFusedLayer())
+            return reject("reject: SSM residual submit failed");
+        if (gpuForwardTraceEnabled()) {
+            static bool s_ssmBoundaryTrace = false;
+            if (!s_ssmBoundaryTrace) {
+                s_ssmBoundaryTrace = true;
+                std::vector<float> boundary(hidden, 0.0f);
+                const bool downloaded = gpu->DownloadHidden(boundary.data(), hidden);
+                double sumsq = 0.0;
+                size_t bad = 0;
+                if (downloaded) {
+                    for (float v : boundary) {
+                        if (!std::isfinite(v)) ++bad;
+                        else sumsq += static_cast<double>(v) * static_cast<double>(v);
+                    }
+                }
+                std::fprintf(stderr,
+                    "[GPU_SSM_BOUNDARY] layer=%u dl=%d bad=%zu norm=%.9e first=%.9e %.9e %.9e %.9e\n",
+                    layer, downloaded ? 1 : 0, bad, std::sqrt(sumsq),
+                    boundary[0], boundary[1], boundary[2], boundary[3]);
+                std::fflush(stderr);
+            }
+        }
+        ++gpuFwd_.rmsNormOps;
+        ++gpuFwd_.ffnNormOps;
+        ++gpuFwd_.ffnActOps;
+        ++gpuFwd_.ffnResidualOps;
+        ++gpuFwd_.forwardLayers;
+        GpuTransfer_RecordFwdLayerExec(1);
+        if (gpuForwardTraceEnabled()) {
+            std::fprintf(stderr, "[GPU_FORWARD_TRACE] SSM layer=%u conv/scan Vulkan path completed\n", layer);
+            std::fflush(stderr);
+        }
+        return true;
+    }
+
+    // Nemotron-H also contains pure MoE mixer layers.  These have a router,
+    // shared/routed experts and a pre-block norm, but deliberately no Q/K/V or
+    // attention output tensors.  Run the same native router and expert kernels
+    // used by the attention+MoE path instead of rejecting the whole token.
+    const bool pureMoeLayer = modelWeights.isMoE && !usableWeight(lw.wq) &&
+        usableWeight(lw.moeRouter) &&
+        (lw.ffnNorm.hasLogicalBacking() || lw.attnNorm.hasLogicalBacking());
+    if (pureMoeLayer) {
+        // Do not let an unenabled pure-MoE graph enter the partial GPU
+        // transaction.  The previous readiness pass classified this topology
+        // as attention-only, executed preceding layers, then disabled Vulkan
+        // after the first pure-MoE layer rejected it.  That was both wasteful
+        // and unsafe on a device that had already accepted submissions.
+        if (!pureMoeVulkanOptIn())
+            return reject("reject: pure MoE Vulkan graph not enabled");
+        // Router/expert helpers return host-visible results and therefore need
+        // a completed submission before the next operand is acquired.  Do not
+        // place this graph inside the caller's all-layer fused command buffer;
+        // each helper below owns a bounded submit/wait interval instead.
+        if (!ownRecording)
+            return reject("reject: pure MoE requires bounded submissions");
+        const uint32_t hidden = static_cast<uint32_t>(modelWeights.hiddenDim);
+        const uint32_t topK = static_cast<uint32_t>(modelWeights.numExpertsPerToken);
+        const uint32_t expertDim = static_cast<uint32_t>(moeConfig_.expertDim);
+        if (!hidden || !topK || !expertDim) return reject("reject: pure MoE zero geometry");
+        auto pureMoeFail = [&](const char* why) -> bool {
+            return reject(why);
+        };
+        std::vector<float> input(hidden), normed(hidden), ffn(hidden, 0.0f);
+        // Use the backend-owned hidden download for the host-visible router
+        // boundary.  The generic DownloadBuf path can be rejected while a
+        // slot has just drained a fused command buffer (notably in the
+        // dual-GPU split); DownloadHidden uses the same completed arena but
+        // the adapter's completion-aware transfer contract.
+        if (!gpu->DownloadHidden(input.data(), hidden))
+            return pureMoeFail("reject: pure MoE input download failed");
+        // Pure mixer/MoE blocks enter computeMoEFFN after the dedicated mixer
+        // norm (ffn_norm).  Attention-only blocks use attn_norm instead.  The
+        // old GPU-only branch always used attn_norm, so it fed a different
+        // vector to the router than the canonical CPU path and selected a
+        // different expert set even when the hidden input was identical.
+        const WeightTensor& mixerNorm = lw.ffnNorm.hasLogicalBacking()
+            ? lw.ffnNorm : lw.attnNorm;
+        RMSNormW(mixerNorm, input.data(), normed.data(), hidden,
+                 modelWeights.normEps);
+        if (gpuForwardTraceEnabled()) {
+            double inputSumsq = 0.0;
+            double normedSumsq = 0.0;
+            size_t inputBad = 0;
+            size_t normedBad = 0;
+            for (uint32_t i = 0; i < hidden; ++i) {
+                if (!std::isfinite(input[i])) ++inputBad;
+                else inputSumsq += static_cast<double>(input[i]) * input[i];
+                if (!std::isfinite(normed[i])) ++normedBad;
+                else normedSumsq += static_cast<double>(normed[i]) * normed[i];
+            }
+            std::fprintf(stderr,
+                "[GPU_PURE_MOE_INPUT] layer=%u input_bad=%zu input_norm=%.9e "
+                "normed_bad=%zu normed_norm=%.9e first=%.9e %.9e %.9e %.9e\n",
+                layer, inputBad, std::sqrt(inputSumsq), normedBad,
+                std::sqrt(normedSumsq), normed[0], normed[1], normed[2], normed[3]);
+            std::fflush(stderr);
+        }
+
+        std::vector<uint8_t> routerStorage;
+        const void* routerBytes = stageLogical(lw.moeRouter, routerStorage);
+        if (!routerBytes) return pureMoeFail("reject: pure MoE router range unavailable");
+        WeightTensor routerResident = lw.moeRouter;
+        routerResident.data = const_cast<void*>(routerBytes);
+        routerResident.deferredRom = false;
+        const float* routerF32 = ensureF32(routerResident, vulkanWeightF32_);
+        if (!routerF32) return pureMoeFail("reject: pure MoE router dequant failed");
+        Gpu::GpuWeightView routerView{routerF32,
+            lw.moeRouter.rows * sizeof(float), static_cast<int>(GGMLType::GGML_TYPE_F32),
+            static_cast<uint32_t>(lw.moeRouter.rows), hidden,
+            weightKey(lw.moeRouter)};
+        std::vector<int> expertIds(topK, -1);
+        std::vector<float> expertWeights(topK, 0.0f);
+        if (!gpu->DispatchRouter(routerView, normed.data(), expertIds,
+                                 expertWeights, static_cast<int>(topK)))
+            return pureMoeFail("reject: pure MoE router dispatch failed");
+
+        // DispatchRouter is retained as a real GPU router submission and as a
+        // transport/diagnostic check, but its device-side selection is not the
+        // model's routing contract.  The production CPU router owns scoring
+        // (sigmoid vs softmax), correction bias, group limits, tie breaking
+        // and final weight normalization.  Use that same contract here so
+        // native Vulkan expert execution cannot silently diverge from CPU.
+        if (layer >= moeRouters_.size() || !moeRouters_[layer])
+            return pureMoeFail("reject: pure MoE canonical router unavailable");
+        const TokenRoute canonicalRoute = moeRouters_[layer]->Route(normed.data());
+        if (canonicalRoute.topExperts.size() != topK)
+            return pureMoeFail("reject: pure MoE canonical top-k mismatch");
+        if (gpuForwardTraceEnabled() && layer == 1) {
+            std::fprintf(stderr, "[GPU_PURE_MOE_DEVICE_ROUTE] layer=1 ids=");
+            for (uint32_t i = 0; i < topK; ++i) {
+                if (i) std::fputc(',', stderr);
+                std::fprintf(stderr, "%d", expertIds[i]);
+            }
+            std::fprintf(stderr, " weights=");
+            for (uint32_t i = 0; i < topK; ++i) {
+                if (i) std::fputc(',', stderr);
+                std::fprintf(stderr, "%.9g", expertWeights[i]);
+            }
+            std::fputc('\n', stderr);
+        }
+        for (uint32_t i = 0; i < topK; ++i) {
+            expertIds[i] = canonicalRoute.topExperts[i].expertId;
+            expertWeights[i] = canonicalRoute.topExperts[i].weight;
+        }
+
+        if (gpuForwardTraceEnabled() && layer == 1) {
+            std::fprintf(stderr, "[GPU_PURE_MOE_ROUTE] layer=1 ids=");
+            for (uint32_t i = 0; i < topK; ++i) {
+                if (i) std::fputc(',', stderr);
+                std::fprintf(stderr, "%d", expertIds[i]);
+            }
+            std::fprintf(stderr, " weights=");
+            for (uint32_t i = 0; i < topK; ++i) {
+                if (i) std::fputc(',', stderr);
+                std::fprintf(stderr, "%.9g", expertWeights[i]);
+            }
+            std::fputc('\n', stderr);
+            std::fflush(stderr);
+        }
+
+        // Keep the package/runtime receipt tied to the route actually used by
+        // this native pure-MoE graph.  The hybrid attention+MoE branch records
+        // these counters below, but the pure branch previously omitted them,
+        // making a successful GPU route appear as ROUTE_OK=0 even though every
+        // expert acquisition completed.  This is observational only: routing
+        // and admission remain owned by the canonical router/provider path.
+        ReapPhysicalNoteTopK(static_cast<uint32_t>(expertIds.size()), topK);
+        for (const int expertId : expertIds) {
+            if (expertId >= 0)
+                ReapPhysicalNoteRoute(static_cast<uint32_t>(expertId),
+                                      ReapPhysicalExpertAllowed(static_cast<uint32_t>(expertId)));
+        }
+
+        auto runExpert = [&](const Gpu::GpuWeightView& gate,
+                             const Gpu::GpuWeightView& up,
+                             const Gpu::GpuWeightView& down,
+                             float scale,
+                             bool reluSquared,
+                             bool siluOnly,
+                             int traceExpert) -> bool {
+            std::vector<float> expertOutput(hidden, 0.0f);
+            if (!gpu->RunExpertFFN(gate, up, down, normed.data(),
+                                   expertOutput.data(), hidden, up.rows,
+                                   workEpoch_, reluSquared, siluOnly)) return false;
+            if (gpuForwardTraceEnabled() && layer == 1) {
+                double ss = 0.0;
+                for (float v : expertOutput) ss += static_cast<double>(v) * v;
+                std::fprintf(stderr,
+                    "[GPU_PURE_MOE_EXPERT] layer=1 id=%d scale=%.9g mode=%s l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                    traceExpert, scale,
+                    reluSquared ? "relu2" : (siluOnly ? "silu" : "swiglu"),
+                    std::sqrt(ss), expertOutput[0], expertOutput[1],
+                    expertOutput[2], expertOutput[3]);
+                std::fflush(stderr);
+            }
+            for (uint32_t j = 0; j < hidden; ++j) ffn[j] += expertOutput[j] * scale;
+            return true;
+        };
+
+        // Shared expert: support both gated three-projection and the
+        // Nemotron two-projection up->SiLU->down layout by aliasing gate to up.
+        if (lw.moeSharedUp.hasLogicalBacking() && lw.moeSharedDown.hasLogicalBacking()) {
+            std::vector<uint8_t> sg, su, sd;
+            const void* gp = stageLogical(lw.moeSharedGate, sg);
+            const void* up = stageLogical(lw.moeSharedUp, su);
+            const void* dn = stageLogical(lw.moeSharedDown, sd);
+            if (!up || !dn) return pureMoeFail("reject: pure MoE shared range unavailable");
+            const uint32_t sharedDim = static_cast<uint32_t>(lw.moeSharedUp.rows);
+            Gpu::GpuWeightView uv{up, lw.moeSharedUp.sizeBytes, lw.moeSharedUp.type,
+                                  sharedDim, hidden, weightKey(lw.moeSharedUp)};
+            Gpu::GpuWeightView gv = gp
+                ? Gpu::GpuWeightView{gp, lw.moeSharedGate.sizeBytes, lw.moeSharedGate.type,
+                                     sharedDim, hidden, weightKey(lw.moeSharedGate)}
+                : uv;
+            Gpu::GpuWeightView dv{dn, lw.moeSharedDown.sizeBytes, lw.moeSharedDown.type,
+                                  hidden, sharedDim, weightKey(lw.moeSharedDown)};
+            if (!runExpert(gv, uv, dv, 1.0f, false, !gp, -1))
+                return pureMoeFail("reject: pure MoE shared dispatch failed");
+        }
+
+        for (uint32_t k = 0; k < topK; ++k) {
+            const int expertId = expertIds[k];
+            if (expertId < 0) return pureMoeFail("reject: pure MoE invalid route");
+            const WeightTensor* gateWt = nullptr;
+            const WeightTensor* upWt = nullptr;
+            const WeightTensor* downWt = nullptr;
+            WeightTensor gateProxy, upProxy, downProxy;
+            MoEWeightHandle handle{};
+            if (static_cast<size_t>(expertId) < lw.moeUp.size() &&
+                static_cast<size_t>(expertId) < lw.moeDown.size()) {
+                gateWt = static_cast<size_t>(expertId) < lw.moeGate.size()
+                    ? &lw.moeGate[expertId] : nullptr;
+                upWt = &lw.moeUp[expertId];
+                downWt = &lw.moeDown[expertId];
+            } else if (moeWeightProxy_ && moeWeightProxy_->IsAttached() && moeWeightsLoader_) {
+                handle = moeWeightProxy_->Acquire(static_cast<int>(layer), expertId);
+                if (!handle.valid || !handle.upWeights || !handle.downWeights)
+                    return pureMoeFail("reject: pure MoE proxy acquisition failed");
+                for (const auto& info : moeWeightsLoader_->GetExpertProjections()) {
+                    if (info.layerIdx != static_cast<int>(layer) || info.expertIdx != -1) continue;
+                    if (info.proj == ExpertProjection::Gate && handle.gateWeights) {
+                        gateProxy.data = const_cast<void*>(handle.gateWeights);
+                        gateProxy.type = static_cast<int>(info.type);
+                        gateProxy.rows = expertDim; gateProxy.cols = hidden;
+                        gateProxy.sizeBytes = info.bytesPerExpert; gateProxy.name = "proxy.gate";
+                        gateWt = &gateProxy;
+                    } else if (info.proj == ExpertProjection::Up) {
+                        upProxy.data = const_cast<void*>(handle.upWeights);
+                        upProxy.type = static_cast<int>(info.type);
+                        upProxy.rows = expertDim; upProxy.cols = hidden;
+                        upProxy.sizeBytes = info.bytesPerExpert; upProxy.name = "proxy.up";
+                        upWt = &upProxy;
+                    } else if (info.proj == ExpertProjection::Down) {
+                        downProxy.data = const_cast<void*>(handle.downWeights);
+                        downProxy.type = static_cast<int>(info.type);
+                        downProxy.rows = hidden; downProxy.cols = expertDim;
+                        downProxy.sizeBytes = info.bytesPerExpert; downProxy.name = "proxy.down";
+                        downWt = &downProxy;
+                    }
+                }
+            }
+            if (!upWt || !downWt) return pureMoeFail("reject: pure MoE expert mapping failed");
+            std::vector<uint8_t> sg, su, sd;
+            const void* gp = gateWt ? stageLogical(*gateWt, sg) : nullptr;
+            const void* up = stageLogical(*upWt, su);
+            const void* dn = stageLogical(*downWt, sd);
+            if (!up || !dn) return pureMoeFail("reject: pure MoE expert range unavailable");
+            Gpu::GpuWeightView uv{up, upWt->sizeBytes, upWt->type,
+                                  static_cast<uint32_t>(upWt->rows), hidden,
+                                  weightKey(*upWt)};
+            Gpu::GpuWeightView gv = gp
+                ? Gpu::GpuWeightView{gp, gateWt->sizeBytes, gateWt->type,
+                                     static_cast<uint32_t>(gateWt->rows), hidden,
+                                     weightKey(*gateWt)} : uv;
+            Gpu::GpuWeightView dv{dn, downWt->sizeBytes, downWt->type,
+                                  hidden, static_cast<uint32_t>(downWt->cols),
+                                  weightKey(*downWt)};
+            if (!runExpert(gv, uv, dv, expertWeights[k], gateWt == nullptr, false,
+                           expertId))
+                return pureMoeFail("reject: pure MoE expert dispatch failed");
+        }
+        if (gpuForwardTraceEnabled()) {
+            double ffnSumsq = 0.0;
+            size_t ffnBad = 0;
+            for (float v : ffn) {
+                if (!std::isfinite(v)) ++ffnBad;
+                else ffnSumsq += static_cast<double>(v) * static_cast<double>(v);
+            }
+            std::fprintf(stderr,
+                "[GPU_PURE_MOE_OUTPUT] layer=%u bad=%zu norm=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+                layer, ffnBad, std::sqrt(ffnSumsq), ffn[0], ffn[1], ffn[2],
+                ffn[3], ffn[4], ffn[5]);
+            std::fflush(stderr);
+        }
+        if (!gpu->UploadBuf(gpu->ArenaDown(), ffn.data(), hidden) ||
+            !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
+                                      gpu->ArenaHidden(), hidden))
+            return pureMoeFail("reject: pure MoE residual dispatch failed");
+        if (gpuForwardTraceEnabled()) {
+            std::vector<float> residual(hidden, 0.0f);
+            const bool downloaded = gpu->DownloadHidden(residual.data(), hidden);
+            double residualSumsq = 0.0;
+            size_t residualBad = 0;
+            if (downloaded) {
+                for (float v : residual) {
+                    if (!std::isfinite(v)) ++residualBad;
+                    else residualSumsq += static_cast<double>(v) * static_cast<double>(v);
+                }
+            }
+            std::fprintf(stderr,
+                "[GPU_PURE_MOE_RESIDUAL] layer=%u dl=%d bad=%zu norm=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+                layer, downloaded ? 1 : 0, residualBad, std::sqrt(residualSumsq),
+                residual[0], residual[1], residual[2], residual[3], residual[4], residual[5]);
+            std::fflush(stderr);
+        }
+        ++gpuFwd_.routerOps;
+        ++gpuFwd_.expertOps;
+        ++gpuFwd_.ffnResidualOps;
+        ++gpuFwd_.forwardLayers;
+        GpuTransfer_RecordFwdLayerExec(1);
+        return true;
+    }
     
     // Check if layer is ready for GPU execution
     // MLA layers need different weights than dense layers
     bool layerReady = false;
+    const bool attentionOnlyLayer = !lw.hasSSM && lw.moeGate.empty() &&
+        !usableWeight(lw.wGate) && !usableWeight(lw.wUp) &&
+        !usableWeight(lw.wDown) && !usableWeight(lw.moeRouter);
     
     if (layerIsMla(lw)) {
         // MLA layer detected from the loaded tensors (attnKV_a_mqa + attnK_b,
@@ -283,7 +710,7 @@ bool Deep2Engine::forwardLayerGpuResident(
             : (usableWeight(lw.wGate) && usableWeight(lw.wUp) && usableWeight(lw.wDown));
         // Output projection aliases lw.wo on the raw load path and lw.attnO on
         // the mapped path; resolve the alias before testing readiness.
-        const WeightTensor& woReady = lw.wo.data ? lw.wo : lw.attnO;
+        const WeightTensor& woReady = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
         // Architecture-aware query validation: direct-Q MLA keeps the full Q in
         // wq; low-rank (compressed) MLA uses attn_q_a -> norm -> attn_q_b and has
         // NO wq.  Require whichever the model actually provides.
@@ -294,17 +721,26 @@ bool Deep2Engine::forwardLayerGpuResident(
                      usableWeight(woReady) &&
                      usableWeight(lw.attnKV_a_mqa) &&
                      usableWeight(lw.attnK_b) &&
-                     usableWeight(lw.ffnNorm) &&
+                     usableWeight(mixerNormWeight(lw)) &&
                      ffnReady;
+    } else if (attentionOnlyLayer) {
+        // Attention-only blocks have no mixer norm or FFN operands.  They
+        // still need the complete Q/K/V/O attention set, and are completed by
+        // the attention residual branch below.  The previous code sent them
+        // through denseLayerReady(), which incorrectly required a nonexistent
+        // FFN norm and rejected valid Nemotron attention layers.
+        layerReady = usableWeight(lw.attnNorm) &&
+                     usableWeight(lw.wq) && usableWeight(lw.wk) &&
+                     usableWeight(lw.wv) && usableWeight(wo);
     } else {
         // Standard-attention MoE layers carry their FFN projections in the
         // per-expert banks, not in the dense wGate/wUp/wDown fields.
         if (!lw.moeGate.empty() ||
-            (lw.moeRouter.data && moeWeightProxy_ && moeWeightProxy_->IsAttached())) {
+            (usableWeight(lw.moeRouter) && moeWeightProxy_ && moeWeightProxy_->IsAttached())) {
             layerReady = usableWeight(lw.attnNorm) &&
                          usableWeight(lw.wq) && usableWeight(lw.wk) &&
                          usableWeight(lw.wv) && usableWeight(wo) &&
-                         usableWeight(lw.ffnNorm) &&
+                         usableWeight(mixerNormWeight(lw)) &&
                          usableWeight(lw.moeRouter) &&
                          ((!lw.moeGate.empty() &&
                            lw.moeGate.size() == lw.moeUp.size() &&
@@ -316,7 +752,25 @@ bool Deep2Engine::forwardLayerGpuResident(
         }
     }
     
-    if (!layerReady) return reject("reject: layer not ready");
+    if (!layerReady) {
+        if (gpuForwardTraceEnabled()) {
+            std::fprintf(stderr,
+                "[GPU_FORWARD_TRACE] layer=%u not-ready mla=%d moeGate=%zu "
+                "router=%d proxy=%d attnNorm=%d q=%d k=%d v=%d wo=%d mixerNorm=%d "
+                "wqShape=%zu/%zu wkShape=%zu/%zu wvShape=%zu/%zu\n",
+                layer, layerIsMla(lw) ? 1 : 0, lw.moeGate.size(),
+                usableWeight(lw.moeRouter) ? 1 : 0,
+                (moeWeightProxy_ && moeWeightProxy_->IsAttached()) ? 1 : 0,
+                usableWeight(lw.attnNorm) ? 1 : 0, usableWeight(lw.wq) ? 1 : 0,
+                usableWeight(lw.wk) ? 1 : 0, usableWeight(lw.wv) ? 1 : 0,
+                usableWeight(wo) ? 1 : 0,
+                usableWeight(mixerNormWeight(lw)) ? 1 : 0,
+                lw.wq.rows, lw.wq.cols, lw.wk.rows, lw.wk.cols,
+                lw.wv.rows, lw.wv.cols);
+            std::fflush(stderr);
+        }
+        return reject("reject: layer not ready");
+    }
     if (!modelWeights.isMoE) {
         if (!supportedDenseWeight(lw.wGate)) return reject("reject: unsupported wGate type");
         if (!supportedDenseWeight(lw.wUp)) return reject("reject: unsupported wUp type");
@@ -361,7 +815,7 @@ bool Deep2Engine::forwardLayerGpuResident(
             return reject("reject: attnKV_a_mqa shape mismatch");
         if (!usableWeight(lw.attnK_b))
             return reject("reject: attnK_b absent");
-        const WeightTensor& woMla = lw.wo.data ? lw.wo : lw.attnO;
+        const WeightTensor& woMla = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
         // attn_output maps heads*value_dim -> hidden; input width is model-specific.
         if (woMla.rows != hidden || woMla.cols == 0)
             return reject("reject: attnO shape mismatch");
@@ -373,20 +827,29 @@ bool Deep2Engine::forwardLayerGpuResident(
             return reject("reject: wk.rows mismatch");
         if (lw.wv.rows != static_cast<size_t>(kvDim))
             return reject("reject: wv.rows mismatch");
-        const WeightTensor& wo_check = lw.wo.data ? lw.wo : lw.attnO;
+        const WeightTensor& wo_check = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
         if (wo_check.rows != hidden ||
             (wo_check.cols != hidden &&
              wo_check.cols != static_cast<size_t>(heads * headDim)))
             return reject("reject: wo shape mismatch");
     }
-    if (lw.moeGate.empty() && !usableWeight(lw.moeRouter) &&
+    if (!attentionOnlyLayer && lw.moeGate.empty() && !usableWeight(lw.moeRouter) &&
         (lw.wDown.rows != hidden || lw.wDown.cols != intermediate))
         return reject("reject: wDown shape mismatch");
 
-    const float* attnNorm = ensureF32(lw.attnNorm, vulkanWeightF32_);
+    std::vector<uint8_t> attnNormStorage, ffnNormStorage;
+    WeightTensor attnNormResident = lw.attnNorm;
+    const WeightTensor& mixerNorm = mixerNormWeight(lw);
+    WeightTensor ffnNormResident = mixerNorm;
+    attnNormResident.data = const_cast<void*>(stageLogical(lw.attnNorm, attnNormStorage));
+    ffnNormResident.data = const_cast<void*>(stageLogical(mixerNorm, ffnNormStorage));
+    const float* attnNorm = ensureF32(attnNormResident, vulkanWeightF32_);
     if (!attnNorm) return reject("reject: ensureF32 attnNorm failed");
-    const float* ffnNorm = ensureF32(lw.ffnNorm, vulkanWeightF32_);
-    if (!ffnNorm) return reject("reject: ensureF32 ffnNorm failed");
+    const float* ffnNorm = nullptr;
+    if (!attentionOnlyLayer) {
+        ffnNorm = ensureF32(ffnNormResident, vulkanWeightF32_);
+        if (!ffnNorm) return reject("reject: ensureF32 ffnNorm failed");
+    }
 
     // Norm vectors are immutable model weights.  UploadNormWeight used to
     // stage them into the scratch arena and wait for a transfer on every
@@ -400,8 +863,9 @@ bool Deep2Engine::forwardLayerGpuResident(
     if (!gpu->ResolveResidentF32(attnNormDevice, attnNorm,
                                  weightKey(lw.attnNorm), hidden))
         return reject("reject: resolve resident attnNorm failed");
-    if (!gpu->ResolveResidentF32(ffnNormDevice, ffnNorm,
-                                 weightKey(lw.ffnNorm), hidden))
+    if (!attentionOnlyLayer &&
+        !gpu->ResolveResidentF32(ffnNormDevice, ffnNorm,
+                                 weightKey(mixerNorm), hidden))
         return reject("reject: resolve resident ffnNorm failed");
 
     // S08: Q/K/V biases must be resident BEFORE BeginFusedLayer.  A mid-fuse
@@ -467,7 +931,22 @@ bool Deep2Engine::forwardLayerGpuResident(
 
     auto gemv = [&](const WeightTensor& wt, DeviceBuf& input,
                     DeviceBuf& output, uint32_t rows, uint32_t cols) -> bool {
-        if (!supportedDenseWeight(wt)) return false;
+        std::vector<uint8_t> staged;
+        const void* packedBytes = stageLogical(wt, staged);
+        if (!packedBytes || !supportedDenseWeight(wt)) {
+            if (gpuForwardTraceEnabled()) {
+                std::fprintf(stderr,
+                    "[GPU_FORWARD_TRACE] gemv rejected before dispatch name=%s "
+                    "ptr=%p supported=%d type=%d rows=%u cols=%u bytes=%zu\n",
+                    wt.name.c_str(), packedBytes, supportedDenseWeight(wt) ? 1 : 0,
+                    wt.type, rows, cols, wt.sizeBytes);
+                std::fflush(stderr);
+            }
+            return false;
+        }
+        WeightTensor resident = wt;
+        resident.data = const_cast<void*>(packedBytes);
+        resident.deferredRom = false;
         // GPT-OSS MXFP4 and dense BF16 use the canonical GGML Vulkan backend
         // until the Deep2 hand-written kernels have validated specializations.
         if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) ||
@@ -478,7 +957,7 @@ bool Deep2Engine::forwardLayerGpuResident(
             const bool ok = RawrXD::Deep2::GenericVulkan::MatVec(
                 static_cast<int32_t>(gpu->Backend()->physicalInfo().ordinal),
                 static_cast<ggml_type>(wt.type),
-                wt.data, wt.sizeBytes, rows, cols,
+                packedBytes, wt.sizeBytes, rows, cols,
                 inputHost.data(), outputHost.data());
             if (!ok || !gpu->UploadBuf(output, outputHost.data(), rows))
                 return false;
@@ -488,9 +967,33 @@ bool Deep2Engine::forwardLayerGpuResident(
         const bool packed = gpuPackedType(wt.type);
         bool ok = false;
         if (packed) {
-            ok = gpu->DispatchGemvQuant(wt.type, wt.data, wt.sizeBytes,
-                                        input, output, rows, cols,
-                                        weightKey(wt));
+            if (gpuForwardTraceEnabled() && (wt.name.find("attn_k") != std::string::npos ||
+                                             wt.name.find("attn_v") != std::string::npos)) {
+                std::fprintf(stderr,
+                    "[GPU_ATTN_GEMV_ARENA] name=%s type=%d rows=%u cols=%u "
+                    "in_bytes=%llu out_bytes=%llu k_bytes=%llu v_bytes=%llu\n",
+                    wt.name.c_str(), wt.type, rows, cols,
+                    static_cast<unsigned long long>(input.bytes),
+                    static_cast<unsigned long long>(output.bytes),
+                    static_cast<unsigned long long>(gpu->ArenaK().bytes),
+                    static_cast<unsigned long long>(gpu->ArenaV().bytes));
+                std::fflush(stderr);
+            }
+            // G07: prefer a device-resident reconstructed lease (zero-copy).
+            // If no lease is registered, fall through to the host-upload path;
+            // if the device is lost, DispatchGemvQuant refuses (lostSeq_.lost).
+            ok = gpu->TryGemvFromLease(wt.name, wt.type, input, output, rows, cols);
+            if (!ok)
+                ok = gpu->DispatchGemvQuant(wt.type, packedBytes, wt.sizeBytes,
+                                            input, output, rows, cols,
+                                            weightKey(wt));
+            if (!ok && gpuForwardTraceEnabled()) {
+                std::fprintf(stderr,
+                    "[GPU_FORWARD_TRACE] gemv quant dispatch failed name=%s "
+                    "type=%d rows=%u cols=%u bytes=%zu\n",
+                    wt.name.c_str(), wt.type, rows, cols, wt.sizeBytes);
+                std::fflush(stderr);
+            }
             if (ok) {
                 if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_Q4_K))
                     ++counters.q4kPackedOps;
@@ -500,7 +1003,7 @@ bool Deep2Engine::forwardLayerGpuResident(
                     ++counters.q2kPackedOps;
             }
         } else {
-            const float* f32 = ensureF32(wt, vulkanWeightF32_);
+            const float* f32 = ensureF32(resident, vulkanWeightF32_);
             if (!f32) return false;
             ok = gpu->DispatchGemvDevice(f32, weightKey(wt), input, output,
                                          rows, cols);
@@ -518,6 +1021,34 @@ bool Deep2Engine::forwardLayerGpuResident(
         !gemv(lw.wv, gpu->ArenaNormed(), gpu->ArenaV(), kvDim, hidden))
         return fail();
     counters.qkvOps += 3;
+
+    if (layer == 5 && gpuForwardTraceEnabled()) {
+        // The normal layer path records all operations between BeginFusedLayer
+        // and EndFusedLayer.  A host read in that window would inspect stale
+        // arena contents, so split only this opt-in diagnostic layer at the
+        // same completion boundary used by production ownership.
+        if (ownRecording) {
+            if (!gpu->EndFusedLayer() || !gpu->BeginFusedLayer())
+                return fail();
+        }
+        auto trace = [&](const char* tag, DeviceBuf& buf, uint32_t n) {
+            std::vector<float> host(n, 0.0f);
+            const bool ok = gpu->DownloadBuf(buf, host.data(), n);
+            double ss = 0.0;
+            for (float v : host)
+                if (std::isfinite(v)) ss += static_cast<double>(v) * v;
+            std::fprintf(stderr,
+                "[GPU_ATTN_STAGE] layer=5 stage=%s dl=%d n=%u l2=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+                tag, ok ? 1 : 0, n, std::sqrt(ss), n > 0 ? host[0] : 0.0f,
+                n > 1 ? host[1] : 0.0f, n > 2 ? host[2] : 0.0f,
+                n > 3 ? host[3] : 0.0f, n > 4 ? host[4] : 0.0f,
+                n > 5 ? host[5] : 0.0f);
+        };
+        trace("Q", gpu->ArenaQ(), static_cast<uint32_t>(lw.wq.rows));
+        trace("K", gpu->ArenaK(), kvDim);
+        trace("V", gpu->ArenaV(), kvDim);
+        std::fflush(stderr);
+    }
 
     // S08: record Q/K/V bias adds into the fused command buffer only.
     // Bias buffers were resolved resident above; do not UploadBuf here.
@@ -663,21 +1194,73 @@ bool Deep2Engine::forwardLayerGpuResident(
         return fail();
     }
     gpuForwardTrace("stage ok: attention");
+    if (layer == 5 && gpuForwardTraceEnabled()) {
+        if (ownRecording) {
+            if (!gpu->EndFusedLayer() || !gpu->BeginFusedLayer())
+                return fail();
+        }
+        const uint32_t attnWidth = static_cast<uint32_t>(wo.cols ? wo.cols : hidden);
+        std::vector<float> host(attnWidth, 0.0f);
+        const bool ok = gpu->DownloadBuf(gpu->ArenaAttn(), host.data(), attnWidth);
+        double ss = 0.0;
+        for (float v : host)
+            if (std::isfinite(v)) ss += static_cast<double>(v) * v;
+        std::fprintf(stderr,
+            "[GPU_ATTN_STAGE] layer=5 stage=PRE_O dl=%d n=%u l2=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+            ok ? 1 : 0, attnWidth, std::sqrt(ss), host[0], host[1], host[2],
+            host[3], host[4], host[5]);
+        std::fflush(stderr);
+    }
     ++counters.attnScoreOps;
     ++counters.softmaxOps;
     ++counters.attnValueOps;
 
+    // Attention-only blocks have no FFN stage.  Publish their residual
+    // directly to ArenaHidden; routing through ArenaResidual would require an
+    // additional device copy at the layer boundary and left the next layer
+    // consuming the stale pre-attention hidden state.
+    auto& attentionResidual = attentionOnlyLayer
+        ? gpu->ArenaHidden() : gpu->ArenaResidual();
     if (!gemv(wo, gpu->ArenaAttn(), gpu->ArenaDown(),
               static_cast<uint32_t>(wo.rows),
               static_cast<uint32_t>(wo.cols)) ||
         !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
-                                  gpu->ArenaResidual(), hidden))
+                                  attentionResidual, hidden))
     {
         gpuForwardTrace("layer fail: output projection or residual");
         return fail();
     }
     ++counters.oProjOps;
     ++counters.residualOps;
+    if (layer == 5 && gpuForwardTraceEnabled()) {
+        if (ownRecording) {
+            if (!gpu->EndFusedLayer() || !gpu->BeginFusedLayer())
+                return fail();
+        }
+        std::vector<float> host(hidden, 0.0f);
+        const bool ok = gpu->DownloadHidden(host.data(), hidden);
+        double ss = 0.0;
+        for (float v : host)
+            if (std::isfinite(v)) ss += static_cast<double>(v) * v;
+        std::fprintf(stderr,
+            "[GPU_ATTN_STAGE] layer=5 stage=POST_O dl=%d n=%u l2=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+            ok ? 1 : 0, hidden, std::sqrt(ss), host[0], host[1], host[2],
+            host[3], host[4], host[5]);
+        std::fflush(stderr);
+    }
+
+    // Attention-only blocks terminate after the output projection residual;
+    // there is no mixer norm or FFN operand to dispatch.
+    const bool attentionOnly = !lw.hasSSM && lw.moeGate.empty() &&
+        !usableWeight(lw.wGate) && !usableWeight(lw.wUp) &&
+        !usableWeight(lw.wDown);
+    if (attentionOnly) {
+        if (ownRecording && !gpu->EndFusedLayer()) return false;
+        ++counters.forwardLayers;
+        ++counters.residualOps;
+        GpuTransfer_RecordFwdLayerExec(1);
+        return true;
+    }
 
     // FFN: Dense or MoE
     bool ffnOk = false;
@@ -973,6 +1556,24 @@ bool Deep2Engine::forwardGpuContiguousRange(
             std::fprintf(stderr, "[P0-P3 PROBE] layer0-only mode active\n");
             std::fflush(stderr);
         }
+        // Optional bounded prefix probe used to bisect a device-resident
+        // forward without changing the normal production range.  This is
+        // deliberately an upper-bound probe, not a second execution path:
+        // every selected layer still uses the same range leases, kernels and
+        // completion fences as the full token.
+        if (const char* e = std::getenv("RAWRXD_GPU_PROBE_UPTO")) {
+            char* end = nullptr;
+            errno = 0;
+            const unsigned long requested = std::strtoul(e, &end, 10);
+            if (errno == 0 && end != e && *end == '\0') {
+                const uint32_t probeHi = requested > std::numeric_limits<uint32_t>::max()
+                    ? std::numeric_limits<uint32_t>::max()
+                    : static_cast<uint32_t>(requested);
+                hi = std::min(hi, probeHi);
+                std::fprintf(stderr, "[GPU_PREFIX_PROBE] lo=%u hi=%u\n", lo, hi);
+                std::fflush(stderr);
+            }
+        }
     }
     Gpu* gpu = getVulkanComputeSlot(slot);
     if (!gpu) { gpuForwardTrace("reject: contiguousRange no gpu slot"); return false; }
@@ -1099,6 +1700,20 @@ bool Deep2Engine::forwardGpuContiguousRange(
     if (!gpu->DownloadHidden(hostOut, static_cast<uint32_t>(modelWeights.hiddenDim))) {
         gpuForwardTrace("reject: contiguousRange DownloadHidden");
         return false;
+    }
+    if (gpuForwardTraceEnabled()) {
+        double ss = 0.0;
+        bool finite = true;
+        for (uint32_t i = 0; i < static_cast<uint32_t>(modelWeights.hiddenDim); ++i) {
+            const float v = hostOut[i];
+            finite = finite && std::isfinite(v);
+            if (std::isfinite(v)) ss += static_cast<double>(v) * static_cast<double>(v);
+        }
+        std::fprintf(stderr,
+            "[GPU_FORWARD_OUTPUT] lo=%u hi=%u finite=%d norm=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+            lo, hi, finite ? 1 : 0, std::sqrt(ss),
+            hostOut[0], hostOut[1], hostOut[2], hostOut[3], hostOut[4], hostOut[5]);
+        std::fflush(stderr);
     }
     // S08 diagnostic: download the last layer's Q (valid post-submit checkpoint).
     {
@@ -1286,16 +1901,54 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         if (lo > hi || hi >= modelWeights.layers.size()) return false;
         Gpu* current = getVulkanComputeSlot(slot);
         if (!current) return false;
-        if (!current->BeginFusedLayer()) return false;
+        // Keep the multi-GPU lane on the same completion-safe submission
+        // policy as forwardGpuContiguousRange.  A slot-wide fused command
+        // buffer is especially dangerous here: SSM and attention layers reuse
+        // the slot arenas, and pure-MoE layers intentionally cross the GPU /
+        // host boundary to route and acquire expert ranges.  The per-layer
+        // fence is the ownership boundary that makes CopyArenaHiddenTo and
+        // host downloads valid.  Fused recording remains an explicit opt-in
+        // for controlled bisects, never the production default.
+        const bool fusedOptIn = [] {
+            const char* e = std::getenv("RAWRXD_GPU_FUSED");
+            return e && e[0] == '1' && e[1] == '\0';
+        }();
+        bool recording = false;
+        auto beginLayerRecording = [&]() -> bool {
+            if (recording) return true;
+            if (!current->BeginFusedLayer()) return false;
+            recording = true;
+            return true;
+        };
+        auto endLayerRecording = [&]() -> bool {
+            if (!recording) return true;
+            if (!current->EndFusedLayer()) return false;
+            recording = false;
+            return true;
+        };
+        if (fusedOptIn && !beginLayerRecording()) return false;
         for (uint32_t layer = lo; layer <= hi; ++layer) {
-            if (!forwardLayerGpuResident(layer, slot, false, false, false)) {
-                (void)current->EndFusedLayer();
+            const LayerWeights& lw = modelWeights.layers[layer];
+            const bool pureMoeLayer = modelWeights.isMoE && !usableWeight(lw.wq) &&
+                usableWeight(lw.moeRouter) && lw.attnNorm.hasLogicalBacking();
+            if (pureMoeLayer && pureMoeVulkanOptIn()) {
+                // Pure-MoE routing downloads the router result and acquires
+                // expert ranges between dispatches. It cannot live inside the
+                // slot-wide command buffer. Drain the preceding layers,
+                // execute this layer with its own bounded submissions, then
+                // resume the slot recording for the following layers.
+                if (!endLayerRecording() ||
+                    !forwardLayerGpuResident(layer, slot, false, false, true))
+                    return false;
+                if (fusedOptIn && layer != hi && !beginLayerRecording()) return false;
+                continue;
+            }
+            if (!forwardLayerGpuResident(layer, slot, false, false, fusedOptIn ? false : true)) {
+                (void)endLayerRecording();
                 return false;
             }
         }
-        if (!current->EndFusedLayer()) {
-            return false;
-        }
+        if (!endLayerRecording()) return false;
         if (slot + 1 < multiGpuLayerPlan_.gpuSlotCount) {
             Gpu* next = getVulkanComputeSlot(slot + 1);
             if (!next || !current->CopyArenaHiddenTo(*next, hidden)) return false;
@@ -1362,21 +2015,43 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         // wk/wv projections, so a dense-only check rejects them as incomplete.
         const LayerWeights& lw = modelWeights.layers[i];
         const bool isMla = layerIsMla(lw);
+        const bool isSsmOnly = lw.hasSSM && !usableWeight(lw.wq) &&
+            lw.ssmIn.hasLogicalBacking() && lw.ssmOut.hasLogicalBacking() &&
+            lw.ssmA.hasLogicalBacking() && lw.ssmD.hasLogicalBacking() &&
+            lw.ssmConv1d.hasLogicalBacking() &&
+            lw.ssmConv1dBias.hasLogicalBacking() &&
+            lw.ssmDtBias.hasLogicalBacking() && lw.ssmNorm.hasLogicalBacking();
+        const bool isMoeOnly = modelWeights.isMoE && !usableWeight(lw.wq) &&
+            usableWeight(lw.moeRouter) && lw.attnNorm.hasLogicalBacking();
         const bool isStandardMoe =
             !isMla &&
             (!lw.moeGate.empty() || usableWeight(lw.moeRouter));
-        const bool ready = isMla
-            ? mlaLayerReady(lw, modelWeights.isMoE)
+        const bool isAttentionOnly = lw.moeGate.empty() &&
+            !usableWeight(lw.wGate) && !usableWeight(lw.wUp) &&
+            !usableWeight(lw.wDown);
+        const bool ready = isSsmOnly || isMoeOnly || isAttentionOnly
+            ? true
+            : (isMla
+                ? mlaLayerReady(lw, modelWeights.isMoE)
             : (isStandardMoe
                 ? (usableWeight(lw.attnNorm) && usableWeight(lw.wq) &&
                    usableWeight(lw.wk) && usableWeight(lw.wv) &&
-                   usableWeight(lw.wo.data ? lw.wo : lw.attnO) &&
-                   usableWeight(lw.ffnNorm) && usableWeight(lw.moeRouter) &&
+                   usableWeight(lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO) &&
+                   usableWeight(mixerNormWeight(lw)) && usableWeight(lw.moeRouter) &&
                    ((!lw.moeGate.empty() &&
                      lw.moeGate.size() == lw.moeUp.size() &&
                      lw.moeGate.size() == lw.moeDown.size()) ||
                     (moeWeightProxy_ && moeWeightProxy_->IsAttached())))
-                : denseLayerReady(lw));
+                : denseLayerReady(lw)));
+        if (isMoeOnly && !pureMoeVulkanOptIn()) {
+            if (gpuForwardTraceEnabled()) {
+                std::fprintf(stderr,
+                    "[GPU_FORWARD_TRACE] reject: pure MoE Vulkan disabled by "
+                    "RAWRXD_WHA_VULKAN_MOE=0\n");
+                std::fflush(stderr);
+            }
+            return false;
+        }
         if (!ready) {
             if (gpuForwardTraceEnabled()) {
                 std::fprintf(stderr,
@@ -1386,8 +2061,8 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
                     i, isMla ? 1 : 0,
                     usableWeight(lw.attnNorm), usableWeight(lw.wq),
                     usableWeight(lw.wk), usableWeight(lw.wv),
-                    usableWeight(lw.wo.data ? lw.wo : lw.attnO),
-                    usableWeight(lw.ffnNorm), usableWeight(lw.wGate),
+                    usableWeight(lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO),
+                    usableWeight(mixerNormWeight(lw)), usableWeight(lw.wGate),
                     usableWeight(lw.wUp), usableWeight(lw.wDown),
                     usableWeight(lw.attnKV_a_mqa), usableWeight(lw.attnK_b),
                     usableWeight(lw.moeRouter),
@@ -1397,27 +2072,27 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
             }
             return false;
         }
-        const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
-        // MoE layers have no dense FFN tensors, so the dense FFN type checks
-        // only apply to non-MoE models.
+        const WeightTensor& wo = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
+        // SSM-only layers have no attention output or dense FFN projection;
+        // their complete logical tensor set was validated above.
         const bool ffnTypesOk = isStandardMoe || modelWeights.isMoE
             ? true
             : (supportedDenseWeight(lw.wGate) && supportedDenseWeight(lw.wUp) &&
                supportedDenseWeight(lw.wDown));
-        // MLA-aware query type check: compressed-Q MLA has an empty wq and uses
-        // attn_q_a/attn_q_b, so do not reject the empty dense wq.
         const bool queryTypeOk = supportedDenseWeight(lw.wq) ||
             (supportedDenseWeight(lw.attnQ_a) && supportedDenseWeight(lw.attnQ_b));
-        if (!queryTypeOk ||
+        if (!isSsmOnly && !isMoeOnly && !isAttentionOnly && (!queryTypeOk ||
             !supportedDenseWeight(wo) ||
-            !ffnTypesOk)
+            !ffnTypesOk))
         {
             if (gpuForwardTraceEnabled()) {
                 std::fprintf(stderr,
                     "[GPU_FORWARD_TRACE] reject: layer=%zu unsupported type "
-                    "q=%d wo=%d gate=%d up=%d down=%d\n",
+                    "q=%d wo=%d gate=%d up=%d down=%d mla=%d moeOnly=%d attnOnly=%d\n",
                     i, lw.wq.type, wo.type,
-                    lw.wGate.type, lw.wUp.type, lw.wDown.type);
+                    lw.wGate.type, lw.wUp.type, lw.wDown.type,
+                    isMla ? 1 : 0, isMoeOnly ? 1 : 0,
+                    isAttentionOnly ? 1 : 0);
                 std::fflush(stderr);
             }
             return false;
