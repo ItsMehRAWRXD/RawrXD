@@ -1669,7 +1669,11 @@ static void dequantizeQ5_0Block(const block_q5_0* block, float* out)
         const int j = i & 15;
         const uint8_t packed = block->qs[j];
         const int low = i < 16 ? (packed & 0x0F) : (packed >> 4);
-        const uint32_t high = (qh >> (i < 16 ? j : j + 12)) & 1u;
+        // GGML Q5_0: element i's high bit is qh bit i (bits 0..31). The previous
+        // (i<16 ? j : j+12) mapping sent the upper half to qh bits 12..27,
+        // overlapping the lower half and corrupting every Q5_0 row's upper 16
+        // elements (the first Mamba-block divergence). Match the canonical layout.
+        const uint32_t high = (qh >> i) & 1u;
         const int q = (low | (static_cast<int>(high) << 4)) - 16;
         out[i] = d * static_cast<float>(q);
     }
@@ -4897,6 +4901,9 @@ const bool romBacked =
                     } else {
                         isSigmoid = (gatingFunc == 2u);
                     }
+                    // Nemotron-H MoE defines sigmoid gating in its model graph,
+                    // including checkpoints without an expert_gating_func key.
+                    if (meta.architecture == "nemotron_h_moe") isSigmoid = true;
                     moeConfig_.scoringFunc = isSigmoid ? 1 : 0;
                     // Group-limited routing. Key names differ by architecture:
                     //   llama.cpp/DeepSeek: n_group / topk_group
@@ -12937,44 +12944,30 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         }
     }
 
-    // ── Step 5: gated RMSNorm over the complete inner state ──
-    // The Nemotron-H GGUF stores ssm_norm as a flattened [groups, groupSize]
-    // vector, but it is one Mamba-2 gated RMSNorm over d_inner, not eight
-    // independent normalizations.  Apply SiLU(z) exactly once, then compute
-    // one RMS over all inner channels.  This mirrors the production reference
-    // in runtime_graph_executor.cpp and avoids the previous double-gating /
-    // per-group scale error that inflated the residual stream.
-    const float* normW = (const float*)normPtr;
-    double gatedSumSq = 0.0;
-    for (size_t i = 0; i < dInner; ++i)
+    // Match the Mamba graph: apply the gate before group-local RMSNorm.
+    if (dInner % groups != 0)
+        throw std::runtime_error("SSM inner dimension is not divisible by groups");
+    const float* normW = static_cast<const float*>(normPtr);
+    const size_t groupWidth = dInner / groups;
+    for (size_t group = 0; group < groups; ++group)
     {
-        const float gate = z[i] / (1.0f + expf(-z[i]));
-        yInner[i] *= gate;
-        if (!std::isfinite(yInner[i]))
+        const size_t begin = group * groupWidth;
+        const size_t end = begin + groupWidth;
+        double sumSq = 0.0;
+        for (size_t i = begin; i < end; ++i)
         {
-            fprintf(stderr, "[SSM_FATAL] layer=%zu nonfinite gated output index=%zu\n",
-                    layer, i);
-            throw std::runtime_error("SSM gated output is nonfinite");
+            yInner[i] *= z[i] / (1.0f + expf(-z[i]));
+            sumSq += static_cast<double>(yInner[i]) * yInner[i];
         }
-        gatedSumSq += static_cast<double>(yInner[i]) * static_cast<double>(yInner[i]);
-    }
-    const float rms = sqrtf(static_cast<float>(gatedSumSq / static_cast<double>(dInner)) +
-                            modelWeights.normEps);
-    if (!std::isfinite(rms) || rms <= 0.0f)
-    {
-        fprintf(stderr, "[SSM_FATAL] layer=%zu invalid gated RMS=%g\n", layer, rms);
-        throw std::runtime_error("SSM gated RMS is invalid");
-    }
-    for (size_t i = 0; i < dInner; ++i)
-    {
-        float yv = (yInner[i] / rms) * normW[i];
-        if (!std::isfinite(yv))
+        const float rms = sqrtf(static_cast<float>(sumSq / groupWidth) + modelWeights.normEps);
+        if (!std::isfinite(rms) || rms <= 0.0f)
+            throw std::runtime_error("SSM gated group RMS is invalid");
+        for (size_t i = begin; i < end; ++i)
         {
-            fprintf(stderr, "[SSM_FATAL] layer=%zu nonfinite normalized output index=%zu\n",
-                    layer, i);
-            throw std::runtime_error("SSM normalized output is nonfinite");
+            yInner[i] = (yInner[i] / rms) * normW[i];
+            if (!std::isfinite(yInner[i]))
+                throw std::runtime_error("SSM normalized output is nonfinite");
         }
-        yInner[i] = yv;
     }
     if (layer == 86)
         traceActivation("L86.scan_out", yInner, dInner);

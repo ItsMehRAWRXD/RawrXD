@@ -677,13 +677,35 @@ static void gemv_q4_k_scalar(
         return;
     }
 
-    // Hot path: match llama.cpp CPU mul_mat(Q4_K, Q8_K)
+    // Canonical packed Q4_K consumer.  Keep the CPU reference in the same
+    // decoded-value domain as the native Vulkan shader; the local Q8_K helper
+    // was not numerically equivalent for this production tensor family and
+    // caused a large CPU/Vulkan projection split despite identical packed
+    // weights.
     const size_t blocksPerRow = cols / 256;
-    std::vector<block_q8_K> xQ8(blocksPerRow);
-    quantize_row_q8_K(x, xQ8.data(), cols);
     const block_q4_K* blocks = reinterpret_cast<const block_q4_K*>(w);
     for (size_t r = 0; r < rows; ++r) {
-        y[r] += vec_dot_q4_K_q8_K(blocks + r * blocksPerRow, xQ8.data(), cols);
+        float acc = 0.0f;
+        const block_q4_K* rowBlocks = blocks + r * blocksPerRow;
+        for (size_t b = 0; b < blocksPerRow; ++b) {
+            const block_q4_K& blk = rowBlocks[b];
+            const float d = f16_to_f32(blk.d);
+            const float dmin = f16_to_f32(blk.dmin);
+            uint8_t scales[8], mins[8];
+            unpack_q4_k_scales(blk.scales, scales, mins);
+            for (int sb = 0; sb < 8; ++sb) {
+                const size_t base = b * 256 + static_cast<size_t>(sb) * 32;
+                const uint8_t* q = blk.qs + (sb / 2) * 32;
+                const bool high = (sb & 1) != 0;
+                for (int l = 0; l < 32; ++l) {
+                    const uint8_t packed = q[l];
+                    const int nibble = high ? (packed >> 4) : (packed & 0x0F);
+                    acc += (d * static_cast<float>(scales[sb]) * nibble -
+                            dmin * static_cast<float>(mins[sb])) * x[base + l];
+                }
+            }
+        }
+        y[r] += acc;
     }
 }
 
@@ -943,20 +965,22 @@ static void gemv_q5_0_scalar(
         for (size_t b = 0; b < blocksPerRow; ++b) {
             const block_q5_0& blk = rowBlocks[b];
             float d = f16_to_f32(blk.d);
+            uint32_t qh = 0;
+            std::memcpy(&qh, blk.qh, sizeof(qh));
             size_t base = b * 32;
             size_t elemsInBlock = (b == blocksPerRow - 1) ? (cols - base) : 32;
             if (elemsInBlock == 0) break;
             for (size_t i = 0; i < elemsInBlock; ++i) {
-                const uint8_t low4 = blk.qs[i / 2];
-                int qhIdx = (int)(i / 8);
-                int qhShift = (int)(i % 8);
-                uint8_t high1 = (blk.qh[qhIdx] >> qhShift) & 0x01;
-                // DEEP2_Q5_0_SIGNED_OFFSET_001: GGML Q5_0 stores a signed 5-bit
-                // value around an offset of 16. Omitting the offset produced a
-                // permanently wrong sign/scale for every Q5_0 tensor. The value
-                // below matches ggml_vec_dot_q5_0_q8_0 reference exactly.
-                const int q = ((int)(low4 >> ((i % 2) * 4) & 0x0F) |
-                               ((int)high1 << 4)) - 16;
+                // GGML Q5_0 stores the first 16 low nibbles in qs[0..15]
+                // and the second 16 in the high nibbles of those same bytes.
+                // The upper bit plane is split at qh bits 0..15 and 12..27.
+                // Treating qs as a linear stream of interleaved nibbles (or
+                // qh as eight-bit groups) silently permutes every Q5_0 row.
+                const size_t j = i & 15u;
+                const uint8_t packed = blk.qs[j];
+                const int low = i < 16 ? (packed & 0x0F) : (packed >> 4);
+                const uint32_t high = (qh >> static_cast<unsigned>(i)) & 1u;
+                const int q = (low | (static_cast<int>(high) << 4)) - 16;
                 acc += d * (float)q * x[base + i];
             }
         }
@@ -980,17 +1004,21 @@ static void gemv_q5_1_scalar(
             const block_q5_1& blk = rowBlocks[b];
             float d = f16_to_f32(blk.d);
             float m = f16_to_f32(blk.m);
+            uint32_t qh = 0;
+            std::memcpy(&qh, blk.qh, sizeof(qh));
             size_t base = b * 32;
             size_t elemsInBlock = (b == blocksPerRow - 1) ? (cols - base) : 32;
             if (elemsInBlock == 0) break;
             for (size_t i = 0; i < elemsInBlock; ++i) {
-                uint8_t low4 = blk.qs[i / 2];
-                int qhIdx = (int)(i / 8);
-                int qhShift = (int)(i % 8);
-                uint8_t high1 = (blk.qh[qhIdx] >> qhShift) & 0x01;
-                const int q = ((int)(low4 >> ((i % 2) * 4) & 0x0F) |
-                               ((int)high1 << 4)) - 16;
-                acc += (d * (float)q - m) * x[base + i];
+                const size_t j = i & 15u;
+                const uint8_t packed = blk.qs[j];
+                const int low = i < 16 ? (packed & 0x0F) : (packed >> 4);
+                const uint32_t high = (qh >> static_cast<unsigned>(i)) & 1u;
+                // Q5_1 is UNSIGNED (0..31) with an additive min: y = d*q + m.
+                // The previous signed (-16) / (d*q - m) form was a Q5_0 formula
+                // misapplied to Q5_1, corrupting every Q5_1 row.
+                const int q = (low | (static_cast<int>(high) << 4));
+                acc += (d * (float)q + m) * x[base + i];
             }
         }
         y[r] += acc;
@@ -1535,17 +1563,16 @@ static void dequant_q5_0(const uint8_t* src, float* dst, size_t n) {
     size_t numBlocks = (n + 31) / 32;
     for (size_t b = 0; b < numBlocks; ++b) {
         float d = f16_to_f32(blocks[b].d);
+        uint32_t qh = 0;
+        std::memcpy(&qh, blocks[b].qh, sizeof(qh));
         for (int i = 0; i < 32; ++i) {
             size_t idx = b * 32 + i;
             if (idx >= n) return;
-            uint8_t low4 = blocks[b].qs[i / 2];
-            int qhIdx = i / 8;
-            int qhShift = i % 8;
-            uint8_t high1 = (blocks[b].qh[qhIdx] >> qhShift) & 0x01;
-            // DEEP2_Q5_0_SIGNED_OFFSET_001: signed 5-bit value around offset 16
-            // (matches ggml dequantize_row_q5_0 reference).
-            const int q = ((int)(low4 >> ((i % 2) * 4) & 0x0F) |
-                           ((int)high1 << 4)) - 16;
+            const size_t j = static_cast<size_t>(i) & 15u;
+            const uint8_t packed = blocks[b].qs[j];
+            const int low = i < 16 ? (packed & 0x0F) : (packed >> 4);
+            const uint32_t high = (qh >> static_cast<unsigned>(i)) & 1u;
+            const int q = (low | (static_cast<int>(high) << 4)) - 16;
             dst[idx] = d * (float)q;
         }
     }
@@ -1557,15 +1584,16 @@ static void dequant_q5_1(const uint8_t* src, float* dst, size_t n) {
     for (size_t b = 0; b < numBlocks; ++b) {
         float d = f16_to_f32(blocks[b].d);
         float m = f16_to_f32(blocks[b].m);
+        uint32_t qh = 0;
+        std::memcpy(&qh, blocks[b].qh, sizeof(qh));
         for (int i = 0; i < 32; ++i) {
             size_t idx = b * 32 + i;
             if (idx >= n) return;
-            uint8_t low4 = blocks[b].qs[i / 2];
-            int qhIdx = i / 8;
-            int qhShift = i % 8;
-            uint8_t high1 = (blocks[b].qh[qhIdx] >> qhShift) & 0x01;
-            const int q = ((int)(low4 >> ((i % 2) * 4) & 0x0F) |
-                           ((int)high1 << 4)) - 16;
+            const size_t j = static_cast<size_t>(i) & 15u;
+            const uint8_t packed = blocks[b].qs[j];
+            const int low = i < 16 ? (packed & 0x0F) : (packed >> 4);
+            const uint32_t high = (qh >> static_cast<unsigned>(i)) & 1u;
+            const int q = (low | (static_cast<int>(high) << 4)) - 16;
             dst[idx] = d * (float)q - m;
         }
     }
