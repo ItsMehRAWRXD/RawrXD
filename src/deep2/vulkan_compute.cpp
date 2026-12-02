@@ -4737,6 +4737,32 @@ bool VulkanCompute::DispatchGemvQuantFromDevice(
     return true;
 }
 
+void VulkanCompute::RegisterLease(const std::string& name, int lease) {
+    std::lock_guard<std::mutex> lk(leaseNameMu_);
+    leaseByName_[name] = lease;
+}
+
+// G07: look up a reconstructed device lease by tensor name and dispatch the
+// quantized GEMV directly against it (zero-copy).
+bool VulkanCompute::TryGemvFromLease(const std::string& name, int type,
+                                     DeviceBuf& input, DeviceBuf& output,
+                                     uint32_t rows, uint32_t cols) {
+    int lease;
+    {
+        std::lock_guard<std::mutex> lk(leaseNameMu_);
+        auto it = leaseByName_.find(name);
+        if (it == leaseByName_.end()) return false;
+        lease = it->second;
+    }
+    DeviceBuf wbuf;
+    {
+        std::lock_guard<std::mutex> lk(leaseMu_);
+        if (lease < 0 || static_cast<size_t>(lease) >= deviceLeases_.size()) return false;
+        wbuf = deviceLeases_[static_cast<size_t>(lease)].buf;   // copy handle
+    }
+    return DispatchGemvQuantFromDevice(type, wbuf, wbuf.size, input, output, rows, cols);
+}
+
 bool VulkanCompute::DispatchGemvQuant(
     int type,const void* weights,size_t weightBytes,
     DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols,

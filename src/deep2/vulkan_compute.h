@@ -279,6 +279,14 @@ public:
     bool DispatchGemvQuantFromDevice(int type, DeviceBuf& weights, size_t weightBytes,
                                      DeviceBuf& input, DeviceBuf& output,
                                      uint32_t rows, uint32_t cols);
+    // G07: named lease registry so tensor resolution can find a reconstructed
+    // device lease and dispatch against it directly.
+    std::unordered_map<std::string, int> leaseByName_;
+    mutable std::mutex leaseNameMu_;
+    void RegisterLease(const std::string& name, int lease);
+    bool TryGemvFromLease(const std::string& name, int type,
+                          DeviceBuf& input, DeviceBuf& output,
+                          uint32_t rows, uint32_t cols);
 
     // D10-B: native GPU entropy reconstruction (host readback for validation;
     // production keeps the decoded buffer device-resident).
