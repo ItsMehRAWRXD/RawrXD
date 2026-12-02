@@ -9773,6 +9773,8 @@ VulkanCompute::EntropyBudget VulkanCompute::EntropyBudgetSnapshot() const {
     EntropyBudget b = entropyBudget_;
     b.poolBytes = 0;
     for (const auto& c : entropyContexts_) b.poolBytes += c.enc.size + c.dec.size;
+    // G12: allocation-lifetime — device leases count toward the live budget.
+    { std::lock_guard<std::mutex> ll(leaseMu_); for (const auto& l : deviceLeases_) b.poolBytes += l.buf.size; }
     if (b.budgetBytes == 0) b.budgetBytes = static_cast<size_t>(1) << 30;  // 1 GiB default
     return b;
 }
