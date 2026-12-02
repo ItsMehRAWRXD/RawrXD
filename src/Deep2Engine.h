@@ -504,6 +504,12 @@ namespace Deep2
                                  uint64_t &blockRequests, uint64_t &repeatedRequests,
                                  uint64_t &prefetched) const;
 
+        // Package identity/residency counters used by the production runtime
+        // receipt.  These remain zero for ordinary GGUF/manifest-backed runs.
+        void getPackageCacheTelemetry(uint64_t &uniqueBlockIdentities,
+                                      uint64_t &decodedBytes,
+                                      uint64_t &cacheBudgetBytes) const;
+
         // BC03: set the package block-cache budget directly (bytes). No-op when
         // the model is not package-backed. Avoids the CRT/Win32 environment
         // split that makes SetEnvironmentVariableA invisible to std::getenv.
@@ -598,6 +604,9 @@ namespace Deep2
         const std::string &vulkanDeviceNeedle() const { return vulkanDeviceNeedle_; }
         CPUInference::VulkanCompute *getVulkanCompute() const { return getVulkanComputeSlot(0); }
         CPUInference::VulkanCompute *getVulkanComputeSlot(unsigned slot) const;
+        // G07 defect 7: the slot that will consume device-resident tensors.
+        void setConsumingDeviceSlot(unsigned slot) { consumingDeviceSlot_.store(slot, std::memory_order_relaxed); }
+        unsigned consumingDeviceSlot() const { return consumingDeviceSlot_.load(std::memory_order_relaxed); }
         unsigned vulkanDeviceCount() const { return (unsigned)vulkanDevices_.size(); }
         const MultiGpuLayerPlan &multiGpuLayerPlan() const { return multiGpuLayerPlan_; }
         uint64_t vulkanGemvSuccessCount() const { return vulkanGemvOk_; }
@@ -1187,6 +1196,12 @@ namespace Deep2
         // Vulkan GPU backend (slot 0 = primary; extras for MULTI contiguous plan)
         std::unique_ptr<CPUInference::VulkanCompute> vulkanCompute_;
         std::vector<std::unique_ptr<CPUInference::VulkanCompute>> vulkanDevices_;
+        // G07 defect 7: the device slot that will actually consume a
+        // device-resident assembled tensor. The package assembler must allocate
+        // on this slot's backend, not blindly on slot 0. Defaults to the
+        // primary slot; a multi-GPU forward sets it to the consuming slot
+        // before acquiring device-resident weights.
+        std::atomic<unsigned> consumingDeviceSlot_{0};
         MultiGpuLayerPlan multiGpuLayerPlan_{};
         bool vulkanEnabled_ = false;
         bool vulkanInitialized_ = false;

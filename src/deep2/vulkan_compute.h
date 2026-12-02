@@ -6,6 +6,7 @@
 // ============================================================================
 #include <vulkan/vulkan.h>
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -141,6 +142,17 @@ public:
         uint32_t hidden, uint32_t intermediate,
         uint32_t heads, uint32_t kvHeads, uint32_t headDim,
         uint32_t maxSeq, uint32_t layers, uint32_t kvLayers = 0);
+    // True once the production forward arena owns the persistent hidden,
+    // normalized, residual and K/V buffers.  Legacy host-pointer adapters may
+    // use a temporary arena before model execution starts, but they must never
+    // resize this arena after the forward path has established its geometry:
+    // doing so destroys K/V state that later layers still reference.
+    bool ForwardArenaInitialized() const noexcept {
+        return hidden_ != 0 && kvDim_ != 0 &&
+               arenaK_.buffer != VK_NULL_HANDLE &&
+               arenaV_.buffer != VK_NULL_HANDLE &&
+               arenaK_.size != 0 && arenaV_.size != 0;
+    }
     void SetKvLayerBase(uint32_t base) noexcept { kvLayerBase_ = base; }
     uint32_t KvLayerBase() const noexcept { return kvLayerBase_; }
     static size_t ForwardArenaReserveBytes(
@@ -221,6 +233,8 @@ public:
                          uint32_t n, float eps);
     bool DispatchResidualAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& out, uint32_t n);
     bool DispatchSwiGLU(DeviceBuf& gate, DeviceBuf& up, DeviceBuf& out, uint32_t n);
+    bool DispatchReLUSquared(DeviceBuf& input, DeviceBuf& out, uint32_t n);
+    bool DispatchSiLU(DeviceBuf& input, DeviceBuf& out, uint32_t n);
     bool DispatchGptOssActivation(DeviceBuf& gate, DeviceBuf& up,
                                   DeviceBuf& out, uint32_t n);
     bool DispatchRope(DeviceBuf& q, DeviceBuf& k,
@@ -259,7 +273,25 @@ public:
     bool DispatchGemvQuant(int type, const void* weights, size_t weightBytes,
                            DeviceBuf& input, DeviceBuf& output,
                            uint32_t rows, uint32_t cols,
-uint64_t cacheKey = 0);
+                           uint64_t cacheKey = 0);
+    // G07: zero-copy quantized GEMV consuming a device-resident weight buffer
+    // (e.g. a REAPSELF device lease) directly -- no host round-trip or re-upload.
+    bool DispatchGemvQuantFromDevice(int type, DeviceBuf& weights, size_t weightBytes,
+                                     DeviceBuf& input, DeviceBuf& output,
+                                     uint32_t rows, uint32_t cols);
+    // G07: named lease registry so tensor resolution can find a reconstructed
+    // device lease and dispatch against it directly.
+    std::unordered_map<std::string, int> leaseByName_;
+    mutable std::mutex leaseNameMu_;
+    void RegisterLease(const std::string& name, int lease);
+    bool TryGemvFromLease(const std::string& name, int type,
+                          DeviceBuf& input, DeviceBuf& output,
+                          uint32_t rows, uint32_t cols);
+    // G07: device-side contiguous assembly. Allocates a VRAM buffer of `bytes`
+    // and device-to-device copies each lease segment into it at the correct
+    // offset (partial-record aware). Returns a lease for the assembled buffer.
+    struct SegCopy { int lease = -1; uint64_t dstOff = 0, srcOff = 0, len = 0; };
+    int AssembleDeviceBuffer(uint64_t bytes, const std::vector<SegCopy>& segs);
 
     // D10-B: native GPU entropy reconstruction (host readback for validation;
     // production keeps the decoded buffer device-resident).
@@ -298,7 +330,9 @@ uint64_t cacheKey = 0);
                       const GpuWeightView& down,
                       const float* input, float* output,
                       uint32_t hidden, uint32_t intermediate,
-                      uint64_t epoch);
+                      uint64_t epoch,
+                      bool reluSquared = false,
+                      bool siluOnly = false);
 
     // GPU MoE Router: computes logits = W * x, returns top-k expert indices and weights
     // routerWeights: [numExperts, hiddenDim] in row-major (GGUF ffn_gate_inp layout)
@@ -1802,6 +1836,147 @@ private:
     VkCommandBuffer fusedCmd_ = VK_NULL_HANDLE;
     VkQueryPool fusedQuery_ = VK_NULL_HANDLE;
     uint64_t fusedHostSubmitNs_ = 0;
+
+    // D10-G (G02/G03): bounded pool of INDEPENDENT entropy dispatch contexts.
+    // Parallel block reconstruction leases one context per in-flight decode; a
+    // context exclusively owns its encoded/decoded device buffers, command pool
+    // and descriptor pool for the whole submit+wait, so no mutable dispatch
+    // state is shared between workers. This replaces both the shared
+    // Scratch(0/1) ownership (which raced) and any global dispatch lock (which
+    // convoyed). The pool is bounded to apply backpressure rather than
+    // unbounded allocation.
+    struct EntropyContext {
+        DeviceBuf enc, dec;
+        VkCommandPool cmdPool = VK_NULL_HANDLE;
+        VkDescriptorPool descPool = VK_NULL_HANDLE;
+        size_t encWords = 0, decWords = 0;
+        bool busy = false;
+        // G04 async completion ticket state. A leased context becomes inFlight
+        // from submit until Complete/Cancel. The reconstructed result stays
+        // DEVICE-RESIDENT in ctx.dec (G06); no raw host destination pointer is
+        // retained, so cancellation cannot dangle a caller buffer (G11).
+        VkFence fence = VK_NULL_HANDLE;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        uint64_t generation = 0;
+        bool inFlight = false;
+        bool cancelled = false;
+        size_t decBytes = 0;   // reconstructed length held in ctx.dec
+    };
+    std::vector<EntropyContext> entropyContexts_;
+    mutable std::mutex entropyCtxMu_;
+    mutable std::condition_variable entropyCtxCv_;
+    bool entropyContextsReady_ = false;
+    size_t entropyContextTarget_ = 4;
+    // G12: unified memory budget across the entropy subsystem.
+    struct EntropyBudget {
+        size_t poolBytes = 0;        // context enc+dec device buffers
+        size_t stagingBytes = 0;     // upload/download staging
+        size_t persistentBytes = 0;  // retained decoded blocks (G10)
+        size_t outstandingBytes = 0; // in-flight reconstruction bytes
+        size_t budgetBytes = 0;      // adaptive ceiling
+    } entropyBudget_;
+    bool EnsureEntropyContextsLocked();          // caller holds entropyCtxMu_
+    int  AcquireEntropyContext();                // index, or -1 on device failure
+    void ReleaseEntropyContext(int idx);
+    // G04 generation-safe ticket: (generation << 16) | contextIndex.
+    static int      EncodeTicket(uint64_t gen, int idx) {
+        return static_cast<int>((gen << 16) | (static_cast<uint64_t>(idx) & 0xFFFFu));
+    }
+    static int      TicketIndex(int t) { return t & 0xFFFF; }
+    static uint64_t TicketGen(int t) { return static_cast<uint32_t>(t) >> 16; }
+    // G04/G06/G11: async submission reconstructs device-resident into ctx.dec.
+public:
+    int  SubmitEntropyAsync(const uint8_t* enc, size_t encBytes, size_t decBytes);
+    bool CompleteEntropyTicket(int ticket, uint8_t* hostDst, uint64_t timeoutNs);
+    void CancelEntropyTicket(int ticket);
+    // G12: unified budget snapshot + adaptive ceiling.
+    EntropyBudget EntropyBudgetSnapshot() const;
+    void SetEntropyBudgetBytes(size_t bytes);
+    size_t EntropyPoolBytes() const;
+    // G06/G11: transferable device-buffer leases. A reconstructed result can be
+    // moved out of a context into an independently refcounted lease that
+    // survives ticket completion and context reuse, so downstream kernels hold
+    // a stable device buffer. Shared consumers retain the lease; the buffer is
+    // destroyed only when the refcount reaches zero.
+    struct DeviceLease {
+        DeviceBuf buf;
+        uint64_t refcount = 0;
+        uint64_t generation = 0;
+    };
+    std::vector<DeviceLease> deviceLeases_;
+    mutable std::mutex leaseMu_;
+    int  AcquireDeviceLease(DeviceBuf&& buf);   // moves buf into a lease; id or -1
+    bool RetainDeviceLease(int id);             // refcount++ (shared consumer)
+    void ReleaseDeviceLease(int id);            // refcount--; destroy at 0
+    // G07: device-resident contiguous assembly ownership.
+    // Fused layers record the device-to-device copies into the shared fused
+    // command buffer; the source leases are retained (refcount++) until
+    // EndFusedLayer's fence signals, then released. If the fused fence times
+    // out the retained leases are parked in deferredFusedLeases_ and released
+    // by BeginFusedLayer once the prior fused fence is confirmed signalled.
+    std::vector<int> fusedAssemblyRetainedLeases_;
+    std::vector<int> deferredFusedLeases_;
+    // Non-fused assembly whose fence has not signalled yet (timeout / device
+    // lost). The destination buffer and the retained source leases are kept
+    // alive — never destroyed under the GPU — until a later
+    // DrainPendingAssemblyReclaim() observes a signalled (or lost) fence.
+    struct PendingAssemblyReclaim {
+        DeviceBuf dst;
+        std::vector<int> retained;
+        VkFence fence = VK_NULL_HANDLE;
+        VkResult result = VK_SUCCESS;
+    };
+    std::vector<PendingAssemblyReclaim> pendingAssemblyReclaim_;
+    mutable std::mutex assemblyReclaimMu_;
+    void DrainPendingAssemblyReclaim();         // reclaim signalled fences
+    // G06: complete a ticket by transferring the device-resident result into a
+    // lease (survives context reuse). Returns lease id, or -1 on failure.
+    int  CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs);
+    // G05: adaptive batch sizing. The reconstruction scheduler grows/shrinks the
+    // number of independent blocks submitted per GPU round based on observed
+    // completion latency and budget pressure.
+    size_t entropyBatchTarget_ = 4;
+    size_t EntropyBatchTarget() const { return entropyBatchTarget_; }
+    void SetEntropyBatchTarget(size_t n) { entropyBatchTarget_ = (n == 0) ? 1 : n; }
+    // G09: canonical block identity + concurrent acquisition deduplication.
+    // Multiple consumers requesting the same immutable block share one in-flight
+    // reconstruction ticket and one device-resident lease.
+    struct BlockKey {
+        uint64_t hash = 0;
+        uint32_t decBytes = 0;
+        bool operator==(const BlockKey& o) const { return hash == o.hash && decBytes == o.decBytes; }
+    };
+    struct BlockKeyHash {
+        size_t operator()(const BlockKey& k) const {
+            return static_cast<size_t>(k.hash ^ (static_cast<uint64_t>(k.decBytes) * 0x9E3779B97F4A7C15ull));
+        }
+    };
+    struct InFlightBlock {
+        int ticket = -1;        // shared async entropy ticket
+        uint64_t waiters = 0;   // consumers sharing this reconstruction
+        bool completed = false; // GPU work done, lease available
+        bool cancelled = false; // request-scoped cancellation (G11)
+        int lease = -1;         // device-resident lease after completion (G06)
+    };
+    std::unordered_map<BlockKey, InFlightBlock, BlockKeyHash> blockDedup_;
+    mutable std::mutex dedupMu_;
+    // Returns a shared ticket for the canonical block, submitting once.
+    int  SubmitBlockShared(const BlockKey& key, const uint8_t* enc, size_t encBytes);
+    // Each waiter completes (downloads) and the last reclaims the shared lease.
+    bool CompleteBlockShared(const BlockKey& key, uint8_t* hostDst, uint64_t timeoutNs);
+    void CancelBlockShared(const BlockKey& key);
+    // G05: REAL adaptive batch submission. Submits up to the (adaptive) batch
+    // target independent blocks concurrently -- one per leased context -- then
+    // completes them into device-resident leases, and adapts the target from the
+    // measured throughput. The batch is capped at the context-pool size so the
+    // submit phase can never block waiting for a context that the complete phase
+    // has not yet freed.
+    struct BlockReq { BlockKey key; const uint8_t* enc; size_t encBytes; };
+    struct BatchOut { size_t index = 0; int lease = -1; bool ok = false; };
+    std::vector<BatchOut> SubmitBlockBatch(const std::vector<BlockReq>& reqs);
+    // G08: predictive prefetch — submits real asynchronous reconstruction
+    // workloads (via dedup) for predicted blocks and retains device leases.
+    std::vector<int> PrefetchBlocks(const std::vector<BlockReq>& reqs);
 
     uint32_t hidden_ = 0, intermediate_ = 0, heads_ = 0;
     uint32_t kvHeads_ = 0, headDim_ = 0, maxSeq_ = 0, layers_ = 0;

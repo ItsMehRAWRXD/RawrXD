@@ -53,6 +53,7 @@
 #include "SsmCertProbe.hpp"
 #include "QwenGdnHost.hpp"
 #include "Tokenizer.hpp"
+#include <cerrno>
 #include "WarmupScheduler.hpp"
 #include "execution_policy/ExecutionPolicyApply.hpp"
 #include "execution_policy/ExecutionPolicyBridge.hpp"
@@ -1661,16 +1662,16 @@ static void q4_1GEMV(const void* weights, const float* input, float* output, siz
 static void dequantizeQ5_0Block(const block_q5_0* block, float* out)
 {
     float d = fp16ToFloat(block->d);
+    uint32_t qh = 0;
+    std::memcpy(&qh, block->qh, sizeof(qh));
     for (int i = 0; i < 32; ++i)
     {
-        int qsIdx = i / 2;
-        int qsShift = (i % 2) * 4;
-        uint8_t low4 = (block->qs[qsIdx] >> qsShift) & 0x0F;
-        int qhIdx = i / 16;
-        int qhShift = i % 16;
-        uint8_t high1 = (block->qh[qhIdx] >> qhShift) & 0x01;
-        int q = low4 | (high1 << 4);  // 5-bit unsigned 0..31
-        out[i] = d * q;
+        const int j = i & 15;
+        const uint8_t packed = block->qs[j];
+        const int low = i < 16 ? (packed & 0x0F) : (packed >> 4);
+        const uint32_t high = (qh >> (i < 16 ? j : j + 12)) & 1u;
+        const int q = (low | (static_cast<int>(high) << 4)) - 16;
+        out[i] = d * static_cast<float>(q);
     }
 }
 
@@ -9600,6 +9601,11 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             std::printf("\n");
             std::fflush(stdout);
         }
+        if (std::getenv("RAWRXD_TRACE_ALL_TOKENS"))
+        {
+            std::printf("[AGENT] TOKEN_ALL step=%zu id=%d\n", tokensGenerated, nextToken);
+            std::fflush(stdout);
+        }
 
         outputTokens[tokensGenerated] = nextToken;
         tokensGenerated++;
@@ -10310,6 +10316,19 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
 
     const auto& lw = modelWeights.layers[layer];
     size_t hiddenDim = config.hiddenDim;
+
+    if (layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
+        double ss = 0.0;
+        size_t bad = 0;
+        for (size_t i = 0; i < hiddenDim; ++i) {
+            if (!std::isfinite(input[i])) ++bad;
+            else ss += static_cast<double>(input[i]) * input[i];
+        }
+        std::fprintf(stderr,
+                     "[CPU_MOE_INPUT] layer=1 bad=%zu norm=%.9e first=%.9e %.9e %.9e %.9e\n",
+                     bad, std::sqrt(ss), input[0], input[1], input[2], input[3]);
+        std::fflush(stderr);
+    }
     const auto logical = [](const WeightTensor& wt) noexcept {
         return wt.hasLogicalBacking() && wt.sizeBytes > 0;
     };
@@ -10657,6 +10676,16 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
         // Nemotron-H Mamba-2 mixer (NOT Qwen GDN — GDN already ran as attention)
         if (layer == 86)
             traceActivation("L86.input", layerTemp, hiddenDim);
+        if (layer == 0 && std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+        {
+            double n2 = 0.0;
+            for (size_t i = 0; i < hiddenDim; ++i)
+                n2 += static_cast<double>(layerTemp[i]) * layerTemp[i];
+            std::fprintf(stderr,
+                "[CPU_SSM_INPUT] layer=0 norm_l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                std::sqrt(n2), layerTemp[0], layerTemp[1], layerTemp[2], layerTemp[3]);
+            std::fflush(stderr);
+        }
         computeSSM(layer, layerTemp, ffnOutput);
         B3_TraceState("SSM_OUT", layer, ffnOutput, hiddenDim);
     }
@@ -11476,6 +11505,25 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         }
         B3_TraceState("ATTN_V", layer, vProj, vDim);
 
+        if (layer == 5 && std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+        {
+            auto trace = [](const char* tag, const float* p, size_t n) {
+                double ss = 0.0;
+                for (size_t i = 0; i < n; ++i)
+                    if (std::isfinite(p[i])) ss += static_cast<double>(p[i]) * p[i];
+                std::fprintf(stderr,
+                    "[CPU_ATTN_STAGE] layer=5 stage=%s n=%zu l2=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+                    tag, n, std::sqrt(ss), n > 0 ? p[0] : 0.0f,
+                    n > 1 ? p[1] : 0.0f, n > 2 ? p[2] : 0.0f,
+                    n > 3 ? p[3] : 0.0f, n > 4 ? p[4] : 0.0f,
+                    n > 5 ? p[5] : 0.0f);
+            };
+            trace("Q", qProj, projectedQDim);
+            trace("K", kProj, kvDim);
+            trace("V", vProj, vDim);
+            std::fflush(stderr);
+        }
+
         // ── Layer 12 diagnostic: V norm (opt-in) ──
         if (layer == 12 && Deep2DebugEnabled())
         {
@@ -12247,6 +12295,18 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     }
     Deep2ValidateVector("ATTN_PRE_WO", layer, output, preOCount);
 
+    if (layer == 5 && std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+    {
+        double ss = 0.0;
+        for (size_t i = 0; i < preOCount; ++i)
+            if (std::isfinite(output[i])) ss += static_cast<double>(output[i]) * output[i];
+        std::fprintf(stderr,
+            "[CPU_ATTN_STAGE] layer=5 stage=PRE_O n=%zu l2=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+            preOCount, std::sqrt(ss), output[0], output[1], output[2],
+            output[3], output[4], output[5]);
+        std::fflush(stderr);
+    }
+
     // Output projection: attn concat -> residual (wo: [hiddenDim, attnConcat]).
     // Qwen fused QKV may omit a separate O proj; MLA uses attnO.
     if (B3_StageDigestEnabled() && B3_StageDumpLayer(layer))
@@ -12281,6 +12341,18 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         if (profilingEnabled_ && profiler_)
             profiler_->endAttnOutProj();
         std::memcpy(output, tempOut, hiddenDim * sizeof(float));
+    }
+
+    if (layer == 5 && std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+    {
+        double ss = 0.0;
+        for (size_t i = 0; i < hiddenDim; ++i)
+            if (std::isfinite(output[i])) ss += static_cast<double>(output[i]) * output[i];
+        std::fprintf(stderr,
+            "[CPU_ATTN_STAGE] layer=5 stage=POST_O n=%zu l2=%.9e first=%.9e %.9e %.9e %.9e %.9e %.9e\n",
+            hiddenDim, std::sqrt(ss), output[0], output[1], output[2],
+            output[3], output[4], output[5]);
+        std::fflush(stderr);
     }
 
     // ── Layer 12 diagnostic: output norm after wo projection (opt-in) ──
@@ -13067,6 +13139,19 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
 
     size_t hiddenDim = config.hiddenDim;
 
+    if (layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
+        double ss = 0.0;
+        size_t bad = 0;
+        for (size_t i = 0; i < hiddenDim; ++i) {
+            if (!std::isfinite(input[i])) ++bad;
+            else ss += static_cast<double>(input[i]) * input[i];
+        }
+        std::fprintf(stderr,
+                     "[CPU_MOE_NORMED] layer=1 bad=%zu norm=%.9e first=%.9e %.9e %.9e %.9e\n",
+                     bad, std::sqrt(ss), input[0], input[1], input[2], input[3]);
+        std::fflush(stderr);
+    }
+
     // Standard packed-MoE families use the global shard index directly. The
     // legacy MoEWeightProxy is a single-file path and must not be substituted
     // here: doing so silently drops every expert on a multi-shard model.
@@ -13319,6 +13404,21 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
         ++moeRouterCpuFallbacks_;
         // 1. Route the token through the per-layer router
         route = moeRouters_[layer]->Route(input);
+    }
+
+    if (layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
+        std::fprintf(stderr, "[CPU_MOE_ROUTE] layer=1 ids=");
+        for (size_t i = 0; i < route.topExperts.size(); ++i) {
+            if (i) std::fputc(',', stderr);
+            std::fprintf(stderr, "%d", route.topExperts[i].expertId);
+        }
+        std::fprintf(stderr, " weights=");
+        for (size_t i = 0; i < route.topExperts.size(); ++i) {
+            if (i) std::fputc(',', stderr);
+            std::fprintf(stderr, "%.9g", route.topExperts[i].weight);
+        }
+        std::fputc('\n', stderr);
+        std::fflush(stderr);
     }
 
     // 2. Check pending prefetches from layer N-1 (previous layer's async jobs)
@@ -13824,9 +13924,40 @@ void Deep2Engine::computeExpertFFN(const MoEWeightHandle& handle, const float* i
             gateOut[i] = gateOut[i] > 0.0f ? gateOut[i] * gateOut[i] : 0.0f;
     }
 
+    if (handle.layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE") &&
+        (handle.expertId == 9 || handle.expertId == -2))
+    {
+        double n2 = 0.0;
+        for (size_t i = 0; i < expertDim; ++i)
+            n2 += static_cast<double>(gateOut[i]) * gateOut[i];
+        std::fprintf(stderr,
+                     "[CPU_EXPERT_ACT] layer=1 id=%d mode=%s l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                     handle.expertId, handle.gateWeights ? "swiglu" : "relu2",
+                     std::sqrt(n2), expertDim > 0 ? gateOut[0] : 0.0f,
+                     expertDim > 1 ? gateOut[1] : 0.0f,
+                     expertDim > 2 ? gateOut[2] : 0.0f,
+                     expertDim > 3 ? gateOut[3] : 0.0f);
+        std::fflush(stderr);
+    }
+
     // Down may be a different quant (Lite: Q8_0) than gate/up (Q4_K).
     std::memset(output, 0, hiddenDim * sizeof(float));
     downK((const uint8_t*)handle.downWeights, gateOut, output, hiddenDim, expertDim);
+
+    if (handle.layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE") &&
+        (handle.expertId == 9 || handle.expertId == -2))
+    {
+        double n2 = 0.0;
+        for (size_t i = 0; i < hiddenDim; ++i)
+            n2 += static_cast<double>(output[i]) * output[i];
+        std::fprintf(stderr,
+                     "[CPU_EXPERT_OUT] layer=1 id=%d l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                     handle.expertId, std::sqrt(n2), hiddenDim > 0 ? output[0] : 0.0f,
+                     hiddenDim > 1 ? output[1] : 0.0f,
+                     hiddenDim > 2 ? output[2] : 0.0f,
+                     hiddenDim > 3 ? output[3] : 0.0f);
+        std::fflush(stderr);
+    }
 }
 
 // ============================================================================
@@ -13898,8 +14029,37 @@ void Deep2Engine::computeSharedExpertFFN(size_t layer, const float* input, float
                 activation[i] = activation[i] / (1.0f + std::exp(-activation[i]));
         }
 
+        if (layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+        {
+            double n2 = 0.0;
+            for (size_t i = 0; i < sharedDim; ++i)
+                n2 += static_cast<double>(activation[i]) * activation[i];
+            std::fprintf(stderr,
+                         "[CPU_SHARED_ACT] layer=1 mode=%s l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                         gated ? "swiglu" : "silu", std::sqrt(n2),
+                         sharedDim > 0 ? activation[0] : 0.0f,
+                         sharedDim > 1 ? activation[1] : 0.0f,
+                         sharedDim > 2 ? activation[2] : 0.0f,
+                         sharedDim > 3 ? activation[3] : 0.0f);
+            std::fflush(stderr);
+        }
+
         // Down projection
         LinearW(lw.moeSharedDown, activation, nullptr, output, hiddenDim);
+
+        if (layer == 1 && std::getenv("DEEP2_GPU_FORWARD_TRACE"))
+        {
+            double n2 = 0.0;
+            for (size_t i = 0; i < hiddenDim; ++i)
+                n2 += static_cast<double>(output[i]) * output[i];
+            std::fprintf(stderr,
+                         "[CPU_SHARED_OUT] layer=1 l2=%.9e first=%.9e %.9e %.9e %.9e\n",
+                         std::sqrt(n2), hiddenDim > 0 ? output[0] : 0.0f,
+                         hiddenDim > 1 ? output[1] : 0.0f,
+                         hiddenDim > 2 ? output[2] : 0.0f,
+                         hiddenDim > 3 ? output[3] : 0.0f);
+            std::fflush(stderr);
+        }
         return;
     }
 
@@ -14379,6 +14539,32 @@ void Deep2Engine::getPackageTelemetry(uint64_t &uniqueDecodes, uint64_t &cacheHi
         blockRequests = rd.blockRequests();
         repeatedRequests = rd.repeatedBlockRequests();
         prefetched = rd.prefetchRequests();
+    } else if (auto *rom = dynamic_cast<Deep2::vwa::RomPhysicalBackend *>(physicalBackendOwner_.get());
+               rom && rom->isSelfContained()) {
+        const auto &rd = rom->package();
+        uniqueDecodes = rd.uniqueDecodes();
+        cacheHits = rd.cacheHits();
+        blockRequests = rd.blockRequests();
+        repeatedRequests = rd.repeatedBlockRequests();
+        prefetched = rd.prefetchRequests();
+    }
+}
+
+void Deep2Engine::getPackageCacheTelemetry(uint64_t &uniqueBlockIdentities,
+                                           uint64_t &decodedBytes,
+                                           uint64_t &cacheBudgetBytes) const {
+    uniqueBlockIdentities = decodedBytes = cacheBudgetBytes = 0;
+    if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
+        const auto &rd = pkg->reader();
+        uniqueBlockIdentities = rd.uniqueBlockIdentities();
+        decodedBytes = rd.decodedBytes();
+        cacheBudgetBytes = rd.cacheBudgetBytes();
+    } else if (auto *rom = dynamic_cast<Deep2::vwa::RomPhysicalBackend *>(physicalBackendOwner_.get());
+               rom && rom->isSelfContained()) {
+        const auto &rd = rom->package();
+        uniqueBlockIdentities = rd.uniqueBlockIdentities();
+        decodedBytes = rd.decodedBytes();
+        cacheBudgetBytes = rd.cacheBudgetBytes();
     }
 }
 
@@ -14386,6 +14572,9 @@ void Deep2Engine::getPackageTelemetry(uint64_t &uniqueDecodes, uint64_t &cacheHi
 void Deep2Engine::setPackageCacheBudgetBytes(uint64_t bytes) {
     if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
         pkg->reader().setCacheBudgetBytes(bytes);
+    } else if (auto *rom = dynamic_cast<Deep2::vwa::RomPhysicalBackend *>(physicalBackendOwner_.get());
+               rom && rom->isSelfContained()) {
+        rom->package().setCacheBudgetBytes(bytes);
     }
 }
 
@@ -14394,6 +14583,13 @@ void Deep2Engine::getEntropyTelemetry(uint64_t &attempts, uint64_t &completions,
     attempts = completions = fallbacks = bytes = 0;
     if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
         const auto &rd = pkg->reader();
+        attempts = rd.entropyAttempts();
+        completions = rd.entropyCompletions();
+        fallbacks = rd.entropyFallbacks();
+        bytes = rd.entropyBytes();
+    } else if (auto *rom = dynamic_cast<Deep2::vwa::RomPhysicalBackend *>(physicalBackendOwner_.get());
+               rom && rom->isSelfContained()) {
+        const auto &rd = rom->package();
         attempts = rd.entropyAttempts();
         completions = rd.entropyCompletions();
         fallbacks = rd.entropyFallbacks();
@@ -14431,19 +14627,89 @@ void Deep2Engine::enableElasticResidency(bool enable)
                 std::fprintf(stderr,
                              "[Deep2Engine] physical backend bound: %s\n",
                              description.c_str());
+                // The package reader is the canonical immutable-weight cache
+                // for both direct .reapsc opening and the legacy package
+                // backend.  Make its bounded residency an explicit runtime
+                // policy instead of leaving the compiled-in default as an
+                // invisible limit.  This is deliberately applied after
+                // binding, so no package path can silently bypass it.
+                if (const char* mibEnv = std::getenv("RAWRXD_REAP_CACHE_MIB");
+                    mibEnv && *mibEnv) {
+                    char* end = nullptr;
+                    errno = 0;
+                    const unsigned long long mib = std::strtoull(mibEnv, &end, 10);
+                    constexpr unsigned long long kMaxMiB = 64ull * 1024ull;
+                    if (errno == 0 && end != mibEnv && *end == '\0' && mib > 0 && mib <= kMaxMiB &&
+                        mib <= (std::numeric_limits<uint64_t>::max() >> 20)) {
+                        const uint64_t bytes = static_cast<uint64_t>(mib) << 20;
+                        setPackageCacheBudgetBytes(bytes);
+                        std::fprintf(stderr,
+                                     "[REAPSELF_CACHE_POLICY] budget_mib=%llu budget_bytes=%llu\n",
+                                     mib, static_cast<unsigned long long>(bytes));
+                        std::fflush(stderr);
+                    } else {
+                        std::fprintf(stderr,
+                                     "[REAPSELF_CACHE_POLICY] invalid RAWRXD_REAP_CACHE_MIB=%s; using default\n",
+                                     mibEnv);
+                        std::fflush(stderr);
+                    }
+                }
                 // D10-E: connect the package reader to the native GPU entropy
                 // decoder via the wrapper's Backend() (Deep2::VulkanCompute).
                 if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(
                         physicalBackendOwner_.get())) {
+                    // G07 defect 7: resolve the backend of the device that will
+                    // actually consume the assembled tensor (not blindly slot 0).
+                    // The async entropy decoder, the sync decoder and the
+                    // assembler must all target the SAME device so the leases
+                    // they produce are resident on the consuming GPU.
+                    auto pickBackend = [this]() -> Deep2::VulkanCompute* {
+                        auto *vc = getVulkanComputeSlot(consumingDeviceSlot());
+                        return vc ? vc->Backend() : nullptr;
+                    };
                     pkg->reader().setGpuDecoder(
-                        [this](const uint8_t *enc, size_t encBytes,
+                        [pickBackend](const uint8_t *enc, size_t encBytes,
                                uint8_t *dec, size_t decBytes) -> bool {
-                            if (vulkanDevices_.empty() || !vulkanDevices_[0]) return false;
-                            auto *backend = vulkanDevices_[0]->Backend();
+                            auto *backend = pickBackend();
                             if (!backend) return false;
-                            return backend->DispatchEntropyDecode(
-                                enc, encBytes, dec, decBytes);
-                        });
+                        return backend->DispatchEntropyDecode(
+                            enc, encBytes, dec, decBytes);
+                    });
+                // G07: device-resident async path -> device lease for direct
+                // quantized-kernel consumption (no mandatory host readback).
+                pkg->reader().setGpuDecoderAsync(
+                    [pickBackend](const uint8_t *enc, size_t encBytes,
+                           size_t decBytes) -> int {
+                        auto *backend = pickBackend();
+                        if (!backend) return -1;
+                        const int ticket = backend->SubmitEntropyAsync(
+                            enc, encBytes, decBytes);
+                        if (ticket < 0) return -1;
+                        return backend->CompleteEntropyTicketToLease(
+                            ticket, 30000000000ull);
+                    });
+                // G07: device-side contiguous range assembly (multi-record).
+                pkg->setDeviceAssembler(
+                    [pickBackend](uint64_t bytes, uint64_t rangeOffset,
+                           const std::vector<Deep2::ReapSelf::PackageReader::DeviceSpan>& spans) -> int {
+                        auto *backend = pickBackend();
+                        if (!backend) return -1;
+                        std::vector<Deep2::VulkanCompute::SegCopy> segs;
+                        segs.reserve(spans.size());
+                        for (const auto& sp : spans) {
+                            const uint64_t begin = (std::max)(rangeOffset, sp.logicalOffset);
+                            const uint64_t end = (std::min)(rangeOffset + bytes,
+                                                            sp.logicalOffset + sp.decodedBytes);
+                            if (begin >= end) continue;
+                            Deep2::VulkanCompute::SegCopy c;
+                            c.lease = sp.lease;
+                            c.dstOff = begin - rangeOffset;
+                            c.srcOff = begin - sp.logicalOffset;
+                            c.len = end - begin;
+                            segs.push_back(c);
+                        }
+                        return backend->AssembleDeviceBuffer(bytes, segs);
+                    });
                 }
             }
         }
@@ -15295,13 +15561,19 @@ void Deep2Engine::enableVulkan(bool enable)
         // single-process split-model execution). Requires >=2 healthy discrete GPUs.
         const bool forceMulti = (std::getenv("DEEP2_FORCE_MULTI_GPU") &&
                                  std::getenv("DEEP2_FORCE_MULTI_GPU")[0] == '1');
-        const bool wantMulti = (snap.plan.openCount >= 1 &&
+        // A native MoE run can still use the complete Vulkan path on one
+        // device.  Keep that path available when a second adapter is unstable
+        // or when the caller is bisecting a device-loss report; do not let the
+        // policy's automatic dual-lane choice force cross-device execution.
+        const bool forceSingle = (std::getenv("DEEP2_GPU_SINGLE") &&
+                                  std::getenv("DEEP2_GPU_SINGLE")[0] == '1');
+        const bool wantMulti = !forceSingle && (snap.plan.openCount >= 1 &&
                                 (snap.plan.mode == ExecMode::MultiGpuShard || snap.plan.mode == ExecMode::Hybrid ||
                                  snap.plan.mode == ExecMode::DualSovereign ||
                                  snap.plan.policy == GpuPolicy::Multi || snap.plan.policy == GpuPolicy::Hybrid ||
                                  snap.plan.policy == GpuPolicy::DualLane ||
                                  snap.plan.policy == GpuPolicy::UserList || wantHybrid)) ||
-                                forceMulti;
+                                (forceMulti && !forceSingle);
 
         // DualStick stores non-owning VulkanCompute pointers. Clear those
         // bindings before replacing the owning device vector.
