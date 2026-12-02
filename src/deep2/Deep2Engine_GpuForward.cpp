@@ -1454,9 +1454,22 @@ bool Deep2Engine::forwardLayerGpuResident(
         const uint32_t topK = static_cast<uint32_t>(modelWeights.numExpertsPerToken);
         std::vector<int> expertIds(topK, -1);
         std::vector<float> expertWeights(topK, 0.0f);
-        if (!gpu->DispatchRouterDevice(routerView, gpu->ArenaNormed(), expertIds,
-                                       expertWeights, static_cast<int>(topK))) {
-            gpuForwardTrace("layer fail: DispatchRouter");
+        // G-stream: canonical GPU top-k. Router GEMV + top-k run device-resident;
+        // only the compact [k] record is read back (no router-logits download).
+        const std::vector<float>* biasPtr = nullptr;
+        if (layer < moeRouters_.size() && moeRouters_[layer])
+            biasPtr = &moeRouters_[layer]->CorrectionBias();
+        const bool hasBias = (biasPtr && !biasPtr->empty());
+        if (!gpu->DispatchRouterTopKDevice(routerView, gpu->ArenaNormed(),
+                                           moeConfig_.scoringFunc,
+                                           moeConfig_.nGroup, moeConfig_.topkGroup,
+                                           moeConfig_.normTopkProb,
+                                           0, moeConfig_.routedScalingFactor,
+                                           hasBias ? biasPtr->data() : nullptr,
+                                           hasBias ? biasPtr->size() : 0,
+                                           expertIds, expertWeights,
+                                           static_cast<int>(topK))) {
+            gpuForwardTrace("layer fail: DispatchRouterTopK");
             return fail();
         }
         // Record the routing decision at the production GPU call site.  The

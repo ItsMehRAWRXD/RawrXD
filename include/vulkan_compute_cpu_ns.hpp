@@ -391,6 +391,22 @@ public:
                               std::vector<float>& weights,
                               int topK);
 
+    // Canonical GPU top-k routing (device-resident). Router GEMV + top-k run
+    // entirely on the device; only the compact [k] routing record (ids +
+    // weights + meta) is read back -- the full router-logits tensor is never
+    // downloaded. Routing math matches moe::Route exactly (softmax/sigmoid,
+    // selection-only correction bias, group-limited routing, retained-expert
+    // mask, top-k normalization, routed scaling). `bias` may be null.
+    bool DispatchRouterTopKDevice(const GpuWeightView& routerWeights,
+                                  DeviceBuf& hiddenDevice,
+                                  int scoring, int nGroup, int topkGroup,
+                                  bool normTopkProb, int retainedExperts,
+                                  float routedScalingFactor,
+                                  const float* bias, size_t biasLen,
+                                  std::vector<int>& expertIds,
+                                  std::vector<float>& weights,
+                                  int topK);
+
     // Expert FFN: gate/up SwiGLU -> down projection on GPU
     // Returns true on successful GPU dispatch and download
     bool RunExpertFFN(const GpuWeightView& gate,

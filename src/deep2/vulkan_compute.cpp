@@ -1995,6 +1995,15 @@ bool VulkanCompute::EnsureMoeTopKPipeline() {
     }
     const std::string spv = shaderPath("deep2_moe_topk.spv");
     if (spv.empty()) return false;
+    // Persistent host-visible meta (4 uints) so callers can read the compact
+    // routing record without a dedicated device->host staging copy.
+    if (!moeTopkMeta_) {
+        if (!createBuffer(16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                          VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                          moeTopkMeta_))
+            return false;
+    }
     return createPipelineFromFile(spv, moeTopkSetLayout_, sizeof(MoeTopKPush),
                                   moeTopkPipelineLayout_, moeTopkPipeline_);
 }
@@ -2004,9 +2013,13 @@ void VulkanCompute::DestroyMoeTopKPipeline() noexcept {
     if (moeTopkPipeline_)      vkDestroyPipeline(device_, moeTopkPipeline_, nullptr);
     if (moeTopkPipelineLayout_) vkDestroyPipelineLayout(device_, moeTopkPipelineLayout_, nullptr);
     if (moeTopkSetLayout_)     vkDestroyDescriptorSetLayout(device_, moeTopkSetLayout_, nullptr);
+    if (moeTopkMeta_)          destroyBuffer(moeTopkMeta_);
+    if (moeTopkBias_)          destroyBuffer(moeTopkBias_);
     moeTopkPipeline_ = VK_NULL_HANDLE;
     moeTopkPipelineLayout_ = VK_NULL_HANDLE;
     moeTopkSetLayout_ = VK_NULL_HANDLE;
+    moeTopkMeta_ = DeviceBuf{};
+    moeTopkBias_ = DeviceBuf{};
 }
 
 VkDescriptorSet VulkanCompute::getMoeTopkDescriptor(
@@ -2050,16 +2063,17 @@ bool VulkanCompute::DispatchMoeTopK(
 {
     outK = 0;
     if (lostSeq_.lost) return false;
-    if (!logits || !ids || !weights || !meta || !push.numExperts || !push.topK)
+    if (!logits || !ids || !weights || !push.numExperts || !push.topK)
         return false;
     if (!EnsureMoeTopKPipeline()) return false;
 
+    DeviceBuf* metaPtr = meta ? &meta : &moeTopkMeta_;
     VkCommandBuffer cmd = fusedCmd_;
     VkQueryPool query = fusedQuery_;
     const bool own = !fused_;
     if (own && !beginCommand(cmd, query, true)) return false;
 
-    VkDescriptorSet set = getMoeTopkDescriptor(logits, bias, ids, weights, meta);
+    VkDescriptorSet set = getMoeTopkDescriptor(logits, bias, ids, weights, *metaPtr);
     if (set == VK_NULL_HANDLE) {
         if (own) vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
         return false;
@@ -2076,6 +2090,73 @@ bool VulkanCompute::DispatchMoeTopK(
         return false;
 
     outK = (push.topK < push.numExperts) ? push.topK : push.numExperts;
+    return true;
+}
+
+bool VulkanCompute::DispatchMoeTopKHostBias(
+    DeviceBuf& logits, const float* hostBias, uint32_t nExp,
+    const MoeTopKPush& pushIn, DeviceBuf& ids, DeviceBuf& weights,
+    uint32_t& outK)
+{
+    outK = 0;
+    if (!logits || !ids || !weights || !pushIn.numExperts || !pushIn.topK)
+        return false;
+    if (!EnsureMoeTopKPipeline()) return false;
+
+    MoeTopKPush push = pushIn;
+    DeviceBuf biasBuf;
+    if (hostBias && nExp) {
+        const VkDeviceSize bytes = static_cast<VkDeviceSize>(nExp) * sizeof(float);
+        if (!moeTopkBias_ || moeTopkBias_.size < bytes) {
+            if (moeTopkBias_) destroyBuffer(moeTopkBias_);
+            if (!createBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, 0,
+                              moeTopkBias_))
+                return false;
+        }
+        if (!uploadToBuffer(moeTopkBias_, hostBias, bytes)) return false;
+        push.hasBias = 1;
+        biasBuf = moeTopkBias_;
+    }
+    // meta defaults to the persistent host-visible buffer.
+    return DispatchMoeTopK(logits, biasBuf, ids, weights, moeTopkMeta_, push, outK);
+}
+
+bool VulkanCompute::DispatchMoeTopKDevice(
+    DeviceBuf& logits, const float* hostBias, uint32_t nExp, uint32_t topK,
+    uint32_t scoring, uint32_t nGroup, uint32_t topkGroup, uint32_t normTopkProb,
+    uint32_t retainedExperts, float routedScalingFactor,
+    DeviceBuf& ids, DeviceBuf& weights, uint32_t& outK)
+{
+    MoeTopKPush push;
+    push.numExperts = nExp;
+    push.topK = topK;
+    push.scoring = scoring;
+    push.nGroup = (nGroup > 0) ? nGroup : 1u;
+    push.topkGroup = topkGroup;
+    push.normTopkProb = normTopkProb;
+    push.retainedExperts = retainedExperts;
+    push.routedScalingFactor = routedScalingFactor;
+    return DispatchMoeTopKHostBias(logits, hostBias, nExp, push, ids, weights, outK);
+}
+
+bool VulkanCompute::DownloadMoeTopKRecord(
+    DeviceBuf& ids, DeviceBuf& weights, std::vector<int>& outIds,
+    std::vector<float>& outW, uint32_t& actualK)
+{
+    actualK = 0;
+    uint32_t m[4] = {0, 0, 0, 0};
+    if (moeTopkMeta_) {
+        if (!DownloadBufIsolated(moeTopkMeta_, m, sizeof(m))) return false;
+    }
+    actualK = (m[0] > 0) ? m[0] : 0;
+    outIds.assign(actualK, -1);
+    outW.assign(actualK, 0.0f);
+    if (actualK) {
+        if (!DownloadBufIsolated(ids, outIds.data(),
+                                 static_cast<size_t>(actualK) * sizeof(int)))
+            return false;
+        if (!DownloadVector(weights, outW.data(), actualK)) return false;
+    }
     return true;
 }
 

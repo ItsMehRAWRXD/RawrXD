@@ -103,6 +103,10 @@ public:
     // Selection-only correction bias (exp_probs_b). Applied to the selection
     // scores only, never to the final expert weights. n must equal numExperts.
     void SetCorrectionBias(const float* bias, size_t n);
+    // Read-only access to the loaded selection-only correction bias (empty when
+    // none is present). Used to keep the device top-k path bit-identical to the
+    // CPU reference routing.
+    const std::vector<float>& CorrectionBias() const { return eScoreCorrectionBias_; }
 
     // Load balancing
     void UpdateLoadBalance();

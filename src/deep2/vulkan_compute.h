@@ -435,6 +435,22 @@ public:
     DeviceBuf& ArenaKCache()   { return arenaKCache_; }
     DeviceBuf& ArenaVCache()   { return arenaVCache_; }
 
+    // ===== Canonical GPU MoE top-k (device-resident routing) =====
+    // Router GEMV + top-k run on the device; only the compact [k] record is
+    // read back. Routing matches moe::Route exactly. hostBias may be null.
+    bool DispatchMoeTopKDevice(DeviceBuf& logits, const float* hostBias,
+                               uint32_t nExp, uint32_t topK, uint32_t scoring,
+                               uint32_t nGroup, uint32_t topkGroup,
+                               uint32_t normTopkProb, uint32_t retainedExperts,
+                               float routedScalingFactor,
+                               DeviceBuf& ids, DeviceBuf& weights,
+                               uint32_t& outK);
+    // Read the compact record (ids + weights + meta) after a top-k dispatch.
+    bool DownloadMoeTopKRecord(DeviceBuf& ids, DeviceBuf& weights,
+                               std::vector<int>& outIds,
+                               std::vector<float>& outW,
+                               uint32_t& actualK);
+
     uint64_t GemvSuccessCount() const noexcept { return gemvSuccess_; }
     uint64_t WeightUploadCount() const noexcept { return weightUploads_; }
     uint64_t WeightHitCount() const noexcept { return weightHits_; }
@@ -487,6 +503,10 @@ public:
     VkDescriptorSetLayout moeTopkSetLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout moeTopkPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline moeTopkPipeline_ = VK_NULL_HANDLE;
+    // Persistent host-visible meta (actualK, groupLimited, nAllowed, 0) and a
+    // reusable device buffer for the selection-only correction bias.
+    DeviceBuf moeTopkMeta_;
+    DeviceBuf moeTopkBias_;
     struct MoeTopKPush {
         uint32_t numExperts = 0;
         uint32_t topK = 0;
@@ -511,6 +531,14 @@ public:
     bool DispatchMoeTopK(DeviceBuf& logits, DeviceBuf& bias,
                          DeviceBuf& ids, DeviceBuf& weights, DeviceBuf& meta,
                          const MoeTopKPush& push, uint32_t& outK);
+    // Host-bias convenience: uploads the small [numExperts] selection bias to a
+    // persistent device buffer, then dispatches. hostBias may be null (no bias).
+    bool DispatchMoeTopKHostBias(DeviceBuf& logits, const float* hostBias,
+                                 uint32_t nExp, const MoeTopKPush& push,
+                                 DeviceBuf& ids, DeviceBuf& weights,
+                                 uint32_t& outK);
+    // Host-visible meta buffer (4 uints) written by the last top-k dispatch.
+    DeviceBuf& MoeTopKMeta() { return moeTopkMeta_; }
 
     // ========== Spec ops host batch ==========
     bool RunSpecRmsNormHostBatch(

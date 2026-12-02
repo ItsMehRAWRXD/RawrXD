@@ -1007,27 +1007,85 @@ bool VulkanCompute::DispatchRouterDevice(const GpuWeightView& routerWeights,
                                       routerWeights.rows, routerWeights.cols))
         return false;
 
+    const int k = (std::min)(topK, static_cast<int>(routerWeights.rows));
     std::vector<float> logits(routerWeights.rows, 0.0f);
     if (!backend_->DownloadVector(out, logits.data(), logits.size())) return false;
-    const int k = (std::min)(topK, static_cast<int>(routerWeights.rows));
     std::vector<int> order(routerWeights.rows);
     for (uint32_t i = 0; i < routerWeights.rows; ++i) order[i] = static_cast<int>(i);
     std::partial_sort(order.begin(), order.begin() + k, order.end(),
-                      [&](int a, int b) { return logits[a] > logits[b]; });
+                      [&](int a, int b) {
+                          return logits[a] > logits[b] ||
+                                 (logits[a] == logits[b] && a < b);
+                      });
     expertIds.assign(order.begin(), order.begin() + k);
-    weights.resize(k);
+    weights.resize(static_cast<size_t>(k));
     float maxLogit = logits[expertIds[0]];
     float sum = 0.0f;
-    for (int i = 0; i < k; ++i) {
-        weights[i] = std::exp(logits[expertIds[i]] - maxLogit);
-        sum += weights[i];
-    }
+    for (int i = 0; i < k; ++i)
+        weights[static_cast<size_t>(i)] = std::exp(logits[expertIds[static_cast<size_t>(i)]] - maxLogit);
+    for (float w : weights) sum += w;
     if (sum > 0.0f)
         for (float& w : weights) w /= sum;
     hiddenDevice = FromBackend(in);
     return true;
 }
 
+// Canonical GPU top-k routing. Router GEMV and top-k both run on the device;
+// only the compact [k] record (ids + weights + 16-byte meta) is read back.
+bool VulkanCompute::DispatchRouterTopKDevice(const GpuWeightView& routerWeights,
+                                             DeviceBuf& hiddenDevice,
+                                             int scoring, int nGroup, int topkGroup,
+                                             bool normTopkProb, int retainedExperts,
+                                             float routedScalingFactor,
+                                             const float* bias, size_t biasLen,
+                                             std::vector<int>& expertIds,
+                                             std::vector<float>& weights,
+                                             int topK) {
+    if (!backend_ || !routerWeights.valid() || hiddenDevice.buffer == VK_NULL_HANDLE ||
+        hiddenDevice.bytes == 0 || topK <= 0)
+        return false;
+    if (routerWeights.type != 0 ||
+        routerWeights.rows == 0 || routerWeights.cols == 0 ||
+        hiddenDevice.bytes < static_cast<size_t>(routerWeights.cols) * sizeof(float))
+        return false;
+    if (bias && biasLen < routerWeights.rows) return false;
+
+    Deep2::VulkanCompute::DeviceBuf in = ToBackend(hiddenDevice);
+    Deep2::VulkanCompute::DeviceBuf& logits = backend_->ArenaResidual();
+    if (logits.size < static_cast<size_t>(routerWeights.rows) * sizeof(float))
+        return false;
+    if (!backend_->DispatchGemvDevice(static_cast<const float*>(routerWeights.data),
+                                      routerWeights.key, in, logits,
+                                      routerWeights.rows, routerWeights.cols))
+        return false;
+
+    const uint32_t nExp = routerWeights.rows;
+    const uint32_t k = (topK < static_cast<int>(nExp)) ? static_cast<uint32_t>(topK) : nExp;
+    Deep2::VulkanCompute::DeviceBuf& ids = backend_->ArenaGate();
+    Deep2::VulkanCompute::DeviceBuf& w = backend_->ArenaDown();
+    if (ids.size < static_cast<size_t>(k) * sizeof(int) ||
+        w.size < static_cast<size_t>(k) * sizeof(float))
+        return false;
+
+    uint32_t outK = 0;
+    if (!backend_->DispatchMoeTopKDevice(logits, bias, nExp, k,
+                                         (scoring == 1) ? 1u : 0u,
+                                         (nGroup > 0) ? static_cast<uint32_t>(nGroup) : 1u,
+                                         (topkGroup > 0) ? static_cast<uint32_t>(topkGroup) : 0u,
+                                         normTopkProb ? 1u : 0u,
+                                         (retainedExperts > 0) ? static_cast<uint32_t>(retainedExperts) : 0u,
+                                         routedScalingFactor,
+                                         ids, w, outK))
+        return false;
+
+    // Compact record: exact selected count + ids + weights (no logits download).
+    uint32_t actualK = 0;
+    if (!backend_->DownloadMoeTopKRecord(ids, w, expertIds, weights, actualK))
+        return false;
+    (void)outK;
+    hiddenDevice = FromBackend(in);
+    return true;
+}
 bool VulkanCompute::DispatchGemvQ6kPacked(const void* packed, size_t bytes,
                                           DeviceBuf& in, DeviceBuf& out,
                                           uint32_t rows, uint32_t cols) {
