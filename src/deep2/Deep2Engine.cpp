@@ -7900,10 +7900,28 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             try {
                 const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
                 const char* whaGpu = std::getenv("RAWRXD_WHA_VULKAN");
+                // R5-A: the multi-shard path leaves vulkanEnabled_ false even
+                // though the Vulkan compute devices are initialized and open.
+                // Gate GPU WHA on the actual device availability (initialized +
+                // devices present) rather than the engine enable flag, so
+                // acquired quantized tiles reach the native Vulkan GEMV backend.
                 const bool allowWhaGpu = whaGpu && whaGpu[0] == '1' &&
                                          (!cpuOnly || cpuOnly[0] != '1') &&
-                                         vulkanEnabled_ && vulkanInitialized_ &&
+                                         vulkanInitialized_ &&
                                          !vulkanDevices_.empty();
+                {
+                    static bool s_whaGpuDiag = false;
+                    if (!s_whaGpuDiag) {
+                        s_whaGpuDiag = true;
+                        std::fprintf(stderr,
+                            "[WHA_GPU_DIAG] whaGpu=%d cpuOnly=%d vkEnabled=%d vkInit=%d vkDevs=%zu allow=%d\n",
+                            (whaGpu && whaGpu[0] == '1') ? 1 : 0,
+                            (cpuOnly && cpuOnly[0] == '1') ? 1 : 0,
+                            vulkanEnabled_ ? 1 : 0, vulkanInitialized_ ? 1 : 0,
+                            vulkanDevices_.size(), allowWhaGpu ? 1 : 0);
+                        std::fflush(stderr);
+                    }
+                }
                 bool gpuDone = false;
                 if (allowWhaGpu)
                     gpuDone = tryVulkanGEMV(tile, input, output + first, last - first);
@@ -15947,7 +15965,13 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
     auto noteGpuForward = [&]() {
         ++gpuFwd_.opSubmits;
     };
-    if (!vulkanInitialized_ || !vulkanEnabled_ || vulkanDevices_.empty())
+    // R5-A: the authoritative GPU capability is an initialized backend with
+    // open devices. The device policy (CpuOnly / no device / quarantine) was
+    // already enforced when the devices were opened (enableVulkan returns early
+    // in those cases), so vulkanInitialized_ && !vulkanDevices_.empty() is the
+    // correct capability. vulkanEnabled_ can be left stale-false by the
+    // multi-shard load path; do not treat that stale mirror as a policy veto.
+    if (!vulkanInitialized_ || vulkanDevices_.empty())
     {
         gemvTrace(0, "not_initialized_or_disabled");
         ++vulkanGemvFail_;
