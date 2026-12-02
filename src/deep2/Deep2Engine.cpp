@@ -2951,6 +2951,34 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         }
         printf("[Deep2Engine] GlobalTensorIndex built: %zu tensors across %zu shards\n", globalIndex_->TotalTensors(),
                globalIndex_->TotalShards());
+        // R1: bind a physical shard reader for plain multi-shard GGUF. The
+        // deferred (null-data) layer descriptors registered below need a
+        // backend, otherwise every AcquireRange fails. GlobalTensorIndex sets
+        // fileOffset = dataOffset = ABSOLUTE shard offset, so Read(shard,
+        // fileOffset + requestOffset) resolves correctly with no extra base.
+        // No-op when a package/ROM backend was already bound.
+        if (!physicalBackendOwner_ && elasticResidency_) {
+            auto fb = std::make_shared<Deep2::vwa::FileBackend>();
+            const size_t ns = globalIndex_->TotalShards();
+            bool opened = true;
+            for (size_t s = 0; s < ns && opened; ++s) {
+                const auto& sp = globalIndex_->ShardPath(static_cast<uint32_t>(s));
+                if (!fb->OpenShard(static_cast<uint32_t>(s), sp.string().c_str())) {
+                    std::fprintf(stderr,
+                        "[Deep2Engine] multi-shard backend: failed to open shard %zu: %s\n",
+                        s, sp.string().c_str());
+                    opened = false;
+                }
+            }
+            if (opened) {
+                physicalBackendOwner_ = fb;
+                elasticResidency_->SetPhysicalBackend(fb.get());
+                std::fprintf(stderr,
+                    "[Deep2Engine] physical backend bound: multi-shard-file (%zu shards)\n",
+                    ns);
+                std::fflush(stderr);
+            }
+        }
         // S03.5: FULL-shard CONTENT identity over ALL shards (SHA-256 of the whole
         // file, not just the header). A persistent digest cache (keyed by path+size)
         // avoids rehashing unchanged shards across reloads. A checkpoint replaced at
@@ -14690,7 +14718,39 @@ void Deep2Engine::enableElasticResidency(bool enable)
                     elasticResidencyEnabled_ = false;
                     return;
                 }
-                // No package/ROM backing: ordinary GGUF execution.
+                // No package/ROM backing: ordinary GGUF execution. A multi-shard
+                // model's deferred (null-data) layer descriptors still need a
+                // physical shard reader, otherwise ElasticResidencyManager has
+                // no backend and every AcquireRange fails (status=Failed). Bind
+                // a FileBackend over the indexed shards. GlobalTensorIndex sets
+                // fileOffset = dataOffset = ABSOLUTE file offset in the shard,
+                // so Read(shard, fileOffset + requestOffset) is correct with no
+                // additional tensor-data base.
+                if (globalIndex_ && globalIndex_->TotalShards() > 0) {
+                    auto fb = std::make_shared<Deep2::vwa::FileBackend>();
+                    const size_t ns = globalIndex_->TotalShards();
+                    bool opened = true;
+                    for (size_t s = 0; s < ns && opened; ++s) {
+                        const auto& sp = globalIndex_->ShardPath(static_cast<uint32_t>(s));
+                        if (!fb->OpenShard(static_cast<uint32_t>(s), sp.string().c_str())) {
+                            std::fprintf(stderr,
+                                "[Deep2Engine] multi-shard backend: failed to open shard %zu: %s\n",
+                                s, sp.string().c_str());
+                            opened = false;
+                        }
+                    }
+                    if (opened) {
+                        physicalBackendOwner_ = fb;
+                        elasticResidency_->SetPhysicalBackend(fb.get());
+                        std::fprintf(stderr,
+                            "[Deep2Engine] physical backend bound: multi-shard-file (%zu shards)\n",
+                            ns);
+                    } else {
+                        elasticResidency_.reset();
+                        elasticResidencyEnabled_ = false;
+                        return;
+                    }
+                }
             } else {
                 physicalBackendOwner_ = std::move(owner);
                 std::fprintf(stderr,
