@@ -193,6 +193,11 @@ bool VulkanCompute::DispatchGEMV(const float* weights, const float* input,
 
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
+        // This is a compatibility API used by older host-pointer callers.
+        // Once the production forward arena exists, resizing it here would
+        // free/recreate the persistent K/V buffers and invalidate the active
+        // token.  Fail closed so the caller can take its documented host path.
+        if (backend_->ForwardArenaInitialized()) return false;
         // (hidden, intermediate, heads, kvHeads, headDim, maxSeq, layers, kvLayers)
         // GEMV output width is the matrix row count, not the activation
         // width.  Large projection tensors (for example Nemotron's
@@ -239,8 +244,15 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
 
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        const uint32_t arenaWidth = rows > cols ? rows : cols;
-        if (!backend_->EnsureForwardArena(arenaWidth, arenaWidth, 1, 1, 1, 1, 1)) return false;
+        if (!backend_->ForwardArenaInitialized()) {
+            const uint32_t arenaWidth = rows > cols ? rows : cols;
+            if (!backend_->EnsureForwardArena(arenaWidth, arenaWidth, 1, 1, 1, 1, 1)) return false;
+        } else if (in.size < static_cast<size_t>(cols) * sizeof(float)) {
+            // Live arena whose input width it cannot hold: genuine error.
+            return false;
+        }
+        // else: live arena, output too small (e.g. vocab LM head, rows > arena).
+        // Fall through to the dedicated large-output path below.
     }
 
     if (!backend_->UploadVector(in, input, cols)) return false;
@@ -299,6 +311,17 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     // Preserve the engine's stable tensor identity through the backend.  A
     // shard-residency pointer may be recycled after eviction; caching by that
     // pointer alone can reuse a different tensor's packed weights.
+    // A projection wider than the live residual arena (vocab LM head) uses a
+    // dedicated output buffer so it dispatches natively instead of failing.
+    if (out.size < static_cast<size_t>(rows) * sizeof(float)) {
+        if (!backend_->DispatchGemvQuantLmHead(ggmlType, packed, bytes, in,
+                                               rows, cols, cacheKey, output))
+            return false;
+        gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
+        gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
+        gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
+        return true;
+    }
     if (!backend_->DispatchGemvQuant(ggmlType, packed, bytes, in, out, rows, cols, cacheKey)) {
         return false;
     }
@@ -392,13 +415,16 @@ bool VulkanCompute::RunExpertFFN(const GpuWeightView& gate,
                                  const GpuWeightView& down,
                                  const float* input, float* output,
                                  uint32_t hidden, uint32_t intermediate,
-                                 uint64_t epoch)
+                                 uint64_t epoch,
+                                 bool reluSquared,
+                                 bool siluOnly)
 {
     if (!initialized_ || backend_ == nullptr ||
         !gate.valid() || !up.valid() || !down.valid()) {
         return false;
     }
-    return backend_->RunExpertFFN(gate, up, down, input, output, hidden, intermediate, epoch);
+    return backend_->RunExpertFFN(gate, up, down, input, output, hidden,
+                                  intermediate, epoch, reluSquared, siluOnly);
 }
 
 bool VulkanCompute::DispatchAttnDecodeMLA(DeviceBuf& q, DeviceBuf& kb, DeviceBuf& vb,

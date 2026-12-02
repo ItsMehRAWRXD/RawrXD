@@ -2160,6 +2160,26 @@ bool VulkanCompute::DownloadMoeTopKRecord(
     return true;
 }
 
+bool VulkanCompute::DispatchGemvQuantLmHead(
+    int type, const void* packed, size_t bytes, DeviceBuf& input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, float* output)
+{
+    if (!output || rows == 0) return false;
+    const VkDeviceSize need = static_cast<VkDeviceSize>(rows) * sizeof(float);
+    if (!lmHeadOut_ || lmHeadOut_.size < need) {
+        if (lmHeadOut_) destroyBuffer(lmHeadOut_);
+        const VkBufferUsageFlags u =
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+            VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        if (!createBuffer(need, u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, lmHeadOut_))
+            return false;
+    }
+    if (!DispatchGemvQuant(type, packed, bytes, input, lmHeadOut_, rows, cols, cacheKey))
+        return false;
+    return DownloadVector(lmHeadOut_, output, rows);
+}
+
 // G-stream: cached device minStorageBufferOffsetAlignment (spec min 256).
 VkDeviceSize VulkanCompute::minStorageBufferOffsetAlignment() {
     if (minStorageBufferOffsetAlignment_ == 0 && physical_) {
@@ -9086,6 +9106,7 @@ void VulkanCompute::cleanup() {
     if(device_ && qSetLayout_) vkDestroyDescriptorSetLayout(device_,qSetLayout_,nullptr);
     if(device_ && gdnSetLayout_) vkDestroyDescriptorSetLayout(device_,gdnSetLayout_,nullptr);
     DestroyMoeTopKPipeline();
+    if (lmHeadOut_) destroyBuffer(lmHeadOut_);
     if(device_ && descriptorPool_) vkDestroyDescriptorPool(device_,descriptorPool_,nullptr);
     if(device_ && commandPool_) vkDestroyCommandPool(device_,commandPool_,nullptr);
     if(device_) vkDestroyDevice(device_,nullptr);

@@ -9804,6 +9804,13 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         printf("[Deep2Engine] Telemetry health: %s\n", healthStr);
     }
 
+    // A successful run that produced tokens must report a terminal reason.
+    // The reset at the top of generate() leaves NONE, which callers (e.g. the
+    // benchmark acceptance gate) read as an incomplete run even though tokens
+    // were generated. Mark COMPLETED so the receipt reflects the real outcome.
+    if (m_generationStop == GenerationStopReason::NONE && tokensGenerated > 0)
+        m_generationStop = GenerationStopReason::COMPLETED;
+
     return tokensGenerated;
     }
     catch (const std::exception& e)
@@ -12678,7 +12685,12 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     const size_t dConv = convRows;      // conv kernel size
     const size_t dConvDim = convCols;   // d_conv_dim = d_inner + 2*groupState
     const size_t dDt = ssmInRows - dInner - dConvDim; // delta projection dim (== heads)
-    const size_t dState = lw.ssmA.rows > 0 ? lw.ssmA.rows : lw.ssmA.cols; // state dim
+    // dState is the per-group state size derived from the conv geometry:
+    // dConvDim = dInner + 2*groups*dState  ->  dState = (dConvDim-dInner)/(2*groups).
+    // ssm_a is [nHeads] (one A parameter per head), NOT [dState]; using ssmA.rows
+    // (== nHeads == 64) as dState halved the state and made the scan ignore half
+    // of B/C/state (the first-Mamba-block divergence). groups=8 is Nemotron-H standard.
+    const size_t dState = (dConvDim > dInner) ? (dConvDim - dInner) / (2 * 8) : 0;
 
     if (dDt == 0 || dState == 0 || dInner == 0 || dConv == 0 || dConvDim == 0)
     {

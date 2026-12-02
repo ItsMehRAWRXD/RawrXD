@@ -451,6 +451,13 @@ public:
                                std::vector<float>& outW,
                                uint32_t& actualK);
 
+    // Large-output GEMV (e.g. vocab LM head, rows > shared residual arena).
+    // Uses a dedicated output buffer sized to `rows` so the projection dispatches
+    // natively instead of fail-closing; writes `rows` floats to `output`.
+    bool DispatchGemvQuantLmHead(int type, const void* packed, size_t bytes,
+                                 DeviceBuf& input, uint32_t rows, uint32_t cols,
+                                 uint64_t cacheKey, float* output);
+
     uint64_t GemvSuccessCount() const noexcept { return gemvSuccess_; }
     uint64_t WeightUploadCount() const noexcept { return weightUploads_; }
     uint64_t WeightHitCount() const noexcept { return weightHits_; }
@@ -507,6 +514,8 @@ public:
     // reusable device buffer for the selection-only correction bias.
     DeviceBuf moeTopkMeta_;
     DeviceBuf moeTopkBias_;
+    // Dedicated output buffer for vocab-sized projections (LM head).
+    DeviceBuf lmHeadOut_;
     struct MoeTopKPush {
         uint32_t numExperts = 0;
         uint32_t topK = 0;
