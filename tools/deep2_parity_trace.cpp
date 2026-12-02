@@ -318,17 +318,43 @@ int main(int argc, char* argv[])
     if (v04_test)
     {
         auto& vc = ::Deep2::GetDeep2VulkanCompute();
-        // Scalar oracle: D=1,N=1,heads=1,headDim=1,groups=1; softplus(0.5413)=1.
-        const uint32_t D = 1, N = 1, heads = 1, headDim = 1, groups = 1;
-        std::vector<float> st(1, 0.0f), x(1, 1.0f), b(1, 2.0f), c(1, 3.0f);
-        std::vector<float> dt(1, 0.5413f), dtb(1, 0.0f), A(1, -1.0f), Dp(1, 4.0f), y(1, 0.0f);
-        bool ok1 = vc.DispatchSsmSelectiveScanHost(st, x.data(), b.data(), c.data(), dt.data(), dtb.data(), A.data(), Dp.data(), y.data(), D, N, heads, headDim, groups);
-        std::printf("V04_scalar tok1: state=%.6f out=%.6f (expect 2.000000 10.000000)\n", st[0], y[0]);
-        bool ok2 = vc.DispatchSsmSelectiveScanHost(st, x.data(), b.data(), c.data(), dt.data(), dtb.data(), A.data(), Dp.data(), y.data(), D, N, heads, headDim, groups);
-        std::printf("V04_scalar tok2: state=%.6f out=%.6f (expect 2.735759 12.207277)\n", st[0], y[0]);
-        const bool pass = ok1 && ok2 && std::fabs(st[0]-2.735759)<1e-3 && std::fabs(y[0]-12.207277)<1e-3;
-        std::printf("V04_TEST: pass=%d\n", pass?1:0);
-        return pass ? 0 : 5;
+        // Full Nemotron-H geometry with INDEPENDENT CPU/GPU state histories.
+        const uint32_t D = 4096, N = 128, heads = 64, headDim = 64, groups = 8;
+        std::vector<float> cpuState((size_t)D * N, 0.0f), gpuState((size_t)D * N, 0.0f);
+        std::vector<float> x(D), b(groups * N), c(groups * N), dt(heads), dtb(heads), A(heads), Dp(heads);
+        for (uint32_t h = 0; h < heads; ++h) { dt[h] = 0.1f*(float)(h%5); dtb[h] = 0.01f*(float)h; A[h] = -0.5f-0.1f*(float)h; Dp[h] = 0.2f*(float)h; }
+        for (uint32_t g = 0; g < groups; ++g) for (uint32_t n = 0; n < N; ++n) { b[g*N+n] = 0.5f+0.01f*(float)n; c[g*N+n] = 0.3f+0.02f*(float)(g+n); }
+        auto softplus = [](float v)->float{ return v>20.0f?v:(v<-20.0f?std::exp(v):std::log1p(std::exp(v))); };
+        int fails = 0;
+        for (int t = 0; t < 32; ++t) {
+            for (uint32_t i = 0; i < D; ++i) x[i] = ((t+(int)i)%2) ? 1.0f : -1.0f;
+            // CPU reference from cpuState (independent).
+            std::vector<float> cpuY(D, 0.0f);
+            for (uint32_t h = 0; h < heads; ++h) {
+                const uint32_t g = h/(heads/groups);
+                const float dth = softplus(dt[h]+dtb[h]);
+                const float dA = std::exp(dth*A[h]);
+                for (uint32_t p = 0; p < headDim; ++p) {
+                    const uint32_t idx = h*headDim+p;
+                    float acc = 0.0f;
+                    for (uint32_t n = 0; n < N; ++n) {
+                        float& s = cpuState[(size_t)idx*N+n];
+                        s = s*dA + (dth*b[g*N+n])*x[idx];
+                        acc += s*c[g*N+n];
+                    }
+                    cpuY[idx] = acc + x[idx]*Dp[h];
+                }
+            }
+            std::vector<float> gpuY(D, 0.0f);
+            if (!vc.DispatchSsmSelectiveScanHost(gpuState, x.data(), b.data(), c.data(), dt.data(), dtb.data(), A.data(), Dp.data(), gpuY.data(), D, N, heads, headDim, groups)) { ++fails; break; }
+            double mo=0.0, ms=0.0;
+            for (uint32_t i=0;i<D;++i){ double e=std::fabs((double)gpuY[i]-cpuY[i]); if(e>mo)mo=e; }
+            for (size_t i=0;i<gpuState.size();++i){ double e=std::fabs((double)gpuState[i]-cpuState[i]); if(e>ms)ms=e; }
+            if (t==0||t==7||t==31) std::printf("V04_tok%d: out_err=%.6f state_err=%.6f\n", t+1, mo, ms);
+            if (mo>1e-2 || ms>1e-2) ++fails;
+        }
+        std::printf("V04_TEST: fails=%d (D=%u N=%u heads=%u groups=%u, 32 independent-state tokens)\n", fails, D,N,heads,groups);
+        return fails==0 ? 0 : 5;
     }
 
     for (size_t pos = 0; pos < tokens.size(); ++pos)
