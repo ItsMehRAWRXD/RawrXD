@@ -30,6 +30,16 @@ dispatch, device-derived output alignment, completion-driven per-tile lease and
 descriptor reclamation) executes end-to-end on real hardware with ZERO host
 fallback and produces logits/tokens IDENTICAL to the non-tiled baseline.
 
-This establishes runtime numerical parity for the tiled path on Q2_K (type 10).
-Q4_K (type 12) and the remaining formats are covered by the same code path but
-were not separately exercised in this run.
+This establishes runtime numerical parity for the tiled path on Q2_K (type 10)
+and Q3_K (type 11). Q4_K (type 12) and the remaining formats are covered by the
+same code path but were not separately exercised in this run.
+
+## Second format — Q3_K (type 11), llama3.2-3b-Q3_K_S.gguf
+
+Tiled and baseline both:
+pos=0 token=1   argmax=14924  max_logit=6.772943
+pos=1 token=185 argmax=128009 max_logit=10.606743
+GENSTREAM: 128009 10.606743 128006 14.514355 128006 22.519011
+gpu_calls=788 cpu_calls=0 fallback=<none>
+
+Identical tiled vs. baseline. Runtime parity now proven for Q2_K and Q3_K.
