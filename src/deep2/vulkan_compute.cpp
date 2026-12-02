@@ -2167,7 +2167,8 @@ bool VulkanCompute::DispatchGemvQuantLmHead(
     if (!output || rows == 0) return false;
     const VkDeviceSize need = static_cast<VkDeviceSize>(rows) * sizeof(float);
     if (!lmHeadOut_ || lmHeadOut_.size < need) {
-        if (lmHeadOut_) destroyBuffer(lmHeadOut_);
+    if (lmHeadOut_) destroyBuffer(lmHeadOut_);
+    if (largeGemvIn_) destroyBuffer(largeGemvIn_);
         const VkBufferUsageFlags u =
             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
@@ -2178,6 +2179,25 @@ bool VulkanCompute::DispatchGemvQuantLmHead(
     if (!DispatchGemvQuant(type, packed, bytes, input, lmHeadOut_, rows, cols, cacheKey))
         return false;
     return DownloadVector(lmHeadOut_, output, rows);
+}
+
+bool VulkanCompute::DispatchGemvQuantLargeInput(
+    int type, const void* packed, size_t bytes, const float* input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, float* output)
+{
+    if (!input || !output || rows == 0 || cols == 0) return false;
+    const VkDeviceSize inBytes = static_cast<VkDeviceSize>(cols) * sizeof(float);
+    if (!largeGemvIn_ || largeGemvIn_.size < inBytes) {
+        if (largeGemvIn_) destroyBuffer(largeGemvIn_);
+        const VkBufferUsageFlags u =
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+            VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        if (!createBuffer(inBytes, u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, largeGemvIn_))
+            return false;
+    }
+    if (!UploadVector(largeGemvIn_, input, cols)) return false;
+    return DispatchGemvQuantLmHead(type, packed, bytes, largeGemvIn_, rows, cols, cacheKey, output);
 }
 
 // G-stream: cached device minStorageBufferOffsetAlignment (spec min 256).
@@ -2227,6 +2247,91 @@ void VulkanCompute::FreeDeviceBuffer(DeviceBuf& buf)
     }
     destroyBuffer(buf);
     buf = DeviceBuf{};
+}
+
+// V02: lazy one-time pipeline creation (4-binding set layout).
+bool VulkanCompute::EnsureSsmNormPipeline()
+{
+    if (ssmNormPipeline_) return true;
+    if (!device_) return false;
+    VkDescriptorSetLayoutBinding bindings[4]{};
+    for (uint32_t i = 0; i < 4; ++i) {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo li{};
+    li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    li.bindingCount = 4;
+    li.pBindings = bindings;
+    if (vkCreateDescriptorSetLayout(device_, &li, nullptr, &ssmNormSetLayout_) != VK_SUCCESS)
+        return false;
+    const std::string spv = shaderPath("deep2_ssm_norm.spv");
+    if (spv.empty()) return false;
+    return createPipelineFromFile(spv, ssmNormSetLayout_, sizeof(SsmNormPush),
+                                  ssmNormPipelineLayout_, ssmNormPipeline_);
+}
+
+// V02: native group-local gated RMSNorm.
+bool VulkanCompute::DispatchGroupedGatedRmsNorm(DeviceBuf& x, DeviceBuf& z, DeviceBuf& w,
+                                               DeviceBuf& out, uint32_t D, uint32_t G, float eps)
+{
+    if (lostSeq_.lost || D == 0 || G == 0 || (D % G) != 0 || !(eps > 0.0f) ||
+        !x || !z || !w || !out) return false;
+    const size_t need = static_cast<size_t>(D) * sizeof(float);
+    if (x.size < need || z.size < need || w.size < need || out.size < need) return false;
+    if (!EnsureSsmNormPipeline()) return false;
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &ssmNormSetLayout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) {
+        if (own) vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        return false;
+    }
+    VkDescriptorBufferInfo bi[4]{};
+    VkWriteDescriptorSet wr[4]{};
+    DeviceBuf* bufs[4] = {&x, &z, &w, &out};
+    for (uint32_t i = 0; i < 4; ++i) {
+        bi[i].buffer = bufs[i]->buffer;
+        bi[i].offset = 0;
+        bi[i].range = bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wr[i].dstSet = set;
+        wr[i].dstBinding = i;
+        wr[i].descriptorCount = 1;
+        wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 4, wr, 0, nullptr);
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmNormPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmNormPipelineLayout_, 0, 1, &set, 0, nullptr);
+    SsmNormPush p{}; p.D = D; p.G = G; p.eps = eps;
+    vkCmdPushConstants(cmd, ssmNormPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, (D + 255u) / 256u, 1, 1);   // one thread per element
+    recordComputeBarrier(cmd);
+
+    if (own) {
+        if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, workEpoch_, nullptr)) {
+            vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+            return false;
+        }
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    } else {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingTileDescriptorFrees_.push_back(set);
+    }
+    return true;
 }
 
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {

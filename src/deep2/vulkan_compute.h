@@ -441,6 +441,12 @@ public:
     DeviceBuf AllocDeviceBuffer(size_t bytes);
     void FreeDeviceBuffer(DeviceBuf& buf);
 
+    // V02: native group-local gated RMSNorm (Nemotron-H Mamba-2).
+    struct SsmNormPush { uint32_t D = 0; uint32_t G = 0; float eps = 0.0f; };
+    static_assert(sizeof(SsmNormPush) == 12, "SsmNormPush must be 12 bytes");
+    bool DispatchGroupedGatedRmsNorm(DeviceBuf& x, DeviceBuf& z, DeviceBuf& w,
+                                     DeviceBuf& out, uint32_t D, uint32_t G, float eps);
+
     // ===== Canonical GPU MoE top-k (device-resident routing) =====
     // Router GEMV + top-k run on the device; only the compact [k] record is
     // read back. Routing matches moe::Route exactly. hostBias may be null.
@@ -463,6 +469,11 @@ public:
     bool DispatchGemvQuantLmHead(int type, const void* packed, size_t bytes,
                                  DeviceBuf& input, uint32_t rows, uint32_t cols,
                                  uint64_t cacheKey, float* output);
+    // Large-input GEMV (cols > shared normed arena, e.g. attn_output cols=2*hidden).
+    // Uses dedicated input + output buffers sized to actual geometry.
+    bool DispatchGemvQuantLargeInput(int type, const void* packed, size_t bytes,
+                                     const float* input, uint32_t rows, uint32_t cols,
+                                     uint64_t cacheKey, float* output);
 
     uint64_t GemvSuccessCount() const noexcept { return gemvSuccess_; }
     uint64_t WeightUploadCount() const noexcept { return weightUploads_; }
@@ -502,6 +513,11 @@ public:
     // ========== Argmax ==========
     VkPipeline argmaxPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout argmaxPipelineLayout_ = VK_NULL_HANDLE;
+    // V02: group-local gated RMSNorm pipeline (4-binding set layout).
+    VkDescriptorSetLayout ssmNormSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout ssmNormPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline ssmNormPipeline_ = VK_NULL_HANDLE;
+    bool EnsureSsmNormPipeline();
     struct ArgmaxPush { uint32_t rows = 0, batch = 0; };
     bool DispatchArgmaxBatch(
         DeviceBuf& logits, DeviceBuf& values, DeviceBuf& indices,
@@ -522,6 +538,8 @@ public:
     DeviceBuf moeTopkBias_;
     // Dedicated output buffer for vocab-sized projections (LM head).
     DeviceBuf lmHeadOut_;
+    // Dedicated input buffer for projections wider than the normed arena.
+    DeviceBuf largeGemvIn_;
     struct MoeTopKPush {
         uint32_t numExperts = 0;
         uint32_t topK = 0;
