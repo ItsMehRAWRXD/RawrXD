@@ -4789,9 +4789,25 @@ bool VulkanCompute::DispatchGemvQuantFromDevice(
     if (type != 12 || !q4kQ8Pipeline_) return false;
     const size_t expected = QuantPackedRowBytes(12, cols) * static_cast<size_t>(rows);
     if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
-    if (fused_) return false;   // synchronous consumer requires an owned submission
     VkCommandBuffer cmd = fusedCmd_;
     VkQueryPool query = fusedQuery_;
+    if (fused_) {
+        // G-stream item 2: honor the active fused recording context. Record the
+        // dispatch into the shared command buffer; the single EndFusedLayer
+        // submit owns completion. The fused forward consumes the output in the
+        // same batch (never a synchronous host readback), so this is safe.
+        if (!cmd) return false;
+        VkDescriptorSet set = getQuantDescriptor(weights, input, output);
+        if (set == VK_NULL_HANDLE) return false;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
+        QBatchPush p{}; p.type = 12; p.rows = rows; p.cols = cols;
+        p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
+        vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+        vkCmdDispatch(cmd, rows, 1, 1);
+        recordComputeBarrier(cmd);
+        return true;
+    }
     if (!beginCommand(cmd, query, true)) return false;
     VkDescriptorSet set = getQuantDescriptor(weights, input, output);
     if (set == VK_NULL_HANDLE) return false;
