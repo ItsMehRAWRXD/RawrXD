@@ -9278,6 +9278,7 @@ void VulkanCompute::cleanup() {
     if(device_ && gdnSetLayout_) vkDestroyDescriptorSetLayout(device_,gdnSetLayout_,nullptr);
     DestroyMoeTopKPipeline();
     if (lmHeadOut_) destroyBuffer(lmHeadOut_);
+    if (largeGemvIn_) destroyBuffer(largeGemvIn_);
     if(device_ && descriptorPool_) vkDestroyDescriptorPool(device_,descriptorPool_,nullptr);
     if(device_ && commandPool_) vkDestroyCommandPool(device_,commandPool_,nullptr);
     if(device_) vkDestroyDevice(device_,nullptr);

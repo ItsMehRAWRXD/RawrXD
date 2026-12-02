@@ -248,8 +248,16 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
             const uint32_t arenaWidth = rows > cols ? rows : cols;
             if (!backend_->EnsureForwardArena(arenaWidth, arenaWidth, 1, 1, 1, 1, 1)) return false;
         } else if (in.size < static_cast<size_t>(cols) * sizeof(float)) {
-            // Live arena whose input width it cannot hold: genuine error.
-            return false;
+            // Live arena whose input width it cannot hold (e.g. attn_output
+            // cols=2*hidden): dispatch through a dedicated large-input buffer
+            // sized to the actual geometry instead of failing.
+            if (!backend_->DispatchGemvQuantLargeInput(ggmlType, packed, bytes,
+                                                       input, rows, cols, cacheKey, output))
+                return false;
+            gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
+            gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
+            gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
+            return true;
         }
         // else: live arena, output too small (e.g. vocab LM head, rows > arena).
         // Fall through to the dedicated large-output path below.
