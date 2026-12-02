@@ -2216,7 +2216,16 @@ VulkanCompute::DeviceBuf VulkanCompute::AllocDeviceBuffer(size_t bytes)
 
 void VulkanCompute::FreeDeviceBuffer(DeviceBuf& buf)
 {
-    if (buf) destroyBuffer(buf);
+    if (!buf) return;
+    if (fused_) {
+        // V01-C: a fused command buffer still references this storage; defer
+        // the free until the fused fence signals (DrainPendingAssemblyReclaim).
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingDeviceBufferFrees_.push_back(buf);
+        buf = DeviceBuf{};
+        return;
+    }
+    destroyBuffer(buf);
     buf = DeviceBuf{};
 }
 
@@ -5347,6 +5356,9 @@ void VulkanCompute::DrainPendingAssemblyReclaim() {
         vkFreeDescriptorSets(device_, descriptorPool_, 1, &*sit);
         sit = pendingTileDescriptorFrees_.erase(sit);
     }
+    // V01-C: reclaim device buffers whose free was deferred during fusion.
+    for (auto& b : pendingDeviceBufferFrees_) destroyBuffer(b);
+    pendingDeviceBufferFrees_.clear();
     for (auto it = pendingAssemblyReclaim_.begin(); it != pendingAssemblyReclaim_.end();) {
         const VkResult st = vkGetFenceStatus(device_, it->fence);
         if (st == VK_SUCCESS || st == VK_ERROR_DEVICE_LOST) {
