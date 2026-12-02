@@ -9958,11 +9958,9 @@ bool VulkanCompute::CompleteBlockShared(const BlockKey& key, uint8_t* hostDst,
     }
     if (b.waiters > 0) --b.waiters;
     if (b.waiters == 0) {
-        if (b.lease >= 0) {
-            std::lock_guard<std::mutex> ll(leaseMu_);
-            ReleaseDeviceLease(b.lease);
-        }
-        blockDedup_.erase(it);
+        const int lease = b.lease;
+        blockDedup_.erase(it);          // release the map entry first
+        if (lease >= 0) ReleaseDeviceLease(lease);  // acquires leaseMu_ (no re-entry)
     }
     return ok;
 }
