@@ -80,6 +80,7 @@ int main(int argc, char* argv[])
     bool gpu_native = false;
     bool v01_test = false;
     bool v02_test = false;
+    bool v03_test = false;
     int generate = 0;
     for (int i = 1; i < argc; ++i)
     {
@@ -100,6 +101,8 @@ int main(int argc, char* argv[])
             v01_test = true;
         else if (a == "--v02-test")
             v02_test = true;
+        else if (a == "--v03-test")
+            v03_test = true;
         else
         {
             std::printf("unknown arg %s\n", a.c_str());
@@ -247,6 +250,66 @@ int main(int argc, char* argv[])
                     ok ? 1 : 0, mx, rmse, cos, nonfinite, D, G, W);
         const bool pass = ok && nonfinite == 0 && mx < 1e-3 && cos > 0.9999;
         return pass ? 0 : 3;
+    }
+
+    if (v03_test)
+    {
+        auto& vc = ::Deep2::GetDeep2VulkanCompute();
+        int fails = 0;
+        // C01: asymmetric impulse, convCh=1, K=4, weights [1,2,3,4], bias 0.
+        {
+            const uint32_t convCh = 1, K = 4;
+            const float w[K] = {1.0f, 2.0f, 3.0f, 4.0f};
+            const float bias[1] = {0.0f};
+            const float inSeq[5] = {10.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+            const float preact[5] = {40.0f, 30.0f, 20.0f, 10.0f, 0.0f};
+            std::vector<float> hist((K - 1) * convCh, 0.0f);
+            double mx = 0.0;
+            for (int t = 0; t < 5; ++t) {
+                float out[1] = {0.0f};
+                if (!vc.DispatchSsmCausalConvHost(hist, &inSeq[t], w, bias, out, convCh, K)) { ++fails; break; }
+                const float expect = preact[t] / (1.0f + std::exp(-preact[t]));  // SiLU
+                const double e = std::fabs((double)out[0] - expect);
+                if (e > mx) mx = e;
+            }
+            std::printf("V03_C01: max_abs=%.6f (expect SiLU[40,30,20,10,0])\n", mx);
+            if (!(mx < 1e-3)) ++fails;
+        }
+        // C05: multi-token persistent history, 8 channels, K=4, 32 tokens.
+        {
+            const uint32_t convCh = 8, K = 4;
+            std::vector<float> w(convCh * K), bias(convCh), in(convCh);
+            for (uint32_t c = 0; c < convCh; ++c) {
+                for (uint32_t j = 0; j < K; ++j) w[c * K + j] = 0.5f + 0.1f * (float)(c + j);
+                bias[c] = 0.01f * (float)c;
+            }
+            std::vector<float> hist((K - 1) * convCh, 0.0f);
+            double mx = 0.0; size_t mism = 0;
+            for (int t = 0; t < 32; ++t) {
+                for (uint32_t c = 0; c < convCh; ++c) in[c] = ((t + (int)c) % 2) ? 1.0f : -1.0f;
+                // CPU reference from the PRE-call history.
+                std::vector<float> expect(convCh);
+                for (uint32_t c = 0; c < convCh; ++c) {
+                    float acc = bias[c];
+                    for (uint32_t j = 0; j < K; ++j) {
+                        const float v = (j < K - 1) ? hist[c * (K - 1) + j] : in[c];
+                        acc += w[c * K + j] * v;
+                    }
+                    expect[c] = acc / (1.0f + std::exp(-acc));
+                }
+                std::vector<float> out(convCh, 0.0f);
+                if (!vc.DispatchSsmCausalConvHost(hist, in.data(), w.data(), bias.data(), out.data(), convCh, K)) { ++fails; break; }
+                for (uint32_t c = 0; c < convCh; ++c) {
+                    const double e = std::fabs((double)out[c] - expect[c]);
+                    if (e > mx) mx = e;
+                    if (e > 1e-3) ++mism;
+                }
+            }
+            std::printf("V03_C05: max_abs=%.6f history_mismatch=%zu (32 tokens, 8 channels)\n", mx, mism);
+            if (!(mx < 1e-3) || mism) ++fails;
+        }
+        std::printf("V03_TEST: fails=%d\n", fails);
+        return fails == 0 ? 0 : 4;
     }
 
     for (size_t pos = 0; pos < tokens.size(); ++pos)
