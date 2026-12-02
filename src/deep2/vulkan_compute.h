@@ -287,6 +287,11 @@ public:
     bool TryGemvFromLease(const std::string& name, int type,
                           DeviceBuf& input, DeviceBuf& output,
                           uint32_t rows, uint32_t cols);
+    // G07: device-side contiguous assembly. Allocates a VRAM buffer of `bytes`
+    // and device-to-device copies each lease segment into it at the correct
+    // offset (partial-record aware). Returns a lease for the assembled buffer.
+    struct SegCopy { int lease = -1; uint64_t dstOff = 0, srcOff = 0, len = 0; };
+    int AssembleDeviceBuffer(uint64_t bytes, const std::vector<SegCopy>& segs);
 
     // D10-B: native GPU entropy reconstruction (host readback for validation;
     // production keeps the decoded buffer device-resident).

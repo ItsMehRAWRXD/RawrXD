@@ -4763,6 +4763,62 @@ bool VulkanCompute::TryGemvFromLease(const std::string& name, int type,
     return DispatchGemvQuantFromDevice(type, wbuf, wbuf.size, input, output, rows, cols);
 }
 
+// G07: device-side contiguous assembly (no host readback). Allocates a VRAM
+// buffer and device-to-device copies each lease segment into it.
+int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
+                                        const std::vector<SegCopy>& segs) {
+    if (lostSeq_.lost || bytes == 0 || segs.empty()) return -1;
+    DeviceBuf dst{};
+    if (!createBuffer(bytes,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                      VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst)) return -1;
+    if (fused_) { destroyBuffer(dst); return -1; }   // need an owned submission
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    if (!beginCommand(cmd, query, true)) { destroyBuffer(dst); return -1; }
+    // Ensure prior lease writes are visible to the transfer reads.
+    recordComputeBarrier(cmd);
+    size_t copied = 0;
+    for (const auto& s : segs) {
+        DeviceBuf src;
+        {
+            std::lock_guard<std::mutex> lk(leaseMu_);
+            if (s.lease < 0 || static_cast<size_t>(s.lease) >= deviceLeases_.size()) continue;
+            src = deviceLeases_[static_cast<size_t>(s.lease)].buf;
+        }
+        if (!src || s.len == 0) continue;
+        VkBufferCopy c{};
+        c.srcOffset = static_cast<VkDeviceSize>(s.srcOff);
+        c.dstOffset = static_cast<VkDeviceSize>(s.dstOff);
+        c.size = static_cast<VkDeviceSize>(s.len);
+        vkCmdCopyBuffer(cmd, src.buffer, dst.buffer, 1, &c);
+        ++copied;
+    }
+    recordComputeBarrier(cmd);   // assembled writes -> consumer reads
+    if (copied == 0 || vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        destroyBuffer(dst);
+        return -1;
+    }
+    VkFence fence = VK_NULL_HANDLE;
+    VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    bool ok = vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS;
+    if (ok) {
+        VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
+        VkResult submit;
+        { std::unique_lock<std::recursive_mutex> gate(g_gpuSubmitGate); submit = vkQueueSubmit(queue_, 1, &si, fence); }
+        VkResult wait = (submit == VK_SUCCESS) ? vkWaitForFences(device_, 1, &fence, VK_TRUE, 30000000000ull) : VK_ERROR_UNKNOWN;
+        ok = (submit == VK_SUCCESS && wait == VK_SUCCESS);
+        vkDestroyFence(device_, fence, nullptr);
+    }
+    vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+    if (!ok) { destroyBuffer(dst); return -1; }
+    return AcquireDeviceLease(std::move(dst));
+}
+
 bool VulkanCompute::DispatchGemvQuant(
     int type,const void* weights,size_t weightBytes,
     DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols,

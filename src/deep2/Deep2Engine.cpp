@@ -14681,6 +14681,29 @@ void Deep2Engine::enableElasticResidency(bool enable)
                         return backend->CompleteEntropyTicketToLease(
                             ticket, 30000000000ull);
                     });
+                // G07: device-side contiguous range assembly (multi-record).
+                pkg->setDeviceAssembler(
+                    [this](uint64_t bytes, uint64_t rangeOffset,
+                           const std::vector<Deep2::ReapSelf::PackageReader::DeviceSpan>& spans) -> int {
+                        if (vulkanDevices_.empty() || !vulkanDevices_[0]) return -1;
+                        auto *backend = vulkanDevices_[0]->Backend();
+                        if (!backend) return -1;
+                        std::vector<Deep2::VulkanCompute::SegCopy> segs;
+                        segs.reserve(spans.size());
+                        for (const auto& sp : spans) {
+                            const uint64_t begin = (std::max)(rangeOffset, sp.logicalOffset);
+                            const uint64_t end = (std::min)(rangeOffset + bytes,
+                                                            sp.logicalOffset + sp.decodedBytes);
+                            if (begin >= end) continue;
+                            Deep2::VulkanCompute::SegCopy c;
+                            c.lease = sp.lease;
+                            c.dstOff = begin - rangeOffset;
+                            c.srcOff = begin - sp.logicalOffset;
+                            c.len = end - begin;
+                            segs.push_back(c);
+                        }
+                        return backend->AssembleDeviceBuffer(bytes, segs);
+                    });
                 }
             }
         }
