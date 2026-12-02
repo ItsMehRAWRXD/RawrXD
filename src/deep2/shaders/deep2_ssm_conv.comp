@@ -1,0 +1,32 @@
+#version 450
+// V03: causal depthwise conv1d (Nemotron-H Mamba-2).
+//   acc_c = bias_c + sum_j W[c*K+j] * v_j,  v_j = (j<K-1)? hist[c*(K-1)+j] : cur[c]
+//   y_c   = silu(acc_c)
+//   new hist shift: h2[c*(K-1)+j] = (j+1<K-1)? hist[c*(K-1)+j+1] : cur[c]
+// Oldest sample at first tap; CURRENT input multiplies the FINAL coefficient W[c*K+K-1].
+// Geometry (convCh, K) is pushed; no hardcoded dims.
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 0) readonly  buffer H  { float h[];  };  // (K-1)*convCh
+layout(set = 0, binding = 1) readonly  buffer X  { float x[];  };  // convCh current
+layout(set = 0, binding = 2) readonly  buffer W  { float w[];  };  // convCh*K
+layout(set = 0, binding = 3) readonly  buffer B  { float b[];  };  // convCh bias
+layout(set = 0, binding = 4) writeonly buffer Y  { float y[];  };  // convCh out
+layout(set = 0, binding = 5) writeonly buffer H2 { float h2[]; };  // (K-1)*convCh new hist
+
+layout(push_constant) uniform Push { uint convCh; uint K; } pc;
+
+void main() {
+    const uint c = gl_GlobalInvocationID.x;
+    if (c >= pc.convCh) return;
+    const uint K = pc.K;
+    float acc = b[c];
+    for (uint j = 0u; j < K; ++j) {
+        const float v = (j < K - 1u) ? h[c * (K - 1u) + j] : x[c];
+        acc += w[c * K + j] * v;
+    }
+    y[c] = acc / (1.0 + exp(-acc));
+    for (uint j = 0u; j < K - 1u; ++j) {
+        h2[c * (K - 1u) + j] = (j + 1u < K - 1u) ? h[c * (K - 1u) + j + 1u] : x[c];
+    }
+}

@@ -451,6 +451,15 @@ public:
     bool DispatchGroupedGatedRmsNormHost(const float* x, const float* z, const float* w,
                                          float* out, uint32_t D, uint32_t G, float eps);
 
+    // V03: native causal depthwise conv1d (Nemotron-H Mamba-2).
+    struct SsmConvPush { uint32_t convCh = 0; uint32_t K = 0; };
+    static_assert(sizeof(SsmConvPush) == 8, "SsmConvPush must be 8 bytes");
+    bool DispatchSsmCausalConv(DeviceBuf& hist, DeviceBuf& cur, DeviceBuf& w, DeviceBuf& bias,
+                               DeviceBuf& out, DeviceBuf& histOut, uint32_t convCh, uint32_t K);
+    // V03-C: host-driven parity helper (manages a persistent history vector).
+    bool DispatchSsmCausalConvHost(std::vector<float>& hist, const float* cur, const float* w,
+                                   const float* bias, float* out, uint32_t convCh, uint32_t K);
+
     // ===== Canonical GPU MoE top-k (device-resident routing) =====
     // Router GEMV + top-k run on the device; only the compact [k] record is
     // read back. Routing matches moe::Route exactly. hostBias may be null.
@@ -522,6 +531,11 @@ public:
     VkPipelineLayout ssmNormPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline ssmNormPipeline_ = VK_NULL_HANDLE;
     bool EnsureSsmNormPipeline();
+    // V03: causal conv1d pipeline (6-binding set layout).
+    VkDescriptorSetLayout ssmConvSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout ssmConvPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline ssmConvPipeline_ = VK_NULL_HANDLE;
+    bool EnsureSsmConvPipeline();
     struct ArgmaxPush { uint32_t rows = 0, batch = 0; };
     bool DispatchArgmaxBatch(
         DeviceBuf& logits, DeviceBuf& values, DeviceBuf& indices,

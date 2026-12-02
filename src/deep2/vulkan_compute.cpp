@@ -2358,6 +2358,119 @@ bool VulkanCompute::DispatchGroupedGatedRmsNormHost(const float* x, const float*
     return ok;
 }
 
+// V03: lazy one-time pipeline creation (6-binding set layout).
+bool VulkanCompute::EnsureSsmConvPipeline()
+{
+    if (ssmConvPipeline_) return true;
+    if (!device_) return false;
+    VkDescriptorSetLayoutBinding bindings[6]{};
+    for (uint32_t i = 0; i < 6; ++i) {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo li{};
+    li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    li.bindingCount = 6;
+    li.pBindings = bindings;
+    if (vkCreateDescriptorSetLayout(device_, &li, nullptr, &ssmConvSetLayout_) != VK_SUCCESS)
+        return false;
+    const std::string spv = shaderPath("deep2_ssm_conv.spv");
+    if (spv.empty()) return false;
+    return createPipelineFromFile(spv, ssmConvSetLayout_, sizeof(SsmConvPush),
+                                  ssmConvPipelineLayout_, ssmConvPipeline_);
+}
+
+// V03: native causal depthwise conv1d.
+bool VulkanCompute::DispatchSsmCausalConv(DeviceBuf& hist, DeviceBuf& cur, DeviceBuf& w,
+                                          DeviceBuf& bias, DeviceBuf& out, DeviceBuf& histOut,
+                                          uint32_t convCh, uint32_t K)
+{
+    if (lostSeq_.lost || convCh == 0 || K < 2) return false;
+    if (!hist || !cur || !w || !bias || !out || !histOut) return false;
+    const size_t chBytes = static_cast<size_t>(convCh) * sizeof(float);
+    if (cur.size < chBytes || w.size < static_cast<size_t>(convCh) * K * sizeof(float) ||
+        bias.size < chBytes || out.size < chBytes ||
+        hist.size < static_cast<size_t>(K - 1) * chBytes || histOut.size < static_cast<size_t>(K - 1) * chBytes)
+        return false;
+    if (!EnsureSsmConvPipeline()) return false;
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) return false;
+
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &ssmConvSetLayout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) {
+        if (own) vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        return false;
+    }
+    VkDescriptorBufferInfo bi[6]{};
+    VkWriteDescriptorSet wr[6]{};
+    DeviceBuf* bufs[6] = {&hist, &cur, &w, &bias, &out, &histOut};
+    for (uint32_t i = 0; i < 6; ++i) {
+        bi[i].buffer = bufs[i]->buffer; bi[i].offset = 0; bi[i].range = bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wr[i].dstSet = set; wr[i].dstBinding = i;
+        wr[i].descriptorCount = 1; wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 6, wr, 0, nullptr);
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmConvPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, ssmConvPipelineLayout_, 0, 1, &set, 0, nullptr);
+    SsmConvPush p{}; p.convCh = convCh; p.K = K;
+    vkCmdPushConstants(cmd, ssmConvPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, (convCh + 255u) / 256u, 1, 1);
+    recordComputeBarrier(cmd);
+
+    if (own) {
+        if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, workEpoch_, nullptr)) {
+            vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+            return false;
+        }
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    } else {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingTileDescriptorFrees_.push_back(set);
+    }
+    return true;
+}
+
+// V03-C: host-driven parity helper with persistent history.
+bool VulkanCompute::DispatchSsmCausalConvHost(std::vector<float>& hist, const float* cur, const float* w,
+                                              const float* bias, float* out, uint32_t convCh, uint32_t K)
+{
+    if (!cur || !w || !bias || !out || convCh == 0 || K < 2) return false;
+    const size_t chBytes = static_cast<size_t>(convCh) * sizeof(float);
+    if (hist.size() != static_cast<size_t>(K - 1) * convCh) hist.assign(static_cast<size_t>(K - 1) * convCh, 0.0f);
+    DeviceBuf hb{}, cb{}, wb{}, bb{}, ob{}, h2b{};
+    const uint32_t usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const size_t wBytes = static_cast<size_t>(convCh) * K * sizeof(float);
+    const size_t hBytes = static_cast<size_t>(K - 1) * chBytes;
+    if (!createBuffer(hBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, hb) ||
+        !createBuffer(chBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, cb) ||
+        !createBuffer(wBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, wb) ||
+        !createBuffer(chBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, bb) ||
+        !createBuffer(chBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ob) ||
+        !createBuffer(hBytes, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, h2b)) {
+        if(hb)destroyBuffer(hb); if(cb)destroyBuffer(cb); if(wb)destroyBuffer(wb);
+        if(bb)destroyBuffer(bb); if(ob)destroyBuffer(ob); if(h2b)destroyBuffer(h2b);
+        return false;
+    }
+    bool ok = uploadToBuffer(hb, hist.data(), hBytes) && uploadToBuffer(cb, cur, chBytes) &&
+              uploadToBuffer(wb, w, wBytes) && uploadToBuffer(bb, bias, chBytes) &&
+              DispatchSsmCausalConv(hb, cb, wb, bb, ob, h2b, convCh, K) &&
+              DownloadBufIsolated(ob, out, chBytes) &&
+              DownloadBufIsolated(h2b, hist.data(), hBytes);
+    destroyBuffer(hb); destroyBuffer(cb); destroyBuffer(wb); destroyBuffer(bb); destroyBuffer(ob); destroyBuffer(h2b);
+    return ok;
+}
+
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {
     if (!dst || !src || !bytes || bytes > dst.size) return false;
 

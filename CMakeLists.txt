@@ -1662,6 +1662,23 @@ if(GLSLC_EXECUTABLE)
         DEPENDS "${_deep2_ssm_norm_output}")
     add_dependencies(deep2_resident_qgemv_shader deep2_ssm_norm_shader)
 
+    # V03: authoritative causal depthwise conv1d shader (Nemotron-H Mamba-2).
+    set(_deep2_ssm_conv_source
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv.comp")
+    set(_deep2_ssm_conv_output
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_ssm_conv.spv")
+    add_custom_command(
+        OUTPUT "${_deep2_ssm_conv_output}"
+        COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.2
+            "${_deep2_ssm_conv_source}"
+            -o "${_deep2_ssm_conv_output}"
+        DEPENDS "${_deep2_ssm_conv_source}"
+        VERBATIM
+        COMMENT "Compiling Deep2 causal conv1d shader")
+    add_custom_target(deep2_ssm_conv_shader
+        DEPENDS "${_deep2_ssm_conv_output}")
+    add_dependencies(deep2_resident_qgemv_shader deep2_ssm_conv_shader)
+
     set(_deep2_tiled4x_qgemv_source
         "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_tiled4x.comp")
     set(_deep2_tiled4x_qgemv_output
