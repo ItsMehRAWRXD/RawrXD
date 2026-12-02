@@ -516,6 +516,11 @@ private:
       // ((kernel-1) samples per channel) across tokens.
       std::vector<std::vector<float> > ssm_state_;
       std::vector<std::vector<float> > ssm_conv_;
+      // V01: opaque device-resident SSM state owner (defined in the .cpp; the
+      // concrete ::Deep2::VulkanCompute::DeviceBuf type stays in that TU).
+      void* ssm_state_gpu_owner_ = nullptr;
+      bool EnsureSsmStateGpu(size_t block, size_t stateElems, size_t convElems);
+      void ReleaseSsmStateGpu();
       // Per-block flag: set when block `i` has an active GDN device state key
       // registered with GetDeep2VulkanCompute(). Used by ResetState() to tear
       // down device state before rebinding.

@@ -6483,6 +6483,49 @@ bool Executor::OpGdn(const Instr& in, const std::vector<float>& x,
 }
 
 // ---------------------------------------------------------------------------
+// V01: request-scoped device-resident SSM state ownership (opaque owner).
+// NOTE: leading "::" is required — inside namespace RawrXD::Deep2::RuntimeGraph,
+// unqualified Deep2::VulkanCompute resolves to a different (forward-declared)
+// class; ::Deep2::VulkanCompute is the global backend with the complete DeviceBuf.
+// ---------------------------------------------------------------------------
+namespace {
+struct SsmStateGpuOwner {
+    std::vector<::Deep2::VulkanCompute::DeviceBuf> state;
+    std::vector<::Deep2::VulkanCompute::DeviceBuf> conv;
+};
+}  // namespace
+
+bool Executor::EnsureSsmStateGpu(size_t block, size_t stateElems, size_t convElems) {
+    if (stateElems == 0 || convElems == 0) return false;
+    if (!ssm_state_gpu_owner_) ssm_state_gpu_owner_ = new SsmStateGpuOwner();
+    auto* o = static_cast<SsmStateGpuOwner*>(ssm_state_gpu_owner_);
+    if (block >= o->state.size()) {
+        o->state.resize(block + 1);
+        o->conv.resize(block + 1);
+    }
+    auto& vc = ::Deep2::GetDeep2VulkanCompute();
+    if (!o->state[block]) {
+        o->state[block] = vc.AllocDeviceBuffer(stateElems * sizeof(float));
+        if (!o->state[block]) return false;
+    }
+    if (!o->conv[block]) {
+        o->conv[block] = vc.AllocDeviceBuffer(convElems * sizeof(float));
+        if (!o->conv[block]) return false;
+    }
+    return true;
+}
+
+void Executor::ReleaseSsmStateGpu() {
+    if (!ssm_state_gpu_owner_) return;
+    auto* o = static_cast<SsmStateGpuOwner*>(ssm_state_gpu_owner_);
+    auto& vc = ::Deep2::GetDeep2VulkanCompute();
+    for (auto& b : o->state) vc.FreeDeviceBuffer(b);
+    for (auto& b : o->conv) vc.FreeDeviceBuffer(b);
+    delete o;
+    ssm_state_gpu_owner_ = nullptr;
+}
+
+// ---------------------------------------------------------------------------
 // OpSsmScan - Mamba2 selective scan (RAWRXD_GATE7_MAMBA2_001).
 //
 // The previous implementation was a Mamba1-style SISO recurrence. It never
