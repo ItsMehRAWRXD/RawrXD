@@ -3611,10 +3611,6 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     if (isMultiShard && globalIndex_)
     {
         globalIndex_->ForEach([&](const GlobalTensorRef& r) {
-            if (r.layerIndex < 0 ||
-                static_cast<size_t>(r.layerIndex) >= modelWeights.layers.size())
-                return;
-            auto& lw = modelWeights.layers[static_cast<size_t>(r.layerIndex)];
             const std::string& name = r.name;
             WeightTensor wt;
             wt.type = static_cast<int>(r.ggmlType);
@@ -3633,6 +3629,21 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             wt.hasFileBacking = true;
             wt.mapped = true;
             wt.deferredRom = true;
+            // Global tensors (layerIndex < 0): token embedding, LM head (output),
+            // final norm. Without these, computeLogits/embedToken have no weights
+            // and the forward yields degenerate (all-equal) logits.
+            if (r.layerIndex < 0) {
+                if (name == "token_embd.weight" || name == "token_embeddings.weight")
+                    modelWeights.tokenEmbed = wt;
+                else if (name == "output.weight")
+                    modelWeights.lmHead = wt;
+                else if (name == "output_norm.weight" || name == "output_norm")
+                    modelWeights.finalNorm = wt;
+                return;
+            }
+            if (static_cast<size_t>(r.layerIndex) >= modelWeights.layers.size())
+                return;
+            auto& lw = modelWeights.layers[static_cast<size_t>(r.layerIndex)];
             if (name.find("attn_output") != std::string::npos)
                 lw.wo = wt;
             else if (name.find("attn_q.") != std::string::npos)
