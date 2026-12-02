@@ -4811,6 +4811,19 @@ void VulkanCompute::RegisterLease(const std::string& name, int lease) {
     leaseByName_[name] = lease;
 }
 
+// G-stream: completion-driven per-tile reclamation.
+void VulkanCompute::ReleaseLease(const std::string& name) {
+    int lease = -1;
+    {
+        std::lock_guard<std::mutex> lk(leaseNameMu_);
+        auto it = leaseByName_.find(name);
+        if (it == leaseByName_.end()) return;
+        lease = it->second;
+        leaseByName_.erase(it);
+    }
+    if (lease >= 0) ReleaseDeviceLease(lease);
+}
+
 // G07: look up a reconstructed device lease by tensor name and dispatch the
 // quantized GEMV directly against it (zero-copy).
 bool VulkanCompute::TryGemvFromLease(const std::string& name, int type,

@@ -1032,6 +1032,10 @@ bool Deep2Engine::forwardLayerGpuResident(
                                 // back to host and double-submit.
                                 return false;
                             }
+                            // Completion-driven reclamation: the tile's fence
+                            // signalled inside the dispatch, so its lease is no
+                            // longer referenced by the GPU.
+                            gpu->ReleaseLease(tname);
                         }
                         if (allOk) {
                             markPending();

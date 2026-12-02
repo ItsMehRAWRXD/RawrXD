@@ -976,6 +976,11 @@ bool VulkanCompute::TryGemvTiledFromLease(const std::string& name, int ggmlType,
     return true;
 }
 
+// G-stream: release a named lease.
+void VulkanCompute::ReleaseLease(const std::string& name) {
+    if (backend_ != nullptr) backend_->ReleaseLease(name);
+}
+
 // ----------------------------------------------------------------------------
 // MLA Q / KV buffers
 // ----------------------------------------------------------------------------

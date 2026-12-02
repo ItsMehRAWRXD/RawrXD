@@ -274,6 +274,9 @@ public:
                                DeviceBuf& out, uint32_t rows, uint32_t cols,
                                uint32_t rowStart, uint32_t tileRows);
 
+    // G-stream: release a named lease (completion-driven per-tile reclamation).
+    void ReleaseLease(const std::string& name);
+
     // ---- Weight pin residency ----------------------------------------------
     bool EnsurePinnedPackedWeight(const void* packed, size_t bytes,
                                   uint32_t rows, uint32_t cols, VkBuffer& buf,

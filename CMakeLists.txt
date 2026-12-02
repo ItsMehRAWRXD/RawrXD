@@ -1627,6 +1627,24 @@ if(GLSLC_EXECUTABLE)
     add_custom_target(deep2_resident_qgemv_shader
         DEPENDS "${_deep2_resident_qgemv_output}")
 
+    # Authoritative source for the zero-copy Q4_K pipeline. The runtime loads
+    # "gemv_q4k.spv"; generate it from the SAME authoritative .comp source so
+    # the prebuilt binary can never drift from source. Chained under the
+    # resident shader target so every existing dependency rebuilds it.
+    set(_deep2_q4k_resident_output
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/gemv_q4k.spv")
+    add_custom_command(
+        OUTPUT "${_deep2_q4k_resident_output}"
+        COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.2
+            "${_deep2_resident_qgemv_source}"
+            -o "${_deep2_q4k_resident_output}"
+        DEPENDS "${_deep2_resident_qgemv_source}"
+        VERBATIM
+        COMMENT "Compiling authoritative Q4_K zero-copy GEMV shader (gemv_q4k.spv)")
+    add_custom_target(deep2_q4k_resident_shader
+        DEPENDS "${_deep2_q4k_resident_output}")
+    add_dependencies(deep2_resident_qgemv_shader deep2_q4k_resident_shader)
+
     set(_deep2_tiled4x_qgemv_source
         "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_tiled4x.comp")
     set(_deep2_tiled4x_qgemv_output

@@ -284,6 +284,10 @@ public:
     std::unordered_map<std::string, int> leaseByName_;
     mutable std::mutex leaseNameMu_;
     void RegisterLease(const std::string& name, int lease);
+    // G-stream: drop a name->lease mapping and release the underlying lease.
+    // Used for completion-driven per-tile reclamation after a tile's fence
+    // signals. Never call while the GPU may still reference the buffer.
+    void ReleaseLease(const std::string& name);
     bool TryGemvFromLease(const std::string& name, int type,
                           DeviceBuf& input, DeviceBuf& output,
                           uint32_t rows, uint32_t cols);
