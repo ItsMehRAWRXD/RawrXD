@@ -179,61 +179,59 @@ struct Gpu {
     }
     void destroyBuf(Buf& b) { if (b.buf) vkDestroyBuffer(dev, b.buf, nullptr); if (b.mem) vkFreeMemory(dev, b.mem, nullptr); b.buf = VK_NULL_HANDLE; b.mem = VK_NULL_HANDLE; b.host = nullptr; }
     bool dispatch(const std::vector<char>& packed, const std::vector<float>& x, std::vector<float>& y, uint32_t rows, uint32_t cols) {
-        Buf wb = makeBuf(packed.size(), VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        // Bounded device-local staging: one reusable weight tile + one staging
+        // buffer, per-tile submit (production WHA contract). No full-tensor
+        // host-visible allocation.
+        const size_t rowBytes = (size_t)(cols / 256) * (type == 14 ? 210 : 144);
+        const size_t budget = 16ULL * 1024ULL * 1024ULL;
+        uint32_t rowsPerTile = rowBytes ? (uint32_t)(budget / rowBytes) : rows;
+        if (rowsPerTile == 0) rowsPerTile = 1;
+        const size_t tileBytes = (size_t)rowsPerTile * rowBytes;
+        Buf wb = makeBuf(tileBytes, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        Buf st = makeBuf(tileBytes, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         Buf xb = makeBuf(x.size() * 4, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         Buf yb = makeBuf(y.size() * 4, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        if (!wb.buf || !xb.buf || !yb.buf) return false;
-        std::memcpy(wb.host, packed.data(), packed.size());
+        if (!wb.buf || !st.buf || !xb.buf || !yb.buf) { destroyBuf(wb); destroyBuf(st); destroyBuf(xb); destroyBuf(yb); return false; }
         std::memcpy(xb.host, x.data(), x.size() * 4);
         std::memset(yb.host, 0, y.size() * 4);
-        // Production tiling: one dispatch per row-tile (16 MiB budget). Q4_K
-        // rowBytes = (cols/256)*144; rowsPerTile = tileBytes / rowBytes.
-        VkDescriptorBufferInfo bi[3]{};
-        bi[1].buffer = xb.buf; bi[1].range = x.size() * 4;
-        const size_t rowBytes = (size_t)(cols / 256) * (type == 14 ? 210 : 144);
-        const size_t tileBytes = 16ULL * 1024ULL * 1024ULL;
-        uint32_t rowsPerTile = rowBytes ? (uint32_t)(tileBytes / rowBytes) : rows;
-        if (rowsPerTile == 0) rowsPerTile = 1;
-        const uint32_t numTiles = (rows + rowsPerTile - 1) / rowsPerTile;
-        std::vector<VkDescriptorSet> sets(numTiles);
-        {
-            VkDescriptorSetAllocateInfo ai{}; ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO; ai.descriptorPool = dp; ai.descriptorSetCount = numTiles; ai.pSetLayouts = &dsl;
-            if (vkAllocateDescriptorSets(dev, &ai, sets.data()) != VK_SUCCESS) return false;
-        }
-        std::vector<VkDescriptorBufferInfo> wbi(numTiles), obi(numTiles);
-        VkDescriptorBufferInfo xbi = bi[1];
-        std::vector<VkWriteDescriptorSet> writes(numTiles * 3);
-        for (uint32_t t = 0; t < numTiles; ++t) {
-            uint32_t first = t * rowsPerTile;
+        VkDescriptorBufferInfo xbi{}; xbi.buffer = xb.buf; xbi.range = x.size() * 4;
+        for (uint32_t first = 0; first < rows; first += rowsPerTile) {
             uint32_t tileRows = (std::min)(rowsPerTile, rows - first);
-            wbi[t].buffer = wb.buf; wbi[t].offset = (VkDeviceSize)first * rowBytes; wbi[t].range = (VkDeviceSize)tileRows * rowBytes;
-            obi[t].buffer = yb.buf; obi[t].offset = (VkDeviceSize)first * sizeof(float); obi[t].range = (VkDeviceSize)tileRows * sizeof(float);
-            writes[t * 3 + 0] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, sets[t], 0u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &wbi[t], nullptr };
-            writes[t * 3 + 1] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, sets[t], 1u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &xbi, nullptr };
-            writes[t * 3 + 2] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, sets[t], 2u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &obi[t], nullptr };
-        }
-        vkUpdateDescriptorSets(dev, numTiles * 3, writes.data(), 0, nullptr);
-        VkCommandBuffer cmd; VkCommandBufferAllocateInfo cai{}; cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO; cai.commandPool = pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
-        vkAllocateCommandBuffers(dev, &cai, &cmd);
-        VkCommandBufferBeginInfo bi2{}; bi2.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO; vkBeginCommandBuffer(cmd, &bi2);
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
-        for (uint32_t t = 0; t < numTiles; ++t) {
-            uint32_t first = t * rowsPerTile;
-            uint32_t tileRows = (std::min)(rowsPerTile, rows - first);
-            uint32_t pc2[5] = { type, tileRows, cols, (uint32_t)packed.size(), 0u };
+            const size_t srcOff = (size_t)first * rowBytes;
+            const size_t copyBytes = (size_t)tileRows * rowBytes;
+            std::memcpy(st.host, packed.data() + srcOff, copyBytes);
+            VkDescriptorSet set;
+            { VkDescriptorSetAllocateInfo ai{}; ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO; ai.descriptorPool = dp; ai.descriptorSetCount = 1; ai.pSetLayouts = &dsl;
+              if (vkAllocateDescriptorSets(dev, &ai, &set) != VK_SUCCESS) { destroyBuf(wb); destroyBuf(st); destroyBuf(xb); destroyBuf(yb); return false; } }
+            VkDescriptorBufferInfo wbi{}; wbi.buffer = wb.buf; wbi.range = copyBytes;
+            VkDescriptorBufferInfo obi{}; obi.buffer = yb.buf; obi.offset = (VkDeviceSize)first * sizeof(float); obi.range = (VkDeviceSize)tileRows * sizeof(float);
+            VkWriteDescriptorSet w[3]{};
+            w[0] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 0u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &wbi, nullptr };
+            w[1] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 1u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &xbi, nullptr };
+            w[2] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 2u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &obi, nullptr };
+            vkUpdateDescriptorSets(dev, 3, w, 0, nullptr);
+            VkCommandBuffer cmd; VkCommandBufferAllocateInfo cai{}; cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO; cai.commandPool = pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
+            vkAllocateCommandBuffers(dev, &cai, &cmd);
+            VkCommandBufferBeginInfo bi2{}; bi2.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO; vkBeginCommandBuffer(cmd, &bi2);
+            VkBufferCopy bc{}; bc.size = copyBytes;
+            vkCmdCopyBuffer(cmd, st.buf, wb.buf, 1, &bc);
+            VkMemoryBarrier tb{}; tb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER; tb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; tb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &tb, 0, nullptr, 0, nullptr);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
+            uint32_t pc2[5] = { type, tileRows, cols, (uint32_t)copyBytes, 0u };
             vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 20, pc2);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &sets[t], 0, nullptr);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
             vkCmdDispatch(cmd, tileRows, 1, 1);
+            VkMemoryBarrier mb{}; mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER; mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT; mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
+            vkEndCommandBuffer(cmd);
+            VkFence fence; VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; vkCreateFence(dev, &fi, nullptr, &fence);
+            VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO; si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
+            vkQueueSubmit(queue, 1, &si, fence); vkWaitForFences(dev, 1, &fence, VK_TRUE, 10000000000ull);
+            vkDestroyFence(dev, fence, nullptr); vkFreeCommandBuffers(dev, pool, 1, &cmd);
         }
-        VkMemoryBarrier mb{}; mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER; mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT; mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
-        vkEndCommandBuffer(cmd);
-        VkFence fence; VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; vkCreateFence(dev, &fi, nullptr, &fence);
-        VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO; si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
-        vkQueueSubmit(queue, 1, &si, fence); vkWaitForFences(dev, 1, &fence, VK_TRUE, 10000000000ull);
-        vkDestroyFence(dev, fence, nullptr); vkFreeCommandBuffers(dev, pool, 1, &cmd);
         std::memcpy(y.data(), yb.host, y.size() * 4);
-        destroyBuf(wb); destroyBuf(xb); destroyBuf(yb);
+        destroyBuf(wb); destroyBuf(st); destroyBuf(xb); destroyBuf(yb);
         return true;
     }
 };
