@@ -16289,8 +16289,12 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
     const bool disableQ4kGpu = disableQ4kGpuEnv && disableQ4kGpuEnv[0] == '1';
     const char* disableQ6kGpuEnv = std::getenv("RAWRXD_DEEP2_DISABLE_Q6K_GPU");
     const bool disableQ6kGpu = disableQ6kGpuEnv && disableQ6kGpuEnv[0] == '1';
+    // D03-F: Q8_0 native GPU GEMV is production-enabled by default (capability-
+    // based, parity-certified: max logit diff ~1.9e-05 vs CPU authority).
+    // RAWRXD_WHA_VULKAN_Q8 remains an optional diagnostic override: "0" forces
+    // the CPU authority, "1" is the default. Only an explicit "0" disables it.
     const char* enableQ8GpuEnv = std::getenv("RAWRXD_WHA_VULKAN_Q8");
-    const bool enableQ8Gpu = enableQ8GpuEnv && enableQ8GpuEnv[0] == '1';
+    const bool enableQ8Gpu = !(enableQ8GpuEnv && enableQ8GpuEnv[0] == '0');
     const char* disableGpuGemvEnv = std::getenv("RAWRXD_DEEP2_DISABLE_GPU_GEMV");
     if (disableGpuGemvEnv && disableGpuGemvEnv[0] == '1')
     {
