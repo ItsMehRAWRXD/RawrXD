@@ -39,6 +39,7 @@
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
 #include "quant_dot_dispatch.hpp"
+#include "../src/telemetry/RawrxdPerfV1.hpp"
 
 using namespace RawrXD::Deep2;
 
@@ -464,5 +465,9 @@ int main(int argc, char* argv[]) {
         }
         std::printf("RUN%zu VERDICT: PASS\n", run);
     }
+    // rawrxd.perf.v1: explicit normal-exit flush with correct recorder
+    // ownership (does not rely on atexit). Safe no-op when disabled.
+    rawrxd::perf::flush();
+    rawrxd::perf::close();
     return 0;
 }

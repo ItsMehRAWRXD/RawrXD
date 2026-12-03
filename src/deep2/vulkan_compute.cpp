@@ -10,6 +10,7 @@
 #include "ReapRingOwnership.hpp"
 #include "ReapMlaGeometry.hpp"
 #include "core/log_toggle.hpp"
+#include "../telemetry/RawrxdPerfV1.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1588,7 +1589,16 @@ bool VulkanCompute::endSubmitWait(
 {
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     if (!cmd || !device_) return false;
-    // Before queue submission this call owns the acquired command and query.
+    {
+        static std::atomic<uint64_t> s_eswEnter{0};
+        if (s_eswEnter.fetch_add(1) == 0) {
+            std::fprintf(stderr,
+                "[rawrxd.perf.v1][T05] endSubmitWait ENTER addr=%p enabled=%d\n",
+                rawrxd::perf::Recorder::instance().addr(),
+                (int)rawrxd::perf::Recorder::instance().enabled());
+            std::fflush(stderr);
+        }
+    }
     const auto discardUnsubmitted = [&] {
         vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
         if (query) vkDestroyQueryPool(device_, query, nullptr);
@@ -1696,6 +1706,38 @@ bool VulkanCompute::endSubmitWait(
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, timeoutNs);
     const uint64_t completeNs = nowNs();
     D2SubmitRecord(queueSubmitCount_, (unsigned)kind, bytes, (int)submit, (int)wait);
+    // rawrxd.perf.v1: separate queue-submission CPU cost (P04) from fence
+    // blocking (P01). Neither is labelled GPU execution.
+    if (rawrxd::perf::Recorder::instance().enabled()) {
+        static std::atomic<uint64_t> s_perfDbgCount{0};
+        if (s_perfDbgCount.fetch_add(1) == 0) {
+            std::fprintf(stderr,
+                "[rawrxd.perf.v1][T05] endSubmitWait perf block REACHED "
+                "recorder_addr=%p\n",
+                rawrxd::perf::Recorder::instance().addr());
+            std::fflush(stderr);
+        }
+        rawrxd::perf::Event ev;
+        ev.id = 4; ev.opname = "queue_submit";
+        ev.operation = static_cast<uint32_t>(kind); ev.bytes = bytes;
+        ev.phase = "ModelCompute"; ev.clock_domain = "cpu_monotonic";
+        ev.execution_kind = "cpu"; ev.flags = rawrxd::perf::kFlagCpuBlocking;
+        ev.start_ns = submitNs;
+        ev.duration_ns = submitReturnedNs - submitNs;
+        ev.submission_id = static_cast<uint32_t>(queueSubmitCount_);
+        rawrxd::perf::Recorder::instance().record(ev);
+
+        rawrxd::perf::Event wv;
+        wv.id = 1; wv.opname = "fence_wait";
+        wv.operation = static_cast<uint32_t>(kind); wv.bytes = bytes;
+        wv.phase = "ModelCompute"; wv.clock_domain = "cpu_monotonic";
+        wv.execution_kind = "cpu"; wv.flags = rawrxd::perf::kFlagCpuBlocking;
+        wv.start_ns = waitStartedNs;
+        wv.duration_ns = completeNs - waitStartedNs;
+        wv.wait_ns = completeNs - waitStartedNs;
+        wv.submission_id = static_cast<uint32_t>(queueSubmitCount_);
+        rawrxd::perf::Recorder::instance().record(wv);
+    }
     if (globalSerial) {
         std::fprintf(stderr,
                      "GLOBAL_GPU_SERIAL WAIT_END seq=%llu result=%d\n",
@@ -2768,6 +2810,9 @@ bool VulkanCompute::RunSpecAttentionResident(
 bool VulkanCompute::downloadFromBuffer(
     const DeviceBuf& src, void* dst, size_t bytes)
 {
+    rawrxd::perf::Scope perfScope(12, 0, 0, bytes, 0,
+                                  rawrxd::perf::kFlagCpuBlocking,
+                                  "Readback", "readback");
     // RAWRXD_GUARD_5: after VK_ERROR_DEVICE_LOST the queue and buffers are
     // invalid; refuse new work so callers abort the request instead of consuming
     // zeroed or stale results.
@@ -3794,6 +3839,7 @@ bool VulkanCompute::EndFusedLayer() {
         std::fflush(stderr);
     }
     const uint64_t fusedWaitTimeoutNs = 30000000000ULL; // 30 seconds
+    const uint64_t fusedWaitStartNs = nowNs();
     if (moeTrace) {
         std::fprintf(stderr, "LIVE_K2_GPU_END fence_wait_begin timeout_s=30\n");
         std::fflush(stderr);
@@ -3834,6 +3880,30 @@ bool VulkanCompute::EndFusedLayer() {
         return false;
     }
     const uint64_t completeNs=nowNs();
+    // rawrxd.perf.v1: fused submit (P04) + fence blocking (P01). The submit is
+    // async; the dominant cost is the fence wait, never labelled GPU execution.
+    if (rawrxd::perf::Recorder::instance().enabled()) {
+        rawrxd::perf::Event ev;
+        ev.id = 4; ev.opname = "queue_submit";
+        ev.operation = 0; ev.bytes = 0; ev.phase = "ModelCompute";
+        ev.clock_domain = "cpu_monotonic"; ev.execution_kind = "cpu";
+        ev.flags = rawrxd::perf::kFlagCpuBlocking;
+        ev.start_ns = submitNs;
+        ev.duration_ns = fusedWaitStartNs - submitNs;
+        ev.submission_id = static_cast<uint32_t>(queueSubmitCount_);
+        rawrxd::perf::Recorder::instance().record(ev);
+
+        rawrxd::perf::Event wv;
+        wv.id = 1; wv.opname = "fence_wait";
+        wv.operation = 0; wv.bytes = 0; wv.phase = "ModelCompute";
+        wv.clock_domain = "cpu_monotonic"; wv.execution_kind = "cpu";
+        wv.flags = rawrxd::perf::kFlagCpuBlocking;
+        wv.start_ns = fusedWaitStartNs;
+        wv.duration_ns = completeNs - fusedWaitStartNs;
+        wv.wait_ns = completeNs - fusedWaitStartNs;
+        wv.submission_id = static_cast<uint32_t>(queueSubmitCount_);
+        rawrxd::perf::Recorder::instance().record(wv);
+    }
 
     // DEEP2_COLD_ROW_RACE_001 endurance fix: the fused fence is signaled —
     // free every ranged descriptor set recorded into this fused layer
@@ -5214,6 +5284,20 @@ bool VulkanCompute::ensureWeightQuant(
     int type, const void* weights, size_t bytes, DeviceBuf*& out,
     uint64_t cacheKey)
 {
+    {
+        static std::atomic<uint64_t> s_dbg{0};
+        if (s_dbg.fetch_add(1) == 0) {
+            std::fprintf(stderr,
+                "[rawrxd.perf.v1][T05] ensureWeightQuant ENTER addr=%p "
+                "enabled=%d\n",
+                rawrxd::perf::Recorder::instance().addr(),
+                (int)rawrxd::perf::Recorder::instance().enabled());
+            std::fflush(stderr);
+        }
+    }
+    rawrxd::perf::Scope perfScope(15, type, 0, bytes, cacheKey,
+                                  rawrxd::perf::kFlagCpuBlocking,
+                                  "Residency", "weight_residency");
     // DEEP2_DIRECT_RESIDENT_DISPATCH_001: certification counter — see
     // ensureWeightF32.
     if (residentDispatchDepth_) {
@@ -5747,6 +5831,22 @@ bool VulkanCompute::DispatchGemvQuant(
     DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols,
     uint64_t cacheKey)
 {
+    rawrxd::perf::Scope perfScope(46, type, 0, weightBytes, cacheKey,
+                                  rawrxd::perf::kFlagCpuBlocking,
+                                  "Dispatch", "dispatch_gemv");
+    {
+        static std::atomic<uint64_t> s_dbgCount{0};
+        if (s_dbgCount.fetch_add(1) == 0) {
+            std::fprintf(stderr,
+                "[rawrxd.perf.v1][T05] DispatchGemvQuant ENTER addr=%p "
+                "enabled=%d env=%s\n",
+                rawrxd::perf::Recorder::instance().addr(),
+                (int)rawrxd::perf::Recorder::instance().enabled(),
+                std::getenv("RAWRXD_PERF_V1") ? std::getenv("RAWRXD_PERF_V1")
+                                              : "(null)");
+            std::fflush(stderr);
+        }
+    }
     // RAWRXD_GUARD_5: after VK_ERROR_DEVICE_LOST the queue and buffers are
     // invalid; refuse new work so callers abort the request instead of consuming
     // zeroed or stale results.
@@ -6095,6 +6195,20 @@ bool VulkanCompute::DispatchGemvQ4KBatch(
     DeviceBuf& inputBatch,DeviceBuf& outputBatch,
     uint32_t rows,uint32_t cols,uint32_t batch)
 {
+    {
+        static std::atomic<uint64_t> s_dbg{0};
+        if (s_dbg.fetch_add(1) == 0) {
+            std::fprintf(stderr,
+                "[rawrxd.perf.v1][T05] DispatchGemvQ4KBatch ENTER addr=%p "
+                "enabled=%d env=%s fused=%d\n",
+                rawrxd::perf::Recorder::instance().addr(),
+                (int)rawrxd::perf::Recorder::instance().enabled(),
+                std::getenv("RAWRXD_PERF_V1") ? std::getenv("RAWRXD_PERF_V1")
+                                              : "(null)",
+                (int)fused_);
+            std::fflush(stderr);
+        }
+    }
     if(rows>=4 && qBatch4RowPipeline_) {
         const Q4KBatchTile tile=SelectQ4KBatchTile(
             weights,weightBytes,inputBatch,outputBatch,
@@ -6369,6 +6483,9 @@ VulkanCompute::DeviceBuf& VulkanCompute::Scratch(unsigned index) {
 bool VulkanCompute::UploadVector(
     DeviceBuf& dst, const float* src, size_t count)
 {
+    rawrxd::perf::Scope perfScope(13, 0, 0, count * sizeof(float), 0,
+                                  rawrxd::perf::kFlagCpuBlocking,
+                                  "ActivationUpload", "activation_upload");
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     if (!src || count == 0 ||
         count > std::numeric_limits<size_t>::max()/sizeof(float))

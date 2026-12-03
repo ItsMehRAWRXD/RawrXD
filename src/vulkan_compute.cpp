@@ -6,6 +6,7 @@
 // Qualifying the path pins the header to include/vulkan_compute.h.
 #include "include/vulkan_compute.h"
 #include "deep2/ReapSubmissionCompletion.hpp"
+#include "telemetry/RawrxdPerfV1.hpp"
 #include <vulkan/vulkan.h>
 #include <iostream>
 #include <algorithm>
@@ -2334,13 +2335,53 @@ bool VulkanCompute::EndQuantDotBatch() {
     // Legacy alias: this is the host fence wait, not device shader time.
     gpu_counters_.kernel_ms +=
         std::chrono::duration<double, std::milli>(wait_end - submit_end).count();
+    // rawrxd.perf.v1: real production batch submit (P04) + fence blocking (P01).
+    // The submit is async; the fence wait dominates and is CPU-blocking, never
+    // labelled GPU execution. GPU timeline (gpu_ms) is recorded separately above.
+    if (rawrxd::perf::Recorder::instance().enabled()) {
+        const uint64_t sBegin = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_begin.time_since_epoch()).count());
+        const uint64_t sEnd   = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_end.time_since_epoch()).count());
+        const uint64_t wEnd   = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(wait_end.time_since_epoch()).count());
+        rawrxd::perf::Event ev;
+        ev.id = 4; ev.opname = "queue_submit";
+        ev.bytes = out_total; ev.phase = "ModelCompute";
+        ev.clock_domain = "cpu_monotonic"; ev.execution_kind = "cpu";
+        ev.flags = rawrxd::perf::kFlagCpuBlocking;
+        ev.start_ns = sBegin; ev.duration_ns = sEnd - sBegin;
+        ev.submission_id = static_cast<uint32_t>(gpu_counters_.submits);
+        rawrxd::perf::Recorder::instance().record(ev);
+
+        rawrxd::perf::Event wv;
+        wv.id = 1; wv.opname = "fence_wait";
+        wv.bytes = out_total; wv.phase = "ModelCompute";
+        wv.clock_domain = "cpu_monotonic"; wv.execution_kind = "cpu";
+        wv.flags = rawrxd::perf::kFlagCpuBlocking;
+        wv.start_ns = sEnd; wv.duration_ns = wEnd - sEnd; wv.wait_ns = wEnd - sEnd;
+        wv.submission_id = static_cast<uint32_t>(gpu_counters_.waits);
+        rawrxd::perf::Recorder::instance().record(wv);
+    }
     if (ts) {
         uint64_t stamps[2] = {0, 0};
         const VkResult qr = vkGetQueryPoolResults(device_, quant_ts_pool_, 0, 2,
                                                   sizeof(stamps), stamps, sizeof(uint64_t),
                                                   VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-        if (qr == VK_SUCCESS && stamps[1] >= stamps[0] && ts_period_ns_ > 0.0)
-            gpu_counters_.gpu_ms += double(stamps[1] - stamps[0]) * ts_period_ns_ / 1e6;
+        if (qr == VK_SUCCESS && stamps[1] >= stamps[0] && ts_period_ns_ > 0.0) {
+            const double gpu_ms = double(stamps[1] - stamps[0]) * ts_period_ns_ / 1e6;
+            gpu_counters_.gpu_ms += gpu_ms;
+            // rawrxd.perf.v1: device execution (P46), distinct from CPU blocking.
+            if (rawrxd::perf::Recorder::instance().enabled()) {
+                rawrxd::perf::Event ge;
+                ge.id = 46; ge.opname = "gpu_dispatch";
+                ge.bytes = out_total; ge.phase = "ModelCompute";
+                ge.clock_domain = "gpu_timestamp"; ge.execution_kind = "native";
+                ge.flags = rawrxd::perf::kFlagGpuExec;
+                ge.gpu_ns = static_cast<uint64_t>(gpu_ms * 1e6);
+                ge.duration_ns = ge.gpu_ns;
+                ge.start_ns = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_begin.time_since_epoch()).count());
+                ge.submission_id = static_cast<uint32_t>(gpu_counters_.submits);
+                rawrxd::perf::Recorder::instance().record(ge);
+            }
+        }
     }
 
     // The readback is host-coherent; the fence guarantees visibility.
