@@ -40,6 +40,11 @@ struct VerifyStats {
     std::vector<std::string> errors;
     Deep2::GpuForwardCounters gpuCountersBefore{};
     Deep2::GpuForwardCounters gpuCountersAfter{};
+    // N01-A: independent measurement windows so one operation's GPU activity
+    // cannot certify another. Each snapshot is taken immediately before/after
+    // the corresponding workload completes.
+    Deep2::GpuForwardCounters gpuCountersAfterPrefill{};
+    Deep2::GpuForwardCounters gpuCountersAfterDecode{};
     std::string lmHeadTypeName = "UNKNOWN";
     int lmHeadType = -1;
     double parityTolerance = 1e-3;
@@ -136,6 +141,8 @@ static bool runFusedLMHeadVerify(const std::string& modelPath, VerifyStats& stat
     
     // Capture GPU counters before LM-head
     stats.gpuCountersBefore = engine.gpuForwardCounters();
+    // N01-A: prefill window closes here (prefill forward already ran above).
+    stats.gpuCountersAfterPrefill = stats.gpuCountersBefore;
     
     // Now test the LM-head path
     // Single-token logits computation
@@ -227,6 +234,13 @@ static bool runFusedLMHeadVerify(const std::string& modelPath, VerifyStats& stat
         }
         currentHidden = hidden.data();
     }
+    // N01-A: decode window closes after the decode loop completes, so decode
+    // forward layers are actually counted (the old snapshot at line ~177 ran
+    // before this loop and excluded all decode work).
+    stats.gpuCountersAfterDecode = engine.gpuForwardCounters();
+    // Keep gpuCountersAfter as the complete-workload snapshot for the existing
+    // delta math, but it now includes decode.
+    stats.gpuCountersAfter = stats.gpuCountersAfterDecode;
     
     std::cout << "\n=== Timing Results ===\n";
     std::cout << "Single-token logits: " << singleTimeMs << " ms\n";

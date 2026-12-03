@@ -527,16 +527,17 @@ bool ReverseHotpatchEngine::ReverseUnlayerParse() {
         const std::string& filepath = impl.discoveredFiles[fidx];
         if (!impl.ReportProgress("Parse", fidx, impl.discoveredFiles.size())) return false;
 
-        // Use existing GGUFLoader to parse header + metadata + tensor table
-        GGUFLoadOptions opts;
-        opts.loadTensors = false; // metadata only — we will patch offsets before loading data
-        opts.verbose = impl.verbose;
-        opts.mmap = false;
-
-        GGUFLoadResult result = GGUFLoader::Load(filepath.c_str(), opts);
+        // Use the metadata-only loader to enumerate tensor descriptors (name,
+        // offset, size, type) WITHOUT materializing tensor payloads. The old
+        // path used Load(loadTensors=false), which intentionally clears
+        // result.tensors, so ReverseUnlayerIndex (Stage 3) always found an empty
+        // catalog and failed with "No tensors parsed". LoadMetadata populates
+        // the descriptor catalog while keeping memory bounded (no mmap, no full
+        // model materialization).
+        GGUFLoadResult result = GGUFLoader::LoadMetadata(filepath.c_str());
         if (!result.success) {
             printf("[ReverseHotpatch] ERROR: Parse failed for %s: %s\n",
-                   filepath.c_str(), result.error);
+                   filepath.c_str(), result.error.c_str());
             return false;
         }
 
