@@ -37,6 +37,9 @@
 #include "RouterPrefetchTelemetry.hpp"
 #include "ProductionProfiler.hpp"
 #include "deep2_flight_recorder.hpp"
+#include "deep2/Deep2BehaviorSteering.hpp"
+#include "deep2/Q11GKFormat.hpp"
+#include "deep2/Deep2Steering.hpp"
 // Sovereign Engine components (Dragon Lore)
 #include "Chamber.hpp"
 #include "ToroidalKVCache.hpp"
@@ -467,6 +470,7 @@ namespace Deep2
                         std::function<bool(int)> onToken = nullptr);
         // Generate text (high-level API)
         std::string generateText(const std::string &prompt, size_t maxTokens = 256);
+        size_t lastGeneratedTextTokens() const noexcept { return lastGeneratedTextTokens_; }
 
         // Generate text with chat template formatting (for instruction-tuned models)
         std::string generateChat(const std::string &userMessage,
@@ -667,6 +671,12 @@ namespace Deep2
         // GPU dispatch for GEMV: returns true if dispatched on GPU, false if CPU fallback needed
         bool tryVulkanGEMV(const WeightTensor &wt, const float *input, float *output, size_t outDim);
 
+        // A2-04: provider-backed partial-row accumulation (single row exceeds
+        // scratch budget). Streams quant-aligned column ranges through the
+        // residency manager into a persistent device scalar output.
+        bool partialRowGemv(CPUInference::VulkanCompute *vc, const WeightTensor &wt,
+                            const float *input, float *output);
+
         // VAL-000 Phase 3: Advanced feature control
         void enableMedusa(bool enable);
         void enableNUPacking(bool enable);
@@ -849,6 +859,16 @@ namespace Deep2
         // Set sampler
         void setSampler(std::unique_ptr<rawrxd::sampling::ISampler> sampler);
 
+        // Request-local, opt-in behavioral steering. Certification callers
+        // should leave this disabled; no model weights are modified.
+        void configureBehaviorSteering(const Deep2::Behavior::Config& config) {
+            behaviorSteering_.configure(config);
+        }
+        bool registerBehaviorDirection(Deep2::Behavior::Direction direction) {
+            return behaviorSteering_.registerDirection(std::move(direction));
+        }
+        void resetBehaviorSteering() { behaviorSteering_.reset(); }
+
         // Apply GenerationOptions to the authoritative sampler used by generate().
         // temperature <= 0 or topK <= 1 enables deterministic greedy (hard argmax).
         void configureGeneration(const GenerationOptions &options);
@@ -1018,6 +1038,8 @@ namespace Deep2
             return kvLayerMap_[modelLayer];
         }
         std::unique_ptr<rawrxd::sampling::ISampler> sampler;
+        Deep2::Behavior::Controller behaviorSteering_;
+        rawrxd::deep2::SteeringController reapRdSteering_;
         bool deterministicGreedy_ = false;
         std::atomic<bool> cancelRequested_{false};
 
@@ -1196,6 +1218,7 @@ namespace Deep2
         uint64_t measuredPrefillNs_ = 0;
         uint64_t measuredDecodeNs_ = 0;
         uint64_t measuredGeneratedTokens_ = 0;
+        size_t lastGeneratedTextTokens_ = 0;
         uint64_t kvReusedPrefixTokens_ = 0;
         uint64_t kvAppendedTokens_ = 0;
         const char *measuredTimingAuthority_ = "unmeasured";
@@ -1442,6 +1465,10 @@ uint64_t vulkanGemvOk_ = 0;
 
         // Sampling
         int sampleToken(const float *logits);
+
+        // D03-E/F PG06: native device-resident greedy LM-head->argmax fast path.
+        // Returns true and sets nextToken only on a validated native GPU result.
+        bool tryNativeGreedyToken(const float *h, int &nextToken);
 
         // Find tensor in GGUF by name pattern
         WeightTensor *findTensor(const std::string &namePattern);

@@ -9647,10 +9647,16 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             static_cast<uint32_t>(config.numLayers ? config.numLayers - 1 : 0),
             h, config.hiddenDim);
 
+        // D03-E/F PG06: attempt native device-resident greedy LM-head->argmax.
+        // Eligible only for strict greedy with no full-logit consumers; on
+        // success nextToken is produced without computeLogits/host sampleToken.
+        int nativeNext = -1;
+        const bool nativeOk = tryNativeGreedyToken(h, nativeNext);
+
         // Compute logits
         ResidencyCounters::BeginLogits();
 
-        computeLogits(h, logits);
+        if (!nativeOk) computeLogits(h, logits);
         ResidencyCounters::EndLogits();
         if (B3_LogitsTraceEnabled())
         {
@@ -9781,7 +9787,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             }
             else
             {
-                nextToken = sampleToken(logits);
+                nextToken = nativeOk ? nativeNext : sampleToken(logits);
             }
         }
         if (nextToken >= 0 && reapRdSteering_.Active())
@@ -14546,6 +14552,60 @@ void Deep2Engine::computeLogits(const float* hiddenState, float* logits)
 }
 
 // ============================================================================
+// ============================================================================
+// D03-E/F PG06 — Native device-resident greedy LM-head->argmax fast path.
+// Eligible only for strict greedy with no full-logit consumers. On success the
+// selected token is produced by the certified adapter (device GEMV -> device
+// argmax -> 8-byte result), bypassing computeLogits + host sampleToken.
+// ============================================================================
+bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
+{
+    nextToken = -1;
+    if (!h || !deterministicGreedy_) return false;
+    if (!modelWeights.loaded || !modelWeights.lmHead.hasLogicalBacking()) return false;
+    // Provider-backed / non-resident weights are not yet wired to the adapter.
+    if (!modelWeights.lmHead.data) return false;
+    // Preserve every full-logit consumer: observers, tracing, steering, forcing.
+    if (reapRdSteering_.Active() || referenceObserver_) return false;
+    if (B3_LogitsTraceEnabled() || B3_StageDigestEnabled()) return false;
+    {
+        static const bool s_forceTok = [] {
+            const char* e = std::getenv("RAWRXD_FORCE_DECODE_TOKEN");
+            return e && e[0];
+        }();
+        if (s_forceTok) return false;
+    }
+    {
+        static const bool s_firstTokDiag = [] {
+            const char* e = std::getenv("RAWRXD_FIRST_TOKEN_DIAG");
+            return e && e[0] == '1';
+        }();
+        if (s_firstTokDiag) return false;
+    }
+    if (!vulkanEnabled_ || vulkanDevices_.empty()) return false;
+    const int type = modelWeights.lmHead.type;
+    // Certified native packed GEMV + argmax types.
+    if (type != (int)GGMLType::GGML_TYPE_Q8_0 &&
+        type != (int)GGMLType::GGML_TYPE_Q6_K &&
+        type != (int)GGMLType::GGML_TYPE_Q4_K &&
+        type != (int)GGMLType::GGML_TYPE_Q2_K) return false;
+    CPUInference::VulkanCompute* vc = nullptr;
+    for (auto& d : vulkanDevices_)
+        if (d && d->initialized()) { vc = d.get(); break; }
+    if (!vc) return false;
+    const uint32_t rows = static_cast<uint32_t>(config.vocabSize);
+    const uint32_t cols = static_cast<uint32_t>(config.hiddenDim);
+    uint32_t token = 0;
+    float value = 0.0f;
+    if (!vc->DispatchGEMVQuantLmHeadArgmax(
+            type, modelWeights.lmHead.data, modelWeights.lmHead.sizeBytes,
+            h, rows, cols, 0, token, value))
+        return false;
+    if (token >= rows || !std::isfinite(value)) return false;
+    nextToken = static_cast<int>(token);
+    return true;
+}
+
 // Sample Token — Real sampling using ISampler + Sovereign Chamber
 // The Chamber (SM0-DSP) intercepts here: hidden state → clash detection
 // ============================================================================
