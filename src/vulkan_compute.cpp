@@ -1856,6 +1856,39 @@ bool VulkanCompute::BeginQuantDotBatch() {
             std::cerr << "[QUANT_DOT] BeginBatch reject: " << why << std::endl;
         return false;
     };
+    // M05-A: a prior batch deferred its host fence wait (no immediate host
+    // consumer). Complete it HERE — before MayReuseQuant, before the pin release
+    // below, and before any command-buffer/buffer reuse. The GPU work is ordered
+    // in the queue, so this is the first safe reclamation point.
+    if (quant_wait_deferred_) {
+        const auto dwStart = std::chrono::steady_clock::now();
+        const VkResult dwRes = WaitQuantFence(device_, quant_fence_);
+        const auto dwEnd = std::chrono::steady_clock::now();
+        quant_wait_deferred_ = false;
+        if (!Deep2::Submit::RecordQuantWait(static_cast<int>(dwRes),
+                quant_submission_in_flight_, quant_submission_failed_)) {
+            std::cerr << "[QUANT_DOT] deferred fence wait failed VkResult="
+                      << static_cast<int>(dwRes) << std::endl;
+            return reject("deferred_wait:failed");
+        }
+        NoteSubmissionComplete();
+        ++gpu_counters_.waits;
+        const double dwMs =
+            std::chrono::duration<double, std::milli>(dwEnd - dwStart).count();
+        gpu_counters_.wait_ms += dwMs;
+        gpu_counters_.kernel_ms += dwMs;
+        if (rawrxd::perf::Recorder::instance().enabled()) {
+            rawrxd::perf::Event wv;
+            wv.id = 1; wv.opname = "fence_wait_deferred";
+            wv.phase = "ModelCompute"; wv.clock_domain = "cpu_monotonic";
+            wv.execution_kind = "cpu"; wv.flags = rawrxd::perf::kFlagCpuBlocking;
+            wv.start_ns = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(dwStart.time_since_epoch()).count());
+            wv.duration_ns = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(dwEnd.time_since_epoch()).count());
+            wv.wait_ns = wv.duration_ns;
+            wv.submission_id = static_cast<uint32_t>(gpu_counters_.waits);
+            rawrxd::perf::Recorder::instance().record(wv);
+        }
+    }
     if (quant_batch_active_) return reject("nesting:active");   // batches do not nest
     // A failed fence wait means submitted work may still reference every
     // pinned weight and batch buffer. Do not recycle or unpin them here;
@@ -2318,49 +2351,69 @@ bool VulkanCompute::EndQuantDotBatch() {
     const auto submit_end = std::chrono::steady_clock::now();
     gpu_counters_.submit_ms +=
         std::chrono::duration<double, std::milli>(submit_end - submit_begin).count();
-    const VkResult waitResult = WaitQuantFence(device_, quant_fence_);
-    if (!Deep2::Submit::RecordQuantWait(static_cast<int>(waitResult),
-            quant_submission_in_flight_, quant_submission_failed_)) {
-        std::cerr << "[QUANT_DOT] batch fence wait failed VkResult=" << static_cast<int>(waitResult) << std::endl;
-        QDTRACE("end-batch fence ERROR");
-        return false;
-    }
-    QDTRACE("end-batch fence done");
-    // RAWRXD_G04: the batch's in-flight work is complete; retire is now safe.
-    NoteSubmissionComplete();
-    const auto wait_end = std::chrono::steady_clock::now();
-    ++gpu_counters_.waits;
-    gpu_counters_.wait_ms +=
-        std::chrono::duration<double, std::milli>(wait_end - submit_end).count();
-    // Legacy alias: this is the host fence wait, not device shader time.
-    gpu_counters_.kernel_ms +=
-        std::chrono::duration<double, std::milli>(wait_end - submit_end).count();
-    // rawrxd.perf.v1: real production batch submit (P04) + fence blocking (P01).
-    // The submit is async; the fence wait dominates and is CPU-blocking, never
-    // labelled GPU execution. GPU timeline (gpu_ms) is recorded separately above.
+    // M05-A: defer the host fence wait when the opt-in flag is set AND no queued
+    // entry needs a host copy. The result stays device-resident (out_host==null);
+    // a later host consumer performs its own synchronized readback. The single
+    // slot's fence and resources are reclaimed at the next BeginQuantDotBatch,
+    // before any conflicting reuse. Default OFF -> bit-identical to prior path.
+    static const bool deferEnabled =
+        std::getenv("RAWRXD_DEFER_QUANT_WAIT") != nullptr;
+    bool anyHostOut = false;
+    for (const auto& e : quant_batch_entries_)
+        if (e.out_host) { anyHostOut = true; break; }
+    const bool deferWait = deferEnabled && !anyHostOut;
+    const uint64_t sBeginNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_begin.time_since_epoch()).count());
+    const uint64_t sEndNs   = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_end.time_since_epoch()).count());
+    // rawrxd.perf.v1: P04 queue_submit (always; marked when deferred).
     if (rawrxd::perf::Recorder::instance().enabled()) {
-        const uint64_t sBegin = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_begin.time_since_epoch()).count());
-        const uint64_t sEnd   = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(submit_end.time_since_epoch()).count());
-        const uint64_t wEnd   = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(wait_end.time_since_epoch()).count());
         rawrxd::perf::Event ev;
-        ev.id = 4; ev.opname = "queue_submit";
+        ev.id = 4; ev.opname = deferWait ? "queue_submit_deferred" : "queue_submit";
         ev.bytes = out_total; ev.phase = "ModelCompute";
         ev.clock_domain = "cpu_monotonic"; ev.execution_kind = "cpu";
         ev.flags = rawrxd::perf::kFlagCpuBlocking;
-        ev.start_ns = sBegin; ev.duration_ns = sEnd - sBegin;
+        ev.start_ns = sBeginNs; ev.duration_ns = sEndNs - sBeginNs;
         ev.submission_id = static_cast<uint32_t>(gpu_counters_.submits);
         rawrxd::perf::Recorder::instance().record(ev);
-
-        rawrxd::perf::Event wv;
-        wv.id = 1; wv.opname = "fence_wait";
-        wv.bytes = out_total; wv.phase = "ModelCompute";
-        wv.clock_domain = "cpu_monotonic"; wv.execution_kind = "cpu";
-        wv.flags = rawrxd::perf::kFlagCpuBlocking;
-        wv.start_ns = sEnd; wv.duration_ns = wEnd - sEnd; wv.wait_ns = wEnd - sEnd;
-        wv.submission_id = static_cast<uint32_t>(gpu_counters_.waits);
-        rawrxd::perf::Recorder::instance().record(wv);
     }
-    if (ts) {
+    if (deferWait) {
+        // No host consumer: keep the result device-resident and defer the wait.
+        // Do NOT reset the fence or reuse the slot's buffers until the next
+        // BeginQuantDotBatch completes this submission.
+        quant_wait_deferred_ = true;
+        QDTRACE("end-batch fence DEFERRED (no host consumer)");
+    } else {
+        const VkResult waitResult = WaitQuantFence(device_, quant_fence_);
+        if (!Deep2::Submit::RecordQuantWait(static_cast<int>(waitResult),
+                quant_submission_in_flight_, quant_submission_failed_)) {
+            std::cerr << "[QUANT_DOT] batch fence wait failed VkResult=" << static_cast<int>(waitResult) << std::endl;
+            QDTRACE("end-batch fence ERROR");
+            return false;
+        }
+        QDTRACE("end-batch fence done");
+        // RAWRXD_G04: the batch's in-flight work is complete; retire is now safe.
+        NoteSubmissionComplete();
+        const auto wait_end = std::chrono::steady_clock::now();
+        ++gpu_counters_.waits;
+        gpu_counters_.wait_ms +=
+            std::chrono::duration<double, std::milli>(wait_end - submit_end).count();
+        // Legacy alias: this is the host fence wait, not device shader time.
+        gpu_counters_.kernel_ms +=
+            std::chrono::duration<double, std::milli>(wait_end - submit_end).count();
+        // rawrxd.perf.v1: P01 fence blocking (CPU), never labelled GPU execution.
+        if (rawrxd::perf::Recorder::instance().enabled()) {
+            const uint64_t wEndNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(wait_end.time_since_epoch()).count());
+            rawrxd::perf::Event wv;
+            wv.id = 1; wv.opname = "fence_wait";
+            wv.bytes = out_total; wv.phase = "ModelCompute";
+            wv.clock_domain = "cpu_monotonic"; wv.execution_kind = "cpu";
+            wv.flags = rawrxd::perf::kFlagCpuBlocking;
+            wv.start_ns = sEndNs; wv.duration_ns = wEndNs - sEndNs;
+            wv.wait_ns = wEndNs - sEndNs;
+            wv.submission_id = static_cast<uint32_t>(gpu_counters_.waits);
+            rawrxd::perf::Recorder::instance().record(wv);
+        }
+    }
+    if (ts && !deferWait) {
         uint64_t stamps[2] = {0, 0};
         const VkResult qr = vkGetQueryPoolResults(device_, quant_ts_pool_, 0, 2,
                                                   sizeof(stamps), stamps, sizeof(uint64_t),
@@ -2394,8 +2447,10 @@ bool VulkanCompute::EndQuantDotBatch() {
     }
     quant_batch_entries_.clear();
     // RAWRXD_G04: the epoch submitted above is now complete, so every weight
-    // retired during this batch (or before it) can be destroyed safely.
-    NoteSubmissionComplete();
+    // retired during this batch (or before it) can be destroyed safely. In the
+    // M05-A deferred path the submission is still in flight; retire is deferred
+    // to the next BeginQuantDotBatch after the deferred fence wait.
+    if (!deferWait) NoteSubmissionComplete();
     return true;
 }
 

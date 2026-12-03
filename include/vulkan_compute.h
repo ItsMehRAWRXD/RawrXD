@@ -511,6 +511,10 @@ private:
     bool quant_submission_failed_ = false;
     bool cleanup_quarantined_ = false;
     bool quant_fuse_active_ = false;   // DEEP2_VULKAN_SUBMIT_OPT_001
+    // M05-A: a submitted batch whose host fence wait was deferred (no immediate
+    // host consumer). The wait is executed at the start of the next
+    // EndQuantDotBatch, before any conflicting resource reuse. Single slot.
+    bool quant_wait_deferred_ = false;
     uint32_t quant_fuse_submits_ = 0;
 
     // DEEP2_VULKAN_SUBMIT_OPT_001 AttnDecode scratch (QuantDot device)
