@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string>
 #include <system_error>
 #include <vector>
 
@@ -165,20 +166,11 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
     }
     RuntimeMark("MODEL_RESOLVED");
 
-    // A REAPSELF package is itself the authoritative physical backing. Keep
-    // the existing RomPhysicalBackend factory and make the package path
-    // discoverable only for this runtime invocation; callers may still use
-    // RAWRXD_REAPSELF_PACKAGE as an explicit compatibility override.
-    if (enginePath.size() >= 7 &&
-        enginePath.substr(enginePath.size() - 7) == ".reapsc" &&
-        (!std::getenv("RAWRXD_REAPSELF_PACKAGE") ||
-         !*std::getenv("RAWRXD_REAPSELF_PACKAGE"))) {
-#ifdef _WIN32
-        _putenv_s("RAWRXD_REAPSELF_PACKAGE", enginePath.c_str());
-#else
-        setenv("RAWRXD_REAPSELF_PACKAGE", enginePath.c_str(), 1);
-#endif
-    }
+    // A direct REAPSELF path is already selected by the canonical model
+    // binding.  Do not export it through RAWRXD_REAPSELF_PACKAGE here: that
+    // compatibility override must remain explicit, otherwise a direct package
+    // open is silently converted into the legacy RomPhysicalBackend path and
+    // loses the package-backed cache/residency owner.
 
     RuntimePlan plan{};
     if (!BuildRuntimePlan(planPath, target, plan, error)) {
@@ -265,11 +257,11 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
         RuntimeMark("GENERATION_BEGIN");
         Deep2::GenerationOptions options{};
         options.maxTokens = (std::max)(uint32_t{1}, request.maxTokens);
-        options.temperature = 0.0f;
-        options.topP = 1.0f;
-        options.topK = 1;
-        options.repeatPenalty = 1.0f;
-        options.seed = 0;
+        options.temperature = request.temperature;
+        options.topP = request.topP;
+        options.topK = request.topK;
+        options.repeatPenalty = request.repeatPenalty;
+        options.seed = request.seed;
         if (directTokens) {
             std::vector<int> output(options.maxTokens);
             const size_t count = engine.generate(
@@ -315,6 +307,19 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
                                 Deep2::ReapPhysicalRouteDenied() == 0 &&
                                 Deep2::ReapPhysicalAcquireDenied() == 0 &&
                                 Deep2::ReapPhysicalTopKMismatch() == 0);
+    uint64_t packageUniqueDecodes = 0;
+    uint64_t packageCacheHits = 0;
+    uint64_t packageBlockRequests = 0;
+    uint64_t packageRepeatedRequests = 0;
+    uint64_t packagePrefetched = 0;
+    uint64_t packageUniqueBlocks = 0;
+    uint64_t packageDecodedBytes = 0;
+    uint64_t packageCacheBudget = 0;
+    engine.getPackageTelemetry(packageUniqueDecodes, packageCacheHits,
+                               packageBlockRequests, packageRepeatedRequests,
+                               packagePrefetched);
+    engine.getPackageCacheTelemetry(packageUniqueBlocks, packageDecodedBytes,
+                                    packageCacheBudget);
     std::ostringstream receipt;
     receipt << "{\"schema\":\"rawrxd.reap.runtime_receipt.v1\""
             << ",\"status\":" << quote(runtimePass ? "PASS" : (loadPass ? "PARTIAL" : "LOAD_FAILED"))
@@ -335,17 +340,31 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
             << ",\"output\":" << quote(generated)
             << ",\"physical\":" << PhysicalReduceReceiptJson(physical)
             << ",\"stream_correctness\":{"
-            << "\"ROUTE_OK\":" << Deep2::ReapPhysicalRouteOk()
-            << ",\"ROUTE_DENIED\":" << Deep2::ReapPhysicalRouteDenied()
-            << ",\"ACQUIRE_OK\":" << Deep2::ReapPhysicalAcquireOk()
-            << ",\"ACQUIRE_DENIED\":" << Deep2::ReapPhysicalAcquireDenied()
-            << ",\"TOPK_MISMATCH\":" << Deep2::ReapPhysicalTopKMismatch()
-            << ",\"PASS\":"
-            << ((routeEvidence &&
-                 Deep2::ReapPhysicalRouteDenied() == 0 &&
-                 Deep2::ReapPhysicalTopKMismatch() == 0)
-                    ? "true"
-                    : "false")
+            << (configuredReceipt.effectiveExperts == 0
+                    ? std::string("\"applicable\":false,\"status\":\"NOT_APPLICABLE\","
+                                  "\"PASS\":null,\"reason\":\"DENSE_MODEL_NO_MOE_ROUTING\"")
+                    : (std::string("\"applicable\":true,\"ROUTE_OK\":") +
+                       std::to_string(Deep2::ReapPhysicalRouteOk()) +
+                       ",\"ROUTE_DENIED\":" + std::to_string(Deep2::ReapPhysicalRouteDenied()) +
+                       ",\"ACQUIRE_OK\":" + std::to_string(Deep2::ReapPhysicalAcquireOk()) +
+                       ",\"ACQUIRE_DENIED\":" + std::to_string(Deep2::ReapPhysicalAcquireDenied()) +
+                       ",\"TOPK_MISMATCH\":" + std::to_string(Deep2::ReapPhysicalTopKMismatch()) +
+                       ",\"PASS\":" +
+                       std::string((routeEvidence &&
+                                    Deep2::ReapPhysicalRouteDenied() == 0 &&
+                                    Deep2::ReapPhysicalTopKMismatch() == 0)
+                                       ? "true"
+                                       : "false")))
+            << "}"
+            << ",\"package_cache\":{"
+            << "\"unique_block_identities\":" << packageUniqueBlocks
+            << ",\"block_requests\":" << packageBlockRequests
+            << ",\"repeated_requests\":" << packageRepeatedRequests
+            << ",\"unique_decodes\":" << packageUniqueDecodes
+            << ",\"cache_hits\":" << packageCacheHits
+            << ",\"prefetch_requests\":" << packagePrefetched
+            << ",\"decoded_bytes\":" << packageDecodedBytes
+            << ",\"cache_budget_bytes\":" << packageCacheBudget
             << "}"
             << ",\"writer_invoked\":" << (physical.writerInvoked ? "true" : "false")
             << ",\"source_immutable\":true}\n";

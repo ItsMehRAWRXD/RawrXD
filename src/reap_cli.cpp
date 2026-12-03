@@ -52,7 +52,7 @@ static void usage() {
                  "rawr-reap capabilities <model-file-or-directory>\n"
                  "rawr-reap verify <first-shard.gguf> [--receipt <receipt.json>] [--structural-only]\n"
                  "rawr-reap runtime <model-or-alias> --target <parameters>/<experts> "
-                 "[--mode physical|virtual|streaming] [--prompt <text>] [--max-tokens <N>] [--receipt <receipt.json>]\n"
+                 "[--mode physical|virtual|streaming] [--prompt <text>] [--max-tokens <N>] [--temperature <F>] [--top-p <F>] [--top-k <N>] [--receipt <receipt.json>]\n"
                  "                 [--token-ids <id,id,...>]\n"
                  "rawr-reap reap <first-shard.gguf> --target-size|--size <B|MB|GB|TB> "
                  "--active-experts <N> --expert-budget <B|MB|GB|TB> "
@@ -1626,6 +1626,28 @@ static int runtimeInjection(int argc, char** argv) {
             }
             request.maxTokens = static_cast<uint32_t>(parsed);
         }
+        else if (option == "--temperature" || option == "--top-p") {
+            char* end = nullptr;
+            const float parsed = std::strtof(value.c_str(), &end);
+            if (!end || *end != '\0' || !std::isfinite(parsed) || parsed < 0.0f) {
+                std::cerr << "REAP_RUNTIME_INVALID_SAMPLING\n";
+                return 2;
+            }
+            if (option == "--temperature") request.temperature = parsed;
+            else if (parsed > 1.0f) {
+                std::cerr << "REAP_RUNTIME_INVALID_TOP_P\n";
+                return 2;
+            } else request.topP = parsed;
+        }
+        else if (option == "--top-k") {
+            char* end = nullptr;
+            const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
+            if (!end || *end != '\0' || parsed == 0 || parsed > UINT32_MAX) {
+                std::cerr << "REAP_RUNTIME_INVALID_TOP_K\n";
+                return 2;
+            }
+            request.topK = static_cast<uint32_t>(parsed);
+        }
         else if (option == "--receipt") request.receiptPath = value;
         else if (option == "--mode") request.mode = value;  // A01: physical|virtual|streaming
         else { std::cerr << "REAP_RUNTIME_UNKNOWN_OPTION: " << option << "\n"; return 2; }
@@ -3023,7 +3045,11 @@ static int reapSelfForward(int argc, char** argv) {
     const uint64_t gpuQ6k = gpu.q6kPackedOps;
     // D08: GPU weight upload bytes (cold vs warm residency reuse).
     const uint64_t gpuUploadBytes = engine.vulkanGpuWeightBytes();
-    const uint64_t gpuRealLayers = engine.vulkanRealWeightLayers();
+    // `gpu_real_layers` is a layer-execution receipt, not a count of unique
+    // weight names uploaded.  Keep the latter separately so package-backed
+    // streaming and resident-forward paths report the same semantic field.
+    const uint64_t gpuRealLayers = gpu.forwardLayers;
+    const uint64_t gpuWeightTensors = engine.vulkanRealWeightLayers();
     const uint64_t gpuGemvOk = engine.vulkanGemvSuccessCount();
     // D08: actual device weight uploads (cacheKey residency effectiveness).
     const uint64_t gpuSlotUploads =
@@ -3036,7 +3062,7 @@ static int reapSelfForward(int argc, char** argv) {
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
               << ",\"package\":" << json_quote(pkg)
               << ",\"tokens_requested\":" << maxTokens
-              << ",\"tokens_generated\":" << (ok ? 1 : 0)
+              << ",\"tokens_generated\":" << (ok ? engine.lastGeneratedTextTokens() : 0)
               << ",\"total_tensors\":" << totalTensors
               << ",\"deferred_tensors\":" << deferredTensors
               << ",\"materialized_tensors\":" << materializedTensors
@@ -3054,6 +3080,7 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"gpu_q6k_ops\":" << gpuQ6k
               << ",\"gpu_upload_bytes\":" << gpuUploadBytes
               << ",\"gpu_real_layers\":" << gpuRealLayers
+              << ",\"gpu_weight_tensors\":" << gpuWeightTensors
               << ",\"gpu_gemv_ok\":" << gpuGemvOk
               << ",\"gpu_slot_uploads\":" << gpuSlotUploads
               << ",\"entropy_attempts\":" << entAttempts
