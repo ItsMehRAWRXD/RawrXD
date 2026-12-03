@@ -1268,6 +1268,179 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     return true;
 }
 
+// ============================================================================
+// D03-E: native argmax (deep2_argmax.spv) — one workgroup per vector, complete
+// per-vocabulary reduction, lowest-index tie-break. Reuses the quantdot
+// descriptor set layout (3 storage buffers) and pool.
+// ============================================================================
+static_assert(sizeof(VulkanCompute::ArgmaxPush) == 8, "argmax push must be 8 bytes");
+
+bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
+    if (shaders_.count("argmax") && shaders_["argmax"].pipeline &&
+        quant_descriptor_set_layout_ && quant_descriptor_pool_)
+        return true;
+    const char* path = (spirv_path && *spirv_path)
+        ? spirv_path : "src/deep2/shaders/deep2_argmax.spv";
+    std::vector<uint32_t> code;
+    if (!LoadSPIRVCode(path, code) || code.empty()) {
+        std::cerr << "Failed to load argmax SPIR-V: " << path << std::endl;
+        return false;
+    }
+    if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
+        std::cerr << "argmax: quant descriptor layout/pool missing" << std::endl;
+        return false;
+    }
+    VkShaderModuleCreateInfo sm{};
+    sm.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    sm.codeSize = code.size() * sizeof(uint32_t);
+    sm.pCode = code.data();
+    ComputeShader cs;
+    cs.name = "argmax";
+    cs.spirv_code = code;
+    if (vkCreateShaderModule(device_, &sm, nullptr, &cs.module) != VK_SUCCESS) {
+        std::cerr << "Failed to create argmax shader module" << std::endl;
+        return false;
+    }
+    VkPushConstantRange pc{};
+    pc.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    pc.offset = 0;
+    pc.size = sizeof(ArgmaxPush);
+    VkPipelineLayoutCreateInfo pl{};
+    pl.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    pl.setLayoutCount = 1;
+    pl.pSetLayouts = &quant_descriptor_set_layout_;
+    pl.pushConstantRangeCount = 1;
+    pl.pPushConstantRanges = &pc;
+    if (vkCreatePipelineLayout(device_, &pl, nullptr, &cs.layout) != VK_SUCCESS) {
+        std::cerr << "Failed to create argmax pipeline layout" << std::endl;
+        return false;
+    }
+    VkPipelineShaderStageCreateInfo stage{};
+    stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    stage.module = cs.module;
+    stage.pName = "main";
+    VkComputePipelineCreateInfo cp{};
+    cp.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    cp.stage = stage;
+    cp.layout = cs.layout;
+    if (vkCreateComputePipelines(device_, nullptr, 1, &cp, nullptr, &cs.pipeline) != VK_SUCCESS) {
+        std::cerr << "Failed to create argmax compute pipeline" << std::endl;
+        return false;
+    }
+    shaders_["argmax"] = cs;
+    return true;
+}
+
+bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer outputIndex,
+                                 VkBuffer outputValue, uint32_t rows, uint32_t batch,
+                                 VkDescriptorSet* outSet) {
+    if (!cmd || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
+        return false;
+    if (!EnsureArgmaxPipeline(nullptr)) return false;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (!AllocateDescriptorSet(quant_descriptor_set_layout_, set) || !set) {
+        ++gpu_counters_.descriptor_alloc_failures;
+        return false;
+    }
+    // Binding order in the shader: 0 input, 1 maxv, 2 maxi.
+    const VkBuffer bufs[3] = { input, outputValue, outputIndex };
+    VkDescriptorBufferInfo infos[3];
+    VkWriteDescriptorSet writes[3];
+    for (int i = 0; i < 3; ++i) {
+        infos[i] = {};
+        infos[i].buffer = bufs[i];
+        infos[i].offset = 0;
+        infos[i].range = VK_WHOLE_SIZE;
+        writes[i] = {};
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = set;
+        writes[i].dstBinding = (uint32_t)i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[i].pBufferInfo = &infos[i];
+    }
+    vkUpdateDescriptorSets(device_, 3, writes, 0, nullptr);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, shaders_["argmax"].pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, shaders_["argmax"].layout,
+                            0, 1, &set, 0, nullptr);
+    ArgmaxPush pc{ rows, batch };
+    vkCmdPushConstants(cmd, shaders_["argmax"].layout, VK_SHADER_STAGE_COMPUTE_BIT,
+                       0, sizeof(pc), &pc);
+    vkCmdDispatch(cmd, batch, 1, 1);
+    if (outSet) { *outSet = set; return true; }
+    // outSet == nullptr: the caller records and submits the command itself and is
+    // responsible for freeing `set` after completion. Do NOT free it here — the
+    // command buffer references it and has not been submitted yet.
+    return true;
+}
+
+bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outputIndex,
+                                   VkBuffer outputValue, uint32_t batch) {
+    if (!device_ || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
+        return false;
+    std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkCommandBufferAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    ai.commandPool = command_pool_;
+    ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    ai.commandBufferCount = 1;
+    if (vkAllocateCommandBuffers(device_, &ai, &cmd) != VK_SUCCESS) return false;
+    VkCommandBufferBeginInfo bi{};
+    bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
+        return false;
+    }
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (!RecordArgmax(cmd, input, outputIndex, outputValue, rows, batch, &set) ||
+        vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+        if (set) vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set);
+        vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
+        return false;
+    }
+    VkFence fence = VK_NULL_HANDLE;
+    VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    const bool haveFence = (vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS);
+    VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
+    const VkResult sr = vkQueueSubmit(compute_queue_, 1, &si, fence);
+    if (sr == VK_SUCCESS && haveFence)
+        vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
+    if (haveFence) vkDestroyFence(device_, fence, nullptr);
+    if (set) vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set);
+    vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
+    return sr == VK_SUCCESS;
+}
+
+bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& outToken,
+                                 float& outValue) {
+    if (!hostIn || vocab == 0) return false;
+    std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    VkBuffer inBuf = VK_NULL_HANDLE, idxBuf = VK_NULL_HANDLE, valBuf = VK_NULL_HANDLE;
+    VkDeviceMemory inMem = VK_NULL_HANDLE, idxMem = VK_NULL_HANDLE, valMem = VK_NULL_HANDLE;
+    void* inMap = nullptr; void* idxMap = nullptr; void* valMap = nullptr;
+    size_t inSz = 0, idxSz = 0, valSz = 0;
+    const size_t inBytes = (size_t)vocab * sizeof(float);
+    if (!EnsureHostVisible(inBytes, inBuf, inMem, inSz, inMap) ||
+        !EnsureHostVisible(sizeof(uint32_t), idxBuf, idxMem, idxSz, idxMap) ||
+        !EnsureHostVisible(sizeof(float), valBuf, valMem, valSz, valMap)) {
+        if (inBuf) { vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr); }
+        if (idxBuf) { vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr); }
+        if (valBuf) { vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr); }
+        return false;
+    }
+    std::memcpy(inMap, hostIn, inBytes);
+    const bool ok = DispatchArgmax(inBuf, vocab, idxBuf, valBuf, 1);
+    if (ok) { outToken = *static_cast<uint32_t*>(idxMap); outValue = *static_cast<float*>(valMap); }
+    vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr);
+    vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr);
+    vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr);
+    return ok;
+}
+
 // RAWRXD_GATE7_TPS_001: a two-timestamp pool used to measure TRUE device-side
 // shader time. Lazy and self-disabling: a device without valid timestamp bits
 // (or a failed pool creation) leaves ts_supported_ false and every caller

@@ -171,6 +171,22 @@ public:
                              const void* q8_interleaved, size_t q8_bytes,
                              VkBuffer out_device, size_t out_bytes,
                              size_t n_out, size_t n_in, int kind);
+    // D03-E: native argmax (deep2_argmax.spv). One workgroup per independent
+    // vector; complete per-vocabulary reduction; lowest-index tie-break.
+    struct ArgmaxPush { uint32_t rows; uint32_t batch; };
+    bool EnsureArgmaxPipeline(const char* spirv_path);
+    // Record into an existing command buffer (for LM-head + argmax consolidation).
+    // If outSet is non-null it receives the allocated descriptor set (caller frees
+    // it after completion); otherwise DispatchArgmax manages it internally.
+    bool RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer outputIndex,
+                      VkBuffer outputValue, uint32_t rows, uint32_t batch = 1,
+                      VkDescriptorSet* outSet = nullptr);
+    bool DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outputIndex,
+                        VkBuffer outputValue, uint32_t batch = 1);
+    // Host-input verification helper (fixtures): uploads hostIn, dispatches,
+    // downloads the selected index/value.
+    bool ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& outToken,
+                      float& outValue);
     bool EndQuantDotBatch();
 
     // DEEP2_VULKAN_SUBMIT_OPT_001: RuntimeGraph command-buffer lifecycle
