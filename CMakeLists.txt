@@ -1149,6 +1149,57 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
     endif()
 endif()
 
+# D03-E/F PG02 production greedy LM-head->argmax fixture. Exercises the
+# CPUInference::VulkanCompute adapter consumer (DispatchGEMVQuantLmHeadArgmax).
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_greedy.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND
+   Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_executable(deep2_production_greedy
+        tests/deep2_production_greedy.cpp
+        src/deep2/runtime_graph_executor.cpp
+        src/deep2/vulkan_compute.cpp
+        src/deep2/vulkan_compute_engine_adapter.cpp
+        src/deep2/QuantKernelRegistry.cpp
+        src/deep2/asm_stubs.cpp
+        src/deep2/op_linear.cpp
+        src/deep2/op_gdn.cpp
+        src/deep2/modelgenie/universal_gguf.cpp
+        src/deep2/generic_vulkan_matmul.cpp
+        src/deep2/quant_dot_dispatch.cpp
+        src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
+        src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp
+        src/streaming_gguf_loader.cpp
+        src/gguf_loader.cpp
+        src/gguf_vocab_resolver.cpp
+        src/utils/Diagnostics.cpp
+        src/utils/input_sanitizer.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
+    )
+    target_include_directories(deep2_production_greedy PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/tools
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${_rawrxd_vk_sdk_inc}
+    )
+    if(TARGET ggml_interface)
+        target_link_libraries(deep2_production_greedy PRIVATE ggml_interface)
+    endif()
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_production_greedy PRIVATE Vulkan::Vulkan)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_production_greedy PRIVATE ggml-vulkan)
+    endif()
+    if(TARGET rawrxd_compression_core)
+        target_link_libraries(deep2_production_greedy PRIVATE rawrxd_compression_core)
+    endif()
+endif()
+
 # Production timing witness.  Keep this on the same source/link graph as the
 # dispatch-parity auditor: the executor references both the Deep2 GDN Vulkan
 # implementation and the legacy quant-dot Vulkan implementation, whose source
