@@ -1687,6 +1687,7 @@ static void gemv_nvfp4_scalar(
 // GGML header here creates ambiguous block_* declarations.
 extern "C" {
 void dequantize_row_iq4_xs(const void* x, float* y, int64_t k);
+void dequantize_row_iq2_xs(const void* x, float* y, int64_t k);
 void dequantize_row_mxfp4(const void* x, float* y, int64_t k);
 }
 
@@ -1726,12 +1727,20 @@ static void dequant_iq4_xs_bridge(const void* s, float* d, int64_t n) {
     dequantize_row_iq4_xs(s, d, n);
 }
 
+static void dequant_iq2_xs_bridge(const void* s, float* d, int64_t n) {
+    dequantize_row_iq2_xs(s, d, n);
+}
+
 static void dequant_mxfp4_bridge(const void* s, float* d, int64_t n) {
     dequantize_row_mxfp4(s, d, n);
 }
 
 static void dequant_iq4_xs(const uint8_t* s, float* d, size_t n) {
     dequant_iq4_xs_bridge(s, d, static_cast<int64_t>(n));
+}
+
+static void dequant_iq2_xs(const uint8_t* s, float* d, size_t n) {
+    dequant_iq2_xs_bridge(s, d, static_cast<int64_t>(n));
 }
 
 static void dequant_mxfp4(const uint8_t* s, float* d, size_t n) {
@@ -1743,6 +1752,13 @@ static void gemv_iq4_xs(const uint8_t* w, const float* x, float* y,
     gemv_ggml_dequant(w, x, y, rows, cols,
                       registryRowBytes((int)GGMLType::GGML_TYPE_IQ4_XS, cols),
                       dequant_iq4_xs_bridge);
+}
+
+static void gemv_iq2_xs(const uint8_t* w, const float* x, float* y,
+                        size_t rows, size_t cols) {
+    gemv_ggml_dequant(w, x, y, rows, cols,
+                      registryRowBytes((int)GGMLType::GGML_TYPE_IQ2_XS, cols),
+                      dequant_iq2_xs_bridge);
 }
 
 static void gemv_mxfp4(const uint8_t* w, const float* x, float* y,
@@ -2241,6 +2257,14 @@ void QuantKernelRegistry::RegisterBuiltins() {
                      GetBlockGeometryForType((int)GGMLType::GGML_TYPE_IQ4_XS));
     RegisterDequant((int)GGMLType::GGML_TYPE_IQ4_XS, dequant_iq4_xs);
     RegisterGEMV((int)GGMLType::GGML_TYPE_IQ4_XS, gemv_iq4_xs);
+
+    // IQ2_XS uses GGML's authoritative row decoder. Registering the GEMV
+    // adapter keeps it on the same bounded row path as IQ4_XS/MXFP4 instead
+    // of falling through to the generic LinearW dequantization branch.
+    RegisterGeometry((int)GGMLType::GGML_TYPE_IQ2_XS,
+                     GetBlockGeometryForType((int)GGMLType::GGML_TYPE_IQ2_XS));
+    RegisterDequant((int)GGMLType::GGML_TYPE_IQ2_XS, dequant_iq2_xs);
+    RegisterGEMV((int)GGMLType::GGML_TYPE_IQ2_XS, gemv_iq2_xs);
 
     RegisterGeometry((int)GGMLType::GGML_TYPE_MXFP4,
                      GetBlockGeometryForType((int)GGMLType::GGML_TYPE_MXFP4));

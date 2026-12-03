@@ -1942,7 +1942,15 @@ static void fp16GEMV(const uint16_t* weights, const float* input, float* output,
 // Deep2Engine Implementation
 // ============================================================================
 
-Deep2Engine::Deep2Engine() = default;
+Deep2Engine::Deep2Engine()
+{
+    rawrxd::deep2::SteeringConfig cfg{};
+    const char* enabled = std::getenv("REAP_RD_ENABLED");
+    cfg.enabled = enabled && enabled[0] == '1';
+    cfg.repetition_penalty = 1.0f;
+    cfg.certification_mode = false;
+    reapRdSteering_.Configure(cfg);
+}
 
 bool Deep2Engine::configureReapRuntimeInjection(
     const RawrXD::Reap::RuntimeInjection& injection)
@@ -4915,6 +4923,37 @@ const bool romBacked =
             }
             else
             {
+                if (physicalBackendOwner_ &&
+                    std::getenv("RAWRXD_REAP_ROM_MANIFEST")) {
+                    moeWeightsLoader_->SetPhysicalBackend(physicalBackendOwner_.get());
+                    if (elasticResidency_)
+                        moeWeightsLoader_->SetResidencyManager(elasticResidency_.get());
+                    if (elasticResidency_) {
+                        // Stacked routed projections are owned by the MoE
+                        // loader rather than WeightTensor fields. Register
+                        // their complete logical ranges once; each routed
+                        // expert then acquires only its slice through the
+                        // canonical range lease.
+                        for (const auto& projection :
+                             moeWeightsLoader_->GetExpertProjections()) {
+                            if (projection.expertIdx != -1 ||
+                                projection.tensorName.empty() ||
+                                projection.sizeBytes == 0)
+                                continue;
+                            elasticResidency_->RegisterTensor(
+                                projection.tensorName,
+                                static_cast<uint32_t>(projection.layerIdx),
+                                ~0u,
+                                static_cast<size_t>(projection.fileOffset),
+                                projection.sizeBytes,
+                                TensorFormat::Unknown,
+                                nullptr,
+                                0);
+                        }
+                    }
+                    std::fprintf(stderr,
+                                 "[Deep2Engine] MoE loader bound to physical ROM backend\n");
+                }
                 printf("[Deep2Engine] MoE streaming loader ready\n");
 
                 moeConfig_.numExperts = modelWeights.numExperts;
@@ -5372,7 +5411,7 @@ const bool romBacked =
     {
         if (!vulkanInitialized_)
             enableVulkan(true);
-        if (!vulkanInitialized_ || !vulkanEnabled_ || vulkanDevices_.empty())
+        if (!vulkanInitialized_ || vulkanDevices_.empty())
         {
             fitRejectReason_ = "admitted GPU plan could not open Vulkan device";
             fprintf(stderr,
@@ -7897,6 +7936,7 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             tile.mapped = false;
             tile.rows = last - first;
             tile.sizeBytes = request.byteLength;
+            tile.fileOffset = wt.fileOffset + request.byteOffset;
             try {
                 const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
                 const char* whaGpu = std::getenv("RAWRXD_WHA_VULKAN");
@@ -7983,7 +8023,13 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
                      wt.name.c_str(), outDim);
         std::fflush(stderr);
     }
-    if (!plannedCpu && !p2lwForceCpu && vulkanEnabled_ && vulkanInitialized_ && !vulkanDevices_.empty())
+    // R5-A follow-up: the general LinearW GPU dispatch selector must gate on the
+    // authoritative capability (backend initialized with open devices) rather
+    // than the stale engine enable mirror, which the multi-shard load path can
+    // leave false while the Vulkan backend is initialized and open. Device policy
+    // (CpuOnly / no device / quarantine) is enforced at open time (enableVulkan
+    // returns early), so it must not act as a second policy veto here.
+    if (!plannedCpu && !p2lwForceCpu && vulkanInitialized_ && !vulkanDevices_.empty())
     {
         auto tGpuDispatch0 = std::chrono::high_resolution_clock::now();
         if (tryVulkanGEMV(wtEffective, input, output, outDim))
@@ -8986,6 +9032,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
 
     // ── Reset KV cache and sampler state for fresh generation ──────
     reset();
+    behaviorSteering_.reset();
 
     const size_t remainingContext = config.maxSeqLen > promptLen ? config.maxSeqLen - promptLen : 0;
     if (remainingContext == 0)
@@ -9576,6 +9623,13 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             }
         }
 
+        // Optional measured activation steering. This is deliberately before
+        // projection/sampling and remains inert unless a valid direction was
+        // registered for the requested layer. Certification mode bypasses it.
+        (void)behaviorSteering_.apply(
+            static_cast<uint32_t>(config.numLayers ? config.numLayers - 1 : 0),
+            h, config.hiddenDim);
+
         // Compute logits
         ResidencyCounters::BeginLogits();
 
@@ -9713,6 +9767,8 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 nextToken = sampleToken(logits);
             }
         }
+        if (nextToken >= 0 && reapRdSteering_.Active())
+            reapRdSteering_.Observe(static_cast<uint32_t>(nextToken));
         std::printf("[DBG] sampled token=%d eosId=%d\n", nextToken, tokenizer ? tokenizer->GetSpecialTokens().eosId : -1);
         std::fflush(stdout);
         if (B3_LogitsTraceEnabled())
@@ -14452,6 +14508,13 @@ void Deep2Engine::computeLogits(const float* hiddenState, float* logits)
 // ============================================================================
 int Deep2Engine::sampleToken(const float* logits)
 {
+    std::vector<float> reapRdLogits;
+    const float* sampleLogits = logits;
+    if (reapRdSteering_.Active()) {
+        reapRdLogits.assign(logits, logits + config.vocabSize);
+        if (!reapRdSteering_.Apply(reapRdLogits)) return -1;
+        sampleLogits = reapRdLogits.data();
+    }
     // ── First-token diagnostic (gated; first call only) ─────────────────
     // Compares CPU vs GPU first-decode logits to localize the server GPU
     // EOS-collapse. The first sampleToken() call of a single-request run is
@@ -14503,12 +14566,12 @@ int Deep2Engine::sampleToken(const float* logits)
     if (deterministicGreedy_)
     {
         int bestToken = 0;
-        float bestLogit = logits[0];
+        float bestLogit = sampleLogits[0];
         for (size_t i = 1; i < config.vocabSize; ++i)
         {
-            if (std::isfinite(logits[i]) && (!std::isfinite(bestLogit) || logits[i] > bestLogit))
+            if (std::isfinite(sampleLogits[i]) && (!std::isfinite(bestLogit) || sampleLogits[i] > bestLogit))
             {
-                bestLogit = logits[i];
+                bestLogit = sampleLogits[i];
                 bestToken = static_cast<int>(i);
             }
         }
@@ -14603,7 +14666,7 @@ int Deep2Engine::sampleToken(const float* logits)
 
     if (sampler)
     {
-        std::vector<float> logitsVec(logits, logits + config.vocabSize);
+        std::vector<float> logitsVec(sampleLogits, sampleLogits + config.vocabSize);
         int token = sampler->Sample(logitsVec);
         sampler->AcceptToken(token);
         printf("[Deep2Engine] Sampler selected token: %d\n", token);
@@ -14612,12 +14675,12 @@ int Deep2Engine::sampleToken(const float* logits)
 
     // Fallback: argmax (greedy)
     int maxIdx = 0;
-    float maxVal = logits[0];
+    float maxVal = sampleLogits[0];
     for (size_t i = 1; i < config.vocabSize; ++i)
     {
-        if (logits[i] > maxVal)
+        if (sampleLogits[i] > maxVal)
         {
-            maxVal = logits[i];
+            maxVal = sampleLogits[i];
             maxIdx = (int)i;
         }
     }
@@ -16041,7 +16104,12 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
             cacheKey ^= c;
             cacheKey *= 1099511628211ull;
         }
-        cacheKey ^= ((uint64_t)wt.rows << 32) ^ (uint64_t)wt.cols ^ (uint64_t)(uint32_t)wt.type;
+        cacheKey ^= ((uint64_t)wt.rows << 32) ^ (uint64_t)wt.cols ^
+                    (uint64_t)(uint32_t)wt.type;
+        // Provider-backed row tiles reuse the same bounded staging address.
+        // Include logical location and extent so equal-shaped tiles cannot
+        // alias the first tile in Vulkan's resident-weight cache.
+        cacheKey ^= wt.fileOffset + (wt.sizeBytes * 0x9e3779b97f4a7c15ull);
     }
     else
     {

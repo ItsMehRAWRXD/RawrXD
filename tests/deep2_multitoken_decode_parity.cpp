@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <string>
@@ -75,6 +76,33 @@ int main(int argc, char **argv)
         std::printf("SKIP: model fixture not found: %s\n", modelPath);
         return argc > 1 ? 21 : 77;
     }
+
+    size_t requestedSteps = 8;
+    if (argc > 2)
+    {
+        char *end = nullptr;
+        const unsigned long parsed = std::strtoul(argv[2], &end, 10);
+        if (!end || *end != '\0' || parsed == 0 || parsed > 1024)
+        {
+            std::printf("FAIL: invalid step count '%s' (expected 1..1024)\n", argv[2]);
+            return 24;
+        }
+        requestedSteps = static_cast<size_t>(parsed);
+    }
+
+    // This gate compares serial and batched prefill implementations. Keep the
+    // comparison on the authoritative CPU reference lane; a GPU-vs-CPU
+    // comparison belongs to the Vulkan parity tests and otherwise turns a
+    // device-lane difference into a false prefill failure.
+#if defined(_WIN32)
+    _putenv_s("RAWR_REAP_CPU_ONLY", "1");
+    _putenv_s("RAWRXD_WHA_VULKAN", "0");
+    _putenv_s("RAWRXD_WHA_VULKAN_SSM", "0");
+#else
+    setenv("RAWR_REAP_CPU_ONLY", "1", 1);
+    setenv("RAWRXD_WHA_VULKAN", "0", 1);
+    setenv("RAWRXD_WHA_VULKAN_SSM", "0", 1);
+#endif
 
     Deep2Engine engine;
     EngineConfig cfg;
@@ -206,7 +234,7 @@ int main(int argc, char **argv)
     }
 
     // ---- Reference: full-context recomputation at every step ----
-    const size_t steps = 8;
+    const size_t steps = requestedSteps;
     std::vector<int> reference;
     std::vector<int> referencePrefix = prompt;
     std::vector<float> margins;

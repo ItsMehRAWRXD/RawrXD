@@ -67,6 +67,11 @@ uint64_t weightKey(const WeightTensor& wt) noexcept {
     h ^= static_cast<uint64_t>(wt.rows) +
          (static_cast<uint64_t>(wt.cols) << 21) +
          (static_cast<uint64_t>(static_cast<uint32_t>(wt.type)) << 42);
+    // Provider-backed and tiled tensors reuse bounded staging addresses. The
+    // logical byte location and extent are therefore part of identity; the
+    // host pointer alone is not stable and can alias tile 0 for every later
+    // tile, causing a stale Vulkan weight buffer to be reused.
+    h ^= wt.fileOffset + (wt.sizeBytes * 0x9e3779b97f4a7c15ull);
     h ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(wt.data));
     return h ? h : 1ull;
 }
