@@ -7381,6 +7381,13 @@ void Deep2Engine::GeGLU(const float* gate, const float* up, float* output, size_
 #include <atomic>
 #include <cstdlib>
 
+// D03-F F04 authoritative native-greedy counters (defined near the helper).
+static std::atomic<uint64_t> g_moeNativeGreedyAttempts{0};
+static std::atomic<uint64_t> g_moeNativeGreedyCompletions{0};
+static std::atomic<uint64_t> g_moeNativeGemvCompletions{0};
+static std::atomic<uint64_t> g_moeNativeArgmaxCompletions{0};
+static std::atomic<uint64_t> g_moeFullLogitComputations{0};
+
 namespace
 {
 std::atomic<bool> g_q6kAsmValidated{false};
@@ -9656,7 +9663,10 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         // Compute logits
         ResidencyCounters::BeginLogits();
 
-        if (!nativeOk) computeLogits(h, logits);
+        if (!nativeOk) {
+            computeLogits(h, logits);
+            g_moeFullLogitComputations.fetch_add(1, std::memory_order_relaxed);
+        }
         ResidencyCounters::EndLogits();
         if (B3_LogitsTraceEnabled())
         {
@@ -14559,6 +14569,14 @@ void Deep2Engine::computeLogits(const float* hiddenState, float* logits)
 // selected token is produced by the certified adapter (device GEMV -> device
 // argmax -> 8-byte result), bypassing computeLogits + host sampleToken.
 // ============================================================================
+// F04 authoritative production counters are defined at file scope above.
+extern "C" void Deep2_GetNativeGreedyCounters(uint64_t* out) {
+    out[0] = g_moeNativeGreedyAttempts.load(std::memory_order_relaxed);
+    out[1] = g_moeNativeGreedyCompletions.load(std::memory_order_relaxed);
+    out[2] = g_moeNativeGemvCompletions.load(std::memory_order_relaxed);
+    out[3] = g_moeNativeArgmaxCompletions.load(std::memory_order_relaxed);
+    out[4] = g_moeFullLogitComputations.load(std::memory_order_relaxed);
+}
 bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
 {
     nextToken = -1;
@@ -14596,13 +14614,18 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
     if (!vc) return false;
     const uint32_t rows = static_cast<uint32_t>(config.vocabSize);
     const uint32_t cols = static_cast<uint32_t>(config.hiddenDim);
+    g_moeNativeGreedyAttempts.fetch_add(1, std::memory_order_relaxed);
     uint32_t token = 0;
     float value = 0.0f;
     if (!vc->DispatchGEMVQuantLmHeadArgmax(
             type, modelWeights.lmHead.data, modelWeights.lmHead.sizeBytes,
             h, rows, cols, 0, token, value))
         return false;
+    // The adapter completes GEMV then argmax before returning success.
+    g_moeNativeGemvCompletions.fetch_add(1, std::memory_order_relaxed);
+    g_moeNativeArgmaxCompletions.fetch_add(1, std::memory_order_relaxed);
     if (token >= rows || !std::isfinite(value)) return false;
+    g_moeNativeGreedyCompletions.fetch_add(1, std::memory_order_relaxed);
     nextToken = static_cast<int>(token);
     return true;
 }

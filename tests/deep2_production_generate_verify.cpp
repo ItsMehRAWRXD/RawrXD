@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+extern "C" void Deep2_GetNativeGreedyCounters(uint64_t* out);
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "Usage: %s <model.gguf> [maxTokens] [prompt]\n", argv[0]);
@@ -71,6 +73,14 @@ int main(int argc, char** argv) {
     std::printf("TOKENS:");
     for (size_t i = 0; i < n && i < 16; ++i) std::printf(" %d", out[i]);
     std::printf("\n");
+
+    uint64_t c[5] = {0,0,0,0,0};
+    Deep2_GetNativeGreedyCounters(c);
+    std::printf("NATIVE_COUNTERS attempts=%llu completions=%llu gemv=%llu "
+                "argmax=%llu full_logit=%llu\n",
+                (unsigned long long)c[0], (unsigned long long)c[1],
+                (unsigned long long)c[2], (unsigned long long)c[3],
+                (unsigned long long)c[4]);
 
     int rc = 0;
     if (n == 0) { std::printf("  FAIL: no tokens generated\n"); rc = 1; }
