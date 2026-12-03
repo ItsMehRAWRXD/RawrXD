@@ -1757,7 +1757,9 @@ bool Deep2Engine::forwardGpuContiguousRange(
     // first divergence is inside the layer compute, not the upload.
     {
         static bool s_p0 = false;
-        if (!s_p0) {
+        const char* p0Env = std::getenv("RAWRXD_GPU_P0_PROBE");
+        const bool p0Enabled = p0Env && p0Env[0] == '1' && p0Env[1] == '\0';
+        if (p0Enabled && !s_p0) {
             s_p0 = true;
             auto countNonfinite = [](const std::vector<float>& v) -> int {
                 int c = 0; for (float x : v) if (!std::isfinite(x)) ++c; return c;
