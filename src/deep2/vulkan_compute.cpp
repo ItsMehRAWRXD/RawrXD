@@ -2263,6 +2263,19 @@ bool VulkanCompute::DispatchGemvQuantLmHead(
     uint32_t rows, uint32_t cols, uint64_t cacheKey, float* output)
 {
     if (!output || rows == 0) return false;
+    DeviceBuf* deviceOutput = nullptr;
+    if (!DispatchGemvQuantLmHeadDevice(type, packed, bytes, input, rows, cols,
+                                       cacheKey, deviceOutput))
+        return false;
+    return DownloadVector(*deviceOutput, output, rows);
+}
+
+bool VulkanCompute::DispatchGemvQuantLmHeadDevice(
+    int type, const void* packed, size_t bytes, DeviceBuf& input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, DeviceBuf*& output)
+{
+    output = nullptr;
+    if (!packed || bytes == 0 || !input || rows == 0 || cols == 0) return false;
     const VkDeviceSize need = static_cast<VkDeviceSize>(rows) * sizeof(float);
     if (!lmHeadOut_ || lmHeadOut_.size < need) {
         if (lmHeadOut_) destroyBuffer(lmHeadOut_);
@@ -2275,7 +2288,8 @@ bool VulkanCompute::DispatchGemvQuantLmHead(
     }
     if (!DispatchGemvQuant(type, packed, bytes, input, lmHeadOut_, rows, cols, cacheKey))
         return false;
-    return DownloadVector(lmHeadOut_, output, rows);
+    output = &lmHeadOut_;
+    return true;
 }
 
 bool VulkanCompute::DispatchGemvQuantLargeInput(

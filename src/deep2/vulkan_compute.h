@@ -499,6 +499,13 @@ public:
     bool DispatchGemvQuantLmHead(int type, const void* packed, size_t bytes,
                                  DeviceBuf& input, uint32_t rows, uint32_t cols,
                                  uint64_t cacheKey, float* output);
+    // Device-resident LM-head projection.  The returned buffer remains owned
+    // by VulkanCompute until the next call that needs to resize it or teardown;
+    // callers recording fused work must retain their command-buffer ordering
+    // and must not release it before the dependent consumer completes.
+    bool DispatchGemvQuantLmHeadDevice(int type, const void* packed, size_t bytes,
+                                       DeviceBuf& input, uint32_t rows, uint32_t cols,
+                                       uint64_t cacheKey, DeviceBuf*& output);
     // Large-input GEMV (cols > shared normed arena, e.g. attn_output cols=2*hidden).
     // Uses dedicated input + output buffers sized to actual geometry.
     bool DispatchGemvQuantLargeInput(int type, const void* packed, size_t bytes,
