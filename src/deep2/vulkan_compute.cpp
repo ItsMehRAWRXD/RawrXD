@@ -2292,6 +2292,37 @@ bool VulkanCompute::DispatchGemvQuantLmHeadDevice(
     return true;
 }
 
+bool VulkanCompute::DispatchGemvQuantLmHeadArgmax(
+    int type, const void* packed, size_t bytes, DeviceBuf& input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token, float& value)
+{
+    token = 0;
+    value = -FLT_MAX;
+    DeviceBuf* logits = nullptr;
+    if (!DispatchGemvQuantLmHeadDevice(type, packed, bytes, input, rows, cols,
+                                       cacheKey, logits))
+        return false;
+    DeviceBuf indexBuf = AllocDeviceBuffer(sizeof(uint32_t));
+    DeviceBuf valueBuf = AllocDeviceBuffer(sizeof(float));
+    if (!indexBuf || !valueBuf) {
+        if (indexBuf) FreeDeviceBuffer(indexBuf);
+        if (valueBuf) FreeDeviceBuffer(valueBuf);
+        return false;
+    }
+    const bool dispatched = DispatchArgmax(*logits, rows, indexBuf, valueBuf, 1);
+    uint32_t index = 0;
+    float selected = -FLT_MAX;
+    const bool read = dispatched &&
+        DownloadBufIsolated(indexBuf, &index, sizeof(index)) &&
+        DownloadVector(valueBuf, &selected, 1);
+    FreeDeviceBuffer(indexBuf);
+    FreeDeviceBuffer(valueBuf);
+    if (!read || index >= rows || !std::isfinite(selected)) return false;
+    token = index;
+    value = selected;
+    return true;
+}
+
 bool VulkanCompute::DispatchGemvQuantLargeInput(
     int type, const void* packed, size_t bytes, const float* input,
     uint32_t rows, uint32_t cols, uint64_t cacheKey, float* output)

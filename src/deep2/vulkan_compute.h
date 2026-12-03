@@ -506,6 +506,11 @@ public:
     bool DispatchGemvQuantLmHeadDevice(int type, const void* packed, size_t bytes,
                                        DeviceBuf& input, uint32_t rows, uint32_t cols,
                                        uint64_t cacheKey, DeviceBuf*& output);
+    // Synchronous device-resident greedy consumer.  The vocabulary projection
+    // and argmax remain on-device; only the selected token/value are returned.
+    bool DispatchGemvQuantLmHeadArgmax(int type, const void* packed, size_t bytes,
+                                       DeviceBuf& input, uint32_t rows, uint32_t cols,
+                                       uint64_t cacheKey, uint32_t& token, float& value);
     // Large-input GEMV (cols > shared normed arena, e.g. attn_output cols=2*hidden).
     // Uses dedicated input + output buffers sized to actual geometry.
     bool DispatchGemvQuantLargeInput(int type, const void* packed, size_t bytes,
