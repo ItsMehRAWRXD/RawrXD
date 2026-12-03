@@ -106,6 +106,11 @@ public:
         }
     };
 
+    // Public ownership boundary for adapter wrappers.  The wrapper must not
+    // reach through the backend's private destruction primitive or duplicate
+    // Vulkan allocation bookkeeping.
+    void ReleaseDeviceBuffer(DeviceBuf& b) noexcept { destroyBuffer(b); }
+
     struct MaterialTicket {
         DeviceBuf staging{};
         DeviceBuf target{};

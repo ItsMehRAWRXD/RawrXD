@@ -72,6 +72,25 @@ public:
     // (and its backend_) is alive.
     Deep2::VulkanCompute* Backend() const noexcept { return backend_.get(); }
 
+    // A-2: dedicated device-buffer ownership. Allocates a PRIVATE buffer that
+    // does not alias the shared forward arena. ReleaseBuf destroys the
+    // underlying allocation exactly once and invalidates the handle.
+    DeviceBuf AllocBuf(size_t bytes) {
+        if (!backend_ || bytes == 0) return DeviceBuf{};
+        Deep2::VulkanCompute::DeviceBuf b = backend_->AllocDeviceBuffer(bytes);
+        if (!b.buffer) return DeviceBuf{};
+        return DeviceBuf{b.buffer, b.memory, static_cast<size_t>(b.size)};
+    }
+    void ReleaseBuf(DeviceBuf& b) {
+        if (!backend_ || !b.buffer) { b = DeviceBuf{}; return; }
+        Deep2::VulkanCompute::DeviceBuf bb{};
+        bb.buffer = b.buffer;
+        bb.memory = b.memory;
+        bb.size = static_cast<VkDeviceSize>(b.bytes);
+        backend_->ReleaseDeviceBuffer(bb);
+        b = DeviceBuf{};  // invalidate -> no double destruction
+    }
+
     VulkanCompute(const VulkanCompute&)            = delete;
     VulkanCompute& operator=(const VulkanCompute&) = delete;
     VulkanCompute(VulkanCompute&&)                 = delete;

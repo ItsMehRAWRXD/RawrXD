@@ -2829,7 +2829,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     // UNREVERSE_HOTPATCH: skip repair pipeline; load raw GGUF bytes as on disk.
     const bool unreverseHotpatch =
         envFlagEnabled("RAWRXD_UNREVERSE_HOTPATCH") || envFlagEnabled("RAWRXD_SKIP_REVERSE_HOTPATCH");
-    if (!isMultiShard && !directReapSelf && !unreverseHotpatch)
+    const bool providerBackedLoad =
+        (std::getenv("RAWRXD_REAP_ROM_MANIFEST") && *std::getenv("RAWRXD_REAP_ROM_MANIFEST")) ||
+        (std::getenv("RAWRXD_REAPSELF_PACKAGE") && *std::getenv("RAWRXD_REAPSELF_PACKAGE"));
+    if (!isMultiShard && !directReapSelf && !unreverseHotpatch && !providerBackedLoad)
     {
         ReverseHotpatchEngine patcher;
         patcher.SetVerbose(false);
@@ -2858,6 +2861,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     else if (directReapSelf)
     {
         printf("[Deep2Engine] REAPSELF metadata directory is authoritative; ReverseHotpatch skipped\n");
+    }
+    else if (providerBackedLoad)
+    {
+        printf("[Deep2Engine] provider-backed metadata is authoritative; ReverseHotpatch skipped\n");
     }
     lap("reverse-hotpatch");
 
@@ -16061,13 +16068,10 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
     }
 
     int slot = 0;
-    if (multiGpuLayerPlan_.active)
+    const int layer = parseWeightLayerIndex(wt.name);
+    if (multiGpuLayerPlan_.active && layer >= 0)
     {
-        const int layer = parseWeightLayerIndex(wt.name);
-        if (layer >= 0)
-            slot = Deep2MultiGpu_SlotForLayer(multiGpuLayerPlan_, (unsigned)layer);
-        else
-            slot = 0;
+        slot = Deep2MultiGpu_SlotForLayer(multiGpuLayerPlan_, (unsigned)layer);
         if (Deep2MultiGpu_SlotIsCpu(multiGpuLayerPlan_, slot))
         {
             gemvTrace(2, "planned_cpu_slot");
@@ -16080,6 +16084,21 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
             ++vulkanUnplannedFallbacks_;
             slot = 0;
         }
+    }
+    else if (vulkanDevices_.size() > 1)
+    {
+        // Global/provider-backed operands (embedding, final norm and lm-head)
+        // have no blk.<layer> identity and must not silently collapse onto the
+        // primary adapter.  Their row tiles carry stable logical file offsets;
+        // use that identity to distribute tiles across the already-opened
+        // devices.  Layer tensors remain governed by the contiguous plan above.
+        const uint64_t quantum = wt.sizeBytes ? static_cast<uint64_t>(wt.sizeBytes) : 1ull;
+        const uint64_t tileIdentity = wt.fileOffset / quantum;
+        slot = static_cast<int>(tileIdentity % static_cast<uint64_t>(vulkanDevices_.size()));
+        std::fprintf(stderr, "[DEEP2_GLOBAL_GPU_SLOT] tensor=%s offset=%llu slot=%d devices=%zu\n",
+                     wt.name.c_str(), static_cast<unsigned long long>(wt.fileOffset), slot,
+                     vulkanDevices_.size());
+        std::fflush(stderr);
     }
     CPUInference::VulkanCompute* vc = vulkanDevices_[(size_t)slot].get();
     if (!vc)
