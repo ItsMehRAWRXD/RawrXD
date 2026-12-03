@@ -1,0 +1,4 @@
+[
+ {"id":"residency-miss-001","domain":"Beaconism","strategy":"Optimization","priority":100,"count":3,"persistent":true},
+ {"id":"lm-head-replay-001","domain":"Vulkan","strategy":"Verification","priority":90,"count":1,"persistent":false}
+]
