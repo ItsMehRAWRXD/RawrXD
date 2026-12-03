@@ -1279,15 +1279,24 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     if (shaders_.count("argmax") && shaders_["argmax"].pipeline &&
         quant_descriptor_set_layout_ && quant_descriptor_pool_)
         return true;
+    // Argmax uses the same three-storage-buffer descriptor contract as the
+    // quantized dot path, but it is also a standalone production entry point
+    // (and is exercised before any GEMV in the native token path).  Do not
+    // assume a prior quant-dot dispatch has initialized that shared contract.
+    // Lazily create it here so direct argmax callers cannot fail merely because
+    // they are the first Vulkan operation in a fresh device instance.
+    if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
+        if (!EnsureQuantDotPipeline(kQuantDotShaderPath) ||
+            !quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
+            std::cerr << "argmax: unable to initialize shared quant descriptor system\n";
+            return false;
+        }
+    }
     const char* path = (spirv_path && *spirv_path)
         ? spirv_path : "src/deep2/shaders/deep2_argmax.spv";
     std::vector<uint32_t> code;
     if (!LoadSPIRVCode(path, code) || code.empty()) {
         std::cerr << "Failed to load argmax SPIR-V: " << path << std::endl;
-        return false;
-    }
-    if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
-        std::cerr << "argmax: quant descriptor layout/pool missing" << std::endl;
         return false;
     }
     VkShaderModuleCreateInfo sm{};
@@ -1338,8 +1347,26 @@ bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer o
     if (!cmd || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
         return false;
     if (!EnsureArgmaxPipeline(nullptr)) return false;
+    // D03-E: allocate from the canonical quant-dot descriptor pool (created with
+    // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT) instead of the
+    // deprecated AllocateDescriptorSet() stub, which unconditionally returned
+    // false. The argmax shader uses the same three-storage-buffer layout
+    // (binding 0 input, 1 maxv, 2 maxi) as quant-dot, so the canonical layout
+    // and pool satisfy the contract with completion-driven reclamation.
+    if (!quant_descriptor_pool_ || !quant_descriptor_set_layout_) {
+        std::cerr << "argmax: canonical descriptor pool/layout not initialized" << std::endl;
+        ++gpu_counters_.descriptor_alloc_failures;
+        return false;
+    }
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = quant_descriptor_pool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &quant_descriptor_set_layout_;
     VkDescriptorSet set = VK_NULL_HANDLE;
-    if (!AllocateDescriptorSet(quant_descriptor_set_layout_, set) || !set) {
+    const VkResult ar = vkAllocateDescriptorSets(device_, &ai, &set);
+    if (ar != VK_SUCCESS || !set) {
+        std::cerr << "argmax: descriptor allocation failed res=" << static_cast<int>(ar) << std::endl;
         ++gpu_counters_.descriptor_alloc_failures;
         return false;
     }
@@ -1407,6 +1434,8 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
     const VkResult sr = vkQueueSubmit(compute_queue_, 1, &si, fence);
+    if (sr != VK_SUCCESS)
+        std::cerr << "argmax: vkQueueSubmit failed: " << static_cast<int>(sr) << std::endl;
     if (sr == VK_SUCCESS && haveFence)
         vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
     if (haveFence) vkDestroyFence(device_, fence, nullptr);
@@ -3076,6 +3105,13 @@ bool VulkanCompute::UploadBuffer(VkBuffer dst, const void* src, size_t bytes) {
     std::memcpy(upload_staging_mapped_, src, bytes);
     gpu_counters_.upload_bytes += bytes;
 
+    // D03-E: the persistent command buffer / fence are owned by the quant fast
+    // path. A prior ReleaseQuantFastPath (e.g. device teardown) or a first-ever
+    // upload leaves them null; dereferencing a null VkFence in vkResetFences is
+    // the 0xC0000005. Ensure the fast path (re)creates them, fail closed if it
+    // cannot.
+    if (!EnsureQuantFastPath() || !quant_cmd_ || !quant_fence_) return false;
+
     VkCommandBuffer cmd = quant_cmd_;
     if (vkResetFences(device_, 1, &quant_fence_) != VK_SUCCESS ||
         vkResetCommandBuffer(cmd, 0) != VK_SUCCESS) {
@@ -3117,6 +3153,13 @@ bool VulkanCompute::DownloadBuffer(VkBuffer src, void* dst, size_t bytes) {
                            readback_size_, readback_mapped_)) {
         return false;
     }
+
+    // D03-E: same canonical lifecycle contract as UploadBuffer. The persistent
+    // command buffer / fence are owned by the quant fast path; a prior
+    // ReleaseQuantFastPath or a first-ever download leaves them null. Ensure the
+    // fast path (re)creates them and fail closed if it cannot, rather than
+    // dereferencing a null VkFence in vkResetFences (the 0xC0000005).
+    if (!EnsureQuantFastPath() || !quant_cmd_ || !quant_fence_) return false;
 
     VkCommandBuffer cmd = quant_cmd_;
     if (vkResetFences(device_, 1, &quant_fence_) != VK_SUCCESS ||

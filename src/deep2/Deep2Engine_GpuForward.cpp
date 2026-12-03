@@ -625,6 +625,9 @@ bool Deep2Engine::forwardLayerGpuResident(
                 std::fflush(stderr);
             }
             for (uint32_t j = 0; j < hidden; ++j) ffn[j] += expertOutput[j] * scale;
+            // D03-F: this is the CPU weighted accumulation the native path
+            // eliminates. Count each host-side expert reduction.
+            Deep2::MoEPlaceLive().moe_host_accumulations++;
             return true;
         };
 

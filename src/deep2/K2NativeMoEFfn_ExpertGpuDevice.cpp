@@ -236,6 +236,9 @@ bool K2MoEStickEndDevice(unsigned stick, float* hostPartial, size_t H,
     ed3::NoteD2h(ok, vc->LastD2hVk(), vc->LastD2hPhase(), hostPartial, H);
     ed3::EmitBoundary(ok ? "END_OK" : "END_FAIL");
     if (!ok) return false;
+    // D03-F: this is the final per-stick MoE accumulator host readback. The
+    // fully device-resident path removes it; count it only when it happens.
+    Deep2::MoEPlaceLive().moe_final_host_readbacks++;
     c.d2h_partial_vectors++;
     c.d2h_bytes += (uint64_t)H * sizeof(float);
     return true;
@@ -263,6 +266,9 @@ bool K2MoEExecExpertGpuDevice(unsigned stick, int ggmlGate, const uint8_t* g,
     auto* vc = DualStickVc(stick);
     if (!vc || !vc->DownloadBuf(vc->ArenaDown(), expertOut, (uint32_t)H))
         return false;
+    // D03-F: per-expert host readback (compatibility path). The native fused
+    // path keeps this device-resident and never reaches here.
+    Deep2::MoEPlaceLive().moe_expert_host_readbacks++;
     c.host_expert_down_vectors++;
     c.d2h_bytes += (uint64_t)H * sizeof(float);
     StickGpuCommit(c);

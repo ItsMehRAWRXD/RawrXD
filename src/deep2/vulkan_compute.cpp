@@ -1651,6 +1651,10 @@ bool VulkanCompute::endSubmitWait(
 {
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     if (!cmd || !device_) return false;
+    // D03-F: request-scoped submission/fence accounting. The guard bumps
+    // MOE_GPU_SUBMISSIONS on entry and MOE_GPU_FENCE_WAITS on exit only when
+    // this call actually blocked on a fence (set just before the wait below).
+    MoeSubmitGuard moeSubmitGuard;
     {
         static std::atomic<uint64_t> s_eswEnter{0};
         if (s_eswEnter.fetch_add(1) == 0) {
@@ -1765,6 +1769,7 @@ bool VulkanCompute::endSubmitWait(
     }
 
     const uint64_t waitStartedNs = nowNs();
+    moeSubmitGuard.waited = true; // D03-F: this submission blocks on a fence
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, timeoutNs);
     const uint64_t completeNs = nowNs();
     D2SubmitRecord(queueSubmitCount_, (unsigned)kind, bytes, (int)submit, (int)wait);
@@ -1976,13 +1981,17 @@ VkDescriptorSet VulkanCompute::getQuantDescriptor(
     ai.descriptorSetCount=1;
     ai.pSetLayouts=&qSetLayout_;
     VkDescriptorSet set=VK_NULL_HANDLE;
-    if(vkAllocateDescriptorSets(device_,&ai,&set)!=VK_SUCCESS)
+    const VkResult allocRes = vkAllocateDescriptorSets(device_,&ai,&set);
+    if(allocRes!=VK_SUCCESS){
+        std::fprintf(stderr,
+            "[DESC_ALLOC_FAIL] getQuantDescriptor res=%d pool=%p layout=%p "
+            "w=%llu in=%llu out=%llu\n",
+            static_cast<int>(allocRes), (void*)descriptorPool_,
+            (void*)qSetLayout_, (unsigned long long)w.size,
+            (unsigned long long)in.size, (unsigned long long)out.size);
         return VK_NULL_HANDLE;
-
+    }
     DeviceBuf* bufs[3]={&w,&in,&out};
-    std::fprintf(stderr, "[DESC_RANGE] out_size=%llu in_size=%llu w_size=%llu\n",
-                 (unsigned long long)out.size, (unsigned long long)in.size,
-                 (unsigned long long)w.size);
     VkDescriptorBufferInfo bi[3]{};
     VkWriteDescriptorSet wr[3]{};
     for(uint32_t i=0;i<3;++i){
@@ -4106,6 +4115,9 @@ bool VulkanCompute::DispatchScaledAdd(
     p.op = OP_SCALED_ADD;
     p.n = n;
     p.f0 = scale;
+    // D03-F: counted once at the canonical backend. The fused adapter forwards
+    // here, so it must not bump this counter again.
+    Deep2::MoEPlaceLive().moe_gpu_scaled_add_ops++;
     return dispatchOps(a, b, out, out, p, (n + 63u) / 64u);
 }
 
@@ -6894,6 +6906,20 @@ bool VulkanCompute::RunExpertFFNDevice(
         down.rows != hidden || down.cols != intermediate)
         return false;
 
+    // D03-F: record the actual device expert execution + resident output only
+    // after the projections have been recorded. The host-output wrapper
+    // (RunExpertFFN) adds the per-expert readback; the device path adds none.
+    struct MoeDeviceExecGuard {
+        bool done = false;
+        ~MoeDeviceExecGuard() {
+            if (done) {
+                Deep2::MoEPlaceLive().moe_experts_executed++;
+                Deep2::MoEPlaceLive().moe_gpu_experts_executed++;
+                Deep2::MoEPlaceLive().moe_gpu_resident_outputs++;
+            }
+        }
+    } moeExecGuard;
+
     SetWorkEpoch(epoch);
     if (!EnsureScratch(0,hidden) ||
         !EnsureScratch(1,intermediate) ||
@@ -6938,6 +6964,7 @@ bool VulkanCompute::RunExpertFFNDevice(
             return false;
         if (!UploadVector(y, result.data(), hidden)) return false;
         output = &y;
+        moeExecGuard.done = true;
         return true;
     }
 
@@ -6996,6 +7023,7 @@ bool VulkanCompute::RunExpertFFNDevice(
         }
     }
     output = &y;
+    moeExecGuard.done = true;
     return true;
 }
 
@@ -7015,7 +7043,12 @@ bool VulkanCompute::RunExpertFFN(
                             hidden, intermediate, epoch,
                             reluSquared, siluOnly) || !deviceOutput)
         return false;
-    return DownloadVector(*deviceOutput, output, hidden);
+    // D03-F: this compatibility wrapper performs the per-expert host readback
+    // that the native device path eliminates. Count it as an actual readback
+    // only when the download succeeds.
+    const bool dlOk = DownloadVector(*deviceOutput, output, hidden);
+    if (dlOk) Deep2::MoEPlaceLive().moe_expert_host_readbacks++;
+    return dlOk;
 }
 
 void VulkanCompute::ResetMLACache() {

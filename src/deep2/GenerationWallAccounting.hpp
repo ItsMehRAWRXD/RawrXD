@@ -14,6 +14,7 @@
 #include "StreamPathTiming.hpp"
 #include "StreamTransferCounters.hpp"
 #include "lavapath/DualStickStreamWindow.hpp"
+#include "execution_policy/HostRamTelemetry.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -125,6 +126,44 @@ inline void GenerationWallAccounting_Emit(FILE* f, uint64_t wallNs,
                   moe.gpu1_experts) ? 1u : 0u);
     std::fprintf(f, "MOE_PRODUCT_BACKEND_ATTESTED=%llu\n",
                  (unsigned long long)moe.product_backend_attested);
+    /* D03-F NATIVE_MOE_TELEMETRY_001 — authoritative native-path receipt.
+     * Recorded events only. *_OPS / *_READBACKS / *_ACCUMULATIONS are bumped
+     * once at the canonical site (no fused-adapter double count). Peak RAM is
+     * the authoritative process working-set high-water. Peak VRAM is reported
+     * NOT_MEASURED here: the repository carries two incompatible MARS variants
+     * (MARS.hpp vs mars/MARSController.hpp) and selecting one would fabricate
+     * a device peak that is not request-scoped. */
+    Exec::SampleRunRamPeaks();
+    const uint64_t moePeakRam = GlobalTelemetry().runWorkingSetPeak;
+    std::fprintf(f, "MOE_NATIVE_TELEMETRY_001\n");
+    std::fprintf(f, "MOE_EXPERTS_EXECUTED=%llu\n",
+                 (unsigned long long)moe.moe_experts_executed);
+    std::fprintf(f, "MOE_GPU_EXPERTS_EXECUTED=%llu\n",
+                 (unsigned long long)moe.moe_gpu_experts_executed);
+    std::fprintf(f, "MOE_GPU_SCALED_ADD_OPS=%llu\n",
+                 (unsigned long long)moe.moe_gpu_scaled_add_ops);
+    std::fprintf(f, "MOE_EXPERT_HOST_READBACKS=%llu\n",
+                 (unsigned long long)moe.moe_expert_host_readbacks);
+    std::fprintf(f, "MOE_FINAL_HOST_READBACKS=%llu\n",
+                 (unsigned long long)moe.moe_final_host_readbacks);
+    std::fprintf(f, "MOE_HOST_ACCUMULATIONS=%llu\n",
+                 (unsigned long long)moe.moe_host_accumulations);
+    std::fprintf(f, "MOE_GPU_SUBMISSIONS=%llu\n",
+                 (unsigned long long)moe.moe_gpu_submissions);
+    std::fprintf(f, "MOE_GPU_FENCE_WAITS=%llu\n",
+                 (unsigned long long)moe.moe_gpu_fence_waits);
+    std::fprintf(f, "MOE_GPU_RESIDENT_OUTPUTS=%llu\n",
+                 (unsigned long long)moe.moe_gpu_resident_outputs);
+    std::fprintf(f, "MOE_CPU_FALLBACKS=%llu\n",
+                 (unsigned long long)moe.moe_cpu_fallbacks);
+    std::fprintf(f, "MOE_PEAK_RAM_BYTES=%llu\n",
+                 (unsigned long long)moePeakRam);
+    std::fprintf(f, "MOE_PEAK_VRAM_BYTES=NOT_MEASURED\n");
+    /* Parity + throughput are measured by the parity/throughput harness, not
+     * by the wall-accounting path. Emit NOT_MEASURED, never a fabricated 0. */
+    std::fprintf(f, "MOE_PARITY_MAX_ABS=NOT_MEASURED\n");
+    std::fprintf(f, "MOE_PARITY_COSINE=NOT_MEASURED\n");
+    std::fprintf(f, "MOE_DECODE_TPS=NOT_MEASURED\n");
     K2MoEExpertAccounting::Instance().Emit(f);
     std::fprintf(f, "NOTES=Inclusive counters are not a critical-path partition; missing CPU/H2D/KV spans remain explicit.\n");
     std::fflush(f);

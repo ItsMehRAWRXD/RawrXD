@@ -137,6 +137,23 @@ struct MoEPlaceLiveCounters {
     uint64_t moe_evicted_then_reused_bundles;
     uint64_t moe_reload_after_eviction_bytes;
     uint64_t moe_compulsory_load_bytes;
+    /* D03-F NATIVE_MOE_TELEMETRY_001 — request-scoped native-path counters.
+     * Recorded events only (not function entry / dispatch attempts). The
+     * *_OPS / *_READBACKS / *_ACCUMULATIONS / *_FALLBACKS counters are bumped
+     * exactly once at the canonical production site so the fused adapter and
+     * the canonical backend cannot double-count the same GPU operation. */
+    uint64_t moe_experts_executed;       /* MOE_EXPERTS_EXECUTED (device path)  */
+    uint64_t moe_gpu_experts_executed;   /* MOE_GPU_EXPERTS_EXECUTED            */
+    uint64_t moe_gpu_scaled_add_ops;     /* MOE_GPU_SCALED_ADD_OPS              */
+    uint64_t moe_expert_host_readbacks;  /* MOE_EXPERT_HOST_READBACKS (per-expert) */
+    uint64_t moe_final_host_readbacks;   /* MOE_FINAL_HOST_READBACKS (final acc) */
+    uint64_t moe_host_accumulations;     /* MOE_HOST_ACCUMULATIONS (CPU weighted) */
+    uint64_t moe_gpu_submissions;        /* MOE_GPU_SUBMISSIONS (endSubmitWait) */
+    uint64_t moe_gpu_fence_waits;        /* MOE_GPU_FENCE_WAITS                 */
+    uint64_t moe_gpu_resident_outputs;   /* MOE_GPU_RESIDENT_OUTPUTS            */
+    uint64_t moe_cpu_fallbacks;          /* MOE_CPU_FALLBACKS                   */
+    uint64_t moe_peak_ram_bytes;         /* MOE_PEAK_RAM_BYTES (request-owned)  */
+    uint64_t moe_peak_vram_bytes;        /* MOE_PEAK_VRAM_BYTES (device alloc)  */
 };
 
 MoEPlaceLiveCounters& MoEPlaceLive();

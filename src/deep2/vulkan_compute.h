@@ -18,6 +18,7 @@
 #include "lavapath/GpuDeviceLostReset.hpp"
 #include "ReapOneShotOwnership.hpp"
 #include "ReapDownloadOwnership.hpp"
+#include "MoEPlaceLiveCounters.hpp"
 
 namespace Deep2 {
 
@@ -110,6 +111,21 @@ public:
     // reach through the backend's private destruction primitive or duplicate
     // Vulkan allocation bookkeeping.
     void ReleaseDeviceBuffer(DeviceBuf& b) noexcept { destroyBuffer(b); }
+
+    /* D03-F NATIVE_MOE_TELEMETRY_001 — request-scoped RAII guard. Bumps the
+     * MOE_GPU_SUBMISSIONS counter on construction (a submit is being issued)
+     * and MOE_GPU_FENCE_WAITS on destruction only when endSubmitWait actually
+     * blocked on a fence. Scoped so the fused-adapter forwards and the
+     * canonical backend cannot both count the same submission. */
+    struct MoeSubmitGuard {
+        explicit MoeSubmitGuard() noexcept {
+            Deep2::MoEPlaceLive().moe_gpu_submissions++;
+        }
+        ~MoeSubmitGuard() noexcept {
+            if (waited) Deep2::MoEPlaceLive().moe_gpu_fence_waits++;
+        }
+        bool waited = false;
+    };
 
     struct MaterialTicket {
         DeviceBuf staging{};
@@ -241,6 +257,11 @@ public:
     bool DispatchRmsNorm(DeviceBuf& input, DeviceBuf& weight, DeviceBuf& output,
                          uint32_t n, float eps);
     bool DispatchResidualAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& out, uint32_t n);
+    // Device-resident weighted accumulation: out = a + b * scale.  The
+    // operation records into the active fused command buffer and does not
+    // perform a host readback or submission of its own.
+    bool DispatchScaledAdd(DeviceBuf& a, DeviceBuf& b, DeviceBuf& out,
+                           float scale, uint32_t n);
     // G-stream: zero a device buffer (records vkCmdFillBuffer into the active
     // fused context). Used for device-side MoE weighted reduction.
     bool DispatchFillZero(DeviceBuf& out, uint32_t n);
@@ -286,6 +307,14 @@ public:
                            DeviceBuf& input, DeviceBuf& output,
                            uint32_t rows, uint32_t cols,
                            uint64_t cacheKey = 0);
+    // Accumulating packed GEMV for partial-row tiling. `accum`=0 overwrites the
+    // output (first column tile); `accum`!=0 accumulates (subsequent tiles).
+    // `colOffset` is the absolute, block-aligned column base for this chunk.
+    bool DispatchGemvQuantAccum(int type, const void* weights, size_t weightBytes,
+                                DeviceBuf& input, DeviceBuf& output,
+                                uint32_t rows, uint32_t cols,
+                                uint32_t accum, uint32_t colOffset,
+                                uint64_t cacheKey = 0);
     // G07: zero-copy quantized GEMV consuming a device-resident weight buffer
     // (e.g. a REAPSELF device lease) directly -- no host round-trip or re-upload.
     bool DispatchGemvQuantFromDevice(int type, DeviceBuf& weights, size_t weightBytes,
@@ -324,6 +353,7 @@ public:
     // offset (partial-record aware). Returns a lease for the assembled buffer.
     struct SegCopy { int lease = -1; uint64_t dstOff = 0, srcOff = 0, len = 0; };
     int AssembleDeviceBuffer(uint64_t bytes, const std::vector<SegCopy>& segs);
+    int UploadDeviceLease(const void* bytes, size_t size);
 
     // D10-B: native GPU entropy reconstruction (host readback for validation;
     // production keeps the decoded buffer device-resident).
@@ -365,6 +395,16 @@ public:
                       uint64_t epoch,
                       bool reluSquared = false,
                       bool siluOnly = false);
+    // Same expert graph, but returns the device-resident down-projection
+    // buffer. The caller owns the subsequent accumulation/readback boundary.
+    bool RunExpertFFNDevice(const GpuWeightView& gate,
+                            const GpuWeightView& up,
+                            const GpuWeightView& down,
+                            const float* input, DeviceBuf*& output,
+                            uint32_t hidden, uint32_t intermediate,
+                            uint64_t epoch,
+                            bool reluSquared = false,
+                            bool siluOnly = false);
 
     // GPU MoE Router: computes logits = W * x, returns top-k expert indices and weights
     // routerWeights: [numExperts, hiddenDim] in row-major (GGUF ffn_gate_inp layout)
@@ -1850,6 +1890,25 @@ private:
         uint32_t strictOrder = 0;
     };
 
+    // Matches deep2_qgemv_accum.comp push_constant (7 uints, 28 bytes).
+    struct QAccumPush {
+        uint32_t type = 0;
+        uint32_t rows = 0;
+        uint32_t cols = 0;
+        uint32_t weightBytes = 0;
+        uint32_t strictOrder = 0;
+        uint32_t accum = 0;
+        uint32_t colOffset = 0;
+    };
+    static_assert(sizeof(QAccumPush) == 28, "QAccumPush must be 28 bytes");
+    static_assert(offsetof(QAccumPush, type) == 0, "QAccumPush.type offset");
+    static_assert(offsetof(QAccumPush, rows) == 4, "QAccumPush.rows offset");
+    static_assert(offsetof(QAccumPush, cols) == 8, "QAccumPush.cols offset");
+    static_assert(offsetof(QAccumPush, weightBytes) == 12, "QAccumPush.weightBytes offset");
+    static_assert(offsetof(QAccumPush, strictOrder) == 16, "QAccumPush.strictOrder offset");
+    static_assert(offsetof(QAccumPush, accum) == 20, "QAccumPush.accum offset");
+    static_assert(offsetof(QAccumPush, colOffset) == 24, "QAccumPush.colOffset offset");
+
     bool createInstance();
     bool selectPhysical();
     bool createDevice();
@@ -1985,6 +2044,10 @@ private:
     VkPipelineLayout gdnPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline opsPipeline_ = VK_NULL_HANDLE;
     VkPipeline qPipeline_ = VK_NULL_HANDLE;
+    // Accumulating packed-GEMV pipeline (deep2_qgemv_accum.spv) for partial-row
+    // tiling; shares qSetLayout_ with the non-accum qPipeline_.
+    VkPipeline qgemvAccumPipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout qgemvAccumPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline qNvfp4Pipeline_ = VK_NULL_HANDLE;
     VkPipeline q40Pipeline_ = VK_NULL_HANDLE;
     VkPipeline gdnPipeline_ = VK_NULL_HANDLE;
@@ -2193,6 +2256,8 @@ public:
     struct BlockReq { BlockKey key; const uint8_t* enc; size_t encBytes; };
     struct BatchOut { size_t index = 0; int lease = -1; bool ok = false; };
     std::vector<BatchOut> SubmitBlockBatch(const std::vector<BlockReq>& reqs);
+    struct EntropyBlockInput { const uint8_t* encoded = nullptr; size_t encodedBytes = 0; size_t decodedBytes = 0; };
+    std::vector<int> SubmitEntropyLeaseBatch(const std::vector<EntropyBlockInput>& blocks);
     // G08: predictive prefetch — submits real asynchronous reconstruction
     // workloads (via dedup) for predicted blocks and retains device leases.
     std::vector<int> PrefetchBlocks(const std::vector<BlockReq>& reqs);
@@ -2362,6 +2427,11 @@ public:
                                      DeviceBuf& c, DeviceBuf& d);
     VkDescriptorSet getQuantDescriptor(DeviceBuf& weights,
                                        DeviceBuf& input, DeviceBuf& output);
+    // A2-05B: transient (non-cached) quant descriptor + free for one-shot
+    // weight buffers; never inserted into quantDescriptorCache_.
+    VkDescriptorSet getQuantDescriptorTransient(DeviceBuf& weights,
+                                                DeviceBuf& input, DeviceBuf& output);
+    void freeQuantDescriptor(VkDescriptorSet set);
     // DEEP2_COLD_ROW_RACE_001: storage descriptor binding a byte RANGE of
     // a (partially promoted) weight buffer so the shader's row indexing
     // starts at rowBase instead of the buffer start. Keyed by buffer ids
