@@ -91,12 +91,37 @@ static void cpu_oracle(const std::vector<Q4KBlock>& blocks, uint32_t rows, uint3
     }
 }
 
+// ---- Authoritative Q6_K unpacking (210-byte block, 256 weights) ------------
+struct Q6KBlock { uint8_t ql[128]; uint8_t qh[64]; int8_t scales[16]; uint16_t d; };
+static_assert(sizeof(Q6KBlock) == 210, "Q6K block must be 210 bytes");
+static void cpu_oracle_q6k(const std::vector<Q6KBlock>& blocks, uint32_t rows, uint32_t cols,
+                           const std::vector<float>& x, std::vector<float>& y) {
+    const uint32_t bpr = cols / 256;
+    for (uint32_t r = 0; r < rows; ++r) {
+        float sum = 0.0f;
+        for (uint32_t b = 0; b < bpr; ++b) {
+            const Q6KBlock& blk = blocks[(size_t)r * bpr + b];
+            const float d = h2f(blk.d);
+            const size_t base = (size_t)b * 256;
+            for (unsigned n = 0; n < 128; ++n) {
+                const int q1 = (blk.ql[n] & 0xF) | ((blk.qh[n / 2] & 0x3) << 4);
+                const int q2 = (blk.ql[n] >> 4) | ((blk.qh[n / 2] & 0xC) << 2);
+                const float sc = d * (float)blk.scales[n / 8];
+                sum += sc * (float)(q1 - 32) * x[base + 2 * n];
+                sum += sc * (float)(q2 - 32) * x[base + 2 * n + 1];
+            }
+        }
+        y[r] = sum;
+    }
+}
+
 // ---- Minimal Vulkan harness (3 storage buffers, push constants) ------------
 struct Gpu {
     VkInstance inst = VK_NULL_HANDLE; VkPhysicalDevice pdev = VK_NULL_HANDLE; VkDevice dev = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE; uint32_t qfam = 0; VkCommandPool pool = VK_NULL_HANDLE;
     VkDescriptorSetLayout dsl = VK_NULL_HANDLE; VkPipelineLayout pl = VK_NULL_HANDLE; VkPipeline pipe = VK_NULL_HANDLE;
     VkDescriptorPool dp = VK_NULL_HANDLE;
+    uint32_t type = 12;  // 12 = Q4_K, 14 = Q6_K
     bool init(const char* spv) {
         VkApplicationInfo ai{}; ai.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO; ai.pApplicationName = "q4k"; ai.apiVersion = VK_API_VERSION_1_1;
         VkInstanceCreateInfo ici{}; ici.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO; ici.pApplicationInfo = &ai;
@@ -160,7 +185,7 @@ struct Gpu {
         // rowBytes = (cols/256)*144; rowsPerTile = tileBytes / rowBytes.
         VkDescriptorBufferInfo bi[3]{};
         bi[1].buffer = xb.buf; bi[1].range = x.size() * 4;
-        const size_t rowBytes = (size_t)(cols / 256) * 144;
+        const size_t rowBytes = (size_t)(cols / 256) * (type == 14 ? 210 : 144);
         const size_t tileBytes = 16ULL * 1024ULL * 1024ULL;
         uint32_t rowsPerTile = rowBytes ? (uint32_t)(tileBytes / rowBytes) : rows;
         if (rowsPerTile == 0) rowsPerTile = 1;
@@ -190,7 +215,7 @@ struct Gpu {
         for (uint32_t t = 0; t < numTiles; ++t) {
             uint32_t first = t * rowsPerTile;
             uint32_t tileRows = (std::min)(rowsPerTile, rows - first);
-            uint32_t pc2[5] = { 12u, tileRows, cols, (uint32_t)packed.size(), 0u };
+            uint32_t pc2[5] = { type, tileRows, cols, (uint32_t)packed.size(), 0u };
             vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 20, pc2);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &sets[t], 0, nullptr);
             vkCmdDispatch(cmd, tileRows, 1, 1);
@@ -242,6 +267,41 @@ static int runCase(Gpu& g, const char* name, const std::vector<Q4KBlock>& blocks
     return ok ? 0 : 1;
 }
 
+static std::vector<Q6KBlock> genQ6KBlocks(uint32_t rows, uint32_t cols, uint32_t seed) {
+    const uint32_t bpr = cols / 256;
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> ddist(-0.05f, 0.05f);
+    std::vector<Q6KBlock> blocks((size_t)rows * bpr);
+    for (auto& blk : blocks) {
+        for (int i = 0; i < 128; ++i) blk.ql[i] = (uint8_t)(rng() & 0xFF);
+        for (int i = 0; i < 64; ++i) blk.qh[i] = (uint8_t)(rng() & 0xFF);
+        for (int i = 0; i < 16; ++i) blk.scales[i] = (int8_t)(rng() & 0xFF);
+        blk.d = f2h(ddist(rng));
+    }
+    return blocks;
+}
+
+static int runCaseQ6K(Gpu& g, const char* name, const std::vector<Q6KBlock>& blocks,
+                      const std::vector<float>& x, uint32_t rows, uint32_t cols) {
+    g.type = 14;
+    std::vector<char> packed((const char*)blocks.data(), (const char*)blocks.data() + blocks.size() * sizeof(Q6KBlock));
+    std::vector<float> y(rows, 0.0f), ref(rows, 0.0f);
+    cpu_oracle_q6k(blocks, rows, cols, x, ref);
+    if (!g.dispatch(packed, x, y, rows, cols)) { std::printf("FAIL  %-22s gpu_dispatch_failed\n", name); return 1; }
+    double maxAbs = 0, sumSq = 0, dot = 0, na = 0, nb = 0; int argA = 0, argB = 0; double bA = -1e30, bB = -1e30;
+    for (uint32_t i = 0; i < rows; ++i) {
+        double d = (double)y[i] - (double)ref[i]; if (std::fabs(d) > maxAbs) maxAbs = std::fabs(d);
+        sumSq += d * d; dot += (double)y[i] * ref[i]; na += (double)y[i] * y[i]; nb += (double)ref[i] * ref[i];
+        if (ref[i] > bA) { bA = ref[i]; argA = (int)i; } if (y[i] > bB) { bB = y[i]; argB = (int)i; }
+    }
+    double rmse = std::sqrt(sumSq / rows);
+    double cos = (na < 1e-30 && nb < 1e-30) ? 1.0 : dot / (std::sqrt(na) * std::sqrt(nb) + 1e-30);
+    const bool ok = (cos > 0.9999) && (maxAbs < 0.05);
+    std::printf("%s  %-22s rows=%u maxAbs=%.3e RMSE=%.3e cos=%.6f argmax(cpu=%d gpu=%d)\n",
+                ok ? "PASS" : "FAIL", name, rows, maxAbs, rmse, cos, argA, argB);
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     const char* spv = (argc > 1) ? argv[1] : "src/deep2/shaders/deep2_qgemv.spv";
     Gpu g; if (!g.init(spv)) { std::printf("GPU_INIT_FAILED spv=%s\n", spv); return 2; }
@@ -274,6 +334,21 @@ int main(int argc, char** argv) {
         std::mt19937 rng(17); std::uniform_real_distribution<float> d(-1.0f, 1.0f);
         std::vector<float> x(cols); for (auto& v : x) v = d(rng);
         fails += runCase(g, "lmhead_40000x3072", blocks, x, rows, cols);
+    }
+    // Q6_K (type 14) — the actual LM-head quantization.
+    {
+        g.type = 12;
+        const uint32_t rows = 1, cols = 256;
+        auto blocks = genQ6KBlocks(rows, cols, 21);
+        std::vector<float> x(cols, 1.0f);
+        fails += runCaseQ6K(g, "q6k_onehot", blocks, x, rows, cols);
+    }
+    {
+        const uint32_t rows = 40000, cols = 3072;
+        auto blocks = genQ6KBlocks(rows, cols, 23);
+        std::mt19937 rng(29); std::uniform_real_distribution<float> d(-1.0f, 1.0f);
+        std::vector<float> x(cols); for (auto& v : x) v = d(rng);
+        fails += runCaseQ6K(g, "q6k_40000x3072", blocks, x, rows, cols);
     }
     std::printf("\n==== Q4_K production-kernel parity ====\nRESULT=%s (failures=%d)\n", fails == 0 ? "PASS" : "FAIL", fails);
     return fails == 0 ? 0 : 1;
