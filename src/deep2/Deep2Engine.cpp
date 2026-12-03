@@ -9563,6 +9563,19 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         }
         }
 
+        // R5-A3: dump the final hidden vector (pre-LM-head) for CPU/GPU parity.
+        if (const char* dh = std::getenv("RAWRXD_DUMP_FINAL_HIDDEN")) {
+            static int s_hDump = 0;
+            if (s_hDump < 4) {
+                char hp[1024];
+                std::snprintf(hp, sizeof(hp), "%s_%d.bin", dh, s_hDump++);
+                if (FILE* fp = std::fopen(hp, "wb")) {
+                    std::fwrite(h, sizeof(float), config.hiddenDim, fp);
+                    std::fclose(fp);
+                }
+            }
+        }
+
         // Compute logits
         ResidencyCounters::BeginLogits();
 
