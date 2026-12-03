@@ -1138,9 +1138,20 @@ bool VulkanCompute::DispatchRouterTopKDevice(const GpuWeightView& routerWeights,
                                          ids, w, outK))
         return false;
 
+    // The compact record is host-visible, but the top-k dispatch may have been
+    // recorded into the caller's fused command buffer.  Do not read stale
+    // metadata before that command buffer has completed.  Close and reopen
+    // the recording context around this deliberately small routing handoff;
+    // expert GEMVs and reduction remain in the reopened fused context.
+    const bool reopenFused = backend_->FusedRecording();
+    if (reopenFused && !EndFusedLayer()) return false;
+
     // Compact record: exact selected count + ids + weights (no logits download).
     uint32_t actualK = 0;
-    if (!backend_->DownloadMoeTopKRecord(ids, w, expertIds, weights, actualK))
+    const bool readOk = backend_->DownloadMoeTopKRecord(ids, w, expertIds,
+                                                         weights, actualK);
+    if (reopenFused && !BeginFusedLayer()) return false;
+    if (!readOk)
         return false;
     (void)outK;
     hiddenDevice = FromBackend(in);

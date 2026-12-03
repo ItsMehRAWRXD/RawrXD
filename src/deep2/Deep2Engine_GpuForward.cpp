@@ -1472,7 +1472,7 @@ bool Deep2Engine::forwardLayerGpuResident(
     // there is no mixer norm or FFN operand to dispatch.
     const bool attentionOnly = !lw.hasSSM && lw.moeGate.empty() &&
         !usableWeight(lw.wGate) && !usableWeight(lw.wUp) &&
-        !usableWeight(lw.wDown);
+        !usableWeight(lw.wDown) && !usableWeight(lw.moeRouter);
     if (attentionOnly) {
         if (ownRecording && !gpu->EndFusedLayer()) return false;
         ++counters.forwardLayers;
@@ -1485,14 +1485,33 @@ bool Deep2Engine::forwardLayerGpuResident(
     bool ffnOk = false;
     if (modelWeights.isMoE &&
         (!lw.moeGate.empty() ||
-         (lw.moeRouter.data && moeWeightProxy_ && moeWeightProxy_->IsAttached()))) {
+         (usableWeight(lw.moeRouter) && moeWeightProxy_ && moeWeightProxy_->IsAttached()))) {
         // Build router weight view
+        std::vector<uint8_t> routerStorage;
+        const void* routerData = stageLogical(lw.moeRouter, routerStorage);
+        if (!routerData) {
+            gpuForwardTrace("layer fail: deferred router range unavailable");
+            return fail();
+        }
+        // Router tensors in Nemotron-H are quantized.  The device top-k
+        // contract consumes an F32 router matrix, so dequantize only this
+        // bounded router operand after acquiring its logical range; never
+        // pass the deferred packed bytes as an F32 pointer.
+        WeightTensor routerResident = lw.moeRouter;
+        routerResident.data = const_cast<void*>(routerData);
+        routerResident.deferredRom = false;
+        const float* routerF32 = ensureF32(routerResident, vulkanWeightF32_);
+        if (!routerF32) {
+            gpuForwardTrace("layer fail: deferred router dequantization unavailable");
+            return fail();
+        }
         Gpu::GpuWeightView routerView;
-        routerView.data = lw.moeRouter.data;
+        routerView.data = routerF32;
         routerView.rows = static_cast<uint32_t>(lw.moeRouter.rows);
         routerView.cols = hidden;
-        routerView.type = lw.moeRouter.type;
-        routerView.bytes = lw.moeRouter.sizeBytes;
+        routerView.type = static_cast<int>(GGMLType::GGML_TYPE_F32);
+        routerView.bytes = static_cast<size_t>(lw.moeRouter.rows) *
+                           static_cast<size_t>(hidden) * sizeof(float);
         routerView.key = weightKey(lw.moeRouter);
         
         // Dispatch GPU router: logits = routerWeights * normedHidden
@@ -1589,14 +1608,19 @@ bool Deep2Engine::forwardLayerGpuResident(
             const WeightTensor* gateWt = nullptr;
             const WeightTensor* upWt = nullptr;
             const WeightTensor* downWt = nullptr;
-            if (static_cast<size_t>(expertId) < lw.moeGate.size() &&
+            const bool directExpertResident =
                 static_cast<size_t>(expertId) < lw.moeUp.size() &&
-                static_cast<size_t>(expertId) < lw.moeDown.size()) {
-                gateWt = &lw.moeGate[expertId];
+                static_cast<size_t>(expertId) < lw.moeDown.size() &&
+                usableWeight(lw.moeUp[expertId]) &&
+                usableWeight(lw.moeDown[expertId]) &&
+                (lw.moeGate.empty() ||
+                 (static_cast<size_t>(expertId) < lw.moeGate.size() &&
+                  usableWeight(lw.moeGate[expertId])));
+            if (directExpertResident) {
+                gateWt = lw.moeGate.empty() ? nullptr : &lw.moeGate[expertId];
                 upWt = &lw.moeUp[expertId];
                 downWt = &lw.moeDown[expertId];
-            } else if (moeWeightProxy_ && moeWeightProxy_->IsAttached() &&
-                       moeWeightsLoader_) {
+            } else if (moeWeightProxy_ && moeWeightProxy_->IsAttached()) {
                 const MoEWeightHandle handle =
                     moeWeightProxy_->Acquire(static_cast<int>(layer), expertId);
                 if (!handle.valid) continue;
@@ -1604,14 +1628,29 @@ bool Deep2Engine::forwardLayerGpuResident(
                 const ExpertProjectionInfo* gateInfo = nullptr;
                 const ExpertProjectionInfo* upInfo = nullptr;
                 const ExpertProjectionInfo* downInfo = nullptr;
-                for (const auto& info : moeWeightsLoader_->GetExpertProjections()) {
-                    if (info.layerIdx != static_cast<int>(layer) || info.expertIdx != -1)
-                        continue;
-                    if (info.proj == ExpertProjection::Gate) { gateInfo = &info; gateBytes = info.bytesPerExpert; }
-                    if (info.proj == ExpertProjection::Up) { upInfo = &info; upBytes = info.bytesPerExpert; }
-                    if (info.proj == ExpertProjection::Down) { downInfo = &info; downBytes = info.bytesPerExpert; }
+                if (moeWeightsLoader_) {
+                    for (const auto& info : moeWeightsLoader_->GetExpertProjections()) {
+                        if (info.layerIdx != static_cast<int>(layer) || info.expertIdx != -1)
+                            continue;
+                        if (info.proj == ExpertProjection::Gate) { gateInfo = &info; gateBytes = info.bytesPerExpert; }
+                        if (info.proj == ExpertProjection::Up) { upInfo = &info; upBytes = info.bytesPerExpert; }
+                        if (info.proj == ExpertProjection::Down) { downInfo = &info; downBytes = info.bytesPerExpert; }
+                    }
                 }
-                if (!upInfo || !downInfo || !handle.upWeights || !handle.downWeights)
+                // A deferred ModelGenie layer may retain only logical expert
+                // descriptors while the proxy owns the packed slices.  Use
+                // those descriptors for geometry when the loader projection
+                // table is not attached to this engine instance.
+                if (!upInfo && expertId < static_cast<int>(lw.moeUp.size())) {
+                    upBytes = lw.moeUp[expertId].sizeBytes;
+                }
+                if (!downInfo && expertId < static_cast<int>(lw.moeDown.size())) {
+                    downBytes = lw.moeDown[expertId].sizeBytes;
+                }
+                if (!gateInfo && expertId < static_cast<int>(lw.moeGate.size())) {
+                    gateBytes = lw.moeGate[expertId].sizeBytes;
+                }
+                if (!upBytes || !downBytes || !handle.upWeights || !handle.downWeights)
                     continue;
                 const auto makeView = [&](WeightTensor& dst, const void* data,
                                           const ExpertProjectionInfo* info,
@@ -1632,10 +1671,35 @@ bool Deep2Engine::forwardLayerGpuResident(
                     !makeView(gateViewWt, handle.gateWeights, gateInfo,
                               moeConfig_.expertDim, hidden, "ffn_gate_exps"))
                     continue;
-                if (!makeView(upViewWt, handle.upWeights, upInfo,
-                              moeConfig_.expertDim, hidden, "ffn_up_exps") ||
-                    !makeView(downViewWt, handle.downWeights, downInfo,
-                              hidden, moeConfig_.expertDim, "ffn_down_exps"))
+                if (!gateInfo && gateBytes && handle.gateWeights) {
+                    gateViewWt.data = const_cast<void*>(handle.gateWeights);
+                    gateViewWt.type = handle.gateQuantType;
+                    gateViewWt.rows = moeConfig_.expertDim;
+                    gateViewWt.cols = hidden;
+                    gateViewWt.sizeBytes = gateBytes;
+                    gateViewWt.mapped = true;
+                    gateWt = &gateViewWt;
+                }
+                if (!upInfo) {
+                    upViewWt.data = const_cast<void*>(handle.upWeights);
+                    upViewWt.type = handle.upQuantType;
+                    upViewWt.rows = moeConfig_.expertDim;
+                    upViewWt.cols = hidden;
+                    upViewWt.sizeBytes = upBytes;
+                    upViewWt.mapped = true;
+                }
+                if (!downInfo) {
+                    downViewWt.data = const_cast<void*>(handle.downWeights);
+                    downViewWt.type = handle.downQuantType;
+                    downViewWt.rows = hidden;
+                    downViewWt.cols = moeConfig_.expertDim;
+                    downViewWt.sizeBytes = downBytes;
+                    downViewWt.mapped = true;
+                }
+                if ((upInfo && !makeView(upViewWt, handle.upWeights, upInfo,
+                              moeConfig_.expertDim, hidden, "ffn_up_exps")) ||
+                    (downInfo && !makeView(downViewWt, handle.downWeights, downInfo,
+                              hidden, moeConfig_.expertDim, "ffn_down_exps")))
                     continue;
                 gateWt = gateInfo ? &gateViewWt : nullptr;
                 upWt = &upViewWt;
@@ -1674,21 +1738,29 @@ bool Deep2Engine::forwardLayerGpuResident(
                                          gpu->ArenaNormed(), expertOut,
                                          hidden, static_cast<uint32_t>(upWt->rows),
                                          false, false)) {
+                gpuForwardTrace("layer fail: routed expert FFN device dispatch");
                 return fail();
             }
             if (!deviceAccumReady) {
                 if (!gpu->DispatchFillZero(gpu->ArenaDown(), hidden) ||
                     !gpu->DispatchScaledAdd(gpu->ArenaDown(), expertOut,
-                                            weight, hidden)) return fail();
+                                            weight, hidden)) {
+                    gpuForwardTrace("layer fail: first routed expert accumulation");
+                    return fail();
+                }
                 deviceAccumReady = true;
             } else if (!gpu->DispatchScaledAdd(gpu->ArenaDown(), expertOut,
                                                weight, hidden)) {
+                gpuForwardTrace("layer fail: routed expert accumulation");
                 return fail();
             }
             ++counters.expertOps;
             ++counters.ffnActOps;
         }
-        if (!deviceAccumReady) return fail();
+        if (!deviceAccumReady) {
+            gpuForwardTrace("layer fail: no usable shared or routed expert weights");
+            return fail();
+        }
         
         // Add FFN output to residual
         if (!gpu->DispatchResidualAdd(gpu->ArenaResidual(), gpu->ArenaDown(),
