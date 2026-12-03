@@ -1370,6 +1370,11 @@ bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer o
         ++gpu_counters_.descriptor_alloc_failures;
         return false;
     }
+    // D03-R01: authoritative allocation telemetry. Every successful argmax
+    // descriptor allocation contributes to the same counters as the quant-dot
+    // ring so allocation/reclamation balance is auditable.
+    ++gpu_counters_.descriptor_allocations;
+    ++gpu_counters_.descriptor_alloc_attempts;
     // Binding order in the shader: 0 input, 1 maxv, 2 maxi.
     const VkBuffer bufs[3] = { input, outputValue, outputIndex };
     VkDescriptorBufferInfo infos[3];
@@ -1428,6 +1433,11 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
         return false;
     }
+    // D03-R01: track the in-flight descriptor set from allocation through
+    // confirmed GPU completion so reclamation can be certified leak-free.
+    ++gpu_counters_.descriptor_sets_in_flight;
+    if (gpu_counters_.descriptor_sets_in_flight > gpu_counters_.descriptor_sets_peak)
+        gpu_counters_.descriptor_sets_peak = gpu_counters_.descriptor_sets_in_flight;
     VkFence fence = VK_NULL_HANDLE;
     VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     const bool haveFence = (vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS);
@@ -1439,7 +1449,18 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     if (sr == VK_SUCCESS && haveFence)
         vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
     if (haveFence) vkDestroyFence(device_, fence, nullptr);
-    if (set) vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set);
+    if (set) {
+        // D03-R01: decrement the in-flight count only after a confirmed
+        // successful free, so a failed vkFreeDescriptorSets cannot silently
+        // unbalance the ownership ledger.
+        const VkResult fr = vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set);
+        if (fr == VK_SUCCESS) {
+            if (gpu_counters_.descriptor_sets_in_flight > 0)
+                --gpu_counters_.descriptor_sets_in_flight;
+        } else {
+            std::cerr << "argmax: vkFreeDescriptorSets failed res=" << static_cast<int>(fr) << std::endl;
+        }
+    }
     vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
     return sr == VK_SUCCESS;
 }
