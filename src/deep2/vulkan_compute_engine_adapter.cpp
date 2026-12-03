@@ -354,10 +354,8 @@ bool VulkanCompute::DispatchGEMVQuantLmHeadArgmax(
     }
     if (!initialized_) return false;
     auto& in = backend_->ArenaNormed();
-    auto& out = backend_->ArenaResidual();
     const size_t inBytes = static_cast<size_t>(cols) * sizeof(float);
-    const size_t outBytes = static_cast<size_t>(rows) * sizeof(float);
-    if (in.size < inBytes || out.size < outBytes) {
+    if (in.size < inBytes) {
         if (backend_->ForwardArenaInitialized()) return false;
         const uint32_t width = rows > cols ? rows : cols;
         if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
