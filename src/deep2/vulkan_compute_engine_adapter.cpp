@@ -341,6 +341,38 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     return true;
 }
 
+bool VulkanCompute::DispatchGEMVQuantLmHeadArgmax(
+    int ggmlType, const void* packed, size_t bytes, const float* input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token,
+    float& value) {
+    token = 0;
+    value = -FLT_MAX;
+    if (!backend_ || !packed || !input || rows == 0 || cols == 0) return false;
+    if (!initialized_ && backend_->initialize()) {
+        initialized_ = true;
+        RefreshDeviceInfo(backend_.get(), device_info_);
+    }
+    if (!initialized_) return false;
+    auto& in = backend_->ArenaNormed();
+    auto& out = backend_->ArenaResidual();
+    const size_t inBytes = static_cast<size_t>(cols) * sizeof(float);
+    const size_t outBytes = static_cast<size_t>(rows) * sizeof(float);
+    if (in.size < inBytes || out.size < outBytes) {
+        if (backend_->ForwardArenaInitialized()) return false;
+        const uint32_t width = rows > cols ? rows : cols;
+        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
+    }
+    if (!backend_->UploadVector(in, input, cols)) return false;
+    if (!backend_->DispatchGemvQuantLmHeadArgmax(ggmlType, packed, bytes, in,
+                                                  rows, cols, cacheKey,
+                                                  token, value))
+        return false;
+    gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
+    gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
+    gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
+    return true;
+}
+
 uint64_t VulkanCompute::GemvSuccess() const {
     if (gemv_success_ != 0) return gemv_success_;
     return backend_ != nullptr ? static_cast<uint64_t>(backend_->GemvSuccessCount()) : 0;

@@ -105,6 +105,11 @@ public:
     bool DispatchGEMVQuant(int ggmlType, const void* packed, size_t bytes,
                            const float* input, float* output,
                            uint32_t rows, uint32_t cols, uint64_t cacheKey);
+    bool DispatchGEMVQuantLmHeadArgmax(int ggmlType, const void* packed,
+                                       size_t bytes, const float* input,
+                                       uint32_t rows, uint32_t cols,
+                                       uint64_t cacheKey, uint32_t& token,
+                                       float& value);
 
     // Fused decode kernels.
     bool DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
