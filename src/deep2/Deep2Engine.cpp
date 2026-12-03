@@ -28,6 +28,8 @@
 #include "ElasticDynamicBudget.hpp"
 #include "FusedLiveController.hpp"
 #include "GGUFLoader.hpp"
+#include "deep2/modelgenie/Deep2QuantRangePlan.hpp"
+#include "deep2/modelgenie/Deep2RowTilePlan.hpp"
 #include "GGUFTokenizerLoad.hpp"
 #include "HotPatcher.hpp"
 #include "K2GlobalTensorIndex.hpp"
@@ -61,6 +63,7 @@
 #include "generic_vulkan_matmul.hpp"
 #include "ollama_blob_parser.h"
 #include "deep2/HostQ8GemvSafe.hpp"
+#include "GpuTransferCounters.hpp"
 #include "deep2/RawrReverseCompletion.hpp"
 #include "lavapath/DualStickStreamWindow.hpp"
 #include <algorithm>
@@ -3614,7 +3617,6 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             fprintf(stderr, "[Deep2Engine] WARNING: byte-level tokenizer override enabled\n");
         }
     }
-
     // Allocate layer weights
     modelWeights.layers.resize(modelWeights.numLayers);
 
@@ -4045,7 +4047,6 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             }
         }
     }
-
     // ── Build per-layer topology from bound tensors ──
     // Classifies each layer as Attention, SSM, or Unknown so the KV cache,
     // SSM state buffers, and forward pass can be sized per actual geometry
@@ -4696,8 +4697,17 @@ const bool romBacked =
     // estimator actually reserved, and the execution lane is fixed by the plan
     // rather than re-selected from DEEP2_DENSE_EXEC / DEEP2_RESIDENT_FIRST.
     {
+        // Direct REAPSELF opening already performed authoritative package
+        // metadata admission before binding the real tensor geometry.  The
+        // generic estimator is GGUF-backed and cannot reopen a .reapsc file;
+        // re-running it here would turn a valid package plan into a false
+        // "GGUF load failed" rejection.  Reuse the admitted package plan.
+        // Ordinary GGUF/provider paths still perform the strict second
+        // geometry-bound estimate below.
         const rawrxd::ModelFitPlan livePlan =
-            estimateModelFit(ggufPath, config.maxSeqLen);
+            (directReapSelfPath && fitPlanValid_)
+                ? fitPlan_
+                : estimateModelFit(ggufPath, config.maxSeqLen);
         if (livePlan.accepted)
         {
             fitPlan_ = livePlan;
@@ -9911,6 +9921,12 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
     printf("[Deep2Engine] PREFILL: %zu tok in %.2f ms (%.2f tok/s) | DECODE: %zu tok in %.2f ms (%.2f tok/s)\n",
            promptLen, prefillMs, prefillMs > 0 ? promptLen / (prefillMs / 1000.0) : 0.0, tokensGenerated, decodeMs,
            decodeMs > 0 && tokensGenerated > 0 ? tokensGenerated / (decodeMs / 1000.0) : 0.0);
+    // Emit the multi-GPU witness after execution as well as at device setup.
+    // The setup-time witness records the planned topology; this boundary is
+    // the first point at which layer execution counters and per-slot coverage
+    // are authoritative for the completed request.
+    if (multiGpuLayerPlan_.active)
+        Deep2MultiGpu_EmitPlanWitnesses(nullptr, multiGpuLayerPlan_);
     // #region agent log
     {
         const auto& lc = LivePath_Counters();
@@ -10026,6 +10042,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
 // ============================================================================
 std::string Deep2Engine::generateText(const std::string& prompt, size_t maxTokens)
 {
+    lastGeneratedTextTokens_ = 0;
     GenerationOptions options{};
     options.maxTokens = static_cast<uint32_t>(maxTokens);
     // Agentic / loadModel-only clients use generateText with default sampling.
@@ -10036,12 +10053,14 @@ std::string Deep2Engine::generateText(const std::string& prompt, size_t maxToken
         options.topK = 1;
     }
     std::string accumulated;
-    generateStream(prompt, options,
-                   [&](int32_t, const std::string& token) -> bool
-                   {
-                       accumulated += token;
-                       return true;
-                   });
+    const GenerationResult result = generateStream(
+        prompt, options,
+        [&](int32_t, const std::string& token) -> bool
+        {
+            accumulated += token;
+            return true;
+        });
+    lastGeneratedTextTokens_ = result.generatedTokens;
     return accumulated;
 }
 
@@ -10463,6 +10482,7 @@ std::string Deep2Engine::generateChat(const std::string& userMessage, const std:
     std::vector<int> outputTokens(maxTokens);
     size_t generated =
         generate(promptTokens.data(), promptTokens.size(), outputTokens.data(), maxTokens);
+    lastGeneratedTextTokens_ = generated;
 
     outputTokens.resize(generated);
     std::string response = detokenize(outputTokens);
@@ -10498,6 +10518,11 @@ std::string Deep2Engine::generateChat(const std::string& userMessage, const std:
 // ============================================================================
 void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, size_t seqLen)
 {
+    // Provider-backed streaming layers execute their projections through
+    // tryVulkanGEMV/LinearW rather than the resident forwardGpuLayer path.
+    // Capture the per-layer submission baseline so completion telemetry can
+    // distinguish an actually GPU-served layer from a CPU-only layer.
+    const uint64_t gpuOpsAtLayerStart = gpuFwd_.opSubmits;
     // Flight recorder scope for this layer
     uint64_t layer_scope_id = 0;
     if (flight_recorder_)
@@ -11023,6 +11048,14 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     // Real layer execution mark: this forwardLayer completed on its planned device.
     if (multiGpuLayerPlan_.active)
         Deep2MultiGpu_MarkLayerExecuted(multiGpuLayerPlan_, (unsigned)layer);
+    else if (gpuFwd_.opSubmits > gpuOpsAtLayerStart) {
+        // Streaming/provider-backed execution has no multi-GPU plan object to
+        // own this receipt. Publish one completed GPU layer only after the
+        // complete forwardLayer body reaches this point.
+        ++gpuFwd_.forwardLayers;
+        ++gpuFwd_.forwardSlot[0];
+        GpuTransfer_RecordFwdLayerExec(1);
+    }
 
     // ── Telemetry: Record residency wait time ──────────────────────
     if (telemetryControllerEnabled_ && telemetryController_)
@@ -14361,6 +14394,9 @@ void Deep2Engine::computeLogits(const float* hiddenState, float* logits)
     // ── VAL-051.7: Clear logits before compute to prevent stale values ─
     std::fill(logits, logits + config.vocabSize, 0.0f);
 
+
+
+
     // S07 diagnostic: dump final hidden state (first forward only) — valid
     // checkpoint for CPU vs GPU comparison (post-submit).
     {
@@ -14908,14 +14944,31 @@ void Deep2Engine::enableElasticResidency(bool enable)
                         auto *vc = getVulkanComputeSlot(consumingDeviceSlot());
                         return vc ? vc->Backend() : nullptr;
                     };
-                    pkg->reader().setGpuDecoder(
-                        [pickBackend](const uint8_t *enc, size_t encBytes,
-                               uint8_t *dec, size_t decBytes) -> bool {
-                            auto *backend = pickBackend();
-                            if (!backend) return false;
-                        return backend->DispatchEntropyDecode(
-                            enc, encBytes, dec, decBytes);
-                    });
+                    // Host-staged package reads must not enter the synchronous
+                    // entropy submit/wait path by accident.  That path is a
+                    // separate device-resident experiment and a stalled queue
+                    // can otherwise delay the first quantized GEMV indefinitely.
+                    // Keep it explicitly opt-in; the canonical CPU entropy
+                    // decoder remains byte-exact and bounded for staging.
+                    const bool enableGpuEntropy = [] {
+                        const char* v = std::getenv("RAWRXD_REAPSELF_GPU_ENTROPY");
+                        return v && v[0] == '1' && v[1] == '\0';
+                    }();
+                    if (enableGpuEntropy) {
+                        pkg->reader().setGpuDecoder(
+                            [pickBackend](const uint8_t *enc, size_t encBytes,
+                                   uint8_t *dec, size_t decBytes) -> bool {
+                                auto *backend = pickBackend();
+                                if (!backend) return false;
+                                return backend->DispatchEntropyDecode(
+                                    enc, encBytes, dec, decBytes);
+                            });
+                        std::fprintf(stderr,
+                                     "[REAPSELF_ENTROPY] synchronous_gpu=enabled opt_in=1\\n");
+                    } else {
+                        std::fprintf(stderr,
+                                     "[REAPSELF_ENTROPY] synchronous_gpu=disabled staging=cpu_exact opt_in=0\\n");
+                    }
                 // G07: device-resident async path -> device lease for direct
                 // quantized-kernel consumption (no mandatory host readback).
                 pkg->reader().setGpuDecoderAsync(
@@ -14928,6 +14981,28 @@ void Deep2Engine::enableElasticResidency(bool enable)
                         if (ticket < 0) return -1;
                         return backend->CompleteEntropyTicketToLease(
                             ticket, 30000000000ull);
+                    });
+                const bool enableMixedCodecUpload = [] {
+                    const char* v = std::getenv("RAWRXD_REAPSELF_GPU_MIXED_UPLOAD");
+                    return v && v[0] == '1' && v[1] == '\0';
+                }();
+                if (enableMixedCodecUpload) {
+                    pkg->reader().setGpuUpload(
+                        [pickBackend](const uint8_t* decoded, size_t bytes) -> int {
+                            auto* backend = pickBackend();
+                            return backend ? backend->UploadDeviceLease(decoded, bytes) : -1;
+                        });
+                }
+                pkg->reader().setGpuDecoderBatch(
+                    [pickBackend](const std::vector<std::vector<uint8_t>>& encoded,
+                                  const std::vector<size_t>& decodedBytes) -> std::vector<int> {
+                        auto* backend = pickBackend();
+                        if (!backend || encoded.size() != decodedBytes.size()) return {};
+                        std::vector<Deep2::VulkanCompute::EntropyBlockInput> blocks;
+                        blocks.reserve(encoded.size());
+                        for (size_t i = 0; i < encoded.size(); ++i)
+                            blocks.push_back({encoded[i].data(), encoded[i].size(), decodedBytes[i]});
+                        return backend->SubmitEntropyLeaseBatch(blocks);
                     });
                 // G07: device-side contiguous range assembly (multi-record).
                 pkg->setDeviceAssembler(
@@ -16018,6 +16093,76 @@ void Deep2Engine::enableVulkan(bool enable)
     }
 }
 
+// A2-04: provider-backed partial-row accumulation. Used when a single
+// quantized row exceeds the scratch budget (plan.partialRowRequired). Streams
+// block-aligned column ranges via ElasticResidencyManager into a dedicated
+// persistent device scalar output. Never materializes a full row/tensor and
+// never borrows the shared forward arena.
+bool Deep2Engine::partialRowGemv(CPUInference::VulkanCompute* vc, const WeightTensor& wt,
+                                 const float* input, float* output)
+{
+    if (!vc || !elasticResidency_ || !input || !output) return false;
+    // Only types the accumulation shader decodes (Q8_0 gated upstream).
+    if (wt.type != (int)GGMLType::GGML_TYPE_Q4_0 && wt.type != (int)GGMLType::GGML_TYPE_Q8_0 &&
+        wt.type != (int)GGMLType::GGML_TYPE_Q4_K && wt.type != (int)GGMLType::GGML_TYPE_Q6_K)
+        return false;
+    const uint64_t cols = static_cast<uint64_t>(wt.cols);
+    const uint64_t rows = static_cast<uint64_t>(wt.rows);
+    if (cols == 0 || rows == 0) return false;
+
+    constexpr uint64_t kBudget = 16ull << 20;  // 16 MiB tile budget
+    uint64_t chunkCols = 0;
+    if (!::RawrXD::Deep2::colChunkForBudget(static_cast<uint32_t>(wt.type), cols, kBudget, chunkCols))
+        return false;
+
+    // Dedicated device buffers (RAII; no arena aliasing).
+    auto devIn = vc->MakeOwnedBuf(static_cast<size_t>(cols) * sizeof(float));
+    auto devOut = vc->MakeOwnedBuf(sizeof(float));
+    if (!devIn.valid() || !devOut.valid()) return false;
+    if (!vc->UploadBuf(devIn.get(), input, static_cast<uint32_t>(cols))) return false;
+
+    for (uint64_t row = 0; row < rows; ++row) {
+        for (uint64_t col = 0; col < cols; col += chunkCols) {
+            ::RawrXD::Deep2::PartialRowRange pr;
+            if (!::RawrXD::Deep2::planPartialRowRange(row, col, cols,
+                    static_cast<uint32_t>(wt.type), chunkCols, pr))
+                return false;
+            // Validate against the actual tensor byte size.
+            if (pr.byteOffset > wt.sizeBytes || pr.chunkBytes > wt.sizeBytes - pr.byteOffset)
+                return false;
+
+            ElasticResidencyManager::RangeRequest req;
+            req.tensorName = wt.name;
+            req.byteOffset = pr.byteOffset;
+            req.byteLength = pr.chunkBytes;
+            req.alignment = 4096;
+            ElasticResidencyManager::RangeHandle h;
+            if (elasticResidency_->AcquireRange(req, h) !=
+                ElasticResidencyManager::AcquireStatus::Ready)
+                return false;
+            // RAII: release the provider lease after the consumer completes on
+            // every exit path (normal, dispatch failure, exception).
+            struct LeaseGuard {
+                ElasticResidencyManager* er;
+                uint64_t id;
+                ~LeaseGuard() { if (id) er->ReleaseRange(id); }
+            } leaseGuard{elasticResidency_.get(), h.leaseId};
+
+            const uint32_t accum = (col == 0) ? 0u : 1u;  // overwrite first, accumulate after
+            // Bounded cache residency: key 0 = one-shot (no persistent weight
+        // cache growth); tile identity is the provider lease + range.
+            if (!vc->DispatchGEMVQuantAccum(static_cast<int>(wt.type), h.cpuPtr,
+                    static_cast<size_t>(pr.chunkBytes), devIn.get(), devOut.get(),
+                    1, static_cast<uint32_t>(pr.actualCols), accum,
+                    static_cast<uint32_t>(col), /*cacheKey=*/0))
+                return false;
+        }
+        // One final readback per completed row; never publish partial output.
+        if (!vc->DownloadBuf(devOut.get(), output + row, 1)) return false;
+    }
+    return true;
+}
+
 bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, float* output, size_t outDim)
 {
     // Diagnostic-only: one line per distinct early-return reason so a zero
@@ -16173,11 +16318,131 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
         return false;
     }
 
+    // Sprint 03D-01: provider-backed (deferred, null-resident) operands run the
+    // packed GPU path through bounded, rolling complete-row tiling over the
+    // authoritative ElasticResidencyManager. Resident tensors keep the direct
+    // path below. Q8_0 is already gated above until its parity is resolved.
+    if (!wt.data && wt.deferredRom && wt.sizeBytes && elasticResidency_ &&
+        (wt.type == (int)GGMLType::GGML_TYPE_Q8_0 || wt.type == (int)GGMLType::GGML_TYPE_Q2_K ||
+         wt.type == (int)GGMLType::GGML_TYPE_Q3_K || wt.type == (int)GGMLType::GGML_TYPE_Q4_K ||
+         wt.type == (int)GGMLType::GGML_TYPE_Q5_K || wt.type == (int)GGMLType::GGML_TYPE_Q6_K))
+    {
+        constexpr uint64_t kDeferredTileBudget = 16ull << 20; // 16 MiB aggregate in-flight
+        ::RawrXD::Deep2::RowTilePlan plan;
+        if (!::RawrXD::Deep2::planRowTiles(static_cast<uint64_t>(wt.rows),
+                                           static_cast<uint32_t>(wt.cols),
+                                           static_cast<uint32_t>(wt.type),
+                                           kDeferredTileBudget, plan)) {
+            gemvTrace(15, "deferred_row_plan_failed");
+            ++vulkanGemvFail_;
+            return false;
+        }
+        if (plan.partialRowRequired) {
+            // A2-05: provider-backed partial-row accumulation (opt-in pending
+            // hardware acceptance). Q8_0 already gated above. On any failure we
+            // return false so the caller's strict-fallback policy applies; no
+            // partial output is ever published as success.
+            const char* prEnv = std::getenv("RAWRXD_DEEP2_PARTIAL_ROW");
+            if (prEnv && prEnv[0] == '1' && prEnv[1] == '\0' &&
+                partialRowGemv(vc, wt, input, output)) {
+                gemvTrace(6, "packed_quant_ok");
+                ++vulkanGemvOk_;
+                if (wt.type == (int)GGMLType::GGML_TYPE_Q4_K) ++gpuFwd_.q4kPackedOps;
+                if (wt.type == (int)GGMLType::GGML_TYPE_Q6_K) ++gpuFwd_.q6kPackedOps;
+                if (wt.type == (int)GGMLType::GGML_TYPE_Q8_0) ++gpuFwd_.q8_0PackedOps;
+                vulkanGpuWeightBytes_ += wt.sizeBytes;
+                vulkanGpuTensorBytes_ += wt.sizeBytes + wt.cols * sizeof(float) + wt.rows * sizeof(float);
+                if (!wt.name.empty() && vulkanWeightSeen_.emplace(wt.name, 1).second)
+                    ++vulkanRealWeightLayers_;
+                QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeSubmissions.fetch_add(
+                    1, std::memory_order_relaxed);
+                noteGpuForward();
+                return true;
+            }
+            gemvTrace(15, "deferred_row_plan_failed");
+            ++vulkanGemvFail_;
+            return false;
+        }
+        uint64_t cursor = 0;
+        ::RawrXD::Deep2::RowTile tile;
+        while (::RawrXD::Deep2::nextRowTile(plan, cursor, tile)) {
+            ElasticResidencyManager::RangeRequest req;
+            req.tensorName = wt.name;
+            req.byteOffset = tile.byteOffset;   // tensor-relative; AcquireRange adds fileOffset
+            req.byteLength = tile.bytes;
+            req.alignment = 4096;               // allocation alignment, not a tensor constraint
+            ElasticResidencyManager::RangeHandle h;
+            if (elasticResidency_->AcquireRange(req, h) !=
+                ElasticResidencyManager::AcquireStatus::Ready) {
+                gemvTrace(16, "deferred_acquire_failed");
+                ++vulkanGemvFail_;
+                return false;
+            }
+            // Exception-safe ownership: the lease is reclaimed on every exit
+            // path (normal, dispatch failure, or exception) via RAII.
+            struct RangeGuard {
+                ElasticResidencyManager* er;
+                uint64_t id;
+                ~RangeGuard() { if (id) er->ReleaseRange(id); }
+            } rangeGuard{elasticResidency_.get(), h.leaseId};
+            // Collision-checked tile identity: mix a second independent hash of
+            // the full descriptor so a cache hit cannot silently alias another
+            // tensor/tile geometry.
+            const uint64_t tileKey = cacheKey ^
+                                     (tile.firstRow * 0x9e3779b97f4a7c15ull) ^
+                                     ((tile.bytes * 0xd6e8feb86659fd93ull) & ~0ull);
+            const bool ok = vc->DispatchGEMVQuant(wt.type, h.cpuPtr, tile.bytes, input,
+                                                  output + tile.firstRow,
+                                                  static_cast<uint32_t>(tile.rows), wt.cols, tileKey);
+            if (!ok) {
+                gemvTrace(7, "packed_quant_dispatch_failed");
+                ++vulkanGemvFail_;
+                return false;  // rangeGuard releases the lease here
+            }
+            cursor = tile.firstRow + tile.rows;
+        }
+        gemvTrace(6, "packed_quant_ok");
+        ++vulkanGemvOk_;
+        if (wt.type == (int)GGMLType::GGML_TYPE_Q4_K) ++gpuFwd_.q4kPackedOps;
+        if (wt.type == (int)GGMLType::GGML_TYPE_Q6_K) ++gpuFwd_.q6kPackedOps;
+        if (wt.type == (int)GGMLType::GGML_TYPE_Q8_0) ++gpuFwd_.q8_0PackedOps;
+        vulkanGpuWeightBytes_ += wt.sizeBytes;
+        vulkanGpuTensorBytes_ += wt.sizeBytes + wt.cols * sizeof(float) + wt.rows * sizeof(float);
+        if (!wt.name.empty() && vulkanWeightSeen_.emplace(wt.name, 1).second)
+            ++vulkanRealWeightLayers_;
+        QuantKernelRegistry::Instance().GetBatch21Counters().vulkanComputeSubmissions.fetch_add(
+            1, std::memory_order_relaxed);
+        noteGpuForward();
+        return true;
+    }
+
     if (wt.data && wt.sizeBytes &&
         (wt.type == (int)GGMLType::GGML_TYPE_Q8_0 || wt.type == (int)GGMLType::GGML_TYPE_Q2_K ||
          wt.type == (int)GGMLType::GGML_TYPE_Q3_K || wt.type == (int)GGMLType::GGML_TYPE_Q4_K ||
          wt.type == (int)GGMLType::GGML_TYPE_Q5_K || wt.type == (int)GGMLType::GGML_TYPE_Q6_K))
     {
+        // Sprint 03: quant-block-aligned range planning is authoritative for the
+        // packed GPU path. Fail-closed if the payload is not a whole number of
+        // blocks (feeds QUANT_RANGE_ALIGNMENT_ERRORS); never split a block.
+        ::RawrXD::Deep2::QuantRangePlan qRangePlan;
+        if (!::RawrXD::Deep2::planQuantRange(nullptr, wt.fileOffset, wt.sizeBytes,
+                                             static_cast<uint32_t>(wt.type), qRangePlan)) {
+            gemvTrace(13, "quant_range_misaligned");
+            ++vulkanGemvFail_;
+            return false;
+        }
+        // Sprint 03D-02: quantized row-stride validation is authoritative. The
+        // column count must be a whole number of blocks so complete-row tiles
+        // never split a block (feeds QUANT_ROW_STRIDE_ERRORS).
+        ::RawrXD::Deep2::RowTilePlan rowTilePlan;
+        if (!::RawrXD::Deep2::planRowTiles(static_cast<uint64_t>(wt.rows),
+                                           static_cast<uint32_t>(wt.cols),
+                                           static_cast<uint32_t>(wt.type),
+                                           (uint64_t{1} << 20), rowTilePlan)) {
+            gemvTrace(14, "quant_row_stride_misaligned");
+            ++vulkanGemvFail_;
+            return false;
+        }
         const bool ok = vc->DispatchGEMVQuant(wt.type, wt.data, wt.sizeBytes, input, output,
                                               static_cast<uint32_t>(wt.rows), static_cast<uint32_t>(wt.cols), cacheKey);
         if (ok)
@@ -16214,6 +16479,8 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
                 ++gpuFwd_.q4kPackedOps;
             if (wt.type == (int)GGMLType::GGML_TYPE_Q6_K)
                 ++gpuFwd_.q6kPackedOps;
+            if (wt.type == (int)GGMLType::GGML_TYPE_Q8_0)
+                ++gpuFwd_.q8_0PackedOps;
             vulkanGpuWeightBytes_ += wt.sizeBytes;
             vulkanGpuTensorBytes_ += wt.sizeBytes + wt.cols * sizeof(float) + wt.rows * sizeof(float);
             if (!wt.name.empty() && vulkanWeightSeen_.emplace(wt.name, 1).second)
@@ -18113,9 +18380,3 @@ extern "C"
     }
 
 }  // extern "C"
-    // Emit the multi-GPU witness after execution as well as at device setup.
-    // The setup-time witness records the planned topology; this boundary is
-    // the first point at which layer execution counters and per-slot coverage
-    // are authoritative for the completed request.
-    if (multiGpuLayerPlan_.active)
-        Deep2MultiGpu_EmitPlanWitnesses(nullptr, multiGpuLayerPlan_);

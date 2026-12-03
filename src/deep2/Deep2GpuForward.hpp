@@ -38,6 +38,7 @@ struct GpuForwardCounters {
     uint64_t q4kPackedOps = 0;
     uint64_t q6kPackedOps = 0;
     uint64_t q2kPackedOps = 0;
+    uint64_t q8_0PackedOps = 0; // D03-F: native Q8_0 packed GEMV dispatches
     uint64_t cpuF32Expands = 0;
     uint64_t routerOps = 0;
     uint64_t expertOps = 0;

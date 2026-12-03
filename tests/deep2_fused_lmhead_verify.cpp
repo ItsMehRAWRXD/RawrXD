@@ -91,17 +91,36 @@ static bool runFusedLMHeadVerify(const std::string& modelPath, VerifyStats& stat
     const auto& lmHead = modelWeights.lmHead;
     stats.lmHeadType = lmHead.type;
     
-    // Map GGML type to name and tolerance
-    // GGML_TYPE_Q4_K = 12, GGML_TYPE_Q6_K = 14
+    // Map GGML type to name and tolerance. Derive support from the actual
+    // QuantKernelRegistry capability (a registered CPU GEMV kernel) rather than
+    // a hardcoded Q4_K/Q6_K whitelist, so mixed-quantization models (e.g. a
+    // Q8_0 output.weight on a Q2_K model — type 8 is Q8_0, not Q2_K) are
+    // exercised instead of rejected. Unsupported types still fail closed.
+    // GGML: Q8_0=8, Q2_K=10, Q4_K=12, Q6_K=14.
+    auto cpuKernel = QuantKernelRegistry::Instance().GetGEMV(lmHead.type);
     if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q4_K)) {
         stats.lmHeadTypeName = "Q4_K";
-        stats.parityTolerance = 1e-3;  // Q4_K tolerance
+        stats.parityTolerance = 1e-3;
     } else if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q6_K)) {
         stats.lmHeadTypeName = "Q6_K";
-        stats.parityTolerance = 5e-4;  // Q6_K is higher precision, tighter tolerance
+        stats.parityTolerance = 5e-4;
+    } else if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q8_0)) {
+        stats.lmHeadTypeName = "Q8_0";
+        stats.parityTolerance = 1e-3;
+    } else if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q2_K)) {
+        stats.lmHeadTypeName = "Q2_K";
+        stats.parityTolerance = 2e-3;
+    } else if (cpuKernel) {
+        stats.lmHeadTypeName = "TYPE_" + std::to_string(lmHead.type);
+        stats.parityTolerance = 1e-3;
     } else {
-        stats.errors.push_back("Unsupported LM head type: " + std::to_string(lmHead.type) + 
-                               " (expected Q4_K=12 or Q6_K=14)");
+        stats.errors.push_back("Unsupported LM head type: " + std::to_string(lmHead.type) +
+                               " (no registered CPU GEMV reference kernel)");
+        return false;
+    }
+    if (!cpuKernel) {
+        stats.errors.push_back("No CPU reference GEMV kernel for LM head type " +
+                               std::to_string(lmHead.type));
         return false;
     }
     
@@ -252,7 +271,7 @@ static bool runFusedLMHeadVerify(const std::string& modelPath, VerifyStats& stat
     std::vector<float> refLogits(vocabSize);
     
     // Compute reference on CPU using the correct kernel for the LM head type
-    auto cpuKernel = QuantKernelRegistry::Instance().GetGEMV(lmHead.type);
+    // (cpuKernel already resolved above from the registry).
     if (!cpuKernel) {
         stats.errors.push_back("No CPU reference kernel for " + stats.lmHeadTypeName + " (type " + std::to_string(lmHead.type) + ")");
         return false;
@@ -313,6 +332,12 @@ static bool runFusedLMHeadVerify(const std::string& modelPath, VerifyStats& stat
     } else if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q6_K)) {
         gpuPackedOpsDelta = after.q6kPackedOps - before.q6kPackedOps;
         packedOpsName = "Q6K";
+    } else if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q8_0)) {
+        gpuPackedOpsDelta = after.q8_0PackedOps - before.q8_0PackedOps;
+        packedOpsName = "Q8_0";
+    } else if (lmHead.type == static_cast<int>(Deep2::GGMLType::GGML_TYPE_Q2_K)) {
+        gpuPackedOpsDelta = after.q2kPackedOps - before.q2kPackedOps;
+        packedOpsName = "Q2K";
     }
     
     std::cout << "\n=== GPU Forward Counters (delta) ===\n";
@@ -419,9 +444,13 @@ int main(int argc, char** argv) {
     receipt << "GPU_FORWARD_LAYERS_DELTA=" << (stats.gpuCountersAfter.forwardLayers - stats.gpuCountersBefore.forwardLayers) << "\n";
     receipt << "GPU_OP_SUBMITS_DELTA=" << (stats.gpuCountersAfter.opSubmits - stats.gpuCountersBefore.opSubmits) << "\n";
     receipt << "GPU_LAYER_SUBMITS_DELTA=" << (stats.gpuCountersAfter.layerSubmits - stats.gpuCountersBefore.layerSubmits) << "\n";
-    receipt << "GPU_PACKED_OPS_DELTA=" << ((stats.lmHeadType == 12) ? 
+    receipt << "GPU_PACKED_OPS_DELTA=" << ((stats.lmHeadType == 12) ?
         (stats.gpuCountersAfter.q4kPackedOps - stats.gpuCountersBefore.q4kPackedOps) :
-        (stats.gpuCountersAfter.q6kPackedOps - stats.gpuCountersBefore.q6kPackedOps)) << "\n";
+        (stats.lmHeadType == 14) ?
+        (stats.gpuCountersAfter.q6kPackedOps - stats.gpuCountersBefore.q6kPackedOps) :
+        (stats.lmHeadType == 8) ?
+        (stats.gpuCountersAfter.q8_0PackedOps - stats.gpuCountersBefore.q8_0PackedOps) :
+        (stats.gpuCountersAfter.q2kPackedOps - stats.gpuCountersBefore.q2kPackedOps)) << "\n";
     receipt << "GPU_HOST_FORWARD_CALLS_DELTA=" << (stats.gpuCountersAfter.hostForwardLayerCalls - stats.gpuCountersBefore.hostForwardLayerCalls) << "\n";
     receipt << "GPU_RESIDENT_FORWARD=" << (Deep2::Deep2GpuForward_Resident(stats.gpuCountersAfter) ? "1" : "0") << "\n";
     receipt << "GPU_REAL_FORWARD=" << (Deep2::Deep2GpuForward_IsReal(stats.gpuCountersAfter, 0) ? "1" : "0") << "\n";
