@@ -77,6 +77,7 @@ constexpr uint32_t OP_MLA_ATTN = 7;
 constexpr uint32_t OP_GPTOSS_GLU = 8;
 constexpr uint32_t OP_RELU2 = 9;
 constexpr uint32_t OP_SILU = 10;
+constexpr uint32_t OP_SCALED_ADD = 11;
 
 bool mulOverflow(size_t a, size_t b, size_t& out) {
     if (a != 0 && b > std::numeric_limits<size_t>::max() / a) return true;
@@ -768,6 +769,11 @@ bool VulkanCompute::createPipelines() {
     if (!q.empty())
         okQ=createPipelineFromFile(
             q, qSetLayout_, sizeof(QPush), qPipelineLayout_, qPipeline_);
+    const std::string qa = shaderPath("deep2_qgemv_accum.spv");
+    if (!qa.empty())
+        (void)createPipelineFromFile(
+            qa, qSetLayout_, sizeof(QAccumPush),
+            qgemvAccumPipelineLayout_, qgemvAccumPipeline_);
     if(!qb.empty())
         okQb=createPipelineFromFile(
             qb,qSetLayout_,sizeof(QBatchPush),
@@ -4088,6 +4094,21 @@ bool VulkanCompute::DispatchResidualAdd(
     return n && dispatchOps(a,b,out,out,p,(n+63u)/64u);
 }
 
+bool VulkanCompute::DispatchScaledAdd(
+    DeviceBuf& a, DeviceBuf& b, DeviceBuf& out, float scale, uint32_t n)
+{
+    if (!a || !b || !out || !n || !std::isfinite(scale) ||
+        a.size < static_cast<size_t>(n) * sizeof(float) ||
+        b.size < static_cast<size_t>(n) * sizeof(float) ||
+        out.size < static_cast<size_t>(n) * sizeof(float))
+        return false;
+    OpsPush p{};
+    p.op = OP_SCALED_ADD;
+    p.n = n;
+    p.f0 = scale;
+    return dispatchOps(a, b, out, out, p, (n + 63u) / 64u);
+}
+
 // G-stream: zero a device buffer via vkCmdFillBuffer, honoring the fused context.
 bool VulkanCompute::DispatchFillZero(DeviceBuf& out, uint32_t n)
 {
@@ -5628,8 +5649,18 @@ bool VulkanCompute::DispatchGemvQuantFromDevice(
 }
 
 void VulkanCompute::RegisterLease(const std::string& name, int lease) {
-    std::lock_guard<std::mutex> lk(leaseNameMu_);
-    leaseByName_[name] = lease;
+    int replaced = -1;
+    {
+        std::lock_guard<std::mutex> lk(leaseNameMu_);
+        auto it = leaseByName_.find(name);
+        if (it != leaseByName_.end() && it->second != lease)
+            replaced = it->second;
+        leaseByName_[name] = lease;
+    }
+    // The mapping owns one reference. Drop the previous mapping only after
+    // releasing the name mutex; ReleaseDeviceLease may take leaseMu_ and
+    // must never participate in the name->lease lock order.
+    if (replaced >= 0) ReleaseDeviceLease(replaced);
 }
 
 // G-stream: completion-driven per-tile reclamation.
@@ -5885,6 +5916,51 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
     return -1;
 }
 
+int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
+    if (lostSeq_.lost || !bytes || size == 0) return -1;
+    DeviceBuf dst{};
+    if (!createBuffer(size,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                          VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst))
+        return -1;
+    if (fused_) {
+        DeviceBuf staging{};
+        if (!createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging)) {
+            destroyBuffer(dst);
+            return -1;
+        }
+        void* mapped = nullptr;
+        if (vkMapMemory(device_, staging.memory, 0, size, 0, &mapped) != VK_SUCCESS) {
+            destroyBuffer(staging);
+            destroyBuffer(dst);
+            return -1;
+        }
+        std::memcpy(mapped, bytes, size);
+        vkUnmapMemory(device_, staging.memory);
+        if (!recordCopy(fusedCmd_, staging, dst, size)) {
+            destroyBuffer(staging);
+            destroyBuffer(dst);
+            return -1;
+        }
+        recordComputeBarrier(fusedCmd_);
+        pendingDeviceBufferFrees_.push_back(std::move(staging));
+        const int lease = AcquireDeviceLease(std::move(dst));
+        if (lease < 0 && dst) destroyBuffer(dst);
+        return lease;
+    }
+    if (!uploadToBuffer(dst, bytes, size)) {
+        destroyBuffer(dst);
+        return -1;
+    }
+    const int lease = AcquireDeviceLease(std::move(dst));
+    if (lease < 0 && dst) destroyBuffer(dst);
+    return lease;
+}
+
 // G07: reclaim non-fused assemblies whose fence has signalled (or the device is
 // lost). Never destroys a buffer whose transfer may still be in flight.
 void VulkanCompute::DrainPendingAssemblyReclaim() {
@@ -6121,6 +6197,141 @@ bool VulkanCompute::DispatchGemvQuant(
     }
     if(ok) ++gemvSuccess_;
     return ok;
+}
+
+// Accumulating packed GEMV for partial-row tiling. Uses the accumulation shader
+// (deep2_qgemv_accum.spv) and the SAME descriptor layout (qSetLayout_) as the
+// non-accum path -- no duplicate descriptor cache. `accum`=0 overwrites the
+// output (first column tile); `accum`!=0 accumulates. `colOffset` is the
+// absolute, block-aligned column base. The output DeviceBuf must persist across
+// successive column tiles so accumulation is correct.
+// A2-05B: transient (non-cached) quant descriptor for one-shot weight buffers.
+// Not inserted into quantDescriptorCache_ -> no descriptor-cache growth.
+VkDescriptorSet VulkanCompute::getQuantDescriptorTransient(DeviceBuf& w, DeviceBuf& in, DeviceBuf& out)
+{
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &qSetLayout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) return VK_NULL_HANDLE;
+    DeviceBuf* bufs[3] = {&w, &in, &out};
+    VkDescriptorBufferInfo bi[3]{};
+    VkWriteDescriptorSet wr[3]{};
+    for (uint32_t i = 0; i < 3; ++i) {
+        bi[i].buffer = bufs[i]->buffer; bi[i].offset = 0; bi[i].range = bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wr[i].dstSet = set;
+        wr[i].dstBinding = i; wr[i].descriptorCount = 1;
+        wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 3, wr, 0, nullptr);
+    return set;
+}
+
+void VulkanCompute::freeQuantDescriptor(VkDescriptorSet set)
+{
+    if (set == VK_NULL_HANDLE) return;
+    const VkResult res = vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    if (res != VK_SUCCESS)
+        std::fprintf(stderr, "[DESC_FREE_FAIL] res=%d\n", static_cast<int>(res));
+}
+
+bool VulkanCompute::DispatchGemvQuantAccum(
+    int type,const void* weights,size_t weightBytes,
+    DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols,
+    uint32_t accum,uint32_t colOffset,uint64_t cacheKey)
+{
+    if (lostSeq_.lost) return false;
+    // Only types the accumulation shader decodes correctly.
+    if (type!=2 && type!=8 && type!=12 && type!=14) return false;
+    if (!qgemvAccumPipeline_) return false;
+    if (!weights || !weightBytes || !rows || !cols) return false;
+    if (colOffset > cols) return false;
+    if (weightBytes > std::numeric_limits<uint32_t>::max()) return false;
+    if ((weightBytes & 3u) != 0) return false;
+    const auto checkedBytes = [](uint32_t count, size_t elem, size_t& out) {
+        if (!count || elem > std::numeric_limits<size_t>::max() / count) return false;
+        out = static_cast<size_t>(count) * elem;
+        return true;
+    };
+    size_t inputBytes = 0, outputBytes = 0;
+    if (!checkedBytes(cols, sizeof(float), inputBytes) ||
+        !checkedBytes(rows, sizeof(float), outputBytes) ||
+        inputBytes > input.size || outputBytes > output.size)
+        return false;
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    // A2-05C: zero-key fused execution would require completion-owned transient
+    // storage (Phase B). Fail closed until that ownership exists.
+    if (cacheKey == 0 && !own) return false;
+    // A2-05B: cacheKey==0 -> one-shot transient weight buffer + transient
+    // descriptor, both reclaimed after GPU completion. Only for own (synchronous)
+    // submission; the fused path keeps the cached behavior so resources are not
+    // reclaimed before the fused command buffer is submitted.
+    const bool useTransient = (cacheKey == 0) && own;
+
+    DeviceBuf transientWb{};
+    bool transientWbValid = false;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    bool transientSet = false;
+    DeviceBuf* wb = nullptr;
+
+    if (useTransient) {
+        transientWb = AllocDeviceBuffer(weightBytes);
+        if (!transientWb.buffer) return false;
+        if (!UploadVector(transientWb, static_cast<const float*>(weights), weightBytes / 4)) {
+            destroyBuffer(transientWb);
+            return false;
+        }
+        wb = &transientWb;
+        transientWbValid = true;
+    } else {
+        if (!ensureWeightQuant(type, weights, weightBytes, wb)) return false;
+    }
+
+    if (own && !beginCommand(cmd, query, true)) {
+        if (transientWbValid) destroyBuffer(transientWb);
+        return false;
+    }
+
+    if (useTransient) { set = getQuantDescriptorTransient(*wb, input, output); transientSet = true; }
+    else              { set = getQuantDescriptor(*wb, input, output); }
+    if (set == VK_NULL_HANDLE) {
+        if (transientWbValid) destroyBuffer(transientWb);
+        return false;
+    }
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, qgemvAccumPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
+                            qgemvAccumPipelineLayout_, 0, 1, &set, 0, nullptr);
+    QAccumPush p{};
+    p.type = static_cast<uint32_t>(type);
+    p.rows = rows;
+    p.cols = cols;
+    p.weightBytes = static_cast<uint32_t>(weightBytes);
+    p.strictOrder = 0;
+    p.accum = accum;
+    p.colOffset = colOffset;
+    vkCmdPushConstants(cmd, qgemvAccumPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT,
+                       0, sizeof(p), &p);
+    const uint32_t gx = (rows < 65535u) ? rows : 65535u;
+    const uint32_t gy = (rows + gx - 1u) / gx;
+    vkCmdDispatch(cmd, gx, gy, 1);
+    recordComputeBarrier(cmd);
+
+    if (!own) return true;  // fused: cached resources persist until submit
+    if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) {
+        if (transientSet) freeQuantDescriptor(set);
+        if (transientWbValid) destroyBuffer(transientWb);
+        return false;
+    }
+    // GPU has completed -> safe to reclaim transient resources.
+    if (transientSet) freeQuantDescriptor(set);
+    if (transientWbValid) destroyBuffer(transientWb);
+    return true;
 }
 
     bool VulkanCompute::DispatchRouter(
@@ -6665,18 +6876,19 @@ bool VulkanCompute::DispatchWeight(
     return ok;
 }
 
-bool VulkanCompute::RunExpertFFN(
+bool VulkanCompute::RunExpertFFNDevice(
     const GpuWeightView& gate,
     const GpuWeightView& up,
     const GpuWeightView& down,
-    const float* input, float* output,
+    const float* input, DeviceBuf*& output,
     uint32_t hidden, uint32_t intermediate,
     uint64_t epoch,
     bool reluSquared,
     bool siluOnly)
 {
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
-    if (!input || !output || !hidden || !intermediate ||
+    output = nullptr;
+    if (!input || !hidden || !intermediate ||
         gate.rows != intermediate || gate.cols != hidden ||
         up.rows != intermediate || up.cols != hidden ||
         down.rows != hidden || down.cols != intermediate)
@@ -6724,7 +6936,8 @@ bool VulkanCompute::RunExpertFFN(
                 static_cast<ggml_type>(GGML_TYPE_MXFP4), down.data, down.bytes,
                 hidden, intermediate, activation.data(), result.data()))
             return false;
-        std::copy(result.begin(), result.end(), output);
+        if (!UploadVector(y, result.data(), hidden)) return false;
+        output = &y;
         return true;
     }
 
@@ -6782,7 +6995,27 @@ bool VulkanCompute::RunExpertFFN(
             std::fflush(stderr);
         }
     }
-    return DownloadVector(y,output,hidden);
+    output = &y;
+    return true;
+}
+
+bool VulkanCompute::RunExpertFFN(
+    const GpuWeightView& gate,
+    const GpuWeightView& up,
+    const GpuWeightView& down,
+    const float* input, float* output,
+    uint32_t hidden, uint32_t intermediate,
+    uint64_t epoch,
+    bool reluSquared,
+    bool siluOnly)
+{
+    if (!output) return false;
+    DeviceBuf* deviceOutput = nullptr;
+    if (!RunExpertFFNDevice(gate, up, down, input, deviceOutput,
+                            hidden, intermediate, epoch,
+                            reluSquared, siluOnly) || !deviceOutput)
+        return false;
+    return DownloadVector(*deviceOutput, output, hidden);
 }
 
 void VulkanCompute::ResetMLACache() {
@@ -9677,6 +9910,7 @@ void VulkanCompute::cleanup() {
 
     if(device_ && opsPipeline_) vkDestroyPipeline(device_,opsPipeline_,nullptr);
     if(device_ && qPipeline_) vkDestroyPipeline(device_,qPipeline_,nullptr);
+    if(device_ && qgemvAccumPipeline_) vkDestroyPipeline(device_,qgemvAccumPipeline_,nullptr);
     if(device_ && qBatchPipeline_)
         vkDestroyPipeline(device_,qBatchPipeline_,nullptr);
     if(device_ && qBatch4RowPipeline_)
@@ -9697,6 +9931,7 @@ void VulkanCompute::cleanup() {
         vkDestroyPipeline(device_,gdnPipeline_,nullptr);
     if(device_ && opsPipelineLayout_) vkDestroyPipelineLayout(device_,opsPipelineLayout_,nullptr);
     if(device_ && qPipelineLayout_) vkDestroyPipelineLayout(device_,qPipelineLayout_,nullptr);
+    if(device_ && qgemvAccumPipelineLayout_) vkDestroyPipelineLayout(device_,qgemvAccumPipelineLayout_,nullptr);
     if(device_ && qBatchPipelineLayout_)
         vkDestroyPipelineLayout(device_,qBatchPipelineLayout_,nullptr);
     if(device_ && qBatch4RowPipelineLayout_)
@@ -11204,6 +11439,25 @@ std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
         }
     }
     return out;
+}
+
+std::vector<int> VulkanCompute::SubmitEntropyLeaseBatch(
+    const std::vector<EntropyBlockInput>& blocks) {
+    std::vector<BlockReq> reqs;
+    reqs.reserve(blocks.size());
+    for (const auto& b : blocks) {
+        if (!b.encoded || b.encodedBytes == 0 || b.decodedBytes == 0) return {};
+        BlockKey key{};
+        key.hash = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(b.encoded)) ^
+                   (static_cast<uint64_t>(b.encodedBytes) << 17);
+        key.decBytes = static_cast<uint32_t>(b.decodedBytes);
+        reqs.push_back({key, b.encoded, b.encodedBytes});
+    }
+    const auto results = SubmitBlockBatch(reqs);
+    std::vector<int> leases;
+    leases.reserve(results.size());
+    for (const auto& r : results) leases.push_back(r.ok ? r.lease : -1);
+    return leases;
 }
 
 // G08: predictive prefetch. Issues real asynchronous reconstruction workloads

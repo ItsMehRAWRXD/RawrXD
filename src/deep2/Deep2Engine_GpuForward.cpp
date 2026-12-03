@@ -72,7 +72,13 @@ uint64_t weightKey(const WeightTensor& wt) noexcept {
     // host pointer alone is not stable and can alias tile 0 for every later
     // tile, causing a stale Vulkan weight buffer to be reused.
     h ^= wt.fileOffset + (wt.sizeBytes * 0x9e3779b97f4a7c15ull);
-    h ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(wt.data));
+    // Provider-backed tensors are reconstructed into recycled bounded
+    // staging buffers. Including that transient pointer defeats the backend's
+    // immutable weight cache on every decode step. Named logical tensors have
+    // stable identity above; retain pointer identity only for anonymous
+    // resident buffers that have no other source identity.
+    if (wt.name.empty() && !wt.hasLogicalBacking())
+        h ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(wt.data));
     return h ? h : 1ull;
 }
 
@@ -369,7 +375,7 @@ bool Deep2Engine::forwardLayerGpuResident(
             ? lw.ffnNorm : lw.attnNorm;
         RMSNormW(ssmMixerNorm, input.data(), normed.data(), hidden,
                  modelWeights.normEps);
-        if (gpuForwardTraceEnabled() && layer == 0) {
+        if (gpuForwardTraceEnabled()) {
             double in2 = 0.0, norm2 = 0.0;
             for (uint32_t i = 0; i < hidden; ++i) {
                 in2 += static_cast<double>(input[i]) * input[i];
@@ -395,9 +401,7 @@ bool Deep2Engine::forwardLayerGpuResident(
         if (ownRecording && !gpu->EndFusedLayer())
             return reject("reject: SSM residual submit failed");
         if (gpuForwardTraceEnabled()) {
-            static bool s_ssmBoundaryTrace = false;
-            if (!s_ssmBoundaryTrace) {
-                s_ssmBoundaryTrace = true;
+            {
                 std::vector<float> boundary(hidden, 0.0f);
                 const bool downloaded = gpu->DownloadHidden(boundary.data(), hidden);
                 double sumsq = 0.0;
@@ -457,6 +461,15 @@ bool Deep2Engine::forwardLayerGpuResident(
             return reject(why);
         };
         std::vector<float> input(hidden), normed(hidden), ffn(hidden, 0.0f);
+        const char* deviceMoeEnv = std::getenv("RAWRXD_DEVICE_MOE");
+        const bool deviceMoe = deviceMoeEnv && deviceMoeEnv[0] == '1' &&
+                               deviceMoeEnv[1] == '\0';
+        DeviceBuf* deviceMoeAccum = nullptr;
+        if (deviceMoe) {
+            deviceMoeAccum = &gpu->ArenaDown();
+            if (!gpu->DispatchFillZero(*deviceMoeAccum, hidden))
+                return pureMoeFail("reject: device MoE accumulator clear failed");
+        }
         // Use the backend-owned hidden download for the host-visible router
         // boundary.  The generic DownloadBuf path can be rejected while a
         // slot has just drained a fused command buffer (notably in the
@@ -473,6 +486,8 @@ bool Deep2Engine::forwardLayerGpuResident(
             ? lw.ffnNorm : lw.attnNorm;
         RMSNormW(mixerNorm, input.data(), normed.data(), hidden,
                  modelWeights.normEps);
+        if (deviceMoe && !gpu->UploadBuf(gpu->ArenaNormed(), normed.data(), hidden))
+            return pureMoeFail("reject: device MoE norm upload failed");
         if (gpuForwardTraceEnabled()) {
             double inputSumsq = 0.0;
             double normedSumsq = 0.0;
@@ -574,6 +589,26 @@ bool Deep2Engine::forwardLayerGpuResident(
                              bool reluSquared,
                              bool siluOnly,
                              int traceExpert) -> bool {
+            if (deviceMoe) {
+                if (!deviceMoeAccum)
+                    return false;
+                if (!gpu->RunExpertFFNDevice(gate, up, down,
+                                             gpu->ArenaNormed(), gpu->ArenaFFNAct(),
+                                             hidden, up.rows, reluSquared, siluOnly)) {
+                    std::fprintf(stderr, "[GPU_DEVICE_MOE_FAIL] expert_ffn layer=%u expert=%d\n",
+                                 layer, traceExpert);
+                    std::fflush(stderr);
+                    return false;
+                }
+                if (!gpu->DispatchScaledAdd(*deviceMoeAccum, gpu->ArenaFFNAct(),
+                                            scale, hidden)) {
+                    std::fprintf(stderr, "[GPU_DEVICE_MOE_FAIL] scaled_add layer=%u expert=%d scale=%.9g\n",
+                                 layer, traceExpert, scale);
+                    std::fflush(stderr);
+                    return false;
+                }
+                return true;
+            }
             std::vector<float> expertOutput(hidden, 0.0f);
             if (!gpu->RunExpertFFN(gate, up, down, normed.data(),
                                    expertOutput.data(), hidden, up.rows,
@@ -688,9 +723,14 @@ bool Deep2Engine::forwardLayerGpuResident(
                 ffn[3], ffn[4], ffn[5]);
             std::fflush(stderr);
         }
-        if (!gpu->UploadBuf(gpu->ArenaDown(), ffn.data(), hidden) ||
-            !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
-                                      gpu->ArenaHidden(), hidden))
+        if (deviceMoe) {
+            if (!deviceMoeAccum ||
+                !gpu->DispatchResidualAdd(gpu->ArenaHidden(), *deviceMoeAccum,
+                                          gpu->ArenaHidden(), hidden))
+                return pureMoeFail("reject: device MoE residual dispatch failed");
+        } else if (!gpu->UploadBuf(gpu->ArenaDown(), ffn.data(), hidden) ||
+                   !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
+                                             gpu->ArenaHidden(), hidden))
             return pureMoeFail("reject: pure MoE residual dispatch failed");
         if (gpuForwardTraceEnabled()) {
             std::vector<float> residual(hidden, 0.0f);
@@ -1522,7 +1562,8 @@ bool Deep2Engine::forwardLayerGpuResident(
             Gpu::DeviceBuf sharedOut = gpu->ArenaGate();
             if (!gpu->RunExpertFFNDevice(gateView, upView, downView,
                                          gpu->ArenaNormed(), sharedOut,
-                                         hidden, static_cast<uint32_t>(lw.moeSharedDown.cols))) {
+                                         hidden, static_cast<uint32_t>(lw.moeSharedDown.cols),
+                                         false, lw.moeSharedGate.data == nullptr)) {
                 return fail();
             }
             if (!gpu->CopyVector(sharedOut, gpu->ArenaDown(), hidden)) return fail();
@@ -1631,7 +1672,8 @@ bool Deep2Engine::forwardLayerGpuResident(
             Gpu::DeviceBuf expertOut = gpu->ArenaGate();
             if (!gpu->RunExpertFFNDevice(gateView, upView, downView,
                                          gpu->ArenaNormed(), expertOut,
-                                         hidden, static_cast<uint32_t>(upWt->rows))) {
+                                         hidden, static_cast<uint32_t>(upWt->rows),
+                                         false, false)) {
                 return fail();
             }
             if (!deviceAccumReady) {
@@ -1791,24 +1833,16 @@ bool Deep2Engine::forwardGpuContiguousRange(
     // bisect for the fused recording: if a fused token diverges from the same
     // token recorded layer-by-layer, the missing/incorrect barrier is in the
     // fused path rather than in the layer kernels.
-    // FUSED DISPATCH IS OPT-IN. The fused single-command-buffer recording
-    // (all layers, one fence) was observed to race on shared arena buffers
-    // (ArenaQ/K/V, residual): the per-dispatch barriers do NOT fully order
-    // dependent dispatches, producing divergent tokens AND a GPU device loss
-    // that resets the host (Kernel-Power 41). Until the barrier scope is
-    // corrected and validated with Vulkan validation layers, the safe
-    // per-layer-fence path is the default. Set RAWRXD_GPU_FUSED=1 to opt in
-    // to the (currently unsafe) fused recording for the correctness bisect.
-    static const bool unfused = [] {
-        // G-stream: fully-fused single-command-buffer execution is implemented
-        // end to end (experimental). Set RAWRXD_GPU_FUSED=1 to opt in; the
-        // per-dispatch compute barriers order dependent dispatches within the
-        // batch. Default remains the safe per-layer-fenced path.
-        const char* f = std::getenv("RAWRXD_GPU_FUSED");
-        const bool fusedOptIn = f && f[0] == '1' && f[1] == '\0';
-        if (fusedOptIn) return false;          // explicit opt-in -> fused
-        return true;                            // default: safe unfused path
-    }();
+    // Package-backed execution uses the fused recording path by default: its
+    // bounded provider leases are already completion-owned by the command
+    // buffer, and per-layer fences otherwise serialize every deferred FFN
+    // acquisition.  RAWRXD_GPU_FUSED=0 remains an explicit bisect switch.
+    const char* fusedEnv = std::getenv("RAWRXD_GPU_FUSED");
+    const bool forceUnfused = fusedEnv && fusedEnv[0] == '0' && fusedEnv[1] == '\0';
+    const bool forceFused = fusedEnv && fusedEnv[0] == '1' && fusedEnv[1] == '\0';
+    const bool packageBacked =
+        dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()) != nullptr;
+    const bool unfused = !forceFused && !(packageBacked && !forceUnfused);
     if (!unfused) {
         if (!gpu->BeginFusedLayer()) {
             gpuForwardTrace("reject: contiguousRange BeginFusedLayer");
@@ -2087,10 +2121,12 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         // fence is the ownership boundary that makes CopyArenaHiddenTo and
         // host downloads valid.  Fused recording remains an explicit opt-in
         // for controlled bisects, never the production default.
-        const bool fusedOptIn = [] {
-            const char* e = std::getenv("RAWRXD_GPU_FUSED");
-            return e && e[0] == '1' && e[1] == '\0';
-        }();
+        const char* fusedEnv = std::getenv("RAWRXD_GPU_FUSED");
+        const bool forceUnfused = fusedEnv && fusedEnv[0] == '0' && fusedEnv[1] == '\0';
+        const bool forceFused = fusedEnv && fusedEnv[0] == '1' && fusedEnv[1] == '\0';
+        const bool packageBacked =
+            dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()) != nullptr;
+        const bool fusedOptIn = forceFused || (packageBacked && !forceUnfused);
         bool recording = false;
         auto beginLayerRecording = [&]() -> bool {
             if (recording) return true;

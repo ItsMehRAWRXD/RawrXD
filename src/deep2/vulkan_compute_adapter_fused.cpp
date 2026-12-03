@@ -772,9 +772,23 @@ bool VulkanCompute::DispatchScaledAdd(DeviceBuf& accum, DeviceBuf& src, float sc
     if (backend_ == nullptr || n == 0) return false;
     Deep2::VulkanCompute::DeviceBuf ba = ToBackend(accum);
     Deep2::VulkanCompute::DeviceBuf bs = ToBackend(src);
-    // Record the weighted reduction through the canonical fused ops shader.
-    // op=11 performs accum[i] += src[i] * scale in the active transaction.
-    if (!backend_->dispatchSpecOps(ba, bs, ba, bs, {11, n, 1, 0, scale})) return false;
+    // Keep the result in the caller-owned accumulator. DeviceBuf crosses this
+    // adapter by value, so redirecting the result to adapter scratch would
+    // leave the caller's ArenaDown allocation unchanged. Spec op 3 performs
+    // one-element read/modify/write; binding the accumulator as both input A
+    // and output C is the required in-place reduction contract here.
+    if (bs.size < static_cast<VkDeviceSize>(n) * sizeof(float)) {
+        auto& expertOut = backend_->Scratch(4);
+        if (expertOut.size >= static_cast<VkDeviceSize>(n) * sizeof(float))
+            bs = expertOut;
+    }
+    if (ba.size < static_cast<VkDeviceSize>(n) * sizeof(float) ||
+        bs.size < static_cast<VkDeviceSize>(n) * sizeof(float)) {
+        return false;
+    }
+    if (!backend_->dispatchSpecOps(ba, bs, ba, bs, {3, n, 1, 0, scale})) {
+        return false;
+    }
     accum = FromBackend(ba);
     src = FromBackend(bs);
     return true;
@@ -796,22 +810,68 @@ bool VulkanCompute::RunExpertFFNDevice(const GpuWeightView& gate,
                                        DeviceBuf& input,
                                        DeviceBuf& output,
                                        uint32_t hidden,
-                                       uint32_t intermediate) {
+                                       uint32_t intermediate,
+                                       bool reluSquared,
+                                       bool siluOnly) {
     if (!backend_ || !gate.valid() || !up.valid() || !down.valid() ||
         !input.buffer || !hidden || !intermediate) return false;
     Deep2::VulkanCompute::DeviceBuf bi = ToBackend(input);
     if (!backend_->EnsureScratch(1, intermediate) ||
         !backend_->EnsureScratch(2, intermediate) ||
-        !backend_->EnsureScratch(3, intermediate) ||
-        !backend_->EnsureScratch(4, hidden)) return false;
+        !backend_->EnsureScratch(3, intermediate)) return false;
     auto& bg = backend_->Scratch(1);
     auto& bu = backend_->Scratch(2);
     auto& ba = backend_->Scratch(3);
+    // Scratch(4) is the hidden-width expert result. ArenaFFNAct is the
+    // intermediate-width activation arena and may be smaller than the down
+    // projection output for Nemotron.
+    if (!backend_->EnsureScratch(4, hidden)) return false;
     auto& bo = backend_->Scratch(4);
-    if (!backend_->DispatchWeight(gate, bi, bg) ||
-        !backend_->DispatchWeight(up, bi, bu) ||
-        !backend_->DispatchSwiGLU(bg, bu, ba, intermediate) ||
-        !backend_->DispatchWeight(down, ba, bo)) return false;
+    if (reluSquared || siluOnly) {
+        if (!backend_->DispatchWeight(up, bi, bg)) {
+            std::fprintf(stderr, "[DEVICE_FFN_FAIL] up_projection type=%d rows=%u cols=%u bytes=%zu\n",
+                         up.type, up.rows, up.cols, up.bytes);
+            std::fflush(stderr);
+            return false;
+        }
+        if (reluSquared) {
+            if (!backend_->DispatchReLUSquared(bg, ba, intermediate)) {
+                std::fprintf(stderr, "[DEVICE_FFN_FAIL] relu_squared intermediate=%u\n", intermediate);
+                std::fflush(stderr);
+                return false;
+            }
+        } else {
+            if (!backend_->DispatchSiLU(bg, ba, intermediate)) {
+                std::fprintf(stderr, "[DEVICE_FFN_FAIL] silu intermediate=%u\n", intermediate);
+                std::fflush(stderr);
+                return false;
+            }
+        }
+    } else {
+        if (!backend_->DispatchWeight(gate, bi, bg)) {
+            std::fprintf(stderr, "[DEVICE_FFN_FAIL] gate_projection type=%d rows=%u cols=%u bytes=%zu\n",
+                         gate.type, gate.rows, gate.cols, gate.bytes);
+            std::fflush(stderr);
+            return false;
+        }
+        if (!backend_->DispatchWeight(up, bi, bu)) {
+            std::fprintf(stderr, "[DEVICE_FFN_FAIL] up_projection type=%d rows=%u cols=%u bytes=%zu\n",
+                         up.type, up.rows, up.cols, up.bytes);
+            std::fflush(stderr);
+            return false;
+        }
+        if (!backend_->DispatchSwiGLU(bg, bu, ba, intermediate)) {
+            std::fprintf(stderr, "[DEVICE_FFN_FAIL] swiglu intermediate=%u\n", intermediate);
+            std::fflush(stderr);
+            return false;
+        }
+    }
+    if (!backend_->DispatchWeight(down, ba, bo)) {
+        std::fprintf(stderr, "[DEVICE_FFN_FAIL] down_projection type=%d rows=%u cols=%u bytes=%zu\n",
+                     down.type, down.rows, down.cols, down.bytes);
+        std::fflush(stderr);
+        return false;
+    }
     input = FromBackend(bi);
     output = FromBackend(bo);
     return true;
