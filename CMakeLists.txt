@@ -979,7 +979,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
         # in this target. These are the identical translation units the
         # hand-rolled tools/build_deep2_parity_trace.bat compiles, so the
 # CMake target and the bat now share ONE definition of the build.
-src/deep2/generic_vulkan_matmul.cpp
+        src/deep2/generic_vulkan_matmul.cpp
 src/deep2/quant_dot_dispatch.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -1030,6 +1030,123 @@ src/deep2/quant_dot_dispatch.cpp
 else()
     message(STATUS "deep2_parity_trace EXCLUDED: auditor source or Vulkan SDK unavailable - "
                    "Gate 4 GPU audit will be SKIPPED_UNSUPPORTED, never PASS")
+endif()
+
+# D03-E native argmax fixtures A01-A18.  Exercises the global ::VulkanCompute
+# argmax dispatch (deep2_argmax.spv) against an authoritative CPU sampler that
+# replicates the shader's exact sentinel/comparator, including the degenerate
+# all-NaN and all-(-inf) cases.  Uses the same source/link graph as
+# deep2_parity_trace so src/vulkan_compute.cpp (which DEFINES ArgmaxDevice /
+# DispatchArgmax / RecordArgmax) links without a separate library target.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND
+   Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_executable(deep2_argmax_fixtures
+        tests/deep2_argmax_fixtures.cpp
+        src/deep2/runtime_graph_executor.cpp
+        src/deep2/vulkan_compute.cpp
+        src/deep2/QuantKernelRegistry.cpp
+        src/deep2/asm_stubs.cpp
+        src/deep2/op_linear.cpp
+        src/deep2/op_gdn.cpp
+        src/deep2/modelgenie/universal_gguf.cpp
+        src/deep2/generic_vulkan_matmul.cpp
+        src/deep2/quant_dot_dispatch.cpp
+        src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
+        src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp
+        src/streaming_gguf_loader.cpp
+        src/gguf_loader.cpp
+        src/gguf_vocab_resolver.cpp
+        src/utils/Diagnostics.cpp
+        src/utils/input_sanitizer.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
+    )
+    target_include_directories(deep2_argmax_fixtures PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/tools
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${_rawrxd_vk_sdk_inc}
+    )
+    if(TARGET ggml_interface)
+        target_link_libraries(deep2_argmax_fixtures PRIVATE ggml_interface)
+    endif()
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_argmax_fixtures PRIVATE Vulkan::Vulkan)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_argmax_fixtures PRIVATE ggml-vulkan)
+    endif()
+    if(TARGET rawrxd_compression_core)
+        target_link_libraries(deep2_argmax_fixtures PRIVATE rawrxd_compression_core)
+    endif()
+    if(MSVC)
+        target_compile_options(deep2_argmax_fixtures PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(deep2_argmax_fixtures PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+    endif()
+    set_target_properties(deep2_argmax_fixtures PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    add_test(NAME deep2_argmax_fixtures COMMAND deep2_argmax_fixtures)
+    message(STATUS "deep2_argmax_fixtures enabled (D03-E native argmax A01-A18)")
+else()
+    message(STATUS "deep2_argmax_fixtures EXCLUDED: fixture source or Vulkan SDK unavailable - "
+                   "argmax fixtures will be SKIPPED_UNSUPPORTED, never PASS")
+endif()
+
+# D03-R01 descriptor reclamation stress fixture. Same source/link graph as the
+# argmax fixture (it drives the same ::VulkanCompute argmax dispatch).
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND
+   Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_executable(deep2_descriptor_stress
+        tests/deep2_descriptor_stress.cpp
+        src/deep2/runtime_graph_executor.cpp
+        src/deep2/vulkan_compute.cpp
+        src/deep2/QuantKernelRegistry.cpp
+        src/deep2/asm_stubs.cpp
+        src/deep2/op_linear.cpp
+        src/deep2/op_gdn.cpp
+        src/deep2/modelgenie/universal_gguf.cpp
+        src/deep2/generic_vulkan_matmul.cpp
+        src/deep2/quant_dot_dispatch.cpp
+        src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
+        src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp
+        src/streaming_gguf_loader.cpp
+        src/gguf_loader.cpp
+        src/gguf_vocab_resolver.cpp
+        src/utils/Diagnostics.cpp
+        src/utils/input_sanitizer.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
+    )
+    target_include_directories(deep2_descriptor_stress PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/tools
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${_rawrxd_vk_sdk_inc}
+    )
+    if(TARGET ggml_interface)
+        target_link_libraries(deep2_descriptor_stress PRIVATE ggml_interface)
+    endif()
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_descriptor_stress PRIVATE Vulkan::Vulkan)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_descriptor_stress PRIVATE ggml-vulkan)
+    endif()
+    if(TARGET rawrxd_compression_core)
+        target_link_libraries(deep2_descriptor_stress PRIVATE rawrxd_compression_core)
+    endif()
 endif()
 
 # Production timing witness.  Keep this on the same source/link graph as the
@@ -1578,6 +1695,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qwen4exp_gdn.comp" AND GL
         COMMENT "Compiling Qwen4Exp GDN shader")
     add_custom_target(deep2_qwen4exp_gdn_shader ALL
         DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qwen4exp_gdn.spv")
+endif()
+
+# Accumulating packed-GEMV shader (partial-row tiling). Same 7-field push
+# contract as deep2_qgemv_accum.comp; subgroup ops require SPIR-V 1.3.
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.comp" AND GLSLC_EXECUTABLE)
+    add_custom_command(
+        OUTPUT "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.spv"
+        COMMAND ${GLSLC_EXECUTABLE} --target-env=vulkan1.3
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.comp"
+            -o "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.spv"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.comp"
+        COMMENT "Compiling accumulating packed-GEMV shader")
+    add_custom_target(deep2_qgemv_accum_shader ALL
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.spv")
 endif()
 
 # Qwen3.5 gated-attention shader.  Host dispatch integration is intentionally
@@ -3553,7 +3684,8 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         set(_DEEP2_MASM_OBJECTS)
         foreach(_masm_name VwaRangeLineageX64 KN_O3KKEN RuntimeEvidence512_Core
                               RuntimeEvidence512_Emit RuntimeEvidence512_Collect
-                              RuntimeEvidence512_IDEEmit RuntimeEvidence512_IDECollect)
+                              RuntimeEvidence512_IDEEmit RuntimeEvidence512_IDECollect
+                              RawrXD_Pyre_CPUCaps RawrXD_Pyre_GEMM_FP32)
             if(_masm_name STREQUAL VwaRangeLineageX64 OR _masm_name STREQUAL KN_O3KKEN)
                 set(_masm_src ${CMAKE_SOURCE_DIR}/src/deep2/vwa/${_masm_name}.asm)
                 if(_masm_name STREQUAL KN_O3KKEN)
@@ -3694,6 +3826,7 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
             ${CMAKE_SOURCE_DIR}/src/deep2/MoEExpertResidencyPlace.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/MoEExpertResidencyPlace_Place.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/MoEPlaceLiveCounters.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/MoEPlaceLiveCounters_Emit.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/K2MLA_KvExpand_Fused.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/K2MLAWeights.cpp
             # Certification probes (deep2/AttnCertProbe.cpp etc.)
@@ -7659,4 +7792,45 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/tts/tts_sapi.cpp")
         endif()
     endif()
     message(STATUS "rawrxd_tts: native SAPI TTS enabled (rawrxd_tts + tts_smoke)")
+endif()
+# Production ModelGenie mapped/provider parity witness.  This exercises the
+# actual Universal::Ingest path twice; it is not a standalone provider clone.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/modelgenie_provider_parity.cpp")
+    add_executable(modelgenie_provider_parity
+        tests/modelgenie_provider_parity.cpp
+        src/deep2/modelgenie/universal_gguf.cpp)
+    target_include_directories(modelgenie_provider_parity PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie)
+    if(TARGET ggml_interface)
+        target_link_libraries(modelgenie_provider_parity PRIVATE ggml_interface)
+    endif()
+    if(MSVC)
+        target_compile_options(modelgenie_provider_parity PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(modelgenie_provider_parity PRIVATE -std=c++20 -fexceptions)
+    endif()
+    add_test(NAME modelgenie_provider_parity COMMAND modelgenie_provider_parity)
+    set_tests_properties(modelgenie_provider_parity PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
+    add_executable(physical_backend_tensor_provider
+        tests/physical_backend_tensor_provider.cpp)
+    target_include_directories(physical_backend_tensor_provider PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie)
+    if(TARGET ggml_interface)
+        target_link_libraries(physical_backend_tensor_provider PRIVATE ggml_interface)
+    endif()
+    if(MSVC)
+        target_compile_options(physical_backend_tensor_provider PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(physical_backend_tensor_provider PRIVATE -std=c++20 -fexceptions)
+    endif()
+    add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
 endif()
