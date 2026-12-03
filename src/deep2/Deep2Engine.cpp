@@ -18094,3 +18094,9 @@ extern "C"
     }
 
 }  // extern "C"
+    // Emit the multi-GPU witness after execution as well as at device setup.
+    // The setup-time witness records the planned topology; this boundary is
+    // the first point at which layer execution counters and per-slot coverage
+    // are authoritative for the completed request.
+    if (multiGpuLayerPlan_.active)
+        Deep2MultiGpu_EmitPlanWitnesses(nullptr, multiGpuLayerPlan_);
