@@ -341,6 +341,27 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     return true;
 }
 
+bool VulkanCompute::DispatchGEMVQuantAccum(
+    int ggmlType, const void* packed, size_t bytes, DeviceBuf& in,
+    DeviceBuf& out, uint32_t rows, uint32_t cols, uint32_t accum,
+    uint32_t colOffset, uint64_t cacheKey) {
+    if (!backend_ || !packed || !in.buffer || !out.buffer ||
+        rows == 0 || cols == 0) return false;
+    Deep2::VulkanCompute::DeviceBuf backendIn{
+        in.buffer, in.memory, in.bytes, 0, 0};
+    Deep2::VulkanCompute::DeviceBuf backendOut{
+        out.buffer, out.memory, out.bytes, 0, 0};
+    const bool ok = backend_->DispatchGemvQuantAccum(
+        ggmlType, packed, bytes, backendIn, backendOut, rows, cols,
+        accum, colOffset, cacheKey);
+    if (ok) {
+        gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
+        gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
+        gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
+    }
+    return ok;
+}
+
 bool VulkanCompute::DispatchGEMVQuantLmHeadArgmax(
     int ggmlType, const void* packed, size_t bytes, const float* input,
     uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token,

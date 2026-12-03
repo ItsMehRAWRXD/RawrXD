@@ -267,6 +267,12 @@ public:
     bool DispatchGemvQuant(int ggmlType, const void* packed, size_t bytes,
                            DeviceBuf& in, DeviceBuf& out, uint32_t rows,
                            uint32_t cols, uint64_t cacheKey);
+    // Accumulating packed GEMV (partial-row tiling). accum=0 overwrites the
+    // (persistent) output; accum!=0 accumulates. colOffset is block-aligned.
+    bool DispatchGEMVQuantAccum(int ggmlType, const void* packed, size_t bytes,
+                                DeviceBuf& in, DeviceBuf& out, uint32_t rows,
+                                uint32_t cols, uint32_t accum, uint32_t colOffset,
+                                uint64_t cacheKey = 0);
     bool DispatchGemvQ6kPacked(const void* packed, size_t bytes, DeviceBuf& in,
                                DeviceBuf& out, uint32_t rows, uint32_t cols);
     // G07: zero-copy forwarder — dispatch against a device-resident reconstructed
