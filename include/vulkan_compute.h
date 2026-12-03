@@ -163,6 +163,14 @@ public:
     bool QueueQuantDot(const void* packed, size_t packed_bytes, const void* q8_interleaved,
                        size_t q8_bytes, void* out, size_t out_bytes,
                        size_t n_out, size_t n_in, int kind);
+    // D03-A: device-output quantized dot (RAWRXD_DEVICE_ACTIVATIONS). Binds the
+    // result to a caller-owned device buffer with out_host=nullptr; no dev->host
+    // copy is recorded. The caller (native top-k / a later GPU consumer) reads
+    // the device buffer directly; a host consumer uses DownloadVector (own sync).
+    bool QueueQuantDotDevice(const void* packed, size_t packed_bytes,
+                             const void* q8_interleaved, size_t q8_bytes,
+                             VkBuffer out_device, size_t out_bytes,
+                             size_t n_out, size_t n_in, int kind);
     bool EndQuantDotBatch();
 
     // DEEP2_VULKAN_SUBMIT_OPT_001: RuntimeGraph command-buffer lifecycle
@@ -499,6 +507,7 @@ private:
         size_t q8_bytes = 0;
         size_t out_bytes = 0;
         void* out_host = nullptr;   // caller's destination buffer
+        VkBuffer out_device = nullptr; // D03-A: caller device output (out_host null)
         VkDescriptorSet ds = nullptr;
         uint32_t n_out = 0, n_in = 0, n_blocks = 0, kind = 0;   // push constants
     };

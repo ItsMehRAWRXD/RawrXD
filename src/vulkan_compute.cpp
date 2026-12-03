@@ -2061,6 +2061,73 @@ bool VulkanCompute::QueueQuantDot(const void* packed, size_t packed_bytes,
     return true;
 }
 
+// D03-A: device-output quantized dot. Mirrors QueueQuantDot but binds the result
+// to a caller-owned device buffer (out_host=nullptr); no dev->host copy is
+// recorded. The input is still host-sourced and uploaded to the shared arena.
+bool VulkanCompute::QueueQuantDotDevice(const void* packed, size_t packed_bytes,
+                                        const void* q8_interleaved, size_t q8_bytes,
+                                        VkBuffer out_device, size_t out_bytes,
+                                        size_t n_out, size_t n_in, int kind) {
+    std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    if (!quant_batch_active_) return false;
+    if (quant_batch_entries_.size() >= kQuantBatchMaxSets) return false;
+    if (!packed || !q8_interleaved || !out_device) return false;
+    const size_t n_blocks = n_in / 256u;
+    size_t block_bytes = 0, need_packed = 0, need_q8 = 0, n_sb = 0;
+    if (!QuantDotGeometry(kind, n_in, n_out, n_blocks, block_bytes, need_packed, need_q8, n_sb))
+        return false;
+    if (packed_bytes < need_packed || q8_bytes < need_q8 || out_bytes < n_out * sizeof(float))
+        return false;
+    QuantWeight* w = EnsureQuantWeight(packed, packed_bytes, kind);
+    if (!w) return false;
+    PinQuantWeight(packed, packed_bytes, kind);
+    batch_pinned_.insert(packed);
+
+    const size_t q8_off = quant_batch_q8_host_used_;
+    if (q8_off + q8_bytes < q8_off) return false;
+    auto grow_preserving = [&](VkBuffer& buf, VkDeviceMemory& mem, size_t& size, void*& mapped,
+                               size_t need) -> bool {
+        if (buf && mapped && size >= need) return true;
+        VkBuffer nb = nullptr;
+        VkDeviceMemory nm = nullptr;
+        size_t nsz = 0;
+        void* nmapped = nullptr;
+        const size_t alloc_bytes = need > (size * 2) ? need : (size * 2);
+        if (!EnsureHostVisible(alloc_bytes, nb, nm, nsz, nmapped)) return false;
+        if (buf && mapped && size > 0)
+            std::memcpy(nmapped, mapped, size);
+        if (mapped) vkUnmapMemory(device_, mem);
+        if (buf) vkDestroyBuffer(device_, buf, nullptr);
+        if (mem) vkFreeMemory(device_, mem, nullptr);
+        buf = nb; mem = nm; size = nsz; mapped = nmapped;
+        return true;
+    };
+    if (!grow_preserving(quant_batch_q8_host_, quant_batch_q8_host_mem_,
+                         quant_batch_q8_host_size_, quant_batch_q8_host_mapped_,
+                         q8_off + q8_bytes))
+        return false;
+    std::memcpy(static_cast<char*>(quant_batch_q8_host_mapped_) + q8_off, q8_interleaved, q8_bytes);
+    quant_batch_q8_host_used_ += q8_bytes;
+    gpu_counters_.upload_bytes += q8_bytes;
+
+    QuantBatchEntry e;
+    e.weight = w->buffer;
+    e.q8 = nullptr;
+    e.out = nullptr;
+    e.q8_bytes = q8_bytes;
+    e.out_bytes = out_bytes;
+    e.out_host = nullptr;
+    e.out_device = out_device;
+    e.ds = quant_batch_sets_[quant_batch_entries_.size()];
+    e.n_out = (uint32_t)n_out;
+    e.n_in = (uint32_t)n_in;
+    e.n_blocks = (uint32_t)n_sb;
+    e.kind = (uint32_t)kind;
+    quant_batch_entries_.push_back(e);
+    QDTRACE("queued DEVICE entry n_out=" << n_out << " n_in=" << n_in << " kind=" << kind);
+    return true;
+}
+
 bool VulkanCompute::BeginFusedLayer() {
     std::lock_guard<std::recursive_mutex> lk(quant_mu_);
     if (!Deep2::Submit::MayReuseQuant(quant_submission_in_flight_,
@@ -2143,7 +2210,7 @@ bool VulkanCompute::EndQuantDotBatch() {
     // the (possibly recreated) device buffers into the entries.
     size_t q8_total = 0, out_total = 0;
     for (const auto& e : quant_batch_entries_) q8_total += e.q8_bytes;
-    for (const auto& e : quant_batch_entries_) out_total += e.out_bytes;
+    for (const auto& e : quant_batch_entries_) if (e.out_host) out_total += e.out_bytes;
 
     // Device-side batch buffers (storage + transfer). Grown as needed.
     auto ensure_dev = [&](VkBuffer& buf, VkDeviceMemory& mem, size_t& cap, size_t need,
@@ -2194,10 +2261,12 @@ bool VulkanCompute::EndQuantDotBatch() {
         std::cerr << "[QUANT_DOT] batch output buffer failed" << std::endl;
         return false;
     }
-    // The device buffers are final now: bind them into the entries.
+    // The device buffers are final now: bind them into the entries. Device-output
+    // entries (D03-A) keep their caller-owned buffer; host entries use the shared
+    // batch output arena.
     for (auto& e : quant_batch_entries_) {
         e.q8 = quant_batch_q8_dev_;
-        e.out = quant_batch_out_dev_;
+        e.out = e.out_host ? quant_batch_out_dev_ : e.out_device;
     }
 
     if (vkResetFences(device_, 1, &quant_fence_) != VK_SUCCESS || vkResetCommandBuffer(quant_cmd_, 0) != VK_SUCCESS) {
@@ -2260,7 +2329,8 @@ bool VulkanCompute::EndQuantDotBatch() {
         VkDescriptorBufferInfo infos[3];
         VkWriteDescriptorSet writes[3];
         const VkBuffer bufs[3] = { e.weight, quant_batch_q8_dev_, quant_batch_out_dev_ };
-        const size_t offs[3] = { 0, q8_cursor, out_cursor };
+        const size_t out_off = e.out_host ? out_cursor : 0;
+        const size_t offs[3] = { 0, q8_cursor, out_off };
         const size_t sizes[3] = { VK_WHOLE_SIZE, e.q8_bytes, e.out_bytes };
         for (int i = 0; i < 3; ++i) {
             infos[i] = {};
@@ -2288,7 +2358,7 @@ bool VulkanCompute::EndQuantDotBatch() {
             : e.n_out;
         if (groups == 0u) groups = 1u;
         vkCmdDispatch(quant_cmd_, groups, 1, 1);
-        out_cursor += e.out_bytes;
+        if (e.out_host) out_cursor += e.out_bytes;
         q8_cursor += e.q8_bytes;
     }
 
@@ -2308,6 +2378,7 @@ bool VulkanCompute::EndQuantDotBatch() {
                              0, nullptr, 1, &barrier, 0, nullptr);
         size_t cursor = 0;
         for (const auto& e : quant_batch_entries_) {
+            if (!e.out_host) continue;   // D03-A: device output, no host copy
             VkBufferCopy region{};
             region.srcOffset = cursor;
             region.dstOffset = cursor;
