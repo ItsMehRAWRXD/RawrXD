@@ -156,23 +156,45 @@ struct Gpu {
         std::memcpy(wb.host, packed.data(), packed.size());
         std::memcpy(xb.host, x.data(), x.size() * 4);
         std::memset(yb.host, 0, y.size() * 4);
-        VkDescriptorSetAllocateInfo ai{}; ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO; ai.descriptorPool = dp; ai.descriptorSetCount = 1; ai.pSetLayouts = &dsl;
-        VkDescriptorSet set; if (vkAllocateDescriptorSets(dev, &ai, &set) != VK_SUCCESS) return false;
+        // Production tiling: one dispatch per row-tile (16 MiB budget). Q4_K
+        // rowBytes = (cols/256)*144; rowsPerTile = tileBytes / rowBytes.
         VkDescriptorBufferInfo bi[3]{};
-        bi[0].buffer = wb.buf; bi[0].range = packed.size();
         bi[1].buffer = xb.buf; bi[1].range = x.size() * 4;
-        bi[2].buffer = yb.buf; bi[2].range = y.size() * 4;
-        VkWriteDescriptorSet w[3]{};
-        for (uint32_t i = 0; i < 3; ++i) { w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[i].dstSet = set; w[i].dstBinding = i; w[i].descriptorCount = 1; w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[i].pBufferInfo = &bi[i]; }
-        vkUpdateDescriptorSets(dev, 3, w, 0, nullptr);
+        const size_t rowBytes = (size_t)(cols / 256) * 144;
+        const size_t tileBytes = 16ULL * 1024ULL * 1024ULL;
+        uint32_t rowsPerTile = rowBytes ? (uint32_t)(tileBytes / rowBytes) : rows;
+        if (rowsPerTile == 0) rowsPerTile = 1;
+        const uint32_t numTiles = (rows + rowsPerTile - 1) / rowsPerTile;
+        std::vector<VkDescriptorSet> sets(numTiles);
+        {
+            VkDescriptorSetAllocateInfo ai{}; ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO; ai.descriptorPool = dp; ai.descriptorSetCount = numTiles; ai.pSetLayouts = &dsl;
+            if (vkAllocateDescriptorSets(dev, &ai, sets.data()) != VK_SUCCESS) return false;
+        }
+        std::vector<VkDescriptorBufferInfo> wbi(numTiles), obi(numTiles);
+        VkDescriptorBufferInfo xbi = bi[1];
+        std::vector<VkWriteDescriptorSet> writes(numTiles * 3);
+        for (uint32_t t = 0; t < numTiles; ++t) {
+            uint32_t first = t * rowsPerTile;
+            uint32_t tileRows = (std::min)(rowsPerTile, rows - first);
+            wbi[t].buffer = wb.buf; wbi[t].offset = (VkDeviceSize)first * rowBytes; wbi[t].range = (VkDeviceSize)tileRows * rowBytes;
+            obi[t].buffer = yb.buf; obi[t].offset = (VkDeviceSize)first * sizeof(float); obi[t].range = (VkDeviceSize)tileRows * sizeof(float);
+            writes[t * 3 + 0] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, sets[t], 0u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &wbi[t], nullptr };
+            writes[t * 3 + 1] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, sets[t], 1u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &xbi, nullptr };
+            writes[t * 3 + 2] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, sets[t], 2u, 0u, 1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &obi[t], nullptr };
+        }
+        vkUpdateDescriptorSets(dev, numTiles * 3, writes.data(), 0, nullptr);
         VkCommandBuffer cmd; VkCommandBufferAllocateInfo cai{}; cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO; cai.commandPool = pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
         vkAllocateCommandBuffers(dev, &cai, &cmd);
         VkCommandBufferBeginInfo bi2{}; bi2.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO; vkBeginCommandBuffer(cmd, &bi2);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
-        uint32_t pc[5] = { 12u, rows, cols, (uint32_t)packed.size(), 0u };
-        vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 20, pc);
-        vkCmdDispatch(cmd, rows, 1, 1);
+        for (uint32_t t = 0; t < numTiles; ++t) {
+            uint32_t first = t * rowsPerTile;
+            uint32_t tileRows = (std::min)(rowsPerTile, rows - first);
+            uint32_t pc2[5] = { 12u, tileRows, cols, (uint32_t)packed.size(), 0u };
+            vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 20, pc2);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &sets[t], 0, nullptr);
+            vkCmdDispatch(cmd, tileRows, 1, 1);
+        }
         VkMemoryBarrier mb{}; mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER; mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT; mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
         vkEndCommandBuffer(cmd);
@@ -244,6 +266,14 @@ int main(int argc, char** argv) {
         std::mt19937 rng(11); std::uniform_real_distribution<float> d(-1.0f, 1.0f);
         std::vector<float> x(cols); for (auto& v : x) v = d(rng);
         fails += runCase(g, "full_3072x6144", blocks, x, rows, cols);
+    }
+    // LM-head geometry (multi-tile, host-visible-budget-friendly): 40000 x 3072.
+    {
+        const uint32_t rows = 40000, cols = 3072;
+        auto blocks = genBlocks(rows, cols, 13);
+        std::mt19937 rng(17); std::uniform_real_distribution<float> d(-1.0f, 1.0f);
+        std::vector<float> x(cols); for (auto& v : x) v = d(rng);
+        fails += runCase(g, "lmhead_40000x3072", blocks, x, rows, cols);
     }
     std::printf("\n==== Q4_K production-kernel parity ====\nRESULT=%s (failures=%d)\n", fails == 0 ? "PASS" : "FAIL", fails);
     return fails == 0 ? 0 : 1;
