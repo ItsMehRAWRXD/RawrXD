@@ -5603,41 +5603,28 @@ bool VulkanCompute::DispatchGemvQuantFromDevice(
     DeviceBuf& input, DeviceBuf& output, uint32_t rows, uint32_t cols) {
     if (lostSeq_.lost) return false;
     if (!weights || !input || !output || !rows || !cols || weightBytes == 0) return false;
-    // Zero-copy path is defined for the Q4_K x Q8_K superkernel (type 12).
-    if (type != 12 || !q4kQ8Pipeline_) return false;
-    const size_t expected = QuantPackedRowBytes(12, cols) * static_cast<size_t>(rows);
+    // Use the canonical packed-row geometry and the same reference quant
+    // shader used by the host-backed path.  The old implementation was
+    // accidentally restricted to Q4_K/type 12, which forced every other
+    // provider-backed quantized operand through a host upload.  Keep the
+    // capability fail-closed: an unsupported type reports false from
+    // QuantPackedRowBytes/dispatchQuant rather than silently decoding bytes
+    // with the wrong layout.
+    const size_t rowBytes = QuantPackedRowBytes(type, cols);
+    if (rowBytes == 0 || !qPipeline_) return false;
+    const size_t expected = rowBytes * static_cast<size_t>(rows);
     if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
-    VkCommandBuffer cmd = fusedCmd_;
-    VkQueryPool query = fusedQuery_;
-    if (fused_) {
-        // G-stream item 2: honor the active fused recording context. Record the
-        // dispatch into the shared command buffer; the single EndFusedLayer
-        // submit owns completion. The fused forward consumes the output in the
-        // same batch (never a synchronous host readback), so this is safe.
-        if (!cmd) return false;
-        VkDescriptorSet set = getQuantDescriptor(weights, input, output);
-        if (set == VK_NULL_HANDLE) return false;
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
-        QBatchPush p{}; p.type = 12; p.rows = rows; p.cols = cols;
-        p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
-        vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
-        vkCmdDispatch(cmd, rows, 1, 1);
-        recordComputeBarrier(cmd);
-        return true;
-    }
-    if (!beginCommand(cmd, query, true)) return false;
-    VkDescriptorSet set = getQuantDescriptor(weights, input, output);
-    if (set == VK_NULL_HANDLE) return false;
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8Pipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, q4kQ8PipelineLayout_, 0, 1, &set, 0, nullptr);
-    QBatchPush p{}; p.type = 12; p.rows = rows; p.cols = cols;
-    p.weightBytes = static_cast<uint32_t>(weightBytes); p.batch = 1;
-    vkCmdPushConstants(cmd, q4kQ8PipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
-    vkCmdDispatch(cmd, rows, 1, 1);
-    recordComputeBarrier(cmd);
-    if (!endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, 0, nullptr)) return false;
-    return true;
+    if (weightBytes > std::numeric_limits<uint32_t>::max()) return false;
+
+    QPush p{};
+    p.type = static_cast<uint32_t>(type);
+    p.rows = rows;
+    p.cols = cols;
+    p.weightBytes = static_cast<uint32_t>(weightBytes);
+    // dispatchQuant owns fused-vs-standalone command-buffer selection,
+    // descriptor binding, barriers, timestamp accounting and completion.
+    // Passing the already-resident DeviceBuf here avoids any host copy.
+    return dispatchQuant(weights, input, output, p);
 }
 
 void VulkanCompute::RegisterLease(const std::string& name, int lease) {
