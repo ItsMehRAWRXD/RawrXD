@@ -97,23 +97,34 @@ static_assert(sizeof(Q6KBlock) == 210, "Q6K block must be 210 bytes");
 static void cpu_oracle_q6k(const std::vector<Q6KBlock>& blocks, uint32_t rows, uint32_t cols,
                            const std::vector<float>& x, std::vector<float>& y) {
     // Authoritative ggml dequantize_row_q6_K layout (ggml-quants.c:1773).
+    // QK_K=256 values per block are stored as TWO 128-value halves: the outer
+    // n loop advances ql by 64, qh by 32, scales by 8 for the second half.
+    // Omitting it sums only columns 0..127 of every 256-block, which yields
+    // cos ~= 1/sqrt(2) against the full 256-lane GPU reduction (the R5-A3
+    // false-negative: the production shader was correct, the oracle was not).
     const uint32_t bpr = cols / 256;
     for (uint32_t r = 0; r < rows; ++r) {
         float sum = 0.0f;
         for (uint32_t b = 0; b < bpr; ++b) {
             const Q6KBlock& blk = blocks[(size_t)r * bpr + b];
             const float d = h2f(blk.d);
-            const size_t base = (size_t)b * 256;
-            for (unsigned l = 0; l < 32; ++l) {
-                const int is = (int)(l / 16);
-                const int q1 = ((blk.ql[l] & 0xF) | (((blk.qh[l] >> 0) & 3) << 4)) - 32;
-                const int q2 = ((blk.ql[l + 32] & 0xF) | (((blk.qh[l] >> 2) & 3) << 4)) - 32;
-                const int q3 = ((blk.ql[l] >> 4) | (((blk.qh[l] >> 4) & 3) << 4)) - 32;
-                const int q4 = ((blk.ql[l + 32] >> 4) | (((blk.qh[l] >> 6) & 3) << 4)) - 32;
-                sum += d * (float)blk.scales[is + 0] * (float)q1 * x[base + l];
-                sum += d * (float)blk.scales[is + 2] * (float)q2 * x[base + l + 32];
-                sum += d * (float)blk.scales[is + 4] * (float)q3 * x[base + l + 64];
-                sum += d * (float)blk.scales[is + 6] * (float)q4 * x[base + l + 96];
+            const uint8_t* ql = blk.ql;
+            const uint8_t* qh = blk.qh;
+            const int8_t* sc = blk.scales;
+            for (int n = 0; n < 256; n += 128) {
+                const size_t base = (size_t)b * 256 + (size_t)n;
+                for (unsigned l = 0; l < 32; ++l) {
+                    const int is = (int)(l / 16);
+                    const int q1 = ((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32;
+                    const int q2 = ((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32;
+                    const int q3 = ((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32;
+                    const int q4 = ((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32;
+                    sum += d * (float)sc[is + 0] * (float)q1 * x[base + l];
+                    sum += d * (float)sc[is + 2] * (float)q2 * x[base + l + 32];
+                    sum += d * (float)sc[is + 4] * (float)q3 * x[base + l + 64];
+                    sum += d * (float)sc[is + 6] * (float)q4 * x[base + l + 96];
+                }
+                ql += 64; qh += 32; sc += 8;
             }
         }
         y[r] = sum;
@@ -300,9 +311,11 @@ static int runCaseQ6K(Gpu& g, const char* name, const std::vector<Q6KBlock>& blo
     double rmse = std::sqrt(sumSq / rows);
     double cos = (na < 1e-30 && nb < 1e-30) ? 1.0 : dot / (std::sqrt(na) * std::sqrt(nb) + 1e-30);
     double maxRef = 0; for (uint32_t i = 0; i < rows; ++i) maxRef = (std::max)(maxRef, std::fabs((double)ref[i]));
-    // Q6_K: cosine is the scale-invariant correctness signal; maxAbs reflects
-    // expected Q8_K activation-quantization error (~1% relative).
-    const bool ok = (cos > 0.9999);
+    // Q6_K uses pure FP32 dequant on both sides (no Q8 activation error), so
+    // require both scale-invariant direction (cos) and a relative magnitude
+    // bound. The relative bound makes single-row cases meaningful (cos is
+    // sign-only for one element).
+    const bool ok = (cos > 0.9999) && (maxAbs <= 1e-3 * (maxRef + 1.0));
     std::printf("%s  %-22s rows=%u maxAbs=%.3e RMSE=%.3e cos=%.6f argmax(cpu=%d gpu=%d)\n",
                 ok ? "PASS" : "FAIL", name, rows, maxAbs, rmse, cos, argA, argB);
     return ok ? 0 : 1;
@@ -355,6 +368,18 @@ int main(int argc, char** argv) {
         std::mt19937 rng(29); std::uniform_real_distribution<float> d(-1.0f, 1.0f);
         std::vector<float> x(cols); for (auto& v : x) v = d(rng);
         fails += runCaseQ6K(g, "q6k_40000x3072", blocks, x, rows, cols);
+    }
+    // Production LM-head geometry: full 200064-row Q6_K output.weight with the
+    // real rowStride=2520 (12 blocks/row x 210). At the 16 MiB staging budget,
+    // rowsPerTile = 6553, so the final tile is PARTIAL (200064 - 30*6553 = 3474
+    // rows). This exercises complete output coverage, partial-tile handling,
+    // per-tile source/dest offsets and descriptor alignment end to end.
+    {
+        const uint32_t rows = 200064, cols = 3072;
+        auto blocks = genQ6KBlocks(rows, cols, 31);
+        std::mt19937 rng(37); std::uniform_real_distribution<float> d(-1.0f, 1.0f);
+        std::vector<float> x(cols); for (auto& v : x) v = d(rng);
+        fails += runCaseQ6K(g, "q6k_200064x3072", blocks, x, rows, cols);
     }
     std::printf("\n==== Q4_K production-kernel parity ====\nRESULT=%s (failures=%d)\n", fails == 0 ? "PASS" : "FAIL", fails);
     return fails == 0 ? 0 : 1;

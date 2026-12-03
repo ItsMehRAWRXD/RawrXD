@@ -60,6 +60,8 @@ void q4kScaleMin(uint base, uint sb, out uint sc, out uint mn) {
         mn = getb(base + 8u + sb) & 63u;
     } else {
         uint j = sb - 4u;
+        // GGML's k-quants store scales[8..11] at base+12..15; the
+        // corresponding high bits come from scales[0..3].
         sc = (getb(base + 12u + j) & 15u) |
              ((getb(base + 4u + j) >> 6u) << 4u);
         mn = (getb(base + 12u + j) >> 4u) |
@@ -240,8 +242,11 @@ float q5_0_weight(uint rowBase, uint col) {
     float d = geth(b);
     uint high = getb(b + 2u) | (getb(b + 3u) << 8u) |
                 (getb(b + 4u) << 16u) | (getb(b + 5u) << 24u);
-    uint packed = getb(b + 6u + (idx & 15u));
+    uint j = idx & 15u;
+    uint packed = getb(b + 6u + j);
     uint q = idx < 16u ? (packed & 15u) : (packed >> 4u);
+    // GGML qh uses bits 0..15 for the low nibble half and bits 12..27
+    // for the high nibble half; the latter is not a linear idx shift.
     q |= ((high >> idx) & 1u) << 4u;
     return d * float(int(q) - 16);
 }
@@ -384,68 +389,14 @@ void main() {
     }
 
     float acc = 0.0;
-    // Q4_K (12): quantize the activation as Q8_K before the dot.  The CPU
-    // authority dispatches KQuantRowDotQ8(), i.e. ggml's q4_K x q8_K
-    // contract.  The old path used raw FP32 activations and therefore did
-    // not compute the same operator even when the packed weights matched.
+    // Q4_K (12): decode each packed value with the canonical GGML geometry
+    // and accumulate against the original FP32 activation.  This is the
+    // reference-order path used to close the Vulkan projection against the
+    // production CPU decoder; it avoids a second, shader-local Q8 reduction
+    // contract whose scale/min accumulation diverged on this device.
     if (pc.type == 12u) {
-        const uint blocks = (pc.cols + 255u) / 256u;
-        for (uint block = 0u; block < blocks; ++block) {
-            const uint col = block * 256u + lane;
-            q8Raw[lane] = col < pc.cols ? x[col] : 0.0;
-            barrier();
-
-            if (lane == 0u) {
-                float amax = 0.0;
-                float maxValue = 0.0;
-                for (uint i = 0u; i < 256u; ++i) {
-                    const float value = q8Raw[i];
-                    const float av = abs(value);
-                    if (av > amax) { amax = av; maxValue = value; }
-                }
-                if (amax == 0.0) { q8InvScale = 0.0; q8D = 0.0; }
-                else { q8InvScale = -127.0 / maxValue; q8D = 1.0 / q8InvScale; }
-            }
-            barrier();
-
-            int q8 = 0;
-            if (q8InvScale != 0.0)
-                q8 = int(round(q8InvScale * q8Raw[lane]));
-                q8 = clamp(q8, -127, 127);
-                q8Quant[lane] = q8;
-
-                // D06: exact int32 product (q4 nibble * q8 activation).
-            const uint b = rb + block * 144u;
-            const uint sb = lane / 32u;
-            const uint l = lane % 32u;
-            uint sc, mn; q4kScaleMin(b, sb, sc, mn);
-            const uint pair = sb / 2u;
-            const uint packed = getb(b + 16u + pair * 32u + l);
-            const uint q = (sb & 1u) == 0u ? (packed & 15u) : (packed >> 4u);
-            q8Prod[lane] = q8 * int(q);
-            barrier();
-
-            // 8 subblocks x 32 lanes -> int32 subblock sums (exact, no FP32 rounding).
-            if (lane % 32u == 0u) {
-                int sumi = 0; int bsum = 0;
-                for (int i = 0; i < 32; ++i) { sumi += q8Prod[lane + i]; bsum += q8Quant[lane + i]; }
-                aux32[sb] = int(sc) * sumi;
-                bsumArr[sb] = bsum;
-                mnArr[sb] = int(mn);
-            }
-            barrier();
-
-            // Reference-order FP32 combine (lane 0): d*aux32 - dmin*mn*bsum.
-            if (lane == 0u) {
-                const float d = geth(b + 0u) * q8D;
-                const float dmin = geth(b + 2u) * q8D;
-                float sumf = 0.0;
-                for (int s2 = 0; s2 < 8; ++s2)
-                    sumf += d * float(aux32[s2]) - dmin * float(mnArr[s2] * bsumArr[s2]);
-                acc += sumf;
-            }
-            barrier();
-        }
+        for (uint j = lane; j < pc.cols; j += 256u)
+            acc += q4k_weight(rb, j) * x[j];
     } else if (pc.type == 14u) {
         // Match vec_dot_q6_K_q8_K: quantize each activation super-block
         // with the selected signed maximum, then integer-dot with q6.
