@@ -180,6 +180,10 @@ public:
     bool initialized() const noexcept { return initialized_; }
     bool computeReady() const noexcept { return opsPipeline_ != VK_NULL_HANDLE; }
     bool quantComputeReady() const noexcept { return qPipeline_ != VK_NULL_HANDLE; }
+    // D03-E: true once the native argmax compute pipeline is bound. The A01-A18
+    // dispatch fixtures require this; a false value means the argmax shader was
+    // not found/built and the native path must not be reported as available.
+    bool argmaxReady() const noexcept { return argmaxPipeline_ != VK_NULL_HANDLE; }
     const VulkanPhysicalInfo& physicalInfo() const noexcept { return info_; }
     uint64_t deviceLocalBytes() const noexcept { return info_.deviceLocalBytes; }
 
@@ -555,6 +559,43 @@ public:
     VkPipeline ssmScanPipeline_ = VK_NULL_HANDLE;
     bool EnsureSsmScanPipeline();
     struct ArgmaxPush { uint32_t rows = 0, batch = 0; };
+    static_assert(sizeof(ArgmaxPush) == 8, "ArgmaxPush must be 8 bytes");
+
+    // D03-E native argmax production interface (deep2_argmax.spv).
+    // Shader contract (authoritative):
+    //   binding 0 = FP32 input logits (readonly)
+    //   binding 1 = FP32 per-vector maximum (writeonly)
+    //   binding 2 = UINT32 selected index (writeonly)
+    //   push constants = { uint32 rows; uint32 batch; } (8 bytes)
+    //   local_size = 256, dispatch(batch,1,1), one workgroup per vector,
+    //   complete per-vocabulary reduction, lowest-index tie-break, NaN ignored.
+    //
+    // RecordArgmax records the descriptor bind, push constants and dispatch into
+    // a CALLER-OWNED command buffer. It performs no submit and no host wait, so
+    // a producer (e.g. the LM-head projection) and the argmax can be consolidated
+    // into one submission with a single trailing dependency. The caller retains
+    // ownership of `cmd` and of all three buffers until the submission completes.
+    bool RecordArgmax(
+        VkCommandBuffer cmd,
+        DeviceBuf& input, DeviceBuf& outputValue, DeviceBuf& outputIndex,
+        uint32_t rows, uint32_t batch = 1);
+
+    // DispatchArgmax is the standalone synchronous form for fixtures and legacy
+    // callers. When a fused layer is open it records into the fused command
+    // buffer (the caller flushes); otherwise it submits and waits internally.
+    bool DispatchArgmax(
+        DeviceBuf& input, uint32_t rows,
+        DeviceBuf& outputIndex, DeviceBuf& outputValue, uint32_t batch = 1);
+
+    // ArgmaxDevice is the host-input verification helper: uploads `input`
+    // (rows*batch floats), dispatches the native kernel, and downloads the
+    // selected indices and maximum values. Used by fixtures and independent
+    // verification; production device-resident consumers use RecordArgmax.
+    bool ArgmaxDevice(
+        const float* input, uint32_t rows,
+        uint32_t* outputIndex, float* outputValue,
+        uint32_t batch = 1, uint64_t epoch = 0);
+
     bool DispatchArgmaxBatch(
         DeviceBuf& logits, DeviceBuf& values, DeviceBuf& indices,
         uint32_t rows, uint32_t batch);

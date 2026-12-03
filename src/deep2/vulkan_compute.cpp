@@ -1105,16 +1105,23 @@ bool VulkanCompute::RunSpecSwiGLUHostBatch(
     return DownloadVector(o,output,n);
 }
 
-bool VulkanCompute::DispatchArgmaxBatch(
-    DeviceBuf& logits,DeviceBuf& values,DeviceBuf& indices,
+bool VulkanCompute::RecordArgmax(
+    VkCommandBuffer cmd,
+    DeviceBuf& input,DeviceBuf& outputValue,DeviceBuf& outputIndex,
     uint32_t rows,uint32_t batch)
 {
-    if(!argmaxPipeline_||!rows||!batch||batch>4) return false;
-    VkCommandBuffer cmd=fusedCmd_;
-    VkQueryPool query=fusedQuery_;
-    const bool own=!fused_;
-    if(own&&!beginCommand(cmd,query,true)) return false;
-    VkDescriptorSet set=getQuantDescriptor(logits,values,indices);
+    if(!argmaxPipeline_||!cmd||!rows||!batch) return false;
+    // Overflow-safe size and buffer-range validation. Fail closed: never
+    // truncate a partial vector or dispatch past a buffer's extent.
+    const uint64_t n=(uint64_t)rows*(uint64_t)batch;
+    const uint64_t inBytes=n*(uint64_t)sizeof(float);
+    const uint64_t valBytes=(uint64_t)batch*(uint64_t)sizeof(float);
+    const uint64_t idxBytes=(uint64_t)batch*(uint64_t)sizeof(uint32_t);
+    if(!input||inBytes>input.size) return false;
+    if(!outputValue||valBytes>outputValue.size) return false;
+    if(!outputIndex||idxBytes>outputIndex.size) return false;
+    // binding 0 = input, binding 1 = max value, binding 2 = selected index.
+    VkDescriptorSet set=getQuantDescriptor(input,outputValue,outputIndex);
     if(set==VK_NULL_HANDLE) return false;
     vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,argmaxPipeline_);
     vkCmdBindDescriptorSets(
@@ -1124,11 +1131,60 @@ bool VulkanCompute::DispatchArgmaxBatch(
     vkCmdPushConstants(
         cmd,argmaxPipelineLayout_,VK_SHADER_STAGE_COMPUTE_BIT,
         0,sizeof(p),&p);
-    vkCmdDispatch(cmd,batch,1,1);
+    vkCmdDispatch(cmd,batch,1,1); // one workgroup per independent vector
     recordComputeBarrier(cmd);
-    if(!own) return true;
+    return true;
+}
+
+bool VulkanCompute::DispatchArgmax(
+    DeviceBuf& input,uint32_t rows,
+    DeviceBuf& outputIndex,DeviceBuf& outputValue,uint32_t batch)
+{
+    VkCommandBuffer cmd=fusedCmd_;
+    VkQueryPool query=fusedQuery_;
+    const bool own=!fused_;
+    if(own&&!beginCommand(cmd,query,true)) return false;
+    if(!RecordArgmax(cmd,input,outputValue,outputIndex,rows,batch)){
+        // Drain the (possibly partial) command so cmd/query/fence are recycled
+        // and no resource is stranded on the failure path.
+        if(own) (void)endSubmitWait(
+            cmd,query,GpuWorkKind::ModelCompute,0,workEpoch_,nullptr);
+        return false;
+    }
+    if(!own) return true; // caller flushes the fused layer
     return endSubmitWait(
         cmd,query,GpuWorkKind::ModelCompute,0,workEpoch_,nullptr);
+}
+
+bool VulkanCompute::ArgmaxDevice(
+    const float* input,uint32_t rows,
+    uint32_t* outputIndex,float* outputValue,uint32_t batch,uint64_t epoch)
+{
+    std::lock_guard<std::recursive_mutex> lock(apiMu_);
+    if(!input||!outputIndex||!outputValue||!rows||!batch) return false;
+    SetWorkEpoch(epoch);
+    const size_t n=(size_t)rows*(size_t)batch;
+    if(!EnsureScratch(106,n)||!EnsureScratch(107,batch)||
+       !EnsureScratch(108,batch))
+        return false;
+    auto& in=Scratch(106);auto& val=Scratch(107);auto& idx=Scratch(108);
+    if(!UploadVector(in,input,n)) return false;
+    if(!DispatchArgmax(in,rows,idx,val,batch)) return false;
+    if(!DownloadVector(val,outputValue,batch)) return false;
+    // DownloadVector is float-typed; the index buffer holds uint32 indices.
+    // Copy the raw 4-byte values back bit-exactly via a float staging vector.
+    std::vector<float> idxStaging((size_t)batch);
+    if(!DownloadVector(idx,idxStaging.data(),batch)) return false;
+    std::memcpy(outputIndex, idxStaging.data(), (size_t)batch*sizeof(uint32_t));
+    return true;
+}
+
+bool VulkanCompute::DispatchArgmaxBatch(
+    DeviceBuf& logits,DeviceBuf& values,DeviceBuf& indices,
+    uint32_t rows,uint32_t batch)
+{
+    // Legacy entry point: delegate to the unified dispatch form.
+    return DispatchArgmax(logits,rows,indices,values,batch);
 }
 
 bool VulkanCompute::RunWeightBatchQ4KTop1(
