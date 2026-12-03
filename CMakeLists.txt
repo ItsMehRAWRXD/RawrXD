@@ -1200,6 +1200,25 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_greedy.cpp" AND
     endif()
 endif()
 
+# D03-E/F PG06 non-interactive production generate() certification driver.
+# Links the authoritative engine library and invokes the real generate() method.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_generate_verify.cpp")
+    add_executable(deep2_production_generate_verify
+        tests/deep2_production_generate_verify.cpp
+    )
+    target_include_directories(deep2_production_generate_verify PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${_rawrxd_vk_sdk_inc}
+    )
+    target_link_libraries(deep2_production_generate_verify PRIVATE deep2_engine_lib)
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_production_generate_verify PRIVATE Vulkan::Vulkan)
+    endif()
+endif()
+
 # Production timing witness.  Keep this on the same source/link graph as the
 # dispatch-parity auditor: the executor references both the Deep2 GDN Vulkan
 # implementation and the legacy quant-dot Vulkan implementation, whose source

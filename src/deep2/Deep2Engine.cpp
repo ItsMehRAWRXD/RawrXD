@@ -9728,18 +9728,19 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                     position, stateRms, stateNorm, config.hiddenDim);
         }
 
-        // Hard gate: reject invalid logits
-        int nonFinite = B3_CountNonFinite(logits, config.vocabSize);
-        std::printf("[DBG] nonFiniteLogits=%d vocabSize=%zu\n", nonFinite, config.vocabSize);
+        // Hard gate: reject invalid logits. Only meaningful when full logits
+        // were actually computed; the native greedy path bypasses computeLogits
+        // and validates its own token/value in tryNativeGreedyToken.
+        int nonFinite = nativeOk ? 0 : B3_CountNonFinite(logits, config.vocabSize);
+        std::printf("[DBG] nonFiniteLogits=%d vocabSize=%zu native=%d\n", nonFinite, config.vocabSize, nativeOk ? 1 : 0);
         std::fflush(stdout);
-        if (config.vocabSize == 0 || nonFinite != 0)
+        if (!nativeOk && (config.vocabSize == 0 || nonFinite != 0))
         {
             fprintf(stderr, "[B3_FAIL] invalid logits pos=%zu size=%zu\n", position, config.vocabSize);
             return tokensGenerated;
         }
-        // Degenerate / zero-logit forward guard: if every logit is (near-)
-        // equal the distribution carries no information and sampling is
-        // arbitrary. Reject rather than emit garbage.
+        // Degenerate / zero-logit forward guard: only when full logits exist.
+        if (!nativeOk)
         {
             float lmin = logits[0], lmax = logits[0];
             for (size_t i = 1; i < config.vocabSize; ++i) {

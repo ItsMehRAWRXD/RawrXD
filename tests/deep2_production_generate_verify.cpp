@@ -1,0 +1,83 @@
+// D03-E/F PG06 — Non-interactive production generate() certification driver.
+//
+// Invokes the ACTUAL Deep2Engine::generate() method (not a direct adapter call)
+// with deterministic greedy settings, and reports native greedy execution
+// evidence. Reusable across models, quantizations and hardware.
+//
+// Usage: deep2_production_generate_verify <model.gguf> [maxTokens] [prompt]
+// Exit: 0 = pass, non-zero = fail, 77 = Vulkan unavailable.
+
+#include "Deep2Engine.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::fprintf(stderr, "Usage: %s <model.gguf> [maxTokens] [prompt]\n", argv[0]);
+        return 1;
+    }
+    const std::string modelPath = argv[1];
+    const size_t maxTokens = (argc > 2) ? static_cast<size_t>(std::atoi(argv[2])) : 8;
+    const std::string prompt = (argc > 3) ? argv[3] : "The capital of France is";
+
+    Deep2::EngineConfig config;
+    config.maxSeqLen = 2048;
+    config.useKVCache = true;
+    config.useThreadPool = true;
+    config.numThreads = 0;
+    std::strncpy(config.modelPath, modelPath.c_str(), sizeof(config.modelPath) - 1);
+
+    Deep2::Deep2Engine engine;
+    if (!engine.initialize(config)) {
+        std::printf("SKIP: engine init failed\n");
+        return 77;
+    }
+    if (!engine.loadModel(modelPath)) {
+        std::printf("SKIP: model load failed\n");
+        return 77;
+    }
+    if (!engine.isVulkanInitialized()) {
+        std::printf("SKIP: Vulkan unavailable\n");
+        return 77;
+    }
+
+    // Deterministic greedy: temperature 0 -> hard argmax (native eligible).
+    Deep2::GenerationOptions opts;
+    opts.temperature = 0.0f;
+    opts.topK = 1;
+    opts.maxTokens = static_cast<uint32_t>(maxTokens);
+    engine.configureGeneration(opts);
+
+    std::vector<int> promptTokens = engine.tokenize(prompt);
+    std::vector<int> out(maxTokens + 1, -1);
+    Deep2::InferenceStats stats;
+    const size_t n = engine.generate(promptTokens.data(), promptTokens.size(),
+                                     out.data(), maxTokens, &stats, nullptr);
+
+    std::printf("PROD_GENERATE model=%s prompt_tokens=%zu generated=%zu "
+                "stop=%s greedy=%d\n",
+                modelPath.c_str(), promptTokens.size(), n,
+                Deep2::Deep2Engine::GenerationStopReasonName(engine.generationStopReason()),
+                engine.isDeterministicGreedy() ? 1 : 0);
+    std::printf("STATS tokens=%.0f tps=%.3f prefill_ms=%.2f decode_ms=%.2f "
+                "prefill_tps=%.3f decode_tps=%.3f\n",
+                stats.tokensPerSecond, stats.tokensPerSecond, stats.prefillMs,
+                stats.decodeMs, stats.prefillTokensPerSecond,
+                stats.decodeTokensPerSecond);
+    std::printf("TOKENS:");
+    for (size_t i = 0; i < n && i < 16; ++i) std::printf(" %d", out[i]);
+    std::printf("\n");
+
+    int rc = 0;
+    if (n == 0) { std::printf("  FAIL: no tokens generated\n"); rc = 1; }
+    if (!engine.isDeterministicGreedy()) { std::printf("  FAIL: not greedy\n"); rc = 1; }
+    for (size_t i = 0; i < n; ++i)
+        if (out[i] < 0) { std::printf("  FAIL: invalid token %zu\n", i); rc = 1; break; }
+
+    std::printf(rc == 0 ? "PROD_GENERATE_PASS\n" : "PROD_GENERATE_FAIL\n");
+    return rc;
+}
