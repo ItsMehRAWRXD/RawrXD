@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
         return 77;
     }
     if (cpuRef) engine.enableVulkan(false); // independent CPU reference
+    else if (argc > 4) { engine.setVulkanDeviceNeedle(argv[4]); engine.enableVulkan(true); }
     if (!engine.loadModel(modelPath)) {
         std::printf("SKIP: model load failed\n");
         return 77;
