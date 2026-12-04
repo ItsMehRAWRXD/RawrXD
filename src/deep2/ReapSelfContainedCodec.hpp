@@ -1540,7 +1540,7 @@ public:
             // Decode the bounded requested range once, then upload one device
             // lease. This handles LZ/RLE/raw records without creating one
             // synchronous Vulkan submission per package block.
-            if (!gpuUpload_) return false;
+            if (!gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
             std::vector<uint8_t> assembled(static_cast<size_t>(bytes), 0);
             uint64_t copied = 0;
             for (const Item& item : items) {
@@ -1605,9 +1605,16 @@ public:
                              int& leaseOut) {
         leaseOut = -1;
         std::vector<DeviceSpan> spans;
-        if (!decodeRangeToDevice(offset, bytes, spans)) return false;
-        if (spans.empty()) return bytes == 0;
+        static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+        if (!decodeRangeToDevice(offset, bytes, spans)) {
+            if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=decode_range_failed\n",
+                                         (unsigned long long)offset, (unsigned long long)bytes);
+            return false;
+        }
+        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return bytes == 0; }
         leaseOut = fn(bytes, offset, spans);
+        if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
+                                     (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
         return leaseOut >= 0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {

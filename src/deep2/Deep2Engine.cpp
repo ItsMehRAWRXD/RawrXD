@@ -15176,9 +15176,14 @@ void Deep2Engine::enableElasticResidency(bool enable)
                         return backend->CompleteEntropyTicketToLease(
                             ticket, 30000000000ull);
                     });
+                // PDR04: mixed-codec contiguous ranges REQUIRE the bounded upload
+                // callback (ReapSelfContainedCodec decodeRangeToDevice mixedCodec
+                // path). Without it those ranges fail silently. Enable by default;
+                // an explicit RAWRXD_REAPSELF_GPU_MIXED_UPLOAD=0 opts out.
                 const bool enableMixedCodecUpload = [] {
                     const char* v = std::getenv("RAWRXD_REAPSELF_GPU_MIXED_UPLOAD");
-                    return v && v[0] == '1' && v[1] == '\0';
+                    if (!v) return true;
+                    return !(v[0] == '0' && v[1] == '\0');
                 }();
                 if (enableMixedCodecUpload) {
                     pkg->reader().setGpuUpload(

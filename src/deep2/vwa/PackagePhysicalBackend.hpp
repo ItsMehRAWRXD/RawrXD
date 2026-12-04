@@ -64,9 +64,15 @@ public:
     using DeviceSpan = Deep2::ReapSelf::PackageReader::DeviceSpan;
     void setDeviceAssembler(AssembleFn fn) { deviceAssembler_ = std::move(fn); }
     bool ReadDevice(uint64_t off, uint64_t n, int& leaseOut) {
-        if (!deviceAssembler_) return false;
-        // PDR01: bounded, env-gated device-path instrumentation (one line/call).
+        // PDR03-B2: capture the exact silent-failure reason (no device assembler).
         static const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+        if (!deviceAssembler_) {
+            if (trace)
+                std::fprintf(stderr, "[PKG_READDEV] off=%llu n=%llu lease=-1 ok=0 why=no_device_assembler\n",
+                             (unsigned long long)off, (unsigned long long)n);
+            return false;
+        }
+        // PDR01: bounded, env-gated device-path instrumentation (one line/call).
         const bool ok = reader_.assembleRangeDevice(off, n, deviceAssembler_, leaseOut);
         if (trace)
             std::fprintf(stderr, "[PKG_READDEV] off=%llu n=%llu lease=%d ok=%d\n",
