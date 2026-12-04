@@ -830,6 +830,14 @@ bool VulkanCompute::createPipelines() {
         (void)createPipelineFromFile(
             am,qSetLayout_,sizeof(ArgmaxPush),
             argmaxPipelineLayout_,argmaxPipeline_);
+    // D03-F F05-C: dedicated numerical-summary argmax pipeline (private layout).
+    {
+        const std::string asm_ = shaderPath("deep2_argmax_summary.spv");
+        if(!asm_.empty())
+            (void)createPipelineFromFile(
+                asm_,argmaxSummarySetLayout_,sizeof(ArgmaxPush),
+                argmaxSummaryPipelineLayout_,argmaxSummaryPipeline_);
+    }
     if(!so.empty())
         (void)createPipelineFromFile(
             so,opsSetLayout_,sizeof(SpecOpsPush),
