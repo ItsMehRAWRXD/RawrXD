@@ -97,4 +97,13 @@ Driver `validate_driver.cpp` (parses both GGUFs via ReapTransform::parseSource, 
 - Cosine 0.9518 / NRMSE 0.327 are the measured Q2_K (2.6 bpw) degradation and feed U03-C semantic evaluation; they are NOT a structural failure and NOT a semantic certification.
 - Remaining: U03-B REAPSELF per-tensor equivalence, U03-C semantic, U03-D standalone execution, U04+ encoders.
 
+## U03-C1 — METRIC PROVENANCE (2026-12-04)
+The U03-A cosine (0.9518) and NRMSE (0.327) are **TENSOR-WEIGHT** metrics, NOT logits, activations, or intelligence:
+- **What is compared**: dequantized fp32 **weight values**. For each of the 56 transformed tensors, source Q4_K blocks are decoded (`DecodeQ4`) to `before[i]` and destination Q2_K blocks decoded (`DecodeQ2`) to `after[i]`, per 256-element block.
+- **Aggregation**: global, element-weighted over **all 645,922,816 weight elements** across the 56 transformed tensors (the 145 copied tensors are byte-exact and contribute no error).
+- **Definitions**: MAE = Σ|before−after|/N; RMSE = √(Σ(before−after)²/N); **NRMSE = RMSE / RMS(before)** (denominator = RMS of source Q4_K dequantized weights, N=645,922,816); **cosine = Σ(before·after) / (√Σbefore² · √Σafter²)**.
+- **Nonfinite**: 0.
+- **Interpretation (explicit)**: cosine 0.9518 means the transformed weight vectors are directionally similar to the source weights; it is **not** a percentage of reasoning/intelligence retained. Logit-level cosine, perplexity, KL divergence and task accuracy (U03-C2/C3) are **NOT measured** and require running both models with a fixed corpus and teacher-forced logits — blocked pending a working execution path (U03-D) and an eval harness. Thresholds are NOT yet applied.
+- Remaining: U03-C2/C3 semantic (needs execution), U03-D standalone exec fix, U04+ encoders.
+
 No new quantized weights were produced this session. The exact reproducible blocker is the missing transformed-GGUF writer + dense planner + `quantize` CLI command; the Q4_K→Q2_K encoder primitive is present and verified.
