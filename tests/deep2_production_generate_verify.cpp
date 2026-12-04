@@ -77,13 +77,18 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < n && i < 16; ++i) std::printf(" %d", out[i]);
     std::printf("\n");
 
-    uint64_t c[5] = {0,0,0,0,0};
+    uint64_t c[9] = {0,0,0,0,0,0,0,0,0};
     Deep2_GetNativeGreedyCounters(c);
     std::printf("NATIVE_COUNTERS attempts=%llu completions=%llu gemv=%llu "
                 "argmax=%llu full_logit=%llu\n",
                 (unsigned long long)c[0], (unsigned long long)c[1],
                 (unsigned long long)c[2], (unsigned long long)c[3],
                 (unsigned long long)c[4]);
+    std::printf("SUMMARY_COUNTERS attempts=%llu completions=%llu rejections=%llu "
+                "publications=%llu logical_bytes=%llu\n",
+                (unsigned long long)c[5], (unsigned long long)c[6],
+                (unsigned long long)c[7], (unsigned long long)c[8],
+                (unsigned long long)(c[8] * 20ull));
 
     int rc = 0;
     if (n == 0) { std::printf("  FAIL: no tokens generated\n"); rc = 1; }

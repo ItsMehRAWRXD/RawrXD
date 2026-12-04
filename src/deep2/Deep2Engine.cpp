@@ -7387,6 +7387,11 @@ static std::atomic<uint64_t> g_moeNativeGreedyCompletions{0};
 static std::atomic<uint64_t> g_moeNativeGemvCompletions{0};
 static std::atomic<uint64_t> g_moeNativeArgmaxCompletions{0};
 static std::atomic<uint64_t> g_moeFullLogitComputations{0};
+// D03-F F05-H1: explicit numerical-summary dispatch counters (production-only).
+static std::atomic<uint64_t> g_moeSummaryAttempts{0};
+static std::atomic<uint64_t> g_moeSummaryCompletions{0};
+static std::atomic<uint64_t> g_moeSummaryRejections{0};
+static std::atomic<uint64_t> g_moeTokenPublications{0};
 
 namespace
 {
@@ -14576,6 +14581,10 @@ extern "C" void Deep2_GetNativeGreedyCounters(uint64_t* out) {
     out[2] = g_moeNativeGemvCompletions.load(std::memory_order_relaxed);
     out[3] = g_moeNativeArgmaxCompletions.load(std::memory_order_relaxed);
     out[4] = g_moeFullLogitComputations.load(std::memory_order_relaxed);
+    out[5] = g_moeSummaryAttempts.load(std::memory_order_relaxed);
+    out[6] = g_moeSummaryCompletions.load(std::memory_order_relaxed);
+    out[7] = g_moeSummaryRejections.load(std::memory_order_relaxed);
+    out[8] = g_moeTokenPublications.load(std::memory_order_relaxed);
 }
 bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
 {
@@ -14624,6 +14633,7 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
     const uint32_t rows = static_cast<uint32_t>(config.vocabSize);
     const uint32_t cols = static_cast<uint32_t>(config.hiddenDim);
     g_moeNativeGreedyAttempts.fetch_add(1, std::memory_order_relaxed);
+    g_moeSummaryAttempts.fetch_add(1, std::memory_order_relaxed);
     uint32_t token = 0xFFFFFFFFu;
     float value = -FLT_MAX, minv = FLT_MAX;
     uint32_t nfc = 0, vcc = 0;
@@ -14634,14 +14644,18 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
         return false;
     g_moeNativeGemvCompletions.fetch_add(1, std::memory_order_relaxed);
     g_moeNativeArgmaxCompletions.fetch_add(1, std::memory_order_relaxed);
+    g_moeSummaryCompletions.fetch_add(1, std::memory_order_relaxed);
     // Legacy-compatible numerical acceptance (matches generate() full-logit gate):
     // valid-count must equal rows (all finite), no nonfinite values, finite
     // max/min, and the degenerate range must be >= 1e-6. Reject otherwise.
     if (token >= rows || vcc != rows || nfc != 0 ||
         !std::isfinite(value) || !std::isfinite(minv) ||
-        value < minv || (value - minv) < 1e-6f)
+        value < minv || (value - minv) < 1e-6f) {
+        g_moeSummaryRejections.fetch_add(1, std::memory_order_relaxed);
         return false;
+    }
     g_moeNativeGreedyCompletions.fetch_add(1, std::memory_order_relaxed);
+    g_moeTokenPublications.fetch_add(1, std::memory_order_relaxed);
     nextToken = static_cast<int>(token);
     return true;
 }
