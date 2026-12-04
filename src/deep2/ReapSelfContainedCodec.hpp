@@ -1525,7 +1525,17 @@ public:
             if (r.enc != Enc::Entropy) mixedCodec = true;
             items.push_back({i, r, begin, end});
         }
-        if (items.empty()) { drtTrace("items_empty"); return false; }
+        if (items.empty()) {
+            if (s_drtTrace) {
+                uint64_t mn = UINT64_MAX, mx = 0;
+                for (uint64_t idx : recordOrder_) { mn = (std::min)(mn, records_[idx].logicalOffset); mx = (std::max)(mx, records_[idx].logicalOffset + records_[idx].decodedBytes); }
+                std::fprintf(stderr, "[PKG_DRT] off=%llu n=%llu why=items_empty catMin=%llu catMax=%llu cov=%s\n",
+                             (unsigned long long)offset, (unsigned long long)bytes,
+                             (unsigned long long)mn, (unsigned long long)mx,
+                             (offset < mn || offset >= mx) ? "OUTSIDE" : "GAP");
+            }
+            return false;
+        }
         if (mixedCodec) {
             // Decode the bounded requested range once, then upload one device
             // lease. This handles LZ/RLE/raw records without creating one
