@@ -28,7 +28,13 @@ HEAD: 4e85092f9f
   rows/cols/type and the pointer is unchanged but CONTENT differs, the cached weight
   is NOT re-uploaded -> stale weights. Needs verification (does the forward reuse a
   single packedBytes buffer across BF16 tensors of identical shape?).
+- DISPROVEN: Deep2Engine_GpuForward.cpp:1157-1158 `packedBytes = stageLogical(wt, staged)`
+  where `staged` is a FRESH std::vector<uint8_t> per call -> the pointer differs each
+  call -> MatVec `resident_source != weights` triggers a re-upload. No stale-weight hazard.
 - No obvious row/col swap in MatVec itself.
+- REMAINING LEAD: the MatVec ggml-backend workspace graph for LARGE BF16 matrices
+  (FFN/projection) or a numerical/stride issue there. Requires layer-level activation
+  comparison (CPU f32 reference vs Vulkan) to locate the first divergence.
 
 ## Required next diagnostics (not yet executed)
 1. Layer-0 first-divergence: dump BF16 embedding + per-layer activations (CPU reference
