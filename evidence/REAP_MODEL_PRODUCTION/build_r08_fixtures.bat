@@ -18,5 +18,6 @@ cl %COMMON% %SRC%\encoder_fixture.cpp    /Fo:build-r08\ /Fe:build-r08\encoder_fi
 cl %COMMON% %SRC%\writer_fixture.cpp     /Fo:build-r08\ /Fe:build-r08\writer_fixture.exe     /link %LIBS%
 cl %COMMON% %SRC%\writer_override_fixture.cpp /Fo:build-r08\ /Fe:build-r08\writer_override_fixture.exe /link %LIBS%
 cl %COMMON% %SRC%\size_parity_fixture.cpp /Fo:build-r08\ /Fe:build-r08\size_parity_fixture.exe /link %LIBS%
+cl %COMMON% %SRC%\r08_produce.cpp /Fo:build-r08\ /Fe:build-r08\r08_produce.exe /link %LIBS%
 echo BUILD_EXIT=%ERRORLEVEL%
 endlocal
