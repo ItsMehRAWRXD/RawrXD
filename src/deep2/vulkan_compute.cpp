@@ -608,6 +608,33 @@ bool VulkanCompute::createDescriptorSystems() {
     if (vkCreateDescriptorSetLayout(device_, &qi, nullptr, &qSetLayout_) != VK_SUCCESS)
         return false;
 
+    // D03-F F05-B: dedicated 6-binding numerical-summary argmax layout. Private
+    // to the summary pipeline; never modifies qSetLayout_ or the ops contract.
+    VkDescriptorSetLayoutBinding asb[6]{};
+    for (uint32_t i = 0; i < 6; ++i) {
+        asb[i].binding = i;
+        asb[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        asb[i].descriptorCount = 1;
+        asb[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo asi{};
+    asi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    asi.bindingCount = 6;
+    asi.pBindings = asb;
+    if (vkCreateDescriptorSetLayout(device_, &asi, nullptr, &argmaxSummarySetLayout_) != VK_SUCCESS)
+        return false;
+    VkDescriptorPoolSize aps{};
+    aps.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    aps.descriptorCount = 6 * 64; // up to 64 outstanding summary dispatches
+    VkDescriptorPoolCreateInfo api{};
+    api.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    api.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    api.maxSets = 64;
+    api.poolSizeCount = 1;
+    api.pPoolSizes = &aps;
+    if (vkCreateDescriptorPool(device_, &api, nullptr, &argmaxSummaryDescriptorPool_) != VK_SUCCESS)
+        return false;
+
     // Qwen GDN uses seven read-only operands, one persistent read/write state
     // buffer, and one output buffer. Keep this layout distinct from the
     // four-buffer scalar-op layout so shader binding mistakes fail at pipeline
@@ -9989,6 +10016,11 @@ void VulkanCompute::cleanup() {
 
     if(device_ && opsSetLayout_) vkDestroyDescriptorSetLayout(device_,opsSetLayout_,nullptr);
     if(device_ && qSetLayout_) vkDestroyDescriptorSetLayout(device_,qSetLayout_,nullptr);
+    // D03-F F05-B: destroy dedicated summary resources (GPU work already idle).
+    if(device_ && argmaxSummaryPipeline_) { vkDestroyPipeline(device_,argmaxSummaryPipeline_,nullptr); argmaxSummaryPipeline_=VK_NULL_HANDLE; }
+    if(device_ && argmaxSummaryPipelineLayout_) { vkDestroyPipelineLayout(device_,argmaxSummaryPipelineLayout_,nullptr); argmaxSummaryPipelineLayout_=VK_NULL_HANDLE; }
+    if(device_ && argmaxSummaryDescriptorPool_) { vkDestroyDescriptorPool(device_,argmaxSummaryDescriptorPool_,nullptr); argmaxSummaryDescriptorPool_=VK_NULL_HANDLE; }
+    if(device_ && argmaxSummarySetLayout_) vkDestroyDescriptorSetLayout(device_,argmaxSummarySetLayout_,nullptr);
     if(device_ && gdnSetLayout_) vkDestroyDescriptorSetLayout(device_,gdnSetLayout_,nullptr);
     DestroyMoeTopKPipeline();
     if (lmHeadOut_) destroyBuffer(lmHeadOut_);
