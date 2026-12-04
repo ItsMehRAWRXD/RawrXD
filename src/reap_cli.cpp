@@ -1,6 +1,7 @@
 #include "deep2/GGUFLoader.hpp"
 #include "deep2/ReapMoETransformer.hpp"
 #include "deep2/ReapSelfContainedCodec.hpp"
+#include "deep2/ReapTransformedWriter.hpp"
 #include "deep2/Deep2CLIBridge.hpp"
 #include "Deep2Engine.h"
 #include "deep2/ReapSelfContainedCodec.hpp"
@@ -3093,8 +3094,57 @@ static int reapSelfForward(int argc, char** argv) {
     return ok ? 0 : 4;
 }
 
+// C03: rawr-reap quantize <src.gguf> --output <dst.gguf> [--profile preserve|balanced|ultra|minimum] [--dry-run]
+// Physical transformed GGUF writer (COPY_EXACT + Q4_K_TO_Q2_K), planned by ReapDensePlanner.
+static int quantizeCmd(int argc, char** argv) {
+    if (argc < 3) { std::cerr << "usage: rawr-reap quantize <src.gguf> --output <dst.gguf> [--profile preserve|balanced|ultra|minimum] [--dry-run]\n"; return 2; }
+    const std::string src = fs::absolute(fs::path(argv[2])).lexically_normal().string();
+    std::string dst;
+    Deep2::ReapQuant::QuantProfile profile = Deep2::ReapQuant::QuantProfile::BALANCED;
+    bool dryRun = false;
+    for (int i = 3; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--output" && i + 1 < argc) dst = fs::absolute(fs::path(argv[++i])).lexically_normal().string();
+        else if (a == "--profile" && i + 1 < argc) {
+            const std::string p = argv[++i];
+            if (p == "preserve") profile = Deep2::ReapQuant::QuantProfile::PRESERVE;
+            else if (p == "balanced") profile = Deep2::ReapQuant::QuantProfile::BALANCED;
+            else if (p == "ultra") profile = Deep2::ReapQuant::QuantProfile::ULTRA;
+            else if (p == "minimum") profile = Deep2::ReapQuant::QuantProfile::MINIMUM;
+            else { std::cerr << "QUANTIZE_BAD_PROFILE: " << p << "\n"; return 2; }
+        }
+        else if (a == "--dry-run") dryRun = true;
+        else { std::cerr << "QUANTIZE_UNKNOWN_OPTION: " << a << "\n"; return 2; }
+    }
+    if (!dryRun && dst.empty()) { std::cerr << "QUANTIZE_OUTPUT_REQUIRED\n"; return 2; }
+    if (!dryRun && fs::exists(dst) && fs::equivalent(src, dst)) { std::cerr << "QUANTIZE_OUTPUT_EQUALS_SOURCE\n"; return 2; }
+
+    // Dry-run: plan only (pass 1 sizes) via a temporary transform to a throwaway path is wasteful;
+    // instead run writeTransformed to the real output only when not dry-run. For dry-run we still
+    // need the plan, so execute the writer to a temp file then discard.
+    std::string target = dst;
+    if (dryRun) target = (fs::temp_directory_path() / "rawr_quantize_dryrun.gguf").string();
+
+    Deep2::ReapTransform::TransformResult R = Deep2::ReapTransform::writeTransformed(src, target, profile);
+    if (!R.success) { std::cerr << "QUANTIZE_FAILED: " << R.error << "\n"; return 1; }
+    if (dryRun) { std::error_code ec; fs::remove(target, ec); }
+
+    const char* profName = profile == Deep2::ReapQuant::QuantProfile::PRESERVE ? "preserve"
+                         : profile == Deep2::ReapQuant::QuantProfile::BALANCED ? "balanced"
+                         : profile == Deep2::ReapQuant::QuantProfile::ULTRA ? "ultra" : "minimum";
+    std::cout << "{\"status\":\"" << (dryRun ? "QUANTIZE_DRYRUN" : "QUANTIZED")
+              << "\",\"profile\":\"" << profName << "\",\"source\":\"" << src << "\"";
+    if (!dryRun) std::cout << ",\"output\":\"" << dst << "\"";
+    std::cout << ",\"source_bytes\":" << R.sourceBytes << ",\"output_bytes\":" << R.outputBytes
+              << ",\"total_tensors\":" << R.totalTensors
+              << ",\"transformed_tensors\":" << R.transformedTensors
+              << ",\"copied_tensors\":" << R.copiedTensors << "}\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "auto") return autoPipeline(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "quantize") return quantizeCmd(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "wrap") return wrapRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "verify-rom") return verifyRom(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "rom-read") return romRead(argc, argv);

@@ -73,4 +73,13 @@ The transformed-GGUF writer (Q03/Q04) and `quantize` CLI (Q11) are still missing
 ### Remaining (W07/W08 + beyond)
 `rawr-reap quantize` CLI subcommand + production build (W07/W08) not yet wired (the standalone driver is the verified reference). W12 runtime/quality, W13+ encoder expansion, W14 MoE, W15 waves remain.
 
+## U01 — PRODUCTION QUANTIZE CLI (2026-12-04)
+- `quantizeCmd` wired in `src/reap_cli.cpp` (dispatch `rawr-reap quantize <src> --output <dst> [--profile preserve|balanced|ultra|minimum] [--dry-run]`), using `ReapTransform::writeTransformed` + `ReapDensePlanner`.
+- **Build**: `cmake --build build-n02 --target rawr-reap` under vcvars64 → `BUILD_OK`, `bin-msvc\rawr-reap.exe` relinked.
+- **Dry-run**: `QUANTIZE_DRYRUN` 201 tensors, 56 transformed, 145 copied, 668,788,096 → 517,399,936 B (matches driver).
+- **Real**: `QUANTIZED` → `E:\reap_prod\tinyllama\tinyllama-cli-balanced-Q2K.gguf`.
+- **CLI ≡ driver**: SHA-256 of CLI output `DA01236763C253DB4CC8E10856BE07E81956D37962FFCA60006BB33DE36570FE` == driver output (identical bytes).
+- **Regression**: encoder fixtures 34/34 PASS, writer fixtures 22/22 PASS.
+- U01 DONE. Remaining: U02 hardening, U03 quality/execution, U04+ encoder expansion, U05/U06 first-gen, U07 dense wave, U08-U12 MoE/hybrid, U13-U18 packaging/cert/publication.
+
 No new quantized weights were produced this session. The exact reproducible blocker is the missing transformed-GGUF writer + dense planner + `quantize` CLI command; the Q4_K→Q2_K encoder primitive is present and verified.
