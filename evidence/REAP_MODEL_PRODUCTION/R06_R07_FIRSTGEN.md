@@ -1,5 +1,14 @@
 # R06/R07 — NATIVE SAFETENSORS INGESTION + FIRST-GENERATION PRODUCTION (2026-12-04)
 
+## ST07-A — ARCHITECTURE EQUIVALENCE (2026-12-04) — DEFECT FOUND + FIXED
+- Method: compare native BF16 GGUF tensors vs dequantized reference Q4_K GGUF (same original model, official llama.cpp layout). `verify_arch.cpp`.
+- **Found defect**: `attn_q`/`attn_k` cosine ~0.02 (uncorrelated) while v/o/embed/ffn ~0.997 → **missing Q/K rotary-layout permutation**.
+- **Fix**: added llama.cpp Q/K permutation `[n_head,2,head_dim/2,in]→transpose(1,2)→[n_head,head_dim/2,2,in]` (N_HEAD=32, N_HEAD_KV=4, HEAD_DIM=64) for attn_q/attn_k only (V/O NOT permuted) in `safetensors_to_gguf.cpp`.
+- **Re-verify**: COMPARED=135, LOW_COSINE(<0.99)=0, WORST=0.995283 (Q4_K reference error) → `ST07A_ARCH_EQUIVALENCE_PASS`.
+- **Corrected BF16 GGUF**: `tinyllama-original-bf16.gguf` 2,201,806,208 B, SHA-256 `8A539972739E8D6927C2B0A31DE99434FE8C34F00D8AF377AB2E8ABC9A548F5F`.
+- First-gen BALANCED/ULTRA REGENERATED from corrected BF16 (affected artifacts): BALANCED SHA `877F4FE7CE30D09800BEB4F353DE36E21FFD0D64B050BEC03FBCE4404985FFD9`, ULTRA SHA `7ECF30F93620692324AD7F943F2074F0066958B6DCE23CBAC05D1EDB37E8E17E` (sizes unchanged: 1,139,205,504 / 629,253,504 B).
+- Remaining ST07-A items: tokenizer/chat-template independent equivalence, precision-specific metadata (file_type set to 1 MOSTLY_F16 for BF16), upstream revision/license (TinyLlama-1.1B-Chat-v1.0 @ main, Apache-2.0).
+
 ## ST01-ST08 — native ingestion (DONE, no Python)
 - Converter: `evidence/REAP_MODEL_PRODUCTION/safetensors_to_gguf.cpp` (C++17, nlohmann/json + ReapTransform).
 - Reused: `ReapTransform::parseSource` (prefix/tensor parse), `typeGeometry`, `alignUp`, `skipValue`; same-model Q4_K GGUF metadata prefix (tokenizer/architecture authoritative for this exact model); config.json cross-check.

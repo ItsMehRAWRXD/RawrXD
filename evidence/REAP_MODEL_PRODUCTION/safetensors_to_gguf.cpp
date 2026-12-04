@@ -133,7 +133,22 @@ int main(int argc, char** argv) {
         if (ftFound && ftOff + 4 <= pfx.size()) wrU32(pfx.data() + ftOff, 1u); // MOSTLY_F16
     }
 
-    // --- Write output: prefix + BF16 payloads ---
+    // --- Write output: prefix + BF16 payloads (with Q/K rotary permutation) ---
+    // llama.cpp permutes attention Q/K output rows: [n_head,2,head_dim/2,in] ->
+    // transpose(1,2) -> [n_head,head_dim/2,2,in]. V and O are NOT permuted.
+    const int N_HEAD = 32, N_HEAD_KV = 4, HEAD_DIM = 64; // TinyLlama config
+    auto permuteQK = [&](std::vector<uint8_t>& data, int n_head, uint64_t in) {
+        const int half = HEAD_DIM / 2;
+        std::vector<uint8_t> out(data.size());
+        for (int h = 0; h < n_head; ++h)
+            for (int d = 0; d < half; ++d)
+                for (int r = 0; r < 2; ++r) {
+                    uint64_t oldRow = (uint64_t)h * 2 * half + (uint64_t)r * half + d;
+                    uint64_t newRow = (uint64_t)h * half * 2 + (uint64_t)d * 2 + r;
+                    std::memcpy(out.data() + newRow * in * 2, data.data() + oldRow * in * 2, in * 2);
+                }
+        data.swap(out);
+    };
     std::ofstream out(outPath, std::ios::binary);
     if (!out) { std::printf("cannot open output\n"); return 1; }
     out.write((char*)pfx.data(), (std::streamsize)pfx.size());
@@ -142,12 +157,23 @@ int main(int argc, char** argv) {
         const uint64_t target = dataStart + r.dstOff;
         if (target > outPos) { std::vector<uint8_t> pad((size_t)(target - outPos), 0); out.write((char*)pad.data(), (std::streamsize)pad.size()); outPos = target; }
         st.clear(); st.seekg((std::streamoff)r.stOff);
-        uint64_t left = r.sizeBytes; std::vector<uint8_t> chunk(1u << 20);
-        while (left) {
-            size_t want = (size_t)std::min<uint64_t>(left, chunk.size());
-            st.read((char*)chunk.data(), (std::streamsize)want);
-            if (st.gcount() != (std::streamsize)want) { std::printf("short tensor read %s\n", r.name.c_str()); return 1; }
-            out.write((char*)chunk.data(), (std::streamsize)want); left -= want;
+        const bool isQ = r.name.find("attn_q") != std::string::npos;
+        const bool isK = r.name.find("attn_k") != std::string::npos;
+        if (isQ || isK) {
+            // Read whole tensor, permute Q/K rows, write.
+            std::vector<uint8_t> buf((size_t)r.sizeBytes);
+            st.read((char*)buf.data(), (std::streamsize)r.sizeBytes);
+            if (st.gcount() != (std::streamsize)r.sizeBytes) { std::printf("short tensor read %s\n", r.name.c_str()); return 1; }
+            permuteQK(buf, isQ ? N_HEAD : N_HEAD_KV, (uint64_t)r.shape[0]);
+            out.write((char*)buf.data(), (std::streamsize)buf.size());
+        } else {
+            uint64_t left = r.sizeBytes; std::vector<uint8_t> chunk(1u << 20);
+            while (left) {
+                size_t want = (size_t)std::min<uint64_t>(left, chunk.size());
+                st.read((char*)chunk.data(), (std::streamsize)want);
+                if (st.gcount() != (std::streamsize)want) { std::printf("short tensor read %s\n", r.name.c_str()); return 1; }
+                out.write((char*)chunk.data(), (std::streamsize)want); left -= want;
+            }
         }
         outPos += r.sizeBytes;
     }
