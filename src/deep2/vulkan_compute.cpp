@@ -2373,6 +2373,111 @@ bool VulkanCompute::DispatchGemvQuantLmHeadArgmax(
     return true;
 }
 
+// D03-F F05-D: device-resident numerical-summary greedy. Reuses the device
+// logits, then runs the dedicated 6-binding summary pipeline and reads back the
+// 20-byte summary (max, index, min, nonfinite count, valid count).
+bool VulkanCompute::DispatchGemvQuantLmHeadArgmaxSummary(
+    int type, const void* packed, size_t bytes, DeviceBuf& input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token, float& value,
+    float& minv, uint32_t& nfc, uint32_t& vcc)
+{
+    token = 0xFFFFFFFFu;
+    value = -FLT_MAX;
+    minv = FLT_MAX;
+    nfc = 0u;
+    vcc = 0u;
+    if (!argmaxSummaryPipeline_ || !argmaxSummaryDescriptorPool_ ||
+        !argmaxSummarySetLayout_ || !rows) return false;
+    DeviceBuf* logits = nullptr;
+    if (!DispatchGemvQuantLmHeadDevice(type, packed, bytes, input, rows, cols,
+                                       cacheKey, logits))
+        return false;
+    DeviceBuf maxBuf = AllocDeviceBuffer(sizeof(float));
+    DeviceBuf idxBuf = AllocDeviceBuffer(sizeof(uint32_t));
+    DeviceBuf minBuf = AllocDeviceBuffer(sizeof(float));
+    DeviceBuf nfBuf  = AllocDeviceBuffer(sizeof(uint32_t));
+    DeviceBuf vcBuf  = AllocDeviceBuffer(sizeof(uint32_t));
+    if (!maxBuf || !idxBuf || !minBuf || !nfBuf || !vcBuf) {
+        if (maxBuf) FreeDeviceBuffer(maxBuf);
+        if (idxBuf) FreeDeviceBuffer(idxBuf);
+        if (minBuf) FreeDeviceBuffer(minBuf);
+        if (nfBuf)  FreeDeviceBuffer(nfBuf);
+        if (vcBuf)  FreeDeviceBuffer(vcBuf);
+        return false;
+    }
+    // Allocate a descriptor set from the dedicated pool.
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = argmaxSummaryDescriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &argmaxSummarySetLayout_;
+    VkResult ar = vkAllocateDescriptorSets(device_, &ai, &set);
+    if (ar != VK_SUCCESS || !set) {
+        FreeDeviceBuffer(maxBuf); FreeDeviceBuffer(idxBuf); FreeDeviceBuffer(minBuf);
+        FreeDeviceBuffer(nfBuf); FreeDeviceBuffer(vcBuf);
+        return false;
+    }
+    DeviceBuf* bufs[6] = { logits, &maxBuf, &idxBuf, &minBuf, &nfBuf, &vcBuf };
+    VkDescriptorBufferInfo bi[6]{};
+    for (uint32_t i = 0; i < 6; ++i) {
+        bi[i].buffer = bufs[i]->buffer;
+        bi[i].offset = 0;
+        bi[i].range = bufs[i]->size;
+    }
+    VkWriteDescriptorSet w[6]{};
+    for (uint32_t i = 0; i < 6; ++i) {
+        w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w[i].dstSet = set;
+        w[i].dstBinding = i;
+        w[i].dstArrayElement = 0;
+        w[i].descriptorCount = 1;
+        w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        w[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 6, w, 0, nullptr);
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    const bool own = !fused_;
+    if (own && !beginCommand(cmd, query, true)) {
+        vkFreeDescriptorSets(device_, argmaxSummaryDescriptorPool_, 1, &set);
+        FreeDeviceBuffer(maxBuf); FreeDeviceBuffer(idxBuf); FreeDeviceBuffer(minBuf);
+        FreeDeviceBuffer(nfBuf); FreeDeviceBuffer(vcBuf);
+        return false;
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, argmaxSummaryPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
+        argmaxSummaryPipelineLayout_, 0, 1, &set, 0, nullptr);
+    ArgmaxPush p{rows, 1u};
+    vkCmdPushConstants(cmd, argmaxSummaryPipelineLayout_,
+        VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(p), &p);
+    vkCmdDispatch(cmd, 1u, 1, 1);
+    recordComputeBarrier(cmd);
+    bool ok = true;
+    if (own)
+        ok = endSubmitWait(cmd, query, GpuWorkKind::ModelCompute, 0, workEpoch_, nullptr);
+    uint32_t index = 0xFFFFFFFFu;
+    float mx = -FLT_MAX, mn = FLT_MAX;
+    uint32_t nf = 0, vc = 0;
+    if (ok)
+        ok = DownloadBufIsolated(maxBuf, &mx, sizeof(mx)) &&
+             DownloadBufIsolated(idxBuf, &index, sizeof(index)) &&
+             DownloadBufIsolated(minBuf, &mn, sizeof(mn)) &&
+             DownloadBufIsolated(nfBuf, &nf, sizeof(nf)) &&
+             DownloadBufIsolated(vcBuf, &vc, sizeof(vc));
+    vkFreeDescriptorSets(device_, argmaxSummaryDescriptorPool_, 1, &set);
+    FreeDeviceBuffer(maxBuf); FreeDeviceBuffer(idxBuf); FreeDeviceBuffer(minBuf);
+    FreeDeviceBuffer(nfBuf); FreeDeviceBuffer(vcBuf);
+    if (!ok || index >= rows) return false;
+    token = index;
+    value = mx;
+    minv = mn;
+    nfc = nf;
+    vcc = vc;
+    return true;
+}
+
 bool VulkanCompute::DispatchGemvQuantLargeInput(
     int type, const void* packed, size_t bytes, const float* input,
     uint32_t rows, uint32_t cols, uint64_t cacheKey, float* output)

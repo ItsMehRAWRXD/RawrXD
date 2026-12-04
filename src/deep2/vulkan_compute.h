@@ -556,6 +556,13 @@ public:
     bool DispatchGemvQuantLmHeadArgmax(int type, const void* packed, size_t bytes,
                                        DeviceBuf& input, uint32_t rows, uint32_t cols,
                                        uint64_t cacheKey, uint32_t& token, float& value);
+    // D03-F F05-D: device-resident numerical-summary greedy. Returns max value,
+    // selected index, min value, nonfinite count and valid count (20-byte logical
+    // summary). Full logits stay device-resident; no full-vocab host readback.
+    bool DispatchGemvQuantLmHeadArgmaxSummary(int type, const void* packed, size_t bytes,
+                                              DeviceBuf& input, uint32_t rows, uint32_t cols,
+                                              uint64_t cacheKey, uint32_t& token, float& value,
+                                              float& minv, uint32_t& nfc, uint32_t& vcc);
     // Large-input GEMV (cols > shared normed arena, e.g. attn_output cols=2*hidden).
     // Uses dedicated input + output buffers sized to actual geometry.
     bool DispatchGemvQuantLargeInput(int type, const void* packed, size_t bytes,
