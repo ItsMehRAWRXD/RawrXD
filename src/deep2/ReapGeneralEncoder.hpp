@@ -113,6 +113,7 @@ inline GeneralConvResult convert(uint32_t srcType, const void* srcPtr, uint64_t 
     if (srcBs > 1) chunk = ((chunk + srcBs - 1) / srcBs) * srcBs;
     if (dstBs > 1) chunk = ((chunk + dstBs - 1) / dstBs) * dstBs;
     std::vector<float> f32(chunk);
+    std::vector<float> outf(chunk); // decoded QUANTIZED output, for error metrics
     uint64_t done = 0;
     // For simplicity/correctness the dst is written block-by-block via a chunked
     // f32 buffer; dstByteCursor tracks packed output.
@@ -146,11 +147,20 @@ inline GeneralConvResult convert(uint32_t srcType, const void* srcPtr, uint64_t 
         if (dstCursor + w > dstCap) { R.error = "destination overflow"; return R; }
         std::memcpy((uint8_t*)dstPtr + dstCursor, tmp.data(), (size_t)w);
         dstCursor += w;
-        // metrics vs reference (reference is f32 of same length, nullable)
+        // metrics vs reference (reference is f32 of same length, nullable).
+        // IMPORTANT: compare against the DECODED QUANTIZED OUTPUT, not the
+        // pre-encode f32 buffer. The pre-encode f32 is the decoded source and is
+        // bit-identical to `reference`, so comparing against it always yields zero
+        // error and hides real quantization distortion. Decode `tmp` (dstType)
+        // back to f32 and measure reference vs that reconstruction.
         if (reference) {
+            std::string oerr;
+            if (!decodeToF32(dstType, tmp.data(), w, n, outf.data(), chunk, oerr)) {
+                R.error = "metric output decode failed: " + oerr; return R;
+            }
             for (uint64_t i = 0; i < n; ++i) {
                 float a = reference[done + i];
-                float b = f32[i];
+                float b = outf[i];
                 if (!std::isfinite(b)) ++nf;
                 double d = (double)b - (double)a;
                 sumSqErr += d * d; sumAbsErr += (d < 0 ? -d : d);
