@@ -91,6 +91,44 @@ public:
         b = DeviceBuf{};  // invalidate -> no double destruction
     }
 
+    // A2-02: move-only RAII ownership for a dedicated device buffer. Releases
+    // on normal return, early return and exceptions. Non-copyable; a moved-from
+    // handle is invalidated so destruction happens exactly once.
+    class OwnedBuf {
+    public:
+        OwnedBuf() = default;
+        OwnedBuf(const OwnedBuf&) = delete;
+        OwnedBuf& operator=(const OwnedBuf&) = delete;
+        OwnedBuf(OwnedBuf&& o) noexcept : owner_(o.owner_), buf_(o.buf_) {
+            o.owner_ = nullptr; o.buf_ = DeviceBuf{};
+        }
+        OwnedBuf& operator=(OwnedBuf&& o) noexcept {
+            if (this != &o) { reset(); owner_ = o.owner_; buf_ = o.buf_;
+                o.owner_ = nullptr; o.buf_ = DeviceBuf{}; }
+            return *this;
+        }
+        ~OwnedBuf() { reset(); }
+        const DeviceBuf& get() const noexcept { return buf_; }
+        DeviceBuf& get() noexcept { return buf_; }
+        bool valid() const noexcept { return owner_ != nullptr && buf_.buffer != VK_NULL_HANDLE; }
+        void reset() noexcept {
+            if (owner_ && buf_.buffer) owner_->ReleaseBuf(buf_);
+            buf_ = DeviceBuf{}; owner_ = nullptr;
+        }
+    private:
+        OwnedBuf(VulkanCompute* owner, DeviceBuf b) : owner_(owner), buf_(b) {}
+        VulkanCompute* owner_ = nullptr;
+        DeviceBuf buf_{};
+        friend class VulkanCompute;
+    };
+
+    // Allocate a dedicated buffer and wrap it in move-only RAII ownership.
+    OwnedBuf MakeOwnedBuf(size_t bytes) {
+        DeviceBuf b = AllocBuf(bytes);
+        if (!b.buffer) return OwnedBuf{};
+        return OwnedBuf{this, b};
+    }
+
     VulkanCompute(const VulkanCompute&)            = delete;
     VulkanCompute& operator=(const VulkanCompute&) = delete;
     VulkanCompute(VulkanCompute&&)                 = delete;
@@ -129,6 +167,13 @@ public:
                                        uint32_t rows, uint32_t cols,
                                        uint64_t cacheKey, uint32_t& token,
                                        float& value);
+    // D03-F F05-E1: numerical-summary greedy (max/index/min/nonfinite/valid).
+    bool DispatchGEMVQuantLmHeadArgmaxSummary(int ggmlType, const void* packed,
+                                              size_t bytes, const float* input,
+                                              uint32_t rows, uint32_t cols,
+                                              uint64_t cacheKey, uint32_t& token,
+                                              float& value, float& minv,
+                                              uint32_t& nfc, uint32_t& vcc);
 
     // Fused decode kernels.
     bool DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
@@ -453,7 +498,9 @@ public:
                             DeviceBuf& input,
                             DeviceBuf& output,
                             uint32_t hidden,
-                            uint32_t intermediate);
+                            uint32_t intermediate,
+                            bool reluSquared = false,
+                            bool siluOnly = false);
 
 private:
     // Host-side preparation of a quantized weight into a resident F32 window.

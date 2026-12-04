@@ -14624,16 +14624,23 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
     const uint32_t rows = static_cast<uint32_t>(config.vocabSize);
     const uint32_t cols = static_cast<uint32_t>(config.hiddenDim);
     g_moeNativeGreedyAttempts.fetch_add(1, std::memory_order_relaxed);
-    uint32_t token = 0;
-    float value = 0.0f;
-    if (!vc->DispatchGEMVQuantLmHeadArgmax(
+    uint32_t token = 0xFFFFFFFFu;
+    float value = -FLT_MAX, minv = FLT_MAX;
+    uint32_t nfc = 0, vcc = 0;
+    // D03-F F05-E2/F: device-resident numerical-summary dispatch + protection.
+    if (!vc->DispatchGEMVQuantLmHeadArgmaxSummary(
             type, modelWeights.lmHead.data, modelWeights.lmHead.sizeBytes,
-            h, rows, cols, 0, token, value))
+            h, rows, cols, 0, token, value, minv, nfc, vcc))
         return false;
-    // The adapter completes GEMV then argmax before returning success.
     g_moeNativeGemvCompletions.fetch_add(1, std::memory_order_relaxed);
     g_moeNativeArgmaxCompletions.fetch_add(1, std::memory_order_relaxed);
-    if (token >= rows || !std::isfinite(value)) return false;
+    // Legacy-compatible numerical acceptance (matches generate() full-logit gate):
+    // valid-count must be nonzero, no nonfinite values, finite max/min, and the
+    // degenerate range must be >= 1e-6. Reject via invalid sentinel otherwise.
+    if (token >= rows || vcc == 0 || nfc != 0 ||
+        !std::isfinite(value) || !std::isfinite(minv) ||
+        value < minv || (value - minv) < 1e-6f)
+        return false;
     g_moeNativeGreedyCompletions.fetch_add(1, std::memory_order_relaxed);
     nextToken = static_cast<int>(token);
     return true;

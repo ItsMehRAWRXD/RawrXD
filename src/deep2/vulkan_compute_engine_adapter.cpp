@@ -392,6 +392,34 @@ bool VulkanCompute::DispatchGEMVQuantLmHeadArgmax(
     return true;
 }
 
+// D03-F F05-E1: forward to the backend numerical-summary dispatch.
+bool VulkanCompute::DispatchGEMVQuantLmHeadArgmaxSummary(
+    int ggmlType, const void* packed, size_t bytes, const float* input,
+    uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token,
+    float& value, float& minv, uint32_t& nfc, uint32_t& vcc) {
+    token = 0xFFFFFFFFu;
+    value = -FLT_MAX;
+    minv = FLT_MAX;
+    nfc = 0u;
+    vcc = 0u;
+    if (!backend_ || !packed || !input || rows == 0 || cols == 0) return false;
+    if (!initialized_ && backend_->initialize()) {
+        initialized_ = true;
+        RefreshDeviceInfo(backend_.get(), device_info_);
+    }
+    if (!initialized_) return false;
+    auto& in = backend_->ArenaNormed();
+    const size_t inBytes = static_cast<size_t>(cols) * sizeof(float);
+    if (in.size < inBytes) {
+        if (backend_->ForwardArenaInitialized()) return false;
+        const uint32_t width = rows > cols ? rows : cols;
+        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
+    }
+    if (!backend_->UploadVector(in, input, cols)) return false;
+    return backend_->DispatchGemvQuantLmHeadArgmaxSummary(
+        ggmlType, packed, bytes, in, rows, cols, cacheKey, token, value, minv, nfc, vcc);
+}
+
 uint64_t VulkanCompute::GemvSuccess() const {
     if (gemv_success_ != 0) return gemv_success_;
     return backend_ != nullptr ? static_cast<uint64_t>(backend_->GemvSuccessCount()) : 0;
