@@ -2474,12 +2474,29 @@ bool VulkanCompute::DispatchArgmaxSummary(
     uint32_t index = 0xFFFFFFFFu;
     float mx = -FLT_MAX, mn = FLT_MAX;
     uint32_t nf = 0, vc = 0;
-    if (ok)
-        ok = DownloadBufIsolated(maxBuf, &mx, sizeof(mx)) &&
-             DownloadBufIsolated(idxBuf, &index, sizeof(index)) &&
-             DownloadBufIsolated(minBuf, &mn, sizeof(mn)) &&
-             DownloadBufIsolated(nfBuf, &nf, sizeof(nf)) &&
-             DownloadBufIsolated(vcBuf, &vc, sizeof(vc));
+    if (ok) {
+        // D03-F Sprint 04 (B02): consolidated 20-byte readback. One staging
+        // allocation, one submission, one fence wait instead of five isolated
+        // DownloadBufIsolated calls. Logical layout (per the shader contract):
+        //   0: float32 maximum
+        //   4: uint32  maximum index
+        //   8: float32 minimum
+        //  12: uint32  nonfinite count
+        //  16: uint32  valid count
+        struct Summary20 {
+            float mx; uint32_t idx;
+            float mn; uint32_t nf; uint32_t vc;
+        } s{};
+        static_assert(sizeof(Summary20) == 20, "summary layout must be 20 bytes");
+        const DeviceBuf srcs[5] = { maxBuf, idxBuf, minBuf, nfBuf, vcBuf };
+        const size_t sizes[5] = { sizeof(float), sizeof(uint32_t),
+                                  sizeof(float), sizeof(uint32_t), sizeof(uint32_t) };
+        const VkDeviceSize offs[5] = { 0, 4, 8, 12, 16 };
+        ok = DownloadBufsConsolidated(srcs, sizes, offs, 5, &s, sizeof(s));
+        if (ok) {
+            mx = s.mx; index = s.idx; mn = s.mn; nf = s.nf; vc = s.vc;
+        }
+    }
     vkFreeDescriptorSets(device_, argmaxSummaryDescriptorPool_, 1, &set);
     FreeDeviceBuffer(maxBuf); FreeDeviceBuffer(idxBuf); FreeDeviceBuffer(minBuf);
     FreeDeviceBuffer(nfBuf); FreeDeviceBuffer(vcBuf);
@@ -3215,6 +3232,67 @@ bool VulkanCompute::DownloadBufIsolated(const DeviceBuf& src, void* dst, size_t 
         std::fprintf(stderr,
                      "[GPU] DownloadBufIsolated failed stage=%s bytes=%zu (staging retained)\n",
                      Transfer::StageName(stage), bytes);
+        std::fflush(stderr);
+        vkUnmapMemory(device_, staging.memory);
+        // Intentionally do NOT destroy staging — it may be in-flight.
+    }
+    return ok;
+}
+
+// D03-F Sprint 04 (B02): consolidated multi-buffer readback. One staging
+// allocation, one command buffer with N vkCmdCopyBuffer calls into distinct
+// dst offsets, one fence wait. Eliminates the per-buffer alloc/submit/wait
+// overhead of N DownloadBufIsolated calls while preserving leak-safety.
+bool VulkanCompute::DownloadBufsConsolidated(
+    const DeviceBuf* srcs, const size_t* srcBytes, const VkDeviceSize* dstOffsets,
+    uint32_t count, void* dst, size_t totalBytes)
+{
+    if (lostSeq_.lost) return false;
+    if (!srcs || !srcBytes || !dstOffsets || !count || !dst || !totalBytes)
+        return false;
+
+    DeviceBuf staging{};
+    if (!createBuffer(totalBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                      VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                      staging))
+        return false;
+
+    void* mapped = nullptr;
+    if (vkMapMemory(device_, staging.memory, 0, totalBytes, 0, &mapped) != VK_SUCCESS) {
+        destroyBuffer(staging);
+        return false;
+    }
+
+    VkCommandBuffer cmd{};
+    VkQueryPool query{};
+    const auto stage = Transfer::Execute(
+        [&] { return true; },
+        [&] { return beginCommand(cmd, query, true); },
+        [&] {
+            for (uint32_t i = 0; i < count; ++i) {
+                if (!recordCopy(cmd, srcs[i], staging, srcBytes[i],
+                                0, dstOffsets[i]))
+                    return false;
+            }
+            return true;
+        },
+        [&] { return endSubmitWait(cmd, query, GpuWorkKind::ModelTransfer,
+                                   totalBytes, workEpoch_, nullptr, 30000000000ULL); },
+        [&] {
+            vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+            if (query) vkDestroyQueryPool(device_, query, nullptr);
+        });
+    const bool ok = stage == Transfer::Stage::Complete;
+
+    if (ok) {
+        std::memcpy(dst, mapped, totalBytes);
+        vkUnmapMemory(device_, staging.memory);
+        destroyBuffer(staging);
+    } else {
+        std::fprintf(stderr,
+                     "[GPU] DownloadBufsConsolidated failed stage=%s bytes=%zu (staging retained)\n",
+                     Transfer::StageName(stage), totalBytes);
         std::fflush(stderr);
         vkUnmapMemory(device_, staging.memory);
         // Intentionally do NOT destroy staging — it may be in-flight.

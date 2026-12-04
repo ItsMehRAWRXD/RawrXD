@@ -1961,6 +1961,18 @@ private:
     // for terminal teardown. Returns false on failure (dst not written).
     bool DownloadBufIsolated(const DeviceBuf& src, void* dst, size_t bytes);
 
+    // D03-F Sprint 04 (B02): consolidated readback. Copies `count` separate
+    // device buffers into ONE host-visible staging allocation at the given
+    // byte offsets, records all copies into a single command buffer, and waits
+    // on a SINGLE fence. Replaces N isolated DownloadBufIsolated calls (N buffer
+    // allocs + N submissions + N fence waits) with 1 alloc + 1 submit + 1 wait.
+    // `dst` must hold `totalBytes`. On confirmed completion the staging is
+    // unmapped+destroyed; on ambiguous completion it is RETAINED (leak-safe).
+    // Returns false on failure (dst not written).
+    bool DownloadBufsConsolidated(const DeviceBuf* srcs, const size_t* srcBytes,
+                                  const VkDeviceSize* dstOffsets, uint32_t count,
+                                  void* dst, size_t totalBytes);
+
     bool beginCommand(VkCommandBuffer& cmd, VkQueryPool& query, bool timestamped);
     bool endSubmitWait(VkCommandBuffer cmd, VkQueryPool query,
                        GpuWorkKind kind, uint64_t bytes, uint64_t epoch,
