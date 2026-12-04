@@ -53,3 +53,14 @@ Instrumented binary: build-n02/bin-msvc/rawr-reap.exe (rebuilt with RAWRXD_PKG_T
 STATUS=PDR04_ROOT_CAUSE_CONFIRMED_FIX_APPLIED_BUILT
 B2_DEVICE_RANGES=defect eliminated (no decode_range_failed post-fix)
 FIRST_STANDALONE_TOKEN=PENDING (GPU forward too slow/unstable this run)
+
+## B2 differential via CPU selfcontained-read-range (GPU-independent, deterministic)
+`rawr-reap selfcontained-read-range <pkg> <off> <n>` for the 4 exact ranges:
+  off=114787712 n=294912   rc=0  (was mixed-codec device-fail; records present)
+  off=115082624 n=2359296  rc=0  (pure-Entropy; always ok)
+  off=117441920 n=2359296  rc=0  (was mixed-codec device-fail; records present)
+  off=119801216 n=430080   rc=0  (pure-Entropy; always ok)
+=> CPU logical-range reconstruction is 4/4 byte-exact; package record COVERAGE is
+   complete. The device failure was NOT missing records but the missing gpuUpload_
+   callback for the mixed-codec representation (now wired). This separates the
+   package-runtime defect (fixed) from CLI routing (verified) per the two-path plan.
