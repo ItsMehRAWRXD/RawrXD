@@ -9026,6 +9026,12 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
     // The reason is decided by this run, not inherited from the last one.
     m_generationStop = GenerationStopReason::NONE;
 
+    // D03-F F05-H1-A (Sprint 03 A01): request-local summary accounting. Owned
+    // by this call's stack frame so concurrent generate() calls on the same
+    // engine never reset each other's counters. Snapshotted into lastReqSummary_
+    // once at request end for the export.
+    SummaryRequestCounters reqSummary;
+
     if (!initialized)
     {
         printf("[Deep2Engine] ERROR: Engine not initialized\n");
@@ -9663,14 +9669,28 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         // Eligible only for strict greedy with no full-logit consumers; on
         // success nextToken is produced without computeLogits/host sampleToken.
         int nativeNext = -1;
-        const bool nativeOk = tryNativeGreedyToken(h, nativeNext);
+        const bool nativeOk = tryNativeGreedyToken(h, nativeNext, &reqSummary);
 
         // Compute logits
         ResidencyCounters::BeginLogits();
 
         if (!nativeOk) {
+            // D03-F F05-H1-A: attribute the full-logit path by the ACTUAL GPU
+            // work performed, not mere Vulkan availability. tryVulkanGEMV bumps
+            // gpuFwd_.opSubmits once per completed GPU GEMV (which reads the
+            // result back to host); a delta > 0 across computeLogits proves a
+            // real device->host full-logit transfer occurred.
+            const uint64_t gpuOpsBefore = gpuFwd_.opSubmits;
             computeLogits(h, logits);
             g_moeFullLogitComputations.fetch_add(1, std::memory_order_relaxed);
+            const uint64_t gpuOpsAfter = gpuFwd_.opSubmits;
+            if (gpuOpsAfter > gpuOpsBefore) {
+                reqSummary.fullLogitReadbacks++;
+                reqSummary.fullLogitBytes += (uint64_t)config.vocabSize * sizeof(float);
+            } else {
+                // No GPU GEMV ran: logits were produced on the CPU.
+                reqSummary.cpuFallback++;
+            }
         }
         ResidencyCounters::EndLogits();
         if (B3_LogitsTraceEnabled())
@@ -10043,18 +10063,27 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
     if (m_generationStop == GenerationStopReason::NONE && tokensGenerated > 0)
         m_generationStop = GenerationStopReason::COMPLETED;
 
+    // D03-F F05-H1-A: publish the request-owned counters as the compatibility
+    // snapshot under a short telemetry-only lock (scope-bound completion).
+    {
+        std::lock_guard<std::mutex> lock(reqSummaryMutex_);
+        lastReqSummary_ = reqSummary;
+    }
+
     return tokensGenerated;
     }
     catch (const std::exception& e)
     {
         fprintf(stderr, "[Deep2Engine] generate() exception: %s\n", e.what());
         m_generationStop = GenerationStopReason::EXCEPTION;
+        { std::lock_guard<std::mutex> lock(reqSummaryMutex_); lastReqSummary_ = reqSummary; }
         return 0;
     }
     catch (...)
     {
         fprintf(stderr, "[Deep2Engine] generate() unknown exception\n");
         m_generationStop = GenerationStopReason::EXCEPTION;
+        { std::lock_guard<std::mutex> lock(reqSummaryMutex_); lastReqSummary_ = reqSummary; }
         return 0;
     }
 }
@@ -14586,7 +14615,41 @@ extern "C" void Deep2_GetNativeGreedyCounters(uint64_t* out) {
     out[7] = g_moeSummaryRejections.load(std::memory_order_relaxed);
     out[8] = g_moeTokenPublications.load(std::memory_order_relaxed);
 }
-bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
+
+// D03-F F05-H1-A (Sprint 03 A01): copy the most recently completed generate()
+// request's summary counters into a versioned 12-entry layout. Per-token
+// accounting uses a request-local counter (race-free); this reads the final
+// snapshot. Layout:
+//   [0] attempts            [1] completions         [2] dispatchFailures
+//   [3] rejections          [4] publications        [5] logicalReadbackBytes
+//   [6] fullLogitReadbacks  [7] fullLogitBytes      [8] legacyFallback
+//   [9] cpuFallback        [10] unexpectedLegacyFallback
+//  [11] unexpectedCpuFallback
+// `cap` is the caller's output capacity in entries; requires cap >= 12.
+extern "C" void Deep2_GetRequestSummaryCounters(void* engine, uint64_t* out, size_t cap) {
+    if (!engine || !out || cap < 12) return;
+    static_cast<Deep2::Deep2Engine*>(engine)->GetLastRequestSummaryCounters(out, cap);
+}
+
+void Deep2Engine::GetLastRequestSummaryCounters(uint64_t* out, size_t cap) const {
+    if (!out || cap < 12) return;
+    std::lock_guard<std::mutex> lock(reqSummaryMutex_);
+    const auto& r = lastReqSummary_;
+    out[0]  = r.attempts;
+    out[1]  = r.completions;
+    out[2]  = r.dispatchFailures;
+    out[3]  = r.rejections;
+    out[4]  = r.publications;
+    out[5]  = r.logicalReadbackBytes;
+    out[6]  = r.fullLogitReadbacks;
+    out[7]  = r.fullLogitBytes;
+    out[8]  = r.legacyFallback;
+    out[9]  = r.cpuFallback;
+    out[10] = r.unexpectedLegacyFallback;
+    out[11] = r.unexpectedCpuFallback;
+}
+bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken,
+                                       SummaryRequestCounters* req)
 {
     nextToken = -1;
     if (!h || !deterministicGreedy_) return false;
@@ -14634,28 +14697,45 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
     const uint32_t cols = static_cast<uint32_t>(config.hiddenDim);
     g_moeNativeGreedyAttempts.fetch_add(1, std::memory_order_relaxed);
     g_moeSummaryAttempts.fetch_add(1, std::memory_order_relaxed);
+    req->attempts++;
     uint32_t token = 0xFFFFFFFFu;
     float value = -FLT_MAX, minv = FLT_MAX;
     uint32_t nfc = 0, vcc = 0;
     // D03-F F05-E2/F: device-resident numerical-summary dispatch + protection.
     if (!vc->DispatchGEMVQuantLmHeadArgmaxSummary(
             type, modelWeights.lmHead.data, modelWeights.lmHead.sizeBytes,
-            h, rows, cols, 0, token, value, minv, nfc, vcc))
+            h, rows, cols, 0, token, value, minv, nfc, vcc)) {
+        req->dispatchFailures++;
         return false;
+    }
     g_moeNativeGemvCompletions.fetch_add(1, std::memory_order_relaxed);
     g_moeNativeArgmaxCompletions.fetch_add(1, std::memory_order_relaxed);
     g_moeSummaryCompletions.fetch_add(1, std::memory_order_relaxed);
+    req->completions++;
+    // Logical readback succeeded (20 B) — record independently of publication.
+    req->logicalReadbackBytes += 20;
     // Legacy-compatible numerical acceptance (matches generate() full-logit gate):
     // valid-count must equal rows (all finite), no nonfinite values, finite
     // max/min, and the degenerate range must be >= 1e-6. Reject otherwise.
-    if (token >= rows || vcc != rows || nfc != 0 ||
+    // A01-T04 test-only hook: force the acceptance decision to REJECT after a
+    // genuine successful readback, exercising the real production rejection
+    // accounting branch (completions++, logical_bytes+=20, rejections++,
+    // no publication). Inert unless RAWRXD_TEST_FORCE_SUMMARY_REJECT=1.
+    static const bool s_forceReject = [] {
+        const char* e = std::getenv("RAWRXD_TEST_FORCE_SUMMARY_REJECT");
+        return e && e[0] == '1' && e[1] == '\0';
+    }();
+    if (s_forceReject ||
+        token >= rows || vcc != rows || nfc != 0 ||
         !std::isfinite(value) || !std::isfinite(minv) ||
         value < minv || (value - minv) < 1e-6f) {
         g_moeSummaryRejections.fetch_add(1, std::memory_order_relaxed);
+        req->rejections++;
         return false;
     }
     g_moeNativeGreedyCompletions.fetch_add(1, std::memory_order_relaxed);
     g_moeTokenPublications.fetch_add(1, std::memory_order_relaxed);
+    req->publications++;
     nextToken = static_cast<int>(token);
     return true;
 }

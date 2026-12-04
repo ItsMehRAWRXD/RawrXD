@@ -22,6 +22,11 @@
 
 extern "C" void Deep2_GetNativeGreedyCounters(uint64_t* out);
 
+// D03-F F05-H1-A: capacity-aware request-scoped summary telemetry.
+// Returns via out[12] (requires cap >= 12); fills nothing on invalid args.
+extern "C" void Deep2_GetRequestSummaryCounters(void* engine, uint64_t* out,
+                                                size_t cap);
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "Usage: %s <model.gguf> [maxTokens] [prompt]\n", argv[0]);
@@ -109,6 +114,22 @@ int main(int argc, char** argv) {
                 (unsigned long long)c[5], (unsigned long long)c[6],
                 (unsigned long long)c[7], (unsigned long long)c[8],
                 (unsigned long long)(c[8] * 20ull));
+
+    // D03-F F05-H1-A: request-scoped receipt (authoritative for this request).
+    {
+        uint64_t r[12] = {0};
+        Deep2_GetRequestSummaryCounters(&engine, r, 12);
+        std::printf("REQ_SUMMARY attempts=%llu completions=%llu dispatch_failures=%llu "
+                    "rejections=%llu publications=%llu logical_bytes=%llu "
+                    "full_logit=%llu full_logit_bytes=%llu legacy=%llu cpu=%llu "
+                    "unexpected_legacy=%llu unexpected_cpu=%llu\n",
+                    (unsigned long long)r[0], (unsigned long long)r[1],
+                    (unsigned long long)r[2], (unsigned long long)r[3],
+                    (unsigned long long)r[4], (unsigned long long)r[5],
+                    (unsigned long long)r[6], (unsigned long long)r[7],
+                    (unsigned long long)r[8], (unsigned long long)r[9],
+                    (unsigned long long)r[10], (unsigned long long)r[11]);
+    }
 
     int rc = 0;
     if (n == 0) { std::printf("  FAIL: no tokens generated\n"); rc = 1; }

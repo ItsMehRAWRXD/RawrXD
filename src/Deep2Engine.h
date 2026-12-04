@@ -874,6 +874,32 @@ namespace Deep2
         void configureGeneration(const GenerationOptions &options);
         bool isDeterministicGreedy() const { return deterministicGreedy_; }
 
+        // D03-F F05-H1-A (Sprint 03 A01): request-scoped numerical-summary
+        // accounting. A Deep2Engine instance does NOT serialize concurrent
+        // generate() calls, so per-token counters are owned by the CALLER's
+        // request context, never a shared engine member. The process-global
+        // g_moeSummary* atomics remain as lifetime aggregates. Logical readback
+        // bytes are recorded on a SUCCESSFUL readback, independently of token
+        // publication — a completed but rejected summary still accounts 20 bytes.
+        struct SummaryRequestCounters {
+            uint64_t attempts = 0;             // summary dispatches attempted
+            uint64_t completions = 0;          // dispatch + readback succeeded
+            uint64_t dispatchFailures = 0;     // GPU dispatch/readback failed
+            uint64_t rejections = 0;           // numerical acceptance rejected
+            uint64_t publications = 0;         // native tokens published
+            uint64_t logicalReadbackBytes = 0; // 20 B per successful readback
+            uint64_t fullLogitReadbacks = 0;   // ACTUAL GPU->host full-logit reads
+            uint64_t fullLogitBytes = 0;       // bytes per GPU full-logit readback
+            uint64_t legacyFallback = 0;       // intentional legacy execution
+            uint64_t cpuFallback = 0;          // intentional CPU execution
+            uint64_t unexpectedLegacyFallback = 0; // unplanned legacy fallback
+            uint64_t unexpectedCpuFallback = 0;    // unplanned CPU fallback
+        };
+
+        // Copy the last completed request's summary counters into out[12].
+        // `cap` is the caller's output capacity in entries; requires cap >= 12.
+        void GetLastRequestSummaryCounters(uint64_t* out, size_t cap) const;
+
         // Thin setters used by HexMag RepeatSession sampling adapters.
         void setTemperature(float temperature);
         void setTopP(float topP);
@@ -1042,6 +1068,13 @@ namespace Deep2
         rawrxd::deep2::SteeringController reapRdSteering_;
         bool deterministicGreedy_ = false;
         std::atomic<bool> cancelRequested_{false};
+
+        // D03-F F05-H1-A: compatibility snapshot of the most recently COMPLETED
+        // generate() request. Written once at request end under a short
+        // telemetry-only mutex (never held during execution or GPU waits).
+        // Request-owned receipts are authoritative; this is best-effort.
+        SummaryRequestCounters lastReqSummary_;
+        mutable std::mutex reqSummaryMutex_;
 
         // Real model weights
         ModelWeights modelWeights;
@@ -1468,7 +1501,8 @@ uint64_t vulkanGemvOk_ = 0;
 
         // D03-E/F PG06: native device-resident greedy LM-head->argmax fast path.
         // Returns true and sets nextToken only on a validated native GPU result.
-        bool tryNativeGreedyToken(const float *h, int &nextToken);
+        bool tryNativeGreedyToken(const float *h, int &nextToken,
+                                  SummaryRequestCounters* req);
 
         // Find tensor in GGUF by name pattern
         WeightTensor *findTensor(const std::string &namePattern);
