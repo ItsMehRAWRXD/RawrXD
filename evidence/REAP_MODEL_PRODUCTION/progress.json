@@ -1,0 +1,40 @@
+{
+  "schema": "rawrxd.reap.production.progress.v1",
+  "updated": "2026-12-04T09:50:07Z",
+  "resume_contract": {
+    "REMOTE_HEAD": "da88d81475ce7f8f36d682bf5812070bb5852fa2",
+    "LOCAL_HEAD": "da88d81475ce7f8f36d682bf5812070bb5852fa2",
+    "BRANCH": "integration/combined-2026-11-25",
+    "WORKTREE_STATUS": "DIRTY: staged evidence (C00_C04_quantization.md, M02_M04_findings.md) + UNCOMMITTED parallel R02/R03 WIP (ReapTransformedWriter.hpp writeTransformedTo/TransformOptions, ReapSelfContainedCodec.hpp +549, universal_gguf.cpp +48, deep2_entropy_decode.comp +55). DO NOT RESET OR OVERWRITE.",
+    "LAST_VERIFIED_CHECKPOINT": "da88d81475",
+    "ANCESTRY": ["13b4405a9f","f83daf4733","a6b6749b70","8ad284cc3c","da88d81475"]
+  },
+  "completed_tasks": {
+    "encoder_q4k_to_q2k": {"commit":"a6b6749b70","fixture":"reap_q4k_to_q2k_test 21/21 + reap_quant_range_test 9/9","status":"PASS"},
+    "dense_planner": {"commit":"a6b6749b70","components":["classifyTensorRole","staticSensitivity","canEncode","selectTargetType","QuantProfile"],"status":"IMPLEMENTED"},
+    "transformed_writer": {"commit":"8ad284cc3c","fixture":"22/22","ops":["COPY_EXACT","Q4_K_TO_Q2_K"],"status":"PASS"},
+    "quantize_cli": {"commit":"da88d81475","command":"rawr-reap quantize --profile --dry-run","sha256_equivalence":"da012367","status":"PASS"},
+    "physical_tinyllama_requant": {"commit":"8ad284cc3c","transformed_tensors":56,"copied":145,"reduction_pct":22.64,"status":"PASS"},
+    "reapself_combined": {"commit":"8ad284cc3c","total_reduction_pct":24.57,"external_backing_used":false,"status":"PASS"},
+    "transformed_cpu_generation": {"tokens":8,"prompt":"The capital of France is","seq":"29871 29896 29900 29900 29896 29889 13 29931","status":"PASS (runtime, not semantic)"}
+  },
+  "in_progress_uncommitted": {
+    "R02_transactional_writer": "writeTransformedTo + TransformOptions{overwrite,authorizeRequant} + atomic temp publish (UNCOMMITTED, parallel session)",
+    "R03_metadata_policy": "mixedPrecision/outputFileType fields + entropy decode GPU parity (UNCOMMITTED)"
+  },
+  "next_unfinished_tasks": [
+    "R02/R03: finish + build + fixture + commit the uncommitted transactional writer hardening (do not restart from scratch)",
+    "R04: TinyLlama semantic quality (perplexity/KL/logit sim) + per-tensor SHA for 145 copied + independent decode of 56 transformed",
+    "R05: general native encoder registry F32/F16/BF16 -> Q8_0..Q2_K",
+    "R06: obtain original F16 TinyLlama (do not dequantize Q4_K as F16)",
+    "R07: first-generation adaptive quantization PRESERVE/BALANCED/ULTRA",
+    "R09-R12: dense/hybrid/SSM/large-MoE waves",
+    "R13: direct REAPSELF sink; R14: runtime method matrix; R15: hardware+semantic cert",
+    "A01-T05/A02/A03/A04 deferred runtime sprints"
+  ],
+  "artifacts": {
+    "E:\\reap_prod\\tinyllama\\tinyllama-REAP-BALANCED-exp.gguf": {"bytes":517399936,"sha256":"PENDING","type":"physically requantized Q4_K->Q2_K, 56 tensors"},
+    "E:\\reap_prod\\tinyllama\\tinyllama-REAP-BALANCED-exp.reapsc": {"bytes":505445332,"sha256":"PENDING","type":"REAPSELF standalone, external_backing_used=false"},
+    "E:\\reap_prod\\tinyllama\\tinyllama.reapsc": {"bytes":661176699,"type":"REAPSELF lossless PRESERVE"}
+  }
+}
