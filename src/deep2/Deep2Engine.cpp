@@ -14581,6 +14581,15 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
 {
     nextToken = -1;
     if (!h || !deterministicGreedy_) return false;
+    // Sprint 02: narrowly scoped diagnostic override — disables only the native
+    // greedy optimization, never unrelated GPU transformer execution.
+    {
+        static const bool s_disableNative = [] {
+            const char* e = std::getenv("RAWRXD_DISABLE_NATIVE_GREEDY");
+            return e && e[0] == '1';
+        }();
+        if (s_disableNative) return false;
+    }
     if (!modelWeights.loaded || !modelWeights.lmHead.hasLogicalBacking()) return false;
     // Provider-backed / non-resident weights are not yet wired to the adapter.
     if (!modelWeights.lmHead.data) return false;
