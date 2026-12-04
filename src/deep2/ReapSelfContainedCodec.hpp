@@ -1545,8 +1545,15 @@ public:
             uint64_t copied = 0;
             for (const Item& item : items) {
                 std::vector<uint8_t> decoded(item.record.decodedBytes);
-                if (!decodeIntoUncached(item.index, item.record, decoded.data(),
-                                        decoded.size(), 0)) return false;
+                // Use the normal record path here instead of bypassing the
+                // reconstructed-block cache.  Mixed-codec ranges are common
+                // at tensor boundaries; decoding every covered record again
+                // made the GPU path pay the full CPU reconstruction cost on
+                // every token even when Beaconism had already admitted the
+                // immutable block.  decodeInto() remains byte-exact and
+                // bounded, while selecting the cache/disk-cache fast path.
+                if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
+                    return false;
                 const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
                 const size_t len = static_cast<size_t>(item.end - item.begin);
                 std::memcpy(assembled.data() + (item.begin - offset),
