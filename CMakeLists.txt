@@ -1781,6 +1781,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.comp" AND GLS
         DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_accum.spv")
 endif()
 
+# D03-F F05-A: dedicated numerical-summary argmax shader (6 bindings, private
+# descriptor layout; does not touch qSetLayout_).
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax_summary.comp" AND GLSLC_EXECUTABLE)
+    add_custom_command(
+        OUTPUT "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax_summary.spv"
+        COMMAND ${GLSLC_EXECUTABLE} --target-env=vulkan1.3
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax_summary.comp"
+            -o "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax_summary.spv"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax_summary.comp"
+        COMMENT "Compiling numerical-summary argmax shader")
+    add_custom_target(deep2_argmax_summary_shader ALL
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax_summary.spv")
+endif()
+
 # Qwen3.5 gated-attention shader.  Host dispatch integration is intentionally
 # kept separate from the generic ops pipeline because this shader has six
 # storage-buffer bindings and a distinct push-constant contract.
