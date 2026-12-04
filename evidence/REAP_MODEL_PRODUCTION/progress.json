@@ -1,40 +1,41 @@
 {
   "schema": "rawrxd.reap.production.progress.v1",
-  "updated": "2026-12-04T09:50:07Z",
+  "updated": "2026-12-04T10:31:00Z",
   "resume_contract": {
-    "REMOTE_HEAD": "da88d81475ce7f8f36d682bf5812070bb5852fa2",
-    "LOCAL_HEAD": "da88d81475ce7f8f36d682bf5812070bb5852fa2",
+    "REMOTE_HEAD": "a25f901913",
+    "LOCAL_HEAD": "a25f901913",
     "BRANCH": "integration/combined-2026-11-25",
-    "WORKTREE_STATUS": "DIRTY: staged evidence (C00_C04_quantization.md, M02_M04_findings.md) + UNCOMMITTED parallel R02/R03 WIP (ReapTransformedWriter.hpp writeTransformedTo/TransformOptions, ReapSelfContainedCodec.hpp +549, universal_gguf.cpp +48, deep2_entropy_decode.comp +55). DO NOT RESET OR OVERWRITE.",
-    "LAST_VERIFIED_CHECKPOINT": "da88d81475",
-    "ANCESTRY": ["13b4405a9f","f83daf4733","a6b6749b70","8ad284cc3c","da88d81475"]
+    "WORKTREE_STATUS": "U02 transactional hardening COMMITTED (a25f901913). Parallel R02/R03 WIP landed as U02. Preserve unrelated parallel work.",
+    "LAST_VERIFIED_CHECKPOINT": "a25f901913",
+    "ANCESTRY": ["13b4405a9f","f83daf4733","a6b6749b70","8ad284cc3c","da88d81475","a25f901913"]
   },
   "completed_tasks": {
-    "encoder_q4k_to_q2k": {"commit":"a6b6749b70","fixture":"reap_q4k_to_q2k_test 21/21 + reap_quant_range_test 9/9","status":"PASS"},
+    "encoder_q4k_to_q2k": {"commit":"a6b6749b70","fixture":"encoder_fixture 34/34","status":"PASS"},
     "dense_planner": {"commit":"a6b6749b70","components":["classifyTensorRole","staticSensitivity","canEncode","selectTargetType","QuantProfile"],"status":"IMPLEMENTED"},
-    "transformed_writer": {"commit":"8ad284cc3c","fixture":"22/22","ops":["COPY_EXACT","Q4_K_TO_Q2_K"],"status":"PASS"},
-    "quantize_cli": {"commit":"da88d81475","command":"rawr-reap quantize --profile --dry-run","sha256_equivalence":"da012367","status":"PASS"},
+    "transformed_writer": {"commit":"8ad284cc3c","fixture":"writer_fixture 26/26","ops":["COPY_EXACT","Q4_K_TO_Q2_K"],"status":"PASS"},
+    "quantize_cli": {"commit":"da88d81475","command":"rawr-reap quantize --profile --dry-run --authorize-requant --overwrite","sha256_equivalence":"da012367","status":"PASS"},
+    "transactional_hardening": {"commit":"a25f901913","features":["atomic temp+publish","alias/disk/overwrite checks","general.file_type=GUESSED(1024) for mixed","--authorize-requant consent"],"fixture":"writer 26/26","status":"PASS"},
     "physical_tinyllama_requant": {"commit":"8ad284cc3c","transformed_tensors":56,"copied":145,"reduction_pct":22.64,"status":"PASS"},
     "reapself_combined": {"commit":"8ad284cc3c","total_reduction_pct":24.57,"external_backing_used":false,"status":"PASS"},
-    "transformed_cpu_generation": {"tokens":8,"prompt":"The capital of France is","seq":"29871 29896 29900 29900 29896 29889 13 29931","status":"PASS (runtime, not semantic)"}
+    "u03a_per_tensor_validation": {"commit":"PENDING","copied_exact":145,"copied_fail":0,"transformed":56,"nonfinite":0,"cosine":0.9518,"nrmse":0.327,"u02_metadata_payload_identity":"201/201 exact","status":"STRUCTURAL_PASS (semantic pending U03-C)"}
   },
-  "in_progress_uncommitted": {
-    "R02_transactional_writer": "writeTransformedTo + TransformOptions{overwrite,authorizeRequant} + atomic temp publish (UNCOMMITTED, parallel session)",
-    "R03_metadata_policy": "mixedPrecision/outputFileType fields + entropy decode GPU parity (UNCOMMITTED)"
-  },
+  "in_progress_uncommitted": {},
   "next_unfinished_tasks": [
-    "R02/R03: finish + build + fixture + commit the uncommitted transactional writer hardening (do not restart from scratch)",
-    "R04: TinyLlama semantic quality (perplexity/KL/logit sim) + per-tensor SHA for 145 copied + independent decode of 56 transformed",
-    "R05: general native encoder registry F32/F16/BF16 -> Q8_0..Q2_K",
-    "R06: obtain original F16 TinyLlama (do not dequantize Q4_K as F16)",
-    "R07: first-generation adaptive quantization PRESERVE/BALANCED/ULTRA",
-    "R09-R12: dense/hybrid/SSM/large-MoE waves",
-    "R13: direct REAPSELF sink; R14: runtime method matrix; R15: hardware+semantic cert",
+    "U03-B: REAPSELF per-tensor decoded-payload equivalence vs transformed GGUF",
+    "U03-C: TinyLlama semantic quality (perplexity/KL/logit sim) - cosine 0.9518 is the measured degradation to evaluate",
+    "U03-D: standalone REAPSELF execution (8/32 tokens) without external GGUF",
+    "U04: general native encoder registry F32/F16/BF16 -> Q8_0..Q2_K (share 3 decode + 6 encode paths)",
+    "U05: obtain original F16 TinyLlama (do not dequantize Q4_K as F16)",
+    "U06: first-generation adaptive quantization PRESERVE/BALANCED/ULTRA",
+    "U07: dense wave (TinyLlama done; Gemma3/Llama3.2/Phi-3 pending)",
+    "U08-U12: unified MoE/hybrid/SSM/large-MoE production",
+    "U13: direct REAPSELF sink; U14: runtime method matrix; U15-U16: hardware+semantic cert",
     "A01-T05/A02/A03/A04 deferred runtime sprints"
   ],
   "artifacts": {
-    "E:\\reap_prod\\tinyllama\\tinyllama-REAP-BALANCED-exp.gguf": {"bytes":517399936,"sha256":"PENDING","type":"physically requantized Q4_K->Q2_K, 56 tensors"},
-    "E:\\reap_prod\\tinyllama\\tinyllama-REAP-BALANCED-exp.reapsc": {"bytes":505445332,"sha256":"PENDING","type":"REAPSELF standalone, external_backing_used=false"},
+    "E:\\reap_prod\\tinyllama\\tinyllama-balanced-Q2K.gguf": {"bytes":517399936,"sha256":"da01236763c253db4cc8e10856be07e81956d37962ffca60006bb33de36570fe","type":"physically requantized Q4_K->Q2_K, 56 tensors"},
+    "E:\\reap_prod\\tinyllama\\tinyllama-u02-balanced-Q2K.gguf": {"bytes":517399936,"sha256":"db00492cdd039b704e7075f0592728b4c65680ac891830a69ade0a2ef2bbecbb","type":"U02 file_type-patched; tensor payloads identical to da012367"},
+    "E:\\reap_prod\\tinyllama\\tinyllama-balanced-Q2K.reapsc": {"bytes":504487757,"type":"REAPSELF standalone, external_backing_used=false, verified_bytes==decoded_bytes"},
     "E:\\reap_prod\\tinyllama\\tinyllama.reapsc": {"bytes":661176699,"type":"REAPSELF lossless PRESERVE"}
   }
 }

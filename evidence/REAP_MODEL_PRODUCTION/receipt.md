@@ -90,4 +90,11 @@ The transformed-GGUF writer (Q03/Q04) and `quantize` CLI (Q11) are still missing
 - **Regression**: encoder 34/34, writer 26/26. rawr-reap rebuilt `BUILD_OK`. U02 output `tinyllama-u02-balanced-Q2K.gguf` sha256 `DB00492CDD039B704E7075F0592728B4C65680AC891830A69ADE0A2EF2BBECBB` (file_type-patched), loads OK.
 - Remaining: U03 quality/execution, U04+ encoders, U05/U06 first-gen, U07 dense wave, U08-U18.
 
+## U03-A — PER-TENSOR VALIDATION (2026-12-04)
+Driver `validate_driver.cpp` (parses both GGUFs via ReapTransform::parseSource, independent of GGUFLoader):
+- **u02 output vs source**: 201/201 tensors; **COPIED_EXACT=145, COPIED_FAIL=0**; TRANSFORMED=56, UNEXPECTED=0, MISSING=0; 645,922,816 elems, **NONFINITE=0**. Degradation metrics (reported, not a structural gate): MAE=0.00496, RMSE=0.00617, NRMSE=0.327, MAXABS=0.2855, **COSINE=0.9518**. → `U03A_STRUCTURAL_PASS`.
+- **u02 vs non-u02 (da012367)**: **201/201 COPIED_EXACT** — the U02 `general.file_type` 15→1024 patch changed **only metadata; zero tensor payloads altered** (confirms U03-A "metadata change did not alter verified payloads").
+- Cosine 0.9518 / NRMSE 0.327 are the measured Q2_K (2.6 bpw) degradation and feed U03-C semantic evaluation; they are NOT a structural failure and NOT a semantic certification.
+- Remaining: U03-B REAPSELF per-tensor equivalence, U03-C semantic, U03-D standalone execution, U04+ encoders.
+
 No new quantized weights were produced this session. The exact reproducible blocker is the missing transformed-GGUF writer + dense planner + `quantize` CLI command; the Q4_K→Q2_K encoder primitive is present and verified.
