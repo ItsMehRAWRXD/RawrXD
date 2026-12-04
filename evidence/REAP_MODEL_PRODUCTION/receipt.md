@@ -44,7 +44,17 @@ What is MISSING for dense physical quantization (the exact blocker):
 |---|---|
 | M00 publish | **DONE** |
 | M01 package validation | **DONE (tool-level)**; per-tensor SHA-256 pending |
-| M02 compiler | **BLOCKED** — exact gap above; encoder exists, writer/planner/CLI missing |
+| M02 compiler | **PARTIAL** — encoder + dense planner DONE & verified; transformed-writer + CLI still missing |
 | M04 first quantized model | **NOT PRODUCED** — no dense requant path yet (not fabricated) |
+
+## Q06/Q07/Q08/Q12 — IMPLEMENTED & VERIFIED (2026-12-04)
+- **Q12 encoder fixture** (`encoder_fixture.cpp`, compiled+run with MSVC 14.44, `ENCODER_FIXTURE_PASS` 34/34): independently verifies `ReapQ4KToQ2K::EncodeQ2/Convert` (zero/const±/mixed/tiny/large/overflow-reject/NaN-reject/multiblock/ConvertedBytes/zero-block) against an INDEPENDENT Q2_K decoder written in the fixture. Physical Q4_K→Q2_K encoder confirmed working.
+- **Q07 dense role classification** (`src/deep2/ReapDensePlanner.hpp`): `classifyTensorRole()` — EMBEDDING/LM_HEAD/ATTN_Q/K/V/QKV/OUTPUT/FFN_GATE/UP/DOWN/NORMALIZATION/SSM_*/ROUTER/SHARED/ROUTED/UNKNOWN; unknown→preserve. Verified.
+- **Q08 static sensitivity** (`staticSensitivity()`): NORMALIZATION/ROUTER/SSM_*→PROTECTED; EMBEDDING/LM_HEAD/ATTN_*→HIGH; ATTN_OUTPUT/FFN_GATE/UP→MODERATE; FFN_DOWN/EXPERTS→LOW; UNKNOWN→PROTECTED. Documented estimate, not measured. Verified.
+- **Q06 encoder registry** (`canEncode()`): COPY_EXACT + Q4_K→Q2_K only; unsupported conversions rejected. Verified.
+- **Q09 profile selection** (`selectTargetType()`): PRESERVE/BALANCED/ULTRA/MINIMUM, fail-closed to source type when unsupported. Verified.
+
+### Remaining M02 blocker (unchanged)
+The transformed-GGUF writer (Q03/Q04) and `quantize` CLI (Q11) are still missing. `ReapWriter` is a file copy (its serializer is dead code); the MoE path uses an in-memory `ReapPhysicalBank`, not a file writer. Implementing a correct general GGUF serializer is the remaining task; the encoder + planner it depends on are now DONE and verified.
 
 No new quantized weights were produced this session. The exact reproducible blocker is the missing transformed-GGUF writer + dense planner + `quantize` CLI command; the Q4_K→Q2_K encoder primitive is present and verified.
