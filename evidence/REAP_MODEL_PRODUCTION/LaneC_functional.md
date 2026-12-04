@@ -36,3 +36,23 @@ HEAD: 0c903de5bf
   (no logit/NLL in receipt; stochastic sampling).
 - PACKAGE_DIRECT_FIRST_TOKEN: blocked (package device path hang).
 - DIRECT_ADAPTIVE_PACKAGING: not implemented.
+
+## Deterministic greedy frontier (--temperature 0 --top-k 1, max_tokens=8)
+Greedy decoding IS deterministic (BF16 reproduced identically across two runs).
+| Artifact | greedy output | coherence |
+|----------|---------------|-----------|
+| BF16 original | " zastgeb passingdziałeesbahuwe kwiet" | gibberish |
+| adaptive 1139MB (Q8_0=130) | " a city that is a world-ren" | COHERENT |
+| adaptive 750MB (Q5_K=115) | " techniessagemulticolongodb (\\<ischof Collegamentihely" | gibberish |
+| adaptive 629MB (Q4_K=106) | " techniódigoereamulticolongodbereaídaők" | gibberish |
+
+### Key reproducible observations
+- The 1139MB adaptive (highest precision, Q8_0-heavy) is the ONLY artifact producing
+  coherent English; BF16 original produces GIBBERISH under greedy. This is backwards
+  from naive expectation and warrants investigation (possible BF16 runtime tensor-path
+  issue, or Q8_0 quantization masking a numerical problem). Reproducible across runs.
+- A quality CLIFF exists between 1139MB (coherent) and 750MB (gibberish): the more
+  aggressive Q5_K/Q4_K budgets lose coherence for this prompt.
+- This is greedy-coherence evidence, NOT perplexity/KL/logit-cosine certification.
+- The BF16-gibberish result is a potential correctness concern in the BF16 runtime path
+  that should be root-caused before any "adaptive preserves BF16 quality" claim.
