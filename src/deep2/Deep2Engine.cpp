@@ -15203,7 +15203,9 @@ void Deep2Engine::enableElasticResidency(bool enable)
                     [pickBackend](uint64_t bytes, uint64_t rangeOffset,
                            const std::vector<Deep2::ReapSelf::PackageReader::DeviceSpan>& spans) -> int {
                         auto *backend = pickBackend();
-                        if (!backend) return -1;
+                        static const bool s_cbTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+                        if (!backend) { if (s_cbTrace) std::fprintf(stderr,"[PKG_CB] backend=NULL bytes=%llu spans=%zu\n",(unsigned long long)bytes,spans.size()); return -1; }
+                        if (s_cbTrace) std::fprintf(stderr,"[PKG_CB] enter backend=%p bytes=%llu spans=%zu\n",(void*)backend,(unsigned long long)bytes,spans.size());
                         std::vector<Deep2::VulkanCompute::SegCopy> segs;
                         segs.reserve(spans.size());
                         for (const auto& sp : spans) {
@@ -15218,7 +15220,9 @@ void Deep2Engine::enableElasticResidency(bool enable)
                             c.len = end - begin;
                             segs.push_back(c);
                         }
-                        return backend->AssembleDeviceBuffer(bytes, segs);
+                        const int asmRc = backend->AssembleDeviceBuffer(bytes, segs);
+                        if (s_cbTrace) std::fprintf(stderr,"[PKG_CB] exit segs=%zu asmRc=%d\n",segs.size(),asmRc);
+                        return asmRc;
                     });
                 }
             }
