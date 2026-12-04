@@ -1,0 +1,44 @@
+# BF16 correctness investigation — state + leads (batch 001-005)
+
+Date: 2026-12-04
+HEAD: 4e85092f9f
+
+## Reproduced reference anomaly
+- BF16 original greedy ("--temperature 0 --top-k 1"): " zastgeb passingdziałeesbahuwe kwiet" (gibberish).
+- adaptive 1139MB greedy: " a city that is a world-ren" (coherent).
+- Same prompt "The capital of France is", same tokenizer, deterministic greedy.
+- => BF16 reference path produces incoherent output; 1139MB (Q8_0-heavy) coherent.
+
+## Execution-path split (source)
+- BF16 (and MXFP4) weights: Deep2Engine_GpuForward.cpp:1174 -> GenericVulkan::MatVec
+  (host download input -> ggml-backend workspace weight*activation -> upload output).
+- Q8_0/Q6_K/Q5_K/Q4_K/Q3_K/Q2_K: gpuPackedType -> gpu->DispatchGemvQuant (Deep2 kernels).
+- The 1139MB artifact is Q8_0=130 + Q6_K=26 + COPY_EXACT(BF16)=45. Its BF16 tensors are
+  small (norms, attn_q/k, lm_head) and work via MatVec. Pure-BF16 additionally routes the
+  LARGE FFN/projection matrices through MatVec.
+- LEAD: MatVec is correct for small BF16 tensors but the LARGE BF16 FFN/projection
+  matrices (or their workspace caching/stride) are the prime suspect. Not yet confirmed.
+
+## GenericVulkan::MatVec review (generic_vulkan_matmul.cpp:160)
+- Validates type in {IQ2_S,MXFP4,BF16,F32}; row_bytes=ggml_row_size(type,cols);
+  required=row_bytes*rows; requires weight_bytes>=required; cols%blck==0.
+- Workspace cached by key device:type:rows:cols; re-sets weight only if
+  resident_source!=weights or resident_bytes!=required.
+- POTENTIAL STALE-WEIGHT HAZARD: if a reused packedBytes pointer has identical
+  rows/cols/type and the pointer is unchanged but CONTENT differs, the cached weight
+  is NOT re-uploaded -> stale weights. Needs verification (does the forward reuse a
+  single packedBytes buffer across BF16 tensors of identical shape?).
+- No obvious row/col swap in MatVec itself.
+
+## Required next diagnostics (not yet executed)
+1. Layer-0 first-divergence: dump BF16 embedding + per-layer activations (CPU reference
+   vs Vulkan) for identical token ids; locate first divergent tensor.
+2. Verify packedBytes pointer stability/content for same-shape BF16 tensors (stale-weight test).
+3. Compare BF16 MatVec output vs a CPU f32 GEMV for one large FFN tensor (numerical parity).
+4. Only after root-cause: implement correction in the canonical runtime; do NOT modify the
+   original model or add compensating transforms.
+
+## Not PASS
+- BF16_REFERENCE, BF16_FIRST_DIVERGENCE, BF16_RUNTIME_CORRECTION, BF16_CPU_VULKAN_PARITY: pending.
+- FULL_LOGIT_CAPTURE / NLL / perplexity / KL / cosine: not implemented (receipt lacks logits).
+- PACKAGE_DIRECT_FIRST_TOKEN / MIXED_CODEC_GPU_READBACK: pending (package device hang).
