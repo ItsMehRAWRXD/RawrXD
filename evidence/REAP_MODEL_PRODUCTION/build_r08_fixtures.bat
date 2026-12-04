@@ -19,5 +19,6 @@ cl %COMMON% %SRC%\writer_fixture.cpp     /Fo:build-r08\ /Fe:build-r08\writer_fix
 cl %COMMON% %SRC%\writer_override_fixture.cpp /Fo:build-r08\ /Fe:build-r08\writer_override_fixture.exe /link %LIBS%
 cl %COMMON% %SRC%\size_parity_fixture.cpp /Fo:build-r08\ /Fe:build-r08\size_parity_fixture.exe /link %LIBS%
 cl %COMMON% %SRC%\r08_produce.cpp /Fo:build-r08\ /Fe:build-r08\r08_produce.exe /link %LIBS%
+cl %COMMON% %SRC%\optimizer_fixture.cpp /Fo:build-r08\ /Fe:build-r08\optimizer_fixture.exe /link %LIBS%
 echo BUILD_EXIT=%ERRORLEVEL%
 endlocal
