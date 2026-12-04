@@ -59,3 +59,17 @@ HEAD: 4e85092f9f
   the Vulkan MatVec graph execution (ggml-backend workspace graph/stride/tensor-layout)
   or a later layer-0 op, NOT conversion. Next: capture MatVec output for one large
   BF16 FFN tensor and compare vs the independent CPU GEMV reference (needs GPU run).
+
+## MATVEC CLEARED (batch 023-027): 154/154 PARITY
+- Ran `RAWRXD_FWD_DUMP=1 rawr-reap runtime <bf16> --prompt "The capital of France is"
+  --max-tokens 1` -> 154 fwd_dump_*.bin captures (attn_q/k/v/o, ffn_gate/up/down per layer).
+- bf16_diff_compare.cpp: for each dump, recompute GEMV from ORIGINAL BF16 GGUF weights
+  via independent bit-shift oracle + double accumulation, diff vs production output.
+- RESULT: compared=154 divergent=0 -> BF16_DIFF_PARITY_PASS. maxAbs/RMSE/cosine within
+  tolerance for ALL tensors incl. large FFN matrices.
+- => GenericVulkan::MatVec is NUMERICALLY CORRECT (not the defect). The gibberish is
+  downstream of the GEMV: candidates are embedding lookup, RMSNorm (before first MatVec),
+  RoPE, attention softmax, residual, or LM-head logit->token sampling.
+- NOTE: MatVec correctness is necessary but not sufficient; a wrong INPUT from a prior op
+  would still yield a "correct" MatVec output. Next: dump embedding + RMSNorm + RoPE +
+  attention + final logits to locate the first divergent op.
