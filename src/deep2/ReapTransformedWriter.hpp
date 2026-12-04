@@ -128,10 +128,63 @@ struct TransformResult {
     uint64_t sourceBytes = 0, outputBytes = 0;
     uint64_t copiedTensors = 0, transformedTensors = 0, totalTensors = 0;
     uint64_t srcDataStart = 0, dstDataStart = 0, prefixBytes = 0;
+    uint64_t totalPhysicalBytes = 0; // canonical complete-file size (A04-01)
     bool mixedPrecision = false;   // output contains >1 tensor precision
     uint32_t outputFileType = 0;   // general.file_type written (0 if unchanged)
     std::vector<TransformRecord> records;
 };
+
+// ---- A04-01: canonical physical layout plan (shared by optimizer and writer) ----
+// Complete physical size = metadata + descriptors + alignment padding (== dataStart)
+// + sum of per-tensor (padding before + packed payload bytes). The writer emits
+// exactly this layout, so predicted and actual sizes agree by construction.
+struct LayoutTensor {
+    std::string name;
+    uint32_t dstType = 0;
+    uint64_t dstBytes = 0;     // packed payload bytes
+    uint64_t dstRelOffset = 0; // relative to data start (aligned)
+    uint64_t padBefore = 0;    // alignment padding before this tensor
+};
+struct LayoutPlan {
+    bool ok = false;
+    std::string error;
+    uint64_t alignment = 32;
+    uint64_t prefixBytes = 0;       // metadata + descriptors + pad (== dataStart)
+    uint64_t dataStart = 0;
+    uint64_t payloadBytes = 0;      // sum of dstBytes
+    uint64_t paddingBytes = 0;      // sum of padBefore
+    uint64_t totalPhysicalBytes = 0; // complete file size
+    std::vector<LayoutTensor> tensors;
+};
+
+// Compute the canonical layout for per-tensor target types. Checked arithmetic.
+inline LayoutPlan planLayout(const std::vector<SrcTensor>& srcT,
+                             const std::vector<uint32_t>& dstTypes,
+                             uint64_t dataStart, uint64_t alignment) {
+    LayoutPlan L;
+    L.alignment = alignment; L.dataStart = dataStart; L.prefixBytes = dataStart;
+    if (dstTypes.size() != srcT.size()) { L.error = "dstTypes size mismatch"; return L; }
+    uint64_t cursor = 0;
+    for (size_t i = 0; i < srcT.size(); ++i) {
+        LayoutTensor lt;
+        lt.name = srcT[i].name; lt.dstType = dstTypes[i];
+        uint64_t dsz = 0;
+        if (!packedBytes(dstTypes[i], srcT[i].shape, dsz)) { L.error = "target size calc failed: " + srcT[i].name; return L; }
+        if (dsz > ~0ull - cursor) { L.error = "layout overflow: " + srcT[i].name; return L; }
+        lt.dstBytes = dsz;
+        const uint64_t off = alignUp(cursor, alignment);
+        if (off < cursor) { L.error = "offset overflow: " + srcT[i].name; return L; }
+        lt.padBefore = off - cursor;
+        lt.dstRelOffset = off;
+        cursor = off + dsz;
+        L.payloadBytes += dsz; L.paddingBytes += lt.padBefore;
+        L.tensors.push_back(std::move(lt));
+    }
+    if (cursor > ~0ull - dataStart) { L.error = "physical size overflow"; return L; }
+    L.totalPhysicalBytes = dataStart + cursor; // writer emits no trailing pad
+    L.ok = true;
+    return L;
+}
 
 // ---- little-endian readers over a memory buffer ----
 inline uint32_t rdU32(const uint8_t* p) { return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24); }
@@ -263,57 +316,57 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     if (!parseSource(src, srcT, srcDataStart, align, err, prefix)) { R.error = err; return R; }
     R.srcDataStart = srcDataStart; R.prefixBytes = prefix;
 
-    // Pass 1: plan.
-    uint64_t cursor = 0;
-    for (auto& t : srcT) {
-        TransformRecord rec;
-        rec.name = t.name; rec.srcType = t.type; rec.shape = t.shape;
-        rec.srcBytes = t.sizeBytes; rec.srcRelOffset = t.relOffset;
-        rec.role = ReapQuant::TensorRoleName(ReapQuant::classifyTensorRole(t.name));
-        rec.dstType = ReapQuant::selectTargetType(t.type, ReapQuant::classifyTensorRole(t.name), profile);
+    // Pass 1: choose per-tensor target types (policy + validated overrides).
+    std::vector<uint32_t> dstTypes(srcT.size());
+    for (size_t i = 0; i < srcT.size(); ++i) {
+        const auto& t = srcT[i];
+        ReapQuant::TensorRole role = ReapQuant::classifyTensorRole(t.name);
+        uint32_t want = ReapQuant::selectTargetType(t.type, role, profile);
         // A05: apply a validated per-tensor override if present.
         auto ov = opts.typeOverrides.find(t.name);
         if (ov != opts.typeOverrides.end()) {
-            uint32_t want = ov->second;
-            ReapQuant::TensorRole role = ReapQuant::classifyTensorRole(t.name);
-            bool ok = (want == t.type) || ReapQuant::canEncode(t.type, want);
-            if (ok && want != t.type) {
-                ReapQuant::ConvClass cc = ReapQuant::classifyConv(t.type, want);
-                // Unsupported conversions are never permitted.
+            uint32_t ovWant = ov->second;
+            bool ok = (ovWant == t.type) || ReapQuant::canEncode(t.type, ovWant);
+            if (ok && ovWant != t.type) {
+                ReapQuant::ConvClass cc = ReapQuant::classifyConv(t.type, ovWant);
                 if (cc == ReapQuant::ConvClass::UNSUPPORTED) ok = false;
-                // Precision expansion never restores lost information; require consent.
                 if (cc == ReapQuant::ConvClass::PRECISION_EXPANSION && !opts.authorizeRequant) ok = false;
-                // Lossy requantization of an already-quantized tensor requires consent.
                 if (cc == ReapQuant::ConvClass::LOSSY_REQUANT && !opts.authorizeRequant) ok = false;
-                // Protected tensors have a precision floor: an override may not
-                // change their type (COPY_EXACT is still allowed since want==type).
                 if (ReapQuant::staticSensitivity(role) == ReapQuant::Sensitivity::PROTECTED) ok = false;
             }
             if (!ok) { R.error = "invalid/unsupported override for " + t.name; return R; }
-            rec.dstType = want;
+            want = ovWant;
         }
-        uint64_t dsz = 0;
-        if (!packedBytes(rec.dstType, t.shape, dsz)) { R.error = "target size calc failed: " + t.name; return R; }
-        rec.dstBytes = dsz;
-        rec.op = (rec.dstType == rec.srcType) ? "COPY_EXACT"
-               : (rec.srcType == kTypeQ4_K && rec.dstType == kTypeQ2_K) ? "Q4_K_TO_Q2_K"
-               : (ReapQuant::isGeneralSrc(rec.srcType) && ReapQuant::isGeneralDst(rec.dstType)) ? "GENERAL_CONVERT"
-               : "UNSUPPORTED";
-        if (rec.op == "UNSUPPORTED") { R.error = "unsupported conversion for " + t.name; return R; }
-        rec.dstRelOffset = alignUp(cursor, align);
-        cursor = rec.dstRelOffset + rec.dstBytes;
-        if (rec.dstType != rec.srcType) ++R.transformedTensors; else ++R.copiedTensors;
-        R.records.push_back(std::move(rec));
+        dstTypes[i] = want;
     }
-    // A05: reject overrides that name a tensor not present in the source
-    // (never silently ignore unknown entries).
+    // A05: reject overrides that name a tensor not present in the source.
     for (const auto& kv : opts.typeOverrides) {
         bool found = false;
         for (const auto& t : srcT) if (t.name == kv.first) { found = true; break; }
         if (!found) { R.error = "override for unknown tensor: " + kv.first; return R; }
     }
+    // A04-01: canonical shared layout (optimizer and writer use the same math).
+    LayoutPlan L = planLayout(srcT, dstTypes, srcDataStart, align);
+    if (!L.ok) { R.error = L.error; return R; }
+    R.totalPhysicalBytes = L.totalPhysicalBytes;
+    for (size_t i = 0; i < srcT.size(); ++i) {
+        const auto& t = srcT[i];
+        TransformRecord rec;
+        rec.name = t.name; rec.srcType = t.type; rec.shape = t.shape;
+        rec.srcBytes = t.sizeBytes; rec.srcRelOffset = t.relOffset;
+        rec.role = ReapQuant::TensorRoleName(ReapQuant::classifyTensorRole(t.name));
+        rec.dstType = dstTypes[i];
+        rec.dstBytes = L.tensors[i].dstBytes;
+        rec.dstRelOffset = L.tensors[i].dstRelOffset;
+        rec.op = (rec.dstType == rec.srcType) ? "COPY_EXACT"
+               : (rec.srcType == kTypeQ4_K && rec.dstType == kTypeQ2_K) ? "Q4_K_TO_Q2_K"
+               : (ReapQuant::isGeneralSrc(rec.srcType) && ReapQuant::isGeneralDst(rec.dstType)) ? "GENERAL_CONVERT"
+               : "UNSUPPORTED";
+        if (rec.op == "UNSUPPORTED") { R.error = "unsupported conversion for " + t.name; return R; }
+        if (rec.dstType != rec.srcType) ++R.transformedTensors; else ++R.copiedTensors;
+        R.records.push_back(std::move(rec));
+    }
     R.totalTensors = R.records.size();
-    const uint64_t dstDataSection = alignUp(cursor, align);
     R.dstDataStart = srcDataStart; // prefix length unchanged (same counts/names/dims)
     // Mixed precision if we both transformed and copied tensors of differing type.
     R.mixedPrecision = (R.transformedTensors > 0 && R.copiedTensors > 0);
