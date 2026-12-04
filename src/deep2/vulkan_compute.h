@@ -600,6 +600,12 @@ public:
     // ========== Argmax ==========
     VkPipeline argmaxPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout argmaxPipelineLayout_ = VK_NULL_HANDLE;
+    // D03-F F05-B: dedicated numerical-summary argmax (6-binding private layout;
+    // never touches qSetLayout_). Produces max/min/index/nonfinite/valid.
+    VkDescriptorSetLayout argmaxSummarySetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout argmaxSummaryPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline argmaxSummaryPipeline_ = VK_NULL_HANDLE;
+    VkDescriptorPool argmaxSummaryDescriptorPool_ = VK_NULL_HANDLE;
     // V02: group-local gated RMSNorm pipeline (4-binding set layout).
     VkDescriptorSetLayout ssmNormSetLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout ssmNormPipelineLayout_ = VK_NULL_HANDLE;
