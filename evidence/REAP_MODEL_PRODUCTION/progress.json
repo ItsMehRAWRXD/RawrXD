@@ -17,7 +17,11 @@
     "transactional_hardening": {"commit":"a25f901913","features":["atomic temp+publish","alias/disk/overwrite checks","general.file_type=GUESSED(1024) for mixed","--authorize-requant consent"],"fixture":"writer 26/26","status":"PASS"},
     "physical_tinyllama_requant": {"commit":"8ad284cc3c","transformed_tensors":56,"copied":145,"reduction_pct":22.64,"status":"PASS"},
     "reapself_combined": {"commit":"8ad284cc3c","total_reduction_pct":24.57,"external_backing_used":false,"status":"PASS"},
-    "u03a_per_tensor_validation": {"commit":"PENDING","copied_exact":145,"copied_fail":0,"transformed":56,"nonfinite":0,"cosine":0.9518,"nrmse":0.327,"u02_metadata_payload_identity":"201/201 exact","status":"STRUCTURAL_PASS (semantic pending U03-C)"}
+    "u03a_per_tensor_validation": {"commit":"0512a0eae4","copied_exact":145,"copied_fail":0,"transformed":56,"nonfinite":0,"cosine":0.9518,"nrmse":0.327,"u02_metadata_payload_identity":"201/201 exact","status":"STRUCTURAL_PASS (semantic pending U03-C)"},
+    "general_encoder_registry": {"commit":"642d97ff6f","matrix":"24/24","status":"PASS (parallel lane, ancestor of HEAD)"},
+    "general_encoder_production_integration": {"commit":"dc5b68f6e2","components":["canEncode","ReapDensePlanner","ReapTransformedWriter"],"status":"IMPLEMENTED (ancestor of HEAD)"},
+    "transformed_gguf_gpu_execution": {"commit":"157ece4848","tokens":32,"decode_tps":25.5,"e2e_tps":17.5,"backend":"R9700","exit":0,"status":"PASS"},
+    "package_range_reproducer": {"commit":"PENDING","readLogicalRange_valid_offset":"OK fast","readLogicalRange_invalid_offset":"FAIL fast 59ms","conclusion":"entropy decode NOT the hang; hang in package-direct device/residency integration"}
   },
   "in_progress_uncommitted": {},
   "next_unfinished_tasks": [

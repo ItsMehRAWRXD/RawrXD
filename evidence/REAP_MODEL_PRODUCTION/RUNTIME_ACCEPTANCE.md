@@ -24,8 +24,15 @@ Checkpoint: `f2df4433c8` · HW: R9700 + RX 7800 XT · model: TinyLlama 1.1B
 ## REAPSELF package-only acceptance — NOT MET
 `rawr-reap reapself forward tinyllama-balanced-Q2K.reapsc` hangs at `Completion plan: ALL_NEEDS_SATISFIED → CALL_GENERATE_STREAM`. external_backing_used=false is set at packaging, but standalone *execution* does not complete. Not claimed as working.
 
+## SPRINT 01/02 — package range reproducer (2026-12-04)
+Using the real production `PackageReader::readLogicalRange` via `rawr-reap selfcontained-read-range` on `tinyllama-balanced-Q2K.reapsc`:
+- offset 0, 64 B → `REAPSELF_RANGE_FAILED` in **59 ms** (invalid range, fast fail).
+- offset 114787712, 64 B → **`REAPSELF_RANGE_OK`**, records=633, hash=1004314206348890978 (valid tensor range, fast, correct).
+- `reapself` resolves offset 109380992, external_backing_used=false.
+**Conclusion**: entropy reconstruction (`readLogicalRange`) is **NOT** the hang cause — it works fast for valid ranges and fails fast for invalid ones. The >200 s GPU hang and the fast CPU exit -1 are in the **package-direct device/residency integration** (GPU `ReadDevice`/`assembleRangeDevice`/deviceAssembler + ElasticResidency Cold→Warm), not the entropy decoder. Per directive: do NOT optimize entropy until the dominant cost is measured; the dominant cost is outside readLogicalRange.
+
 ## Required checkpoint fields
-- SOURCE_FILES_MODIFIED: none (diagnosis only; fix is in PackagePhysicalBackend/PackageReader, not yet modified)
+- SOURCE_FILES_MODIFIED: none (diagnosis only; fix is in the package-direct device/residency integration, not yet modified)
 - ROOT_CAUSE_IDENTIFIED: package-direct backend hangs in generateStream weight read (PackageReader::readLogicalRange)
 - BUILD_RESULT: rawr-reap built OK (prior)
 - REPRODUCER_RESULT: transformed GGUF 1/8/32 PASS; REAPSELF package HANGS
