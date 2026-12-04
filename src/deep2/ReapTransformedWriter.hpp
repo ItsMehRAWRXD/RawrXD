@@ -28,6 +28,7 @@
 #include <atomic>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 namespace Deep2 { namespace ReapTransform {
 
@@ -245,6 +246,12 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
 struct TransformOptions {
     bool overwrite = false;        // permit replacing an existing dst
     bool authorizeRequant = false; // explicit consent for lossy requantization
+    // A05: optional per-tensor target-type overrides (tensor name -> GGML type).
+    // When present, a validated override replaces the static selectTargetType()
+    // choice for that tensor. Overrides are validated (COPY_EXACT, supported
+    // general conversion, or authorized lossy requant); precision expansion is
+    // rejected unless authorizeRequant is set. Unlisted tensors use the profile.
+    std::unordered_map<std::string, uint32_t> typeOverrides;
 };
 
 inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
@@ -264,6 +271,27 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
         rec.srcBytes = t.sizeBytes; rec.srcRelOffset = t.relOffset;
         rec.role = ReapQuant::TensorRoleName(ReapQuant::classifyTensorRole(t.name));
         rec.dstType = ReapQuant::selectTargetType(t.type, ReapQuant::classifyTensorRole(t.name), profile);
+        // A05: apply a validated per-tensor override if present.
+        auto ov = opts.typeOverrides.find(t.name);
+        if (ov != opts.typeOverrides.end()) {
+            uint32_t want = ov->second;
+            ReapQuant::TensorRole role = ReapQuant::classifyTensorRole(t.name);
+            bool ok = (want == t.type) || ReapQuant::canEncode(t.type, want);
+            if (ok && want != t.type) {
+                ReapQuant::ConvClass cc = ReapQuant::classifyConv(t.type, want);
+                // Unsupported conversions are never permitted.
+                if (cc == ReapQuant::ConvClass::UNSUPPORTED) ok = false;
+                // Precision expansion never restores lost information; require consent.
+                if (cc == ReapQuant::ConvClass::PRECISION_EXPANSION && !opts.authorizeRequant) ok = false;
+                // Lossy requantization of an already-quantized tensor requires consent.
+                if (cc == ReapQuant::ConvClass::LOSSY_REQUANT && !opts.authorizeRequant) ok = false;
+                // Protected tensors have a precision floor: an override may not
+                // change their type (COPY_EXACT is still allowed since want==type).
+                if (ReapQuant::staticSensitivity(role) == ReapQuant::Sensitivity::PROTECTED) ok = false;
+            }
+            if (!ok) { R.error = "invalid/unsupported override for " + t.name; return R; }
+            rec.dstType = want;
+        }
         uint64_t dsz = 0;
         if (!packedBytes(rec.dstType, t.shape, dsz)) { R.error = "target size calc failed: " + t.name; return R; }
         rec.dstBytes = dsz;
@@ -276,6 +304,13 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
         cursor = rec.dstRelOffset + rec.dstBytes;
         if (rec.dstType != rec.srcType) ++R.transformedTensors; else ++R.copiedTensors;
         R.records.push_back(std::move(rec));
+    }
+    // A05: reject overrides that name a tensor not present in the source
+    // (never silently ignore unknown entries).
+    for (const auto& kv : opts.typeOverrides) {
+        bool found = false;
+        for (const auto& t : srcT) if (t.name == kv.first) { found = true; break; }
+        if (!found) { R.error = "override for unknown tensor: " + kv.first; return R; }
     }
     R.totalTensors = R.records.size();
     const uint64_t dstDataSection = alignUp(cursor, align);
