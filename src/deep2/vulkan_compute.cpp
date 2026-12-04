@@ -2386,12 +2386,26 @@ bool VulkanCompute::DispatchGemvQuantLmHeadArgmaxSummary(
     minv = FLT_MAX;
     nfc = 0u;
     vcc = 0u;
-    if (!argmaxSummaryPipeline_ || !argmaxSummaryDescriptorPool_ ||
-        !argmaxSummarySetLayout_ || !rows) return false;
     DeviceBuf* logits = nullptr;
     if (!DispatchGemvQuantLmHeadDevice(type, packed, bytes, input, rows, cols,
                                        cacheKey, logits))
         return false;
+    return DispatchArgmaxSummary(*logits, rows, token, value, minv, nfc, vcc);
+}
+
+// D03-F F05-G1: reusable device numerical-summary reduction over an existing
+// device logits buffer. Shared by the production wrapper above and the fixtures.
+bool VulkanCompute::DispatchArgmaxSummary(
+    DeviceBuf& logits, uint32_t rows,
+    uint32_t& token, float& value, float& minv, uint32_t& nfc, uint32_t& vcc)
+{
+    token = 0xFFFFFFFFu;
+    value = -FLT_MAX;
+    minv = FLT_MAX;
+    nfc = 0u;
+    vcc = 0u;
+    if (!argmaxSummaryPipeline_ || !argmaxSummaryDescriptorPool_ ||
+        !argmaxSummarySetLayout_ || !rows || !logits) return false;
     DeviceBuf maxBuf = AllocDeviceBuffer(sizeof(float));
     DeviceBuf idxBuf = AllocDeviceBuffer(sizeof(uint32_t));
     DeviceBuf minBuf = AllocDeviceBuffer(sizeof(float));
@@ -2418,7 +2432,7 @@ bool VulkanCompute::DispatchGemvQuantLmHeadArgmaxSummary(
         FreeDeviceBuffer(nfBuf); FreeDeviceBuffer(vcBuf);
         return false;
     }
-    DeviceBuf* bufs[6] = { logits, &maxBuf, &idxBuf, &minBuf, &nfBuf, &vcBuf };
+    DeviceBuf* bufs[6] = { &logits, &maxBuf, &idxBuf, &minBuf, &nfBuf, &vcBuf };
     VkDescriptorBufferInfo bi[6]{};
     for (uint32_t i = 0; i < 6; ++i) {
         bi[i].buffer = bufs[i]->buffer;

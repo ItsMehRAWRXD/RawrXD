@@ -563,6 +563,12 @@ public:
                                               DeviceBuf& input, uint32_t rows, uint32_t cols,
                                               uint64_t cacheKey, uint32_t& token, float& value,
                                               float& minv, uint32_t& nfc, uint32_t& vcc);
+    // D03-F F05-G1: reusable device numerical-summary reduction over an EXISTING
+    // device logits buffer. Shared by the production GEMV-summary wrapper and the
+    // numerical fixtures so both exercise the identical reduction implementation.
+    bool DispatchArgmaxSummary(DeviceBuf& logits, uint32_t rows,
+                               uint32_t& token, float& value, float& minv,
+                               uint32_t& nfc, uint32_t& vcc);
     // Large-input GEMV (cols > shared normed arena, e.g. attn_output cols=2*hidden).
     // Uses dedicated input + output buffers sized to actual geometry.
     bool DispatchGemvQuantLargeInput(int type, const void* packed, size_t bytes,
