@@ -48,3 +48,14 @@ HEAD: 4e85092f9f
 - BF16_REFERENCE, BF16_FIRST_DIVERGENCE, BF16_RUNTIME_CORRECTION, BF16_CPU_VULKAN_PARITY: pending.
 - FULL_LOGIT_CAPTURE / NLL / perplexity / KL / cosine: not implemented (receipt lacks logits).
 - PACKAGE_DIRECT_FIRST_TOKEN / MIXED_CODEC_GPU_READBACK: pending (package device hang).
+
+## BREAKTHROUGH (batch 008-015): BF16 CONVERSION CLEARED
+- bf16_oracle_fixture.cpp: EXHAUSTIVE over all 65536 BF16 patterns, independent
+  bit-shift oracle vs ggml type-traits to_float -> ALL bit-exact (incl. signed zero,
+  subnormals, nonfinite). Known-value tests PASS. Independent CPU FP32 GEMV reference
+  (double accum) PASS for 4x4, 3x5, 5x3, 2048x2048, 5632x2048, 2048x5632, repeated.
+- RESULT: BF16_ORACLE_PASS 14/14.
+- => BF16->FP32 CONVERSION is NOT the defect. The gibberish originates DOWNSTREAM in
+  the Vulkan MatVec graph execution (ggml-backend workspace graph/stride/tensor-layout)
+  or a later layer-0 op, NOT conversion. Next: capture MatVec output for one large
+  BF16 FFN tensor and compare vs the independent CPU GEMV reference (needs GPU run).
