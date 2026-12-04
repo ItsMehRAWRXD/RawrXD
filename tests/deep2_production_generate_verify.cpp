@@ -11,9 +11,14 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <stdlib.h> // _putenv_s
+#endif
 
 extern "C" void Deep2_GetNativeGreedyCounters(uint64_t* out);
 
@@ -28,6 +33,20 @@ int main(int argc, char** argv) {
     // "cpu" as 4th arg forces a CPU-reference run (Vulkan disabled).
     const bool cpuRef = (argc > 4 && std::strcmp(argv[4], "cpu") == 0);
 
+    // H01 (D03-F05): the CPU reference must disable Vulkan BEFORE initialize().
+    // enableVulkan(false) after initialize() is too late: initialize() →
+    // loadModel() already opened Vulkan and dispatched native MoE summaries,
+    // polluting the summary counters with GPU-attempt evidence. The engine's
+    // authoritative pre-init CPU path is RAWR_REAP_CPU_ONLY=1 (checked in
+    // enhancement startup before model admission), so set it before init.
+    if (cpuRef) {
+#ifdef _WIN32
+        _putenv_s("RAWR_REAP_CPU_ONLY", "1");
+#else
+        setenv("RAWR_REAP_CPU_ONLY", "1", 1);
+#endif
+    }
+
     Deep2::EngineConfig config;
     config.maxSeqLen = 2048;
     config.useKVCache = true;
@@ -40,7 +59,7 @@ int main(int argc, char** argv) {
         std::printf("SKIP: engine init failed\n");
         return 77;
     }
-    if (cpuRef) engine.enableVulkan(false); // independent CPU reference
+    if (cpuRef) engine.enableVulkan(false); // belt-and-suspenders (already CPU-only via env)
     else if (argc > 4) { engine.setVulkanDeviceNeedle(argv[4]); engine.enableVulkan(true); }
     if (!engine.loadModel(modelPath)) {
         std::printf("SKIP: model load failed\n");
