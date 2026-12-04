@@ -6035,7 +6035,14 @@ bool VulkanCompute::TryGemvTiledFromLease(const std::string& name, int type,
 //      reclamation queue and drained once the fence signals.
 int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
                                         const std::vector<SegCopy>& segs) {
-    if (lostSeq_.lost || bytes == 0 || segs.empty()) return -1;
+    // PDR01: bounded, env-gated device-assembly instrumentation.
+    static const bool s_pkgTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+    auto pkgTrace = [&](const char* stage, int rc) {
+        if (s_pkgTrace)
+            std::fprintf(stderr, "[PKG_ASSEMBLE] stage=%s bytes=%llu segs=%zu rc=%d\n",
+                         stage, (unsigned long long)bytes, segs.size(), rc);
+    };
+    if (lostSeq_.lost || bytes == 0 || segs.empty()) { pkgTrace("precheck", -1); return -1; }
 
     // ---- Phase 1: validate the complete segment plan before any allocation.
     // Sort by destination offset so coverage can be verified as a single pass.
@@ -6064,7 +6071,8 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
         plan.push_back({src, s.srcOff, s.dstOff, s.len, s.lease});
         cursor += s.len;
     }
-    if (cursor != bytes) return -1;                     // not every byte assembled
+    if (cursor != bytes) { pkgTrace("plan_gap", -1); return -1; }  // not every byte assembled
+    pkgTrace("plan_ok", 0);
 
     // Opportunistically reclaim any prior pending assembly whose fence signalled.
     DrainPendingAssemblyReclaim();
@@ -6075,7 +6083,8 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                       VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                       VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst)) return -1;
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst)) { pkgTrace("alloc_fail", -1); return -1; }
+    pkgTrace("alloc_ok", 0);
 
     std::vector<int> retained;
     retained.reserve(plan.size());
@@ -6136,6 +6145,7 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
     si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
     VkResult submit;
     { std::unique_lock<std::recursive_mutex> gate(g_gpuSubmitGate); submit = vkQueueSubmit(queue_, 1, &si, fence); }
+    pkgTrace("submitted", (int)submit);
     if (submit != VK_SUCCESS) {
         // Nothing reached the GPU: safe to reclaim immediately.
         vkDestroyFence(device_, fence, nullptr);
@@ -6145,6 +6155,7 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
         return -1;
     }
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, 30000000000ull);
+    pkgTrace("wait_done", (int)wait);
     vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
     if (wait == VK_SUCCESS) {
         vkDestroyFence(device_, fence, nullptr);
