@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <string>
 #include <unordered_map>
@@ -1183,6 +1184,21 @@ bool Deep2Engine::forwardLayerGpuResident(
                 inputHost.data(), outputHost.data());
             if (!ok || !gpu->UploadBuf(output, outputHost.data(), rows))
                 return false;
+            // RAWRXD_FWD_DUMP: bounded, env-gated capture of the BF16/MXFP4 MatVec
+            // I/O for independent CPU-reference comparison (first divergent op hunt).
+            static const bool s_fwdDump = std::getenv("RAWRXD_FWD_DUMP") != nullptr;
+            if (s_fwdDump) {
+                const char* tag = std::getenv("RAWRXD_FWD_DUMP_TAG");
+                std::string path = std::string("fwd_dump_") + (tag ? tag : "x") + "_" +
+                                   wt.name + ".bin";
+                std::ofstream o(path, std::ios::binary);
+                if (o) {
+                    uint64_t dims[4] = {rows, cols, wt.sizeBytes, wt.type};
+                    o.write((const char*)dims, sizeof(dims));
+                    o.write((const char*)inputHost.data(), (std::streamsize)(cols * sizeof(float)));
+                    o.write((const char*)outputHost.data(), (std::streamsize)(rows * sizeof(float)));
+                }
+            }
             ++counters.opSubmits;
             return true;
         }
