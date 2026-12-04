@@ -130,8 +130,15 @@ int main() {
         check(staticSensitivity(TensorRole::UNKNOWN) == Sensitivity::PROTECTED, "sens_unknown_protected");
         check(canEncode(kTypeQ4_K, kTypeQ2_K) == true, "enc_q4k_to_q2k");
         check(canEncode(kTypeQ4_K, kTypeQ4_K) == true, "enc_copy_exact");
-        check(canEncode(kTypeQ4_K, kTypeQ6_K) == false, "enc_q4k_to_q6k_unsupported");
-        check(canEncode(kTypeF32, kTypeQ2_K) == false, "enc_f32_to_q2k_unsupported");
+        // R05 general registry: capability expanded beyond the v1 Q4_K->Q2_K special
+        // case. Q4_K->Q6_K is now ENCODABLE but is precision expansion (does NOT
+        // recover information already lost). Capability != policy.
+        check(canEncode(kTypeQ4_K, kTypeQ6_K) == true, "enc_q4k_to_q6k_general_capable");
+        check(classifyConv(kTypeQ4_K, kTypeQ6_K) == ConvClass::PRECISION_EXPANSION, "conv_q4k_to_q6k_expansion_not_recovery");
+        // F32->Q2_K is the first-generation production path (high precision -> quantized).
+        check(canEncode(kTypeF32, kTypeQ2_K) == true, "enc_f32_to_q2k_firstgen_capable");
+        check(classifyConv(kTypeF32, kTypeQ2_K) == ConvClass::FIRST_GENERATION, "conv_f32_to_q2k_firstgen");
+        check(classifyConv(kTypeQ4_K, kTypeQ2_K) == ConvClass::LOSSY_REQUANT, "conv_q4k_to_q2k_lossy_requant");
         // BALANCED reduces LOW/MODERATE Q4_K, preserves HIGH/PROTECTED
         check(selectTargetType(kTypeQ4_K, TensorRole::FFN_DOWN, QuantProfile::BALANCED) == kTypeQ2_K, "plan_bal_ffn_down");
         check(selectTargetType(kTypeQ4_K, TensorRole::ATTENTION_Q, QuantProfile::BALANCED) == kTypeQ4_K, "plan_bal_attn_q_kept");
@@ -141,8 +148,11 @@ int main() {
         check(selectTargetType(kTypeQ4_K, TensorRole::NORMALIZATION, QuantProfile::ULTRA) == kTypeQ4_K, "plan_ultra_norm_kept");
         // PRESERVE never changes
         check(selectTargetType(kTypeQ4_K, TensorRole::FFN_DOWN, QuantProfile::PRESERVE) == kTypeQ4_K, "plan_preserve");
-        // non-Q4_K sources are never requantized in v1
-        check(selectTargetType(kTypeF32, TensorRole::FFN_DOWN, QuantProfile::MINIMUM) == kTypeF32, "plan_f32_kept");
+        // First-generation F32: MINIMUM reduces non-PROTECTED roles to Q2_K and keeps
+        // PROTECTED roles at F32 (policy, not a capability limit).
+        check(selectTargetType(kTypeF32, TensorRole::FFN_DOWN, QuantProfile::MINIMUM) == kTypeQ2_K, "plan_f32_firstgen_min_reduces");
+        check(selectTargetType(kTypeF32, TensorRole::NORMALIZATION, QuantProfile::MINIMUM) == kTypeF32, "plan_f32_norm_protected_kept");
+        check(selectTargetType(kTypeF32, TensorRole::FFN_DOWN, QuantProfile::PRESERVE) == kTypeF32, "plan_f32_preserve_kept");
     }
 
     std::printf("== Q12 RESULT pass=%d fail=%d ==\n", g_pass, g_fail);
