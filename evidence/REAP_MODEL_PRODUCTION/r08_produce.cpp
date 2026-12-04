@@ -37,11 +37,25 @@ static const char* typeName(uint32_t t){ switch(t){case 0:return "F32";case 8:re
 static double roleWeight(Sensitivity s){ switch(s){case Sensitivity::LOW:return 1.0;case Sensitivity::MODERATE:return 2.0;case Sensitivity::HIGH:return 4.0;default:return 1000.0;} }
 
 int main(int argc,char**argv){
-    if(argc<4){ std::printf("usage: r08_produce <bf16.gguf> <targetBytes> <out.gguf> [--dry-run]\n"); return 2; }
-    const std::string src=argv[1];
-    const uint64_t target=std::strtoull(argv[2],nullptr,10);
-    const std::string dst=argv[3];
-    bool dry=argc>4 && std::string(argv[4])=="--dry-run";
+    // Two accepted forms:
+    //   r08_produce <bf16.gguf> <targetBytes> <out.gguf> [--dry-run]
+    //   r08_produce quantize <source> --output <dest> --profile adaptive --target-size <N> [--dry-run]
+    std::string src, dst; uint64_t target=0; bool dry=false, haveTarget=false;
+    if(argc>=2 && std::string(argv[1])=="quantize"){
+        for(int i=2;i<argc;++i){ std::string a=argv[i];
+            if(a=="--output"&&i+1<argc) dst=argv[++i];
+            else if(a=="--profile"&&i+1<argc){ std::string p=argv[++i]; if(p!="adaptive"){ std::printf("unsupported profile: %s\n",p.c_str()); return 2; } }
+            else if(a=="--target-size"&&i+1<argc){ target=std::strtoull(argv[++i],nullptr,10); haveTarget=true; }
+            else if(a=="--dry-run") dry=true;
+            else if(a=="quantize") src=argv[++i];
+            else src=argv[i];
+        }
+    } else {
+        if(argc<4){ std::printf("usage: r08_produce <bf16.gguf> <targetBytes> <out.gguf> [--dry-run]\n       r08_produce quantize <source> --output <dest> --profile adaptive --target-size <N> [--dry-run]\n"); return 2; }
+        src=argv[1]; target=std::strtoull(argv[2],nullptr,10); dst=argv[3]; haveTarget=true;
+        if(argc>4 && std::string(argv[4])=="--dry-run") dry=true;
+    }
+    if(src.empty()||dst.empty()||!haveTarget){ std::printf("missing source/output/target\n"); return 2; }
 
     std::vector<SrcTensor> T; uint64_t ds=0,al=0,pf=0; std::string err;
     if(!parseSource(src,T,ds,al,err,pf)){ std::printf("parse fail %s\n",err.c_str()); return 1; }
