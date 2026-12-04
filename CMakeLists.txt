@@ -1219,6 +1219,24 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_generate_verify.cpp")
     endif()
 endif()
 
+# D03-F F05-G3 numerical-summary argmax fixtures (N01–N20).
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_summary_fixtures.cpp")
+    add_executable(deep2_argmax_summary_fixtures
+        tests/deep2_argmax_summary_fixtures.cpp
+    )
+    target_include_directories(deep2_argmax_summary_fixtures PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${_rawrxd_vk_sdk_inc}
+    )
+    target_link_libraries(deep2_argmax_summary_fixtures PRIVATE deep2_engine_lib)
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_argmax_summary_fixtures PRIVATE Vulkan::Vulkan)
+    endif()
+endif()
+
 # Production timing witness.  Keep this on the same source/link graph as the
 # dispatch-parity auditor: the executor references both the Deep2 GDN Vulkan
 # implementation and the legacy quant-dot Vulkan implementation, whose source

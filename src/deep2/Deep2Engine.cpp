@@ -14635,9 +14635,9 @@ bool Deep2Engine::tryNativeGreedyToken(const float* h, int& nextToken)
     g_moeNativeGemvCompletions.fetch_add(1, std::memory_order_relaxed);
     g_moeNativeArgmaxCompletions.fetch_add(1, std::memory_order_relaxed);
     // Legacy-compatible numerical acceptance (matches generate() full-logit gate):
-    // valid-count must be nonzero, no nonfinite values, finite max/min, and the
-    // degenerate range must be >= 1e-6. Reject via invalid sentinel otherwise.
-    if (token >= rows || vcc == 0 || nfc != 0 ||
+    // valid-count must equal rows (all finite), no nonfinite values, finite
+    // max/min, and the degenerate range must be >= 1e-6. Reject otherwise.
+    if (token >= rows || vcc != rows || nfc != 0 ||
         !std::isfinite(value) || !std::isfinite(minv) ||
         value < minv || (value - minv) < 1e-6f)
         return false;
