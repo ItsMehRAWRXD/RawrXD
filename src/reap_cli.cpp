@@ -3101,7 +3101,7 @@ static int quantizeCmd(int argc, char** argv) {
     const std::string src = fs::absolute(fs::path(argv[2])).lexically_normal().string();
     std::string dst;
     Deep2::ReapQuant::QuantProfile profile = Deep2::ReapQuant::QuantProfile::BALANCED;
-    bool dryRun = false;
+    bool dryRun = false, overwrite = false, authorizeRequant = false;
     for (int i = 3; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--output" && i + 1 < argc) dst = fs::absolute(fs::path(argv[++i])).lexically_normal().string();
@@ -3114,10 +3114,23 @@ static int quantizeCmd(int argc, char** argv) {
             else { std::cerr << "QUANTIZE_BAD_PROFILE: " << p << "\n"; return 2; }
         }
         else if (a == "--dry-run") dryRun = true;
+        else if (a == "--overwrite") overwrite = true;
+        else if (a == "--authorize-requant") authorizeRequant = true;
         else { std::cerr << "QUANTIZE_UNKNOWN_OPTION: " << a << "\n"; return 2; }
     }
     if (!dryRun && dst.empty()) { std::cerr << "QUANTIZE_OUTPUT_REQUIRED\n"; return 2; }
     if (!dryRun && fs::exists(dst) && fs::equivalent(src, dst)) { std::cerr << "QUANTIZE_OUTPUT_EQUALS_SOURCE\n"; return 2; }
+
+    // U02-C: detect lossy requantization of an already-quantized source.
+    bool sourceHasQ4K = false;
+    { std::vector<Deep2::ReapTransform::SrcTensor> st; uint64_t ds=0,al=0,pf=0; std::string e;
+      if (Deep2::ReapTransform::parseSource(src, st, ds, al, e, pf))
+        for (const auto& t : st) if (t.type == Deep2::ReapQuant::kTypeQ4_K) { sourceHasQ4K = true; break; } }
+    const bool lossyRequant = (profile != Deep2::ReapQuant::QuantProfile::PRESERVE) && sourceHasQ4K;
+    if (lossyRequant && !authorizeRequant && !dryRun) {
+        std::cerr << "QUANTIZE_LOSSY_REQUANTIZATION_REQUIRES_AUTHORIZATION: use --authorize-requant (source contains Q4_K weights)\n";
+        return 2;
+    }
 
     // Dry-run: plan only (pass 1 sizes) via a temporary transform to a throwaway path is wasteful;
     // instead run writeTransformed to the real output only when not dry-run. For dry-run we still
@@ -3125,7 +3138,10 @@ static int quantizeCmd(int argc, char** argv) {
     std::string target = dst;
     if (dryRun) target = (fs::temp_directory_path() / "rawr_quantize_dryrun.gguf").string();
 
-    Deep2::ReapTransform::TransformResult R = Deep2::ReapTransform::writeTransformed(src, target, profile);
+    Deep2::ReapTransform::TransformOptions opts;
+    opts.overwrite = overwrite;
+    opts.authorizeRequant = authorizeRequant;
+    Deep2::ReapTransform::TransformResult R = Deep2::ReapTransform::writeTransformed(src, target, profile, opts);
     if (!R.success) { std::cerr << "QUANTIZE_FAILED: " << R.error << "\n"; return 1; }
     if (dryRun) { std::error_code ec; fs::remove(target, ec); }
 
@@ -3135,7 +3151,10 @@ static int quantizeCmd(int argc, char** argv) {
     std::cout << "{\"status\":\"" << (dryRun ? "QUANTIZE_DRYRUN" : "QUANTIZED")
               << "\",\"profile\":\"" << profName << "\",\"source\":\"" << src << "\"";
     if (!dryRun) std::cout << ",\"output\":\"" << dst << "\"";
-    std::cout << ",\"source_bytes\":" << R.sourceBytes << ",\"output_bytes\":" << R.outputBytes
+    std::cout << ",\"lossy_requantization\":" << (lossyRequant ? "true" : "false")
+              << ",\"mixed_precision\":" << (R.mixedPrecision ? "true" : "false")
+              << ",\"output_file_type\":" << R.outputFileType
+              << ",\"source_bytes\":" << R.sourceBytes << ",\"output_bytes\":" << R.outputBytes
               << ",\"total_tensors\":" << R.totalTensors
               << ",\"transformed_tensors\":" << R.transformedTensors
               << ",\"copied_tensors\":" << R.copiedTensors << "}\n";

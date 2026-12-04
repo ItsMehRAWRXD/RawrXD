@@ -4,7 +4,8 @@
 #include <string>
 int main(int argc,char**argv){
     if(argc<3){ std::printf("usage: quantize_driver <src.gguf> <dst.gguf>\n"); return 2; }
-    auto R=Deep2::ReapTransform::writeTransformed(argv[1],argv[2],Deep2::ReapQuant::QuantProfile::BALANCED);
+    Deep2::ReapTransform::TransformOptions opts; opts.overwrite=true; opts.authorizeRequant=true;
+    auto R=Deep2::ReapTransform::writeTransformed(argv[1],argv[2],Deep2::ReapQuant::QuantProfile::BALANCED,opts);
     std::printf("success=%d\n",R.success?1:0);
     if(!R.success){ std::printf("error=%s\n",R.error.c_str()); return 1; }
     std::printf("SOURCE_TENSORS=%llu\n",(unsigned long long)R.totalTensors);

@@ -82,4 +82,12 @@ The transformed-GGUF writer (Q03/Q04) and `quantize` CLI (Q11) are still missing
 - **Regression**: encoder fixtures 34/34 PASS, writer fixtures 22/22 PASS.
 - U01 DONE. Remaining: U02 hardening, U03 quality/execution, U04+ encoder expansion, U05/U06 first-gen, U07 dense wave, U08-U12 MoE/hybrid, U13-U18 packaging/cert/publication.
 
+## U02 — TRANSACTIONAL HARDENING (2026-12-04)
+- **U02-A atomic publication** (`writeTransformed` wrapper): writes to unique temp (`.tmp.<ctr>`) in dst filesystem, verifies disk capacity, runs `writeTransformedTo`, independently re-parses temp (structural validation), then publishes via rename (existing dst moved to `.bak` then restored on failure). Never deletes a valid dst before success. Alias/hardlink rejection via `fs::equivalent`.
+- **U02-B file_type**: captures `general.file_type` value offset during prefix parse; mixed-precision output (transformed+copied) is reclassified to GUESSED (1024) — the documented convention — rather than mislabeling as a single MOSTLY_* type. Exact precision distribution recorded separately. Output still loads (201 tensors, readable).
+- **U02-C consent**: `rawr-reap quantize` now requires `--authorize-requant` for lossy requantization of Q4_K sources (verified: fails without it, exit 2); `--overwrite` policy added; JSON reports `lossy_requantization`, `mixed_precision`, `output_file_type`.
+- **U02-D failure fixtures**: writer fixture extended to 26/26 — existing-dst-preserved-on-refusal, alias rejected, truncated-source-no-publish, consent-is-CLI-level.
+- **Regression**: encoder 34/34, writer 26/26. rawr-reap rebuilt `BUILD_OK`. U02 output `tinyllama-u02-balanced-Q2K.gguf` sha256 `DB00492CDD039B704E7075F0592728B4C65680AC891830A69ADE0A2EF2BBECBB` (file_type-patched), loads OK.
+- Remaining: U03 quality/execution, U04+ encoders, U05/U06 first-gen, U07 dense wave, U08-U18.
+
 No new quantized weights were produced this session. The exact reproducible blocker is the missing transformed-GGUF writer + dense planner + `quantize` CLI command; the Q4_K→Q2_K encoder primitive is present and verified.

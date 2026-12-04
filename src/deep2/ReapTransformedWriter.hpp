@@ -23,6 +23,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -124,6 +126,8 @@ struct TransformResult {
     uint64_t sourceBytes = 0, outputBytes = 0;
     uint64_t copiedTensors = 0, transformedTensors = 0, totalTensors = 0;
     uint64_t srcDataStart = 0, dstDataStart = 0, prefixBytes = 0;
+    bool mixedPrecision = false;   // output contains >1 tensor precision
+    uint32_t outputFileType = 0;   // general.file_type written (0 if unchanged)
     std::vector<TransformRecord> records;
 };
 
@@ -235,8 +239,15 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
 }
 
 // Main entry: physically transform `src` GGUF into `dst` under `profile`.
-inline TransformResult writeTransformed(const std::string& src, const std::string& dst,
-                                        ReapQuant::QuantProfile profile) {
+// Writes to a unique temp file in dst's filesystem, validates, then publishes
+// atomically. Never deletes an existing valid dst before publication success.
+struct TransformOptions {
+    bool overwrite = false;        // permit replacing an existing dst
+    bool authorizeRequant = false; // explicit consent for lossy requantization
+};
+
+inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
+                                          ReapQuant::QuantProfile profile, const TransformOptions& opts) {
     TransformResult R;
     std::vector<SrcTensor> srcT;
     uint64_t align=32, srcDataStart=0, prefix=0;
@@ -266,6 +277,8 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
     R.totalTensors = R.records.size();
     const uint64_t dstDataSection = alignUp(cursor, align);
     R.dstDataStart = srcDataStart; // prefix length unchanged (same counts/names/dims)
+    // Mixed precision if we both transformed and copied tensors of differing type.
+    R.mixedPrecision = (R.transformedTensors > 0 && R.copiedTensors > 0);
 
     // Open streams.
     std::ifstream in(src, std::ios::binary);
@@ -291,7 +304,14 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
         in2.read((char*)b2.data(), (std::streamsize)b2.size());
         const uint8_t* q = b2.data(); const uint8_t* e2 = b2.data() + in2.gcount();
         q += 24; const uint64_t mc = rdU64(b2.data()+16);
-        for (uint64_t i=0;i<mc;++i){ uint64_t kl=rdU64(q); q+=8; q+=(size_t)kl; uint32_t ty=rdU32(q); q+=4; skipValue(ty,q,e2,0);}    
+        uint64_t ftValueOff = 0; uint32_t ftType = 0; bool ftFound = false;
+        for (uint64_t i=0;i<mc;++i){
+            uint64_t kl=rdU64(q); q+=8;
+            std::string key((const char*)q,(size_t)kl); q+=(size_t)kl;
+            uint32_t ty=rdU32(q); q+=4;
+            if (key=="general.file_type") { ftValueOff=(uint64_t)(q-b2.data()); ftType=ty; ftFound=true; }
+            skipValue(ty,q,e2,0);
+        }
         const uint64_t dirStart = (uint64_t)(q - b2.data());
         // Build new directory.
         std::vector<uint8_t> dir;
@@ -305,6 +325,12 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
         }
         if (dirStart + dir.size() > pfx.size()) { R.error="directory splice overflow"; return R; }
         std::memcpy(pfx.data()+dirStart, dir.data(), dir.size());
+        // U02-B: mixed-precision output has no single standard file_type; use the
+        // documented GUESSED convention (1024) so loaders re-derive from tensors.
+        if (R.mixedPrecision && ftFound && (ftType==4 || ftType==5) && ftValueOff+4<=pfx.size()) {
+            wrU32(pfx.data()+ftValueOff, 1024u);
+            R.outputFileType = 1024u;
+        }
     }
     out.write((char*)pfx.data(), (std::streamsize)pfx.size());
     if (!out) { R.error = "prefix write failed"; return R; }
@@ -357,6 +383,58 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
     R.success = true;
     R.outputPath = dst;
     return R;
+}
+
+// Atomic, transactional wrapper. Writes to a unique temp in dst's filesystem,
+// validates structure, then publishes via rename. Never destroys an existing
+// valid dst before publication succeeds.
+inline TransformResult writeTransformed(const std::string& src, const std::string& dst,
+                                        ReapQuant::QuantProfile profile,
+                                        const TransformOptions& opts = TransformOptions{}) {
+    TransformResult R;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path sp = fs::absolute(fs::path(src)).lexically_normal();
+    const fs::path dp = fs::absolute(fs::path(dst)).lexically_normal();
+    R.outputPath = dp.string();
+    if (!fs::exists(sp, ec)) { R.error = "source does not exist: " + sp.string(); return R; }
+    if (fs::exists(dp, ec) && fs::equivalent(sp, dp, ec)) { R.error = "source and destination alias (same file/hardlink)"; return R; }
+    if (fs::exists(dp, ec) && !opts.overwrite) { R.error = "destination exists (use overwrite policy)"; return R; }
+    // Disk capacity: require output estimate + margin.
+    const uint64_t srcSize = (uint64_t)fs::file_size(sp, ec);
+    const fs::path tmp = dp;
+    const uint64_t avail = (uint64_t)fs::space(dp.parent_path(), ec).available;
+    if (avail < srcSize / 2) { R.error = "insufficient disk capacity for output"; return R; }
+    static std::atomic<uint64_t> ctr{0};
+    const fs::path tmpPath = fs::path(dp.string() + ".tmp." + std::to_string(++ctr));
+    std::error_code rmec;
+    fs::remove(tmpPath, rmec);
+
+    TransformResult T = writeTransformedTo(sp.string(), tmpPath.string(), profile, opts);
+    if (!T.success) { fs::remove(tmpPath, rmec); R.error = T.error; return R; }
+    // Independent structural validation of the temp output.
+    {
+        std::vector<SrcTensor> vt; uint64_t vds=0, va=0, vp=0; std::string verr;
+        if (!parseSource(tmpPath.string(), vt, vds, va, verr, vp) || vt.size()!=T.totalTensors) {
+            fs::remove(tmpPath, rmec); R.error = "temp output structural validation failed: " + verr; return R;
+        }
+    }
+    // Publish atomically: move existing dst aside, rename temp->dst, then drop backup.
+    fs::path backup;
+    if (fs::exists(dp, ec)) {
+        backup = fs::path(dp.string() + ".bak." + std::to_string(++ctr));
+        fs::rename(dp, backup, ec);
+        if (ec) { fs::remove(tmpPath, rmec); R.error = "cannot move existing destination aside: " + ec.message(); return R; }
+    }
+    fs::rename(tmpPath, dp, ec);
+    if (ec) {
+        if (!backup.empty()) fs::rename(backup, dp, rmec); // restore
+        fs::remove(tmpPath, rmec);
+        R.error = "atomic publish failed: " + ec.message(); return R;
+    }
+    if (!backup.empty()) fs::remove(backup, rmec);
+    T.outputPath = dp.string();
+    return T;
 }
 
 }} // namespace Deep2::ReapTransform

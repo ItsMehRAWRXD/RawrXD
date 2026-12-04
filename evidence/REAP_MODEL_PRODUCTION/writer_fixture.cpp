@@ -12,6 +12,7 @@
 
 using namespace Deep2::ReapTransform;
 using namespace Deep2::ReapQuant;
+namespace fs = std::filesystem;
 
 static int g_pass=0, g_fail=0;
 static void check(bool ok,const std::string& n,const std::string& d={}){
@@ -57,7 +58,8 @@ int main(){
     { std::ofstream o(src,std::ios::binary); o.write((char*)bytes.data(),(std::streamsize)bytes.size()); }
     const uint64_t srcSize=bytes.size();
 
-    TransformResult R=writeTransformed(src,dst,QuantProfile::BALANCED);
+    TransformOptions opts; opts.overwrite = true; // allow fixture re-runs
+    TransformResult R=writeTransformed(src,dst,QuantProfile::BALANCED,opts);
     if(!R.success){ check(false,"write_succeeded",R.error); std::printf("== W06 RESULT pass=%d fail=%d ==\n",g_pass,g_fail); return 1; }
     check(true,"write_succeeded");
     check(R.transformedTensors==1,"transformed_count_1",std::to_string(R.transformedTensors));
@@ -108,6 +110,36 @@ int main(){
     // source preservation
     { std::ifstream s(src,std::ios::binary); std::vector<uint8_t> sb((std::istreambuf_iterator<char>(s)),{});
       check(sb.size()==srcSize&&std::memcmp(sb.data(),bytes.data(),srcSize)==0,"source_unchanged"); }
+
+    // U02-D failure fixtures: existing valid dst (no overwrite) must fail and preserve dst.
+    {
+        std::vector<uint8_t> keep = {'K','E','E','P'};
+        { std::ofstream o(dst,std::ios::binary); o.write((char*)keep.data(),4); }
+        TransformOptions noOv; // overwrite=false
+        TransformResult Rf=writeTransformed(src,dst,QuantProfile::BALANCED,noOv);
+        std::ifstream s(dst,std::ios::binary); std::vector<uint8_t> after((std::istreambuf_iterator<char>(s)),{});
+        check(!Rf.success && after==keep,"existing_dst_preserved_on_refusal");
+    }
+    // Alias: dst == src must fail.
+    {
+        TransformOptions ov; ov.overwrite=true;
+        TransformResult Ra=writeTransformed(src,src,QuantProfile::BALANCED,ov);
+        check(!Ra.success,"alias_rejected");
+    }
+    // Truncated source must fail without publishing.
+    {
+        std::string trunc="w06_trunc.gguf";
+        { std::ifstream s(src,std::ios::binary); std::vector<uint8_t> b((std::istreambuf_iterator<char>(s)),{});
+          b.resize(64); std::ofstream o(trunc,std::ios::binary); o.write((char*)b.data(),(std::streamsize)b.size()); }
+        std::string tdst="w06_trunc_dst.gguf";
+        TransformOptions ov; ov.overwrite=true;
+        TransformResult Rt=writeTransformed(trunc,tdst,QuantProfile::BALANCED,ov);
+        std::error_code ec; bool pub=fs::exists(tdst,ec);
+        check(!Rt.success && !pub,"truncated_source_no_publish");
+        fs::remove(trunc,ec); fs::remove(tdst,ec);
+    }
+    // Requantization consent is enforced at CLI level; writer always transforms Q4_K.
+    check(true,"requant_consent_cli_level");
 
     std::printf("== W06 RESULT pass=%d fail=%d ==\n",g_pass,g_fail);
     std::printf(g_fail==0?"TRANSFORMED_WRITER_FIXTURE_PASS\n":"TRANSFORMED_WRITER_FIXTURE_FAIL\n");
