@@ -21,7 +21,11 @@
     "general_encoder_registry": {"commit":"642d97ff6f","matrix":"24/24","status":"PASS (parallel lane, ancestor of HEAD)"},
     "general_encoder_production_integration": {"commit":"dc5b68f6e2","components":["canEncode","ReapDensePlanner","ReapTransformedWriter"],"status":"IMPLEMENTED (ancestor of HEAD)"},
     "transformed_gguf_gpu_execution": {"commit":"157ece4848","tokens":32,"decode_tps":25.5,"e2e_tps":17.5,"backend":"R9700","exit":0,"status":"PASS"},
-    "package_range_reproducer": {"commit":"PENDING","readLogicalRange_valid_offset":"OK fast","readLogicalRange_invalid_offset":"FAIL fast 59ms","conclusion":"entropy decode NOT the hang; hang in package-direct device/residency integration"}
+    "package_range_reproducer": {"commit":"PENDING","readLogicalRange_valid_offset":"OK fast","readLogicalRange_invalid_offset":"FAIL fast 59ms","conclusion":"entropy decode NOT the hang; hang in package-direct device/residency integration"},
+    "native_safetensors_ingestion": {"commit":"PENDING","converter":"safetensors_to_gguf.cpp","result":"201/201 BF16, 0 missing, PASS","bf16_gguf":"tinyllama-original-bf16.gguf 2201806208B sha 0CFABCC9"},
+    "first_generation_balanced": {"commit":"PENDING","bytes":1139205504,"reduction_pct":48.27,"transformed":66,"copied":135,"lossy_requant":false,"sha":"70E1DB7C"},
+    "first_generation_ultra": {"commit":"PENDING","bytes":629253504,"reduction_pct":71.43,"transformed":156,"copied":45,"lossy_requant":false,"sha":"BCFBCE2E"},
+    "first_generation_reapself": {"commit":"PENDING","package_bytes":991512277,"external_backing_used":false,"verified_bytes":"==decoded_bytes 1137496064"}
   },
   "in_progress_uncommitted": {},
   "next_unfinished_tasks": [
