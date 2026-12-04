@@ -25,6 +25,8 @@ int main(int argc, char** argv) {
     const std::string modelPath = argv[1];
     const size_t maxTokens = (argc > 2) ? static_cast<size_t>(std::atoi(argv[2])) : 8;
     const std::string prompt = (argc > 3) ? argv[3] : "The capital of France is";
+    // "cpu" as 4th arg forces a CPU-reference run (Vulkan disabled).
+    const bool cpuRef = (argc > 4 && std::strcmp(argv[4], "cpu") == 0);
 
     Deep2::EngineConfig config;
     config.maxSeqLen = 2048;
@@ -38,11 +40,12 @@ int main(int argc, char** argv) {
         std::printf("SKIP: engine init failed\n");
         return 77;
     }
+    if (cpuRef) engine.enableVulkan(false); // independent CPU reference
     if (!engine.loadModel(modelPath)) {
         std::printf("SKIP: model load failed\n");
         return 77;
     }
-    if (!engine.isVulkanInitialized()) {
+    if (!cpuRef && !engine.isVulkanInitialized()) {
         std::printf("SKIP: Vulkan unavailable\n");
         return 77;
     }
