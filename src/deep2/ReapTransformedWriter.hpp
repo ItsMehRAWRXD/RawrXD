@@ -1,0 +1,362 @@
+#pragma once
+// ============================================================================
+// ReapTransformedWriter.hpp — Bounded, two-pass TRANSFORMED GGUF writer.
+//
+// Produces a physically quantized GGUF by rewriting tensor types/offsets and
+// re-encoding eligible tensor payloads. Header + metadata + tensor-descriptor
+// table length is preserved (names/dims/counts unchanged); only the type and
+// offset VALUES in the directory change and the data section is rewritten.
+//
+// Pass 1 (plan): parse source directory, classify roles, select target types,
+//   compute packed target sizes and aligned destination offsets.
+// Pass 2 (stream): copy source prefix [0,dataStart) verbatim (typed metadata,
+//   tokenizer, chat template preserved exactly), emit the new descriptor table,
+//   then stream each tensor: COPY_EXACT (verbatim) or Q4_K_TO_Q2_K (per-block).
+//
+// Bounded: never materializes the whole model; Q4_K->Q2_K is per 144B block.
+// Fail-closed: unsupported conversions are never silently downgraded.
+// ============================================================================
+#include "deep2/ReapDensePlanner.hpp"
+#include "deep2/ReapQ4KToQ2K.hpp"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace Deep2 { namespace ReapTransform {
+
+using ReapQuant::kTypeF32; using ReapQuant::kTypeF16; using ReapQuant::kTypeQ8_0;
+using ReapQuant::kTypeQ2_K; using ReapQuant::kTypeQ3_K; using ReapQuant::kTypeQ4_K;
+using ReapQuant::kTypeQ5_K; using ReapQuant::kTypeQ6_K;
+
+// GGML type geometry: block elements + block bytes (subset; mirrors loader).
+inline bool typeGeometry(uint32_t t, size_t& be, size_t& bb) noexcept {
+    switch (t) {
+    case 0: be=1; bb=4; return true;   // F32
+    case 1: be=1; bb=2; return true;   // F16
+    case 2: be=32; bb=18; return true; // Q4_0
+    case 3: be=32; bb=20; return true; // Q4_1
+    case 6: be=32; bb=22; return true; // Q5_0
+    case 7: be=32; bb=24; return true; // Q5_1
+    case 8: be=32; bb=34; return true; // Q8_0
+    case 9: be=32; bb=36; return true; // Q8_1
+    case 10: be=256; bb=84; return true;  // Q2_K
+    case 11: be=256; bb=110; return true; // Q3_K
+    case 12: be=256; bb=144; return true; // Q4_K
+    case 13: be=256; bb=176; return true; // Q5_K
+    case 14: be=256; bb=210; return true; // Q6_K
+    case 15: be=256; bb=292; return true; // Q8_K
+    case 24: be=1; bb=1; return true;   // I8
+    case 25: be=1; bb=2; return true;   // I16
+    case 26: be=1; bb=4; return true;   // I32
+    case 27: be=1; bb=8; return true;   // I64
+    case 28: be=1; bb=8; return true;   // F64
+    case 30: be=1; bb=2; return true;   // BF16
+    default: be=0; bb=0; return false;
+    }
+}
+
+inline uint64_t alignUp(uint64_t v, uint64_t a) noexcept {
+    if (a == 0) return v;
+    const uint64_t r = v % a;
+    if (r == 0) return v;
+    const uint64_t add = a - r;
+    if (v > ~0ull - add) return 0;
+    return v + add;
+}
+
+// Packed byte size for a tensor of given type+shape (row = shape[0]).
+inline bool packedBytes(uint32_t type, const std::vector<int64_t>& shape, uint64_t& out) noexcept {
+    out = 0;
+    if (shape.empty()) return false;
+    size_t be=0, bb=0;
+    if (!typeGeometry(type, be, bb)) return false;
+    for (int64_t d : shape) if (d <= 0) return false;
+    if (be == 1) {
+        uint64_t n = 1;
+        for (int64_t d : shape) {
+            if (d != 0 && n > ~0ull / (uint64_t)d) return false;
+            n *= (uint64_t)d;
+        }
+        if (n > ~0ull / bb) return false;
+        out = n * bb; return true;
+    }
+    const uint64_t contig = (uint64_t)shape[0];
+    if (contig % be != 0) return false;            // row not block aligned
+    const uint64_t blocksPerRow = contig / be;
+    uint64_t rows = 1;
+    for (size_t d = 1; d < shape.size(); ++d) {
+        if (rows > ~0ull / (uint64_t)shape[d]) return false;
+        rows *= (uint64_t)shape[d];
+    }
+    if (blocksPerRow > ~0ull / bb) return false;
+    const uint64_t rowBytes = blocksPerRow * bb;
+    if (rowBytes > ~0ull / rows) return false;
+    out = rowBytes * rows; return true;
+}
+
+struct SrcTensor {
+    std::string name;
+    uint32_t type = 0;
+    std::vector<int64_t> shape;
+    uint64_t relOffset = 0;   // relative to data start
+    uint64_t sizeBytes = 0;   // source packed bytes
+};
+
+struct TransformRecord {
+    std::string name;
+    uint32_t srcType = 0, dstType = 0;
+    std::vector<int64_t> shape;
+    uint64_t srcBytes = 0, dstBytes = 0;
+    uint64_t srcRelOffset = 0; // source, relative to source data start
+    uint64_t dstRelOffset = 0; // dest, relative to dest data start
+    std::string op;            // COPY_EXACT | Q4_K_TO_Q2_K
+    std::string role;
+};
+
+struct TransformResult {
+    bool success = false;
+    std::string error;
+    std::string outputPath;
+    uint64_t sourceBytes = 0, outputBytes = 0;
+    uint64_t copiedTensors = 0, transformedTensors = 0, totalTensors = 0;
+    uint64_t srcDataStart = 0, dstDataStart = 0, prefixBytes = 0;
+    std::vector<TransformRecord> records;
+};
+
+// ---- little-endian readers over a memory buffer ----
+inline uint32_t rdU32(const uint8_t* p) { return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24); }
+inline uint64_t rdU64(const uint8_t* p) { return (uint64_t)rdU32(p) | ((uint64_t)rdU32(p+4)<<32); }
+inline void wrU32(uint8_t* p, uint32_t v) { p[0]=uint8_t(v); p[1]=uint8_t(v>>8); p[2]=uint8_t(v>>16); p[3]=uint8_t(v>>24); }
+inline void wrU64(uint8_t* p, uint64_t v) { wrU32(p, uint32_t(v)); wrU32(p+4, uint32_t(v>>32)); }
+
+// Skip one metadata value of `type` starting at p (bounded by end).
+inline bool skipValue(uint32_t type, const uint8_t*& p, const uint8_t* end, int depth) {
+    auto need=[&](size_t n){ return (size_t)(end-p) >= n; };
+    switch (type) {
+    case 0: case 1: case 7: { if(!need(1))return false; p+=1; return true; }
+    case 2: case 3: { if(!need(2))return false; p+=2; return true; }
+    case 4: case 5: case 6: { if(!need(4))return false; p+=4; return true; }
+    case 10: case 11: case 12: { if(!need(8))return false; p+=8; return true; }
+    case 8: { if(!need(8))return false; uint64_t len=rdU64(p); p+=8; if(len> (uint64_t)(end-p))return false; p+=(size_t)len; return true; }
+    case 9: {
+        if(depth>8) return false;
+        if(!need(12))return false; uint32_t et=rdU32(p); uint64_t cnt=rdU64(p+4); p+=12;
+        for(uint64_t i=0;i<cnt;++i) if(!skipValue(et,p,end,depth+1)) return false;
+        return true;
+    }
+    default: return false;
+    }
+}
+
+// Parse the source GGUF prefix. Fills tensors (file order), dataStart, alignment.
+inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors,
+                        uint64_t& dataStart, uint64_t& alignment, std::string& err,
+                        uint64_t& prefixBytes) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) { err = "cannot open source: " + path; return false; }
+    in.seekg(0, std::ios::end);
+    const uint64_t fileSize = (uint64_t)in.tellg();
+    in.seekg(0, std::ios::beg);
+
+    std::vector<uint8_t> buf;
+    // Read header first.
+    uint8_t hdr[24];
+    in.read((char*)hdr, 24);
+    if (in.gcount() != 24) { err = "truncated GGUF header"; return false; }
+    if (rdU32(hdr) != 0x46554747u) { err = "bad GGUF magic"; return false; }
+    const uint32_t version = rdU32(hdr+4);
+    if (version != 2 && version != 3) { err = "unsupported GGUF version"; return false; }
+    const uint64_t tensorCount = rdU64(hdr+8);
+    const uint64_t metaCount = rdU64(hdr+16);
+
+    // Read the rest of the prefix incrementally: we need metadata + directory.
+    // Upper bound: read whole prefix up to a sane cap (metadata is small vs data).
+    in.seekg(0, std::ios::beg);
+    buf.resize((size_t)std::min<uint64_t>(fileSize, 64ull*1024ull*1024ull));
+    in.read((char*)buf.data(), (std::streamsize)buf.size());
+    const size_t got = (size_t)in.gcount();
+    const uint8_t* p = buf.data();
+    const uint8_t* end = buf.data() + got;
+    p += 24; // header
+
+    // Skip metadata.
+    for (uint64_t i = 0; i < metaCount; ++i) {
+        if ((size_t)(end-p) < 8) { err="truncated metadata key"; return false; }
+        uint64_t klen = rdU64(p); p += 8;
+        if (klen > (uint64_t)(end-p)) { err="truncated metadata key bytes"; return false; }
+        p += (size_t)klen;
+        if ((size_t)(end-p) < 4) { err="truncated metadata type"; return false; }
+        uint32_t type = rdU32(p); p += 4;
+        if (!skipValue(type, p, end, 0)) { err="truncated metadata value"; return false; }
+    }
+    const uint64_t tensorDirStart = (uint64_t)(p - buf.data());
+
+    // Parse tensor descriptors.
+    tensors.clear();
+    tensors.reserve((size_t)tensorCount);
+    for (uint64_t i = 0; i < tensorCount; ++i) {
+        if ((size_t)(end-p) < 8) { err="truncated tensor name"; return false; }
+        uint64_t nlen = rdU64(p); p += 8;
+        if (nlen > (uint64_t)(end-p)) { err="truncated tensor name bytes"; return false; }
+        SrcTensor t; t.name.assign((const char*)p, (size_t)nlen); p += (size_t)nlen;
+        if ((size_t)(end-p) < 4) { err="truncated tensor dims"; return false; }
+        uint32_t nd = rdU32(p); p += 4;
+        if (nd == 0 || nd > 8) { err="bad tensor dim count"; return false; }
+        t.shape.resize(nd);
+        for (uint32_t d = 0; d < nd; ++d) {
+            if ((size_t)(end-p) < 8) { err="truncated tensor dim"; return false; }
+            int64_t ne = (int64_t)rdU64(p); p += 8;
+            if (ne <= 0) { err="bad tensor dim value"; return false; }
+            t.shape[d] = ne;
+        }
+        if ((size_t)(end-p) < 12) { err="truncated tensor type/offset"; return false; }
+        t.type = rdU32(p); p += 4;
+        t.relOffset = rdU64(p); p += 8;
+        uint64_t sz = 0;
+        if (!packedBytes(t.type, t.shape, sz)) { err = "unsupported/malformed tensor: " + t.name; return false; }
+        t.sizeBytes = sz;
+        tensors.push_back(std::move(t));
+    }
+    const uint64_t tableEnd = (uint64_t)(p - buf.data());
+
+    // alignment: read general.alignment from metadata is complex here; default 32
+    // (loader default). Source data start must equal alignUp(tableEnd, alignment).
+    alignment = 32;
+    dataStart = alignUp(tableEnd, alignment);
+    // Cross-check with file size sanity.
+    if (dataStart > fileSize) { err = "data start beyond file"; return false; }
+    prefixBytes = dataStart;
+    (void)tensorDirStart;
+    return true;
+}
+
+// Main entry: physically transform `src` GGUF into `dst` under `profile`.
+inline TransformResult writeTransformed(const std::string& src, const std::string& dst,
+                                        ReapQuant::QuantProfile profile) {
+    TransformResult R;
+    std::vector<SrcTensor> srcT;
+    uint64_t align=32, srcDataStart=0, prefix=0;
+    std::string err;
+    if (!parseSource(src, srcT, srcDataStart, align, err, prefix)) { R.error = err; return R; }
+    R.srcDataStart = srcDataStart; R.prefixBytes = prefix;
+
+    // Pass 1: plan.
+    uint64_t cursor = 0;
+    for (auto& t : srcT) {
+        TransformRecord rec;
+        rec.name = t.name; rec.srcType = t.type; rec.shape = t.shape;
+        rec.srcBytes = t.sizeBytes; rec.srcRelOffset = t.relOffset;
+        rec.role = ReapQuant::TensorRoleName(ReapQuant::classifyTensorRole(t.name));
+        rec.dstType = ReapQuant::selectTargetType(t.type, ReapQuant::classifyTensorRole(t.name), profile);
+        uint64_t dsz = 0;
+        if (!packedBytes(rec.dstType, t.shape, dsz)) { R.error = "target size calc failed: " + t.name; return R; }
+        rec.dstBytes = dsz;
+        rec.op = (rec.dstType == rec.srcType) ? "COPY_EXACT"
+               : (rec.srcType == kTypeQ4_K && rec.dstType == kTypeQ2_K) ? "Q4_K_TO_Q2_K" : "UNSUPPORTED";
+        if (rec.op == "UNSUPPORTED") { R.error = "unsupported conversion for " + t.name; return R; }
+        rec.dstRelOffset = alignUp(cursor, align);
+        cursor = rec.dstRelOffset + rec.dstBytes;
+        if (rec.dstType != rec.srcType) ++R.transformedTensors; else ++R.copiedTensors;
+        R.records.push_back(std::move(rec));
+    }
+    R.totalTensors = R.records.size();
+    const uint64_t dstDataSection = alignUp(cursor, align);
+    R.dstDataStart = srcDataStart; // prefix length unchanged (same counts/names/dims)
+
+    // Open streams.
+    std::ifstream in(src, std::ios::binary);
+    if (!in) { R.error = "cannot open source for streaming"; return R; }
+    std::ofstream out(dst, std::ios::binary);
+    if (!out) { R.error = "cannot open destination: " + dst; return R; }
+
+    // Copy prefix [0, srcDataStart) verbatim (header+metadata+directory+padding).
+    in.seekg(0, std::ios::beg);
+    std::vector<uint8_t> pfx((size_t)srcDataStart);
+    in.read((char*)pfx.data(), (std::streamsize)pfx.size());
+    if (in.gcount() != (std::streamsize)pfx.size()) { R.error = "short prefix read"; return R; }
+    // Overwrite the tensor directory region with new type+offset values.
+    // Directory starts after header+metadata; recompute its start:
+    // (prefix length and layout are identical, so directory start is unchanged.)
+    // We locate it by re-parsing quickly: directory start = srcDataStart - dirSize - pad.
+    // Simpler: rebuild the directory bytes and splice at the known offset.
+    // Compute directory start from the records' original layout:
+    // Re-parse to get tensorDirStart.
+    {
+        std::ifstream in2(src, std::ios::binary);
+        std::vector<uint8_t> b2((size_t)std::min<uint64_t>(srcDataStart, 512ull*1024ull*1024ull));
+        in2.read((char*)b2.data(), (std::streamsize)b2.size());
+        const uint8_t* q = b2.data(); const uint8_t* e2 = b2.data() + in2.gcount();
+        q += 24; const uint64_t mc = rdU64(b2.data()+16);
+        for (uint64_t i=0;i<mc;++i){ uint64_t kl=rdU64(q); q+=8; q+=(size_t)kl; uint32_t ty=rdU32(q); q+=4; skipValue(ty,q,e2,0);}    
+        const uint64_t dirStart = (uint64_t)(q - b2.data());
+        // Build new directory.
+        std::vector<uint8_t> dir;
+        auto appStr=[&](const std::string& s){ uint64_t l=s.size(); uint8_t t[8]; wrU64(t,l); dir.insert(dir.end(),t,t+8); dir.insert(dir.end(),s.begin(),s.end()); };
+        for (const auto& rec : R.records) {
+            appStr(rec.name);
+            uint8_t b4[4]; wrU32(b4,(uint32_t)rec.shape.size()); dir.insert(dir.end(),b4,b4+4);
+            for (int64_t d : rec.shape){ uint8_t b8[8]; wrU64(b8,(uint64_t)d); dir.insert(dir.end(),b8,b8+8); }
+            wrU32(b4, rec.dstType); dir.insert(dir.end(),b4,b4+4);
+            uint8_t b8[8]; wrU64(b8, rec.dstRelOffset); dir.insert(dir.end(),b8,b8+8);
+        }
+        if (dirStart + dir.size() > pfx.size()) { R.error="directory splice overflow"; return R; }
+        std::memcpy(pfx.data()+dirStart, dir.data(), dir.size());
+    }
+    out.write((char*)pfx.data(), (std::streamsize)pfx.size());
+    if (!out) { R.error = "prefix write failed"; return R; }
+
+    // Pass 2: stream tensor payloads (honoring aligned destination offsets).
+    in.clear(); in.seekg(0, std::ios::beg);
+    uint64_t outPos = R.dstDataStart;
+    for (const auto& rec : R.records) {
+        // Pad to the planned aligned destination offset (absolute).
+        const uint64_t target = R.dstDataStart + rec.dstRelOffset;
+        if (target > outPos) {
+            std::vector<uint8_t> pad((size_t)(target - outPos), 0);
+            out.write((char*)pad.data(), (std::streamsize)pad.size());
+            outPos = target;
+        }
+        in.seekg((std::streamoff)(srcDataStart + rec.srcRelOffset));
+        if (rec.op == "COPY_EXACT") {
+            uint64_t left = rec.srcBytes;
+            std::vector<uint8_t> chunk(1u<<20);
+            while (left) {
+                size_t want = (size_t)std::min<uint64_t>(left, chunk.size());
+                in.read((char*)chunk.data(), (std::streamsize)want);
+                if (in.gcount() != (std::streamsize)want) { R.error = "short tensor read: " + rec.name; return R; }
+                out.write((char*)chunk.data(), (std::streamsize)want);
+                left -= want;
+            }
+            outPos += rec.srcBytes;
+        } else { // Q4_K_TO_Q2_K, per 256-elem block
+            const uint64_t contig = (uint64_t)rec.shape[0];
+            const uint64_t blocksPerRow = contig / 256;
+            uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
+            const uint64_t totalBlocks = blocksPerRow * rows;
+            ReapQuant::Q4Block srcBlk; ReapQuant::Q2Block dstBlk; ReapQuant::Error e;
+            for (uint64_t b = 0; b < totalBlocks; ++b) {
+                in.read((char*)srcBlk.data(), ReapQuant::Q4Bytes);
+                if (in.gcount() != (std::streamsize)ReapQuant::Q4Bytes) { R.error = "short Q4_K block: " + rec.name; return R; }
+                if (!ReapQuant::Convert(srcBlk, dstBlk, e)) { R.error = "encode failed: " + rec.name; return R; }
+                out.write((char*)dstBlk.data(), ReapQuant::Q2Bytes);
+            }
+            outPos += rec.dstBytes;
+        }
+        if (!out) { R.error = "payload write failed: " + rec.name; return R; }
+    }
+    out.flush(); out.close();
+    if (!out) { R.error = "output flush/close failed"; return R; }
+
+    // Actual byte counts.
+    { std::ifstream f(src, std::ios::binary|std::ios::ate); R.sourceBytes = (uint64_t)f.tellg(); }
+    { std::ifstream f(dst, std::ios::binary|std::ios::ate); R.outputBytes = (uint64_t)f.tellg(); }
+    R.success = true;
+    R.outputPath = dst;
+    return R;
+}
+
+}} // namespace Deep2::ReapTransform

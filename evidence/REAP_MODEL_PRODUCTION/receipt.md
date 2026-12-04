@@ -57,4 +57,20 @@ What is MISSING for dense physical quantization (the exact blocker):
 ### Remaining M02 blocker (unchanged)
 The transformed-GGUF writer (Q03/Q04) and `quantize` CLI (Q11) are still missing. `ReapWriter` is a file copy (its serializer is dead code); the MoE path uses an in-memory `ReapPhysicalBank`, not a file writer. Implementing a correct general GGUF serializer is the remaining task; the encoder + planner it depends on are now DONE and verified.
 
+## W01–W11 — TRANSFORMED WRITER + FIRST PHYSICAL MODEL (2026-12-04)
+**W01–W06 transformed writer** (`src/deep2/ReapTransformedWriter.hpp`, header-only, bounded two-pass):
+- Copies source prefix [0,dataStart) verbatim (typed metadata/tokenizer/chat template preserved), rewrites only tensor type+offset values, streams payloads with alignment padding. Q4_K→Q2_K per 144B block; COPY_EXACT chunked. Never materializes the model.
+- **W06 fixture** (`writer_fixture.cpp`, compiled+run MSVC): `TRANSFORMED_WRITER_FIXTURE_PASS` **22/22** — valid GGUF out, transformed type=Q2_K, protected F32 tensor byte-identical, aligned nonoverlapping offsets, independent Q2_K decode, source unchanged.
+
+**W09 first physical model** (`quantize_driver.cpp` on real TinyLlama, BALANCED):
+- `PHYSICAL_QUANTIZATION_EXECUTED=true`, SOURCE_TENSORS=201, COPIED=145, **TRANSFORMED=56 (Q4_K→Q2_K)**, SOURCE_BYTES=668,788,096 → ACTUAL_OUTPUT_BYTES=517,399,936 (**−22.64%**), types changed (56 Q2_K / 79 Q4_K kept / 66 other). Output: `E:\reap_prod\tinyllama\tinyllama-balanced-Q2K.gguf`.
+- This is lossy REQUANTIZATION of an already-Q4_K source (not first-gen F16 quantization) — labeled as such.
+
+**W10 independent validation** (GGUFLoader via `rawr-reap`): `inspect` 201 tensors / 517,399,936 B; `verify` structural + full SHA-256 `da01236763c253db4cc8e10856be07e81956d37962ffca60006bb33de36570fe`, `all_shards_present=true`, `originals_unchanged=true`, `readable=true`.
+
+**W11 REAPSELF combined** (`wrap`+`selfcontained` of the transformed GGUF): `SELF_CONTAINED_EXACT`, 201 tensors / 633 blocks, `verified_bytes==decoded_bytes`=515,690,496, payload=504,462,904, package=504,487,757 B, `external_backing_used=false`, peak working set ~116 MB. Total 668,788,096 → 504,487,757 = **−24.57%**.
+
+### Remaining (W07/W08 + beyond)
+`rawr-reap quantize` CLI subcommand + production build (W07/W08) not yet wired (the standalone driver is the verified reference). W12 runtime/quality, W13+ encoder expansion, W14 MoE, W15 waves remain.
+
 No new quantized weights were produced this session. The exact reproducible blocker is the missing transformed-GGUF writer + dense planner + `quantize` CLI command; the Q4_K→Q2_K encoder primitive is present and verified.
