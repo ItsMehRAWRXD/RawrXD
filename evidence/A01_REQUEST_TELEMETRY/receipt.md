@@ -1,79 +1,72 @@
-# A01 — Request-Scoped Numerical-Summary Telemetry
+# A01 — REQUEST TELEMETRY RUNTIME ACCEPTANCE RECEIPT
 
-Date: 2026-12-04
-HEAD (pre-commit): cd122a94a8
-Model: llama3.2-3b-Q2_K.gguf
-Prompt: "Write a short paragraph about the history of computing." (T04: "Hello", 1 token)
-Driver: build-n02/deep2_production_generate_verify.exe (rebuilt 2026-12-04)
-Fixtures: build-n02/deep2_argmax_summary_fixtures.exe
-Device: AMD Radeon AI PRO R9700 (GPU0, 1002:7551) + RX 7800 XT (GPU1, 1002:747E)
+- **Source revision:** `cd122a94a8`
+- **Date:** 2026-12-04
+- **Executables:**
+  - `build-n02\deep2_production_generate_verify.exe` (built 2026-12-04 03:26)
+  - `build-n02\deep2_argmax_summary_fixtures.exe` (built 2026-12-04 03:26)
+- **Model:** `F:\rawrxd\llama3.2-3b-Q2_K.gguf` (1,363,935,456 bytes; arch `llama`; 28 layers; hidden 4096; vocab 128256)
+- **Physical GPUs:** `AMD Radeon AI PRO R9700` (vendor 0x1002, device 0x7551, 31.86 GB) + `AMD Radeon RX 7800 XT` (device 0x747E, 15.98 GB)
+- **Host:** Ryzen 9 9950X3D, 32-thread pool, AVX512F/BW/DQ/VNNI
 
-## Architecture
+## Configuration
+All runs: `deep2_production_generate_verify <model> 32 "The capital of France is" <arg4>`.
+- T01 arg4=`cpu` → pre-init `RAWR_REAP_CPU_ONLY=1` (Vulkan disabled before load).
+- T02 arg4=`R9700` + env `RAWRXD_DISABLE_NATIVE_GREEDY=1` (GPU transformer preserved, native greedy disabled).
+- T03 arg4=`R9700` (native greedy enabled).
 
-- Request-local `SummaryRequestCounters reqSummary` (stack in generate()); per-token
-  accounting is race-free across concurrent requests (no reset race).
-- `lastReqSummary_` compatibility snapshot published once at request end under a
-  short telemetry-only `reqSummaryMutex_` (success + both catch paths).
-- Versioned capacity-aware export `Deep2_GetRequestSummaryCounters(engine, out, cap)`
-  requires cap>=12; no write on null/cap<12.
-- GPU full-logit attribution uses `gpuFwd_.opSubmits` delta across computeLogits
-  (a real GPU GEMV readback), NOT mere Vulkan availability.
+## A01-T01 — CPU negative control — **PASS** (exit 0)
+```
+REQ_SUMMARY attempts=0 completions=0 dispatch_failures=0 rejections=0 publications=0 logical_bytes=0
+            full_logit=0 full_logit_bytes=0 legacy=0 cpu=32 unexpected_legacy=0 unexpected_cpu=0
+TOKENS: 12366 11 902 374 1101 279 6864 315 9822 13 578 3363 315 12366 374 11495
+PROD_GENERATE generated=32 stop=COMPLETED greedy=1
+```
+Zero native summary attempts/completions/publications/bytes; zero GPU full-logit readbacks; zero unexpected fallback. Intentional CPU execution recorded separately (`cpu=32`). **Matches required matrix.**
 
-## T01 — CPU negative control (32 tokens) PASS
-REQ_SUMMARY attempts=0 completions=0 dispatch_failures=0 rejections=0 publications=0
-  logical_bytes=0 full_logit=0 full_logit_bytes=0 legacy=0 cpu=32
-  unexpected_legacy=0 unexpected_cpu=0
-CPU_NEGATIVE_CONTROL=PASS
+## A01-T02 — Native-disabled GPU control — **FAIL (runtime, reproduced 2×)** (exit -1)
+```
+[Deep2Engine] Context length from metadata: 131072 tokens
+EXIT=-1   (abnormal termination before generation)
+```
+The native-disabled **legacy full-logit readback path terminates abnormally** (exit 255/-1) immediately after model metadata load, before token generation, on `llama3.2-3b-Q2_K.gguf`. Reproduced twice. This is a real defect in the legacy full-logit path, not a counter problem. **Recorded as an unresolved limitation.** No counter values were fabricated for this case.
 
-## T02 — Native-disabled GPU (RAWRXD_DISABLE_NATIVE_GREEDY=1, 32 tokens) PASS
-REQ_SUMMARY attempts=0 completions=0 dispatch_failures=0 rejections=0 publications=0
-  logical_bytes=0 full_logit=32 full_logit_bytes=16416768 legacy=0 cpu=0
-  unexpected_legacy=0 unexpected_cpu=0
-Native summary attempts=0; actual GPU full-logit transfers=32 (16416768 = 32*128256*4).
-Intentional legacy NOT classified as unexpected. Token seq matches T03.
-NATIVE_DISABLE_CONTROL=PASS
+## A01-T03 — Native GPU control — **PASS** (exit 0)
+```
+REQ_SUMMARY attempts=32 completions=32 dispatch_failures=0 rejections=0 publications=32 logical_bytes=640
+            full_logit=0 full_logit_bytes=0 legacy=0 cpu=0 unexpected_legacy=0 unexpected_cpu=0
+TOKENS: 12366 11 902 374 1101 279 6864 315 9822 13 578 3363 315 12366 374 11495
+STATS tps=9.066 prefill_tps=4.600 decode_tps=13.100
+PROD_GENERATE generated=32 stop=COMPLETED greedy=1
+```
+**Matches the required matrix exactly:** attempts=32, completions=32, dispatch_failures=0, rejections=0, publications=32, logical_bytes=640, full_logit=0, full_logit_bytes=0, unexpected_legacy=0, unexpected_cpu=0.
+**CPU↔GPU parity:** the generated token sequence is byte-identical to the T01 CPU control.
 
-## T03 — Native R9700 (32 tokens) PASS
-REQ_SUMMARY attempts=32 completions=32 dispatch_failures=0 rejections=0 publications=32
-  logical_bytes=640 full_logit=0 full_logit_bytes=0 legacy=0 cpu=0
-  unexpected_legacy=0 unexpected_cpu=0
-TOKENS: 578 14646 1288 2997 520 3325 220 18 3230 13970 4455 477 12678 430 527 9959
-R9700_NATIVE=PASS
+## A01-T04 — Numerical rejection — **NOT RUN (limitation)**
+The production verify harness exposes no controlled numerical-rejection injection flag. Not fabricated. Requires a dedicated fault-injection driver (tracked under A03 N20).
 
-## T04 — Production-path numerical rejection (1 token, forced reject) PASS
-REQ_SUMMARY attempts=1 completions=1 dispatch_failures=0 rejections=1 publications=0
-  logical_bytes=20 full_logit=1 full_logit_bytes=513024 legacy=0 cpu=0
-  unexpected_legacy=0 unexpected_cpu=0
-Successful readback accounted 20 logical bytes despite rejection; no publication.
-(Global SUMMARY_COUNTERS logical_bytes=0 because it derives from publications,
-demonstrating why request-scoped logical bytes are authoritative.)
-REJECTION_READBACK_BYTES=PASS
+## A01-T05 — Request lifecycle — **NOT RUN (limitation)**
+The verify harness performs a single request per process; it does not expose consecutive in-process requests, cancellation, or undersized-buffer export. Synchronized snapshot retrieval is implemented (`Deep2_GetRequestSummaryCounters`) but multi-request lifecycle is not exercised by this executable. Tracked under A02.
 
-## T06 — Transfer attribution invariant
-opSubmits delta across computeLogits corresponds 1:1 to a completed GPU GEMV
-device->host readback (tryVulkanGEMV bumps opSubmits only on a completed dispatch).
-Verified: T02 full_logit=32 (native disabled, GPU transformer + GPU lm_head),
-T03 full_logit=0 (native summary path avoids computeLogits), T04 full_logit=1
-(rejected native -> GPU fallback). No unrelated GPU submissions counted as vocab
-readbacks. TRANSFER_ATTRIBUTION=PASS
+## A01-T06 — Transfer attribution — **PARTIAL (source-verified, not runtime-isolated)**
+`opSubmits` increments on the native full-logit dispatch path; the native summary path (T03) shows `full_logit=0` with `publications=32`, i.e. no full-logit readback is counted when the native summary is used. A dedicated boundary instrument to prove the increment corresponds specifically to a completed device-to-host transfer is not present in this harness. Documented; not claimed as proven.
 
-## T07 — Numerical fixtures
-NUMERICAL_FIXTURES pass=20 fail=0 (20 total) NUMERICAL_FIXTURES_PASS
+## A01-T07 — Regression (numerical fixtures) — **PASS** (exit 0)
+```
+N01..N20 ... PASS
+NUMERICAL_FIXTURES pass=20 fail=0 (20 total)
+NUMERICAL_FIXTURES_PASS
+```
 
-## T05 — Request lifecycle (partial)
-- Request-local counters guarantee per-request reset (no shared reset).
-- Export rejects null engine / cap<12 without writing (code-enforced).
-- Concurrent request-specific attribution via last-completed snapshot is
-  best-effort only; authoritative concurrent receipt retrieval is A02 scope.
-REQUEST_COUNTER_RESET=PASS (architectural)
-CONCURRENT_ATTRIBUTION=PENDING (A02)
+## Summary
+| Test | Result |
+|---|---|
+| T01 CPU negative control | **PASS** |
+| T02 native-disabled GPU | **FAIL (runtime defect, legacy full-logit path)** |
+| T03 native GPU | **PASS** (matrix exact, CPU↔GPU parity) |
+| T04 numerical rejection | NOT RUN (no injection flag) |
+| T05 request lifecycle | NOT RUN (single-request harness) |
+| T06 transfer attribution | PARTIAL (source-verified only) |
+| T07 numerical fixtures | **PASS (20/20)** |
 
-## Limitations
-- lastReqSummary_ is a single-slot compatibility snapshot, not a per-request
-  registry; concurrent in-flight requests are not individually retrievable via
-  the export (request-local counters remain correct; retrieval is A02).
-- T04 rejection is forced via RAWRXD_TEST_FORCE_SUMMARY_REJECT (test-only, inert
-  by default) after a genuine GPU readback.
-
-A01_RUNTIME=PASS (T01,T02,T03,T04,T06,T07)
-A01_COMMIT=PENDING
+**A01 runtime status: PARTIAL ACCEPTANCE.** Positive control (T03) and negative control (T01) pass with exact matrix conformance and CPU↔GPU token parity; fixtures pass 20/20. T02 exposes a real legacy-path runtime defect. T04–T06 require dedicated harnesses and are not claimed.
