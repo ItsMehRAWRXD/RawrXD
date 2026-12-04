@@ -18,6 +18,7 @@
 // ============================================================================
 #include "deep2/ReapDensePlanner.hpp"
 #include "deep2/ReapQ4KToQ2K.hpp"
+#include "deep2/ReapGeneralEncoder.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -267,7 +268,9 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
         if (!packedBytes(rec.dstType, t.shape, dsz)) { R.error = "target size calc failed: " + t.name; return R; }
         rec.dstBytes = dsz;
         rec.op = (rec.dstType == rec.srcType) ? "COPY_EXACT"
-               : (rec.srcType == kTypeQ4_K && rec.dstType == kTypeQ2_K) ? "Q4_K_TO_Q2_K" : "UNSUPPORTED";
+               : (rec.srcType == kTypeQ4_K && rec.dstType == kTypeQ2_K) ? "Q4_K_TO_Q2_K"
+               : (ReapQuant::isGeneralSrc(rec.srcType) && ReapQuant::isGeneralDst(rec.dstType)) ? "GENERAL_CONVERT"
+               : "UNSUPPORTED";
         if (rec.op == "UNSUPPORTED") { R.error = "unsupported conversion for " + t.name; return R; }
         rec.dstRelOffset = alignUp(cursor, align);
         cursor = rec.dstRelOffset + rec.dstBytes;
@@ -358,7 +361,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
                 left -= want;
             }
             outPos += rec.srcBytes;
-        } else { // Q4_K_TO_Q2_K, per 256-elem block
+        } else if (rec.op == "Q4_K_TO_Q2_K") { // per 256-elem block
             const uint64_t contig = (uint64_t)rec.shape[0];
             const uint64_t blocksPerRow = contig / 256;
             uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
@@ -371,8 +374,51 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
                 out.write((char*)dstBlk.data(), ReapQuant::Q2Bytes);
             }
             outPos += rec.dstBytes;
+        } else if (rec.op == "GENERAL_CONVERT") {
+            // R05-05B: general native encoder path (F32/F16/BF16/Q4_K -> Q8_0..Q2_K).
+            // Bounded streaming: read source in element-bounded chunks, convert via
+            // ReapGeneralEncoder, write packed output. Never materializes the whole
+            // tensor in f32 (work buffer bounded by workElems).
+            const uint64_t contig = (uint64_t)rec.shape[0];
+            uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
+            const uint64_t nElems = contig * rows;
+            // Source element size / block.
+            uint32_t sBs = 1, dBs = 1;
+            if (rec.srcType != kTypeF32) { const auto* st = ggml_get_type_traits((enum ggml_type)rec.srcType); sBs = st?(uint32_t)st->blck_size:1; }
+            if (rec.dstType != kTypeF32) { const auto* dt = ggml_get_type_traits((enum ggml_type)rec.dstType); dBs = dt?(uint32_t)dt->blck_size:1; }
+            uint64_t chunk = 4096;
+            if (sBs > 1) chunk = ((chunk + sBs - 1)/sBs)*sBs;
+            if (dBs > 1) chunk = ((chunk + dBs - 1)/dBs)*dBs;
+            std::vector<float> f32(chunk);
+            uint64_t done = 0, outWritten = 0;
+            while (done < nElems) {
+                uint64_t n = (nElems - done < chunk) ? (nElems - done) : chunk;
+                // Read source chunk (packed) into a byte buffer.
+                const auto* sTr = (rec.srcType==kTypeF32)?nullptr:ggml_get_type_traits((enum ggml_type)rec.srcType);
+                uint64_t srcChunkBytes = (rec.srcType==kTypeF32) ? n*sizeof(float)
+                                     : (n/(uint64_t)sBs)*(uint64_t)sTr->type_size;
+                std::vector<uint8_t> sbuf((size_t)srcChunkBytes);
+                in.read((char*)sbuf.data(), (std::streamsize)srcChunkBytes);
+                if (in.gcount() != (std::streamsize)srcChunkBytes) { R.error = "short general-convert source: " + rec.name; return R; }
+                // Decode to f32.
+                std::string derr;
+                if (!ReapQuant::decodeToF32(rec.srcType, sbuf.data(), srcChunkBytes, n, f32.data(), chunk, derr)) {
+                    R.error = "general decode failed (" + rec.name + "): " + derr; return R;
+                }
+                // Encode to dst (bounded temp).
+                const auto* dTr = (rec.dstType==kTypeF32)?nullptr:ggml_get_type_traits((enum ggml_type)rec.dstType);
+                uint64_t cap = (n/(uint64_t)dBs + 2)*(uint64_t)(dTr?dTr->type_size:sizeof(float)) + 4096;
+                std::vector<uint8_t> dbuf((size_t)cap);
+                uint64_t w = 0; std::string eerr;
+                if (!ReapQuant::encodeFromF32(rec.dstType, f32.data(), n, dbuf.data(), cap, w, eerr)) {
+                    R.error = "general encode failed (" + rec.name + "): " + eerr; return R;
+                }
+                out.write((char*)dbuf.data(), (std::streamsize)w);
+                outWritten += w; done += n;
+            }
+            if (outWritten != rec.dstBytes) { R.error = "general-convert byte mismatch: " + rec.name; return R; }
+            outPos += rec.dstBytes;
         }
-        if (!out) { R.error = "payload write failed: " + rec.name; return R; }
     }
     out.flush(); out.close();
     if (!out) { R.error = "output flush/close failed"; return R; }

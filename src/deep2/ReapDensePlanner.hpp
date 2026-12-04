@@ -20,7 +20,8 @@ namespace Deep2 { namespace ReapQuant {
 
 // GGML tensor type codes (subset; matches GGUFLoader typeGeometry).
 constexpr uint32_t kTypeF32 = 0, kTypeF16 = 1, kTypeQ8_0 = 8, kTypeQ2_K = 10,
-                   kTypeQ3_K = 11, kTypeQ4_K = 12, kTypeQ5_K = 13, kTypeQ6_K = 14;
+                   kTypeQ3_K = 11, kTypeQ4_K = 12, kTypeQ5_K = 13, kTypeQ6_K = 14,
+                   kTypeBF16 = 30;
 
 enum class TensorRole : uint8_t {
     EMBEDDING, LM_HEAD, ATTENTION_Q, ATTENTION_K, ATTENTION_V, ATTENTION_QKV,
@@ -112,12 +113,38 @@ inline Sensitivity staticSensitivity(TensorRole r) noexcept {
     }
 }
 
-// Encoder capability registry (v1): COPY_EXACT + Q4_K->Q2_K only.
+// Encoder capability registry.
+// Authoritative general conversion capability source: ReapGeneralEncoder.hpp
+// (isDecodableSrc / isEncodableDst). The matrix below MIRRORS that source —
+// keep the two in lockstep (verified 24/24 by reap_general_encoder_test).
+//   Sources: F32, F16, BF16, Q4_K   Targets: Q8_0, Q6_K, Q5_K, Q4_K, Q3_K, Q2_K
 // Distinguish encoder support from decoder support; do not claim more.
+inline bool isGeneralSrc(uint32_t t) noexcept {
+    return t == kTypeF32 || t == kTypeF16 || t == kTypeBF16 || t == kTypeQ4_K;
+}
+inline bool isGeneralDst(uint32_t t) noexcept {
+    return t == kTypeQ8_0 || t == kTypeQ6_K || t == kTypeQ5_K ||
+           t == kTypeQ4_K || t == kTypeQ3_K || t == kTypeQ2_K;
+}
 inline bool canEncode(uint32_t srcType, uint32_t dstType) noexcept {
-    if (srcType == dstType) return true;          // COPY_EXACT
-    if (srcType == kTypeQ4_K && dstType == kTypeQ2_K) return true; // physical requant
-    return false;
+    if (srcType == dstType) return true;                       // COPY_EXACT
+    if (srcType == kTypeQ4_K && dstType == kTypeQ2_K) return true; // specialized
+    return isGeneralSrc(srcType) && isGeneralDst(dstType);     // general registry
+}
+
+// Conversion class for authorization / reporting.
+enum class ConvClass : uint8_t { COPY_EXACT, FIRST_GENERATION, LOSSY_REQUANT, PRECISION_EXPANSION, UNSUPPORTED };
+inline ConvClass classifyConv(uint32_t srcType, uint32_t dstType) noexcept {
+    if (srcType == dstType) return ConvClass::COPY_EXACT;
+    if (!canEncode(srcType, dstType)) return ConvClass::UNSUPPORTED;
+    // Precision expansion: quantized -> higher-bitrate (does NOT restore info).
+    if ((srcType == kTypeQ4_K) && (dstType == kTypeQ8_0 || dstType == kTypeQ6_K || dstType == kTypeQ5_K))
+        return ConvClass::PRECISION_EXPANSION;
+    // First-generation: high-precision source (F32/F16/BF16) -> quantized.
+    if (srcType == kTypeF32 || srcType == kTypeF16 || srcType == kTypeBF16)
+        return ConvClass::FIRST_GENERATION;
+    // Otherwise quantized->quantized lossy requantization.
+    return ConvClass::LOSSY_REQUANT;
 }
 
 // Select the target type for one tensor under a profile. Fail-closed: if the
@@ -125,20 +152,36 @@ inline bool canEncode(uint32_t srcType, uint32_t dstType) noexcept {
 inline uint32_t selectTargetType(uint32_t srcType, TensorRole role, QuantProfile profile) noexcept {
     if (profile == QuantProfile::PRESERVE) return srcType;
     const Sensitivity s = staticSensitivity(role);
-    // v1 encoder only requantizes Q4_K sources.
     uint32_t desired = srcType;
-    switch (profile) {
-    case QuantProfile::BALANCED:
-        if (srcType == kTypeQ4_K && (s == Sensitivity::LOW || s == Sensitivity::MODERATE))
-            desired = kTypeQ2_K;
-        break;
-    case QuantProfile::ULTRA:
-    case QuantProfile::MINIMUM:
-        if (srcType == kTypeQ4_K && s != Sensitivity::PROTECTED)
-            desired = kTypeQ2_K;
-        break;
-    default:
-        break;
+    if (srcType == kTypeQ4_K) {
+        // Existing specialized path: Q4_K -> Q2_K for non-protected roles.
+        switch (profile) {
+        case QuantProfile::BALANCED:
+            if (s == Sensitivity::LOW || s == Sensitivity::MODERATE) desired = kTypeQ2_K;
+            break;
+        case QuantProfile::ULTRA:
+        case QuantProfile::MINIMUM:
+            if (s != Sensitivity::PROTECTED) desired = kTypeQ2_K;
+            break;
+        default: break;
+        }
+    } else if (srcType == kTypeF32 || srcType == kTypeF16 || srcType == kTypeBF16) {
+        // First-generation quantization from high-precision sources.
+        switch (profile) {
+        case QuantProfile::BALANCED:
+            if (s == Sensitivity::LOW) desired = kTypeQ5_K;
+            else if (s == Sensitivity::MODERATE) desired = kTypeQ4_K;
+            break;
+        case QuantProfile::ULTRA:
+            if (s == Sensitivity::LOW) desired = kTypeQ3_K;
+            else if (s == Sensitivity::MODERATE) desired = kTypeQ4_K;
+            else if (s == Sensitivity::HIGH) desired = kTypeQ5_K;
+            break;
+        case QuantProfile::MINIMUM:
+            if (s != Sensitivity::PROTECTED) desired = kTypeQ2_K;
+            break;
+        default: break;
+        }
     }
     return canEncode(srcType, desired) ? desired : srcType;
 }
