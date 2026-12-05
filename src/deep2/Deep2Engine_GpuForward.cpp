@@ -16,6 +16,7 @@
 #include "generic_vulkan_matmul.hpp"
 #include "MoEWeightsLoader.hpp"
 #include "ReapPhysicalBank.hpp"
+#include "layer_snapshot.hpp"
 #include "vwa/PackagePhysicalBackend.hpp"
 
 #include <algorithm>
@@ -1174,6 +1175,19 @@ bool Deep2Engine::forwardLayerGpuResident(
         // until the Deep2 hand-written kernels have validated specializations.
         if (wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4) ||
             wt.type == static_cast<int>(GGMLType::GGML_TYPE_BF16)) {
+            // Z03 fix: the BF16/MXFP4 host MatVec reads `input` (a device arena
+            // buffer, e.g. ArenaNormed produced by DispatchRmsNorm) back to the
+            // host.  When this gemv is recorded inside the layer's own per-layer
+            // fused command buffer, the producer compute dispatch is not yet
+            // visible to the copy, so the readback returns a stale zero arena
+            // (root cause Z03: ArenaQ/ArenaDown all-zero, layer is a no-op).
+            // Flush the recording at this completion boundary so the copy sees
+            // the authoritative completed device data.  This is the same split
+            // already used by the layer diagnostic; it adds no global
+            // synchronization and the BF16 path is already a host round-trip.
+            if (ownRecording) {
+                if (!gpu->EndFusedLayer() || !gpu->BeginFusedLayer()) return false;
+            }
             std::vector<float> inputHost(cols);
             std::vector<float> outputHost(rows);
             if (!gpu->DownloadBuf(input, inputHost.data(), cols)) return false;
@@ -1941,63 +1955,156 @@ bool Deep2Engine::forwardGpuContiguousRange(
     const bool forceFused = fusedEnv && fusedEnv[0] == '1' && fusedEnv[1] == '\0';
     const bool packageBacked =
         dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()) != nullptr;
-    const bool unfused = !forceFused && !(packageBacked && !forceUnfused);
+
+    // ── Canonical GPU capture hook (RAWRXD_SNAPSHOT_LAYERS=1) ────────────────
+    // Reuses the shared rawrxd::deep2::snap writer (layer_snapshot.hpp); it does
+    // not introduce a second serialization path. The capture is bound to the
+    // FIRST processed token position (BOS at position zero) and records the
+    // ACTUAL execution phase, so a BOS processed during prefill is captured
+    // instead of being silently skipped by a decode-only gate. When capture is
+    // active the range is forced to the unfused (per-layer fenced) recording so
+    // every DownloadBuf below is a COMPLETED, authoritative device readback of
+    // ArenaHidden taken BEFORE the next layer can overwrite it — never a stale
+    // or zero-initialized host mirror.
+    static const bool s_snapLayers = [] {
+        const char* e = std::getenv("RAWRXD_SNAPSHOT_LAYERS");
+        return e && e[0] == '1' && e[1] == '\0';
+    }();
+    const uint32_t capturePosition =
+        static_cast<uint32_t>(kvCache ? kvCache->currentLength() : 0);
+    const bool captureRequested = s_snapLayers;
+    const bool captureActive = captureRequested && capturePosition == 0 && hi >= lo;
+    const char* capturePhase = m_inDecode ? "decode" : "prefill";
+    bool unfused = !forceFused && !(packageBacked && !forceUnfused);
+    if (captureActive) unfused = true;  // authoritative per-layer completion
     if (!unfused) {
         if (!gpu->BeginFusedLayer()) {
             gpuForwardTrace("reject: contiguousRange BeginFusedLayer");
             return false;
         }
     }
-    // P0-06 diagnostic (opt-in): per-layer residual dump for the unfused path.
-    // DISABLED by default — an earlier version downloaded ArenaResidual() after
-    // every layer, which forced a mid-prefill GPU readback that raced with the
-    // unfused path's own synchronization and triggered a device loss (screen
-    // black + TDR recovery). The per-layer capture must be done WITHOUT a
-    // synchronous DownloadBuf in the hot path (e.g. via a debug copy buffer or
-    // a post-submit hook), not by stalling the pipeline. Left as a documented
-    // no-op until a safe capture mechanism exists.
-    // Batched per-layer snapshot (RAWRXD_SNAPSHOT_LAYERS=1, decode only): capture
-    // each layer's ArenaHidden after its (unfused, fenced) forward. Writes one
-    // file with all layer outputs for offline CPU-vs-GPU bisection.
-    static const bool s_snapLayers = [] {
-        const char* e = std::getenv("RAWRXD_SNAPSHOT_LAYERS");
-        return e && e[0] == '1' && e[1] == '\0';
-    }();
     std::vector<float> layerSnaps;
-    const bool snapActive = s_snapLayers && m_inDecode && hi >= lo;
-    {
-        static bool s_gateLogged = false;
-        if (!s_gateLogged && s_snapLayers) {
-            s_gateLogged = true;
-            std::fprintf(stderr,
-                "[LAYER_SNAP_GATE] s_snapLayers=1 m_inDecode=%d lo=%u hi=%u "
-                "snapActive=%d\n",
-                m_inDecode ? 1 : 0, lo, hi, snapActive ? 1 : 0);
+    int captureRecorded = 0, captureCompleted = 0, capturePublished = 0, captureFailed = 0;
+    if (captureRequested) {
+        std::fprintf(stderr,
+            "[CAPTURE_REQUESTED] snap=1 pos=%u phase=%s lo=%u hi=%u active=%d\n",
+            capturePosition, capturePhase, lo, hi, captureActive ? 1 : 0);
+        std::fflush(stderr);
+    }
+    if (captureActive) {
+        layerSnaps.assign(static_cast<size_t>(hi - lo + 1) * modelWeights.hiddenDim, 0.0f);
+        // Capture the authoritative initial device activation (BOS embedding)
+        // BEFORE layer 0 mutates ArenaHidden.  UploadHidden is synchronous, so
+        // this readback is the exact input the first layer consumes.
+        {
+            std::vector<float> emb(modelWeights.hiddenDim, 0.0f);
+            const bool ok = gpu->DownloadBuf(gpu->ArenaHidden(), emb.data(),
+                static_cast<uint32_t>(modelWeights.hiddenDim));
+            if (ok) {
+                if (FILE* fp = std::fopen("__gpu_embed.bin", "wb")) {
+                    std::fwrite(emb.data(), sizeof(float), emb.size(), fp);
+                    std::fclose(fp);
+                }
+            }
+            std::fprintf(stderr, "[CAPTURE_EMBED] pos=%u dl=%d floats=%zu\n",
+                capturePosition, ok ? 1 : 0, emb.size());
             std::fflush(stderr);
         }
+        std::fprintf(stderr,
+            "[CAPTURE_HOOK_REACHED] pos=%u phase=%s layers=%u hidden=%zu\n",
+            capturePosition, capturePhase, hi - lo + 1, modelWeights.hiddenDim);
+        std::fflush(stderr);
     }
-    if (snapActive) layerSnaps.assign(static_cast<size_t>(hi - lo + 1) * modelWeights.hiddenDim, 0.0f);
     for (uint32_t layer = lo; layer <= hi; ++layer) {
         if (!forwardLayerGpuResident(layer, slot, false, false, unfused)) {
             if (!unfused) (void)gpu->EndFusedLayer();
             return false;
         }
-        if (snapActive) {
-            const bool ok = gpu->DownloadBuf(gpu->ArenaHidden(),
-                layerSnaps.data() + static_cast<size_t>(layer - lo) * modelWeights.hiddenDim,
+        if (captureActive) {
+            // Per-layer fenced forward has completed: this is an authoritative
+            // device readback, copied out before the next layer reuses the arena.
+            float* dst = layerSnaps.data() +
+                static_cast<size_t>(layer - lo) * modelWeights.hiddenDim;
+            const bool ok = gpu->DownloadBuf(gpu->ArenaHidden(), dst,
                 static_cast<uint32_t>(modelWeights.hiddenDim));
-            std::fprintf(stderr, "[LAYER_SNAP] layer=%u dl=%d\n", layer, ok ? 1 : 0);
+            if (ok) { ++captureRecorded; ++captureCompleted; }
+            else    { ++captureFailed; }
+            std::fprintf(stderr,
+                "[CAPTURE_RECORDED] pos=%u layer=%u op=residual dl=%d\n",
+                capturePosition, layer, ok ? 1 : 0);
             std::fflush(stderr);
+            // Layer-0 operation-boundary snapshots.  After the per-layer fence
+            // every arena buffer still holds its last-written value from this
+            // layer, so these are completed device readbacks (no hot-path sync).
+            // Hidden-sized buffers only (avoid over-reading K/V/intermediate).
+            if (layer == 0) {
+                auto dumpHidden = [&](const char* name, Gpu::DeviceBuf buf) {
+                    std::vector<float> t(modelWeights.hiddenDim, 0.0f);
+                    const bool dok = gpu->DownloadBuf(buf, t.data(),
+                        static_cast<uint32_t>(modelWeights.hiddenDim));
+                    if (dok) {
+                        if (FILE* fp = std::fopen(name, "wb")) {
+                            std::fwrite(t.data(), sizeof(float), t.size(), fp);
+                            std::fclose(fp);
+                        }
+                    }
+                    std::fprintf(stderr,
+                        "[CAPTURE_OP] layer=0 buf=%s dl=%d\n", name, dok ? 1 : 0);
+                    std::fflush(stderr);
+                };
+                dumpHidden("__gpu_resid.bin", gpu->ArenaResidual());
+                dumpHidden("__gpu_normed.bin", gpu->ArenaNormed());
+                dumpHidden("__gpu_ffndown.bin", gpu->ArenaDown());
+                dumpHidden("__gpu_q.bin", gpu->ArenaQ());
+            }
         }
     }
-    if (snapActive) {
-        if (FILE* fp = std::fopen("__layer_snaps.bin", "wb")) {
-            std::fwrite(layerSnaps.data(), sizeof(float), layerSnaps.size(), fp);
-            std::fclose(fp);
-            std::fprintf(stderr, "[LAYER_SNAP] wrote %zu floats (layers %u..%u)\n",
-                         layerSnaps.size(), lo, hi);
+    if (captureActive) {
+        const std::string modelTag = modelWeights.architecture.empty()
+            ? std::string("deep2") : modelWeights.architecture;
+        for (uint32_t layer = lo; layer <= hi; ++layer) {
+            const float* src = layerSnaps.data() +
+                static_cast<size_t>(layer - lo) * modelWeights.hiddenDim;
+            // Unambiguous per-record identity: model, layer, operation, phase,
+            // and token position are all bound into the record header.
+            char modelIdent[64];
+            std::snprintf(modelIdent, sizeof(modelIdent),
+                "%s|layer=%u|op=residual|phase=%s|pos=%u",
+                modelTag.c_str(), layer, capturePhase, capturePosition);
+            char path[96];
+            std::snprintf(path, sizeof(path),
+                "__gpu_snap_pos%u_%s_layer%03u.bin",
+                capturePosition, capturePhase, layer);
+            const bool pub = rawrxd::deep2::snap::Write(
+                path, modelIdent, capturePosition, src, 1,
+                static_cast<uint32_t>(modelWeights.hiddenDim));
+            if (pub) {
+                ++capturePublished;
+                std::fprintf(stderr,
+                    "[CAPTURE_COMPLETED] pos=%u layer=%u payload_floats=%zu\n",
+                    capturePosition, layer,
+                    static_cast<size_t>(modelWeights.hiddenDim));
+                std::fprintf(stderr,
+                    "[CAPTURE_PUBLISHED] pos=%u layer=%u path=%s\n",
+                    capturePosition, layer, path);
+            } else {
+                ++captureFailed;
+                std::fprintf(stderr,
+                    "[CAPTURE_PUBLISHED] pos=%u layer=%u path=%s pub=0\n",
+                    capturePosition, layer, path);
+            }
             std::fflush(stderr);
         }
+        const int expected = static_cast<int>(hi - lo + 1);
+        const bool capturePass = captureFailed == 0 &&
+            captureRecorded == expected && capturePublished == expected;
+        std::fprintf(stderr,
+            "[CAPTURE_STATUS] pos=%u phase=%s recorded=%d completed=%d "
+            "published=%d expected=%d failed=%d status=%s\n",
+            capturePosition, capturePhase, captureRecorded, captureCompleted,
+            capturePublished, expected, captureFailed,
+            capturePass ? "PASS" : "FAIL");
+        std::fflush(stderr);
     }
     if (!unfused && !gpu->EndFusedLayer()) {
         gpuForwardTrace("reject: contiguousRange EndFusedLayer");
@@ -2423,7 +2530,18 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
     const GpuForwardCounters countersBefore = gpuFwd_;
     const uint64_t before = gpuFwd_.forwardLayers;
     bool ok = false;
-    if (multiGpuLayerPlan_.active && multiGpuLayerPlan_.gpuSlotCount > 1)
+    // Diagnostic capture (RAWRXD_SNAPSHOT_LAYERS=1) is defined only on the
+    // single-range path (forwardGpuContiguousRange), where the per-layer fenced
+    // readback is authoritative.  When capture is requested, pin execution to
+    // that path instead of the multi-GPU map so the canonical hook is actually
+    // reached.  This never changes normal production routing: it applies only
+    // when the operator has explicitly enabled diagnostics.
+    static const bool s_capturePinned = [] {
+        const char* e = std::getenv("RAWRXD_SNAPSHOT_LAYERS");
+        return e && e[0] == '1' && e[1] == '\0';
+    }();
+    if (multiGpuLayerPlan_.active && multiGpuLayerPlan_.gpuSlotCount > 1 &&
+        !s_capturePinned)
         ok = forwardGpuMultiMap(hidden, hidden);
     else
         ok = forwardGpuContiguousRange(
