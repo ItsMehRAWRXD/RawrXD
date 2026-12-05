@@ -329,6 +329,9 @@ public:
     // Used for completion-driven per-tile reclamation after a tile's fence
     // signals. Never call while the GPU may still reference the buffer.
     void ReleaseLease(const std::string& name);
+    // Named leases persist across token/layer completions, but never across
+    // teardown of the Vulkan model owner that created them.
+    void ClearNamedLeases();
     bool TryGemvFromLease(const std::string& name, int type,
                           DeviceBuf& input, DeviceBuf& output,
                           uint32_t rows, uint32_t cols);

@@ -2016,6 +2016,9 @@ Deep2Engine::~Deep2Engine()
 
     std::fprintf(stderr, "[LIFE] release vulkan devices\n");
     std::fflush(stderr);
+    for (auto& device : vulkanDevices_) {
+        if (device && device->Backend()) device->Backend()->ClearNamedLeases();
+    }
     vulkanDevices_.clear();
     vulkanCompute_.reset();
     vulkanInitialized_ = false;

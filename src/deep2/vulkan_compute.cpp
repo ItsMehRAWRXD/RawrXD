@@ -5920,6 +5920,21 @@ void VulkanCompute::ReleaseLease(const std::string& name) {
     if (lease >= 0) ReleaseDeviceLease(lease);
 }
 
+void VulkanCompute::ClearNamedLeases() {
+    std::vector<int> leases;
+    {
+        std::lock_guard<std::mutex> lk(leaseNameMu_);
+        leases.reserve(leaseByName_.size());
+        for (const auto& entry : leaseByName_)
+            leases.push_back(entry.second);
+        leaseByName_.clear();
+    }
+    // Do not release while holding the name-map lock: ReleaseDeviceLease
+    // takes the independent lease-table lock.
+    for (int lease : leases)
+        if (lease >= 0) ReleaseDeviceLease(lease);
+}
+
 // G07: look up a reconstructed device lease by tensor name and dispatch the
 // quantized GEMV directly against it (zero-copy).
 bool VulkanCompute::TryGemvFromLease(const std::string& name, int type,
