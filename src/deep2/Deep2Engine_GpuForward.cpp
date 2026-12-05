@@ -207,6 +207,49 @@ bool supportedDenseWeight(const WeightTensor& wt) noexcept {
     return gpuPackedType(wt.type);
 }
 
+// Z03-B recording policy.
+//
+// The BF16/MXFP4 host-mediated MatVec in the gemv lambda reads a DEVICE arena
+// activation (e.g. ArenaNormed produced by DispatchRmsNorm) back to the host.
+// That readback is only correct once the producer dispatch has been SUBMITTED
+// and COMPLETED.  Inside a caller-owned fused command buffer the producer is
+// still unsubmitted, so a separate readback command buffer cannot make it
+// execute -- the read returns a stale/zero arena (Z03-B, the external-recording
+// twin of Z03).  The recording policy is therefore derived from the ACTUAL
+// selected projection implementation, not from the model architecture or the
+// package extension: a layer whose projections resolve to the host-mediated
+// BF16/MXFP4 path requires an owned completion boundary; a layer whose
+// projections are entirely native device-resident keeps the existing fusion.
+enum class LayerRecordingPolicy {
+    NativeFused,
+    OwnedHostConsumerBoundaries
+};
+
+bool weightHostMediated(const WeightTensor& wt) noexcept {
+    if (!usableWeight(wt)) return false;
+    return wt.type == static_cast<int>(GGMLType::GGML_TYPE_BF16) ||
+           wt.type == static_cast<int>(GGMLType::GGML_TYPE_MXFP4);
+}
+
+// A layer requires an owned host-consumer boundary when ANY of its projections
+// that flow through the gemv lambda resolves to the host-mediated BF16/MXFP4
+// MatVec.  This mirrors exactly the types the gemv lambda diverts to the host
+// (see the BF16/MXFP4 branch in forwardLayerGpuResident); a BF16 tensor that
+// gains a native device-resident implementation would drop out of this set.
+bool layerRequiresHostConsumerBoundary(const LayerWeights& lw) noexcept {
+    const WeightTensor& wo = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
+    return weightHostMediated(lw.wq) || weightHostMediated(lw.wk) ||
+           weightHostMediated(lw.wv) || weightHostMediated(wo) ||
+           weightHostMediated(lw.wGate) || weightHostMediated(lw.wUp) ||
+           weightHostMediated(lw.wDown);
+}
+
+LayerRecordingPolicy selectRecordingPolicy(bool requiresHostConsumerBoundary) noexcept {
+    return requiresHostConsumerBoundary
+        ? LayerRecordingPolicy::OwnedHostConsumerBoundaries
+        : LayerRecordingPolicy::NativeFused;
+}
+
 uint64_t configuredWeightBudget(const Gpu& gpu) noexcept {
     uint64_t budget = gpu.DeviceLocalHeapBytes();
     if (budget >= (1ull << 30))
@@ -1185,6 +1228,19 @@ bool Deep2Engine::forwardLayerGpuResident(
             // the authoritative completed device data.  This is the same split
             // already used by the layer diagnostic; it adds no global
             // synchronization and the BF16 path is already a host round-trip.
+            // Z03-B fail-closed: a host-mediated BF16/MXFP4 projection may only
+            // run when this layer owns its recording (ownRecording).  The
+            // recording-policy selector forces an owned boundary for every layer
+            // whose projections resolve to this host path, so reaching here with
+            // a caller-owned recording is an unsupported ownership transition:
+            // the producer (e.g. DispatchRmsNorm -> ArenaNormed) would still be
+            // unsubmitted and the readback below would silently consume a
+            // stale/zero arena.  Fail explicitly instead of returning zero data.
+            if (!ownRecording) {
+                gpuForwardTrace(
+                    "reject: Z03-B host-mediated projection without owned recording");
+                return false;
+            }
             if (ownRecording) {
                 if (!gpu->EndFusedLayer() || !gpu->BeginFusedLayer()) return false;
             }
@@ -1977,6 +2033,31 @@ bool Deep2Engine::forwardGpuContiguousRange(
     const char* capturePhase = m_inDecode ? "decode" : "prefill";
     bool unfused = !forceFused && !(packageBacked && !forceUnfused);
     if (captureActive) unfused = true;  // authoritative per-layer completion
+    // Z03-B: a caller-owned fused recording cannot host a BF16/MXFP4 host
+    // MatVec, because that readback consumes a device arena whose producer
+    // dispatch is still unsubmitted in the same recording.  Select the recording
+    // policy from the ACTUAL projection implementations in this range: if any
+    // layer resolves to the host-mediated path, the range takes owned per-layer
+    // completion boundaries (never terminating a caller buffer without an
+    // ownership contract -- the range simply owns its own recording).  Fully
+    // native ranges keep the existing single fused recording.
+    bool rangeRequiresHostBoundary = false;
+    for (uint32_t l = lo; l <= hi; ++l) {
+        if (layerRequiresHostConsumerBoundary(modelWeights.layers[l])) {
+            rangeRequiresHostBoundary = true;
+            break;
+        }
+    }
+    if (selectRecordingPolicy(rangeRequiresHostBoundary) ==
+        LayerRecordingPolicy::OwnedHostConsumerBoundaries) {
+        if (!unfused && gpuForwardTraceEnabled()) {
+            std::fprintf(stderr,
+                "[Z03B_RECORDING_POLICY] range lo=%u hi=%u host_consumer=1 -> owned boundaries\n",
+                lo, hi);
+            std::fflush(stderr);
+        }
+        unfused = true;
+    }
     if (!unfused) {
         if (!gpu->BeginFusedLayer()) {
             gpuForwardTrace("reject: contiguousRange BeginFusedLayer");
@@ -2333,6 +2414,30 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         const bool packageBacked =
             dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()) != nullptr;
         const bool fusedOptIn = forceFused || (packageBacked && !forceUnfused);
+        // Z03-B: evaluate the recording policy INDEPENDENTLY for this slot's
+        // assigned layer range.  A slot whose projections resolve to the
+        // host-mediated BF16/MXFP4 path requires owned per-layer completion
+        // boundaries; a native-only slot keeps the slot-wide fused recording
+        // even when another slot requires host-consumer boundaries.  This does
+        // not mutate the shared fusedOptIn state, so a later native slot is
+        // never spuriously unfused.
+        bool slotRequiresHostBoundary = false;
+        for (uint32_t l = lo; l <= hi; ++l) {
+            if (layerRequiresHostConsumerBoundary(modelWeights.layers[l])) {
+                slotRequiresHostBoundary = true;
+                break;
+            }
+        }
+        const LayerRecordingPolicy slotPolicy =
+            selectRecordingPolicy(slotRequiresHostBoundary);
+        const bool slotFused =
+            fusedOptIn && slotPolicy == LayerRecordingPolicy::NativeFused;
+        if (fusedOptIn && !slotFused && gpuForwardTraceEnabled()) {
+            std::fprintf(stderr,
+                "[Z03B_RECORDING_POLICY] slot=%u lo=%u hi=%u host_consumer=1 -> owned boundaries\n",
+                slot, lo, hi);
+            std::fflush(stderr);
+        }
         bool recording = false;
         auto beginLayerRecording = [&]() -> bool {
             if (recording) return true;
@@ -2346,7 +2451,7 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
             recording = false;
             return true;
         };
-        if (fusedOptIn && !beginLayerRecording()) return false;
+        if (slotFused && !beginLayerRecording()) return false;
         for (uint32_t layer = lo; layer <= hi; ++layer) {
             const LayerWeights& lw = modelWeights.layers[layer];
             const bool pureMoeLayer = modelWeights.isMoE && !usableWeight(lw.wq) &&
@@ -2360,10 +2465,13 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
                 if (!endLayerRecording() ||
                     !forwardLayerGpuResident(layer, slot, false, false, true))
                     return false;
-                if (fusedOptIn && layer != hi && !beginLayerRecording()) return false;
+                if (slotFused && layer != hi && !beginLayerRecording()) return false;
                 continue;
             }
-            if (!forwardLayerGpuResident(layer, slot, false, false, fusedOptIn ? false : true)) {
+            // Owned boundary when the slot is not fused (either the global
+            // policy is unfused, or this slot requires host-consumer
+            // boundaries); otherwise the layer joins the slot recording.
+            if (!forwardLayerGpuResident(layer, slot, false, false, !slotFused)) {
                 (void)endLayerRecording();
                 return false;
             }
