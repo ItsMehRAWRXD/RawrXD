@@ -89,16 +89,31 @@ static Metrics compare(const std::vector<float>& a,const std::vector<float>& b){
 }
 
 int main(int argc,char**argv){
-    if(argc<3){ std::printf("usage: activation_compare <ref_dir> <prod_dir> [rel_tol] [abs_tol] [target_token]\n"); return 2; }
+    if(argc<3){ std::printf("usage: activation_compare <ref_dir> <prod_dir> [rel_tol] [abs_tol] [target_token] [scope=full|residuals]\n"); return 2; }
     std::string rd=argv[1], pd=argv[2];
     double relTol=(argc>3)?std::atof(argv[3]):1e-3;
     double absTol=(argc>4)?std::atof(argv[4]):1e-3;
     int target=(argc>5)?std::atoi(argv[5]):-1;
+    std::string scope=(argc>6)?argv[6]:"full";
+    // Residual-only scope compares just the per-layer residual records
+    // (t{pos}_l{layer}_h) and excludes unrelated reference operations
+    // (attn_norm/Q/K/V/attn/proj/ff, embed, final_norm, logits) from the
+    // required-record set.  Full scope keeps strict completeness.
+    auto inScope=[&](const std::string& n)->bool{
+        if(scope=="full") return true;
+        if(scope=="residuals"){
+            if(n.size()<4) return false;
+            if(n.compare(n.size()-2,2,"_h")!=0) return false;
+            return n.find("_l")!=std::string::npos;
+        }
+        return true;
+    };
     std::map<std::string,std::string> refFiles;
     for(auto& e: fs::directory_iterator(rd)) if(e.is_regular_file() && e.path().extension()==".bin") refFiles[e.path().stem().string()]=e.path().string();
     std::map<std::string,std::string> prodFiles;
     for(auto& e: fs::directory_iterator(pd)) if(e.is_regular_file() && e.path().extension()==".bin") prodFiles[e.path().stem().string()]=e.path().string();
-    uint64_t compared=0, within=0, missing=0, dup=0;
+    uint64_t compared=0, within=0, missing=0, dup=0, excluded=0, expected=0;
+    for(auto& kv: refFiles) if(inScope(kv.first)) ++expected;
     double worstRel=0, worstAbs=0; std::string worstName;
     bool firstDiv=false; std::string firstDivName;
     // Deterministic op order for first-divergence reporting.
@@ -106,6 +121,7 @@ int main(int argc,char**argv){
     for(auto& kv: refFiles) order.push_back(kv.first);
     std::sort(order.begin(),order.end(),keyLess);
     for(const auto& name: order){
+        if(!inScope(name)){ ++excluded; continue; }
         auto pi=prodFiles.find(name);
         if(pi==prodFiles.end()){ std::printf("MISSING prod capture: %s\n",name.c_str()); ++missing; continue; }
         bool ok1=false,ok2=false; auto a=readF32(refFiles[name],ok1); auto b=readF32(pi->second,ok2);
@@ -137,11 +153,15 @@ int main(int argc,char**argv){
                 amA,amB,(amA==amB)?1:0,topk,target,nllA,nllB,kl,std::exp(nllA),std::exp(nllB));
         }
     }
-    for(auto& kv: prodFiles) if(!refFiles.count(kv.first)){ std::printf("EXTRA prod capture: %s\n",kv.first.c_str()); ++dup; }
-    std::printf("CMP_SUMMARY compared=%llu within=%llu missing=%llu extra=%llu worst_rel=%.3e(%s) worst_abs=%.3e first_divergence=%s\n",
-        (unsigned long long)compared,(unsigned long long)within,(unsigned long long)missing,(unsigned long long)dup,
+    for(auto& kv: prodFiles) if(!refFiles.count(kv.first) && inScope(kv.first)){ std::printf("EXTRA prod capture: %s\n",kv.first.c_str()); ++dup; }
+    std::printf("CMP_SUMMARY scope=%s expected=%llu compared=%llu within=%llu missing=%llu extra=%llu excluded=%llu worst_rel=%.3e(%s) worst_abs=%.3e first_divergence=%s\n",
+        scope.c_str(),(unsigned long long)expected,(unsigned long long)compared,(unsigned long long)within,(unsigned long long)missing,(unsigned long long)dup,(unsigned long long)excluded,
         worstRel,worstName.c_str(),worstAbs, firstDiv?firstDivName.c_str():"NONE");
-    bool pass = (missing==0 && dup==0 && within==compared && compared>0);
+    bool pass = (missing==0 && dup==0 && within==compared && compared>0 && compared==expected);
+    if(scope=="residuals")
+        std::printf("COMPARE_SCOPE=LAYER_RESIDUALS EXPECTED_RECORDS=%llu COMPARED_RECORDS=%llu WITHIN_TOLERANCE=%llu MISSING_REQUIRED_RECORDS=%llu EXCLUDED_REFERENCE_RECORDS=%llu FIRST_DIVERGENCE=%s WORST_REL=%.3e WORST_ABS=%.3e SCOPED_COMPARE_STATUS=%s\n",
+            (unsigned long long)expected,(unsigned long long)compared,(unsigned long long)within,(unsigned long long)missing,(unsigned long long)excluded,
+            firstDiv?firstDivName.c_str():"NONE",worstRel,worstAbs,pass?"PASS":"FAIL");
     std::printf(pass?"ACTIVATION_COMPARE_PASS\n":"ACTIVATION_COMPARE_FAIL\n");
     return pass?0:1;
 }
