@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -55,7 +56,13 @@ bool gpuForwardTraceEnabled() noexcept {
 
 void gpuForwardTrace(const char* message) noexcept {
     if (gpuForwardTraceEnabled()) {
-        std::fprintf(stderr, "[GPU_FORWARD_TRACE] %s\n", message);
+        // 084: monotonic millisecond timestamp so the per-stage markers yield an
+        // actual wall-clock breakdown (the inter-stage delta is the real cost).
+        static const auto t0 = std::chrono::steady_clock::now();
+        const long long ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0).count();
+        std::fprintf(stderr, "[GPU_FORWARD_TRACE][t=%lldms] %s\n", ms, message);
         std::fflush(stderr);
     }
 }
