@@ -943,6 +943,35 @@ public:
         parallelFor(items.size(), [&](size_t k) {
             blocks[k] = acquireBlock(items[k].idx, errs[k]);
         });
+        // 085: bounded, env-gated fine-grained reconstruction profiling. Emits a
+        // one-line counter snapshot every ~20 block requests so a bounded run
+        // reveals unique vs repeated reconstruction, cache hits, decoded bytes,
+        // and entropy GPU attempt/completion/fallback counts in real time.
+        if (const char* st = std::getenv("RAWRXD_REAPSELF_STATS"); st && st[0] == '1' && st[1] == '\0') {
+            const uint64_t reqs = blockRequests_.load(std::memory_order_relaxed);
+            static std::atomic<uint64_t> s_last{0};
+            const uint64_t prev = s_last.load(std::memory_order_relaxed);
+            if (reqs / 20ull != prev / 20ull) {
+                s_last.store(reqs, std::memory_order_relaxed);
+                std::fprintf(stderr,
+                    "[REAPSELF_STATS] block_requests=%llu repeated=%llu cache_hits=%llu "
+                    "unique_decodes=%llu decode_events=%llu decoded_bytes=%llu "
+                    "entropy_attempts=%llu entropy_completions=%llu entropy_fallbacks=%llu "
+                    "cache_bytes=%llu budget=%llu\n",
+                    (unsigned long long)reqs,
+                    (unsigned long long)repeatedBlockRequests_.load(std::memory_order_relaxed),
+                    (unsigned long long)cacheHits_.load(std::memory_order_relaxed),
+                    (unsigned long long)uniqueDecodes_.load(std::memory_order_relaxed),
+                    (unsigned long long)decodeEvents_.load(std::memory_order_relaxed),
+                    (unsigned long long)decodedBytes_.load(std::memory_order_relaxed),
+                    (unsigned long long)entropyAttempts_.load(std::memory_order_relaxed),
+                    (unsigned long long)entropyCompletions_.load(std::memory_order_relaxed),
+                    (unsigned long long)entropyFallbacks_.load(std::memory_order_relaxed),
+                    (unsigned long long)cacheBytes_,
+                    (unsigned long long)cacheBudgetBytes_.load(std::memory_order_relaxed));
+                std::fflush(stderr);
+            }
+        }
         uint64_t copied = 0;
         for (size_t k = 0; k < items.size(); ++k) {
             const Record& r = items[k].r;
