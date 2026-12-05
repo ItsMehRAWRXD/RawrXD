@@ -1199,41 +1199,14 @@ bool Deep2Engine::forwardLayerGpuResident(
                     o.write((const char*)outputHost.data(), (std::streamsize)(rows * sizeof(float)));
                 }
             }
-            // RAWRXD_ACT_CAPTURE: reference-matching activation capture (batch 077).
-            // Disabled by default. Emits actual production MatVec I/O under the same
-            // identity scheme as the independent CPU reference (t{pos}_l{L}_{op}.bin).
-            // Q/K are PRE-RoPE here (reference captures POST-RoPE) -- divergence at Q/K
-            // is the expected diagnostic; attn_norm/V/attn/proj/ff must match.
-            static const bool s_actCap = std::getenv("RAWRXD_ACT_CAPTURE") != nullptr;
-            if (s_actCap) {
-                const char* posE = std::getenv("RAWRXD_ACT_POS");
-                int pos = posE ? std::atoi(posE) : 0;
-                // Parse layer index from "blk.<L>.<rest>".
-                int layer = -1; std::string rest;
-                size_t b0 = wt.name.find("blk.");
-                if (b0 != std::string::npos) {
-                    size_t d0 = b0 + 4, d1 = wt.name.find('.', d0);
-                    if (d1 != std::string::npos) { layer = std::atoi(wt.name.substr(d0, d1 - d0).c_str()); rest = wt.name.substr(d1 + 1); }
-                }
-                auto wr = [&](const std::string& suffix, const float* p, size_t n) {
-                    if (layer < 0 || n == 0) return;
-                    char nm[128]; std::snprintf(nm, sizeof nm, "t%d_l%d_%s.bin", pos, layer, suffix.c_str());
-                    std::ofstream o(std::string("actcap_") + nm, std::ios::binary);
-                    if (o) o.write((const char*)p, (std::streamsize)(n * sizeof(float)));
-                };
-                if (layer >= 0) {
-                    if (rest.rfind("attn_q", 0) == 0 || rest.rfind("attn_k", 0) == 0 || rest.rfind("attn_v", 0) == 0) {
-                        wr("attn_norm", inputHost.data(), cols);
-                        const char* op = rest.rfind("attn_q",0)==0 ? "Q" : (rest.rfind("attn_k",0)==0 ? "K" : "V");
-                        wr(op, outputHost.data(), rows);
-                    } else if (rest.rfind("attn_output", 0) == 0) {
-                        wr("attn", inputHost.data(), cols);
-                        wr("proj", outputHost.data(), rows);
-                    } else if (rest.rfind("ffn_down", 0) == 0) {
-                        wr("ff", outputHost.data(), rows);
-                    }
-                }
-            }
+            // NOTE (batch 078): the previous RAWRXD_ACT_CAPTURE block was removed. It
+            // instrumented this host-side BF16 MatVec fallback, which is NOT the live
+            // physical-streaming path (that uses device-resident fused dispatch:
+            // DispatchRmsNorm -> ArenaNormed, then gemv(wq/wk/wv) -> ArenaQ/K/V). The
+            // host buffers here are zero on the fused path, producing invalid all-zero
+            // captures (root cause Z03). Authoritative capture must snapshot the device
+            // Arena buffers at the operation boundary (before arena reuse) and read back
+            // after completion -- not this disconnected host mirror.
             ++counters.opSubmits;
             return true;
         }
