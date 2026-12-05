@@ -223,7 +223,9 @@ static void enumerateGpusIntoSnapshot(void* userdata) {
 static void HostHardwareProbe_MeasureInto(rawrxd::HostHardwareSnapshot& out,
                                           const std::string& storagePathHint) {
     out = rawrxd::HostHardwareProbe::Probe(storagePathHint);
-    enumerateGpusIntoSnapshot(&out);
+    const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
+    if (!(cpuOnly && cpuOnly[0] == '1' && cpuOnly[1] == '\0'))
+        enumerateGpusIntoSnapshot(&out);
 }
 
 // ===========================================================================
@@ -383,7 +385,9 @@ rawrxd::ModelFitPlan Deep2Engine::estimateModelFit(const std::string& ggufPath,
     // adapters even though the executor was asked to open one.  Filter by the
     // stable device identity, never by an independently assigned ordinal.
     Deep2::DeviceManagerSnapshot policySnapshot{};
-    if (Deep2::Deep2Device_Enumerate(policySnapshot)) {
+    const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
+    const bool reapCpuOnly = cpuOnly && cpuOnly[0] == '1' && cpuOnly[1] == '\0';
+    if (!reapCpuOnly && Deep2::Deep2Device_Enumerate(policySnapshot)) {
         Deep2::Deep2Device_ApplyPolicy(policySnapshot);
         const Deep2::DevicePlan& devicePlan = policySnapshot.plan;
         if (devicePlan.policy == Deep2::GpuPolicy::CpuOnly ||

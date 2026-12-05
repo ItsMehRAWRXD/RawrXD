@@ -2683,7 +2683,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 std::filesystem::file_size(ggufPath, modelEc);
             if (cap > 0 && !modelEc && modelBytes > cap) {
                 DeviceManagerSnapshot snap;
-                if (Deep2Device_Enumerate(snap))
+                const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
+                const bool reapCpuOnly = cpuOnly && cpuOnly[0] == '1' && cpuOnly[1] == '\0';
+                if (!reapCpuOnly && Deep2Device_Enumerate(snap))
                 {
                     // Evaluate ALL eligible devices: prefer the largest
                     // dedicated VRAM (ties -> lowest index); never pick the
@@ -4308,7 +4310,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     resConfig.maxResidentBytes = 512ULL * 1024 * 1024; // safe fallback
     {
         DeviceManagerSnapshot snap;
-        if (Deep2Device_Enumerate(snap))
+        const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
+        const bool reapCpuOnly = cpuOnly && cpuOnly[0] == '1' && cpuOnly[1] == '\0';
+        if (!reapCpuOnly && Deep2Device_Enumerate(snap))
         {
             int best = -1;
             for (unsigned i = 0; i < snap.deviceCount; ++i)
@@ -16095,6 +16099,20 @@ uint64_t Deep2Engine::vulkanSlotWeightHits(unsigned slot) const
 
 void Deep2Engine::enableVulkan(bool enable)
 {
+    // CPU reference mode is a hard isolation contract, not merely a forward
+    // routing preference.  Guard the single Vulkan entry point so startup
+    // ordering cannot enumerate adapters or invoke Mesa/D3D12 before the
+    // later model-load policy check gets a chance to disable the backend.
+    if (enable) {
+        const char* cpuOnly = std::getenv("RAWR_REAP_CPU_ONLY");
+        if (cpuOnly && cpuOnly[0] == '1' && cpuOnly[1] == '\0') {
+            vulkanEnabled_ = false;
+            vulkanStrictNoCpuFallback_ = false;
+            std::fprintf(stderr,
+                         "[Deep2Engine] RAWR_REAP_CPU_ONLY=1: Vulkan entry blocked\n");
+            return;
+        }
+    }
     if (enable && !vulkanInitialized_)
     {
         Deep2DevicePlan snap{};
