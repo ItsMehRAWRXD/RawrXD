@@ -1097,7 +1097,15 @@ private:
     Pool& pool() {
         if (!pool_) {
             pool_ = std::make_unique<Pool>();
-            int n = 4;
+            // Reconstruction is the package-only cold-start bottleneck. Keep
+            // the pool bounded, but use the host's actual concurrency instead
+            // of serializing large independent block decodes behind a fixed
+            // four-worker default. RAWRXD_RECON_WORKERS remains the explicit
+            // safety/performance override.
+            const unsigned hw = std::thread::hardware_concurrency();
+            int n = static_cast<int>(hw ? hw : 4u);
+            if (n < 4) n = 4;
+            if (n > 16) n = 16;
             if (const char* w = std::getenv("RAWRXD_RECON_WORKERS")) {
                 int v = std::atoi(w);
                 if (v >= 1 && v <= 32) n = v;
