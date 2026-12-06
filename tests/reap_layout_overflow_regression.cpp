@@ -141,5 +141,12 @@ int main() {
         hugeAligned.tensors[1].dstRelOffset != hugeAlignment ||
         hugeAligned.tensors[1].padBefore != hugeAlignment - 144 ||
         hugeAligned.totalPhysicalBytes != hugeAlignment + 144) return 37;
+
+    // Accounting fields must partition the complete payload cursor exactly.
+    for (const auto& layout : {valid, paired, aligned32, mixedLayout}) {
+        if (!layout.ok || layout.payloadBytes > UINT64_MAX - layout.paddingBytes ||
+            layout.payloadBytes + layout.paddingBytes !=
+                layout.totalPhysicalBytes - layout.dataStart) return 38;
+    }
     return 0;
 }
