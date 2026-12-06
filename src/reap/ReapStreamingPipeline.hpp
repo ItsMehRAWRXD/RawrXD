@@ -8,6 +8,8 @@
 #include "reap/ReapExpertResidency.hpp"
 #include <cstdint>
 #include <vector>
+#include <unordered_map>
+#include <limits>
 
 namespace RawrXD::Reap {
 
@@ -16,29 +18,53 @@ public:
     StreamingPipeline(uint64_t budgetBytes, uint64_t expertBytes)
         : budget_(budgetBytes), expertBytes_(expertBytes), res_(budgetBytes) {}
     void Register(uint32_t layer, const SliceTensorDesc& t, const uint8_t* src) {
+        ResetCache();
         provider_.Register(layer, t, src);
     }
     // SC04: bind the active selection fingerprint (V06.2) so different selections
     // never reuse each other's cached experts. Default 0 preserves prior behavior.
-    void SetSelection(uint64_t selectionFingerprint) { fp_ = selectionFingerprint; }
+    void SetSelection(uint64_t selectionFingerprint) {
+        if (fp_ != selectionFingerprint) { ResetCache(); fp_ = selectionFingerprint; }
+    }
     // Cache-aware acquire: returns pointer to a resident buffer (valid until the
     // next Acquire may evict). False on invalid/over-budget.
     bool Acquire(uint32_t layer, uint32_t expert, const uint8_t** out) {
-        const uint64_t key = (fp_ * 0x9e3779b97f4a7c15ULL) ^
-                             (((uint64_t)layer << 32) | expert);
+        if (!out) return false;
+        *out = nullptr;
+        const uint64_t key = (uint64_t(layer) << 32) | expert;
         auto it = cache_.find(key);
-        if (it != cache_.end()) { hits_++; *out = it->second.data(); return true; }
-        if (expertBytes_ > budget_) return false;
-        std::vector<uint8_t> buf(expertBytes_);
-        if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) return false;
-        if (!res_.Admit(layer, expert, expertBytes_)) return false;   // may evict LRU
-        cache_[key] = std::move(buf);
-        *out = cache_[key].data(); ++misses_; return true;
+        if (it != cache_.end()) {
+            res_.Complete(layer, expert);
+            ++hits_; *out = it->second.data(); return true;
+        }
+        if (!expertBytes_ || expertBytes_ > budget_ ||
+            expertBytes_ > std::numeric_limits<size_t>::max()) return false;
+        // Reserve and discard evicted payloads before allocating the next expert.
+        if (!res_.Admit(layer, expert, expertBytes_)) return false;
+        for (auto i = cache_.begin(); i != cache_.end();) {
+            if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
+                i = cache_.erase(i);
+            else ++i;
+        }
+        try {
+            std::vector<uint8_t> buf(static_cast<size_t>(expertBytes_));
+            if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) {
+                ResetCache(); return false;
+            }
+            auto inserted = cache_.emplace(key, std::move(buf));
+            *out = inserted.first->second.data(); ++misses_; return true;
+        } catch (...) {
+            ResetCache(); return false;
+        }
     }
     uint64_t Hits() const noexcept { return hits_; }
     uint64_t Misses() const noexcept { return misses_; }
     uint64_t ResidencyUsed() const noexcept { return res_.Used(); }
 private:
+    void ResetCache() {
+        cache_.clear();
+        res_ = ExpertResidency(budget_);
+    }
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
     ExpertProvider provider_;
     ExpertResidency res_;
