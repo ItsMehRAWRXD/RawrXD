@@ -11,7 +11,7 @@ include("${LINKAGE_MODULE}")
 
 add_executable(deep2_linkage_missing_owner main.cpp src/deep2/vulkan_compute.cpp)
 add_executable(deep2_linkage_existing_owner
-    main.cpp src/deep2/vulkan_compute.cpp src/deep2/MoEPlaceLiveCounters.cpp)
+    main.cpp src/deep2/vulkan_compute.cpp src/deep2/./MoEPlaceLiveCounters.cpp)
 add_executable(deep2_linkage_unrelated plain.cpp)
 
 if(DEEP2_FIXTURE_DUPLICATE_OWNER)
