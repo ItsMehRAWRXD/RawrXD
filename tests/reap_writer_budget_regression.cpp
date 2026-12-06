@@ -1,4 +1,4 @@
-#include "deep2/ReapTransformedWriter.hpp"
+#include "deep2/ReapProviderBinding.hpp"
 #include <iostream>
 #include <iterator>
 namespace fs=std::filesystem;
@@ -81,5 +81,39 @@ int main(){
  auto z=writeTransformed(q4.string(),q2.string(),QuantProfile::PRESERVE,loss);
  if(!z.success||z.transformedTensors!=1||z.outputBytes!=start+8192/256*84)return 17;
  if(read(qsrc)!=qb)return 18;
+ // Provider binding: independently specified descriptor, owned bytes, and accounting.
+ auto owned=std::make_shared<std::vector<uint8_t>>(bytes);
+ SrcTensor desc;desc.name="blk.0.ffn_up.weight";desc.type=0;
+ desc.shape={256};desc.relOffset=0;desc.sizeBytes=1024;
+ TransformOptions bound;bound.payloadScratchBudget=31;
+ std::shared_ptr<ProviderBinding> receipt;
+ auto reader=[owned,start](const std::string&,uint64_t off,uint8_t* out,size_t n){
+     std::memcpy(out,owned->data()+start+off,n);return true;
+ };
+ if(!ProviderBinding::Bind(bound,src.string(),{desc},reader,owned,receipt))return 19;
+ auto boundDst=root/"bound.gguf";
+ if(!writeTransformed(src.string(),boundDst.string(),QuantProfile::PRESERVE,bound).success||
+    read(boundDst)!=bytes||receipt->Receipt().bytes!=1024||receipt->Receipt().failures)return 20;
+ desc.type=1;
+ if(!ProviderBinding::Bind(bound,src.string(),{desc},reader,owned,receipt))return 21;
+ bound.overwrite=true;
+ if(writeTransformed(src.string(),boundDst.string(),QuantProfile::PRESERVE,bound).success||
+    read(boundDst)!=bytes)return 22;
+ desc.type=0;
+ if(!ProviderBinding::Bind(bound,src.string(),{desc},reader,owned,receipt))return 23;
+ auto changed=bound.tensorReader;
+ bound.tensorReader=[changed,src](const std::string& name,uint64_t off,uint8_t* out,size_t n){
+     if(!changed(name,off,out,n))return false;
+     if(off==0){std::ofstream f(src,std::ios::binary|std::ios::app);f.put('x');if(!f)return false;}
+     return true;
+ };
+ if(writeTransformed(src.string(),boundDst.string(),QuantProfile::PRESERVE,bound).success||
+    read(boundDst)!=bytes)return 24;
+ fs::resize_file(src,bytes.size());
+ if(read(src)!=bytes)return 25;
+ TransformOptions profile;
+ auto profileDst=root/"profile.gguf";
+ if(writeTransformed(q4.string(),profileDst.string(),QuantProfile::MINIMUM,profile).success||
+    fs::exists(profileDst))return 26;
  std::cout<<"REAP_WRITER_BUDGET_REGRESSION=PASS\n";
 }
