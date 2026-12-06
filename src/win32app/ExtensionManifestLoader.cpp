@@ -1,5 +1,7 @@
 // ExtensionManifestLoader.cpp — Extension Manifest Loader (Batch 5 X05)
 #include "ExtensionManifestLoader.h"
+#include <cstdio>
+#include <exception>
 #include <fstream>
 #include <sstream>
 #include <nlohmann/json.hpp>
@@ -27,7 +29,15 @@ ExtensionManifest ExtensionManifestLoader::Load(const std::string& manifestPath)
                 manifest.requestedWritePaths.push_back(p.get<std::string>());
         }
         manifest.requestNetwork = j.value("requestNetwork", false);
-    } catch (...) {}
+    } catch (const std::exception& e) {
+        // C08: no silent swallow — malformed manifests fail closed (empty
+        // manifest) but the parse defect is reported.
+        std::fprintf(stderr, "[ExtensionManifestLoader] manifest parse failed (%s): %s\n",
+                     manifestPath.c_str(), e.what());
+    } catch (...) {
+        std::fprintf(stderr, "[ExtensionManifestLoader] manifest parse failed (%s): unknown error\n",
+                     manifestPath.c_str());
+    }
     return manifest;
 }
 

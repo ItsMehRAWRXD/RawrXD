@@ -10,7 +10,9 @@
 void Win32IDE::showAuditDashboard() {
     {
         FILE* f = nullptr;
-        if (fopen_s(&f, "F:\\rawrxd\\evidence\\TOP25_C50_AUDIT_INVOKE.log", "w") == 0 && f) {
+        // C08: no machine-specific hardcoded path — trace log is best-effort
+        // and relative to the working directory.
+        if (fopen_s(&f, "evidence\\TOP25_C50_AUDIT_INVOKE.log", "w") == 0 && f) {
             fprintf(f, "showAuditDashboard hwndMain=%p\n", (void*)m_hwndMain);
             fclose(f);
         }

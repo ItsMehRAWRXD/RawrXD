@@ -1245,7 +1245,11 @@ void Win32IDE::saveIdeSession() {
             try {
                 auto prev = nlohmann::json::parse(existing);
                 if (prev.contains("window")) root["window"] = prev["window"];
-            } catch (...) {}
+            } catch (...) {
+                // C08: no silent swallow — a corrupt prior session must not
+                // drop geometry without a diagnostic.
+                LOG_ERROR("saveIdeSession: prior-session window parse failed; preserving disk geometry");
+            }
         }
     }
     std::string serialized;
