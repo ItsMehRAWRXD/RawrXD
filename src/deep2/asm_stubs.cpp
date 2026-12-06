@@ -236,6 +236,7 @@ static void NVFP4_GEMV_AVX2(const uint8_t* weights, const float* scales,
 #if !defined(RAWRXD_TOOL_OWNS_FP16_GEMV)
 extern "C" void Deep2_FP16_GEMV(const void* weights, const float* input, float* output, unsigned int rows, unsigned int cols) {
     if (!weights || !input || !output || !rows || !cols) return;
+    if (size_t(rows) > SIZE_MAX / sizeof(uint16_t) / cols) return;
     const uint16_t* w = static_cast<const uint16_t*>(weights);
     for (unsigned int r = 0; r < rows; ++r) {
         float sum = 0.0f;
