@@ -116,7 +116,7 @@ public:
             res_.Complete(layer, expert);
             ++hits_; *out = it->second.data(); return true;
         }
-        if (!expertBytes_ || expertBytes_ > budget_ ||
+        if (stagingBytes_ || loadingExperts_.count(key) || !expertBytes_ || expertBytes_ > budget_ ||
             expertBytes_ > std::numeric_limits<size_t>::max()) return false;
         // Residency budget excludes one transactional read window. Reject
         // configurations whose combined payload bound cannot be represented.
@@ -290,6 +290,56 @@ public:
         }
         return ok;
     }
+    // Parallel cache fill with caller-owned result lease. Internal staging
+    // shares the legacy one-expert transactional window; additional reads
+    // can overlap when unused residency capacity permits.
+    bool AcquireParallelInFlight(uint32_t layer, uint32_t expert, uint64_t generation,
+                                 InFlightToken* token, const uint8_t** out) {
+        if (!token || !out) return false;
+        *token = {}; *out = nullptr;
+        std::unique_lock<std::recursive_mutex> lock(mutex_);
+        if (callbackActive_ || parallelCallbackDepth_ || !generation ||
+            LayerGeneration(layer) != generation || !PayloadBudget()) return false;
+        const uint64_t key = (uint64_t(layer) << 32) | expert;
+        if (cache_.find(key) != cache_.end())
+            return AcquireInFlight(layer, expert, generation, token, out);
+        if (inFlight_.size() >= inFlightLimit_ || !pipelineId_ ||
+            nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
+        auto source = parallelSources_.find(layer);
+        if (source == parallelSources_.end() || source->second.generation != generation ||
+            expert >= source->second.experts || expertBytes_ > std::numeric_limits<size_t>::max() ||
+            parallelReads_ >= parallelReadLimit_ ||
+            expertBytes_ > parallelBudget_ ||
+            parallelReserved_ > parallelBudget_ - expertBytes_) return false;
+        const uint64_t cap = PayloadBudget();
+        if (stagingBytes_ > cap - res_.Used() ||
+            expertBytes_ > cap - res_.Used() - stagingBytes_) return false;
+        try { if (!loadingExperts_.insert(key).second) return false; }
+        catch (...) { return false; }
+        auto reader = source->second.reader;
+        const auto epoch = selectionEpoch_;
+        ++parallelReads_; parallelReserved_ += expertBytes_; stagingBytes_ += expertBytes_;
+        lock.unlock();
+        std::vector<uint8_t> staging;
+        bool ok = false;
+        ++parallelCallbackDepth_;
+        try {
+            staging.resize(static_cast<size_t>(expertBytes_));
+            ok = (*reader)(uint64_t(expert) * expertBytes_, staging.data(), staging.size());
+        } catch (...) { ok = false; }
+        --parallelCallbackDepth_;
+        lock.lock();
+        if (ok && generation == LayerGeneration(layer) && epoch == selectionEpoch_) {
+            const uint8_t* published = nullptr;
+            ok = PublishLoadedLocked(layer, expert, std::move(staging), &published);
+            if (ok) ok = AcquireInFlight(layer, expert, generation, token, out);
+        } else ok = false;
+        // Destroy any unconsumed staging before releasing its reservation.
+        std::vector<uint8_t>().swap(staging);
+        stagingBytes_ -= expertBytes_; parallelReserved_ -= expertBytes_; --parallelReads_;
+        loadingExperts_.erase(key);
+        return ok;
+    }
     // Bound live token metadata by count; payload budget remains separate.
     bool SetInFlightLimit(size_t limit) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -388,6 +438,7 @@ private:
     size_t parallelReadLimit_ = 1;
     size_t parallelReads_ = 0;
     uint64_t parallelReserved_ = 0;
+    uint64_t stagingBytes_ = 0;
     uint64_t parallelBudget_ = expertBytes_;
     std::unordered_map<uint32_t, ParallelSource> parallelSources_;
     std::unordered_set<uint64_t> loadingExperts_;
