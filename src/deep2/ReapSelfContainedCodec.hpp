@@ -1717,7 +1717,7 @@ public:
 #endif
         const uint64_t sz=atEnd?tellFile(f):0;
         uint8_t digest[32];
-        const bool ok=sz && sz<=UINT64_MAX/8 && seekFile(f,0) &&
+        const bool ok=sz && sz<=uint64_t(INT64_MAX) && sz<=UINT64_MAX/8 && seekFile(f,0) &&
             sha256Source([&](uint8_t* dst,size_t n){return std::fread(dst,1,n,f)==n;},sz,digest) &&
             std::fgetc(f)==EOF && !std::ferror(f);
         std::fclose(f);
