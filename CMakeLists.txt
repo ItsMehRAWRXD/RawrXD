@@ -6962,6 +6962,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         # Deep2 engine is built; the CLI reports that capability explicitly.
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=0)
     endif()
+    # BOT12-R07: symbol-enabled optimized build (preserve Release optimization).
+    # /Zi on the consuming lib + exe, /DEBUG:FULL + /MAP on the exe, so the live
+    # PackagePhysicalBackend::Read caller RVA resolves to function/file/line.
+    if(MSVC)
+        target_compile_options(rawr-reap PRIVATE /Zi)
+        target_link_options(rawr-reap PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF
+            "/MAP:$<TARGET_FILE_DIR:rawr-reap>/rawr-reap.map")
+        if(TARGET deep2_engine_lib)
+            target_compile_options(deep2_engine_lib PRIVATE /Zi)
+        endif()
+    endif()
     target_include_directories(rawr-reap PRIVATE
         ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2
         ${CMAKE_SOURCE_DIR}/tools)
