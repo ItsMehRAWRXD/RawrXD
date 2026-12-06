@@ -2298,7 +2298,7 @@ public:
         return remaining==0 && acc==0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
-        if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
+        if(depth>64||!outBytes||outBytes!=initial.decodedBytes||!out)return false;
         Record r=initial;
         while(r.enc==Enc::Dictionary) {
             if(depth>=64 || r.ref>=i || r.encodedBytes!=0) return false;
