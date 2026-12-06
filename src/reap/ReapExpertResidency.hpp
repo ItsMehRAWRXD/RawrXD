@@ -20,12 +20,30 @@ public:
     bool Admit(uint32_t layer, uint32_t expert, uint64_t bytes) {
         const uint64_t key = ((uint64_t)layer << 32) | expert;
         auto it = index_.find(key);
-        if (it != index_.end()) { Touch(it->second); return true; }
-        if (bytes > budget_) return false;
-        while (bytes > budget_ - used_) {
-            if (!EvictOne()) return false;   // all remaining are pinned
+        if (!bytes || bytes > budget_) return false;
+        if (it != index_.end()) {
+            if (it->second->second != bytes) return false;
+            Touch(it->second); return true;
         }
-        lru_.push_front({key, bytes}); index_[key] = lru_.begin(); used_ += bytes;
+        // Preflight eviction capacity without modifying resident ownership.
+        uint64_t needed = bytes > budget_ - used_ ? bytes - (budget_ - used_) : 0;
+        for (auto p = lru_.rbegin(); p != lru_.rend() && needed; ++p) {
+            if (pinned_.count(p->first)) continue;
+            needed -= p->second >= needed ? needed : p->second;
+        }
+        if (needed) return false;
+        // Allocate both bookkeeping nodes before evicting any existing entry.
+        lru_.push_front({key, bytes});
+        try {
+            index_.emplace(key, lru_.begin());
+        } catch (...) {
+            lru_.pop_front();
+            throw;
+        }
+        // The new node is not yet included in used_. Preflight guarantees
+        // sufficient older unpinned entries, so it cannot itself be evicted.
+        while (bytes > budget_ - used_) EvictOne();
+        used_ += bytes;
         return true;
     }
     // Pin/unpin an expert so it cannot be evicted while in flight (ownership).
