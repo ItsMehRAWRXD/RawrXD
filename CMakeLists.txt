@@ -8219,3 +8219,20 @@ add_test(NAME rawr-reap-scalar-fp16-test COMMAND rawr-reap-scalar-fp16-test)
 # have been declared so every executable compiling vulkan_compute.cpp is audited.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Regression coverage for automatic owner-TU attachment and helper ordering.
+if(RAWRXD_BUILD_TESTS)
+    add_test(NAME deep2_direct_vulkan_linkage_contract
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/deep2_linkage_fixture"
+            "-DBINARY_DIR=${CMAKE_BINARY_DIR}/deep2_linkage_fixture"
+            "-DLINKAGE_MODULE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/run_deep2_linkage_fixture.cmake")
+    set_tests_properties(deep2_direct_vulkan_linkage_contract PROPERTIES TIMEOUT 120)
+
+    add_test(NAME deep2_linkage_registration_audit
+        COMMAND "${CMAKE_COMMAND}"
+            "-DRAWRXD_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
+    set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
+endif()
