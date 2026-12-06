@@ -1780,7 +1780,7 @@ public:
         if(ec) return;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
         static std::atomic<uint64_t> tmpSeq{0};
-        // Process-unique tag (heap address) + counter -> unique across processes.
+        // Address and counter are not globally unique; exclusive creation rejects collisions.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
         FILE* f = std::fopen(tmp.c_str(), "wbx");
