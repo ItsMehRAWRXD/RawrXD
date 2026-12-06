@@ -1,0 +1,31 @@
+name: Native build closure diagnostics
+
+on:
+  push:
+    branches:
+      - codex/batches-*
+    paths:
+      - 'tools/native_build_closure.py'
+      - 'tests/test_native_build_closure.py'
+      - '.github/workflows/native-build-closure.yml'
+  pull_request:
+    paths:
+      - 'tools/native_build_closure.py'
+      - 'tests/test_native_build_closure.py'
+      - '.github/workflows/native-build-closure.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  python-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run native build closure regression tests
+        run: python -m unittest discover -s tests -p 'test_native_build_closure.py' -v
