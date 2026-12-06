@@ -51,10 +51,22 @@ public:
         if (const char* st = std::getenv("RAWRXD_BOT12_STACK"); st && st[0] == '1' && st[1] == '\0') {
             static std::atomic<bool> s_once{false};
             if (!s_once.exchange(true)) {
-                void* ra = _ReturnAddress();
-                std::fprintf(stderr, "[BOT12_READ] caller_ret=%p off=%llu n=%llu\n",
-                             ra, (unsigned long long)off, (unsigned long long)n);
-                std::fflush(stderr);
+                const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+                HMODULE module = nullptr;
+                if (GetModuleHandleExW(
+                        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                        reinterpret_cast<LPCWSTR>(caller), &module)) {
+                    const auto base = reinterpret_cast<std::uintptr_t>(module);
+                    const auto rva = caller - base;
+                    wchar_t path[32768]{};
+                    GetModuleFileNameW(module, path, 32768);
+                    std::fprintf(stderr, "[BOT12_CALLER] ret=%p base=%p rva=0x%llX off=%llu n=%llu\n",
+                                 reinterpret_cast<void*>(caller), reinterpret_cast<void*>(base),
+                                 (unsigned long long)rva, (unsigned long long)off, (unsigned long long)n);
+                    std::fwprintf(stderr, L"[BOT12_MODULE] %ls\n", path);
+                    std::fflush(stderr);
+                }
             }
         }
         std::string error;
