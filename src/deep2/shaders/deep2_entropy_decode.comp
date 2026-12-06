@@ -25,7 +25,11 @@ void main() {
     if (gl_LocalInvocationID.x != 0u) return;  // single serial decoder per block
 
     uint freq[256];
+    uint bit[257];
     for (int i = 0; i < 256; ++i) freq[i] = 1u;
+    // For unit frequencies, Fenwick node i is exactly lowbit(i).
+    bit[0] = 0u;
+    for (uint i = 1u; i <= 256u; ++i) bit[i] = i & (~i + 1u);
     uint total = 256u;
     uint range = 0xFFFFFFFFu;
     uint code = 0u;
@@ -39,16 +43,36 @@ void main() {
         for (uint lane = 0u; lane < 4u && i < pc.decodedBytes; ++lane, ++i) {
             range /= total;
             uint v = code / range;
-            uint cum = 0u;
-            uint sym = 0u;
-            for (; sym < 255u; ++sym) { if (v < cum + freq[sym]) break; cum += freq[sym]; }
+            // Fenwick lower-bound: eight bounded probes replace a
+            // worst-case 255-symbol linear scan for every decoded byte.
+            uint idx = 0u;
+            uint remaining = v;
+            for (uint step = 128u; step != 0u; step >>= 1u) {
+                uint candidate = idx + step;
+                if (candidate <= 256u && bit[candidate] <= remaining) {
+                    idx = candidate;
+                    remaining -= bit[candidate];
+                }
+            }
+            uint sym = min(idx, 255u);
+            uint cum = v - remaining;
             code -= cum * range;
             range *= freq[sym];
             freq[sym] += 32u;
             total += 32u;
+            for (uint node = sym + 1u; node <= 256u; node += node & (~node + 1u))
+                bit[node] += 32u;
             if (total > (1u << 24)) {
                 total = 0u;
-                for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1u) >> 1; total += freq[j]; }
+                for (int j = 0; j < 256; ++j) {
+                    freq[j] = (freq[j] + 1u) >> 1;
+                    total += freq[j];
+                    bit[j + 1] = freq[j];
+                }
+                for (uint node = 1u; node <= 256u; ++node) {
+                    uint parent = node + (node & (~node + 1u));
+                    if (parent <= 256u) bit[parent] += bit[node];
+                }
             }
             while (range < (1u << 24)) {
                 range <<= 8;
