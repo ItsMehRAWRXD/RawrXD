@@ -4477,7 +4477,7 @@ if(MSVC AND TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/releas
         ${CMAKE_SOURCE_DIR}/tools/agent_esp/rawrxd_agent_esp
         ${CMAKE_SOURCE_DIR}/tools/deep2_snap/deep2_snap
         ${CMAKE_SOURCE_DIR}/tools/snap_process_guard
-        ${Vulkan_INCLUDE_DIRS}
+        ${_rawrxd_vk_sdk_inc}
     )
     target_compile_definitions(deep2_bridge_lifecycle_test PRIVATE
         NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS HAVE_DEEP2_ENGINE=1
@@ -4823,7 +4823,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             ${CMAKE_SOURCE_DIR}/tools/snap_process_guard
             # gguf_loader.h includes vulkan_compute.h -> vulkan/vulkan.h, so the
             # Vulkan SDK include path is required even when GPU compute is off.
-            ${Vulkan_INCLUDE_DIRS}
+            ${_rawrxd_vk_sdk_inc}
         )
         target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE
             NOMINMAX
@@ -5142,7 +5142,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                     ${CMAKE_SOURCE_DIR}/tools/deep2_snap/deep2_snap
                     ${CMAKE_SOURCE_DIR}/tools/snap_process_guard
                     ${RAWRXD_TIP_EXT_QUICKJS_DIR}
-                    ${Vulkan_INCLUDE_DIRS}
+                    ${_rawrxd_vk_sdk_inc}
                 )
                 target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
                     NOMINMAX
