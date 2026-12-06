@@ -1564,6 +1564,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
     add_executable(strata_bridge_acceptance
         tools/strata_bridge_acceptance.cpp
         src/agentic/BackendModifiers.cpp
+        src/agentic/BackendModifiers.cpp
         src/cpu_inference_engine_impl.cpp
         src/deep2/op_gdn.cpp
         src/deep2/runtime_graph_executor.cpp
