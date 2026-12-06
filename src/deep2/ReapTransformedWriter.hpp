@@ -7,6 +7,8 @@
 #include <windows.h>
 #endif
 #include <algorithm>
+#include <numeric>
+#include <array>
 #include <chrono>
 #include <exception>
 #include <functional>
@@ -144,6 +146,7 @@ struct TransformResult {
     bool mixedPrecision = false;   // output contains >1 tensor precision
     uint32_t outputFileType = 0;   // general.file_type written (0 if unchanged)
     std::vector<TransformRecord> records;
+    uint64_t peakPayloadScratchBytes = 0;
 };
 
 // ---- A04-01: canonical physical layout plan (shared by optimizer and writer) ----
@@ -175,6 +178,7 @@ inline LayoutPlan planLayout(const std::vector<SrcTensor>& srcT,
                              uint64_t dataStart, uint64_t alignment) {
     LayoutPlan L;
     L.alignment = alignment; L.dataStart = dataStart; L.prefixBytes = dataStart;
+    if (!alignment || (alignment & (alignment-1))) { L.error="invalid layout alignment"; return L; }
     if (dstTypes.size() != srcT.size()) { L.error = "dstTypes size mismatch"; return L; }
     uint64_t cursor = 0;
     for (size_t i = 0; i < srcT.size(); ++i) {
@@ -188,6 +192,7 @@ inline LayoutPlan planLayout(const std::vector<SrcTensor>& srcT,
         if (off < cursor) { L.error = "offset overflow: " + srcT[i].name; return L; }
         lt.padBefore = off - cursor;
         lt.dstRelOffset = off;
+        if (dsz > UINT64_MAX-off) { L.error="aligned layout overflow"; return L; }
         cursor = off + dsz;
         L.payloadBytes += dsz; L.paddingBytes += lt.padBefore;
         L.tensors.push_back(std::move(lt));
@@ -348,6 +353,7 @@ struct TransformOptions {
     // Optional exact tensor-relative reader; caller binds it to the same source identity.
     std::function<bool(const std::string&, uint64_t, uint8_t*, size_t)> tensorReader;
     uint64_t metadataBudget = 64ull*1024*1024;
+    uint64_t payloadScratchBudget = 1ull<<20;
 };
 
 inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
@@ -477,6 +483,8 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     out.write((char*)pfx.data(), (std::streamsize)pfx.size());
     if (!out) { R.error = "prefix write failed"; return R; }
 
+    std::vector<uint8_t>().swap(pfx);
+    if (!opts.payloadScratchBudget) { R.error="zero payload scratch budget"; return R; }
     // Pass 2: stream tensor payloads (honoring aligned destination offsets).
     in.clear(); in.seekg(0, std::ios::beg);
     uint64_t outPos = R.dstDataStart;
@@ -484,8 +492,14 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
         // Pad to the planned aligned destination offset (absolute).
         const uint64_t target = R.dstDataStart + rec.dstRelOffset;
         if (target > outPos) {
-            std::vector<uint8_t> pad((size_t)(target - outPos), 0);
-            out.write((char*)pad.data(), (std::streamsize)pad.size());
+            const size_t padSize=static_cast<size_t>(std::min<uint64_t>({target-outPos,4096,opts.payloadScratchBudget}));
+            std::vector<uint8_t> pad(padSize,0);
+            R.peakPayloadScratchBytes=std::max<uint64_t>(R.peakPayloadScratchBytes,padSize);
+            for(uint64_t left=target-outPos;left;) {
+                auto n=std::min<uint64_t>(left,padSize);
+                out.write(reinterpret_cast<const char*>(pad.data()),static_cast<std::streamsize>(n));
+                if(!out){R.error="padding write failed";return R;} left-=n;
+            }
             outPos = target;
         }
         uint64_t consumed = 0;
@@ -511,7 +525,8 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
         };
         if (rec.op == "COPY_EXACT") {
             uint64_t left = rec.srcBytes;
-            std::vector<uint8_t> chunk(1u<<20);
+            std::vector<uint8_t> chunk(static_cast<size_t>(std::min<uint64_t>({left,1u<<20,opts.payloadScratchBudget})));
+            R.peakPayloadScratchBytes=std::max<uint64_t>(R.peakPayloadScratchBytes,chunk.size());
             while (left) {
                 size_t want = (size_t)std::min<uint64_t>(left, chunk.size());
                 if (!readPayload(chunk.data(), want)) { R.error = "short tensor read: " + rec.name; return R; }
@@ -524,6 +539,9 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             const uint64_t blocksPerRow = contig / 256;
             uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
             const uint64_t totalBlocks = blocksPerRow * rows;
+            constexpr uint64_t blockScratch=sizeof(ReapQuant::Q4Block)+sizeof(ReapQuant::Q2Block);
+            if(blockScratch>opts.payloadScratchBudget){R.error="Q4/Q2 scratch budget insufficient";return R;}
+            R.peakPayloadScratchBytes=std::max(R.peakPayloadScratchBytes,blockScratch);
             ReapQuant::Q4Block srcBlk; ReapQuant::Q2Block dstBlk; ReapQuant::Error e;
             for (uint64_t b = 0; b < totalBlocks; ++b) {
                 if (!readPayload(srcBlk.data(), ReapQuant::Q4Bytes)) { R.error = "short Q4_K block: " + rec.name; return R; }
@@ -536,24 +554,28 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             // Bounded streaming: read source in element-bounded chunks, convert via
             // ReapGeneralEncoder, write packed output. Never materializes the whole
             // tensor in f32 (work buffer bounded by workElems).
-            const uint64_t contig = (uint64_t)rec.shape[0];
-            uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
-            const uint64_t nElems = contig * rows;
-            // Source element size / block.
-            uint32_t sBs = 1, dBs = 1;
-            if (rec.srcType != kTypeF32) { const auto* st = ggml_get_type_traits((enum ggml_type)rec.srcType); sBs = st?(uint32_t)st->blck_size:1; }
-            if (rec.dstType != kTypeF32) { const auto* dt = ggml_get_type_traits((enum ggml_type)rec.dstType); dBs = dt?(uint32_t)dt->blck_size:1; }
-            uint64_t chunk = 4096;
-            if (sBs > 1) chunk = ((chunk + sBs - 1)/sBs)*sBs;
-            if (dBs > 1) chunk = ((chunk + dBs - 1)/dBs)*dBs;
-            std::vector<float> f32(chunk);
+            size_t sBs=0,sBytes=0,dBs=0,dBytes=0;
+            if(!typeGeometry(rec.srcType,sBs,sBytes)||!typeGeometry(rec.dstType,dBs,dBytes)||
+               rec.srcBytes%sBytes||rec.dstBytes%dBytes||rec.srcBytes/sBytes>UINT64_MAX/sBs){
+                R.error="invalid conversion geometry";return R;
+            }
+            const uint64_t nElems=rec.srcBytes/sBytes*sBs;
+            if(nElems%dBs||nElems/dBs!=rec.dstBytes/dBytes){R.error="conversion element mismatch";return R;}
+            const uint64_t unit=std::lcm(sBs,dBs);
+            const uint64_t perUnit=unit/sBs*sBytes+unit*sizeof(float)+unit/dBs*dBytes;
+            const uint64_t overhead=2*dBytes+4096;
+            if(opts.payloadScratchBudget<overhead||!perUnit||
+               (opts.payloadScratchBudget-overhead)/perUnit==0){R.error="conversion scratch budget insufficient";return R;}
+            const uint64_t chunk=unit*std::min<uint64_t>({std::max<uint64_t>(1,4096/unit),
+                (opts.payloadScratchBudget-overhead)/perUnit,nElems/unit});
+            if(!chunk){R.error="empty conversion chunk";return R;}
+            R.peakPayloadScratchBytes=std::max(R.peakPayloadScratchBytes,chunk/unit*perUnit+overhead);
+            std::vector<float> f32(static_cast<size_t>(chunk));
             uint64_t done = 0, outWritten = 0;
             while (done < nElems) {
                 uint64_t n = (nElems - done < chunk) ? (nElems - done) : chunk;
                 // Read source chunk (packed) into a byte buffer.
-                const auto* sTr = (rec.srcType==kTypeF32)?nullptr:ggml_get_type_traits((enum ggml_type)rec.srcType);
-                uint64_t srcChunkBytes = (rec.srcType==kTypeF32) ? n*sizeof(float)
-                                     : (n/(uint64_t)sBs)*(uint64_t)sTr->type_size;
+                uint64_t srcChunkBytes = n/sBs*sBytes;
                 std::vector<uint8_t> sbuf((size_t)srcChunkBytes);
                 if (!readPayload(sbuf.data(), srcChunkBytes)) { R.error = "short general-convert source: " + rec.name; return R; }
                 // Decode to f32.
@@ -562,14 +584,14 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
                     R.error = "general decode failed (" + rec.name + "): " + derr; return R;
                 }
                 // Encode to dst (bounded temp).
-                const auto* dTr = (rec.dstType==kTypeF32)?nullptr:ggml_get_type_traits((enum ggml_type)rec.dstType);
-                uint64_t cap = (n/(uint64_t)dBs + 2)*(uint64_t)(dTr?dTr->type_size:sizeof(float)) + 4096;
+                uint64_t cap = n/dBs*dBytes+overhead;
                 std::vector<uint8_t> dbuf((size_t)cap);
                 uint64_t w = 0; std::string eerr;
                 if (!ReapQuant::encodeFromF32(rec.dstType, f32.data(), n, dbuf.data(), cap, w, eerr)) {
                     R.error = "general encode failed (" + rec.name + "): " + eerr; return R;
                 }
                 out.write((char*)dbuf.data(), (std::streamsize)w);
+                if(w!=n/dBs*dBytes||w>rec.dstBytes-outWritten){R.error="encoder byte count mismatch";return R;}
                 outWritten += w; done += n;
             }
             if (outWritten != rec.dstBytes) { R.error = "general-convert byte mismatch: " + rec.name; return R; }
