@@ -152,10 +152,9 @@ void RegisterIQKernels() {
 
 // ============================================================================
 // ============================================================================
-// NVFP4 Dequantization — NVIDIA 4-bit floating point (E2M1)
+// Scalar E2M1 dequantization — legacy FP32-scaled packing (not standard NVFP4 storage)
 // Block layout: 4 bytes FP32 scale + 32 bytes packed data (64 x 4-bit elements)
-// Value = (-1)^sign * 2^(exp-1) * (1 + mantissa * 0.5) * block_scale
-//   where exp is 2-bit biased by 1, mantissa is 1 bit
+// Normal magnitudes use exponent bias 1; exponent zero encodes 0 or 0.5.
 // ============================================================================
 // E2M1 magnitude: exponent zero encodes zero and the subnormal 0.5.
 static float decodeE2M1(uint8_t nibble) {
