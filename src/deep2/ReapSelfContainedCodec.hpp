@@ -2103,6 +2103,7 @@ public:
                     return false;
                 decodedBytes.push_back(item.record.decodedBytes);
             }
+            try { out.reserve(items.size()); } catch (...) { return false; }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
             bool complete=leases.size()==items.size();
             for(size_t k=0;k<leases.size();++k) {
