@@ -57,7 +57,7 @@ void silu_activation_avx512(const float* input, float* output, size_t dim) {
 }
 
 // ============================================================================
-// Q4_0 Dequantization — Dequantize 4-bit weights to FP32
+// Legacy FP32-scaled interleaved Q4 GEMV (not GGML block_q4_0)
 // Block layout: 4 bytes scale + 16 bytes quants (32 x 4-bit)
 // ============================================================================
 void Dequant_Q4_0_AVX2(const uint8_t* weights, const float* input, float* output,
