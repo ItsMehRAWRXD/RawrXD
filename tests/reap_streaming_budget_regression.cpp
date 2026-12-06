@@ -45,5 +45,19 @@ int main(){
  if(!checked.Acquire(0,0,&before)||before[0]!=1)return 21;
  if(checked.RegisterChecked(0,SliceTensorDesc{"bad",{4,3},8},data.data()))return 22;
  if(!checked.Acquire(0,0,&before)||before[0]!=1)return 23;
+ // A failed reader on a cache miss must not evict a healthy resident expert.
+ StreamingPipeline failReader(4,4);
+ size_t failingReads=0;
+ if(!failReader.RegisterReader(0,desc,[&](uint64_t offset,uint8_t* dst,size_t bytes){
+     ++failingReads;
+     if(offset==4)return false;
+     if(offset>data.size()||bytes>data.size()-offset)return false;
+     std::memcpy(dst,data.data()+offset,bytes);return true;
+ }))return 24;
+ if(!failReader.Acquire(0,0,&out)||out[0]!=1||failReader.ResidencyUsed()!=4)return 25;
+ if(failReader.Acquire(0,1,&out)||out!=nullptr||failReader.ResidencyUsed()!=4)return 26;
+ const size_t readsBeforeHit=failingReads;
+ if(!failReader.Acquire(0,0,&out)||out[0]!=1||
+    failingReads!=readsBeforeHit||failReader.Hits()!=1)return 27;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
