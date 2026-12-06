@@ -37,5 +37,16 @@ int main() {
     if (nonPowerOfTwo.ok) return 14;
     const auto typeMismatch = planLayout(tensors, {}, 4096, 64);
     if (typeMismatch.ok) return 15;
+
+    // Multi-tensor placement must include exact inter-tensor alignment padding.
+    std::vector<SrcTensor> pair(2);
+    pair[0].name = "first"; pair[0].shape = {256};
+    pair[1].name = "second"; pair[1].shape = {256};
+    const auto paired = planLayout(pair, {12, 12}, 4096, 64);
+    if (!paired.ok || paired.tensors[0].dstRelOffset != 0 ||
+        paired.tensors[1].dstRelOffset != 192 ||
+        paired.tensors[1].padBefore != 48 ||
+        paired.payloadBytes != 288 || paired.paddingBytes != 48 ||
+        paired.totalPhysicalBytes != 4432) return 16;
     return 0;
 }
