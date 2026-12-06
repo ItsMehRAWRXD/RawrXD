@@ -2015,6 +2015,7 @@ public:
                              (unsigned long long)offset, (unsigned long long)bytes, why,
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
+        if (!file_) return false;
         if (bytes == 0) return true;
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_) ||
