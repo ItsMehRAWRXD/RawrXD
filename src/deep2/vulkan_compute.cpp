@@ -4228,6 +4228,9 @@ bool VulkanCompute::EndFusedLayer() {
         return false;
     }
     const uint64_t completeNs=nowNs();
+    // 091-C: fused fence signaled => all recorded staging copies completed.
+    // Safe to reset the arena bump offset (reuse ranges for the next layer).
+    stagingUsed_ = 0;
     // rawrxd.perf.v1: fused submit (P04) + fence blocking (P01). The submit is
     // async; the dominant cost is the fence wait, never labelled GPU execution.
     if (rawrxd::perf::Recorder::instance().enabled()) {
@@ -6196,28 +6199,45 @@ int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst))
         return -1;
     if (fused_) {
-        DeviceBuf staging{};
-        if (!createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging)) {
-            destroyBuffer(dst);
-            return -1;
+        // 091-C: persistent staging arena with aligned bump suballocation. Each
+        // unfinished copy gets a UNIQUE range; the arena is reset only after the
+        // fused fence signals in EndFusedLayer. Growth retires the old page via
+        // pendingDeviceBufferFrees_ (freed after fence) — never destroys a page
+        // still referenced by a recorded command.
+        const size_t need = (size + 3u) / 4u * 4u;
+        if (stagingUsed_ + need > stagingCap_ || !stagingArena_) {
+            const size_t newCap = (stagingUsed_ + need + (1u << 22) + 3u) / 4u * 4u;
+            DeviceBuf nb{};
+            if (!createBuffer(newCap,
+                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, nb)) {
+                destroyBuffer(dst);
+                return -1;
+            }
+            if (stagingArena_ && stagingUsed_) {
+                if (!recordCopy(fusedCmd_, stagingArena_, nb, stagingUsed_, 0, 0)) {
+                    destroyBuffer(nb); destroyBuffer(dst); return -1;
+                }
+                pendingDeviceBufferFrees_.push_back(std::move(stagingArena_));
+            }
+            stagingArena_ = nb;
+            stagingCap_ = newCap;
         }
         void* mapped = nullptr;
-        if (vkMapMemory(device_, staging.memory, 0, size, 0, &mapped) != VK_SUCCESS) {
-            destroyBuffer(staging);
+        if (vkMapMemory(device_, stagingArena_.memory, stagingUsed_, need, 0, &mapped) != VK_SUCCESS) {
             destroyBuffer(dst);
             return -1;
         }
         std::memcpy(mapped, bytes, size);
-        vkUnmapMemory(device_, staging.memory);
-        if (!recordCopy(fusedCmd_, staging, dst, size)) {
-            destroyBuffer(staging);
+        vkUnmapMemory(device_, stagingArena_.memory);
+        if (!recordCopy(fusedCmd_, stagingArena_, dst, size, stagingUsed_, 0)) {
             destroyBuffer(dst);
             return -1;
         }
+        stagingUsed_ += need;
         recordComputeBarrier(fusedCmd_);
-        pendingDeviceBufferFrees_.push_back(std::move(staging));
         const int lease = AcquireDeviceLease(std::move(dst));
         if (lease < 0 && dst) destroyBuffer(dst);
         return lease;
