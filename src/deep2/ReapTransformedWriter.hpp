@@ -354,6 +354,8 @@ struct TransformOptions {
     std::function<bool(const std::string&, uint64_t, uint8_t*, size_t)> tensorReader;
     uint64_t metadataBudget = 64ull*1024*1024;
     uint64_t payloadScratchBudget = 1ull<<20;
+    // Optional provider catalog validation; caller must retain immutable provider ownership.
+    std::function<bool(const std::string&, const std::vector<SrcTensor>&)> validateProviderCatalog;
 };
 
 inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
@@ -363,6 +365,9 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     uint64_t align=32, srcDataStart=0, prefix=0;
     std::string err;
     if (!parseSource(src, srcT, srcDataStart, align, err, prefix, opts.metadataBudget)) { R.error = err; return R; }
+    if (opts.validateProviderCatalog && (!opts.tensorReader || !opts.validateProviderCatalog(src,srcT))) {
+        R.error="provider catalog identity mismatch"; return R;
+    }
     R.srcDataStart = srcDataStart; R.prefixBytes = prefix;
 
     // Pass 1: choose per-tensor target types (policy + validated overrides).
@@ -385,6 +390,12 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             }
             if (!ok) { R.error = "invalid/unsupported override for " + t.name; return R; }
             want = ovWant;
+        }
+        const auto conversion=ReapQuant::classifyConv(t.type,want);
+        if (conversion==ReapQuant::ConvClass::UNSUPPORTED ||
+            (!opts.authorizeRequant && (conversion==ReapQuant::ConvClass::LOSSY_REQUANT ||
+             conversion==ReapQuant::ConvClass::PRECISION_EXPANSION))) {
+            R.error="unauthorized or unsupported profile conversion: "+t.name; return R;
         }
         dstTypes[i] = want;
     }
@@ -590,8 +601,8 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
                 if (!ReapQuant::encodeFromF32(rec.dstType, f32.data(), n, dbuf.data(), cap, w, eerr)) {
                     R.error = "general encode failed (" + rec.name + "): " + eerr; return R;
                 }
+                if(w>cap||w!=n/dBs*dBytes||outWritten>rec.dstBytes||w>rec.dstBytes-outWritten){R.error="encoder byte count mismatch";return R;}
                 out.write((char*)dbuf.data(), (std::streamsize)w);
-                if(w!=n/dBs*dBytes||w>rec.dstBytes-outWritten){R.error="encoder byte count mismatch";return R;}
                 outWritten += w; done += n;
             }
             if (outWritten != rec.dstBytes) { R.error = "general-convert byte mismatch: " + rec.name; return R; }
@@ -626,6 +637,10 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
     if (!fs::exists(sp, ec)) { R.error = "source does not exist: " + sp.string(); return R; }
     if (fs::exists(dp, ec) && fs::equivalent(sp, dp, ec)) { R.error = "source and destination alias (same file/hardlink)"; return R; }
     if (fs::exists(dp, ec) && !opts.overwrite) { R.error = "destination exists (use overwrite policy)"; return R; }
+    const auto sourceSize=fs::file_size(sp,ec);
+    if(ec){R.error="source size unavailable";return R;}
+    const auto sourceTime=fs::last_write_time(sp,ec);
+    if(ec){R.error="source timestamp unavailable";return R;}
     // Claim a private staging directory using exclusive directory creation.
     static std::atomic<uint64_t> ctr{0};
     fs::path staging;
@@ -654,7 +669,19 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
         if (!parseSource(tmpPath.string(), vt, vds, va, verr, vp, opts.metadataBudget) || vt.size()!=T.totalTensors) {
             fs::remove(tmpPath, rmec); R.error = "temp output structural validation failed: " + verr; return R;
         }
+        if(vds!=T.dstDataStart){R.error="staged data start mismatch";return R;}
+        for(size_t i=0;i<vt.size();++i){
+            const auto& v=vt[i]; const auto& expected=T.records[i];
+            if(v.name!=expected.name||v.shape!=expected.shape||v.type!=expected.dstType||
+               v.sizeBytes!=expected.dstBytes||v.relOffset!=expected.dstRelOffset){
+                R.error="staged descriptor mismatch: "+expected.name;return R;
+            }
+        }
     }
+    const auto finalSize=fs::file_size(sp,ec);
+    if(ec||finalSize!=sourceSize){R.error="source size changed during transform";return R;}
+    const auto finalTime=fs::last_write_time(sp,ec);
+    if(ec||finalTime!=sourceTime){R.error="source timestamp changed during transform";return R;}
     // Publish without moving the existing destination out of the way.
 #ifdef _WIN32
     const DWORD flags = MOVEFILE_WRITE_THROUGH |
