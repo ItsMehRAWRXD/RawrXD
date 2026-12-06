@@ -11478,8 +11478,19 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     try { paddedEnc.resize((encBytes+3)/4, 0.0f); }
     catch (...) { return -1; }
     std::memcpy(paddedEnc.data(), enc, encBytes);
-    if (!EnsureEntropyDecodePipeline()) return -1;
+    const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+    auto stage = [&](const char* name, int rc) {
+        if (trace) {
+            std::fprintf(stderr, "[PKG_ENTROPY] backend=%p stage=%s enc=%zu dec=%zu rc=%d\n",
+                         static_cast<void*>(this), name, encBytes, decBytes, rc);
+            std::fflush(stderr);
+        }
+    };
+    stage("pipeline_begin", 0);
+    if (!EnsureEntropyDecodePipeline()) { stage("pipeline_fail", -1); return -1; }
+    stage("admission_begin", 0);
     const int ctxIdx = AcquireEntropyContext();
+    stage("admission_end", ctxIdx);
     if (ctxIdx < 0) return -1;
     EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
     // Opaque positive ticket: use the entire signed ABI for process-wide identity.
@@ -11510,9 +11521,12 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
         }
         destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
     }
+    stage("upload_begin", ctxIdx);
     if (!UploadVector(ctx.enc, paddedEnc.data(), encWords)) {
+        stage("upload_fail", -1);
         ReleaseEntropyContext(ctxIdx); return -1;
     }
+    stage("upload_end", ctxIdx);
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkDescriptorSetAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -11573,9 +11587,12 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     si.pCommandBuffers = &cmd;
     VkResult submit;
     {
+        stage("submit_gate_begin", ctxIdx);
         std::unique_lock<std::recursive_mutex> gate(g_gpuSubmitGate);
+        stage("queue_submit_begin", ctxIdx);
         submit = vkQueueSubmit(queue_, 1, &si, fence);
     }
+    stage("queue_submit_end", static_cast<int>(submit));
     if (submit != VK_SUCCESS) {
         vkDestroyFence(device_, fence, nullptr);
         vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
@@ -11617,7 +11634,10 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
     }
     EntropyContext& ctx = *ctxp;   // stable: vector fixed after ready, ctx busy
     const size_t doneBytes = ctx.decBytes;
+    const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_begin\n", ticket); std::fflush(stderr); }
     VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n", ticket, static_cast<int>(wait)); std::fflush(stderr); }
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         // Abandon the result but preserve the pending GPU submission.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
@@ -11751,7 +11771,10 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     }
     EntropyContext& ctx = *ctxp;
     const size_t doneBytes = ctx.decBytes;
+    const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_begin\n", ticket); std::fflush(stderr); }
     VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n", ticket, static_cast<int>(wait)); std::fflush(stderr); }
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         ctx.cancelled = true; // failed completion abandons the result
