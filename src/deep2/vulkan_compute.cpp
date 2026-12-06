@@ -11458,7 +11458,13 @@ void VulkanCompute::ReleaseEntropyContext(int idx) {
 // CancelEntropyTicket reclaims it. No host readback happens here.
 int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
                                       size_t decBytes) {
-    if (lostSeq_.lost || !enc || encBytes == 0 || decBytes == 0) return -1;
+    if (lostSeq_.lost || !enc || encBytes == 0 || decBytes == 0 ||
+        encBytes > UINT32_MAX || decBytes > UINT32_MAX ||
+        encBytes > SIZE_MAX-3 || decBytes > SIZE_MAX-3) return -1;
+    std::vector<float> paddedEnc;
+    try { paddedEnc.resize((encBytes+3)/4, 0.0f); }
+    catch (...) { return -1; }
+    std::memcpy(paddedEnc.data(), enc, encBytes);
     if (!EnsureEntropyDecodePipeline()) return -1;
     const int ctxIdx = AcquireEntropyContext();
     if (ctxIdx < 0) return -1;
@@ -11483,7 +11489,7 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
         }
         destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
     }
-    if (!UploadVector(ctx.enc, reinterpret_cast<const float*>(enc), encWords)) {
+    if (!UploadVector(ctx.enc, paddedEnc.data(), encWords)) {
         ReleaseEntropyContext(ctxIdx); return -1;
     }
     VkDescriptorSet set = VK_NULL_HANDLE;
@@ -11595,8 +11601,13 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
         return false;
     }
     bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
-    if (ok && hostDst)
-        ok = DownloadVector(ctx.dec, reinterpret_cast<float*>(hostDst), (ctx.decBytes + 3) / 4);
+    if (ok && hostDst) {
+        try {
+            std::vector<float> padded((ctx.decBytes + 3) / 4);
+            ok = DownloadVector(ctx.dec, padded.data(), padded.size());
+            if (ok) std::memcpy(hostDst, padded.data(), ctx.decBytes);
+        } catch (...) { ok = false; }
+    }
     vkDestroyFence(device_, ctx.fence, nullptr);
     if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
     vkResetDescriptorPool(device_, ctx.descPool, 0);
@@ -11764,7 +11775,7 @@ bool VulkanCompute::CompleteBlockShared(const BlockKey& key, uint8_t* hostDst,
     InFlightBlock& b = it->second;
     if (!b.completed) {
         int lease = CompleteEntropyTicketToLease(b.ticket, timeoutNs);
-        if (lease < 0) return false;
+        if (lease < 0) { blockDedup_.erase(it); return false; }
         b.lease = lease;
         b.completed = true;
         b.ticket = -1;
@@ -11773,7 +11784,14 @@ bool VulkanCompute::CompleteBlockShared(const BlockKey& key, uint8_t* hostDst,
     if (hostDst && b.lease >= 0) {
         std::lock_guard<std::mutex> ll(leaseMu_);
         DeviceLease& dl = deviceLeases_[static_cast<size_t>(b.lease)];
-        if (dl.buf) ok = DownloadVector(dl.buf, reinterpret_cast<float*>(hostDst), (key.decBytes + 3) / 4);
+        ok = false;
+        if (dl.buf && key.decBytes <= SIZE_MAX-3) {
+            try {
+                std::vector<float> padded((key.decBytes + 3) / 4);
+                ok = DownloadVector(dl.buf, padded.data(), padded.size());
+                if (ok) std::memcpy(hostDst, padded.data(), key.decBytes);
+            } catch (...) { ok = false; }
+        }
     }
     if (b.waiters > 0) --b.waiters;
     if (b.waiters == 0) {
