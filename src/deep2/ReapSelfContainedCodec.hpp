@@ -1753,7 +1753,7 @@ public:
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
-        FILE* f = std::fopen(tmp.c_str(), "wb");
+        FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
         uint8_t sum[32]; sha256(data, bytes, sum);
         bool written=std::fwrite(sum,32,1,f)==1 &&
