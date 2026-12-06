@@ -25,4 +25,4 @@ struct PackageReaderSha256Fixture {
  }
 };
 }
-int main(){return Deep2::ReapSelf::PackageReaderSha256Fixture::run();}
+int main(){const int rc=Deep2::ReapSelf::PackageReaderSha256Fixture::run();std::printf("REAP_SHA256_KAT exit=%d\n",rc);return rc;}
