@@ -1638,7 +1638,7 @@ public:
 
     // G10: persistent, storage-backed reconstructed-record cache. Survives
     // process restart and is reused across runs/processes. Each entry is stored
-    // as a file with a 4-byte FNV-1a integrity prefix; publication is atomic
+    // as a file with a 32-byte SHA-256 integrity prefix; publication uses rename
     // (temp file + rename); storage is bounded by recordDiskBudgetBytes_ with
     // oldest-first eviction. Keyed by the package-bound record index.
     size_t recordDiskBudgetBytes_ = static_cast<size_t>(1) << 30;  // 1 GiB
