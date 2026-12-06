@@ -50,6 +50,14 @@ int main() {
     CHECK(!modifiers.PrepareFIM(prefix, suffix, config, error));
     CHECK(prefix.empty() && suffix.empty());
 
+    std::vector<ChatMessage> clean{{"user", "hello", {}, json::array()}};
+    config.fim_max_tokens = 0;
+    const auto before = modifiers.GetStats();
+    CHECK(modifiers.PrepareRequest(clean, config, error));
+    CHECK(config.fim_max_tokens == 1);
+    const auto after = modifiers.GetStats();
+    CHECK(after.requests_modified == before.requests_modified + 1);
+
     std::cout << "backend_modifiers_smoke: PASS\n";
     return 0;
 }
