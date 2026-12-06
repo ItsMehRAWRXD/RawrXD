@@ -1049,6 +1049,13 @@ public:
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
             case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
+            case Enc::Delta: case Enc::Bitpack: {
+                const bool delta=r.enc==Enc::Delta;
+                const uint64_t count=r.decodedBytes?uint64_t(r.decodedBytes)-(delta?1u:0u):0;
+                valid=valid&&r.ref>=1&&r.ref<=8&&
+                    r.encodedBytes==(count*r.ref+7)/8+(delta?1u:0u);
+                break;
+            }
             case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
             default: valid=false;break;
             }
@@ -2085,6 +2092,38 @@ public:
         }
         return remaining==0;
     }
+    static bool decodeFilePacked(FILE* f, const Record& r, uint8_t* out) {
+        if(!f || !out || !r.decodedBytes || !r.ref || r.ref>8 ||
+            (r.enc!=Enc::Delta && r.enc!=Enc::Bitpack)) return false;
+        const bool delta=r.enc==Enc::Delta;
+        const uint64_t count=uint64_t(r.decodedBytes)-(delta?1u:0u);
+        if(r.encodedBytes!=(count*r.ref+7)/8+(delta?1u:0u)) return false;
+        uint32_t remaining=r.encodedBytes, at=0, acc=0, bits=0;
+        const auto byte=[&](uint8_t& v) {
+            if(!remaining || std::fread(&v,1,1,f)!=1) return false;
+            --remaining;
+            return true;
+        };
+        if(delta) {
+            if(!byte(out[0])) return false;
+            at=1;
+        }
+        const uint32_t mask=(1u<<r.ref)-1u;
+        while(at<r.decodedBytes) {
+            while(bits<r.ref) {
+                uint8_t v=0;
+                if(!byte(v)) return false;
+                acc=(acc<<8)|v;
+                bits+=8;
+            }
+            bits-=r.ref;
+            const uint8_t value=static_cast<uint8_t>((acc>>bits)&mask);
+            out[at]=delta?static_cast<uint8_t>(out[at-1]+value):value;
+            ++at;
+            acc &= (1u<<bits)-1u;
+        }
+        return remaining==0;
+    }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
         if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
         Record r=initial;
@@ -2134,6 +2173,7 @@ public:
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: return decodeFileTokens(f,r,out);
+        case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
         case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
