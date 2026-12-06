@@ -75,5 +75,24 @@ int main(){
  overflow.Register(0,desc,data.data());
  if(overflow.PayloadBudget()!=0||overflow.Acquire(0,0,&out)||out!=nullptr)return 33;
  if(p.PayloadBudget()!=12)return 34;
+ // Replacement must invalidate only the affected layer.
+ StreamingPipeline layers(8,4);
+ std::array<uint8_t,12> replacement{9,9,9,9,8,8,8,8,7,7,7,7};
+ if(!layers.RegisterChecked(0,desc,data.data())||
+    !layers.RegisterChecked(1,desc,data.data()))return 35;
+ if(!layers.Acquire(0,0,&out)||!layers.Acquire(1,0,&out)||
+    layers.ResidencyUsed()!=8)return 36;
+ if(!layers.RegisterChecked(0,desc,replacement.data())||
+    layers.ResidencyUsed()!=4)return 37;
+ if(!layers.Acquire(1,0,&out)||out[0]!=1||layers.Hits()!=1)return 38;
+ if(!layers.Acquire(0,0,&out)||out[0]!=9||layers.ResidencyUsed()!=8)return 39;
+ ExpertResidency pins(8);
+ if(!pins.Admit(0,0,4)||!pins.Admit(1,0,4))return 40;
+ pins.SetPinned(0,0,true);
+ if(pins.InvalidateLayer(0)||pins.Used()!=8||!pins.Contains(0,0))return 41;
+ if(pins.Admit(2,0,8)||pins.Used()!=8||!pins.Contains(1,0))return 42;
+ pins.SetPinned(0,0,false);
+ if(!pins.InvalidateLayer(0)||pins.Contains(0,0)||
+    !pins.Contains(1,0)||pins.Used()!=4)return 43;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
