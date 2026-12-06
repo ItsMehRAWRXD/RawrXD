@@ -214,5 +214,61 @@ int main(){
  });
  for(auto& worker:workers) worker.join();
  if(failures.load()!=0||concurrent.InFlightCount()!=0||concurrent.ResidencyUsed()!=4)return 87;
+ // Reader-backed copies may overlap while respecting a fixed read budget.
+ StreamingPipeline parallel(8,4);
+ std::atomic<unsigned> activeReads{0}, maxActive{0}, nestedRejected{0};
+ if(!parallel.RegisterReader(0,desc,[&](uint64_t off,uint8_t* dst,size_t len) {
+     auto now=++activeReads;
+     unsigned seen=maxActive.load();
+     while(now>seen&&!maxActive.compare_exchange_weak(seen,now)) {}
+     std::array<uint8_t,4> recursive{};
+     if(!parallel.ReadParallelCopy(0,0,parallel.LayerGeneration(0),
+                                   recursive.data(),recursive.size()))++nestedRejected;
+     std::this_thread::yield();
+     if(off>data.size()||len>data.size()-off) { --activeReads;return false; }
+     std::memcpy(dst,data.data()+off,len);
+     --activeReads;return true;
+ }))return 88;
+ if(!parallel.SetParallelReadLimit(2)||!parallel.SetParallelByteBudget(8)||
+    parallel.SetParallelByteBudget(3))return 89;
+ std::atomic<unsigned> parallelFailures{0};
+ std::vector<std::thread> parallelWorkers;
+ for(unsigned i=0;i<8;++i) parallelWorkers.emplace_back([&,i] {
+     std::array<uint8_t,4> bytes{};
+     const auto gen=parallel.LayerGeneration(0);
+     // Admission is nonblocking; retry after another worker releases a slot.
+     bool ok=false;
+     for(unsigned attempt=0;attempt<10000&&!ok;++attempt) {
+         ok=parallel.ReadParallelCopy(0,i%3,gen,bytes.data(),bytes.size());
+         if(!ok) std::this_thread::yield();
+     }
+     if(!ok||bytes[0]!=uint8_t(1+i%3))++parallelFailures;
+ });
+ for(auto& worker:parallelWorkers)worker.join();
+ if(parallelFailures||parallel.ParallelReads()!=0||
+    parallel.ParallelReservedBytes()!=0||maxActive>2||
+    nestedRejected!=8)return 90;
+ if(!parallel.SetSelection(4))return 91;
+ // Source replacement and selection changes are rejected during live reads.
+ std::atomic<bool> inside{false},release{false};
+ StreamingPipeline held(8,4);
+ if(!held.RegisterReader(0,desc,[&](uint64_t off,uint8_t* dst,size_t len) {
+     inside=true;
+     while(!release.load())std::this_thread::yield();
+     if(off>data.size()||len>data.size()-off)return false;
+     std::memcpy(dst,data.data()+off,len);return true;
+ }))return 92;
+ std::array<uint8_t,4> heldBytes{};
+ bool heldOk=false;
+ std::thread heldThread([&]{
+     heldOk=held.ReadParallelCopy(0,0,held.LayerGeneration(0),
+                                  heldBytes.data(),heldBytes.size());
+ });
+ while(!inside.load())std::this_thread::yield();
+ if(held.SetSelection(2)||held.RegisterChecked(0,desc,data.data())||
+    held.SetParallelByteBudget(3)||held.ParallelReservedBytes()!=4)return 93;
+ release=true;heldThread.join();
+ if(!heldOk||heldBytes[0]!=1||held.ParallelReservedBytes()!=0||
+    !held.SetSelection(2))return 94;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
