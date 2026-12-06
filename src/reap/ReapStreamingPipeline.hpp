@@ -21,6 +21,11 @@ public:
         ResetCache();
         provider_.Register(layer, t, src);
     }
+    bool RegisterReader(uint32_t layer, const SliceTensorDesc& t, ExpertProvider::RangeReader reader) {
+        if (!provider_.RegisterReader(layer, t, std::move(reader))) return false;
+        ResetCache();
+        return true;
+    }
     // SC04: bind the active selection fingerprint (V06.2) so different selections
     // never reuse each other's cached experts. Default 0 preserves prior behavior.
     void SetSelection(uint64_t selectionFingerprint) {
