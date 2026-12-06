@@ -2212,6 +2212,10 @@ public:
     int  AcquireDeviceLease(DeviceBuf&& buf);   // moves buf into a lease; id or -1
     bool RetainDeviceLease(int id);             // refcount++ (shared consumer)
     void ReleaseDeviceLease(int id);            // refcount--; destroy at 0
+    // C491/C492: lookup and retain are atomic relative to named replacement.
+    bool RetainNamedDeviceLease(const std::string& name, int& lease, DeviceBuf& buffer);
+    // C494: uncertain standalone submissions retain ownership until device idle.
+    std::vector<int> uncertainGemvLeases_;
     // G07: device-resident contiguous assembly ownership.
     // Fused layers record the device-to-device copies into the shared fused
     // command buffer; the source leases are retained (refcount++) until
@@ -2220,6 +2224,7 @@ public:
     // by BeginFusedLayer once the prior fused fence is confirmed signalled.
     std::vector<int> fusedAssemblyRetainedLeases_;
     std::vector<int> deferredFusedLeases_;
+    bool fusedFencePending_ = false; // command buffer reuse requires confirmed fence completion
     // Non-fused assembly whose fence has not signalled yet (timeout / device
     // lost). The destination buffer and the retained source leases are kept
     // alive — never destroyed under the GPU — until a later

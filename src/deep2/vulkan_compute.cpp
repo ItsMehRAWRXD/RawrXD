@@ -4077,7 +4077,8 @@ void VulkanCompute::accumulateQ4kParitySamples() noexcept {
 
 bool VulkanCompute::BeginFusedLayer() {
 
-    if (fused_ || !initialized_ || !opsPipeline_) return false;
+    if (fused_ || !initialized_ || !opsPipeline_ ||
+        cleanupBlocked_.load(std::memory_order_acquire)) return false;
     if(!ensureReusableFusedSubmitObjects()) return false;
 
     // RAWRXD_VULKAN_REVERSE_ENGINEER_PERMANENT_FIX_028 (Track C): enforce the
@@ -4085,19 +4086,15 @@ bool VulkanCompute::BeginFusedLayer() {
     // waits synchronously on the success path, but any error/early-return path can
     // leave reusableFusedFence_ pending. Guard the reset so a live command buffer
     // is never recycled under the GPU.
-    if (reusableFusedFence_ != VK_NULL_HANDLE) {
-        const VkResult fs = vkGetFenceStatus(device_, reusableFusedFence_);
-        if (fs == VK_TIMEOUT)
-            (void)vkWaitForFences(device_, 1, &reusableFusedFence_, VK_TRUE, 30000000000ULL);
+    if (reusableFusedFence_ != VK_NULL_HANDLE && fusedFencePending_) {
+        // No reuse after timeout or submission ambiguity. Recovery must
+        // establish verified device-idle completion before resource teardown.
+        return false;
     }
 
-    // G07: if the prior fused fence is now signalled, the source leases parked
-    // by a timed-out EndFusedLayer are safe to release.
-    if (!deferredFusedLeases_.empty() && reusableFusedFence_ != VK_NULL_HANDLE &&
-        vkGetFenceStatus(device_, reusableFusedFence_) == VK_SUCCESS) {
-        for (int id : deferredFusedLeases_) ReleaseDeviceLease(id);
-        deferredFusedLeases_.clear();
-    }
+    // Deferred references remain owned until verified device-idle teardown.
+    // An unsuccessful submission is not validated by a stale fence status.
+    // Prior recording-only resources are retired after command reset below.
 
     // DEEP2_DENSE_ROW_GPU_TIMING_AUTHORITY_001: invalidate the stale
     // interval so a failed/aborted fused sequence can never leak an
@@ -4119,12 +4116,15 @@ bool VulkanCompute::BeginFusedLayer() {
 
     if(vkResetCommandBuffer(reusableFusedCmd_,0)!=VK_SUCCESS)
         return false;
+    // vkResetCommandBuffer discards an unsubmitted recording; resources from
+    // that recording may now be retired. Keep them pinned on reset failure.
+    for (int id : fusedAssemblyRetainedLeases_) ReleaseDeviceLease(id);
+    fusedAssemblyRetainedLeases_.clear();
     VkCommandBufferBeginInfo bi{};
     bi.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if(vkBeginCommandBuffer(reusableFusedCmd_,&bi)!=VK_SUCCESS)
         return false;
-
     prevPipelineType_ = kPipelineNone;
 
     if(q4kParityQuery_)
@@ -4174,7 +4174,11 @@ bool VulkanCompute::EndFusedLayer() {
                      (int)endRes);
         std::fflush(stderr);
     }
-    if(endRes!=VK_SUCCESS) return false;
+    if(endRes!=VK_SUCCESS) {
+        // No submission took place. Retain the references until the recorded
+        // command buffer is successfully reset or the device becomes idle.
+        return false;
+    }
     if (moeTrace) {
         std::fprintf(stderr, "LIVE_K2_GPU_END fence_reset_begin\n");
         std::fflush(stderr);
@@ -4185,8 +4189,11 @@ bool VulkanCompute::EndFusedLayer() {
                      (int)resetRes);
         std::fflush(stderr);
     }
-    if(resetRes!=VK_SUCCESS)
+    if(resetRes!=VK_SUCCESS) {
+        // Unknown fence state: retain recording ownership until reset/idle.
+        cleanupBlocked_.store(true, std::memory_order_release);
         return false;
+    }
 
     VkSubmitInfo si{};
     si.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -4222,9 +4229,18 @@ bool VulkanCompute::EndFusedLayer() {
     }
     if(submitRes!=VK_SUCCESS) {
         (void)NoteVkResult(static_cast<int>(submitRes), "submit");
+        // A failed submission result does not prove the command never reached
+        // the queue; retain resources until verified device idle during cleanup.
+        cleanupBlocked_.store(true, std::memory_order_release);
+        deferredFusedLeases_.insert(deferredFusedLeases_.end(),
+                                    fusedAssemblyRetainedLeases_.begin(),
+                                    fusedAssemblyRetainedLeases_.end());
+        fusedAssemblyRetainedLeases_.clear();
+        fusedFencePending_ = true;
         if (globalSerial) g_gpuInFlight.fetch_sub(1);
         return false;
     }
+    fusedFencePending_ = true;
     ++queueSubmitCount_;
     if (globalSerial) {
         std::fprintf(stderr,
@@ -4253,9 +4269,10 @@ bool VulkanCompute::EndFusedLayer() {
         std::fprintf(stderr,"[GPU] EndFusedLayer vkWaitForFences TIMEOUT after 30s\n");
         std::fflush(stderr);
         (void)NoteVkResult(static_cast<int>(waitRes), "fence");
+        // A timed-out submission is not complete; block reuse until recovery.
+        cleanupBlocked_.store(true, std::memory_order_release);
         // The fused fence is still pending: the assembled source leases must
-        // stay alive. Park them; BeginFusedLayer releases them once the prior
-        // fused fence is confirmed signalled.
+        // stay alive. Park them until verified device-idle retirement.
         deferredFusedLeases_.insert(deferredFusedLeases_.end(),
                                     fusedAssemblyRetainedLeases_.begin(),
                                     fusedAssemblyRetainedLeases_.end());
@@ -4267,13 +4284,17 @@ bool VulkanCompute::EndFusedLayer() {
         (void)NoteVkResult(static_cast<int>(waitRes),
                            (waitRes == VK_ERROR_DEVICE_LOST) ? "device_lost"
                                                             : "fence");
-        // Device lost / unrecoverable: release the retained source leases so
-        // their refcounts do not leak (the device buffers are already gone).
-        for (int id : fusedAssemblyRetainedLeases_) ReleaseDeviceLease(id);
+        cleanupBlocked_.store(true, std::memory_order_release);
+        deferredFusedLeases_.insert(deferredFusedLeases_.end(),
+                                    fusedAssemblyRetainedLeases_.begin(),
+                                    fusedAssemblyRetainedLeases_.end());
         fusedAssemblyRetainedLeases_.clear();
         if (globalSerial) g_gpuInFlight.fetch_sub(1);
         return false;
     }
+    fusedFencePending_ = false;
+    for (int id : deferredFusedLeases_) ReleaseDeviceLease(id);
+    deferredFusedLeases_.clear();
     const uint64_t completeNs=nowNs();
     // 085a-3 UNIT007: cumulative fence-wait accounting.
     {
@@ -5958,18 +5979,47 @@ bool VulkanCompute::DispatchGemvQuantFromDevice(
     return dispatchQuant(weights, input, output, p);
 }
 
+bool VulkanCompute::RetainNamedDeviceLease(
+    const std::string& name, int& lease, DeviceBuf& buffer) {
+    // Name -> table is the sole lock order used by all named operations.
+    // Mapping ownership cannot disappear between lookup and retain.
+    std::lock_guard<std::mutex> nameLock(leaseNameMu_);
+    const auto it = leaseByName_.find(name);
+    if (it == leaseByName_.end()) return false;
+    const int id = it->second;
+    std::lock_guard<std::mutex> leaseLock(leaseMu_);
+    if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size())
+        return false;
+    auto& l = deviceLeases_[static_cast<size_t>(id)];
+    if (!l.buf || l.refcount == 0 ||
+        l.refcount == std::numeric_limits<uint64_t>::max())
+        return false;
+    ++l.refcount;
+    lease = id;
+    buffer = l.buf; // handle is now protected by our additional reference
+    return true;
+}
+
 void VulkanCompute::RegisterLease(const std::string& name, int lease) {
+    // Keep this transfer-only API: the caller contributes one existing
+    // reference. A duplicate mapping is not another owned reference.
     int replaced = -1;
     {
         std::lock_guard<std::mutex> lk(leaseNameMu_);
+        {
+            std::lock_guard<std::mutex> ll(leaseMu_);
+            if (lease < 0 || static_cast<size_t>(lease) >= deviceLeases_.size() ||
+                !deviceLeases_[static_cast<size_t>(lease)].buf ||
+                deviceLeases_[static_cast<size_t>(lease)].refcount == 0)
+                return;
+        }
         auto it = leaseByName_.find(name);
-        if (it != leaseByName_.end() && it->second != lease)
+        if (it != leaseByName_.end()) {
+            if (it->second == lease) return;
             replaced = it->second;
+        }
         leaseByName_[name] = lease;
     }
-    // The mapping owns one reference. Drop the previous mapping only after
-    // releasing the name mutex; ReleaseDeviceLease may take leaseMu_ and
-    // must never participate in the name->lease lock order.
     if (replaced >= 0) ReleaseDeviceLease(replaced);
 }
 
@@ -5995,31 +6045,37 @@ void VulkanCompute::ClearNamedLeases() {
             leases.push_back(entry.second);
         leaseByName_.clear();
     }
-    // Do not release while holding the name-map lock: ReleaseDeviceLease
-    // takes the independent lease-table lock.
     for (int lease : leases)
         if (lease >= 0) ReleaseDeviceLease(lease);
 }
 
-// G07: look up a reconstructed device lease by tensor name and dispatch the
-// quantized GEMV directly against it (zero-copy).
+// G07: named GEMV owns its source through recording and GPU completion.
 bool VulkanCompute::TryGemvFromLease(const std::string& name, int type,
                                      DeviceBuf& input, DeviceBuf& output,
                                      uint32_t rows, uint32_t cols) {
-    int lease;
-    {
-        std::lock_guard<std::mutex> lk(leaseNameMu_);
-        auto it = leaseByName_.find(name);
-        if (it == leaseByName_.end()) return false;
-        lease = it->second;
-    }
+    std::lock_guard<std::recursive_mutex> apiLock(apiMu_);
+    if (cleanupBlocked_.load(std::memory_order_acquire)) return false;
+    int lease = -1;
     DeviceBuf wbuf;
-    {
-        std::lock_guard<std::mutex> lk(leaseMu_);
-        if (lease < 0 || static_cast<size_t>(lease) >= deviceLeases_.size()) return false;
-        wbuf = deviceLeases_[static_cast<size_t>(lease)].buf;   // copy handle
+    if (!RetainNamedDeviceLease(name, lease, wbuf)) return false;
+    const bool fusedPath = fused_;
+    const bool ok = DispatchGemvQuantFromDevice(
+        type, wbuf, wbuf.size, input, output, rows, cols);
+    if (fusedPath && ok) {
+        // EndFusedLayer now owns the retained reference.
+        fusedAssemblyRetainedLeases_.push_back(lease);
+    } else if (!fusedPath && !ok) {
+        // The standalone helper does not currently expose a pre-submit vs
+        // uncertain-submit result; conservatively retain until verified idle.
+        cleanupBlocked_.store(true, std::memory_order_release);
+        uncertainGemvLeases_.push_back(lease);
+    } else {
+        // A fused failure after partial recording could have left commands
+        // referring to this allocation; preserve it until command reset/idle.
+        if (fusedPath && !ok) fusedAssemblyRetainedLeases_.push_back(lease);
+        else ReleaseDeviceLease(lease);
     }
-    return DispatchGemvQuantFromDevice(type, wbuf, wbuf.size, input, output, rows, cols);
+    return ok;
 }
 
 // G-stream: tiled quantized GEMV. Same Q4_K x Q8_K superkernel as
@@ -6085,20 +6141,20 @@ bool VulkanCompute::TryGemvTiledFromLease(const std::string& name, int type,
                                           DeviceBuf& input, DeviceBuf& output,
                                           uint32_t rows, uint32_t cols,
                                           uint32_t rowStart, uint32_t tileRows) {
-    int lease;
-    {
-        std::lock_guard<std::mutex> lk(leaseNameMu_);
-        auto it = leaseByName_.find(name);
-        if (it == leaseByName_.end()) return false;
-        lease = it->second;
-    }
+    std::lock_guard<std::recursive_mutex> apiLock(apiMu_);
+    if (cleanupBlocked_.load(std::memory_order_acquire)) return false;
+    int lease = -1;
     DeviceBuf wbuf;
-    {
-        std::lock_guard<std::mutex> lk(leaseMu_);
-        if (lease < 0 || static_cast<size_t>(lease) >= deviceLeases_.size()) return false;
-        wbuf = deviceLeases_[static_cast<size_t>(lease)].buf;
+    if (!RetainNamedDeviceLease(name, lease, wbuf)) return false;
+    const bool ok = DispatchGemvQuantTiled(
+        type, wbuf, wbuf.size, input, output, rows, cols, rowStart, tileRows);
+    if (ok) ReleaseDeviceLease(lease);
+    else {
+        // A failed standalone wait may leave the dispatch in flight.
+        cleanupBlocked_.store(true, std::memory_order_release);
+        uncertainGemvLeases_.push_back(lease);
     }
-    return DispatchGemvQuantTiled(type, wbuf, wbuf.size, input, output, rows, cols, rowStart, tileRows);
+    return ok;
 }
 
 // G07: device-side contiguous assembly (no host readback). Allocates a VRAM
@@ -10244,6 +10300,44 @@ void VulkanCompute::cleanup() {
         }
     }
     // Device idle or confirmed terminal loss above authorizes these drains.
+    // The caller must quiesce all readers before cleanup, matching the
+    // existing teardown contract. Ownership is retired only after the
+    // teardown predicate has accepted the device state.
+    {
+        std::lock_guard<std::recursive_mutex> apiLock(apiMu_);
+        // Retire the entire lease table before destroying the Vulkan device;
+        // do not recycle anything after a quarantined failed wait.
+        { std::lock_guard<std::mutex> nameLock(leaseNameMu_);
+          leaseByName_.clear(); }
+        { std::lock_guard<std::mutex> leaseLock(leaseMu_);
+          for (auto& l : deviceLeases_) {
+              if (l.buf) destroyBuffer(l.buf);
+              l.refcount = 0;
+          }
+          deviceLeases_.clear();
+          for (auto& b : devicePool_) destroyBuffer(b);
+          devicePool_.clear();
+          devicePoolBytes_ = 0;
+        }
+        fusedAssemblyRetainedLeases_.clear();
+        deferredFusedLeases_.clear();
+        uncertainGemvLeases_.clear();
+        fusedFencePending_ = false;
+        { std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+          for (auto& pending : pendingAssemblyReclaim_) {
+              if (pending.command)
+                  vkFreeCommandBuffers(device_, commandPool_, 1, &pending.command);
+              if (pending.fence) vkDestroyFence(device_, pending.fence, nullptr);
+              destroyBuffer(pending.dst);
+          }
+          pendingAssemblyReclaim_.clear();
+          for (auto& d : pendingTileDescriptorFrees_)
+              if (descriptorPool_) vkFreeDescriptorSets(device_, descriptorPool_, 1, &d);
+          pendingTileDescriptorFrees_.clear();
+          for (auto& b : pendingDeviceBufferFrees_) destroyBuffer(b);
+          pendingDeviceBufferFrees_.clear();
+        }
+    }
     if (!resetDownloadRing(true) || !resetAsyncCmdRing(true)) return;
     DestroyEntropyDecodePipeline();
     // Caller quiescence and device-idle evidence authorize entropy teardown.
