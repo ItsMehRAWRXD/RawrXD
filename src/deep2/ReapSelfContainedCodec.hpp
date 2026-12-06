@@ -1723,6 +1723,7 @@ public:
     struct Record { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; Enc enc = Enc::Raw; };
 
     static bool seekFile(FILE* f, uint64_t off) {
+        if (!f || off>uint64_t(INT64_MAX)) return false;
 #ifdef _WIN32
         return _fseeki64(f, static_cast<__int64>(off), SEEK_SET) == 0;
 #else
@@ -1730,6 +1731,7 @@ public:
 #endif
     }
     static uint64_t tellFile(FILE* f) {
+        if (!f) return UINT64_MAX;
 #ifdef _WIN32
         return static_cast<uint64_t>(_ftelli64(f));
 #else
@@ -1738,8 +1740,17 @@ public:
     }
     uint64_t tell() const { return tellFile(file_); }
     uint64_t fileSize() {
-        const uint64_t cur = tell();
-        std::fseek(file_, 0, SEEK_END); const uint64_t end = tell(); seekFile(file_, cur); return end;
+        if (!file_) return 0;
+        const uint64_t cur=tell();
+        if (cur>uint64_t(INT64_MAX)) return 0;
+#ifdef _WIN32
+        const bool moved=_fseeki64(file_,0,SEEK_END)==0;
+#else
+        const bool moved=fseeko(file_,0,SEEK_END)==0;
+#endif
+        const uint64_t end=moved?tell():UINT64_MAX;
+        if (!seekFile(file_,cur) || end>uint64_t(INT64_MAX)) return 0;
+        return end;
     }
     bool seek(uint64_t off) { return seekFile(file_, off); }
     // BC02: each thread gets its own FILE* handle to the package so decode can
@@ -1758,14 +1769,15 @@ public:
     static bool read32(FILE* f, uint32_t& v) { uint8_t b[4]; if (f && std::fread(b,1,4,f) == 4) { v = b[0] | (uint32_t(b[1])<<8) | (uint32_t(b[2])<<16) | (uint32_t(b[3])<<24); return true; } return false; }
     static bool read64(FILE* f, uint64_t& v) { uint8_t b[8]; if (f && std::fread(b,1,8,f) == 8) { v=0; for(int i=0;i<8;++i) v |= uint64_t(b[i]) << (8*i); return true; } return false; }
     bool readRecord(uint64_t i, Record& r) {
+        if (i>=recordCount_) return false;
         if (i < records_.size()) {
             r = records_[static_cast<size_t>(i)];
             return true;
         }
         FILE* f = threadFile();
-        if (i >= recordCount_ || !f || !seekFile(f, recordStart_ + i * 29ull) || !read64(f, r.logicalOffset) || !read64(f, r.payloadOffset) ||
+        if (i > (UINT64_MAX-recordStart_)/29ull || !f || !seekFile(f, recordStart_ + i * 29ull) || !read64(f, r.logicalOffset) || !read64(f, r.payloadOffset) ||
             !read32(f, r.decodedBytes) || !read32(f, r.encodedBytes) || !read32(f, r.ref)) return false;
-        uint8_t e = 0; if (std::fread(&e,1,1,f) != 1) return false; r.enc = static_cast<Enc>(e); return true;
+        uint8_t e = 0; if (std::fread(&e,1,1,f) != 1 || e>static_cast<uint8_t>(Enc::Lz)) return false; r.enc = static_cast<Enc>(e); return true;
     }
     // D10-B: decode directly into a caller-provided final allocation.
     bool decodeInto(uint64_t i, uint8_t* out, size_t outBytes, uint32_t depth) {
