@@ -4228,6 +4228,18 @@ bool VulkanCompute::EndFusedLayer() {
         return false;
     }
     const uint64_t completeNs=nowNs();
+    // 085a-3 UNIT007: cumulative fence-wait accounting.
+    {
+        static std::atomic<uint64_t> s_waits{0}, s_waitNs{0};
+        const uint64_t w = completeNs - fusedWaitStartNs;
+        s_waitNs.fetch_add(w, std::memory_order_relaxed);
+        const uint64_t n = s_waits.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (n % 5 == 0)
+            std::fprintf(stderr, "[FENCE_085a3] waits=%llu total_ms=%llu last_ms=%llu\n",
+                (unsigned long long)n, (unsigned long long)(s_waitNs.load(std::memory_order_relaxed)/1000000ull),
+                (unsigned long long)(w/1000000ull));
+        std::fflush(stderr);
+    }
     // 091-C: fused fence signaled => all recorded staging copies completed.
     // Safe to reset the arena bump offset (reuse ranges for the next layer).
     stagingUsed_ = 0;
