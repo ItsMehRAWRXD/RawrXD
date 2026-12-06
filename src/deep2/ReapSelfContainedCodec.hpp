@@ -1796,6 +1796,7 @@ public:
         struct Entry { fs::file_time_type time; fs::path path; uintmax_t bytes; };
         std::vector<Entry> files;
         uintmax_t total=0;
+        if(!recordDiskCacheEnabled_) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
         fs::directory_iterator it(fs::path(dir),ec), end;
