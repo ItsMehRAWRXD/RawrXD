@@ -1222,7 +1222,6 @@ public:
             items.push_back({i, r});
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
-        try { out.reserve(items.size()); } catch (...) { return false; }
         uint64_t covered=offset;
         for(const auto& item:items){
             const auto begin=(std::max)(offset,item.r.logicalOffset);
@@ -2062,12 +2061,6 @@ public:
                              (unsigned long long)item.record.encodedBytes,
                              (unsigned long long)item.record.decodedBytes);
         }
-        uint64_t covered=offset;
-        for(const auto& item:items){
-            if(item.begin!=covered){drtTrace("coverage_gap");return false;}
-            covered=item.end;
-        }
-        if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
         out.reserve(items.size());
         auto releaseAcquired = [&]() {
             if (!gpuLeaseRelease_) return;
