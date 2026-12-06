@@ -8195,3 +8195,12 @@ if(MSVC)
 endif()
 enable_testing()
 add_test(NAME rawr-reap-scalar-attention-test COMMAND rawr-reap-scalar-attention-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-fp16-test tests/reap_scalar_fp16_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-fp16-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-fp16-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-fp16-test COMMAND rawr-reap-scalar-fp16-test)
