@@ -1,6 +1,9 @@
 #include "reap/ReapStreamingPipeline.hpp"
 #include <array>
+#include <atomic>
 #include <iostream>
+#include <thread>
+#include <vector>
 int main(){
  using namespace RawrXD::Reap;
  std::array<uint8_t,12> data{1,1,1,1,2,2,2,2,3,3,3,3};
@@ -188,5 +191,28 @@ int main(){
     bounded.InFlightCount()!=2||bounded.ResidencyUsed()!=8)return 81;
  if(!bounded.CompleteInFlight(b2)||!bounded.CompleteInFlight(b3)||
     bounded.InFlightCount()!=0||!bounded.SetSelection(7))return 82;
+ // Tokens from separate pipelines cannot retire one another's ownership.
+ StreamingPipeline ownerA(8,4), ownerB(8,4);
+ if(!ownerA.RegisterChecked(0,desc,data.data())||
+    !ownerB.RegisterChecked(0,desc,data.data()))return 83;
+ StreamingPipeline::InFlightToken ta{},tb{}; const uint8_t *oa=nullptr,*ob=nullptr;
+ if(!ownerA.AcquireInFlight(0,0,ownerA.LayerGeneration(0),&ta,&oa)||
+    !ownerB.AcquireInFlight(0,0,ownerB.LayerGeneration(0),&tb,&ob)||
+    ta.pipeline==tb.pipeline)return 84;
+ if(ownerA.CompleteInFlight(tb)||ownerA.InFlightCount()!=1||
+    !ownerB.CompleteInFlight(tb)||!ownerA.CompleteInFlight(ta))return 85;
+ // The synchronized pipeline supports concurrent ownership operations.
+ StreamingPipeline concurrent(32,4);
+ if(!concurrent.RegisterChecked(0,desc,data.data()))return 86;
+ std::atomic<unsigned> failures{0};
+ std::vector<std::thread> workers;
+ for(unsigned i=0;i<8;++i) workers.emplace_back([&] {
+     StreamingPipeline::InFlightToken token{}; const uint8_t* payload=nullptr;
+     const auto generation=concurrent.LayerGeneration(0);
+     if(!concurrent.AcquireInFlight(0,0,generation,&token,&payload)||!payload||
+        payload[0]!=1||!concurrent.CompleteInFlight(token)) ++failures;
+ });
+ for(auto& worker:workers) worker.join();
+ if(failures.load()!=0||concurrent.InFlightCount()!=0||concurrent.ResidencyUsed()!=4)return 87;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
