@@ -1833,6 +1833,8 @@ public:
             if(ec || !fs::is_regular_file(status)) continue;
             const auto current=fs::file_size(entry.path,ec);
             if(ec || current!=entry.bytes) continue;
+            const auto currentTime=fs::last_write_time(entry.path,ec);
+            if(ec || currentTime!=entry.time) continue;
             if(fs::remove(entry.path,ec) && !ec) total-=entry.bytes;
         }
     }
