@@ -71,5 +71,22 @@ int main() {
     const auto empty = planLayout({}, {}, 4096, 32);
     if (!empty.ok || empty.totalPhysicalBytes != 4096 ||
         !empty.tensors.empty() || empty.payloadBytes || empty.paddingBytes) return 24;
+
+    // Full supported scalar/block geometry table.
+    struct GeometryCase { uint32_t type; size_t elements; size_t blockBytes; };
+    const GeometryCase geometry[] = {
+        {0,1,4},{1,1,2},{2,32,18},{3,32,20},{6,32,22},{7,32,24},
+        {8,32,34},{9,32,36},{10,256,84},{11,256,110},{12,256,144},
+        {13,256,176},{14,256,210},{15,256,292},{24,1,1},{25,1,2},
+        {26,1,4},{27,1,8},{28,1,8},{30,1,2}
+    };
+    for (const auto& g : geometry) {
+        size_t elements = 0, blockBytes = 0;
+        if (!typeGeometry(g.type, elements, blockBytes) ||
+            elements != g.elements || blockBytes != g.blockBytes) return 25;
+    }
+    size_t invalidElements = 1, invalidBytes = 1;
+    if (typeGeometry(5, invalidElements, invalidBytes) ||
+        invalidElements != 0 || invalidBytes != 0) return 26;
     return 0;
 }
