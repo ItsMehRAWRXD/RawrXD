@@ -2202,7 +2202,7 @@ public:
             ++at;
             acc &= (1u<<bits)-1u;
         }
-        return remaining==0;
+        return remaining==0 && acc==0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
         if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
