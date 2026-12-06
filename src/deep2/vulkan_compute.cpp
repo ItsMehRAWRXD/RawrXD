@@ -1686,11 +1686,21 @@ bool VulkanCompute::endSubmitWait(
     GpuWorkInterval* interval, uint64_t timeoutNs)
 {
     const bool trace = std::getenv("DEEP2_SUBMIT_TRACE") != nullptr;
+    static std::atomic<uint64_t> traceSequence{0};
+    const uint64_t traceId = trace ? traceSequence.fetch_add(1, std::memory_order_relaxed) + 1 : 0;
+    const uint64_t traceStart = trace ? nowNs() : 0;
+    uint64_t tracePrevious = traceStart;
     auto stage = [&](const char* name, int rc = 0) {
         if (trace) {
-            std::fprintf(stderr, "[ESW] backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu\n",
+            const uint64_t stamp = nowNs();
+            std::fprintf(stderr, "[ESW] id=%llu backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu elapsed_ns=%llu stage_delta_ns=%llu epoch=%llu timeout_ns=%llu\n",
+                (unsigned long long)traceId,
                 static_cast<void*>(this), (void*)cmd, static_cast<unsigned>(kind),
-                (unsigned long long)bytes, name, rc, (unsigned long long)nowNs());
+                (unsigned long long)bytes, name, rc, (unsigned long long)stamp,
+                (unsigned long long)(stamp - traceStart),
+                (unsigned long long)(stamp - tracePrevious),
+                (unsigned long long)epoch, (unsigned long long)timeoutNs);
+            tracePrevious = stamp;
             std::fflush(stderr);
         }
     };
