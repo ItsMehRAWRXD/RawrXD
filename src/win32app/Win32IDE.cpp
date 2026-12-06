@@ -10730,6 +10730,8 @@ void Win32IDE::analyzeScript()
     // Asynchronous analysis to avoid blocking UI
 
     std::thread([this, script]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
 
         if (m_nativeEngine) {
 
@@ -15797,6 +15799,8 @@ void Win32IDE::generateResponseAsync(
 
     if (m_inferenceWatchdog.joinable()) m_inferenceWatchdog.join();
     m_inferenceWatchdog = std::thread([this, requestGeneration, callback]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
         for (int i = 0; i < 600; ++i) {
             if (m_activeInferenceGeneration.load(std::memory_order_acquire) != requestGeneration) return;
             Sleep(100);
@@ -15813,6 +15817,8 @@ void Win32IDE::generateResponseAsync(
                                      requestMaxTokens, requestContextTokens, reasoningMode,
 
                                      webBrowsingEnabled, requestGeneration]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
 
         auto finishIfCurrent = [this, callback, requestGeneration](
 
@@ -18715,6 +18721,8 @@ const bool forcedLocalFile = !forcedLocalPath.empty() &&
     m_modelDiscoveryThread = std::thread([this, mainWindow, generationID, cancel,
 
                                           workspaceRoot = std::move(workspaceRoot)]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
 
         auto postPayload = [mainWindow, generationID, cancel](
 

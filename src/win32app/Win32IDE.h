@@ -3442,5 +3442,39 @@ private:
     void ensureNativeDebugBackend();
     bool launchNativeDebuggee();
     void applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap);
-    LRESULT handleNativeDebugState(WPARAM wParam, LPARAM lParam);
+    LRESULT handleNativeDebugState(WPARAM wParam, LPARAM lParam);
+
+    // Detached-worker lifecycle ownership.  Registration and shutdown flag
+    // transitions are serialized by m_detachedThreadsMutex so a worker can
+    // never increment the active count after shutdown has begun waiting.
+    std::atomic<bool> m_shuttingDown{false};
+    std::atomic<int> m_activeDetachedThreads{0};
+    std::mutex m_detachedThreadsMutex;
+    std::condition_variable m_detachedThreadsCv;
+
+    struct DetachedThreadGuard {
+        std::atomic<int>& counter;
+        std::mutex& mutex;
+        std::condition_variable& cv;
+        bool cancelled;
+
+        DetachedThreadGuard(std::atomic<int>& c, const std::atomic<bool>& shutting,
+                            std::mutex& m, std::condition_variable& v)
+            : counter(c), mutex(m), cv(v), cancelled(false) {
+            std::lock_guard<std::mutex> lock(mutex);
+            cancelled = shutting.load(std::memory_order_acquire);
+            counter.fetch_add(1, std::memory_order_acq_rel);
+        }
+        ~DetachedThreadGuard() {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                counter.fetch_sub(1, std::memory_order_acq_rel);
+            }
+            cv.notify_all();
+        }
+        DetachedThreadGuard(const DetachedThreadGuard&) = delete;
+        DetachedThreadGuard& operator=(const DetachedThreadGuard&) = delete;
+    };
+
+    bool isShuttingDown() const { return m_shuttingDown.load(std::memory_order_acquire); }
 };

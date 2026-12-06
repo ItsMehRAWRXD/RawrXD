@@ -316,6 +316,8 @@ void Win32IDE::cmdRefreshSemanticTokens() {
 
     // Run in background thread
     std::thread([this, uri]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
         auto result = lspSemanticTokensFull(uri);
 
         if (result.valid) {

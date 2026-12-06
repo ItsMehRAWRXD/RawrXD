@@ -398,6 +398,8 @@ void Win32IDE::tickChatSmoke() {
         // guarantee a failure receipt. It never exits on first tokens; it only
         // writes intermediate progress and, at the deadline, a final FAIL.
         std::thread([this] {
+            DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+            if (_detachedGuard.cancelled) return;
             const ULONGLONG t0 = GetTickCount64();
             while (GetTickCount64() - t0 < 180000ull) {
                 if (m_chatSmokeFinalized.load(std::memory_order_acquire)) return;

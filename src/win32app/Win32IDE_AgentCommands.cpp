@@ -218,6 +218,8 @@ void Win32IDE::onAgentStartLoop() {
     if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, TRUE);
     
     std::thread([this, promptStr]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
         const bool ok = m_agenticBridge->StartAgentLoop(promptStr, 10);
         if (ok) {
             LOG_INFO("Agent loop completed successfully");
@@ -264,6 +266,8 @@ void Win32IDE::onAgentExecuteCommand() {
         
         // Execute in background — tools route via dispatchAgentTool → ExecuteToolCall.
         std::thread([this, command]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
             AgentResponse response = m_agenticBridge->ExecuteAgentCommand(command);
             
             std::string output = "Agent Response:\n";
@@ -922,6 +926,8 @@ void Win32IDE::onDeep2LoadModel() {
         
         // Run in background thread
         std::thread([this, modelPath]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
             if (m_deep2Bridge->LoadModel(modelPath)) {
                 std::string info = m_deep2Bridge->GetModelInfo();
                 appendToOutput(" Model loaded successfully:\n" + info + "\n", "Output", OutputSeverity::Info);
@@ -965,6 +971,8 @@ void Win32IDE::onDeep2Generate() {
         
         // Stream generation in background
         std::thread([this, prompt]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
             m_deep2Bridge->GenerateStream(prompt,
                 [this](const std::string& token, bool isComplete) {
                     // This callback runs on the generation thread

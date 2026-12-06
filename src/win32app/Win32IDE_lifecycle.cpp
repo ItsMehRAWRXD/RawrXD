@@ -2264,7 +2264,9 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
             }
             DeleteFileA("F:\\rawrxd\\evidence\\TOP25_C36_LSP.log");
         }
-        std::thread([this]() {
+        std::thread([this]() {
+            DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+            if (_detachedGuard.cancelled) return;
             struct C36Crumb {
                 int lspRun = 0, hoverOk = 0, compN = 0, defN = 0, hybridN = 0;
                 std::string lspErr = "enter";

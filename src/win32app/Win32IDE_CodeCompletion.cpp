@@ -382,6 +382,8 @@ void Win32IDE::triggerCodeCompletion()
     HWND hwndMain = m_hwndMain;
 
     std::thread([this, filePath, line, col, hwndMain]() {
+        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
+        if (_detachedGuard.cancelled) return;
         auto items = requestHybridCompletion(filePath, line - 1, col);
 
         // Post results to UI thread
