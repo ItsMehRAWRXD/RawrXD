@@ -1738,6 +1738,7 @@ public:
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         if (!recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
             outBytes>recordDiskBudgetBytes_-32) return false;
+        if(outBytes>uint64_t(INT64_MAX)-32) return false;
         const auto dir=recordDiskDir();
         if(dir.empty()) return false;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
