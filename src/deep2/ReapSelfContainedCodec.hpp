@@ -1850,16 +1850,27 @@ public:
                                 (unsigned long long)i, static_cast<unsigned>(r.enc),
                                 (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes,
                                 (unsigned long long)r.payloadOffset);
+        // Resolve dictionary aliases before device dispatch; preserve the
+        // requested record identity for the caller's logical span.
+        uint64_t source=i;
+        for (uint32_t depth=0; r.enc==Enc::Dictionary; ++depth) {
+            if (depth>=64 || r.ref>=source || r.encodedBytes!=0) return false;
+            const uint32_t expected=r.decodedBytes;
+            source=r.ref;
+            if (!readRecord(source,r) || r.decodedBytes!=expected) return false;
+        }
         if (r.enc != Enc::Entropy) {
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
             ScratchLease outputScratch(*this,r.decodedBytes);
             if(!outputScratch)return false;
             std::vector<uint8_t> decoded(r.decodedBytes);
-            if (!decodeIntoUncached(i, r, decoded.data(), decoded.size(), 0)) return false;
+            if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
             return leaseOut >= 0;
         }
-        if (!gpuDecoderAsync_) return false;
+        if (!gpuDecoderAsync_ || !r.encodedBytes || !r.decodedBytes ||
+            recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
+            r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
