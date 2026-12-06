@@ -757,7 +757,12 @@ struct StreamingDecoder {
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
                     uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
         if(i>=recordCount) return false;
-        if(std::fseek(idx,(long)(12+i*32),SEEK_SET)!=0) return false;
+        if (i > (uint64_t(INT64_MAX)-12)/32) return false;
+#ifdef _WIN32
+        if (_fseeki64(idx, static_cast<int64_t>(12+i*32), SEEK_SET)!=0) return false;
+#else
+        if (fseeko(idx, static_cast<off_t>(12+i*32), SEEK_SET)!=0) return false;
+#endif
         if(!RU64(idx,logicalOff)||!RU64(idx,payloadOff)||!RU32(idx,decoded)||!RU32(idx,encBytes)||!RU32(idx,ref)) return false;
         uint8_t eb; if(std::fread(&eb,1,1,idx)!=1) return false; e=(Enc)eb;
         uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3) return false;
@@ -768,9 +773,17 @@ struct StreamingDecoder {
         uint64_t lo,po; uint32_t dec,eb,ref; Enc e;
         if(!readRecord(i,lo,po,dec,eb,ref,e)) return false;
         // Delegate to the canonical verified block decoder (single source of truth).
+        if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
         std::vector<uint8_t> payload(eb);
-        if(eb){ if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(payload.data(),1,eb,bin)!=(size_t)eb) return false; }
-        if(e==Enc::Dictionary){ std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
+        if (eb) {
+#ifdef _WIN32
+            if (_fseeki64(bin, static_cast<int64_t>(po), SEEK_SET)!=0) return false;
+#else
+            if (fseeko(bin, static_cast<off_t>(po), SEEK_SET)!=0) return false;
+#endif
+            if (std::fread(payload.data(),1,eb,bin)!=size_t(eb)) return false;
+        }
+        if(e==Enc::Dictionary){ if(ref>=i || eb!=0) return false; std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
         BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
         std::vector<BlockRec> recs; recs.push_back(r);
         Decoder d(payload, recs);
