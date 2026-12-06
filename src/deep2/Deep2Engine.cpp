@@ -6605,9 +6605,30 @@ bool Deep2Engine::embedTokenFromShard(int tokenId, float* output)
             break;
         }
         default:
-            fprintf(stderr, "[MULTISHARD_EMBED] dequant not implemented for GGML type %d\n", embedRef.ggmlType);
-            ok = false;
+        {
+            // Keep multishard embeddings on the canonical quantization
+            // registry.  The previous hardcoded rejection made every
+            // registered GGML format appear synthetic/unsupported here even
+            // though production dequantizers already existed.
+            auto& reg = Deep2::QuantKernelRegistry::Instance();
+            if (reg.GetRegisteredCount() == 0)
+            {
+                reg.Initialize();
+            }
+            auto dequant = reg.GetDequant(embedRef.ggmlType);
+            if (dequant)
+            {
+                dequant(row, output, static_cast<int>(hiddenDim));
+                ok = true;
+            }
+            else
+            {
+                fprintf(stderr, "[MULTISHARD_EMBED] no registered dequantizer for GGML type %d\n",
+                        embedRef.ggmlType);
+                ok = false;
+            }
             break;
+        }
     }
 
     residencyCache_->release(mapping);
