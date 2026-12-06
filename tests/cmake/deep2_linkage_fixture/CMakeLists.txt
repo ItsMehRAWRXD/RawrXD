@@ -19,3 +19,25 @@ add_executable(deep2_linkage_existing_owner
     src/deep2/MoEPlaceLiveCounters.cpp)
 
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
+
+function(assert_counter_source_once target_name)
+    get_target_property(_sources ${target_name} SOURCES)
+    set(_count 0)
+    foreach(_source IN LISTS _sources)
+        if(NOT _source MATCHES "^\\$<")
+            get_filename_component(_absolute "${_source}" ABSOLUTE
+                BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+            if(_absolute STREQUAL
+               "${CMAKE_CURRENT_SOURCE_DIR}/src/deep2/MoEPlaceLiveCounters.cpp")
+                math(EXPR _count "${_count} + 1")
+            endif()
+        endif()
+    endforeach()
+    if(NOT _count EQUAL 1)
+        message(FATAL_ERROR
+            "${target_name}: expected exactly one MoEPlaceLiveCounters.cpp, found ${_count}")
+    endif()
+endfunction()
+
+assert_counter_source_once(deep2_linkage_missing_owner)
+assert_counter_source_once(deep2_linkage_existing_owner)
