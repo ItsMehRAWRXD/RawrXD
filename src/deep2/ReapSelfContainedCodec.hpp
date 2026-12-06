@@ -940,7 +940,9 @@ struct StreamingDecoder {
         try { recs.push_back(r); } catch (...) { return false; }
         Decoder d(payload, recs);
         std::vector<uint8_t> decoded;
-        if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        try {
+            if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        } catch (...) { return false; }
         out.swap(decoded);
         return true;
     }
