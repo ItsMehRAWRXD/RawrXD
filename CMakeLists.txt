@@ -4831,7 +4831,6 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             src/deep2/runtime_graph_executor.cpp
             src/deep2/modelgenie/universal_gguf.cpp
             src/deep2/moe_timing.cpp
-        src/deep2/moe_timing_graph.cpp
             src/deep2/moe_timing_graph.cpp)
         target_include_directories(RawrXD-Win32IDE-Native PRIVATE
             "${_chat_route_generated_dir}"
