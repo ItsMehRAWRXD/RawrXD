@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(deep2_linkage_fixture LANGUAGES CXX)
 
+enable_testing()
+
 if(NOT DEFINED LINKAGE_MODULE OR NOT EXISTS "${LINKAGE_MODULE}")
     message(FATAL_ERROR "LINKAGE_MODULE must name Deep2DirectVulkanLinkage.cmake")
 endif()
@@ -20,6 +22,10 @@ add_executable(deep2_linkage_existing_owner
 
 # A target with no direct Deep2 Vulkan source must remain untouched.
 add_executable(deep2_linkage_unrelated plain.cpp)
+
+add_test(NAME direct_target_missing_owner COMMAND deep2_linkage_missing_owner)
+add_test(NAME direct_target_existing_owner COMMAND deep2_linkage_existing_owner)
+add_test(NAME unrelated_target_unchanged COMMAND deep2_linkage_unrelated)
 
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
 
