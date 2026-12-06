@@ -1,3 +1,4 @@
+#include "EntropyTicketIdentity.hpp"
 // ============================================================================
 // vulkan_compute.cpp — Batch 9 real Vulkan device/runtime implementation
 // ============================================================================
@@ -11472,11 +11473,8 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     // Opaque positive ticket: use the entire signed ABI for process-wide identity.
     // Resolve the owning context under entropyCtxMu_, not by packed index.
     static std::atomic<uint32_t> nextGeneration{1};
-    uint32_t generation = nextGeneration.load(std::memory_order_relaxed);
-    while (generation <= 0x7FFFFFFFu &&
-           !nextGeneration.compare_exchange_weak(generation, generation + 1,
-               std::memory_order_relaxed, std::memory_order_relaxed)) {}
-    if (generation > 0x7FFFFFFFu) {
+    const int generation = RawrXD::EntropyIdentity::Reserve(nextGeneration);
+    if (generation < 0) {
         ReleaseEntropyContext(ctxIdx);
         return -1;
     }
