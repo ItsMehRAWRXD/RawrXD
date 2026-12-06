@@ -2295,6 +2295,8 @@ public:
             ++depth;
             if(!readRecord(i,r) || r.decodedBytes!=outBytes) return false;
         }
+        if(recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
+           r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         // Raw, zero, constant and repeat decode directly into caller storage.
         uint64_t scratch=0;
         if(r.enc==Enc::Entropy && gpuDecoder_) scratch=uint64_t(r.encodedBytes)+r.decodedBytes;
