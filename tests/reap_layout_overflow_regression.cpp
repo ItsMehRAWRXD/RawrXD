@@ -88,5 +88,28 @@ int main() {
     size_t invalidElements = 1, invalidBytes = 1;
     if (typeGeometry(5, invalidElements, invalidBytes) ||
         invalidElements != 0 || invalidBytes != 0) return 26;
+
+    // Sweep valid power-of-two alignments and independently recompute layout.
+    std::vector<SrcTensor> sweep(4);
+    for (size_t i = 0; i < sweep.size(); ++i) {
+        sweep[i].name = "sweep-" + std::to_string(i);
+        sweep[i].shape = {256};
+    }
+    for (uint64_t alignment = 1; alignment <= 4096; alignment *= 2) {
+        const auto layout = planLayout(sweep, {12,12,12,12}, 8192, alignment);
+        if (!layout.ok || layout.tensors.size() != sweep.size()) return 27;
+        uint64_t cursor = 0, payload = 0, padding = 0;
+        for (const auto& item : layout.tensors) {
+            const uint64_t expectedOffset = alignUp(cursor, alignment);
+            if (item.dstRelOffset != expectedOffset ||
+                item.padBefore != expectedOffset - cursor ||
+                item.dstBytes != 144) return 28;
+            padding += item.padBefore;
+            payload += item.dstBytes;
+            cursor = expectedOffset + item.dstBytes;
+        }
+        if (layout.payloadBytes != payload || layout.paddingBytes != padding ||
+            layout.totalPhysicalBytes != 8192 + cursor) return 29;
+    }
     return 0;
 }
