@@ -10,6 +10,7 @@
 #include "ReapTransferPreflight.hpp"
 #include "ReapRingOwnership.hpp"
 #include "ReapMlaGeometry.hpp"
+#include "deep2_sha256.hpp"
 #include "core/log_toggle.hpp"
 #include "../telemetry/RawrxdPerfV1.hpp"
 
@@ -694,7 +695,7 @@ std::string VulkanCompute::shaderPath(const char* file) const {
 bool VulkanCompute::createPipelineFromFile(
     const std::string& file, VkDescriptorSetLayout layout,
     uint32_t pushBytes, VkPipelineLayout& pipelineLayout,
-    VkPipeline& pipeline)
+    VkPipeline& pipeline, std::string* sha256Out)
 {
     std::ifstream f(file, std::ios::binary | std::ios::ate);
     if (!f) return false;
@@ -705,6 +706,14 @@ bool VulkanCompute::createPipelineFromFile(
 
     std::vector<uint32_t> code(static_cast<size_t>(sz) / 4);
     if (!f.read(reinterpret_cast<char*>(code.data()), sz)) return false;
+
+    // PC125-B: record the SHA-256 of the EXACT byte buffer supplied to
+    // vkCreateShaderModule (not a re-read of the file), so the receipt is
+    // attributable to the loaded binary.
+    if (sha256Out) {
+        *sha256Out = deep2::hex32(
+            deep2::sha256_bytes(code.data(), static_cast<size_t>(sz)));
+    }
 
     VkShaderModuleCreateInfo sm{};
     sm.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -802,6 +811,22 @@ bool VulkanCompute::createPipelines() {
         (void)createPipelineFromFile(
             qa, qSetLayout_, sizeof(QAccumPush),
             qgemvAccumPipelineLayout_, qgemvAccumPipeline_);
+    // PC125: native ordered GEMV diagnostic pipeline. Same qSetLayout_ and
+    // 20-byte QPush contract as qPipeline_; the loaded-binary SHA-256 is
+    // captured from the exact SPIR-V buffer. Default-off (see the diagnostic
+    // dispatch); production dispatch is untouched when this fails to load.
+    const std::string qo = shaderPath("deep2_qgemv_ordered.spv");
+    if (!qo.empty()) {
+        const bool okOrdered = createPipelineFromFile(
+            qo, qSetLayout_, sizeof(QPush),
+            qgemvOrderedPipelineLayout_, qgemvOrderedPipeline_,
+            &qgemvOrderedSha256_);
+        std::fprintf(stderr,
+            "[PC125] ordered_gemv load=%d sha256=%s pipeline=%p\n",
+            okOrdered ? 1 : 0, qgemvOrderedSha256_.c_str(),
+            (void*)qgemvOrderedPipeline_);
+        std::fflush(stderr);
+    }
     if(!qb.empty())
         okQb=createPipelineFromFile(
             qb,qSetLayout_,sizeof(QBatchPush),
@@ -879,6 +904,112 @@ bool VulkanCompute::createPipelines() {
         cspdReducePipeline_ != VK_NULL_HANDLE ? 1u : 0u);
 
     return opsPipeline_ != VK_NULL_HANDLE;
+}
+
+bool VulkanCompute::DispatchGemvQuantOrderedDiagnostic(
+    int type, const void* weights, size_t weightBytes, DeviceBuf& input,
+    uint32_t rows, uint32_t cols, std::vector<float>* outHost)
+{
+    // PC125: default-off ordered-GEMV diagnostic. Runs only as an isolated
+    // submission (never inside a fused layer) so the independent output and the
+    // transient weight buffer can be freed on the same fence that retires them.
+    if (!qgemvOrderedPipeline_ || !weights || !weightBytes ||
+        !input || !rows || !cols || !device_ || !descriptorPool_ || fused_)
+        return false;
+
+    const VkDeviceSize outBytes =
+        static_cast<VkDeviceSize>(rows) * static_cast<VkDeviceSize>(sizeof(float));
+
+    // PC125-F: independent diagnostic output storage. Never aliases the
+    // production output or any shared arena.
+    if (!qgemvOrderedOutBuf_ || qgemvOrderedOutBuf_.size < outBytes) {
+        if (qgemvOrderedOutBuf_) destroyBuffer(qgemvOrderedOutBuf_);
+        qgemvOrderedOutBuf_ = DeviceBuf{};
+        if (!createBuffer(outBytes,
+                          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                          qgemvOrderedOutBuf_))
+            return false;
+    }
+
+    // PC125-E: bind the exact production weight bytes (materialized device-local).
+    DeviceBuf wbuf{};
+    if (!createBuffer(static_cast<VkDeviceSize>(weightBytes),
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                      VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, wbuf) ||
+        !uploadToBuffer(wbuf, weights, weightBytes)) {
+        if (wbuf) destroyBuffer(wbuf);
+        return false;
+    }
+
+    // Non-cached descriptor over (weights, input, independent output) using the
+    // canonical qSetLayout_ (bindings 0/1/2).
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    VkDescriptorSetAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = descriptorPool_;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &qSetLayout_;
+    if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) {
+        destroyBuffer(wbuf);
+        return false;
+    }
+    DeviceBuf* bufs[3] = { &wbuf, &input, &qgemvOrderedOutBuf_ };
+    VkDescriptorBufferInfo bi[3]{};
+    VkWriteDescriptorSet wr[3]{};
+    for (uint32_t i = 0; i < 3; ++i) {
+        bi[i].buffer = bufs[i]->buffer;
+        bi[i].offset = 0;
+        bi[i].range = bufs[i]->size;
+        wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wr[i].dstSet = set;
+        wr[i].dstBinding = i;
+        wr[i].descriptorCount = 1;
+        wr[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        wr[i].pBufferInfo = &bi[i];
+    }
+    vkUpdateDescriptorSets(device_, 3, wr, 0, nullptr);
+
+    VkCommandBuffer cmd = fusedCmd_;
+    VkQueryPool query = fusedQuery_;
+    if (!beginCommand(cmd, query, false)) {
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+        destroyBuffer(wbuf);
+        return false;
+    }
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, qgemvOrderedPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
+                            qgemvOrderedPipelineLayout_, 0, 1, &set, 0, nullptr);
+    QPush push{};
+    push.type = static_cast<uint32_t>(type);
+    push.rows = rows;
+    push.cols = cols;
+    push.weightBytes = static_cast<uint32_t>(weightBytes);
+    push.strictOrder = 1u;  // ordered reference arithmetic
+    vkCmdPushConstants(cmd, qgemvOrderedPipelineLayout_,
+                       VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    // Identical 2D dispatch geometry to the subgroup path.
+    const uint32_t gx = (rows < 65535u) ? rows : 65535u;
+    const uint32_t gy = (rows + gx - 1u) / gx;
+    vkCmdDispatch(cmd, gx, gy, 1);
+    recordComputeBarrier(cmd);
+
+    const bool ok = endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
+                                  weightBytes, workEpoch_, nullptr);
+
+    bool readback = ok;
+    if (ok && outHost) {
+        outHost->assign(rows, 0.0f);
+        readback = DownloadBufIsolated(qgemvOrderedOutBuf_, outHost->data(),
+                                       static_cast<size_t>(outBytes));
+    }
+
+    vkFreeDescriptorSets(device_, descriptorPool_, 1, &set);
+    destroyBuffer(wbuf);
+    return ok && readback;
 }
 
 bool VulkanCompute::DispatchGemvQ4KBatch8Row(
@@ -10457,10 +10588,14 @@ void VulkanCompute::cleanup() {
     kill(arenaQ_);kill(arenaK_);kill(arenaV_);kill(arenaAttn_);
     kill(arenaResidual_);kill(arenaGate_);kill(arenaUp_);kill(arenaFFNAct_);
     kill(arenaDown_);kill(arenaKCache_);kill(arenaVCache_);
+    // PC125.42: independent diagnostic output buffer reclamation.
+    if (qgemvOrderedOutBuf_) { destroyBuffer(qgemvOrderedOutBuf_); qgemvOrderedOutBuf_ = DeviceBuf{}; }
 
     if(device_ && opsPipeline_) vkDestroyPipeline(device_,opsPipeline_,nullptr);
     if(device_ && qPipeline_) vkDestroyPipeline(device_,qPipeline_,nullptr);
     if(device_ && qgemvAccumPipeline_) vkDestroyPipeline(device_,qgemvAccumPipeline_,nullptr);
+    // PC125.40: ordered diagnostic pipeline destruction.
+    if(device_ && qgemvOrderedPipeline_) vkDestroyPipeline(device_,qgemvOrderedPipeline_,nullptr);
     if(device_ && qBatchPipeline_)
         vkDestroyPipeline(device_,qBatchPipeline_,nullptr);
     if(device_ && qBatch4RowPipeline_)
@@ -10482,6 +10617,8 @@ void VulkanCompute::cleanup() {
     if(device_ && opsPipelineLayout_) vkDestroyPipelineLayout(device_,opsPipelineLayout_,nullptr);
     if(device_ && qPipelineLayout_) vkDestroyPipelineLayout(device_,qPipelineLayout_,nullptr);
     if(device_ && qgemvAccumPipelineLayout_) vkDestroyPipelineLayout(device_,qgemvAccumPipelineLayout_,nullptr);
+    // PC125.41: ordered diagnostic pipeline layout destruction.
+    if(device_ && qgemvOrderedPipelineLayout_) vkDestroyPipelineLayout(device_,qgemvOrderedPipelineLayout_,nullptr);
     if(device_ && qBatchPipelineLayout_)
         vkDestroyPipelineLayout(device_,qBatchPipelineLayout_,nullptr);
     if(device_ && qBatch4RowPipelineLayout_)

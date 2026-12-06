@@ -1,0 +1,345 @@
+#version 450
+// PC125: Native ordered GEMV diagnostic (strict-order FP32 accumulation).
+//
+// One production backend, two arithmetic implementations, identical inputs.
+// This shader is the *ordered* reference: a single invocation per row performs
+// the full sequential FP32 accumulation in canonical column order, with NO
+// subgroup reduction. It is the diagnostic counterpart to deep2_qgemv.comp
+// (which uses subgroupAdd and therefore reorders the FP32 summation).
+//
+// ABI is byte-identical to deep2_qgemv.comp:
+//   set=0 binding=0  W0  readonly  uint  (packed quantized weights)
+//   set=0 binding=1  X0  readonly  float (FP32 activations, e.g. ArenaNormed)
+//   set=0 binding=2  Y0  writeonly float (independent diagnostic output)
+//   push_constant QPush { uint type, rows, cols, weightBytes, strictOrder; }
+//   local_size_x = 256, 2D dispatch row = WorkGroupID.y*65535 + WorkGroupID.x
+//
+// Default production dispatch is unchanged; this pipeline is only bound by the
+// default-off strictOrder diagnostic path.
+
+layout(local_size_x = 256) in;
+
+layout(set=0,binding=0,std430) readonly buffer W0 { uint w[]; };
+layout(set=0,binding=1,std430) readonly buffer X0 { float x[]; };
+layout(set=0,binding=2,std430) writeonly buffer Y0 { float y[]; };
+
+layout(push_constant) uniform Push {
+    uint type;
+    uint rows;
+    uint cols;
+    uint weightBytes;
+    uint strictOrder;
+} pc;
+
+uint getb(uint byteIndex) {
+    uint word = w[byteIndex >> 2u];
+    return (word >> ((byteIndex & 3u) * 8u)) & 255u;
+}
+int gets8(uint byteIndex) {
+    int v = int(getb(byteIndex));
+    return v >= 128 ? v - 256 : v;
+}
+float geth(uint byteIndex) {
+    uint h = getb(byteIndex) | (getb(byteIndex + 1u) << 8u);
+    return unpackHalf2x16(h).x;
+}
+
+void q4kScaleMin(uint base, uint sb, out uint sc, out uint mn) {
+    if (sb < 4u) {
+        sc = getb(base + 4u + sb) & 63u;
+        mn = getb(base + 8u + sb) & 63u;
+    } else {
+        uint j = sb - 4u;
+        sc = (getb(base + 12u + j) & 15u) |
+             ((getb(base + 4u + j) >> 6u) << 4u);
+        mn = (getb(base + 12u + j) >> 4u) |
+             ((getb(base + 8u + j) >> 6u) << 4u);
+    }
+}
+
+float q8_0_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 34u;
+    return geth(b) * float(gets8(b + 2u + i));
+}
+
+float iq4nl_weight(uint rowBase, uint col) {
+    const int lut[16] = int[16](-127, -104, -83, -65, -49, -35, -22, -10,
+                                  1, 13, 25, 38, 53, 69, 89, 113);
+    uint b = rowBase + (col / 32u) * 18u;
+    uint i = col % 32u;
+    uint qbyte = getb(b + 2u + (i % 16u));
+    uint q = (i < 16u) ? (qbyte & 15u) : (qbyte >> 4u);
+    return geth(b) * float(lut[q]);
+}
+
+// Q4_0 (type 2): split-half nibbles, 18 bytes / 32 values.
+float q4_0_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 18u;
+    uint q = getb(b + 2u + (i % 16u));
+    uint nibble = (i < 16u) ? (q & 15u) : (q >> 4);
+    return geth(b) * (float(int(nibble)) - 8.0);
+}
+
+// Q4_1 (type 3): 20 bytes / 32 values, value = d*nibble + m.
+float q4_1_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 20u;
+    uint q = getb(b + 4u + (i % 16u));
+    uint nibble = (i < 16u) ? (q & 15u) : (q >> 4);
+    return geth(b) * float(nibble) + geth(b + 2u);
+}
+
+// Q5_1 (type 7): 24 bytes / 32 values.
+float q5_1_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 24u;
+    uint j = i % 16u;
+    uint qh = getb(b + 4u) | (getb(b + 5u) << 8u) | (getb(b + 6u) << 16u) | (getb(b + 7u) << 24u);
+    uint q = getb(b + 8u + j);
+    uint nib;
+    if (i < 16u) {
+        uint xh = ((qh >> j) << 4u) & 0x10u;
+        nib = (q & 15u) | xh;
+    } else {
+        uint xh = (qh >> (j + 12u)) & 0x10u;
+        nib = (q >> 4u) | xh;
+    }
+    return geth(b) * float(nib) + geth(b + 2u);
+}
+
+float q2k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 84u;
+    float ds = geth(b + 80u);
+    float dm = geth(b + 82u);
+    uint chunk = idx / 128u;
+    uint rem = idx % 128u;
+    uint subBlock = rem / 32u;
+    uint group = (rem % 32u) / 16u;
+    uint pos = rem % 16u;
+    uint scaleIdx = chunk * 8u + subBlock * 2u + group;
+    uint packedScale = getb(b + scaleIdx);
+    float dl = ds * float(packedScale & 15u);
+    float ml = dm * float(packedScale >> 4u);
+    uint qsIdx = chunk * 32u + group * 16u + pos;
+    uint shift = subBlock * 2u;
+    uint q = (getb(b + 16u + qsIdx) >> shift) & 3u;
+    return dl * float(q) - ml;
+}
+
+// GGML Q3_K: 110 bytes / 256 values.
+float q3k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 110u;
+    uint n = idx / 128u;
+    uint qsi = n * 32u + (idx % 32u);
+    uint hmi = idx % 32u;
+    uint halfsplit = (idx % 128u) / 32u;
+    uint qshift = halfsplit * 2u;
+    uint mask = 1u << (4u * n + halfsplit);
+    uint is = idx / 16u;
+    uint s0 = is < 8u ? is : is - 8u;
+    uint s0shift = is < 8u ? 0u : 4u;
+    uint s1 = is + 8u - (is / 4u) * 4u;
+    uint s1shift = (is / 4u) * 2u;
+    uint scalesBase = b + 96u;
+    int us = int(((getb(scalesBase + s0) >> s0shift) & 15u) |
+                 (((getb(scalesBase + s1) >> s1shift) & 3u) << 4u));
+    float d = geth(b + 108u) * float(us - 32);
+    uint q = (getb(b + 32u + qsi) >> qshift) & 3u;
+    int centered = int(q) - ((getb(b + hmi) & mask) != 0u ? 0 : 4);
+    return d * float(centered);
+}
+
+// GGML Q5_K: 176 bytes / 256 values.
+float q5k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 176u;
+    uint group = idx / 32u;
+    uint pos = idx % 32u;
+    uint scByte = b + 4u + group;
+    uint sc = group < 4u
+        ? ((getb(scByte) & 63u))
+        : ((getb(b + 12u + (group - 4u)) & 15u) |
+           ((getb(b + 4u + (group - 4u)) >> 6u) << 4u));
+    uint mn = group < 4u
+        ? ((getb(b + 8u + group) & 63u))
+        : ((getb(b + 12u + (group - 4u)) >> 4u) |
+           ((getb(b + 8u + (group - 4u)) >> 6u) << 4u));
+    const uint chunk = group / 2u;
+    const uint qlByte = b + 48u + chunk * 32u + pos;
+    const uint qlow = (group & 1u) == 0u
+        ? (getb(qlByte) & 15u) : (getb(qlByte) >> 4u);
+    const uint qhBit = 2u * chunk + (group & 1u);
+    const uint qhigh = (getb(b + 16u + pos) >> qhBit) & 1u;
+    uint q = qlow | (qhigh << 4u);
+    return geth(b) * float(sc) * float(q) - geth(b + 2u) * float(mn);
+}
+
+float q4k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 144u;
+    float ds = geth(b + 0u);
+    float dm = geth(b + 2u);
+    uint sb = idx / 32u;
+    uint l = idx % 32u;
+    uint sc, mn;
+    q4kScaleMin(b, sb, sc, mn);
+    uint pair = sb / 2u;
+    uint packed = getb(b + 16u + pair * 32u + l);
+    uint q = (sb & 1u) == 0u ? (packed & 15u) : (packed >> 4u);
+    return ds * float(sc) * float(q) - dm * float(mn);
+}
+
+// GGML Q5_0: 22 bytes / 32 values.
+float q5_0_weight(uint rowBase, uint col) {
+    uint b = rowBase + (col / 32u) * 22u;
+    uint idx = col % 32u;
+    float d = geth(b);
+    uint high = getb(b + 2u) | (getb(b + 3u) << 8u) |
+                (getb(b + 4u) << 16u) | (getb(b + 5u) << 24u);
+    uint j = idx & 15u;
+    uint packed = getb(b + 6u + j);
+    uint q = idx < 16u ? (packed & 15u) : (packed >> 4u);
+    q |= ((high >> idx) & 1u) << 4u;
+    return d * float(int(q) - 16);
+}
+
+float q6k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 210u;
+    float ds = geth(b + 208u);
+    uint hi128 = idx / 128u;
+    uint within = idx % 128u;
+    uint cat = within / 32u;
+    uint l = within % 32u;
+    uint is = l / 16u;
+    uint qlBase = b + hi128 * 64u;
+    uint qhBase = b + 128u + hi128 * 32u;
+    uint scBase = b + 192u + hi128 * 8u;
+    uint q = 0u;
+    uint scIndex = 0u;
+    if (cat == 0u) {
+        q = (getb(qlBase + l) & 15u) |
+            (((getb(qhBase + l) >> 0u) & 3u) << 4u);
+        scIndex = is + 0u;
+    } else if (cat == 1u) {
+        q = (getb(qlBase + l + 32u) & 15u) |
+            (((getb(qhBase + l) >> 2u) & 3u) << 4u);
+        scIndex = is + 2u;
+    } else if (cat == 2u) {
+        q = (getb(qlBase + l) >> 4u) |
+            (((getb(qhBase + l) >> 4u) & 3u) << 4u);
+        scIndex = is + 4u;
+    } else {
+        q = (getb(qlBase + l + 32u) >> 4u) |
+            (((getb(qhBase + l) >> 6u) & 3u) << 4u);
+        scIndex = is + 6u;
+    }
+    int qs = int(q) - 32;
+    int scale = gets8(scBase + scIndex);
+    return ds * float(scale) * float(qs);
+}
+
+void main() {
+    // Identical 2D dispatch indexing to deep2_qgemv.comp.
+    uint row = gl_WorkGroupID.y * 65535u + gl_WorkGroupID.x;
+    uint lane = gl_LocalInvocationID.x;
+    if (row >= pc.rows) return;
+
+    uint blocksPerRow = 0u;
+    uint rowBytes = 0u;
+    if (pc.type == 2u) {
+        blocksPerRow = (pc.cols + 31u) / 32u;
+        if (blocksPerRow > 0xffffffffu / 18u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 18u;
+    } else if (pc.type == 6u) {
+        blocksPerRow = pc.cols / 32u + uint(pc.cols % 32u != 0u);
+        if (blocksPerRow > 0xffffffffu / 22u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 22u;
+    } else if (pc.type == 8u) {
+        blocksPerRow = (pc.cols + 31u) / 32u;
+        if (blocksPerRow > 0xffffffffu / 34u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 34u;
+    } else if (pc.type == 10u) {
+        blocksPerRow = pc.cols / 256u + uint(pc.cols % 256u != 0u);
+        if (blocksPerRow > 0xffffffffu / 84u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 84u;
+    } else if (pc.type == 11u) {
+        blocksPerRow = (pc.cols + 255u) / 256u;
+        if (blocksPerRow > 0xffffffffu / 110u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 110u;
+    } else if (pc.type == 12u) {
+        blocksPerRow = (pc.cols + 255u) / 256u;
+        if (blocksPerRow > 0xffffffffu / 144u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 144u;
+    } else if (pc.type == 13u) {
+        blocksPerRow = (pc.cols + 255u) / 256u;
+        if (blocksPerRow > 0xffffffffu / 176u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 176u;
+    } else if (pc.type == 20u) {
+        blocksPerRow = (pc.cols + 31u) / 32u;
+        if (blocksPerRow > 0xffffffffu / 18u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 18u;
+    } else if (pc.type == 14u) {
+        blocksPerRow = (pc.cols + 255u) / 256u;
+        if (blocksPerRow > 0xffffffffu / 210u) { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+        rowBytes = blocksPerRow * 210u;
+    } else {
+        if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u);
+        return;
+    }
+
+    if (rowBytes == 0u || rowBytes > pc.weightBytes ||
+        row >= pc.weightBytes / rowBytes) {
+        if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u);
+        return;
+    }
+    uint rb = row * rowBytes;
+    if (rb > pc.weightBytes - rowBytes) {
+        if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u);
+        return;
+    }
+
+    // Strict ordered FP32 accumulation: exactly one invocation (lane 0)
+    // performs the entire row in canonical column order. No subgroupAdd, no
+    // shared-memory reduction, no reordering. This is the deterministic
+    // reference the subgroup path is compared against.
+    if (lane == 0u) {
+        float acc = 0.0;
+        if (pc.type == 12u) {
+            for (uint j = 0u; j < pc.cols; ++j)
+                acc += q4k_weight(rb, j) * x[j];
+        } else if (pc.type == 14u) {
+            for (uint j = 0u; j < pc.cols; ++j)
+                acc += q6k_weight(rb, j) * x[j];
+        } else {
+            for (uint j = 0u; j < pc.cols; ++j) {
+                float ww = 0.0;
+                if (pc.type == 2u) ww = q4_0_weight(rb, j);
+                else if (pc.type == 3u) ww = q4_1_weight(rb, j);
+                else if (pc.type == 6u) ww = q5_0_weight(rb, j);
+                else if (pc.type == 7u) ww = q5_1_weight(rb, j);
+                else if (pc.type == 8u) ww = q8_0_weight(rb, j);
+                else if (pc.type == 10u) ww = q2k_weight(rb, j);
+                else if (pc.type == 11u) ww = q3k_weight(rb, j);
+                else if (pc.type == 13u) ww = q5k_weight(rb, j);
+                else if (pc.type == 20u) ww = iq4nl_weight(rb, j);
+                else ww = 0.0 / 0.0;  // fail loud: unsupported type -> NaN
+                acc += ww * x[j];
+            }
+        }
+        y[row] = acc;
+    }
+}
