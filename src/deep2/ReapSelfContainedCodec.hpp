@@ -1061,7 +1061,6 @@ public:
                         (unsigned long long)cnt[3],(unsigned long long)cnt[4],(unsigned long long)cnt[5],
                         (unsigned long long)cnt[6],(unsigned long long)cnt[7],(unsigned long long)cnt[8],
                         (unsigned long long)cnt[9], records_.size());
-                    std::fflush(stderr);
                 }
                 const uint64_t ud = uniqueDecodes_.load(std::memory_order_relaxed);
                 const uint64_t de = decodeEvents_.load(std::memory_order_relaxed);
