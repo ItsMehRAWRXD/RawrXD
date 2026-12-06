@@ -750,6 +750,12 @@ struct StreamingDecoder {
 class PackageReader {
 public:
     ~PackageReader() { close(); }
+    // Admission limits apply to explicit directory storage and individual blocks.
+    // Configure before opening; these are not aggregate process-memory limits.
+    bool setReconstructionLimits(uint64_t directoryBytes,uint64_t blockBytes) {
+        if(isOpen()||!directoryBytes||!blockBytes)return false;
+        directoryBudget_=directoryBytes;blockBudget_=blockBytes;return true;
+    }
 
     bool open(const std::string& path, std::string& error) {
         close();
@@ -763,6 +769,10 @@ public:
             metadataBytes > (1ull << 30)) {
             error = "unsupported REAPSELF header"; close(); return false;
         }
+        const uint64_t packageBytes=fileSize();
+        if(metadataBytes>directoryBudget_||metadataBytes>packageBytes||
+           metadataBytes>SIZE_MAX){error="REAPSELF metadata budget exceeded";close();return false;}
+        uint64_t directoryUsed=metadataBytes;
         metadata_.resize(static_cast<size_t>(metadataBytes));
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
             error = "REAPSELF metadata truncated"; close(); return false;
@@ -771,11 +781,16 @@ public:
             error = "REAPSELF tensor directory invalid"; close(); return false;
         }
         tensors_.clear();
+        const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
+        if(tensorStorage>directoryBudget_-directoryUsed){error="REAPSELF tensor directory budget exceeded";close();return false;}
+        directoryUsed+=tensorStorage;
         tensors_.reserve(tensorCount);
         std::unordered_set<std::string> tensorNames;
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
+            if(nameBytes>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
+            directoryUsed+=nameBytes;
             Tensor t; t.name.resize(nameBytes);
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
@@ -799,6 +814,10 @@ public:
         // bound execution.  The directory is bounded by the package's record
         // count and contains no decoded payload bytes.
         records_.clear();
+        const uint64_t recordStorage=recordCount_*(sizeof(Record)+sizeof(uint64_t));
+        if(recordStorage>directoryBudget_-directoryUsed||recordStorage>SIZE_MAX){
+            error="REAPSELF record directory budget exceeded";close();return false;
+        }
         records_.resize(static_cast<size_t>(recordCount_));
         if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
@@ -830,7 +849,9 @@ public:
             case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
             default: valid=false;break;
             }
-            if(!valid){error="REAPSELF invalid record geometry at "+std::to_string(i);close();return false;}
+            if(!valid||uint64_t(r.decodedBytes)+r.encodedBytes>blockBudget_){
+                error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
+            }
         }
         for(const auto& t:tensors_){
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
@@ -1065,7 +1086,7 @@ public:
     // single-flight (joins an in-progress reconstruction rather than
     // duplicating it). Returns the number of blocks that are now resident.
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
-        if (!file_ || bytes == 0) return 0;
+        if (!file_ || bytes == 0 || offset>UINT64_MAX-bytes) return 0;
         uint64_t prefetched = 0;
         std::string error;
         const uint64_t rangeEnd = offset > UINT64_MAX - bytes
@@ -1596,8 +1617,8 @@ public:
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
             bytes > static_cast<uint64_t>(UINT32_MAX))
             { drtTrace("no_decoder_or_oversize"); return false; }
-        const uint64_t rangeEnd = offset > UINT64_MAX - bytes
-            ? UINT64_MAX : offset + bytes;
+        if(!file_||offset>UINT64_MAX-bytes){drtTrace("invalid_range");return false;}
+        const uint64_t rangeEnd=offset+bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
@@ -1630,6 +1651,12 @@ public:
             }
             return false;
         }
+        uint64_t covered=offset;
+        for(const auto& item:items){
+            if(item.begin!=covered){drtTrace("coverage_gap");return false;}
+            covered=item.end;
+        }
+        if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
         if (mixedCodec) {
             // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
@@ -1780,6 +1807,8 @@ public:
         return decodeInto(i, out.data(), out.size(), depth);
     }
 
+    uint64_t directoryBudget_=256ull*1024*1024;
+    uint64_t blockBudget_=64ull*1024*1024;
     FILE* file_ = nullptr; std::string path_, metadata_;
     std::vector<Tensor> tensors_;
     // Metadata-only resident directory; payload blocks remain on disk/cache.
