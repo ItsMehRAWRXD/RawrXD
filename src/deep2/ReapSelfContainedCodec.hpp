@@ -2051,6 +2051,40 @@ public:
         ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
         explicit operator bool() const noexcept{return ok_;}
     };
+    // Decode token streams directly from the bounded payload into final output.
+    static bool decodeFileTokens(FILE* f, const Record& r, uint8_t* out) {
+        if (!f || !out || !r.encodedBytes || !r.decodedBytes ||
+            (r.enc!=Enc::Rle && r.enc!=Enc::Lz)) return false;
+        uint32_t remaining=r.encodedBytes, at=0;
+        const auto byte=[&](uint8_t& v) {
+            if (!remaining || std::fread(&v,1,1,f)!=1) return false;
+            --remaining;
+            return true;
+        };
+        while(at<r.decodedBytes) {
+            uint8_t token=0;
+            if(!byte(token)) return false;
+            const bool match=(token&0x80u)!=0;
+            const uint32_t count=uint32_t(token&0x7fu)+(match?3u:1u);
+            if(count>r.decodedBytes-at) return false;
+            if(!match) {
+                if(count>remaining || std::fread(out+at,1,count,f)!=count) return false;
+                remaining-=count;
+            } else if(r.enc==Enc::Rle) {
+                uint8_t value=0;
+                if(!byte(value)) return false;
+                std::memset(out+at,value,count);
+            } else {
+                uint8_t lo=0,hi=0;
+                if(!byte(lo)||!byte(hi)) return false;
+                const uint32_t distance=uint32_t(lo)|(uint32_t(hi)<<8);
+                if(!distance || distance>at) return false;
+                for(uint32_t j=0;j<count;++j) out[at+j]=out[at-distance+j];
+            }
+            at+=count;
+        }
+        return remaining==0;
+    }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
         if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
         Record r=initial;
@@ -2062,7 +2096,7 @@ public:
         }
         // Raw, zero, constant and repeat decode directly into caller storage.
         uint64_t scratch=0;
-        if(r.enc==Enc::Rle || r.enc==Enc::Lz || r.enc==Enc::Entropy) scratch=r.encodedBytes;
+        if(r.enc==Enc::Entropy) scratch=r.encodedBytes;
         if(r.enc==Enc::Entropy)scratch+=r.decodedBytes;
         ScratchLease reservation(*this,scratch);
         if(!reservation)return false;
@@ -2099,7 +2133,7 @@ public:
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
-        case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Rle: return decodeFileTokens(f,r,out);
         case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
@@ -2126,7 +2160,7 @@ public:
                 entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
             }
             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Lz: return decodeFileTokens(f,r,out);
         case Enc::Dictionary: return false; // resolved before dispatch
         default: return false;
         }
