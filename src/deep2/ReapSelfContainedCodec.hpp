@@ -1627,7 +1627,13 @@ public:
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
         leaseOut = -1;
+        const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+        if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] begin record=%llu\n", (unsigned long long)i);
         Record r{}; if (!readRecord(i,r)) return false;
+        if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] record=%llu codec=%u enc=%llu dec=%llu payload=%llu\n",
+                                (unsigned long long)i, static_cast<unsigned>(r.enc),
+                                (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes,
+                                (unsigned long long)r.payloadOffset);
         if (r.enc != Enc::Entropy) {
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
             ScratchLease outputScratch(*this,r.decodedBytes);
@@ -1644,7 +1650,10 @@ public:
         if(!staging)return false;
         std::vector<uint8_t> encoded(r.encodedBytes);
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
+        if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
         const int lease = gpuDecoderAsync_(encoded.data(), r.encodedBytes, r.decodedBytes);
+        if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_end record=%llu lease=%d\n",
+                                (unsigned long long)i, lease);
         if (lease < 0) return false;
         leaseOut = lease;
         return true;
@@ -1702,6 +1711,16 @@ public:
                              (offset < mn || offset >= mx) ? "OUTSIDE" : "GAP");
             }
             return false;
+        }
+        if (s_drtTrace) {
+            std::fprintf(stderr, "[PKG_DRT] records=%zu mixed=%d\n", items.size(), mixedCodec ? 1 : 0);
+            for (const auto& item : items)
+                std::fprintf(stderr, "[PKG_DRT] record=%llu codec=%u logical=%llu begin=%llu end=%llu enc=%llu dec=%llu\n",
+                             (unsigned long long)item.index, static_cast<unsigned>(item.record.enc),
+                             (unsigned long long)item.record.logicalOffset,
+                             (unsigned long long)item.begin, (unsigned long long)item.end,
+                             (unsigned long long)item.record.encodedBytes,
+                             (unsigned long long)item.record.decodedBytes);
         }
         uint64_t covered=offset;
         for(const auto& item:items){
