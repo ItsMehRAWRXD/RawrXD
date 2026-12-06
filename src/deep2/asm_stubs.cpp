@@ -50,6 +50,7 @@ void softmax_forward_avx2(const float* input, float* output, size_t dim) {
 // SiLU — Sigmoid Linear Unit: x * sigmoid(x)
 // ============================================================================
 void silu_activation_avx512(const float* input, float* output, size_t dim) {
+    if (!input || !output) return;
     for (size_t i = 0; i < dim; ++i) {
         output[i] = input[i] * (1.0f / (1.0f + std::exp(-input[i])));
     }
