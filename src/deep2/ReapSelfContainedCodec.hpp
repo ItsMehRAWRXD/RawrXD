@@ -1898,7 +1898,7 @@ public:
     static bool read32(FILE* f, uint32_t& v) { uint8_t b[4]; if (f && std::fread(b,1,4,f) == 4) { v = b[0] | (uint32_t(b[1])<<8) | (uint32_t(b[2])<<16) | (uint32_t(b[3])<<24); return true; } return false; }
     static bool read64(FILE* f, uint64_t& v) { uint8_t b[8]; if (f && std::fread(b,1,8,f) == 8) { v=0; for(int i=0;i<8;++i) v |= uint64_t(b[i]) << (8*i); return true; } return false; }
     bool readRecord(uint64_t i, Record& r) {
-        if (i>=recordCount_) return false;
+        if (!file_ || i>=recordCount_) return false;
         if (i < records_.size()) {
             r = records_[static_cast<size_t>(i)];
             return true;
