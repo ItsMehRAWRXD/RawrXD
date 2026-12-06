@@ -1702,7 +1702,10 @@ public:
         if (!f) return false;
         uint8_t stored[32];
         bool ok = std::fread(stored, 32, 1, f) == 1;
-        std::vector<uint8_t> buf(outBytes);
+        ScratchLease scratch(*this,outBytes);
+        if(!scratch) { std::fclose(f); return false; }
+        std::vector<uint8_t> buf;
+        try { buf.resize(outBytes); } catch (...) { std::fclose(f); return false; }
         if (ok) ok = std::fread(buf.data(), 1, outBytes, f) == outBytes;
         if (ok) ok = std::fgetc(f)==EOF && !std::ferror(f);
         std::fclose(f);
