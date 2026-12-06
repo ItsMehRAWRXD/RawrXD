@@ -1939,7 +1939,8 @@ public:
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
             ScratchLease outputScratch(*this,r.decodedBytes);
             if(!outputScratch)return false;
-            std::vector<uint8_t> decoded(r.decodedBytes);
+            std::vector<uint8_t> decoded;
+            try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
             if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
             return leaseOut >= 0;
@@ -1951,7 +1952,8 @@ public:
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
         if(!staging)return false;
-        std::vector<uint8_t> encoded(r.encodedBytes);
+        std::vector<uint8_t> encoded;
+        try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
         const int lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes);
