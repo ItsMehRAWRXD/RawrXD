@@ -165,6 +165,7 @@ public:
         *token = {};
         *out = nullptr;
         if (callbackActive_ || !generation || LayerGeneration(layer) != generation ||
+            inFlight_.size() >= inFlightLimit_ ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         const uint8_t* payload = nullptr;
         if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
@@ -197,6 +198,21 @@ public:
         res_.SetPinned(token.layer, token.expert, false);
         return true;
     }
+    // Bound live token metadata by count; payload budget remains separate.
+    bool SetInFlightLimit(size_t limit) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (callbackActive_ || !limit || limit < inFlight_.size()) return false;
+        inFlightLimit_ = limit;
+        return true;
+    }
+    size_t InFlightCount() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return inFlight_.size();
+    }
+    size_t InFlightLimit() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return inFlightLimit_;
+    }
     uint64_t Hits() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return hits_; }
     uint64_t Misses() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return misses_; }
     uint64_t ResidencyUsed() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return res_.Used(); }
@@ -223,6 +239,7 @@ private:
     mutable std::recursive_mutex mutex_;
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
     std::unordered_map<uint32_t, uint64_t> generations_;
+    size_t inFlightLimit_ = 4096;
     uint64_t nextNonce_ = 0;
     std::unordered_map<uint64_t, InFlightToken> inFlight_;
     bool callbackActive_ = false;
