@@ -11,6 +11,16 @@
 
 constexpr int IDC_EXPLORER_NEW_FILE = 6011;
 constexpr int IDC_EXPLORER_NEW_FOLDER = 6012;
+constexpr int ACTIVITY_BAR_WIDTH = 48;
+constexpr int SIDEBAR_DEFAULT_WIDTH = 250;
+constexpr int IDC_ACTIVITY_EXPLORER = 6001;
+constexpr int IDC_ACTIVITY_SEARCH = 6002;
+constexpr int IDC_ACTIVITY_SCM = 6003;
+constexpr int IDC_ACTIVITY_DEBUG = 6004;
+constexpr int IDC_ACTIVITY_EXTENSIONS = 6005;
+constexpr int IDC_EXPLORER_TREE = 6010;
+constexpr int IDC_EXPLORER_REFRESH = 6013;
+constexpr int IDC_EXPLORER_COLLAPSE = 6014;
 
 #ifndef GET_X_LPARAM
 #define GET_X_LPARAM(lp) ((int)(short)LOWORD(lp))
@@ -228,4 +238,174 @@ LRESULT CALLBACK Win32IDE::ExplorerTreeProc(HWND hwnd, UINT uMsg, WPARAM wParam,
     }
 
     return DefWindowProcA(hwnd, uMsg, wParam, lParam);
+}
+
+// ============================================================================
+// Recovered activity bar / sidebar container / layout (IDE-C06)
+// ============================================================================
+
+void Win32IDE::createActivityBar(HWND hwndParent)
+{
+    m_hwndActivityBar = CreateWindowExA(
+        0, "STATIC", "",
+        WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
+        0, 0, ACTIVITY_BAR_WIDTH, 600,
+        hwndParent, nullptr, m_hInstance, nullptr);
+
+    SetWindowLongPtrA(m_hwndActivityBar, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    SetWindowLongPtrA(m_hwndActivityBar, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ActivityBarProc));
+
+    int y = 10;
+    const struct { int id; const char* text; } buttons[] = {
+        {IDC_ACTIVITY_EXPLORER, "Files"},
+        {IDC_ACTIVITY_SEARCH, "Search"},
+        {IDC_ACTIVITY_SCM, "Source"},
+        {IDC_ACTIVITY_DEBUG, "Debug"},
+        {IDC_ACTIVITY_EXTENSIONS, "Exts"}
+    };
+    for (const auto& btn : buttons) {
+        CreateWindowExA(0, "BUTTON", btn.text,
+                        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                        4, y, 40, 40,
+                        m_hwndActivityBar, reinterpret_cast<HMENU>(static_cast<INT_PTR>(btn.id)),
+                        m_hInstance, nullptr);
+        y += 48;
+    }
+    appendToOutput("Activity Bar created with 5 views\n", "Output", OutputSeverity::Info);
+}
+
+LRESULT CALLBACK Win32IDE::ActivityBarProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    Win32IDE* pThis = reinterpret_cast<Win32IDE*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+
+    switch (uMsg) {
+    case WM_COMMAND:
+        if (pThis) {
+            switch (LOWORD(wParam)) {
+            case IDC_ACTIVITY_EXPLORER: pThis->setSidebarView(SidebarView::Explorer); break;
+            case IDC_ACTIVITY_SEARCH: pThis->setSidebarView(SidebarView::Search); break;
+            case IDC_ACTIVITY_SCM: pThis->setSidebarView(SidebarView::SourceControl); break;
+            case IDC_ACTIVITY_DEBUG: pThis->setSidebarView(SidebarView::RunDebug); break;
+            case IDC_ACTIVITY_EXTENSIONS: pThis->setSidebarView(SidebarView::Extensions); break;
+            }
+        }
+        return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        HBRUSH hBrush = CreateSolidBrush(RGB(51, 51, 51));
+        FillRect(hdc, &rc, hBrush);
+        DeleteObject(hBrush);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    }
+    return DefWindowProcA(hwnd, uMsg, wParam, lParam);
+}
+
+LRESULT CALLBACK Win32IDE::SidebarProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    Win32IDE* pThis = reinterpret_cast<Win32IDE*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+
+    switch (uMsg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        HBRUSH hBrush = CreateSolidBrush(RGB(37, 37, 38));
+        FillRect(hdc, &rc, hBrush);
+        DeleteObject(hBrush);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_SIZE:
+        if (pThis) pThis->resizeSidebar(LOWORD(lParam), HIWORD(lParam));
+        return 0;
+    }
+    return DefWindowProcA(hwnd, uMsg, wParam, lParam);
+}
+
+void Win32IDE::updateSidebarContent()
+{
+    switch (m_currentSidebarView) {
+    case SidebarView::Explorer: refreshFileTree(); break;
+    case SidebarView::SourceControl: refreshSourceControlView(); break;
+    case SidebarView::RunDebug: updateDebugVariables(); break;
+    
+    default: break;
+    }
+}
+
+void Win32IDE::resizeSidebar(int width, int height)
+{
+    if (!m_hwndSidebarContent) return;
+    MoveWindow(m_hwndSidebarContent, 0, 0, width, height, TRUE);
+
+    if (m_hwndExplorerTree && m_currentSidebarView == SidebarView::Explorer) {
+        MoveWindow(m_hwndExplorerToolbar, 0, 0, width, 30, TRUE);
+        MoveWindow(m_hwndExplorerTree, 0, 30, width, height - 30, TRUE);
+    } else if (m_hwndSearchInput && m_currentSidebarView == SidebarView::Search) {
+        MoveWindow(m_hwndSearchInput, 5, 10, width - 10, 25, TRUE);
+        MoveWindow(m_hwndSearchOptions, 5, 40, width - 10, 80, TRUE);
+        MoveWindow(m_hwndSearchResults, 5, 125, width - 10, height - 130, TRUE);
+    } else if (m_hwndSCMFileList && m_currentSidebarView == SidebarView::SourceControl) {
+        MoveWindow(m_hwndSCMToolbar, 0, 0, width, 35, TRUE);
+        MoveWindow(m_hwndSCMMessageBox, 5, 40, width - 10, 60, TRUE);
+        MoveWindow(m_hwndSCMFileList, 5, 105, width - 10, height - 110, TRUE);
+    } else if (m_hwndDebugConfigs && m_currentSidebarView == SidebarView::RunDebug) {
+        MoveWindow(m_hwndDebugToolbar, 0, 0, width, 35, TRUE);
+        MoveWindow(m_hwndDebugConfigs, 5, 40, width - 10, 100, TRUE);
+        MoveWindow(m_hwndDebugVariables, 5, 145, width - 10, height - 150, TRUE);
+    } else if (m_hwndExtensionsList && m_currentSidebarView == SidebarView::Extensions) {
+        MoveWindow(m_hwndExtensionSearch, 5, 10, width - 10, 25, TRUE);
+        MoveWindow(m_hwndExtensionsList, 5, 40, width - 10, height - 45, TRUE);
+    }
+}
+
+void Win32IDE::createExplorerView(HWND hwndParent)
+{
+    m_hwndExplorerToolbar = CreateWindowExA(
+        0, "STATIC", "", WS_CHILD | SS_OWNERDRAW,
+        0, 0, SIDEBAR_DEFAULT_WIDTH, 30,
+        hwndParent, nullptr, m_hInstance, nullptr);
+    if (!m_hwndExplorerToolbar) {
+        appendToOutput("Failed to create explorer toolbar\n", "Output", OutputSeverity::Error);
+        return;
+    }
+
+    const struct { int id; const char* text; int x; } buttons[] = {
+        {IDC_EXPLORER_NEW_FILE, "New", 5},
+        {IDC_EXPLORER_NEW_FOLDER, "Folder", 50},
+        {IDC_EXPLORER_REFRESH, "Refresh", 105},
+        {IDC_EXPLORER_COLLAPSE, "Collapse", 165}
+    };
+    for (const auto& btn : buttons) {
+        CreateWindowExA(0, "BUTTON", btn.text,
+                        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                        btn.x, 3, 45, 24,
+                        m_hwndExplorerToolbar,
+                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(btn.id)),
+                        m_hInstance, nullptr);
+    }
+
+    m_hwndExplorerTree = CreateWindowExA(
+        WS_EX_CLIENTEDGE, WC_TREEVIEWA, "",
+        WS_CHILD | TVS_HASLINES | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS,
+        0, 30, SIDEBAR_DEFAULT_WIDTH, 570,
+        hwndParent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_EXPLORER_TREE)),
+        m_hInstance, nullptr);
+    if (!m_hwndExplorerTree) {
+        appendToOutput("Failed to create Explorer TreeView\n", "Output", OutputSeverity::Error);
+        return;
+    }
+
+    SetWindowLongPtrA(m_hwndExplorerTree, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    SetWindowLongPtrA(m_hwndExplorerTree, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ExplorerTreeProc));
+
+    auto roots = listWorkspaceRoots();
+    m_explorerRootPath = roots.empty() ? std::string() : roots.front();
+    appendToOutput("Explorer view created\n", "Output", OutputSeverity::Info);
 }
