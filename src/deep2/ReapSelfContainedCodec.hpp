@@ -2192,7 +2192,7 @@ public:
                              int& leaseOut) {
         leaseOut = -1;
         if (!fn) return false;
-        if (!bytes) return true;
+        if (!bytes) return false;
         std::vector<DeviceSpan> spans;
         static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (!decodeRangeToDevice(offset, bytes, spans)) {
