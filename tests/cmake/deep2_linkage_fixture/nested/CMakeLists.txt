@@ -1,7 +1,7 @@
 # Exercise the helper in a nested directory, where BUILDSYSTEM_TARGETS
 # must be evaluated in the nested directory scope.
 include("${LINKAGE_MODULE}")
-set(_fixture_root "${CMAKE_CURRENT_SOURCE_DIR}/..")
+get_filename_component(_fixture_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 add_executable(deep2_linkage_nested
     "${_fixture_root}/main.cpp"
     "${_fixture_root}/src/deep2/vulkan_compute.cpp")
