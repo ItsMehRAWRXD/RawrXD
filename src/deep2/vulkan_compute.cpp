@@ -11833,7 +11833,21 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
     const size_t doneBytes = ctx.decBytes;
     const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
     if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_begin\n", ticket); std::fflush(stderr); }
-    VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    // Poll fence status instead of entering the driver's blocking wait path.
+    // This preserves the same bounded timeout while making progress observable
+    // and allowing the caller to retain the in-flight context on timeout.
+    const auto waitStart = std::chrono::steady_clock::now();
+    VkResult wait = vkGetFenceStatus(device_, ctx.fence);
+    while (wait == VK_NOT_READY) {
+        const auto elapsed = std::chrono::steady_clock::now() - waitStart;
+        const auto elapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+        if (elapsedNs >= 0 && static_cast<uint64_t>(elapsedNs) >= timeoutNs) {
+            wait = VK_TIMEOUT;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        wait = vkGetFenceStatus(device_, ctx.fence);
+    }
     if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n", ticket, static_cast<int>(wait)); std::fflush(stderr); }
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         // Abandon the result but preserve the pending GPU submission.
@@ -11974,7 +11988,21 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     const size_t doneBytes = ctx.decBytes;
     const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
     if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_begin\n", ticket); std::fflush(stderr); }
-    VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    // Poll fence status instead of entering the driver's blocking wait path.
+    // This preserves the same bounded timeout while making progress observable
+    // and allowing the caller to retain the in-flight context on timeout.
+    const auto waitStart = std::chrono::steady_clock::now();
+    VkResult wait = vkGetFenceStatus(device_, ctx.fence);
+    while (wait == VK_NOT_READY) {
+        const auto elapsed = std::chrono::steady_clock::now() - waitStart;
+        const auto elapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+        if (elapsedNs >= 0 && static_cast<uint64_t>(elapsedNs) >= timeoutNs) {
+            wait = VK_TIMEOUT;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        wait = vkGetFenceStatus(device_, ctx.fence);
+    }
     if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n", ticket, static_cast<int>(wait)); std::fflush(stderr); }
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
