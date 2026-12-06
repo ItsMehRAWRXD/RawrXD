@@ -8037,3 +8037,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
     endif()
     add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
 endif()
+
+# Canonical REAP streaming/provider regression (no ggml dependency).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_streaming_budget_regression.cpp")
+    add_executable(reap_streaming_budget_regression tests/reap_streaming_budget_regression.cpp)
+    target_include_directories(reap_streaming_budget_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reap_streaming_budget_regression PRIVATE cxx_std_20)
+    add_test(NAME reap_streaming_budget_regression COMMAND reap_streaming_budget_regression)
+endif()
