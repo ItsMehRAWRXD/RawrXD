@@ -54,22 +54,23 @@ public:
         }
         if (!expertBytes_ || expertBytes_ > budget_ ||
             expertBytes_ > std::numeric_limits<size_t>::max()) return false;
-        // Reserve and discard evicted payloads before allocating the next expert.
-        if (!res_.Admit(layer, expert, expertBytes_)) return false;
-        for (auto i = cache_.begin(); i != cache_.end();) {
-            if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
-                i = cache_.erase(i);
-            else ++i;
-        }
+        // Acquire into a temporary window before changing residency. A reader
+        // failure must not evict or invalidate an otherwise healthy cache.
         try {
             std::vector<uint8_t> buf(static_cast<size_t>(expertBytes_));
-            if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) {
-                ResetCache(); return false;
+            if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) return false;
+            if (!res_.Admit(layer, expert, expertBytes_)) return false;
+            for (auto i = cache_.begin(); i != cache_.end();) {
+                if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
+                    i = cache_.erase(i);
+                else ++i;
             }
             auto inserted = cache_.emplace(key, std::move(buf));
             *out = inserted.first->second.data(); ++misses_; return true;
         } catch (...) {
-            ResetCache(); return false;
+            // Uncertain allocation failures fail closed; never clear unrelated
+            // valid cache entries merely because a source read failed.
+            return false;
         }
     }
     uint64_t Hits() const noexcept { return hits_; }
