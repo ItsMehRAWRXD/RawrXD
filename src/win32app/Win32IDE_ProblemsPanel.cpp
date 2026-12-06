@@ -1,8 +1,10 @@
 // Win32IDE_ProblemsPanel.cpp — sole owner of addProblem/clearProblems (Batch17).
 // Product path: m_problems + IDC_PANEL_PROBLEMS_LIST (1312) for goToProblem/1399.
 #include "Win32IDE.h"
+#include "Win32IDE_StringHeap.h"
 #include <commctrl.h>
 #include <windowsx.h>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,18 +17,12 @@
 #endif
 
 namespace {
-struct ProblemStringHeap { char* file; char* msg; };
-static std::vector<ProblemStringHeap*> g_problemHeapObjects;
-static std::vector<char*> g_problemStringHeap;
+// RAII bundles (stable heap addresses stored in lParam) + line-string heap.
+static std::vector<std::unique_ptr<rawrxd::ide::ProblemStringBundle>> g_problemHeapObjects;
+static rawrxd::ide::CharHeap g_problemStringHeap;
 
 static void freeProblemHeaps() {
-    for (auto* h : g_problemHeapObjects) {
-        delete[] h->file;
-        delete[] h->msg;
-        delete h;
-    }
     g_problemHeapObjects.clear();
-    for (auto* p : g_problemStringHeap) delete[] p;
     g_problemStringHeap.clear();
 }
 } // namespace
@@ -78,28 +74,24 @@ void Win32IDE::addProblem(const std::string& file, int line, int col,
     const char* severityStr =
         (severity == 0) ? "Error" : (severity == 1) ? "Warning" : "Info";
     lvi.pszText = const_cast<char*>(severityStr);
-    auto* heap = new ProblemStringHeap{};
-    heap->file = new char[file.length() + 1];
-    strcpy_s(heap->file, file.length() + 1, file.c_str());
-    heap->msg = new char[msg.length() + 1];
-    strcpy_s(heap->msg, msg.length() + 1, msg.c_str());
-    g_problemHeapObjects.push_back(heap);
-    lvi.lParam = reinterpret_cast<LPARAM>(heap);
+    auto heap = std::make_unique<rawrxd::ide::ProblemStringBundle>();
+    heap->assign(file, msg);
+    g_problemHeapObjects.push_back(std::move(heap));
+    const rawrxd::ide::ProblemStringBundle* bundle = g_problemHeapObjects.back().get();
+    lvi.lParam = reinterpret_cast<LPARAM>(bundle);
     // ANSI insert: m_hwndProblemsListView is WC_LISTVIEWA and lvi is LVITEMA.
     // ListView_InsertItem maps to the W variant under UNICODE and would read the
     // narrow pszText as UTF-16, producing CJK mojibake in the Problems list.
     SendMessageA(m_hwndProblemsListView, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
     LVITEMA set = {};
-    set.iSubItem = 1; set.pszText = heap->msg;
+    set.iSubItem = 1; set.pszText = bundle->msg.get();
     SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&set);
-    set.iSubItem = 2; set.pszText = heap->file;
+    set.iSubItem = 2; set.pszText = bundle->file.get();
     SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&set);
     char lineBuf[32];
     _snprintf_s(lineBuf, sizeof(lineBuf), _TRUNCATE, "%d", line);
-    char* lineHeap = new char[strlen(lineBuf) + 1];
-    strcpy_s(lineHeap, strlen(lineBuf) + 1, lineBuf);
-    g_problemStringHeap.push_back(lineHeap);
+    char* lineHeap = g_problemStringHeap.add(std::string(lineBuf));
     set.iSubItem = 3; set.pszText = lineHeap;
     SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&set);
 
