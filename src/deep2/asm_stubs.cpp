@@ -19,6 +19,7 @@ extern "C" {
 //   output[i] = input[i] / sqrt(mean(input^2) + eps)
 // ============================================================================
 void Deep2_RMSNorm_AVX2(const float* input, float* output, size_t dim, float eps) {
+    if (!input || !output || dim == 0) return;
     float sumSq = 0.0f;
     for (size_t i = 0; i < dim; ++i) sumSq += input[i] * input[i];
     float rms = 1.0f / std::sqrt(sumSq / static_cast<float>(dim) + eps);
