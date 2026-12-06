@@ -22,6 +22,8 @@ public:
         provider_.Register(layer, t, src);
     }
     bool RegisterReader(uint32_t layer, const SliceTensorDesc& t, ExpertProvider::RangeReader reader) {
+        if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
+            t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
         if (!provider_.RegisterReader(layer, t, std::move(reader))) return false;
         ResetCache();
         return true;
