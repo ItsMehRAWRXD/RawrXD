@@ -5,7 +5,7 @@ set(_fixture_root "${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_executable(deep2_linkage_nested
     "${_fixture_root}/main.cpp"
     "${_fixture_root}/src/deep2/vulkan_compute.cpp")
-rawrxd_close_deep2_direct_vulkan_linkage("${_fixture_root}")
+rawrxd_close_deep2_direct_vulkan_linkage("${_fixture_root}" "${CMAKE_CURRENT_SOURCE_DIR}")
 
 get_target_property(_nested_sources deep2_linkage_nested SOURCES)
 set(_nested_counter_count 0)
