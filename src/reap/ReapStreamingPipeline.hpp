@@ -170,10 +170,23 @@ public:
         const uint8_t* payload = nullptr;
         if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
         const InFlightToken candidate{layer, expert, generation, fp_, ++nextNonce_};
+        const uint64_t key = (uint64_t(layer) << 32) | expert;
         try {
-            inFlight_.emplace(candidate.nonce, candidate);
-            try { res_.SetPinned(layer, expert, true); }
-            catch (...) { inFlight_.erase(candidate.nonce); return false; }
+            auto ref = flightRefs_.try_emplace(key, 0);
+            if (ref.first->second == std::numeric_limits<size_t>::max()) return false;
+            try {
+                inFlight_.emplace(candidate.nonce, candidate);
+                try {
+                    if (!ref.first->second) res_.SetPinned(layer, expert, true);
+                } catch (...) {
+                    inFlight_.erase(candidate.nonce);
+                    throw;
+                }
+                ++ref.first->second;
+            } catch (...) {
+                if (ref.second) flightRefs_.erase(ref.first);
+                return false;
+            }
         } catch (...) { return false; }
         *token = candidate;
         *out = payload;
@@ -191,11 +204,16 @@ public:
             it->second.selection != token.selection ||
             LayerGeneration(token.layer) != token.generation || fp_ != token.selection)
             return false;
+        const uint64_t key = (uint64_t(token.layer) << 32) | token.expert;
+        auto ref = flightRefs_.find(key);
+        if (ref == flightRefs_.end() || !ref->second) return false;
+        if (ref->second == 1) {
+            res_.SetPinned(token.layer, token.expert, false);
+            flightRefs_.erase(ref);
+        } else {
+            --ref->second;
+        }
         inFlight_.erase(it);
-        for (const auto& entry : inFlight_)
-            if (entry.second.layer == token.layer && entry.second.expert == token.expert)
-                return true;
-        res_.SetPinned(token.layer, token.expert, false);
         return true;
     }
     // Bound live token metadata by count; payload budget remains separate.
@@ -242,6 +260,7 @@ private:
     size_t inFlightLimit_ = 4096;
     uint64_t nextNonce_ = 0;
     std::unordered_map<uint64_t, InFlightToken> inFlight_;
+    std::unordered_map<uint64_t, size_t> flightRefs_;
     bool callbackActive_ = false;
     ExpertProvider provider_;
     ExpertResidency res_;
