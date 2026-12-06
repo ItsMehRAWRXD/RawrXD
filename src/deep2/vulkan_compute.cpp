@@ -1768,6 +1768,7 @@ bool VulkanCompute::endSubmitWait(
         std::fflush(stderr);
         (void)NoteVkResult(static_cast<int>(endResult), "presubmit");
         discardUnsubmitted();
+        stage("return_end_command_failed", static_cast<int>(endResult));
         return false;
     }
 
@@ -1783,6 +1784,7 @@ bool VulkanCompute::endSubmitWait(
         std::fflush(stderr);
         (void)NoteVkResult(static_cast<int>(fenceResult), "presubmit");
         discardUnsubmitted();
+        stage("return_create_fence_failed", static_cast<int>(fenceResult));
         return false;
     }
 
@@ -1801,9 +1803,9 @@ bool VulkanCompute::endSubmitWait(
     if (!oneShotTicket) {
         discardUnsubmitted();
         vkDestroyFence(device_, fence, nullptr);
+        stage("return_ownership_refused", -1);
         return false;
     }
-    const uint64_t submitNs = nowNs();
     if (trace) {
         std::fprintf(stderr,
             "SUBMIT_TRACE kind=endSubmitWait dependency=FENCE_WAIT necessary=1 "
@@ -1830,7 +1832,9 @@ bool VulkanCompute::endSubmitWait(
         std::fflush(stderr);
     }
     stage("queue_submit_begin");
+    const uint64_t submitNs = nowNs();
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
+    const uint64_t submitReturnedNs = nowNs();
     stage("queue_submit_end", static_cast<int>(submit));
     if (submit != VK_SUCCESS) {
         // Submission outcome is unresolved. Keep the owned slot intact.
@@ -1846,7 +1850,6 @@ bool VulkanCompute::endSubmitWait(
         stage("return_submit_quarantined", static_cast<int>(submit));
         return false;
     }
-    const uint64_t submitReturnedNs = nowNs();
     stage("mark_submitted_begin");
     oneShot_.MarkSubmitted();   // H47-C: the acquisition reached the GPU queue
     stage("mark_submitted_end");
