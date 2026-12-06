@@ -702,25 +702,37 @@ struct StreamingEncoder {
     size_t dictCap = 8192; // bounded cache; overflow falls back to RAW (correctness unaffected)
     bool ok = true;
 
+    void close() noexcept {
+        if (idx) { std::fclose(idx); idx=nullptr; }
+        if (bin) { std::fclose(bin); bin=nullptr; }
+        ok=false;
+    }
     bool open(const std::string& base) {
+        if (idx || bin) return false;
+        logical=payloadBytes=recordCount=0;
+        dict.clear();
+        ok=true;
         idx = std::fopen((base + ".idx").c_str(), "wb+");
         bin = std::fopen((base + ".bin").c_str(), "wb+");
-        if (!idx || !bin) { ok = false; return false; }
+        if (!idx || !bin) { close(); return false; }
         const char m[8] = {'R','E','A','P','S','E','L','F'};
-        if (std::fwrite(m,1,8,idx)!=8) { ok=false; return false; }
-        if (!WU32(idx,2)) { ok=false; return false; } // version 2 (RC03B)
+        if (std::fwrite(m,1,8,idx)!=8) { close(); return false; }
+        if (!WU32(idx,2)) { close(); return false; } // version 2 (RC03B)
         return true;
     }
     void encodeBlock(const uint8_t* data, uint32_t n) {
         if (!ok) return;
+        if (!idx || !bin || (!data && n) || logical > UINT64_MAX-n || recordCount==UINT64_MAX) { ok=false; return; }
+        if (!n) return;
         // Delegate to the canonical verified block codec (single source of truth).
         // A fresh Encoder per block keeps memory bounded and avoids cross-block
         // dictionary state; all ten encodings except Dictionary are produced by
         // the same arithmetic that passes the 1098/1098 in-memory self-test.
         Encoder e;
         e.encodeBlock(data, n);
-        if (e.records.empty()) return;
+        if (e.records.size()!=1) { ok=false; return; }
         const BlockRec& r = e.records[0];
+        if (r.decodedBytes!=n || r.payloadOffset>e.payload.size() || r.encodedBytes>e.payload.size()-r.payloadOffset || payloadBytes>UINT64_MAX-r.encodedBytes) { ok=false; return; }
         const uint64_t payloadOff = payloadBytes;
         if (r.encodedBytes &&
             std::fwrite(e.payload.data() + r.payloadOffset, 1, r.encodedBytes, bin) != r.encodedBytes) { ok = false; return; }
@@ -731,12 +743,15 @@ struct StreamingEncoder {
         logical += n; ++recordCount;
     }
     bool finalize() {
-        if(!ok) return false;
-        uint64_t binSize = payloadBytes;
-        if(!WU64(idx,recordCount)||!WU64(idx,payloadBytes)||!WU64(idx,binSize)) return false;
-        if(std::fclose(idx)!=0) return false; idx=nullptr;
-        if(std::fclose(bin)!=0) return false; bin=nullptr;
-        return true;
+        if (!ok || !idx || !bin) { close(); return false; }
+        const bool payloadFlushed = std::fflush(bin)==0;
+        const bool footerWritten = payloadFlushed && WU64(idx,recordCount) &&
+            WU64(idx,payloadBytes) && WU64(idx,payloadBytes);
+        const bool indexFlushed = footerWritten && std::fflush(idx)==0;
+        const int binResult=std::fclose(bin); bin=nullptr;
+        const int idxResult=std::fclose(idx); idx=nullptr;
+        ok=indexFlushed && binResult==0 && idxResult==0;
+        return ok;
     }
 };
 
