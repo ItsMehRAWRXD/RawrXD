@@ -62,7 +62,7 @@ void silu_activation_avx512(const float* input, float* output, size_t dim) {
 // ============================================================================
 void Dequant_Q4_0_AVX2(const uint8_t* weights, const float* input, float* output,
                        size_t outDim, size_t inDim) {
-    (void)input; // GEMV uses weights directly; this is a dequant stub
+    if (!weights || !input || !output || !outDim || !inDim || inDim % 32) return;
     const size_t blockSize = 32;
     const size_t numBlocks = inDim / blockSize;
     
