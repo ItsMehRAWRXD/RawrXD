@@ -11,6 +11,7 @@
 #include <mutex>
 #include <atomic>
 #include <memory>
+#include <unordered_set>
 #include <vector>
 #include <unordered_map>
 #include <limits>
@@ -255,6 +256,10 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         return parallelReads_;
     }
+    size_t LoadingExpertCount() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return loadingExperts_.size();
+    }
     uint64_t ParallelReservedBytes() const {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         return parallelReserved_;
@@ -266,6 +271,7 @@ public:
             parallelCallbackDepth_) return false;
         std::shared_ptr<ExpertProvider::RangeReader> reader;
         uint64_t offset = 0;
+        const uint64_t loadKey = (uint64_t(layer) << 32) | expert;
         {
             std::lock_guard<std::recursive_mutex> lock(mutex_);
             if (callbackActive_ || !generation || LayerGeneration(layer) != generation ||
@@ -275,6 +281,11 @@ public:
             auto it = parallelSources_.find(layer);
             if (it == parallelSources_.end() || it->second.generation != generation ||
                 expert >= it->second.experts) return false;
+            // One active source read per expert. Contending callers retry;
+            // no unbounded waiter queue or duplicate staging allocation.
+            try {
+                if (!loadingExperts_.insert(loadKey).second) return false;
+            } catch (...) { return false; }
             reader = it->second.reader;
             offset = static_cast<uint64_t>(expert) * expertBytes_;
             ++parallelReads_;
@@ -287,6 +298,7 @@ public:
         --parallelCallbackDepth_;
         {
             std::lock_guard<std::recursive_mutex> lock(mutex_);
+            loadingExperts_.erase(loadKey);
             --parallelReads_;
             parallelReserved_ -= expertBytes_;
         }
@@ -362,6 +374,7 @@ private:
     uint64_t parallelReserved_ = 0;
     uint64_t parallelBudget_ = expertBytes_;
     std::unordered_map<uint32_t, ParallelSource> parallelSources_;
+    std::unordered_set<uint64_t> loadingExperts_;
     ExpertProvider provider_;
     ExpertResidency res_;
     std::unordered_map<uint64_t, std::vector<uint8_t>> cache_;
