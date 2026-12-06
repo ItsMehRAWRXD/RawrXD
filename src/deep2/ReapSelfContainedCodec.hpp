@@ -1961,9 +1961,16 @@ public:
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
             // decode + upload. No range-wide CPU fallback for GPU-eligible
             // entropy records. Returns ordered, ownership-bearing device spans.
-            if (!gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
             for (const Item& item : items) {
-                if (item.record.enc == Enc::Entropy && gpuDecoderAsync_) {
+                Record terminal=item.record;
+                uint64_t source=item.index;
+                for(uint32_t depth=0;terminal.enc==Enc::Dictionary;++depth) {
+                    if(depth>=64 || terminal.ref>=source || terminal.encodedBytes!=0) return false;
+                    const uint32_t expected=terminal.decodedBytes;
+                    source=terminal.ref;
+                    if(!readRecord(source,terminal)||terminal.decodedBytes!=expected) return false;
+                }
+                if (terminal.enc == Enc::Entropy && gpuDecoderAsync_) {
                     int lease = -1;
                     if (!decodeIntoDevice(item.index, lease) || lease < 0) {
                         drtTrace("mixed_entropy_gpu_fail"); return false;
@@ -1971,6 +1978,7 @@ public:
                     out.push_back({lease, item.record.logicalOffset,
                                    item.record.decodedBytes});
                 } else {
+                    if (!gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch)return false;
                     std::vector<uint8_t> decoded(item.record.decodedBytes);
