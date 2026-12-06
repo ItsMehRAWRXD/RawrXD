@@ -1,5 +1,6 @@
 // ExtensionManifestLoader.cpp — Extension Manifest Loader (Batch 5 X05)
 #include "ExtensionManifestLoader.h"
+#include "IDELogger.h"
 #include <fstream>
 #include <sstream>
 #include <nlohmann/json.hpp>
@@ -27,7 +28,11 @@ ExtensionManifest ExtensionManifestLoader::Load(const std::string& manifestPath)
                 manifest.requestedWritePaths.push_back(p.get<std::string>());
         }
         manifest.requestNetwork = j.value("requestNetwork", false);
-    } catch (...) {}
+    } catch (const std::exception& e) {
+        LOG_ERROR("ExtensionManifestLoader: failed to parse manifest '%s': %s", manifestPath.c_str(), e.what());
+    } catch (...) {
+        LOG_ERROR("ExtensionManifestLoader: unknown failure parsing manifest '%s'", manifestPath.c_str());
+    }
     return manifest;
 }
 

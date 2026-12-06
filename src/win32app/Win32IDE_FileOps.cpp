@@ -1245,7 +1245,11 @@ void Win32IDE::saveIdeSession() {
             try {
                 auto prev = nlohmann::json::parse(existing);
                 if (prev.contains("window")) root["window"] = prev["window"];
-            } catch (...) {}
+            } catch (const std::exception& e) {
+                LOG_ERROR("saveIdeSession: failed to parse previous session: %s", e.what());
+            } catch (...) {
+                LOG_ERROR("saveIdeSession: unknown failure parsing previous session");
+            }
         }
     }
     std::string serialized;
