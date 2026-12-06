@@ -94,5 +94,17 @@ int main(){
  pins.SetPinned(0,0,false);
  if(!pins.InvalidateLayer(0)||pins.Contains(0,0)||
     !pins.Contains(1,0)||pins.Used()!=4)return 43;
+ StreamingPipeline generations(8,4);
+ if(generations.LayerGeneration(0)!=0||
+    generations.AcquireGeneration(0,0,0,&out)||out!=nullptr)return 44;
+ if(!generations.RegisterChecked(0,desc,data.data()))return 45;
+ const auto g=generations.LayerGeneration(0);
+ if(!g||!generations.AcquireGeneration(0,0,g,&out)||out[0]!=1)return 46;
+ if(generations.RegisterChecked(0,desc,nullptr)||
+    generations.LayerGeneration(0)!=g)return 47;
+ if(!generations.RegisterChecked(0,desc,replacement.data())||
+    generations.LayerGeneration(0)!=g+1)return 48;
+ if(generations.AcquireGeneration(0,0,g,&out)||out!=nullptr)return 49;
+ if(!generations.AcquireGeneration(0,0,g+1,&out)||out[0]!=9)return 50;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
