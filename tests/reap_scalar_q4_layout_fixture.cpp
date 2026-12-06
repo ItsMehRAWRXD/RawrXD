@@ -1,6 +1,7 @@
 // Standalone scalar reference fixture; link with src/deep2/asm_stubs.cpp.
 // Exit zero only when the computed result matches the independent expectation.
 #include <cmath>
+#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 extern "C" void Dequant_Q4_0_AVX2(const uint8_t*,const float*,float*,size_t,size_t);
@@ -11,4 +12,4 @@ static bool rows(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i){w
 static bool negative(){uint8_t w[20]={0,0xbc};w[2]=0x97;float x[32]={},y=0;x[0]=1;x[16]=2;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==-1;}
 static bool subnormal(){uint8_t w[20]={1,0};w[2]=0x99;float x[32]={},y=0;x[0]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==std::ldexp(1.f,-24);}
 static bool zeroScale(){uint8_t w[20]={};for(int i=0;i<16;++i)w[2+i]=0xff;float x[32]={},y=1;x[0]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==0;}
-int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split() && blocks() && rows() && negative() && subnormal() && zeroScale());}
+int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);int failures=0;auto check=[&](const char* name,bool ok){std::printf("%s=%s\n",name,ok?"PASS":"FAIL");failures+=!ok;};check("layout",std::abs(y-1.f)<1e-6);check("split",split());check("blocks",blocks());check("rows",rows());check("negative",negative());check("subnormal",subnormal());check("zero",zeroScale());return failures?1:0;}
