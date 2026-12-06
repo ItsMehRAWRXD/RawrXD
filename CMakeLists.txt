@@ -1947,6 +1947,33 @@ if(GLSLC_EXECUTABLE)
     add_custom_target(deep2_tiled4x_qgemv_shader
         DEPENDS "${_deep2_tiled4x_qgemv_output}")
 
+    # Batch Q8_K/Q4_K row GEMV variants are loaded by the production
+    # Deep2GPUBackend when the matching dispatch path is available.  Keep
+    # these checked-in shader sources tied to their runtime artifacts; without
+    # explicit build rules a clean checkout silently runs with missing
+    # pipelines and the numerical smoke test cannot exercise the intended
+    # path.
+    foreach(_deep2_batch_shader IN ITEMS deep2_qgemv_batch deep2_qgemv_batch4row deep2_qgemv_batch8row)
+        set(_deep2_batch_source
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/${_deep2_batch_shader}.comp")
+        set(_deep2_batch_output
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/${_deep2_batch_shader}.spv")
+        if(EXISTS "${_deep2_batch_source}")
+            add_custom_command(
+                OUTPUT "${_deep2_batch_output}"
+                COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.3
+                    "${_deep2_batch_source}"
+                    -o "${_deep2_batch_output}"
+                DEPENDS "${_deep2_batch_source}"
+                VERBATIM
+                COMMENT "Compiling Deep2 ${_deep2_batch_shader} shader")
+            add_custom_target(${_deep2_batch_shader}_shader
+                DEPENDS "${_deep2_batch_output}")
+            add_dependencies(deep2_tiled4x_qgemv_shader
+                ${_deep2_batch_shader}_shader)
+        endif()
+    endforeach()
+
     # D10-A: native Vulkan range-decoder for REAPSELF Entropy blocks.
     set(_deep2_entropy_decode_source
         "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_entropy_decode.comp")
