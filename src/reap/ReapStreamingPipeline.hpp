@@ -372,9 +372,30 @@ public:
         // Convert the reserved leader slot under the same lock used for token issuance.
         --leaderReservations_;
         if (ok && generation == LayerGeneration(layer) && epoch == selectionEpoch_) {
-            const uint8_t* published = nullptr;
-            ok = PublishLoadedLocked(layer, expert, std::move(staging), &published);
-            if (ok) ok = AcquireInFlight(layer, expert, generation, token, out);
+            // Allocate all ownership bookkeeping before admission can evict.
+            ok = false;
+            if (nextNonce_ != std::numeric_limits<uint64_t>::max() &&
+                cache_.find(key) == cache_.end() && flightRefs_.find(key) == flightRefs_.end()) {
+                const InFlightToken candidate{layer, expert, generation, fp_,
+                    ++nextNonce_, pipelineId_, selectionEpoch_};
+                bool refAdded = false, tokenAdded = false, pinned = false;
+                try {
+                    refAdded = flightRefs_.emplace(key, 1).second;
+                    if (refAdded) tokenAdded = inFlight_.emplace(candidate.nonce, candidate).second;
+                    if (tokenAdded) {
+                        res_.SetPinned(layer, expert, true);
+                        pinned = true;
+                        const uint8_t* published = nullptr;
+                        ok = PublishLoadedLocked(layer, expert, std::move(staging), &published);
+                        if (ok) { *token = candidate; *out = published; }
+                    }
+                } catch (...) { ok = false; }
+                if (!ok) {
+                    if (pinned) res_.SetPinned(layer, expert, false);
+                    if (tokenAdded) inFlight_.erase(candidate.nonce);
+                    if (refAdded) flightRefs_.erase(key);
+                }
+            }
         } else ok = false;
         // Destroy any unconsumed staging before releasing its reservation.
         std::vector<uint8_t>().swap(staging);
