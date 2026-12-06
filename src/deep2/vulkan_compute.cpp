@@ -6186,8 +6186,8 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
     }
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, 30000000000ull);
     pkgTrace("wait_done", (int)wait);
-    vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
     if (wait == VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
         vkDestroyFence(device_, fence, nullptr);
         releaseRetained();
         return AcquireDeviceLease(std::move(dst));
@@ -6196,7 +6196,7 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
     // buffers. Preserve them; a later DrainPendingAssemblyReclaim() reclaims.
     {
         std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
-        pendingAssemblyReclaim_.push_back({std::move(dst), std::move(retained), fence, wait});
+        pendingAssemblyReclaim_.push_back({std::move(dst), std::move(retained), fence, wait, cmd});
     }
     return -1;
 }
@@ -6307,6 +6307,7 @@ void VulkanCompute::DrainPendingAssemblyReclaim() {
     for (auto it = pendingAssemblyReclaim_.begin(); it != pendingAssemblyReclaim_.end();) {
         const VkResult st = vkGetFenceStatus(device_, it->fence);
         if (st == VK_SUCCESS || st == VK_ERROR_DEVICE_LOST) {
+            if (it->command) vkFreeCommandBuffers(device_, commandPool_, 1, &it->command);
             vkDestroyFence(device_, it->fence, nullptr);
             for (int id : it->retained) ReleaseDeviceLease(id);
             destroyBuffer(it->dst);
