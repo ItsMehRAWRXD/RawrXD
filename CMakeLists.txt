@@ -8053,3 +8053,14 @@ if(TARGET ggml_interface AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_writ
     target_link_libraries(reap_writer_budget_regression PRIVATE ggml_interface)
     add_test(NAME reap_writer_budget_regression COMMAND reap_writer_budget_regression)
 endif()
+
+# Portable regression for the canonical entropy identity allocator.
+if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_ticket_identity_regression.cpp")
+    find_package(Threads REQUIRED)
+    add_executable(entropy_ticket_identity_regression tests/entropy_ticket_identity_regression.cpp)
+    target_include_directories(entropy_ticket_identity_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(entropy_ticket_identity_regression PRIVATE cxx_std_17)
+    target_link_libraries(entropy_ticket_identity_regression PRIVATE Threads::Threads)
+    add_test(NAME entropy_ticket_identity_regression COMMAND entropy_ticket_identity_regression)
+    set_tests_properties(entropy_ticket_identity_regression PROPERTIES TIMEOUT 60)
+endif()
