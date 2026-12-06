@@ -7059,6 +7059,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     endif()
     target_include_directories(rawr-reap PRIVATE
         ${CMAKE_SOURCE_DIR}/src/deep2 ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/tools)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/rawr-reap-link-$<CONFIG>.txt"
+        CONTENT "REAP=$<TARGET_PROPERTY:rawr-reap,LINK_LIBRARIES>\n")
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
