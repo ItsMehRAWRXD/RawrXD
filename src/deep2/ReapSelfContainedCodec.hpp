@@ -1908,7 +1908,7 @@ public:
     }
     // D10-B: decode directly into a caller-provided final allocation.
     bool decodeInto(uint64_t i, uint8_t* out, size_t outBytes, uint32_t depth) {
-        if (depth > 64) return false;
+        if (depth > 64 || !out || !outBytes) return false;
         Record r{}; if (!readRecord(i,r)) return false;
         if (r.decodedBytes != outBytes) return false;
         // G08: predictive access-pattern learning (production integration).
