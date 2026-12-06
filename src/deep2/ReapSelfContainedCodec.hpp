@@ -936,7 +936,8 @@ struct StreamingDecoder {
             if (std::fread(payload.data(),1,eb,bin)!=size_t(eb)) return false;
         }
         BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
-        std::vector<BlockRec> recs; recs.push_back(r);
+        std::vector<BlockRec> recs;
+        try { recs.push_back(r); } catch (...) { return false; }
         Decoder d(payload, recs);
         std::vector<uint8_t> decoded;
         if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
