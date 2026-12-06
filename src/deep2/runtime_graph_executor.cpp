@@ -1577,6 +1577,20 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
     if (n_in > 0 && n_out > 0) {
         const int kind = QuantKindOf(w.ggml_type);
         if (kind >= 0) {
+            // The legacy QuantDot Q5_K path is numerically divergent on real
+            // model rows even though the canonical GenericVulkan adapter
+            // passes the isolated Q5_K oracle. Route the demonstrated format
+            // through that production adapter before legacy dispatch.
+            if (!force_cpu_ && kind == 8 && w.data &&
+                GenericVulkan::MatVec(BlockVkFor(w.name), w.ggml_type,
+                                      w.data, w.bytes, n_out, n_in,
+                                      x.data(), y.data())) {
+                ++gpu_calls_;
+                trace_dispatch_backend_ = "generic-vulkan-q5k";
+                trace_dispatch_forced_ = false;
+                trace_dispatch_fallback_.clear();
+                return true;
+            }
             const size_t lb_min = (kind >= 2) ? 32u : 256u;   // block granularity
             if (n_in % lb_min == 0) {
                 const size_t row_bytes = QuantRowBytes(kind, n_in);
