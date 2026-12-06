@@ -8213,3 +8213,9 @@ if(MSVC)
 endif()
 enable_testing()
 add_test(NAME rawr-reap-scalar-fp16-test COMMAND rawr-reap-scalar-fp16-test)
+
+ 
+# Deep2 direct-source linkage closure. Apply after all root-directory targets
+# have been declared so every executable compiling vulkan_compute.cpp is audited.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")
+rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
