@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <atomic>
 #include <vector>
 #include <unordered_map>
 #include <limits>
@@ -23,6 +24,8 @@ public:
         uint64_t generation = 0;
         uint64_t selection = 0;
         uint64_t nonce = 0;
+        uint64_t pipeline = 0;
+        uint64_t epoch = 0;
     };
     StreamingPipeline(uint64_t budgetBytes, uint64_t expertBytes)
         : budget_(budgetBytes), expertBytes_(expertBytes), res_(budgetBytes) {}
@@ -82,8 +85,8 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (callbackActive_) return false;
         if (fp_ == selectionFingerprint) return true;
-        if (!inFlight_.empty()) return false;
-        ResetCache(); fp_ = selectionFingerprint;
+        if (!inFlight_.empty() || selectionEpoch_ == std::numeric_limits<uint64_t>::max()) return false;
+        ResetCache(); fp_ = selectionFingerprint; ++selectionEpoch_;
         return true;
     }
     // Cache-aware acquire: returns pointer to a resident buffer (valid until the
@@ -164,12 +167,12 @@ public:
         if (!token || !out) return false;
         *token = {};
         *out = nullptr;
-        if (callbackActive_ || !generation || LayerGeneration(layer) != generation ||
+        if (callbackActive_ || !pipelineId_ || !generation || LayerGeneration(layer) != generation ||
             inFlight_.size() >= inFlightLimit_ ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         const uint8_t* payload = nullptr;
         if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
-        const InFlightToken candidate{layer, expert, generation, fp_, ++nextNonce_};
+        const InFlightToken candidate{layer, expert, generation, fp_, ++nextNonce_, pipelineId_, selectionEpoch_};
         const uint64_t key = (uint64_t(layer) << 32) | expert;
         try {
             auto ref = flightRefs_.try_emplace(key, 0);
@@ -198,7 +201,9 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (callbackActive_) return false;
         const auto it = inFlight_.find(token.nonce);
-        if (!token.nonce || it == inFlight_.end() ||
+        if (!token.nonce || !pipelineId_ || token.pipeline != pipelineId_ ||
+            token.epoch != selectionEpoch_ || it == inFlight_.end() ||
+            it->second.pipeline != token.pipeline || it->second.epoch != token.epoch ||
             it->second.layer != token.layer || it->second.expert != token.expert ||
             it->second.generation != token.generation ||
             it->second.selection != token.selection ||
@@ -254,6 +259,19 @@ private:
         cache_.clear();
         res_ = ExpertResidency(budget_);
     }
+    // Process-local identities never wrap or reuse an issued value.
+    static uint64_t AllocatePipelineId() noexcept {
+        static std::atomic<uint64_t> next{0};
+        auto current = next.load(std::memory_order_relaxed);
+        while (current != std::numeric_limits<uint64_t>::max()) {
+            if (next.compare_exchange_weak(current, current + 1,
+                    std::memory_order_relaxed, std::memory_order_relaxed))
+                return current + 1;
+        }
+        return 0;
+    }
+    const uint64_t pipelineId_ = AllocatePipelineId();
+    uint64_t selectionEpoch_ = 0;
     mutable std::recursive_mutex mutex_;
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
     std::unordered_map<uint32_t, uint64_t> generations_;
