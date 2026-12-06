@@ -1773,7 +1773,7 @@ public:
         if(ec) return;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
         static std::atomic<uint64_t> tmpSeq{0};
-        // Process-unique tag (heap address) + counter -> unique across processes.
+        // Address and counter are naming hints; exclusive creation rejects collisions.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
         uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
@@ -1784,8 +1784,8 @@ public:
         if(std::fflush(f)!=0) written=false;
         if(std::fclose(f)!=0) written=false;
         if(!written) { fs::remove(fs::path(tmp),ec); return; }
-        // Atomic replace: rename overwrites the target atomically (no pre-delete
-        // window) on both MSVC std::filesystem and POSIX.
+        // Publish by rename without pre-deleting an existing entry.
+        // If the platform rejects replacement, retain the existing entry.
         fs::rename(fs::path(tmp), fs::path(fn), ec);
         if(ec) { fs::remove(fs::path(tmp),ec); return; }
         recordDiskTrimLocked();
