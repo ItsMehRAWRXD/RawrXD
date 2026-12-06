@@ -1850,16 +1850,27 @@ public:
                                 (unsigned long long)i, static_cast<unsigned>(r.enc),
                                 (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes,
                                 (unsigned long long)r.payloadOffset);
+        // Resolve dictionary aliases before device dispatch; preserve the
+        // requested record identity for the caller's logical span.
+        uint64_t source=i;
+        for (uint32_t depth=0; r.enc==Enc::Dictionary; ++depth) {
+            if (depth>=64 || r.ref>=source || r.encodedBytes!=0) return false;
+            const uint32_t expected=r.decodedBytes;
+            source=r.ref;
+            if (!readRecord(source,r) || r.decodedBytes!=expected) return false;
+        }
         if (r.enc != Enc::Entropy) {
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
             ScratchLease outputScratch(*this,r.decodedBytes);
             if(!outputScratch)return false;
             std::vector<uint8_t> decoded(r.decodedBytes);
-            if (!decodeIntoUncached(i, r, decoded.data(), decoded.size(), 0)) return false;
+            if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
             return leaseOut >= 0;
         }
-        if (!gpuDecoderAsync_) return false;
+        if (!gpuDecoderAsync_ || !r.encodedBytes || !r.decodedBytes ||
+            recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
+            r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
@@ -1880,7 +1891,8 @@ public:
     // correct offsets/geometry. Only Entropy records are device-decoded.
     struct DeviceSpan { int lease = -1; uint64_t logicalOffset = 0; uint32_t decodedBytes = 0; };
     bool decodeRangeToDevice(uint64_t offset, uint64_t bytes, std::vector<DeviceSpan>& out) {
-        out.clear();
+        // Never silently discard caller-owned device leases.
+        if (!out.empty()) return false;
         // PDR02: bounded, env-gated device-range-resolution tracing.
         static const bool s_drtTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         auto drtTrace = [&](const char* why) {
@@ -1950,9 +1962,24 @@ public:
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
             // decode + upload. No range-wide CPU fallback for GPU-eligible
             // entropy records. Returns ordered, ownership-bearing device spans.
-            if (!gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
+            std::vector<bool> useEntropy;
+            useEntropy.reserve(items.size());
             for (const Item& item : items) {
-                if (item.record.enc == Enc::Entropy && gpuDecoderAsync_) {
+                Record terminal=item.record;
+                uint64_t source=item.index;
+                for(uint32_t depth=0;terminal.enc==Enc::Dictionary;++depth) {
+                    if(depth>=64 || terminal.ref>=source || terminal.encodedBytes!=0) return false;
+                    const uint32_t expected=terminal.decodedBytes;
+                    source=terminal.ref;
+                    if(!readRecord(source,terminal)||terminal.decodedBytes!=expected) return false;
+                }
+                const bool direct=terminal.enc==Enc::Entropy && bool(gpuDecoderAsync_);
+                if(!direct && !gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
+                useEntropy.push_back(direct);
+            }
+            for(size_t k=0;k<items.size();++k) {
+                const Item& item=items[k];
+                if (useEntropy[k]) {
                     int lease = -1;
                     if (!decodeIntoDevice(item.index, lease) || lease < 0) {
                         drtTrace("mixed_entropy_gpu_fail"); return false;
