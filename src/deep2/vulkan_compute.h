@@ -2170,6 +2170,7 @@ private:
         uint64_t generation = 0;
         bool inFlight = false;
         bool cancelled = false;
+        size_t encBytes = 0;   // encoded input length held in ctx.enc
         size_t decBytes = 0;   // reconstructed length held in ctx.dec
     };
     std::vector<EntropyContext> entropyContexts_;

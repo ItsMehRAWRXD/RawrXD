@@ -11799,6 +11799,7 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     ctx.cmd = cmd;
     ctx.fence = fence;
     ctx.decBytes = decBytes;
+    ctx.encBytes = encBytes;
     ctx.inFlight = true;
     ctx.cancelled = false;
     ctx.generation = generation;
@@ -11832,7 +11833,12 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
     EntropyContext& ctx = *ctxp;   // stable: vector fixed after ready, ctx busy
     const size_t doneBytes = ctx.decBytes;
     const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
-    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_begin\n", ticket); std::fflush(stderr); }
+    if (trace) {
+        std::fprintf(stderr,
+            "[PKG_ENTROPY] ticket=%d fence_begin enc=%zu dec=%zu dispatch=1,1,1 local=1,1,1\n",
+            ticket, ctx.encBytes, ctx.decBytes);
+        std::fflush(stderr);
+    }
     // Poll fence status instead of entering the driver's blocking wait path.
     // This preserves the same bounded timeout while making progress observable
     // and allowing the caller to retain the in-flight context on timeout.
@@ -11848,7 +11854,11 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         wait = vkGetFenceStatus(device_, ctx.fence);
     }
-    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n", ticket, static_cast<int>(wait)); std::fflush(stderr); }
+    if (trace) {
+        std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n",
+                     ticket, static_cast<int>(wait));
+        std::fflush(stderr);
+    }
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         // Abandon the result but preserve the pending GPU submission.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
