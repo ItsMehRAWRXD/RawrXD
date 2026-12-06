@@ -2061,12 +2061,6 @@ public:
                              (unsigned long long)item.record.encodedBytes,
                              (unsigned long long)item.record.decodedBytes);
         }
-        covered=offset;
-        for(const auto& item:items){
-            if(item.begin!=covered){drtTrace("coverage_gap");return false;}
-            covered=item.end;
-        }
-        if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
         try { out.reserve(items.size()); } catch (...) { return false; }
         auto releaseAcquired = [&]() {
             if (!gpuLeaseRelease_) return;
