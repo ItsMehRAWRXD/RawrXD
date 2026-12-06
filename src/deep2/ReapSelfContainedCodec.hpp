@@ -2121,13 +2121,15 @@ public:
             if(!staging)return false;
             std::vector<std::vector<uint8_t>> encoded;
             std::vector<size_t> decodedBytes;
-            encoded.reserve(items.size()); decodedBytes.reserve(items.size());
+            try { encoded.reserve(items.size()); decodedBytes.reserve(items.size()); }
+            catch (...) { return false; }
             FILE* f = threadFile();
             if (!f) return false;
             for (const Item& item : items) {
                 if (item.record.enc != Enc::Entropy ||
                     !seekFile(f, payloadStart_ + item.record.payloadOffset)) return false;
-                encoded.emplace_back(item.record.encodedBytes);
+                try { encoded.emplace_back(item.record.encodedBytes); }
+                catch (...) { return false; }
                 if (std::fread(encoded.back().data(), 1, item.record.encodedBytes, f) != item.record.encodedBytes)
                     return false;
                 decodedBytes.push_back(item.record.decodedBytes);
