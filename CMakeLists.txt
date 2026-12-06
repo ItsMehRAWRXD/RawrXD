@@ -6615,7 +6615,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
     target_include_directories(kquant_dot_parity PRIVATE
         ${CMAKE_SOURCE_DIR}/src/deep2
         ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
-        ${CMAKE_SOURCE_DIR}/include)
+        ${CMAKE_SOURCE_DIR}/include
+        # The parity oracle includes vendored ggml headers directly.
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include)
     target_compile_features(kquant_dot_parity PRIVATE cxx_std_20)
     target_compile_options(kquant_dot_parity PRIVATE /EHsc $<$<CONFIG:Release>:/O2>)
     target_compile_definitions(kquant_dot_parity PRIVATE
