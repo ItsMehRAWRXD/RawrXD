@@ -133,5 +133,13 @@ int main() {
         mixedLayout.tensors[2].dstRelOffset != 256 ||
         mixedLayout.payloadBytes != 190 || mixedLayout.paddingBytes != 100 ||
         mixedLayout.totalPhysicalBytes != 16674) return 36;
+
+    // Very large valid power-of-two alignment is handled with checked offsets.
+    const uint64_t hugeAlignment = uint64_t(1) << 63;
+    const auto hugeAligned = planLayout(pair, {12,12}, 0, hugeAlignment);
+    if (!hugeAligned.ok || hugeAligned.tensors[0].dstRelOffset != 0 ||
+        hugeAligned.tensors[1].dstRelOffset != hugeAlignment ||
+        hugeAligned.tensors[1].padBefore != hugeAlignment - 144 ||
+        hugeAligned.totalPhysicalBytes != hugeAlignment + 144) return 37;
     return 0;
 }
