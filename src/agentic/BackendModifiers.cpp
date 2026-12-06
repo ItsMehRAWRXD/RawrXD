@@ -94,6 +94,11 @@ bool BackendModifiers::PrepareFIM(std::string& prefix, std::string& suffix,
                              policy.max_message_chars);
     suffix = TrimAndSanitize(suffix, false, policy.sanitize_control_characters,
                              policy.max_message_chars);
+    if (policy.reject_empty_requests && prefix.empty() && suffix.empty()) {
+        rejected_requests_.fetch_add(1);
+        error = "FIM request contains no usable prefix or suffix";
+        return false;
+    }
     if (policy.clamp_generation_options) ClampConfig(config);
     if (prefix != old_prefix || suffix != old_suffix) requests_modified_.fetch_add(1);
     return true;
