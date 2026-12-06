@@ -9,11 +9,25 @@
 #include <algorithm>
 #include <vector>
 #include <cstdlib>
+#include <cstring>
+#include <memory>
 
-// Heap-allocated strings retained by ListView controls (LVIF_TEXT does not
-// copy text; it retains the pointer).  Cleared at the start of each update
-// cycle after ListView_DeleteAllItems removes the items that referenced them.
-static std::vector<char*> g_debuggerStringHeap;
+// Owns heap-allocated strings retained by ListView controls (LVIF_TEXT does
+// not copy text; it retains the pointer).  unique_ptr keeps each char[] at a
+// stable address while the vector itself may reallocate.
+struct CharHeap {
+    std::vector<std::unique_ptr<char[]>> owned;
+    char* add(const std::string& s) {
+        auto p = std::make_unique<char[]>(s.size() + 1);
+        std::memcpy(p.get(), s.c_str(), s.size() + 1);
+        char* raw = p.get();
+        owned.push_back(std::move(p));
+        return raw;
+    }
+    void clear() { owned.clear(); }
+};
+
+static CharHeap g_debuggerStringHeap;
 static std::vector<char*> g_varStringHeap;
 static std::vector<char*> g_watchStringHeap;
 static std::vector<char*> g_stackStringHeap;
@@ -728,15 +742,14 @@ void Win32IDE::updateBreakpointList()
 {
     if (!m_hwndDebuggerBreakpoints) return;
 
-    // Free heap-allocated lParam strings from previous cycle.
+    // Previous-cycle strings are owned by g_debuggerStringHeap and released
+    // when it is cleared below; ListView items are removed first.
     LVITEMA lvi = { 0 };
     lvi.mask = LVIF_PARAM;
     int count = ListView_GetItemCount(m_hwndDebuggerBreakpoints);
     for (int i = count - 1; i >= 0; --i) {
         lvi.iItem = i;
-        if (SendMessageA(m_hwndDebuggerBreakpoints, LVM_GETITEMA, 0, reinterpret_cast<LPARAM>(&lvi))) {
-            delete[] reinterpret_cast<char*>(lvi.lParam);
-        }
+        SendMessageA(m_hwndDebuggerBreakpoints, LVM_GETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
     }
     g_debuggerStringHeap.clear();
 
@@ -751,16 +764,14 @@ void Win32IDE::updateBreakpointList()
         item.iItem = static_cast<int>(i);
         item.iSubItem = 0;
         item.pszText = const_cast<char*>(bp.file.c_str());
-        item.lParam = reinterpret_cast<LPARAM>(new char[bp.file.length() + 1]);
-        strcpy_s(reinterpret_cast<char*>(item.lParam), bp.file.length() + 1, bp.file.c_str());
+        char* fileHeap = g_debuggerStringHeap.add(bp.file);
+        item.lParam = reinterpret_cast<LPARAM>(fileHeap);
         SendMessageA(m_hwndDebuggerBreakpoints, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&item));
 
         item.iSubItem = 1;
         char lineBuf[32];
         _snprintf_s(lineBuf, sizeof(lineBuf), "%d", bp.line);
-        char* lineHeap = new char[strlen(lineBuf) + 1];
-        strcpy_s(lineHeap, strlen(lineBuf) + 1, lineBuf);
-        g_debuggerStringHeap.push_back(lineHeap);
+        char* lineHeap = g_debuggerStringHeap.add(lineBuf);
         item.pszText = lineHeap;
         item.lParam = reinterpret_cast<LPARAM>(lineHeap);
         SendMessageA(m_hwndDebuggerBreakpoints, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&item));
@@ -768,9 +779,7 @@ void Win32IDE::updateBreakpointList()
         item.iSubItem = 2;
         char hitsBuf[32];
         _snprintf_s(hitsBuf, sizeof(hitsBuf), "%d", bp.hitCount);
-        char* hitsHeap = new char[strlen(hitsBuf) + 1];
-        strcpy_s(hitsHeap, strlen(hitsBuf) + 1, hitsBuf);
-        g_debuggerStringHeap.push_back(hitsHeap);
+        char* hitsHeap = g_debuggerStringHeap.add(hitsBuf);
         item.pszText = hitsHeap;
         item.lParam = reinterpret_cast<LPARAM>(hitsHeap);
         SendMessageA(m_hwndDebuggerBreakpoints, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&item));
