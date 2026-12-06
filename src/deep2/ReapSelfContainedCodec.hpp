@@ -2345,7 +2345,9 @@ public:
         case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
         case Enc::Entropy: {
             if (!gpuDecoder_) return DecodeEntropySource([&](uint8_t& v) { return std::fread(&v,1,1,f)==1; },r.encodedBytes,out,r.decodedBytes);
-            std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
+            std::vector<uint8_t> encoded;
+            try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
+            if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
                 entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
