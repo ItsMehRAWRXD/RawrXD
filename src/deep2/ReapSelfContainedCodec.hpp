@@ -1076,6 +1076,7 @@ public:
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
         path_ = path;
+        fileGeneration_=std::make_shared<const uint8_t>(0);
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
@@ -1093,6 +1094,11 @@ public:
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
+        if (fileGeneration_) {
+            auto& slot=threadPackageSlot();
+            if (slot.generation.lock()==fileGeneration_) slot.reset();
+            fileGeneration_.reset();
+        }
         if (file_) std::fclose(file_);
         file_ = nullptr; metadata_.clear(); tensors_.clear(); records_.clear(); recordOrder_.clear(); path_.clear();
         recordDiskCacheEnabled_ = false;
@@ -1755,16 +1761,33 @@ public:
     bool seek(uint64_t off) { return seekFile(file_, off); }
     // BC02: each thread gets its own FILE* handle to the package so decode can
     // run outside the global cache mutex without racing on a shared file
-    // position. The handle is (re)opened lazily when the package path changes.
-    FILE* threadFile() const {
-        thread_local FILE* tf = nullptr;
-        thread_local std::string tfPath;
-        if (!tf || tfPath != path_) {
-            if (tf) std::fclose(tf);
-            tf = std::fopen(path_.c_str(), "rb");
-            tfPath = path_;
+    // position. Reopen on reader generation changes, even for the same path.
+    struct ThreadPackageFile {
+        FILE* handle=nullptr;
+        std::weak_ptr<const uint8_t> generation;
+        ~ThreadPackageFile() { reset(); }
+        void reset() noexcept {
+            if (handle) std::fclose(handle);
+            handle=nullptr;
+            generation.reset();
         }
-        return tf;
+    };
+    static ThreadPackageFile& threadPackageSlot() {
+        thread_local ThreadPackageFile slot;
+        return slot;
+    }
+    FILE* threadFile() const {
+        auto& slot=threadPackageSlot();
+        if (!file_ || !fileGeneration_ || path_.empty()) {
+            slot.reset();
+            return nullptr;
+        }
+        if (!slot.handle || slot.generation.lock()!=fileGeneration_) {
+            slot.reset();
+            slot.handle=std::fopen(path_.c_str(),"rb");
+            if (slot.handle) slot.generation=fileGeneration_;
+        }
+        return slot.handle;
     }
     static bool read32(FILE* f, uint32_t& v) { uint8_t b[4]; if (f && std::fread(b,1,4,f) == 4) { v = b[0] | (uint32_t(b[1])<<8) | (uint32_t(b[2])<<16) | (uint32_t(b[3])<<24); return true; } return false; }
     static bool read64(FILE* f, uint64_t& v) { uint8_t b[8]; if (f && std::fread(b,1,8,f) == 8) { v=0; for(int i=0;i<8;++i) v |= uint64_t(b[i]) << (8*i); return true; } return false; }
@@ -2113,6 +2136,7 @@ public:
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
     FILE* file_ = nullptr; std::string path_, metadata_;
+    std::shared_ptr<const uint8_t> fileGeneration_;
     std::vector<Tensor> tensors_;
     // Metadata-only resident directory; payload blocks remain on disk/cache.
     std::vector<Record> records_;
