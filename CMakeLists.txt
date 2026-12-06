@@ -8141,6 +8141,14 @@ if(TARGET ggml_interface AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_writ
     add_test(NAME reap_writer_budget_regression COMMAND reap_writer_budget_regression)
 endif()
 
+# Checked arithmetic and physical layout regression for the REAP GGUF writer.
+if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_layout_overflow_regression.cpp")
+    add_executable(reap_layout_overflow_regression tests/reap_layout_overflow_regression.cpp)
+    target_include_directories(reap_layout_overflow_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reap_layout_overflow_regression PRIVATE cxx_std_20)
+    add_test(NAME reap_layout_overflow_regression COMMAND reap_layout_overflow_regression)
+endif()
+
 # Portable regression for the canonical entropy identity allocator.
 if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_ticket_identity_regression.cpp")
     find_package(Threads REQUIRED)
