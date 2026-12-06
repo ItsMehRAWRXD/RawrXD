@@ -1093,6 +1093,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
     add_test(NAME deep2_argmax_fixtures COMMAND deep2_argmax_fixtures)
+    # The fixture opens src/deep2/shaders/deep2_argmax.spv by a
+    # source-relative path. CTest otherwise launches from the binary directory.
+    set_tests_properties(deep2_argmax_fixtures PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     message(STATUS "deep2_argmax_fixtures enabled (D03-E native argmax A01-A18)")
 else()
     message(STATUS "deep2_argmax_fixtures EXCLUDED: fixture source or Vulkan SDK unavailable - "
