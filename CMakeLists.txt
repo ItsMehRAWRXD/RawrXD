@@ -8159,3 +8159,12 @@ if(MSVC)
 endif()
 enable_testing()
 add_test(NAME rawr-reap-scalar-q4-layout-test COMMAND rawr-reap-scalar-q4-layout-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-rmsnorm-test tests/reap_scalar_rmsnorm_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-rmsnorm-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-rmsnorm-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-rmsnorm-test COMMAND rawr-reap-scalar-rmsnorm-test)
