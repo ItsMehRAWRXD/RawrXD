@@ -2235,6 +2235,7 @@ public:
         std::vector<int> retained;
         VkFence fence = VK_NULL_HANDLE;
         VkResult result = VK_SUCCESS;
+        VkCommandBuffer command = VK_NULL_HANDLE;
     };
     std::vector<PendingAssemblyReclaim> pendingAssemblyReclaim_;
     mutable std::mutex assemblyReclaimMu_;
