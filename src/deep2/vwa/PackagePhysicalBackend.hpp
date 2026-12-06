@@ -114,6 +114,12 @@ public:
     // BOT12: expose native device acquisition through the universal base
     // interface (shard ignored; single logical package space).
     bool HasNativeDeviceAcquisition() const override { return open_; }
+    // BOT12 DL01: assemble [off,off+n) into one contiguous device lease.
+    bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) override {
+        (void)shard;
+        if (!open_ || !deviceAssembler_) return false;
+        return reader_.assembleRangeDevice(off, n, deviceAssembler_, leaseOut);
+    }
     bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
                          std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
         (void)shard;

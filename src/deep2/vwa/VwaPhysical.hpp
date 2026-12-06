@@ -34,6 +34,12 @@ struct IPhysicalBackend {
         (void)shard; (void)off; (void)n; (void)spans;
         return false;  // explicit unsupported (strict GPU must fail closed)
     }
+    // BOT12 DL01: assemble [off,off+n) into a single contiguous device lease.
+    // Backends with native acquisition override; others inherit unsupported.
+    virtual bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) {
+        (void)shard; (void)off; (void)n; (void)leaseOut;
+        return false;
+    }
 };
 
 // In-process shard image — cert / no-disk path ("regardless physical read").

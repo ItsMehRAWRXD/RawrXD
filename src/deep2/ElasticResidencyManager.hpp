@@ -26,6 +26,7 @@
 #include <thread>
 #include <queue>
 #include <chrono>
+#include "deep2/vwa/VwaPhysical.hpp"  // BOT12: IPhysicalBackend full type
 #include "GhostCache.hpp"
 
 namespace Deep2 {
@@ -328,6 +329,12 @@ public:
 
     // Pluggable NVMe/file/memory backend for Cold→RAM (VWA physical authority).
     void SetPhysicalBackend(vwa::IPhysicalBackend* backend);
+    // BOT12 DL01: assemble [off,off+n) into one contiguous device lease via the
+    // physical backend's native assembler (single call for fragmented spans).
+    bool ReadDeviceAssembled(uint64_t off, uint64_t n, int& leaseOut) {
+        return physicalBackend_ && physicalBackend_->ReadDevice(0, off, n, leaseOut);
+    }
+    // (IPhysicalBackend full definition via VwaPhysical.hpp include above.)
 
     // ExecutionPolicy: stamp planned device before promote/evict.
     bool SetPlannedPlacement(const std::string& name, int plannedGpu, bool pinned);
