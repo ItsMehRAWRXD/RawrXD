@@ -1793,27 +1793,38 @@ public:
         if(r.enc==Enc::Dictionary||r.enc==Enc::Entropy)scratch+=r.decodedBytes;
         ScratchLease reservation(*this,scratch);
         if(!reservation)return false;
-        // 085a-2: per-record decode timing (delta between consecutive calls).
-        static std::atomic<uint64_t> s_n{0}, s_ns{0};
-        static std::atomic<int64_t> s_last{0};
-        const auto now = std::chrono::steady_clock::now();
-        const int64_t nowNs = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
-        const int64_t prev = s_last.exchange(nowNs, std::memory_order_relaxed);
-        if (prev != 0) {
-            s_ns.fetch_add((uint64_t)(nowNs - prev), std::memory_order_relaxed);
-            if (s_n.fetch_add(1, std::memory_order_relaxed) % 5 == 0)
-                std::fprintf(stderr, "[DECODE_085a] calls=%llu avg_ms=%llu enc=%u dec=%u\n",
-                    (unsigned long long)s_n.load(std::memory_order_relaxed),
-                    (unsigned long long)(s_ns.load(std::memory_order_relaxed)/1000000ull/(s_n.load(std::memory_order_relaxed)+1)),
-                    r.encodedBytes, r.decodedBytes);
-            std::fflush(stderr);
-        }
+        // Opt-in actual elapsed decode time, not intervals between callers.
+        // Per-codec counters avoid mixing raw copies and entropy reconstruction.
+        struct DecodeTiming {
+            std::chrono::steady_clock::time_point start;
+            const Record& record;
+            bool enabled;
+            ~DecodeTiming() {
+                if (!enabled) return;
+                static std::atomic<uint64_t> calls[256]{}, nanos[256]{};
+                const auto elapsed = static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now() - start).count());
+                const auto codec = static_cast<uint8_t>(record.enc);
+                nanos[codec].fetch_add(elapsed, std::memory_order_relaxed);
+                const auto n = calls[codec].fetch_add(1, std::memory_order_relaxed) + 1;
+                if (n == 1 || n % 64 == 0)
+                    std::fprintf(stderr, "[REAP_DECODE_TIMING] codec=%u calls=%llu elapsed_us=%llu total_us=%llu enc=%u dec=%u\n",
+                        static_cast<unsigned>(codec), (unsigned long long)n,
+                        (unsigned long long)(elapsed / 1000),
+                        (unsigned long long)(nanos[codec].load(std::memory_order_relaxed) / 1000),
+                        record.encodedBytes, record.decodedBytes);
+            }
+        };
+        static const bool timingEnabled = std::getenv("RAWRXD_REAP_DECODE_TIMING") != nullptr;
+        DecodeTiming timing{timingEnabled ? std::chrono::steady_clock::now() :
+            std::chrono::steady_clock::time_point{}, r, timingEnabled};
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {
         case Enc::Zero: std::memset(out,0,outBytes); return true;
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
-        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
+        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; std::memcpy(out,p.data(),p.size()); size_t filled=p.size(); while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
