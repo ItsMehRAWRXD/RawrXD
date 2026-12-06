@@ -444,9 +444,17 @@ struct Encoder {
         // DICTIONARY: exact match of a previously seen, RAW-registered block.
         const uint64_t h = BlockHash(data, n);
         auto it = dict.find(h);
-        if (it != dict.end()) {
-            r.enc = Enc::Dictionary; r.ref = it->second; r.encodedBytes = 0;
-            records.push_back(r); logical += n; return;
+        // Hashes select candidates only; a collision must never change bytes.
+        if (it != dict.end() && it->second < records.size()) {
+            const auto& candidate = records[it->second];
+            if (candidate.enc == Enc::Raw && candidate.decodedBytes == n &&
+                candidate.encodedBytes == n &&
+                candidate.payloadOffset <= payload.size() &&
+                n <= payload.size() - candidate.payloadOffset &&
+                std::memcmp(payload.data() + candidate.payloadOffset, data, n) == 0) {
+                r.enc = Enc::Dictionary; r.ref = it->second; r.encodedBytes = 0;
+                records.push_back(r); logical += n; return;
+            }
         }
         // RAW fallback (incompressible) + register in dictionary.
         r.enc = Enc::Raw; r.payloadOffset = payload.size();
