@@ -2060,6 +2060,12 @@ public:
                              (unsigned long long)item.record.encodedBytes,
                              (unsigned long long)item.record.decodedBytes);
         }
+        covered=offset;
+        for(const auto& item:items){
+            if(item.begin!=covered){drtTrace("coverage_gap");return false;}
+            covered=item.end;
+        }
+        if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
         out.reserve(items.size());
         auto releaseAcquired = [&]() {
             if (!gpuLeaseRelease_) return;
@@ -2100,7 +2106,8 @@ public:
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch) { releaseAcquired(); return false; }
-                    std::vector<uint8_t> decoded(item.record.decodedBytes);
+                    std::vector<uint8_t> decoded;
+                    try { decoded.resize(item.record.decodedBytes); } catch (...) { releaseAcquired(); return false; }
                     if (!decodeInto(item.index, decoded.data(), decoded.size(), 0)) {
                         releaseAcquired(); return false;
                     }
@@ -2147,7 +2154,8 @@ public:
             for (const Item& item : items) {
                 if (item.record.enc != Enc::Entropy ||
                     !seekFile(f, payloadStart_ + item.record.payloadOffset)) { releaseAcquired(); return false; }
-                encoded.emplace_back(item.record.encodedBytes);
+                try { encoded.emplace_back(item.record.encodedBytes); }
+                catch (...) { releaseAcquired(); return false; }
                 if (std::fread(encoded.back().data(), 1, item.record.encodedBytes, f) != item.record.encodedBytes) {
                     releaseAcquired(); return false;
                 }
