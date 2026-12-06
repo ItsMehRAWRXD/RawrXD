@@ -1973,7 +1973,7 @@ public:
             leaseOut=acquired;
             return true;
         }
-        if (!gpuDecoderAsync_ || !r.encodedBytes || !r.decodedBytes ||
+        if (!gpuDecoderAsync_ || r.encodedBytes<5 || !r.decodedBytes ||
             recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
             r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         FILE* f = threadFile();
@@ -2064,12 +2064,6 @@ public:
                              (unsigned long long)item.record.encodedBytes,
                              (unsigned long long)item.record.decodedBytes);
         }
-        covered=offset;
-        for(const auto& item:items){
-            if(item.begin!=covered){drtTrace("coverage_gap");return false;}
-            covered=item.end;
-        }
-        if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
         try { out.reserve(items.size()); } catch (...) { return false; }
         auto releaseAcquired = [&]() {
             if (!gpuLeaseRelease_) return;
@@ -2077,6 +2071,7 @@ public:
                 if (span.lease >= 0) gpuLeaseRelease_(span.lease);
             out.clear();
         };
+        try {
         if (mixedCodec) {
             // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
@@ -2178,11 +2173,15 @@ public:
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
-            if (!decodeIntoDevice(item.index, lease)) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
+            if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
             out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
         }
         drtTrace("ok");
         return true;
+        } catch (...) {
+            releaseAcquired();
+            return false;
+        }
     }
     // G07: contiguous device assembly. Reconstructs the range into spans, then
     // allocates a contiguous device buffer of `bytes` and copies each span into
@@ -2309,6 +2308,7 @@ public:
         if(recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
            r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         // Raw, zero, constant and repeat decode directly into caller storage.
+        if(r.enc==Enc::Entropy && (r.encodedBytes<5 || !r.decodedBytes)) return false;
         uint64_t scratch=0;
         if(r.enc==Enc::Entropy && gpuDecoder_) scratch=uint64_t(r.encodedBytes)+r.decodedBytes;
         ScratchLease reservation(*this,scratch);
@@ -2391,6 +2391,9 @@ public:
     bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
         if (depth > 64) return false;
         Record r{}; if (!readRecord(i,r)) return false;
+        if(!r.decodedBytes) return false;
+        ScratchLease outputScratch(*this,r.decodedBytes);
+        if(!outputScratch) return false;
         std::vector<uint8_t> decoded;
         try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
         if(!decodeInto(i,decoded.data(),decoded.size(),depth)) return false;
