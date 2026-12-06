@@ -11997,7 +11997,12 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     EntropyContext& ctx = *ctxp;
     const size_t doneBytes = ctx.decBytes;
     const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
-    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_begin\n", ticket); std::fflush(stderr); }
+    if (trace) {
+        std::fprintf(stderr,
+            "[PKG_ENTROPY] ticket=%d lease_fence_begin enc=%zu dec=%zu dispatch=1,1,1 local=1,1,1 fence=%p\n",
+            ticket, ctx.encBytes, ctx.decBytes, (void*)ctx.fence);
+        std::fflush(stderr);
+    }
     // Poll fence status instead of entering the driver's blocking wait path.
     // This preserves the same bounded timeout while making progress observable
     // and allowing the caller to retain the in-flight context on timeout.
@@ -12013,7 +12018,14 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         wait = vkGetFenceStatus(device_, ctx.fence);
     }
-    if (trace) { std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d fence_end rc=%d\n", ticket, static_cast<int>(wait)); std::fflush(stderr); }
+    if (trace) {
+        const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - waitStart).count();
+        std::fprintf(stderr,
+            "[PKG_ENTROPY] ticket=%d lease_fence_end rc=%d wait_ms=%lld\n",
+            ticket, static_cast<int>(wait), static_cast<long long>(waitMs));
+        std::fflush(stderr);
+    }
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         ctx.cancelled = true; // failed completion abandons the result
@@ -12031,7 +12043,7 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
     vkResetDescriptorPool(device_, ctx.descPool, 0);
     ctx.fence = VK_NULL_HANDLE;
-    ctx.decBytes = 0; ctx.cancelled = false;
+    ctx.encBytes = 0; ctx.decBytes = 0; ctx.cancelled = false;
     int lease = -1;
     if (ok) {
         DeviceBuf moved = std::move(ctx.dec);
@@ -12045,6 +12057,11 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
             (doneBytes <= entropyBudget_.outstandingBytes) ? entropyBudget_.outstandingBytes - doneBytes : 0;
     }
     ReleaseEntropyContext(idx);
+    if (trace) {
+        std::fprintf(stderr, "[PKG_ENTROPY] ticket=%d lease_retire lease=%d ok=%d\n",
+                     ticket, lease, ok ? 1 : 0);
+        std::fflush(stderr);
+    }
     return lease;
 }
 
