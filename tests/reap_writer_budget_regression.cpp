@@ -41,5 +41,45 @@ int main(){
  if(writeTransformed(src.string(),dst.string(),QuantProfile::PRESERVE,o).success||read(dst)!=bytes)return 9;
  for(const auto& e:fs::directory_iterator(root))if(e.is_directory())return 10;
  if(read(src)!=bytes)return 11;
+ // Exercise multiple quantization chunks using a larger independent fixture.
+ auto qsrc=root/"quant-source.gguf";
+ auto qb=bytes;
+ // The fixture has one dimension; locate its descriptor independently of writer parsing.
+ const size_t dimOffset=24+8+std::string("general.alignment").size()+8+
+     8+std::string("blk.0.ffn_up.weight").size()+4;
+ wrU64(qb.data()+dimOffset,8192);
+ qb.resize(start);
+ for(unsigned i=0;i<8192;++i){
+     float f=float(int(i%127)-63)/64.0f;
+     uint32_t bits;std::memcpy(&bits,&f,4);
+     uint8_t b4[4];wrU32(b4,bits);qb.insert(qb.end(),b4,b4+4);
+ }
+ {std::ofstream f(qsrc,std::ios::binary);f.write(reinterpret_cast<const char*>(qb.data()),qb.size());if(!f)return 12;}
+ for(uint32_t type:{8u,12u}){
+     TransformOptions small,large;
+     small.authorizeRequant=true;large.authorizeRequant=true;
+     small.typeOverrides["blk.0.ffn_up.weight"]=type;
+     large.typeOverrides=small.typeOverrides;
+     small.payloadScratchBudget=8192;large.payloadScratchBudget=1u<<20;
+     auto p1=root/("small-"+std::to_string(type)+".gguf");
+     auto p2=root/("large-"+std::to_string(type)+".gguf");
+     auto x=writeTransformed(qsrc.string(),p1.string(),QuantProfile::PRESERVE,small);
+     auto y=writeTransformed(qsrc.string(),p2.string(),QuantProfile::PRESERVE,large);
+     if(!x.success||!y.success||x.peakPayloadScratchBytes>small.payloadScratchBudget||
+        x.transformedTensors!=1||read(p1)!=read(p2)){std::cerr<<x.error<<" "<<y.error;return 13;}
+     uint64_t expected=type==8?8192/32*34:8192/256*144;
+     if(x.outputBytes!=start+expected)return 14;
+     small.payloadScratchBudget=1;
+     auto rejected=root/("rejected-"+std::to_string(type)+".gguf");
+     if(writeTransformed(qsrc.string(),rejected.string(),QuantProfile::PRESERVE,small).success||fs::exists(rejected))return 15;
+ }
+ TransformOptions loss;
+ loss.typeOverrides["blk.0.ffn_up.weight"]=10;
+ auto q4=root/"large-12.gguf",q2=root/"q2.gguf";
+ if(writeTransformed(q4.string(),q2.string(),QuantProfile::PRESERVE,loss).success||fs::exists(q2))return 16;
+ loss.authorizeRequant=true;
+ auto z=writeTransformed(q4.string(),q2.string(),QuantProfile::PRESERVE,loss);
+ if(!z.success||z.transformedTensors!=1||z.outputBytes!=start+8192/256*84)return 17;
+ if(read(qsrc)!=qb)return 18;
  std::cout<<"REAP_WRITER_BUDGET_REGRESSION=PASS\n";
 }
