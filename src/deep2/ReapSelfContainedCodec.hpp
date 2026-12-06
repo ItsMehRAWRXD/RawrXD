@@ -1937,7 +1937,7 @@ public:
         }
         if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
         if (ok) {
-            recordCachePut(i, out, outBytes);
+            try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {
                 try { recordDiskPut(i,out,outBytes); } catch (...) { /* optional cache publication failed */ }
             }
