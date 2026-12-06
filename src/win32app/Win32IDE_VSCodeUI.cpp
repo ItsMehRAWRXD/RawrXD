@@ -12,16 +12,18 @@
 #include <vector>
 #include "QtLogCompat.h"
 
-// Heap-allocated strings retained by ListView/Tab controls (LVIF_TEXT / TCIF_TEXT
-// do not copy text; they retain the pointer).  Cleared when the owning items
-// are deleted or replaced.
-static std::vector<char*> g_panelStringHeap;
-static std::vector<char*> g_problemStringHeap;
+#include "Win32IDE_StringHeap.h"
 
-// ProblemStringHeap bundles file+msg heap allocations for a problems ListView
-// item so they can be freed together when the item is deleted/replaced.
-struct ProblemStringHeap { char* file; char* msg; };
-static std::vector<ProblemStringHeap*> g_problemHeapObjects;
+// RAII heaps for strings retained by ListView/Tab controls (LVIF_TEXT /
+// TCIF_TEXT do not copy text; they retain the pointer).  Each buffer is
+// individually heap-allocated at a stable address; the owning heap releases
+// them on clear()/destruction.
+static rawrxd::ide::CharHeap g_panelStringHeap;
+static rawrxd::ide::CharHeap g_problemStringHeap;
+
+// Bundles file+msg buffers for a problems ListView item (stable heap address
+// stored in lParam; released together).
+static std::vector<std::unique_ptr<rawrxd::ide::ProblemStringBundle>> g_problemHeapObjects;
 
 // Define GET_X_LPARAM and GET_Y_LPARAM if not available
 #ifndef GET_X_LPARAM
@@ -1214,13 +1216,10 @@ void Win32IDE::updatePanelContent()
         problemsTabText = oss.str();
     }
     
-    // Free previous panel tab text (TabCtrl_SetItem retains pszText).
-    for (auto* ptr : g_panelStringHeap) delete[] ptr;
+    // Release previous panel tab text (TabCtrl_SetItem retains pszText).
     g_panelStringHeap.clear();
-    
-    char* tabTextHeap = new char[problemsTabText.length() + 1];
-    strcpy_s(tabTextHeap, problemsTabText.length() + 1, problemsTabText.c_str());
-    g_panelStringHeap.push_back(tabTextHeap);
+
+    char* tabTextHeap = g_panelStringHeap.add(problemsTabText);
     
     TCITEMA tie = { TCIF_TEXT };
     tie.pszText = tabTextHeap;
@@ -1232,11 +1231,10 @@ void Win32IDE::updatePanelContent()
 
 void cleanupVSCodeUIStrings()
 {
-    // Free VSCodeUI panel heap-allocated control strings on window destruction.
-    for (auto* ptr : g_panelStringHeap) delete[] ptr;
+    // Release VSCodeUI panel/problem control strings on window destruction.
     g_panelStringHeap.clear();
-    for (auto* ptr : g_problemStringHeap) delete[] ptr;
     g_problemStringHeap.clear();
+    g_problemHeapObjects.clear();
 }
 
 void Win32IDE::goToProblem(int index)
@@ -1729,9 +1727,7 @@ void Win32IDE::onESPEvent(const rawrxd::esp::Event& event)
     // Sequence number
     char seqBuf[32];
     std::snprintf(seqBuf, sizeof(seqBuf), "%llu", (unsigned long long)event.sequence);
-    char* seqHeap = new char[strlen(seqBuf) + 1];
-    strcpy_s(seqHeap, strlen(seqBuf) + 1, seqBuf);
-    g_panelStringHeap.push_back(seqHeap);
+    char* seqHeap = g_panelStringHeap.add(std::string(seqBuf));
     lvi.pszText = seqHeap;
     // ANSI insert: control is WC_LISTVIEWA, lvi is LVITEMA.
     SendMessageA(m_hwndESPList, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
