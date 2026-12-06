@@ -1691,6 +1691,7 @@ public:
     std::string recordDiskDir() { return path_ + ".reapcache-" + packageId(); }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
+        if (!recordDiskBudgetBytes_ || !out || !outBytes) return false;
         const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
         FILE* f = std::fopen(fn.c_str(), "rb");
         if (!f) return false;
@@ -1698,7 +1699,9 @@ public:
         bool ok = std::fread(stored, 32, 1, f) == 1;
         std::vector<uint8_t> buf(outBytes);
         if (ok) ok = std::fread(buf.data(), 1, outBytes, f) == outBytes;
+        if (ok) ok = std::fgetc(f)==EOF && !std::ferror(f);
         std::fclose(f);
+        if (!ok) return false;
         uint8_t want[32]; sha256(buf.data(), outBytes, want);
         if (!ok || std::memcmp(stored, want, 32) != 0) return false;  // cryptographic integrity
         std::memcpy(out, buf.data(), outBytes);
