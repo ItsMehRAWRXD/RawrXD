@@ -15221,9 +15221,13 @@ void Deep2Engine::enableElasticResidency(bool enable)
                         std::vector<Deep2::VulkanCompute::EntropyBlockInput> blocks;
                         blocks.reserve(encoded.size());
                         for (size_t i = 0; i < encoded.size(); ++i) {
-                            const uint64_t ordinal = captureOrdinal.fetch_add(1, std::memory_order_relaxed);
-                            const auto digest = deep2::sha256_bytes(encoded[i].data(), encoded[i].size());
-                            if (!captureDir.empty() && encoded[i].size() <= (16u << 20) && ordinal < 4096) {
+                            if (!captureDir.empty()) {
+                                const uint64_t ordinal = captureOrdinal.fetch_add(1, std::memory_order_relaxed);
+                                if (encoded[i].size() > (16u << 20) || ordinal >= 4096) {
+                                    blocks.push_back({encoded[i].data(), encoded[i].size(), decodedBytes[i]});
+                                    continue;
+                                }
+                                const auto digest = deep2::sha256_bytes(encoded[i].data(), encoded[i].size());
                                 std::lock_guard<std::mutex> lock(captureMu);
                                 char name[64];
                                 std::snprintf(name, sizeof(name), "entropy_%06llu.bin",

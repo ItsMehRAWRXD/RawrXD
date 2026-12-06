@@ -1932,6 +1932,7 @@ bool Deep2Engine::forwardGpuContiguousRange(
             static_cast<void*>(hostOut));
         std::fflush(stderr);
     }
+    gpuForwardTrace("stage=package_forward_entry");
     if (!hostIn || !hostOut) { gpuForwardTrace("reject: contiguousRange null host buffer"); return false; }
     if (lo > hi) { gpuForwardTrace("reject: contiguousRange lo > hi"); return false; }
     if (hi >= modelWeights.layers.size()) { gpuForwardTrace("reject: contiguousRange hi out of range"); return false; }
@@ -1973,10 +1974,12 @@ bool Deep2Engine::forwardGpuContiguousRange(
     Gpu* gpu = getVulkanComputeSlot(slot);
     if (!gpu) { gpuForwardTrace("reject: contiguousRange no gpu slot"); return false; }
     if (!ensureGpuForwardArena(slot)) { gpuForwardTrace("reject: contiguousRange arena"); return false; }
+    gpuForwardTrace("stage=gpu_arena_ready");
     if (!gpu->UploadHidden(hostIn, static_cast<uint32_t>(modelWeights.hiddenDim))) {
         gpuForwardTrace("reject: contiguousRange UploadHidden");
         return false;
     }
+    gpuForwardTrace("stage=first_gpu_upload_complete");
     // P0 probe (safe: UploadHidden is synchronous via endSubmitWait; no layer is
     // in flight). Confirms whether the uploaded GPU input hidden is finite BEFORE
     // any compute. If P0 is finite but the end-of-range ArenaHidden is NaN, the
@@ -2112,6 +2115,11 @@ bool Deep2Engine::forwardGpuContiguousRange(
         std::fflush(stderr);
     }
     for (uint32_t layer = lo; layer <= hi; ++layer) {
+        if (gpuForwardTraceEnabled()) {
+            char stage[96];
+            std::snprintf(stage, sizeof(stage), "stage=layer_begin layer=%u", layer);
+            gpuForwardTrace(stage);
+        }
         if (!forwardLayerGpuResident(layer, slot, false, false, unfused)) {
             if (!unfused) (void)gpu->EndFusedLayer();
             return false;
