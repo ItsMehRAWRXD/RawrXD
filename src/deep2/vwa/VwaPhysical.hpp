@@ -18,28 +18,6 @@ namespace vwa {
 struct IPhysicalBackend {
     virtual ~IPhysicalBackend() = default;
     virtual bool Read(uint32_t shard, uint64_t off, uint64_t n, void* dst) = 0;
-    // BOT12: universal device-resident acquisition. A span describes one
-    // reconstructed record's device lease covering [logicalOffset,
-    // logicalOffset+decodedBytes). Backends with native device acquisition
-    // override ReadDeviceSpans; others inherit the explicit unsupported result
-    // below (no silent host fallback). Host Read() is unchanged for CPU.
-    struct DeviceSpan {
-        int lease = -1;
-        uint64_t logicalOffset = 0;
-        uint32_t decodedBytes = 0;
-    };
-    virtual bool HasNativeDeviceAcquisition() const { return false; }
-    virtual bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
-                                 std::vector<DeviceSpan>& spans) {
-        (void)shard; (void)off; (void)n; (void)spans;
-        return false;  // explicit unsupported (strict GPU must fail closed)
-    }
-    // BOT12 DL01: assemble [off,off+n) into a single contiguous device lease.
-    // Backends with native acquisition override; others inherit unsupported.
-    virtual bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) {
-        (void)shard; (void)off; (void)n; (void)leaseOut;
-        return false;
-    }
 };
 
 // In-process shard image — cert / no-disk path ("regardless physical read").

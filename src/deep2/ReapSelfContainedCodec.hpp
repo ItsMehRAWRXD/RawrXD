@@ -951,39 +951,18 @@ public:
             const uint64_t reqs = blockRequests_.load(std::memory_order_relaxed);
             static std::atomic<uint64_t> s_last{0};
             const uint64_t prev = s_last.load(std::memory_order_relaxed);
-            if (reqs / 1ull != prev / 1ull) {
+            if (reqs / 20ull != prev / 20ull) {
                 s_last.store(reqs, std::memory_order_relaxed);
-                // ZA10: one-shot codec histogram (non-Entropy codecs explain CPU decode cost).
-                static std::atomic<bool> s_hist{false};
-                if (!s_hist.exchange(true)) {
-                    uint64_t cnt[16]{};
-                    for (const auto& rr : records_) {
-                        const uint8_t e = static_cast<uint8_t>(rr.enc);
-                        if (e < 16) ++cnt[e];
-                    }
-                    std::fprintf(stderr,
-                        "[REAPSELF_CODEC] Raw=%llu Zero=%llu Constant=%llu Repeat=%llu "
-                        "Dictionary=%llu Delta=%llu Bitpack=%llu Entropy=%llu Rle=%llu Lz=%llu total=%zu\n",
-                        (unsigned long long)cnt[0],(unsigned long long)cnt[1],(unsigned long long)cnt[2],
-                        (unsigned long long)cnt[3],(unsigned long long)cnt[4],(unsigned long long)cnt[5],
-                        (unsigned long long)cnt[6],(unsigned long long)cnt[7],(unsigned long long)cnt[8],
-                        (unsigned long long)cnt[9], records_.size());
-                    std::fflush(stderr);
-                }
-                const uint64_t ud = uniqueDecodes_.load(std::memory_order_relaxed);
-                const uint64_t de = decodeEvents_.load(std::memory_order_relaxed);
                 std::fprintf(stderr,
                     "[REAPSELF_STATS] block_requests=%llu repeated=%llu cache_hits=%llu "
-                    "unique_decodes=%llu decode_events=%llu redecode=%llu amp=%.2fx decoded_bytes=%llu "
+                    "unique_decodes=%llu decode_events=%llu decoded_bytes=%llu "
                     "entropy_attempts=%llu entropy_completions=%llu entropy_fallbacks=%llu "
                     "cache_bytes=%llu budget=%llu\n",
                     (unsigned long long)reqs,
                     (unsigned long long)repeatedBlockRequests_.load(std::memory_order_relaxed),
                     (unsigned long long)cacheHits_.load(std::memory_order_relaxed),
-                    (unsigned long long)ud,
-                    (unsigned long long)de,
-                    (unsigned long long)(de - ud),
-                    ud ? (double)de / (double)ud : 0.0,
+                    (unsigned long long)uniqueDecodes_.load(std::memory_order_relaxed),
+                    (unsigned long long)decodeEvents_.load(std::memory_order_relaxed),
                     (unsigned long long)decodedBytes_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyAttempts_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyCompletions_.load(std::memory_order_relaxed),
@@ -1595,33 +1574,33 @@ public:
             return false;
         }
         if (mixedCodec) {
-            // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
-            // async decoder (decodeIntoDevice); non-Entropy records use CPU
-            // decode + upload. No range-wide CPU fallback for GPU-eligible
-            // entropy records. Returns ordered, ownership-bearing device spans.
+            // Decode the bounded requested range once, then upload one device
+            // lease. This handles LZ/RLE/raw records without creating one
+            // synchronous Vulkan submission per package block.
             if (!gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
+            std::vector<uint8_t> assembled(static_cast<size_t>(bytes), 0);
+            uint64_t copied = 0;
             for (const Item& item : items) {
-                if (item.record.enc == Enc::Entropy && gpuDecoderAsync_) {
-                    int lease = -1;
-                    if (!decodeIntoDevice(item.index, lease) || lease < 0) {
-                        drtTrace("mixed_entropy_gpu_fail"); return false;
-                    }
-                    out.push_back({lease, item.record.logicalOffset,
-                                   item.record.decodedBytes});
-                } else {
-                    std::vector<uint8_t> decoded(item.record.decodedBytes);
-                    if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
-                        return false;
-                    const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
-                    const size_t len = static_cast<size_t>(item.end - item.begin);
-                    std::vector<uint8_t> part(len);
-                    std::memcpy(part.data(), decoded.data() + srcOff, len);
-                    const int lease = gpuUpload_(part.data(), part.size());
-                    if (lease < 0) return false;
-                    out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
-                }
+                std::vector<uint8_t> decoded(item.record.decodedBytes);
+                // Use the normal record path here instead of bypassing the
+                // reconstructed-block cache.  Mixed-codec ranges are common
+                // at tensor boundaries; decoding every covered record again
+                // made the GPU path pay the full CPU reconstruction cost on
+                // every token even when Beaconism had already admitted the
+                // immutable block.  decodeInto() remains byte-exact and
+                // bounded, while selecting the cache/disk-cache fast path.
+                if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
+                    return false;
+                const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
+                const size_t len = static_cast<size_t>(item.end - item.begin);
+                std::memcpy(assembled.data() + (item.begin - offset),
+                            decoded.data() + srcOff, len);
+                copied += len;
             }
-            drtTrace("ok_mixed_perrecord");
+            if (copied != bytes) return false;
+            const int lease = gpuUpload_(assembled.data(), assembled.size());
+            if (lease < 0) return false;
+            out.push_back({lease, offset, static_cast<uint32_t>(bytes)});
             return true;
         }
         const bool batchEntropyOptIn = [] {
@@ -1683,21 +1662,6 @@ public:
         return leaseOut >= 0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
-        // 085a-2: per-record decode timing (delta between consecutive calls).
-        static std::atomic<uint64_t> s_n{0}, s_ns{0};
-        static std::atomic<int64_t> s_last{0};
-        const auto now = std::chrono::steady_clock::now();
-        const int64_t nowNs = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
-        const int64_t prev = s_last.exchange(nowNs, std::memory_order_relaxed);
-        if (prev != 0) {
-            s_ns.fetch_add((uint64_t)(nowNs - prev), std::memory_order_relaxed);
-            if (s_n.fetch_add(1, std::memory_order_relaxed) % 5 == 0)
-                std::fprintf(stderr, "[DECODE_085a] calls=%llu avg_ms=%llu enc=%u dec=%u\n",
-                    (unsigned long long)s_n.load(std::memory_order_relaxed),
-                    (unsigned long long)(s_ns.load(std::memory_order_relaxed)/1000000ull/(s_n.load(std::memory_order_relaxed)+1)),
-                    r.encodedBytes, r.decodedBytes);
-            std::fflush(stderr);
-        }
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {

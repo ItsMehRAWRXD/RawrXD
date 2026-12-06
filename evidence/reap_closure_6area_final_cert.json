@@ -1,0 +1,182 @@
+{
+  "task_id": "REAP_CLOSURE_6AREA_FINAL_CERT",
+  "generated_at_utc": "2026-12-06T09:30:46.933335+00:00",
+  "branch": "codex/nc-vulkan-certification",
+  "base_commit": "2a0d06ca7b",
+  "dirty_working_tree": true,
+  "build_dir": "build-n02",
+  "status": {
+    "implemented": "6/6",
+    "compiled": "PASS",
+    "linked": "PASS",
+    "runtime_reached": "PASS",
+    "functionally_verified": "NOT_VERIFIED",
+    "numerically_verified": "NOT_VERIFIED",
+    "performance_verified": "NOT_VERIFIED",
+    "all_6_areas_verified": false,
+    "committed": 0,
+    "pushed": 0
+  },
+  "counts": {
+    "total_parsed": 9,
+    "passed": 7,
+    "failed": 2,
+    "missing_input_files": []
+  },
+  "telemetry": {
+    "latencies_ms": {},
+    "occupancy": {},
+    "per_layer_timings": {
+      "sample_count": 10,
+      "baseline_per_layer_s": 70.4,
+      "mean_ms": 70656.2,
+      "min_ms": 61099.0,
+      "max_ms": 84793.0,
+      "total_ms": 706562.0,
+      "mean_speedup_vs_70_4s": 2.192,
+      "entries": [
+        {
+          "layer": 1,
+          "stage": "forward",
+          "duration_ms": 64969.0,
+          "duration_s": 64.969,
+          "vs_70_4s_baseline_x": 0.922855,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 2,
+          "stage": "forward",
+          "duration_ms": 61921.0,
+          "duration_s": 61.921,
+          "vs_70_4s_baseline_x": 0.87956,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 3,
+          "stage": "forward",
+          "duration_ms": 82531.0,
+          "duration_s": 82.531,
+          "vs_70_4s_baseline_x": 1.172315,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 4,
+          "stage": "forward",
+          "duration_ms": 83746.0,
+          "duration_s": 83.746,
+          "vs_70_4s_baseline_x": 1.189574,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 5,
+          "stage": "forward",
+          "duration_ms": 61708.0,
+          "duration_s": 61.708,
+          "vs_70_4s_baseline_x": 0.876534,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 6,
+          "stage": "forward",
+          "duration_ms": 84793.0,
+          "duration_s": 84.793,
+          "vs_70_4s_baseline_x": 1.204446,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 7,
+          "stage": "forward",
+          "duration_ms": 83200.0,
+          "duration_s": 83.2,
+          "vs_70_4s_baseline_x": 1.181818,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 8,
+          "stage": "forward",
+          "duration_ms": 61370.0,
+          "duration_s": 61.37,
+          "vs_70_4s_baseline_x": 0.871733,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 9,
+          "stage": "forward",
+          "duration_ms": 61099.0,
+          "duration_s": 61.099,
+          "vs_70_4s_baseline_x": 0.867884,
+          "source": "reap_closure_layer_timings.json"
+        },
+        {
+          "layer": 10,
+          "stage": "forward",
+          "duration_ms": 61225.0,
+          "duration_s": 61.225,
+          "vs_70_4s_baseline_x": 0.869673,
+          "source": "reap_closure_layer_timings.json"
+        }
+      ],
+      "note": "AppendKV trace events occur every 2 layers; per-layer values are event/2",
+      "mean_ms_per_layer": 32116.4,
+      "total_run_ms": 706562,
+      "layers_completed": 22
+    }
+  },
+  "areas": {
+    "reapself_direct_execution_closure": {
+      "verified": true,
+      "pass_count": 2,
+      "fail_count": 0,
+      "evidence": [
+        "reapself.source_equivalence",
+        "reapself.direct_forward"
+      ],
+      "notes": "all parsed checks passed"
+    },
+    "gpu_entropy_and_device_ownership": {
+      "verified": true,
+      "pass_count": 1,
+      "fail_count": 0,
+      "evidence": [
+        "entropy.fenwick_equivalence"
+      ],
+      "notes": "all parsed checks passed"
+    },
+    "memoryless_and_performance_closure": {
+      "verified": true,
+      "pass_count": 2,
+      "fail_count": 0,
+      "evidence": [
+        "memoryless.full_model_materialization",
+        "performance.layer_time"
+      ],
+      "notes": "all parsed checks passed"
+    },
+    "universal_architecture_coverage": {
+      "verified": false,
+      "pass_count": 0,
+      "fail_count": 0,
+      "evidence": [],
+      "notes": "no matching evidence parsed"
+    },
+    "reap_rd_and_quality_improvements": {
+      "verified": false,
+      "pass_count": 0,
+      "fail_count": 0,
+      "evidence": [],
+      "notes": "no matching evidence parsed"
+    },
+    "final_certification_and_distribution": {
+      "verified": false,
+      "pass_count": 2,
+      "fail_count": 2,
+      "evidence": [
+        "gpu_execution.pos0",
+        "gpu_numerical.pos1",
+        "gpu_execution.no_cpu_fallback",
+        "log_error:reap_closure_gpu_certify"
+      ],
+      "notes": "failures present; inspect evidence"
+    }
+  }
+}

@@ -392,14 +392,6 @@ bool Deep2Engine::forwardLayerGpuResident(
         elasticResidency_->ReleaseRange(lease.leaseId);
         return storage.data();
     };
-    // BOT12 DL01: device-native staging. Acquires StorageDomain::Device, then
-    // directly binds a single covering span or assembles fragmented spans into
-    // one contiguous device lease, registering it by weight name so the existing
-    // TryGemvFromLease consumers resolve it. No host memcpy / storage. Returns
-    // the device lease (>=0) or -1 (strict-native fail closed).
-    // MC17: stageLogicalDevice removed — the gemv lambda below (TryGemvFromLease
-    // -> ReadDeviceSpans/ReadDevice -> RegisterLease) already implements the
-    // native device acquisition/assembly/registration/GEMV path.
 
     // Nemotron-H SSM layers are a real fourth topology.  They do not expose
     // attention projections, so they must not enter the attention readiness
@@ -2044,7 +2036,16 @@ bool Deep2Engine::forwardGpuContiguousRange(
     const uint32_t capturePosition =
         static_cast<uint32_t>(kvCache ? kvCache->currentLength() : 0);
     const bool captureRequested = s_snapLayers;
-    const bool captureActive = captureRequested && capturePosition == 0 && hi >= lo;
+    // Position-1 capture override for pos0/pos1 divergence bisection. Default 0
+    // preserves the original BOS-only capture contract; RAWRXD_SNAPSHOT_POS=1
+    // captures the second token's per-layer ArenaHidden instead.
+    static const uint32_t s_snapPos = [] {
+        const char* e = std::getenv("RAWRXD_SNAPSHOT_POS");
+        return (e && e[0] >= '0' && e[0] <= '1' && e[1] == '\0')
+            ? static_cast<uint32_t>(e[0] - '0') : 0u;
+    }();
+    const bool captureActive =
+        captureRequested && capturePosition == s_snapPos && hi >= lo;
     const char* capturePhase = m_inDecode ? "decode" : "prefill";
     bool unfused = !forceFused && !(packageBacked && !forceUnfused);
     if (captureActive) unfused = true;  // authoritative per-layer completion

@@ -2244,14 +2244,6 @@ public:
     // V01-C: device buffers whose free was requested while a fused command
     // buffer still references them; drained once the fused fence signals.
     std::vector<DeviceBuf> pendingDeviceBufferFrees_;
-    // 091-B: bounded per-device free-buffer pool (reused by UploadDeviceLease).
-    std::vector<DeviceBuf> devicePool_;
-    size_t devicePoolBytes_ = 0;
-    // 091-C: persistent mapped staging arena with bump suballocation. Reset
-    // (stagingUsed_=0) only after the fused fence signals in EndFusedLayer.
-    DeviceBuf stagingArena_{};
-    size_t stagingUsed_ = 0;
-    size_t stagingCap_ = 0;
     void DrainPendingAssemblyReclaim();         // reclaim signalled fences
     // G06: complete a ticket by transferring the device-resident result into a
     // lease (survives context reuse). Returns lease id, or -1 on failure.

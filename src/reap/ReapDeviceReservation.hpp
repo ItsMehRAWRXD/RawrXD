@@ -12,7 +12,7 @@ public:
     explicit DeviceReservation(uint64_t budgetBytes) : budget_(budgetBytes) {}
     // Reserve capacity before allocating. False if it would exceed the budget.
     bool Reserve(uint64_t bytes) {
-        if (bytes > budget_ - reserved_) return false;
+        if (reserved_ > budget_ || bytes > budget_ - reserved_) return false;
         reserved_ += bytes; return true;
     }
     void Commit(uint64_t bytes) noexcept { if (bytes <= reserved_) reserved_ -= bytes; }   // allocated

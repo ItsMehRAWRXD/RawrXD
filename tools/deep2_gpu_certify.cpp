@@ -33,7 +33,6 @@
 #include "ReapCpuCapture.hpp"
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
-#include "production_certify_adapter.hpp"  // QG20: production Deep2Engine certification path
 
 using namespace RawrXD::Deep2;
 

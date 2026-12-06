@@ -35,22 +35,21 @@ bool BindCanonicalPhysicalBackend(ElasticResidencyManager& residency,
                                   std::string& error) {
     error.clear();
     description.clear();
-    // 1. Legacy environment compatibility override (ROM manifest or package).
-    std::string romError;
-    auto* rom = vwa::RomPhysicalBackend::OpenFromEnv(romError);
-    if (rom) {
-        vwa::IPhysicalBackend* raw = rom;
-        owner = std::shared_ptr<vwa::IPhysicalBackend>(rom);
-        residency.SetPhysicalBackend(raw);
-        description = "rom-env";
-        return true;
-    }
-    if (const char* manifest = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
-        manifest && *manifest && *manifest != '0') {
-        error = "REAP ROM manifest rejected: " + romError;
-        return false;
-    }
-    // 2. Direct package selection from the loaded model path (preferred).
+    const char* envPackage = std::getenv("RAWRXD_REAPSELF_PACKAGE");
+    const char* envManifest = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
+    std::fprintf(stderr,
+                 "[REAP_BACKEND_BIND] model=%s direct=%d env_package=%s env_manifest=%s\n",
+                 modelPath.c_str(),
+                 (modelPath.size() >= 7 &&
+                  modelPath.compare(modelPath.size() - 7, 7, ".reapsc") == 0) ? 1 : 0,
+                 (envPackage && *envPackage) ? envPackage : "<unset>",
+                 (envManifest && *envManifest) ? envManifest : "<unset>");
+    std::fflush(stderr);
+    // 1. A directly opened REAPSELF package is authoritative for this model
+    // invocation.  Do this before the environment compatibility path: the
+    // runtime used to export RAWRXD_REAPSELF_PACKAGE while opening a .reapsc,
+    // which caused this function to select RomPhysicalBackend and bypass the
+    // direct PackagePhysicalBackend owner (and its package telemetry).
     if (modelPath.size() >= 7 &&
         modelPath.compare(modelPath.size() - 7, 7, ".reapsc") == 0) {
         auto pkg = std::make_unique<vwa::PackagePhysicalBackend>();
@@ -64,6 +63,22 @@ bool BindCanonicalPhysicalBackend(ElasticResidencyManager& residency,
         residency.SetPhysicalBackend(raw);
         description = "package-direct";
         return true;
+    }
+
+    // 2. Legacy environment compatibility override (ROM manifest or package).
+    std::string romError;
+    auto* rom = vwa::RomPhysicalBackend::OpenFromEnv(romError);
+    if (rom) {
+        vwa::IPhysicalBackend* raw = rom;
+        owner = std::shared_ptr<vwa::IPhysicalBackend>(rom);
+        residency.SetPhysicalBackend(raw);
+        description = "rom-env";
+        return true;
+    }
+    if (const char* manifest = std::getenv("RAWRXD_REAP_ROM_MANIFEST");
+        manifest && *manifest && *manifest != '0') {
+        error = "REAP ROM manifest rejected: " + romError;
+        return false;
     }
     return false;  // ordinary GGUF execution; no package/ROM backing
 }

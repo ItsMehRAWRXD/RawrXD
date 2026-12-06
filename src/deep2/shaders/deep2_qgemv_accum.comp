@@ -1,0 +1,185 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+// Accumulating packed GGUF GEMV (partial-row support).
+// Identical weight decoders to deep2_qgemv.comp; adds:
+//   pc.accum    != 0 -> y[row] += total  (accumulate partial dot products)
+//   pc.colOffset    -> absolute column base for this chunk (block-aligned)
+// Output buffer is read-write so accumulation can read the prior partial.
+layout(local_size_x = 256) in;
+
+layout(set=0,binding=0,std430) readonly buffer W0 { uint w[]; };
+layout(set=0,binding=1,std430) readonly buffer X0 { float x[]; };
+layout(set=0,binding=2,std430)        buffer Y0 { float y[]; };
+
+layout(push_constant) uniform Push {
+    uint type;
+    uint rows;
+    uint cols;        // columns in THIS chunk
+    uint weightBytes; // bytes in THIS weight tile (whole rows)
+    uint strictOrder;
+    uint accum;       // 0 = overwrite, !=0 = accumulate
+    uint colOffset;   // absolute column base (block-aligned)
+} pc;
+
+shared float subgroupSums[256];
+shared float q8Raw[256];
+shared int q8Quant[256];
+shared float q8InvScale;
+shared float q8D;
+
+uint getb(uint byteIndex) {
+    uint word = w[byteIndex >> 2u];
+    return (word >> ((byteIndex & 3u) * 8u)) & 255u;
+}
+int gets8(uint byteIndex) {
+    int v = int(getb(byteIndex));
+    return v >= 128 ? v - 256 : v;
+}
+float geth(uint byteIndex) {
+    uint h = getb(byteIndex) | (getb(byteIndex + 1u) << 8u);
+    return unpackHalf2x16(h).x;
+}
+
+void q4kScaleMin(uint base, uint sb, out uint sc, out uint mn) {
+    if (sb < 4u) {
+        sc = getb(base + 4u + sb) & 63u;
+        mn = getb(base + 8u + sb) & 63u;
+    } else {
+        uint j = sb - 4u;
+        sc = (getb(base + 12u + j) & 15u) | ((getb(base + 4u + j) >> 6u) << 4u);
+        mn = (getb(base + 12u + j) >> 4u) | ((getb(base + 8u + j) >> 6u) << 4u);
+    }
+}
+
+float q8_0_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 34u;
+    return geth(b) * float(gets8(b + 2u + i));
+}
+float q4_0_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 18u;
+    uint q = getb(b + 2u + (i % 16u));
+    uint nibble = (i < 16u) ? (q & 15u) : (q >> 4);
+    return geth(b) * (float(int(nibble)) - 8.0);
+}
+float q4k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 144u;
+    float ds = geth(b + 0u);
+    float dm = geth(b + 2u);
+    uint sb = idx / 32u;
+    uint l = idx % 32u;
+    uint sc, mn;
+    q4kScaleMin(b, sb, sc, mn);
+    uint pair = sb / 2u;
+    uint packed = getb(b + 16u + pair * 32u + l);
+    uint q = (sb & 1u) == 0u ? (packed & 15u) : (packed >> 4u);
+    return ds * float(sc) * float(q) - dm * float(mn);
+}
+float q6k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 210u;
+    float ds = geth(b + 208u);
+    uint hi128 = idx / 128u;
+    uint within = idx % 128u;
+    uint cat = within / 32u;
+    uint l = within % 32u;
+    uint is = l / 16u;
+    uint qlBase = b + hi128 * 64u;
+    uint qhBase = b + 128u + hi128 * 32u;
+    uint scBase = b + 192u + hi128 * 8u;
+    uint q = 0u;
+    uint scIndex = 0u;
+    if (cat == 0u) { q = (getb(qlBase + l) & 15u) | (((getb(qhBase + l) >> 0u) & 3u) << 4u); scIndex = is + 0u; }
+    else if (cat == 1u) { q = (getb(qlBase + l + 32u) & 15u) | (((getb(qhBase + l) >> 2u) & 3u) << 4u); scIndex = is + 2u; }
+    else if (cat == 2u) { q = (getb(qlBase + l) >> 4u) | (((getb(qhBase + l) >> 4u) & 3u) << 4u); scIndex = is + 4u; }
+    else { q = (getb(qlBase + l + 32u) >> 4u) | (((getb(qhBase + l) >> 6u) & 3u) << 4u); scIndex = is + 6u; }
+    int qs = int(q) - 32;
+    int scale = gets8(scBase + scIndex);
+    return ds * float(scale) * float(qs);
+}
+
+void main() {
+    uint row = gl_WorkGroupID.y * 65535u + gl_WorkGroupID.x;
+    uint lane = gl_LocalInvocationID.x;
+    if (row >= pc.rows) return;
+
+    uint c0 = pc.colOffset;              // absolute column base for this chunk
+    uint colEnd = c0 + pc.cols;          // absolute end (exclusive)
+    uint blocksPerRow = 0u;
+    uint rowBytes = 0u;
+    if (pc.type == 2u) { blocksPerRow = (pc.cols + 31u) / 32u; rowBytes = blocksPerRow * 18u; }
+    else if (pc.type == 6u) { blocksPerRow = pc.cols / 32u + uint(pc.cols % 32u != 0u); rowBytes = blocksPerRow * 22u; }
+    else if (pc.type == 8u) { blocksPerRow = (pc.cols + 31u) / 32u; rowBytes = blocksPerRow * 34u; }
+    else if (pc.type == 10u) { blocksPerRow = pc.cols / 256u + uint(pc.cols % 256u != 0u); rowBytes = blocksPerRow * 84u; }
+    else if (pc.type == 11u) { blocksPerRow = (pc.cols + 255u) / 256u; rowBytes = blocksPerRow * 110u; }
+    else if (pc.type == 12u) { blocksPerRow = (pc.cols + 255u) / 256u; rowBytes = blocksPerRow * 144u; }
+    else if (pc.type == 13u) { blocksPerRow = (pc.cols + 255u) / 256u; rowBytes = blocksPerRow * 176u; }
+    else if (pc.type == 14u) { blocksPerRow = (pc.cols + 255u) / 256u; rowBytes = blocksPerRow * 210u; }
+    else { if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u); return; }
+
+    if (rowBytes == 0u || rowBytes > pc.weightBytes || row >= pc.weightBytes / rowBytes) {
+        if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u);
+        return;
+    }
+    uint rb = row * rowBytes;
+    if (rb > pc.weightBytes - rowBytes) {
+        if (lane == 0u) y[row] = uintBitsToFloat(0x7fc00000u);
+        return;
+    }
+
+    float acc = 0.0;
+    if (pc.type == 12u) {
+        for (uint j = lane; j < pc.cols; j += 256u) {
+            uint col = c0 + j;
+            acc += q4k_weight(rb, col) * x[col];
+        }
+    } else if (pc.type == 14u) {
+        const uint blocks = (pc.cols + 255u) / 256u;
+        for (uint block = 0u; block < blocks; ++block) {
+            const uint col = c0 + block * 256u + lane;
+            q8Raw[lane] = col < colEnd ? x[col] : 0.0;
+            barrier();
+            if (lane == 0u) {
+                float amax = 0.0; float maxValue = 0.0;
+                for (uint i = 0u; i < 256u; ++i) { float v = q8Raw[i]; float av = abs(v); if (av > amax) { amax = av; maxValue = v; } }
+                if (amax == 0.0) { q8InvScale = 0.0; q8D = 0.0; }
+                else { q8InvScale = -127.0 / maxValue; q8D = 1.0 / q8InvScale; }
+            }
+            barrier();
+            int q8 = 0;
+            if (q8InvScale != 0.0) q8 = int(round(q8InvScale * q8Raw[lane]));
+            q8 = clamp(q8, -127, 127);
+            q8Quant[lane] = q8;
+            if (col < colEnd) acc += q6k_weight(rb, col) * x[col];
+            barrier();
+        }
+    } else {
+        for (uint j = lane; j < pc.cols; j += 256u) {
+            uint col = c0 + j;
+            float ww = 0.0;
+            if (pc.type == 2u) ww = q4_0_weight(rb, col);
+            else if (pc.type == 8u) ww = q8_0_weight(rb, col);
+            else ww = 0.0 / 0.0;
+            acc += ww * x[col];
+        }
+    }
+
+    float wave = subgroupAdd(acc);
+    if (subgroupElect())
+        subgroupSums[gl_SubgroupID] = wave;
+    barrier();
+
+    if (lane == 0u) {
+        float total = 0.0;
+        for (uint i = 0u; i < gl_NumSubgroups; ++i)
+            total += subgroupSums[i];
+        y[row] = (pc.accum != 0u) ? (y[row] + total) : total;
+    }
+}

@@ -1,7 +1,6 @@
 #include "generic_vulkan_matmul.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -32,7 +31,6 @@ struct MatVecWorkspace {
     // same weight matrix again on every token.
     const void* resident_source = nullptr;
     size_t resident_bytes = 0;
-    uint64_t resident_fingerprint = 0;
     bool resident = false;
     std::mutex mutex;
 
@@ -81,16 +79,6 @@ bool CheckedProduct(size_t a, size_t b, size_t& out) {
     if (a != 0 && b > std::numeric_limits<size_t>::max() / a) return false;
     out = a * b;
     return true;
-}
-
-uint64_t FingerprintBytes(const void* data, size_t bytes) {
-    const auto* p = static_cast<const uint8_t*>(data);
-    uint64_t h = 1469598103934665603ull;
-    for (size_t i = 0; i < bytes; ++i) {
-        h ^= p[i];
-        h *= 1099511628211ull;
-    }
-    return h;
 }
 
 std::shared_ptr<MatVecWorkspace> CreateWorkspace(ggml_backend_t backend,
@@ -179,10 +167,7 @@ bool MatVec(int32_t device,
             float* output) {
     if (!weights || !input || !output || rows == 0 || cols == 0) return false;
     if (type != GGML_TYPE_IQ2_S && type != GGML_TYPE_MXFP4 &&
-        type != GGML_TYPE_F16 && type != GGML_TYPE_BF16 && type != GGML_TYPE_F32 &&
-        type != GGML_TYPE_Q2_K && type != GGML_TYPE_Q3_K &&
-        type != GGML_TYPE_Q4_K && type != GGML_TYPE_Q5_K &&
-        type != GGML_TYPE_Q6_K && type != GGML_TYPE_Q8_0) return false;
+        type != GGML_TYPE_BF16 && type != GGML_TYPE_F32) return false;
 
     const size_t row_bytes = ggml_row_size(type, cols);
     size_t required = 0;
@@ -214,15 +199,11 @@ bool MatVec(int32_t device,
     }
 
     std::lock_guard<std::mutex> workspace_lock(workspace->mutex);
-    const bool provider_staging = std::getenv("DEEP2_PROVIDER_VULKAN") != nullptr;
-    const uint64_t fingerprint = provider_staging ? 0 : FingerprintBytes(weights, required);
-    if (provider_staging || !workspace->resident || workspace->resident_source != weights ||
-        workspace->resident_bytes != required ||
-        (!provider_staging && workspace->resident_fingerprint != fingerprint)) {
+    if (!workspace->resident || workspace->resident_source != weights ||
+        workspace->resident_bytes != required) {
         ggml_backend_tensor_set(workspace->weight, weights, 0, required);
         workspace->resident_source = weights;
         workspace->resident_bytes = required;
-        workspace->resident_fingerprint = fingerprint;
         workspace->resident = true;
     }
     ggml_backend_tensor_set(workspace->activation, input, 0,
@@ -250,10 +231,7 @@ bool MatVecBatch(int32_t device,
     if (!slices || count == 0 || !inputs || !outputs || rows == 0 || cols == 0)
         return false;
     if (type != GGML_TYPE_IQ2_S && type != GGML_TYPE_MXFP4 &&
-        type != GGML_TYPE_F16 && type != GGML_TYPE_BF16 && type != GGML_TYPE_F32 &&
-        type != GGML_TYPE_Q2_K && type != GGML_TYPE_Q3_K &&
-        type != GGML_TYPE_Q4_K && type != GGML_TYPE_Q5_K &&
-        type != GGML_TYPE_Q6_K && type != GGML_TYPE_Q8_0)
+        type != GGML_TYPE_BF16 && type != GGML_TYPE_F32)
         return false;
     if (ggml_blck_size(type) <= 0 ||
         cols % static_cast<size_t>(ggml_blck_size(type)) != 0)

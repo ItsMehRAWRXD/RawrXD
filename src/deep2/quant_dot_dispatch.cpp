@@ -201,16 +201,7 @@ bool EndBatchImpl()
     g_batch_active = false;
     std::vector<QueuedDot> qs;
     qs.swap(g_queued);
-    if (qs.empty()) {
-        // Q4_K currently executes synchronously while a logical batch is open,
-        // so it contributes no queued entry. BeginBatchImpl still opens the
-        // device batch; close that native batch here or the next BeginBatch
-        // will be rejected as nested.
-        std::lock_guard<std::mutex> lk(g_gpu_mutex);
-        const bool closed = Gpu().EndQuantDotBatch();
-        QDTRACE_DISPATCH("EndBatch empty native_close=" << (int)closed);
-        return closed;
-    }
+    if (qs.empty()) return true;
     QDTRACE_DISPATCH("EndBatch queued=" << qs.size());
     std::lock_guard<std::mutex> lk(g_gpu_mutex);
     // RAWRXD_DEEP2_MOE_BATCH_CHUNK_001. One device batch holds BatchCapacity()

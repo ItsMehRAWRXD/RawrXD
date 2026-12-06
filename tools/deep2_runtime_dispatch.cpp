@@ -911,14 +911,6 @@ int main(int argc, char* argv[])
                         batchOk = QuantDot::EndBatch() && batchOk;
                     }
                     if (!batchOk) {
-                        const auto& br = QuantDot::LastReceipt();
-                        std::printf("  %s batch receipt: stage=%s index=%zu/%zu kind=%d n_in=%zu n_out=%zu packed=%zu q8=%zu out=%zu reason=%s\n",
-                                    kname,
-                                    br.fail_stage ? br.fail_stage : "none",
-                                    br.fail_index, br.batch_entries, br.fail_kind,
-                                    br.fail_n_in, br.fail_n_out, br.fail_packed_bytes,
-                                    br.fail_q8_bytes, br.fail_out_bytes,
-                                    br.fallback_reason ? br.fallback_reason : "<none>");
                         std::printf("  [FAIL] %s batched dispatch on %s\n", kname, t.name.c_str());
                         Check(false, "batched quant-dot dispatch executes");
                     } else {

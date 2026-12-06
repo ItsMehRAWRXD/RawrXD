@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <sstream>
+#include <algorithm>
 
 namespace RawrXD::Reap {
 
@@ -33,13 +34,15 @@ bool TryLoadCalibrationRanks(const std::string& path,
         }
         out.ranks.push_back(id);
     }
+    std::sort(out.ranks.begin(), out.ranks.end());
+    out.ranks.erase(std::unique(out.ranks.begin(), out.ranks.end()), out.ranks.end());
     if (out.ranks.size() < needRetained) {
         out.ranks.clear();
-        out.reason = "MISSING_INPUT:CALIBRATION_RANKS_INSUFFICIENT";
+        out.reason = "MISSING_INPUT:CALIBRATION_UNIQUE_RANKS_INSUFFICIENT";
         return false;
     }
     out.status = "SOURCE_WIRED_RANKS_LOADED";
-    out.reason = "CALIBRATION_RANKS_LOADED_BANK_REMAP_PENDING";
+    out.reason = "CALIBRATION_UNIQUE_RANKS_LOADED";
     return true;
 }
 

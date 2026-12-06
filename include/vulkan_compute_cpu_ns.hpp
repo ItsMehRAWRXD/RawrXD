@@ -353,11 +353,6 @@ public:
 
     // G-stream: release a named lease (completion-driven per-tile reclamation).
     void ReleaseLease(const std::string& name);
-    // BOT12 CR06: register a named device lease on the authoritative Deep2 backend
-    // (forwarded; the CPU wrapper owns no registry of its own).
-    void RegisterLease(const std::string& name, int lease) {
-        if (backend_) backend_->RegisterLease(name, lease);
-    }
 
     // ---- Weight pin residency ----------------------------------------------
     bool EnsurePinnedPackedWeight(const void* packed, size_t bytes,

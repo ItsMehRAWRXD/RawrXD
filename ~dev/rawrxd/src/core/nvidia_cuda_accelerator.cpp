@@ -160,42 +160,59 @@ bool NvidiaCudaAccelerator::resolveDriverFunctions() {
 // ============================================================================
 
 NvidiaGPUArch NvidiaCudaAccelerator::classifyArch(int ccMajor, int ccMinor) const {
+    // Conservative, explicit classification. Never infer a concrete architecture
+    // from "newer than known" — an unknown future major must stay Unknown so
+    // architecture-specific kernel dispatch is not selected blindly.
+    if (ccMinor < 0 || ccMinor > 9)
+        return NvidiaGPUArch::Unknown;
+
     switch (ccMajor) {
-    case 5:  return NvidiaGPUArch::Maxwell;
-    case 6:  return NvidiaGPUArch::Pascal;
-    case 7:  return (ccMinor >= 5) ? NvidiaGPUArch::Turing : NvidiaGPUArch::Volta;
-    case 8:  return (ccMinor >= 9) ? NvidiaGPUArch::Ada : NvidiaGPUArch::Ampere;
-    case 9:  return NvidiaGPUArch::Hopper;
-    case 10: return NvidiaGPUArch::Blackwell;
-    default: return (ccMajor > 10) ? NvidiaGPUArch::Blackwell : NvidiaGPUArch::Unknown;
+    case 5:  return NvidiaGPUArch::Maxwell;   // SM 5.x
+    case 6:  return NvidiaGPUArch::Pascal;    // SM 6.x
+    case 7:  return (ccMinor >= 5) ? NvidiaGPUArch::Turing : NvidiaGPUArch::Volta; // 7.0 / 7.5
+    case 8:  return (ccMinor >= 9) ? NvidiaGPUArch::Ada : NvidiaGPUArch::Ampere;   // 8.9 / 8.x
+    case 9:  return NvidiaGPUArch::Hopper;    // SM 9.0
+    case 10:                                  // SM 10.x — Blackwell (data-center)
+    case 12: return NvidiaGPUArch::Blackwell; // SM 12.x — Blackwell (consumer)
+    default: return NvidiaGPUArch::Unknown;   // Do NOT classify unknown majors as Blackwell
     }
 }
 
 uint32_t NvidiaCudaAccelerator::detectFeatures(int ccMajor, int ccMinor) const {
+    const NvidiaGPUArch arch = classifyArch(ccMajor, ccMinor);
+    if (arch == NvidiaGPUArch::Unknown)
+        return 0;
+
+    // Feature detection is driven by the linear SM version (major*10+minor),
+    // not by independent major/minor comparisons that wrongly exclude later
+    // architectures (e.g. SM 8.0/9.0/10.0 from INT8, or SM 10/12 from INT4).
+    const int sm = ccMajor * 10 + ccMinor;
+
     uint32_t features = 0;
-    features |= static_cast<uint32_t>(NvidiaFeatureFlag::FP16);  // All modern GPUs
     features |= static_cast<uint32_t>(NvidiaFeatureFlag::FP64);
 
-    if (ccMajor >= 7) { // Volta+
+    if (sm >= 53)
+        features |= static_cast<uint32_t>(NvidiaFeatureFlag::FP16);
+
+    if (sm >= 70) { // Volta+
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::TensorCores);
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::CoopGroups);
     }
-    if (ccMajor >= 7 && ccMinor >= 5) { // Turing+
+    if (sm >= 75) { // Turing+
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::INT8);
+        features |= static_cast<uint32_t>(NvidiaFeatureFlag::INT4);
     }
-    if (ccMajor >= 8) { // Ampere+
+    if (sm >= 80) { // Ampere+
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::BF16);
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::TF32);
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::AsyncCopy);
-        features |= static_cast<uint32_t>(NvidiaFeatureFlag::FlashAttn);
     }
-    if (ccMajor >= 8 && ccMinor >= 9) { // Ada+
-        features |= static_cast<uint32_t>(NvidiaFeatureFlag::INT4);
-    }
-    if (ccMajor >= 9) { // Hopper+
+    if (sm >= 89) // Ada / Hopper+
         features |= static_cast<uint32_t>(NvidiaFeatureFlag::FP8);
-        features |= static_cast<uint32_t>(NvidiaFeatureFlag::MIG);
-    }
+
+    // MIG and FlashAttn are intentionally NOT inferred from compute
+    // capability. They require explicit device capability queries and a
+    // verified executable implementation before being advertised.
     return features;
 }
 
@@ -204,10 +221,21 @@ uint32_t NvidiaCudaAccelerator::detectFeatures(int ccMajor, int ccMinor) const {
 // ============================================================================
 
 NvidiaAccelResult NvidiaCudaAccelerator::initialize(int preferredDevice) {
+    // Acquire the mutex BEFORE the initialized check so a concurrent caller
+    // cannot observe a half-initialized state and early-return. The flag is
+    // re-checked under the lock (double-checked locking with the atomic).
+    std::lock_guard<std::mutex> lock(m_mutex);
+
     if (m_initialized.load(std::memory_order_acquire)) {
+        if (preferredDevice >= 0 && preferredDevice != m_activeDevice) {
+            return NvidiaAccelResult::error(
+                "Backend initialized on another device", -4);
+        }
         return NvidiaAccelResult::ok("NVIDIA CUDA already initialized");
     }
-    std::lock_guard<std::mutex> lock(m_mutex);
+
+    if (preferredDevice < 0)
+        preferredDevice = 0;
 
     fprintf(stderr, "[NVIDIA] Initializing CUDA backend (Driver API)...\n");
 

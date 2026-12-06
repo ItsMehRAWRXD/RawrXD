@@ -1547,8 +1547,10 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
     // memory, which crashes the first kernel that tries to read a weight.
     static Reader* g_reader = nullptr;
     static std::shared_ptr<::Deep2::GGUFLoader> g_sharded_loader;
+    static std::shared_ptr<TensorProvider> g_sharded_provider;
     if (g_reader) { g_reader->Close(); delete g_reader; g_reader = nullptr; }
     g_sharded_loader.reset();
+    g_sharded_provider.reset();
     std::map<std::string, std::string> meta;
     uint64_t tensor_count = 0, kv_count = 0;
     uint64_t source_bytes = 0;
@@ -1557,7 +1559,14 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
     const bool canonical_shards =
         ParseCanonicalShardPath(path, shard_prefix, shard_index, shard_count);
     const bool isSharded = canonical_shards;
-    if (isSharded) {
+    const bool providerMode = std::getenv("RAWRXD_REAP_ROM_MANIFEST") != nullptr ||
+                              std::getenv("RAWRXD_REAPSELF_PACKAGE") != nullptr;
+    // A configured ROM provider must also cover a single-file GGUF.  The
+    // physical backend is not limited to canonical -00001-of-NNNN names;
+    // leaving this case on the legacy mapped branch silently defeats bounded
+    // residency while still reporting a backend binding to the runtime.
+    const bool providerPath = isSharded || providerMode;
+    if (providerPath) {
         // The legacy Reader maps one GGUF only.  A canonical split model must
         // be loaded through the shared no-copy loader so every descriptor and
         // payload pointer comes from its owning shard.  Keeping the loader in
@@ -1566,7 +1575,8 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
         ::GGUFLoadOptions options;
         options.loadTensors = true;
         options.verbose = false;
-        options.mmap = true;
+        options.metadataOnly = providerMode;
+        options.mmap = !providerMode;
         const ::Deep2::GGUFLoadResult loaded =
             ::Deep2::GGUFLoader::Load(path.c_str(), options);
         if (!loaded.success || !loaded.loader) {
@@ -1575,6 +1585,13 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
         }
         g_sharded_loader = loaded.loader;
         meta = g_sharded_loader->getMetaAllStrings();
+        const auto shardPaths = canonical_shards
+            ? CanonicalShardPaths(path, shard_prefix, shard_count)
+            : std::vector<std::string>{path};
+        std::vector<std::string> providerPaths;
+        providerPaths.reserve(shardPaths.size());
+        for (const auto& shard : shardPaths) providerPaths.push_back(shard);
+        if (providerMode) g_sharded_provider = std::make_shared<ShardedFileTensorProvider>(std::move(providerPaths));
         source_bytes = g_sharded_loader->mappedBytes();
         trace("shard-loader-ready");
         g_last.shard_count = g_sharded_loader->shardCount();
@@ -1584,8 +1601,11 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
         g_last.tensors.reserve(names.size());
         for (const std::string& name : names) {
             const ::Deep2::GGUFTensor* source = g_sharded_loader->getTensor(name);
-            if (!source || !source->data || source->sizeBytes == 0 || source->shape.empty()) {
-                g_last.error = "multi-shard tensor is not fully mapped: " + name;
+            if (!source || source->sizeBytes == 0 || source->shape.empty() ||
+                (!providerMode && !source->data)) {
+                g_last.error = providerMode
+                    ? "multi-shard tensor has invalid provider metadata: " + name
+                    : "multi-shard tensor is not fully mapped: " + name;
                 g_last.tensors.clear();
                 return g_last;
             }
@@ -1603,8 +1623,26 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
             t.gguf_type = static_cast<uint32_t>(source->type);
             t.ggml_type = static_cast<ggml_type>(t.gguf_type);
             t.rel_offset = source->tensorOffset;
-            t.data = source->data;
             t.bytes = source->sizeBytes;
+            if (providerMode) {
+                if (!g_sharded_provider || source->shardId >= g_last.shard_count) {
+                    g_last.error = "multi-shard tensor has invalid provider location: " + name;
+                    g_last.tensors.clear();
+                    return g_last;
+                }
+                t.storage = TensorStorageMode::ProviderBacked;
+                t.location = TensorLocation{source->shardId, source->fileOffset, t.bytes};
+                t.provider = g_sharded_provider;
+                t.data = nullptr;
+            } else {
+                t.storage = TensorStorageMode::ResidentMapped;
+                // Keep the physical descriptor populated in the mapped mode
+                // as well.  Consumers that compare mapped and provider
+                // ingestion must see the same shard-relative identity; the
+                // resident pointer remains the fast compatibility path.
+                t.location = TensorLocation{source->shardId, source->fileOffset, t.bytes};
+                t.data = source->data;
+            }
             // GGML_TYPE_COUNT in this tree predates any future GGUF type.  A
             // native type must never be handed to ggml's trait table.
             t.deep2_native = t.gguf_type >= static_cast<uint32_t>(GGML_TYPE_COUNT);

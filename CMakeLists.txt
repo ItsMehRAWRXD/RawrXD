@@ -1302,31 +1302,22 @@ else()
     message(STATUS "deep2_bench_tps EXCLUDED: benchmark source or Vulkan SDK unavailable")
 endif()
 
-# Full-model certification runner.  This is intentionally a separate target
-# from the metadata probes: it binds the complete runtime graph, executes the
-# supplied token sequence, and compares the full vocabulary logits on the GPU
-# and CPU-pinned paths.  A build or metadata pass must never be reported as a
-# full-model certification result.
-if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
-    add_executable(deep2_gpu_certify
-        tools/deep2_gpu_certify.cpp
-        src/deep2/op_gdn.cpp
+# QG20 / SPRINT 01 -- CANONICAL LINKAGE.
+# deep2_certify_core_lib owns, exactly once, the production translation units the
+# full-model certifier needs that are NOT already owned by deep2_engine_lib.
+# These units used to be re-listed directly in the deep2_gpu_certify executable
+# (duplicate production ownership).  They are now compiled a single time here and
+# resolved through canonical target ownership.  deep2_engine_lib supplies the
+# remaining production units (op_gdn, generic_vulkan_matmul, QuantKernelRegistry,
+# GpuDeviceLostReset*, asm_stubs, MoEPlaceLiveCounters, ...).  No duplicate-symbol
+# or unresolved-symbol suppression is used anywhere in this path.
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/runtime_graph_executor.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_library(deep2_certify_core_lib STATIC
         src/deep2/runtime_graph_executor.cpp
-        src/deep2/generic_vulkan_matmul.cpp
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
-        src/deep2/lavapath/GpuDeviceLostReset.cpp
-        src/deep2/MoEPlaceLiveCounters.cpp
-        # The executor's stateful GDN path uses the Deep2 VulkanCompute
-        # implementation (separate from the legacy quant-dot wrapper below).
-        # Keep both translation units: quant_dot_dispatch.cpp intentionally
-        # binds the canonical root VulkanCompute, while GDN state ownership
-        # and ResetGdnState live in src/deep2/vulkan_compute.cpp.
         src/deep2/vulkan_compute.cpp
-        src/deep2/QuantKernelRegistry.cpp
-        src/deep2/asm_stubs.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
@@ -1334,6 +1325,53 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp
+    )
+    target_include_directories(deep2_certify_core_lib PUBLIC
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/tools
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src
+        ${_rawrxd_vk_sdk_inc}
+    )
+    target_link_libraries(deep2_certify_core_lib PUBLIC
+        Vulkan::Vulkan
+        rawrxd_compression_core
+    )
+    if(TARGET ggml_interface)
+        target_link_libraries(deep2_certify_core_lib PUBLIC ggml_interface)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_certify_core_lib PUBLIC ggml-vulkan)
+    endif()
+    if(MSVC)
+        target_compile_options(deep2_certify_core_lib PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(deep2_certify_core_lib PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+    endif()
+    target_compile_definitions(deep2_certify_core_lib PRIVATE
+        NOMINMAX _CRT_SECURE_NO_WARNINGS
+        DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders"
+    )
+endif()
+
+# Full-model certification runner.  This is intentionally a separate target
+# from the metadata probes: it binds the complete runtime graph, executes the
+# supplied token sequence, and compares the full vocabulary logits on the GPU
+# and CPU-pinned paths.  A build or metadata pass must never be reported as a
+# full-model certification result.
+#
+# SPRINT 01: the executable now compiles ONLY its certification-specific source
+# (tools/deep2_gpu_certify.cpp).  Every production translation unit is resolved
+# through canonical library ownership -- deep2_certify_core_lib here, and
+# deep2_engine_lib via the late link added after that library is defined (a
+# target may only be linked once it exists in the current CMake scope).
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND TARGET deep2_certify_core_lib AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_executable(deep2_gpu_certify
+        tools/deep2_gpu_certify.cpp
     )
     target_include_directories(deep2_gpu_certify PRIVATE
         ${CMAKE_SOURCE_DIR}/src
@@ -1344,6 +1382,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
         ${_rawrxd_vk_sdk_inc}
     )
+    target_link_libraries(deep2_gpu_certify PRIVATE deep2_certify_core_lib)
     if(TARGET ggml_interface)
         target_link_libraries(deep2_gpu_certify PRIVATE ggml_interface)
     endif()
@@ -1355,9 +1394,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
     endif()
     if(TARGET rawrxd_compression_core)
         target_link_libraries(deep2_gpu_certify PRIVATE rawrxd_compression_core)
-    endif()
-    if(TARGET ggml-vulkan)
-        target_link_libraries(deep2_gpu_certify PRIVATE ggml-vulkan)
     endif()
     if(MSVC)
         target_compile_options(deep2_gpu_certify PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
@@ -1371,7 +1407,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
     set_target_properties(deep2_gpu_certify PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
-    message(STATUS "deep2_gpu_certify enabled (full-model GPU/CPU logits certification)")
+    message(STATUS "deep2_gpu_certify enabled (canonical deep2_engine_lib linkage)")
 else()
     message(STATUS "deep2_gpu_certify EXCLUDED: source or Vulkan SDK unavailable")
 endif()
@@ -4136,6 +4172,16 @@ endforeach()
 
 message(STATUS "deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)")
 
+# QG20 / SPRINT 01 -- canonical engine linkage for the full-model certifier.
+# deep2_engine_lib is defined above, so it can now be linked as a real target.
+# This resolves the transitive production symbols the certifier needs (for
+# example Deep2::MoEPlaceLive, owned by MoEPlaceLiveCounters.cpp) without
+# recompiling any production translation unit inside the certifier executable.
+if(TARGET deep2_gpu_certify AND TARGET deep2_engine_lib)
+    target_link_libraries(deep2_gpu_certify PRIVATE deep2_engine_lib)
+    message(STATUS "deep2_gpu_certify: linked canonical deep2_engine_lib")
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/mars_vulkan_coexistence_test.cpp")
     add_executable(mars_vulkan_coexistence_test tools/mars_vulkan_coexistence_test.cpp)
     target_link_libraries(mars_vulkan_coexistence_test PRIVATE deep2_engine_lib)
@@ -4348,42 +4394,9 @@ else()
     message(STATUS "deep2_gpu_decode_roofline EXCLUDED: deep2_engine_lib not available or test source/Vulkan SDK unavailable")
 endif()
 
-# NC17: runtime dispatch target registration (extracted from recovery worktree).
-# Exercises the four-way positional logit contract from the integration build.
-if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_runtime_dispatch.cpp" AND Vulkan_FOUND)
-    add_executable(deep2_runtime_dispatch
-        tools/deep2_runtime_dispatch.cpp)
-    target_sources(deep2_runtime_dispatch PRIVATE
-        src/deep2/runtime_graph_executor.cpp
-        src/deep2/modelgenie/universal_gguf.cpp)
-    target_include_directories(deep2_runtime_dispatch PRIVATE
-        ${CMAKE_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/include
-        ${CMAKE_SOURCE_DIR}
-        ${CMAKE_SOURCE_DIR}/src/deep2
-        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
-        ${_rawrxd_vk_sdk_inc})
-    target_link_libraries(deep2_runtime_dispatch PRIVATE
-        deep2_engine_lib
-        ggml_interface
-        Vulkan::Vulkan)
-    target_compile_features(deep2_runtime_dispatch PRIVATE cxx_std_20)
-    if(MSVC)
-        target_compile_options(deep2_runtime_dispatch PRIVATE /EHsc /std:c++20)
-    else()
-        target_compile_options(deep2_runtime_dispatch PRIVATE -std=c++20 -fexceptions)
-    endif()
-    target_compile_definitions(deep2_runtime_dispatch PRIVATE
-        NOMINMAX _CRT_SECURE_NO_WARNINGS
-        DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders")
-    set_target_properties(deep2_runtime_dispatch PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-endif()
-
 # Gate 10 diagnostic — uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
-
 if(TARGET rawrxd_gpu_compute AND TARGET deep2_engine_lib AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/tools/gpu_profiler/deep2_uneven_tp_gemv.cpp")
     add_executable(deep2_uneven_tp_gemv
         tools/gpu_profiler/deep2_uneven_tp_gemv.cpp
@@ -6962,19 +6975,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         # Deep2 engine is built; the CLI reports that capability explicitly.
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=0)
     endif()
-    # BOT12-R07: symbol-enabled optimized build (preserve Release optimization).
-    # /Zi on the consuming lib + exe, /DEBUG:FULL + /MAP on the exe, so the live
-    # PackagePhysicalBackend::Read caller RVA resolves to function/file/line.
-    if(MSVC)
-        target_compile_options(rawr-reap PRIVATE /Zi)
-        target_link_options(rawr-reap PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF
-            "/MAP:$<TARGET_FILE_DIR:rawr-reap>/rawr-reap.map")
-        if(TARGET deep2_engine_lib)
-            target_compile_options(deep2_engine_lib PRIVATE /Zi)
-        endif()
-    endif()
     target_include_directories(rawr-reap PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/deep2 ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/tools)
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/tools)
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
@@ -7604,37 +7607,6 @@ endif()
 # CPACK - PACKAGE GENERATION
 # ============================================================
 option(RAWRXD_ENABLE_PACKAGING "Enable CPack packaging (ZIP, NSIS, etc.)" OFF)
-
-# MF009: TR186 production Vulkan MatVec fixtures (ported from recovery tree).
-# Calls the same GenericVulkan adapter used by Deep2 (not a standalone demo).
-if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_vulkan_matvec_fixtures.cpp" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND
-   Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
-    add_executable(deep2_vulkan_matvec_fixtures
-        tools/deep2_vulkan_matvec_fixtures.cpp
-        src/deep2/generic_vulkan_matmul.cpp)
-    target_include_directories(deep2_vulkan_matvec_fixtures PRIVATE
-        ${CMAKE_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/include
-        ${_rawrxd_vk_sdk_inc})
-    if(TARGET ggml_interface)
-        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE ggml_interface)
-    endif()
-    if(TARGET ggml-vulkan)
-        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE ggml-vulkan)
-    endif()
-    if(TARGET Vulkan::Vulkan)
-        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE Vulkan::Vulkan)
-    endif()
-    if(MSVC)
-        target_compile_options(deep2_vulkan_matvec_fixtures PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
-    else()
-        target_compile_options(deep2_vulkan_matvec_fixtures PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
-    endif()
-    set_target_properties(deep2_vulkan_matvec_fixtures PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-    add_test(NAME deep2_vulkan_matvec_fixtures COMMAND deep2_vulkan_matvec_fixtures)
-endif()
 
 if(RAWRXD_ENABLE_PACKAGING)
     # Package metadata

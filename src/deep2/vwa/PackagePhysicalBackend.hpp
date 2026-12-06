@@ -13,8 +13,6 @@
 
 #include <cstdlib>
 #include <cstdio>
-#include <atomic>
-#include <intrin.h>
 #include <string>
 
 namespace Deep2 {
@@ -44,31 +42,6 @@ public:
     bool Read(uint32_t shard, uint64_t off, uint64_t n, void* dst) override {
         (void)shard;
         if (!open_) return false;
-        // BOT12-R R05/R06: one-shot runtime caller capture at the physical
-        // acquisition boundary. The return address is symbolized offline
-        // against the executable PDB (addr2line / llvm-symbolizer) to identify
-        // the ACTUAL compiled weight resolver (no speculative source tracing).
-        if (const char* st = std::getenv("RAWRXD_BOT12_STACK"); st && st[0] == '1' && st[1] == '\0') {
-            static std::atomic<bool> s_once{false};
-            if (!s_once.exchange(true)) {
-                const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-                HMODULE module = nullptr;
-                if (GetModuleHandleExW(
-                        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                        reinterpret_cast<LPCWSTR>(caller), &module)) {
-                    const auto base = reinterpret_cast<std::uintptr_t>(module);
-                    const auto rva = caller - base;
-                    wchar_t path[32768]{};
-                    GetModuleFileNameW(module, path, 32768);
-                    std::fprintf(stderr, "[BOT12_CALLER] ret=%p base=%p rva=0x%llX off=%llu n=%llu\n",
-                                 reinterpret_cast<void*>(caller), reinterpret_cast<void*>(base),
-                                 (unsigned long long)rva, (unsigned long long)off, (unsigned long long)n);
-                    std::fwprintf(stderr, L"[BOT12_MODULE] %ls\n", path);
-                    std::fflush(stderr);
-                }
-            }
-        }
         std::string error;
         return reader_.readLogicalRange(off, n, dst, error);
     }
@@ -110,32 +83,6 @@ public:
     // quantized kernels (no assembly / no duplicate VRAM allocation).
     bool ReadDeviceSpans(uint64_t off, uint64_t n, std::vector<DeviceSpan>& spans) {
         return reader_.decodeRangeToDevice(off, n, spans);
-    }
-    // BOT12: expose native device acquisition through the universal base
-    // interface (shard ignored; single logical package space).
-    bool HasNativeDeviceAcquisition() const override { return open_; }
-    // BOT12 DL01: assemble [off,off+n) into one contiguous device lease.
-    bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) override {
-        (void)shard;
-        if (!open_ || !deviceAssembler_) return false;
-        return reader_.assembleRangeDevice(off, n, deviceAssembler_, leaseOut);
-    }
-    bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
-                         std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
-        (void)shard;
-        if (!open_) return false;
-        std::vector<DeviceSpan> internal;
-        if (!reader_.decodeRangeToDevice(off, n, internal)) return false;
-        spans.clear();
-        spans.reserve(internal.size());
-        for (const auto& s : internal) {
-            IPhysicalBackend::DeviceSpan o;
-            o.lease = s.lease;
-            o.logicalOffset = s.logicalOffset;
-            o.decodedBytes = s.decodedBytes;
-            spans.push_back(o);
-        }
-        return true;
     }
 
 private:

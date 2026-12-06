@@ -4228,21 +4228,6 @@ bool VulkanCompute::EndFusedLayer() {
         return false;
     }
     const uint64_t completeNs=nowNs();
-    // 085a-3 UNIT007: cumulative fence-wait accounting.
-    {
-        static std::atomic<uint64_t> s_waits{0}, s_waitNs{0};
-        const uint64_t w = completeNs - fusedWaitStartNs;
-        s_waitNs.fetch_add(w, std::memory_order_relaxed);
-        const uint64_t n = s_waits.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (n % 5 == 0)
-            std::fprintf(stderr, "[FENCE_085a3] waits=%llu total_ms=%llu last_ms=%llu\n",
-                (unsigned long long)n, (unsigned long long)(s_waitNs.load(std::memory_order_relaxed)/1000000ull),
-                (unsigned long long)(w/1000000ull));
-        std::fflush(stderr);
-    }
-    // 091-C: fused fence signaled => all recorded staging copies completed.
-    // Safe to reset the arena bump offset (reuse ranges for the next layer).
-    stagingUsed_ = 0;
     // rawrxd.perf.v1: fused submit (P04) + fence blocking (P01). The submit is
     // async; the dominant cost is the fence wait, never labelled GPU execution.
     if (rawrxd::perf::Recorder::instance().enabled()) {
@@ -6203,78 +6188,36 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
 
 int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
     if (lostSeq_.lost || !bytes || size == 0) return -1;
-    const auto tk0 = std::chrono::steady_clock::now();
     DeviceBuf dst{};
-    // 091-B: reuse a compatible pooled device buffer (size >= requested).
-    {
-        std::lock_guard<std::mutex> lk(leaseMu_);
-        for (auto it = devicePool_.begin(); it != devicePool_.end(); ++it) {
-            if (it->size >= size) {
-                dst = std::move(*it);
-                devicePool_.erase(it);
-                devicePoolBytes_ -= dst.size;
-                break;
-            }
-        }
-    }
-    if (!dst) {
     if (!createBuffer(size,
                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                           VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst))
         return -1;
-    }
-    {
-        static std::atomic<uint64_t> s_n{0}, s_allocNs{0};
-        const auto tk1 = std::chrono::steady_clock::now();
-        s_allocNs.fetch_add((uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(tk1-tk0).count(), std::memory_order_relaxed);
-        if (s_n.fetch_add(1, std::memory_order_relaxed) % 50 == 0)
-            std::fprintf(stderr, "[UPLOAD_085a] calls=%llu alloc_ms=%llu\n",
-                (unsigned long long)s_n.load(std::memory_order_relaxed),
-                (unsigned long long)(s_allocNs.load(std::memory_order_relaxed)/1000000ull));
-        std::fflush(stderr);
-    }
     if (fused_) {
-        // 091-C: persistent staging arena with aligned bump suballocation. Each
-        // unfinished copy gets a UNIQUE range; the arena is reset only after the
-        // fused fence signals in EndFusedLayer. Growth retires the old page via
-        // pendingDeviceBufferFrees_ (freed after fence) — never destroys a page
-        // still referenced by a recorded command.
-        const size_t need = (size + 3u) / 4u * 4u;
-        if (stagingUsed_ + need > stagingCap_ || !stagingArena_) {
-            const size_t newCap = (stagingUsed_ + need + (1u << 22) + 3u) / 4u * 4u;
-            DeviceBuf nb{};
-            if (!createBuffer(newCap,
-                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
-                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, nb)) {
-                destroyBuffer(dst);
-                return -1;
-            }
-            if (stagingArena_ && stagingUsed_) {
-                if (!recordCopy(fusedCmd_, stagingArena_, nb, stagingUsed_, 0, 0)) {
-                    destroyBuffer(nb); destroyBuffer(dst); return -1;
-                }
-                pendingDeviceBufferFrees_.push_back(std::move(stagingArena_));
-            }
-            stagingArena_ = nb;
-            stagingCap_ = newCap;
+        DeviceBuf staging{};
+        if (!createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging)) {
+            destroyBuffer(dst);
+            return -1;
         }
         void* mapped = nullptr;
-        if (vkMapMemory(device_, stagingArena_.memory, stagingUsed_, need, 0, &mapped) != VK_SUCCESS) {
+        if (vkMapMemory(device_, staging.memory, 0, size, 0, &mapped) != VK_SUCCESS) {
+            destroyBuffer(staging);
             destroyBuffer(dst);
             return -1;
         }
         std::memcpy(mapped, bytes, size);
-        vkUnmapMemory(device_, stagingArena_.memory);
-        if (!recordCopy(fusedCmd_, stagingArena_, dst, size, stagingUsed_, 0)) {
+        vkUnmapMemory(device_, staging.memory);
+        if (!recordCopy(fusedCmd_, staging, dst, size)) {
+            destroyBuffer(staging);
             destroyBuffer(dst);
             return -1;
         }
-        stagingUsed_ += need;
         recordComputeBarrier(fusedCmd_);
+        pendingDeviceBufferFrees_.push_back(std::move(staging));
         const int lease = AcquireDeviceLease(std::move(dst));
         if (lease < 0 && dst) destroyBuffer(dst);
         return lease;
@@ -11648,18 +11591,7 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
     if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size()) return;
     DeviceLease& l = deviceLeases_[id];
     if (l.refcount > 0) --l.refcount;
-    if (l.refcount == 0 && l.buf) {
-        // 091-B: return compatible device-local buffers to a bounded pool
-        // instead of destroying; reused by UploadDeviceLease. Bounded to avoid
-        // unbounded VRAM growth.
-        const size_t cap = 512ull * 1024ull * 1024ull;
-        if (devicePoolBytes_ + l.buf.size <= cap) {
-            devicePoolBytes_ += l.buf.size;
-            devicePool_.push_back(std::move(l.buf));
-        } else {
-            destroyBuffer(l.buf);
-        }
-    }
+    if (l.refcount == 0 && l.buf) destroyBuffer(l.buf);
 }
 
 // G06: complete a ticket by transferring the device-resident result into a

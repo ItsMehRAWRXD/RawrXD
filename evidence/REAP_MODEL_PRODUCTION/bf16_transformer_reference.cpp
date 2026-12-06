@@ -75,7 +75,7 @@ struct Ref {
     std::string gguf; std::vector<SrcTensor> T; uint64_t ds=0;
     int nL=0,nH=0,nKV=0,nE=0,nFF=0,ropeDim=0; double eps=1e-5, freqBase=10000.0; int bos=1;
     std::vector<uint16_t> vocab; int nV=0;
-    std::string capDir; bool cap=false;
+    std::string capDir; bool cap=false; uint64_t capCount=0;
     std::map<std::string,std::vector<float>> wcache;
     // Bounded weight cache (batch 074 memory correction): never materialize the
     // full model. Budget in bytes (REF_WCACHE_MB, default 1024). On overflow the
@@ -177,6 +177,7 @@ struct Ref {
         if(!cap) return;
         std::ofstream o(capDir+"/"+name+".bin",std::ios::binary);
         o.write((const char*)v.data(),(std::streamsize)(v.size()*sizeof(float)));
+        ++capCount;
     }
 
     std::vector<float> forward(const std::vector<int>& toks){
@@ -195,11 +196,11 @@ struct Ref {
             int tok=toks[t];
             if(tok<0||tok>=nV) chkFail("token_id",-1,t,(uint64_t)tok,(uint64_t)nV,"token_embd");
             for(int i=0;i<nE;++i) h[i]=emb[(uint64_t)tok*nE+i];
-            if(t==0) capWrite("t0_embed",h);
+            if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_embed",t); capWrite(b,h); }
             for(int l=0;l<nL;++l){
                 std::string pfx="blk."+std::to_string(l)+".";
                 auto x=rmsnorm(h,pfx+"attn_norm.weight");
-                if(t==0){ char b[64]; std::snprintf(b,sizeof b,"t0_l%d_attn_norm",l); capWrite(b,x); }
+                if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_l%d_attn_norm",t,l); capWrite(b,x); }
                 // Q [nH*hd=nE], K [nKV*hd=kvW], V [nKV*hd=kvW]
                 auto q=W(pfx+"attn_q.weight",(uint64_t)nE*nE);
                 auto kw=W(pfx+"attn_k.weight",(uint64_t)nE*kvW);
@@ -210,7 +211,7 @@ struct Ref {
                 std::vector<float> Q(nE,0),Kcur(kvW,0),Vcur(kvW,0);
                 for(int r=0;r<nE;++r){ double a=0; const float* qr=&q[(size_t)r*nE]; for(int cc=0;cc<nE;++cc)a+=(double)qr[cc]*x[cc]; Q[r]=(float)a; }
                 for(int r=0;r<kvW;++r){ double a=0,b=0; const float* kr=&kw[(size_t)r*nE]; const float* vr=&vw[(size_t)r*nE]; for(int cc=0;cc<nE;++cc){a+=(double)kr[cc]*x[cc]; b+=(double)vr[cc]*x[cc];} Kcur[r]=(float)a; Vcur[r]=(float)b; }
-                if(t==0){ char b[64]; std::snprintf(b,sizeof b,"t0_l%d_Q",l); capWrite(b,Q); std::snprintf(b,sizeof b,"t0_l%d_K",l); capWrite(b,Kcur); std::snprintf(b,sizeof b,"t0_l%d_V",l); capWrite(b,Vcur); }
+                if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_l%d_Q",t,l); capWrite(b,Q); std::snprintf(b,sizeof b,"t%d_l%d_K",t,l); capWrite(b,Kcur); std::snprintf(b,sizeof b,"t%d_l%d_V",t,l); capWrite(b,Vcur); }
                 rope(Q,nH,t,"Q",l); rope(Kcur,nKV,t,"K",l);
                 // append to per-layer cache (position-major)
                 K[l].insert(K[l].end(),Kcur.begin(),Kcur.end());
@@ -242,18 +243,18 @@ struct Ref {
                         attn[hh*hd+d]=(float)acc;
                     }
                 }
-                if(t==0){ char b[64]; std::snprintf(b,sizeof b,"t0_l%d_attn",l); capWrite(b,attn); }
+                if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_l%d_attn",t,l); capWrite(b,attn); }
                 auto ow=W(pfx+"attn_output.weight",(uint64_t)nE*nE);
                 std::vector<float> proj(nE,0); for(int r=0;r<nE;++r){double a=0;const float* o=&ow[(size_t)r*nE];for(int c=0;c<nE;++c)a+=(double)o[c]*attn[c]; proj[r]=(float)a;}
                 for(int i=0;i<nE;++i) h[i]+=proj[i];
-                if(t==0){ char b[64]; std::snprintf(b,sizeof b,"t0_l%d_proj",l); capWrite(b,proj); }
+                if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_l%d_proj",t,l); capWrite(b,proj); }
                 auto x2=rmsnorm(h,pfx+"ffn_norm.weight");
                 auto g=W(pfx+"ffn_gate.weight",(uint64_t)nFF*nE), up=W(pfx+"ffn_up.weight",(uint64_t)nFF*nE), dn=W(pfx+"ffn_down.weight",(uint64_t)nE*nFF);
                 std::vector<float> mid(nFF);
                 for(int r=0;r<nFF;++r){double a=0,b=0;const float* gr=&g[(size_t)r*nE];const float* ur=&up[(size_t)r*nE];for(int c=0;c<nE;++c){a+=(double)gr[c]*x2[c]; b+=(double)ur[c]*x2[c];} float gv=(float)a; float silu=(float)(gv/(1.0+std::exp(-(double)gv))); mid[r]=silu*(float)b;}
                 std::vector<float> ff(nE,0); for(int r=0;r<nE;++r){double a=0;const float* dr=&dn[(size_t)r*nFF];for(int c=0;c<nFF;++c)a+=(double)dr[c]*mid[c]; ff[r]=(float)a;}
                 for(int i=0;i<nE;++i) h[i]+=ff[i];
-                if(t==0){ char b[64]; std::snprintf(b,sizeof b,"t0_l%d_ff",l); capWrite(b,ff); std::snprintf(b,sizeof b,"t0_l%d_h",l); capWrite(b,h); }
+                if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_l%d_ff",t,l); capWrite(b,ff); std::snprintf(b,sizeof b,"t%d_l%d_h",t,l); capWrite(b,h); }
             }
             if(cap){ char b[64]; std::snprintf(b,sizeof b,"t%d_final_h",t); capWrite(b,h); }
         }
@@ -265,7 +266,16 @@ struct Ref {
         if((int)lm.size()!=nV*nE){ std::printf("REF_LM_SIZE_FAIL lm=%zu want=%d\n",lm.size(),nV*nE); std::exit(6); }
         std::vector<float> z(nV);
         for(int v=0;v<nV;++v){double a=0;const float* l=&lm[(size_t)v*nE];for(int c=0;c<nE;++c)a+=(double)l[c]*xf[c]; z[v]=(float)a;}
-        if(cap){ capWrite("final_norm",xf); capWrite("logits",z); }
+        if(cap){ capWrite("final_norm",xf); capWrite("logits",z);
+            // Capture completeness receipt: per position we emit embed(1)+per layer
+            // (attn_norm,Q,K,V,attn,proj,ff,h = 8) + final_h(1) = 8*nL+2 per position,
+            // plus final_norm+logits (2).
+            uint64_t perPos=(uint64_t)(8*nL+2);
+            uint64_t expected=perPos*(uint64_t)seq + 2;
+            std::printf("REF_CAPTURE_COMPLETENESS positions=%d per_position=%llu expected=%llu actual=%llu %s\n",
+                seq,(unsigned long long)perPos,(unsigned long long)expected,
+                (unsigned long long)capCount, capCount==expected?"PASS":"FAIL");
+        }
         // Memory receipt: separate accounting for weights / KV / capture.
         std::printf("REF_MEM weights_peak=%llu kv_peak=%llu wcache_budget=%llu evictions=%llu cap=%d\n",
             (unsigned long long)wcachePeak,(unsigned long long)kvPeak,

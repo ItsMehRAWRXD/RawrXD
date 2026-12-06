@@ -26,7 +26,6 @@
 #include <thread>
 #include <queue>
 #include <chrono>
-#include "deep2/vwa/VwaPhysical.hpp"  // BOT12: IPhysicalBackend full type
 #include "GhostCache.hpp"
 
 namespace Deep2 {
@@ -276,34 +275,18 @@ public:
 // ============================================================================
 class ElasticResidencyManager {
 public:
-    enum class StorageDomain : uint8_t { Host, Device };
     struct RangeRequest {
         std::string tensorName;
         uint64_t byteOffset = 0;
         uint64_t byteLength = 0;
         uint32_t alignment = 4096;
-        // BOT12 ER07/ER08: default Host preserves existing callers. Device
-        // requests native reconstruction; deviceId is the requested physical GPU
-        // (validated against the backend's placement, not blindly trusted).
-        StorageDomain storageDomain = StorageDomain::Host;
-        int deviceId = -1;
-    };
-    struct DeviceSpanRef {
-        int lease = -1;
-        uint64_t logicalOffset = 0;
-        uint32_t decodedBytes = 0;
     };
     struct RangeHandle {
         uint64_t leaseId = 0;
-        void* cpuPtr = nullptr;       // valid ONLY for StorageDomain::Host
+        void* cpuPtr = nullptr;
         uint64_t byteOffset = 0;
         uint64_t byteLength = 0;
         bool ready = false;
-        // BOT12 ER09: device-backed handle. cpuPtr is null for device handles;
-        // validity is the device lease + spans, consumed by native GEMV.
-        StorageDomain storageDomain = StorageDomain::Host;
-        int deviceId = -1;
-        std::vector<DeviceSpanRef> deviceSpans;
     };
     ElasticResidencyManager();
     ~ElasticResidencyManager();
@@ -329,12 +312,6 @@ public:
 
     // Pluggable NVMe/file/memory backend for Cold→RAM (VWA physical authority).
     void SetPhysicalBackend(vwa::IPhysicalBackend* backend);
-    // BOT12 DL01: assemble [off,off+n) into one contiguous device lease via the
-    // physical backend's native assembler (single call for fragmented spans).
-    bool ReadDeviceAssembled(uint64_t off, uint64_t n, int& leaseOut) {
-        return physicalBackend_ && physicalBackend_->ReadDevice(0, off, n, leaseOut);
-    }
-    // (IPhysicalBackend full definition via VwaPhysical.hpp include above.)
 
     // ExecutionPolicy: stamp planned device before promote/evict.
     bool SetPlannedPlacement(const std::string& name, int plannedGpu, bool pinned);
