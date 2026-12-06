@@ -1645,7 +1645,9 @@ public:
     mutable std::mutex recordDiskMu_;
     mutable std::string packageIdCache_;
     // Compact SHA-256 (cryptographic integrity).
-    static void sha256(const uint8_t* data, size_t n, uint8_t out[32]) {
+    template<class Read>
+    static bool sha256Source(Read read, uint64_t n, uint8_t out[32]) {
+        if(n>UINT64_MAX/8) return false;
         static const uint32_t K[64] = {
             0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
             0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -1678,17 +1680,28 @@ public:
             }
             h[0]+=a; h[1]+=b; h[2]+=c; h[3]+=d; h[4]+=e; h[5]+=f; h[6]+=g; h[7]+=hh;
         };
-        size_t off=0;
-        while(n-off>=64) { compress(data+off); off+=64; }
+        uint64_t off=0;
+        uint8_t chunk[65536];
+        while(n-off>=64) {
+            const size_t take=static_cast<size_t>((std::min)(uint64_t(sizeof(chunk)),(n-off)&~uint64_t(63)));
+            if(!read(chunk,take)) return false;
+            for(size_t k=0;k<take;k+=64) compress(chunk+k);
+            off+=take;
+        }
         uint8_t tail[128]={};
-        const size_t remaining=n-off;
-        if(remaining) std::memcpy(tail,data+off,remaining);
+        const size_t remaining=static_cast<size_t>(n-off);
+        if(remaining && !read(tail,remaining)) return false;
         tail[remaining]=0x80;
         const size_t padded=remaining<56?64:128;
         for(int k=0;k<8;++k) tail[padded-1-k]=static_cast<uint8_t>(bits>>(k*8));
         compress(tail);
         if(padded==128) compress(tail+64);
         for (int k = 0; k < 8; ++k) { out[k*4]=h[k]>>24; out[k*4+1]=h[k]>>16; out[k*4+2]=h[k]>>8; out[k*4+3]=h[k]; }
+        return true;
+    }
+    static void sha256(const uint8_t* data,size_t n,uint8_t out[32]) {
+        size_t pos=0;
+        if(!sha256Source([&](uint8_t* dst,size_t len){ std::memcpy(dst,data+pos,len); pos+=len; return true; },n,out)) std::memset(out,0,32);
     }
     // Package CONTENT identity (not just path): size + sampled content hash.
     std::string packageId() {
