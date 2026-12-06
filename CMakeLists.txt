@@ -4100,6 +4100,9 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         )
         foreach(_s ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES})
             if(NOT EXISTS "${_s}")
+                if(RAWRXD_REQUIRE_PRODUCT_DEPS)
+                    message(FATAL_ERROR "Required Deep2 subsystem source missing: ${_s}")
+                endif()
                 message(STATUS "rawrxd_deep2_engine: subsystem source absent, skipped: ${_s}")
             endif()
         endforeach()
@@ -4153,6 +4156,8 @@ endforeach()
             ${_DEEP2_MASM_OBJECTS}
             ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
         )
+        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deep2-sources-$<CONFIG>.txt"
+            CONTENT "$<JOIN:$<TARGET_PROPERTY:deep2_engine_lib,SOURCES>,\n>\n")
         target_include_directories(deep2_engine_lib PUBLIC
             ${CMAKE_SOURCE_DIR}/src
             ${CMAKE_SOURCE_DIR}/src/deep2
@@ -4161,6 +4166,11 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
             ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src
         )
+        foreach(_dep IN ITEMS rawrxd_gpu_compute ggml Vulkan::Vulkan)
+            if(NOT TARGET ${_dep})
+                message(FATAL_ERROR "Deep2 required link target missing: ${_dep}")
+            endif()
+        endforeach()
         target_link_libraries(deep2_engine_lib PUBLIC
             rawrxd_gpu_compute
             ggml
@@ -7024,7 +7034,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     add_executable(rawr-reap src/reap_cli.cpp src/reap_cli_contract.cpp
         src/deep2/ReapMoETransformer.cpp)
     if(TARGET deep2_engine_lib)
-        target_sources(rawr-reap PRIVATE src/reap/ReapRuntime.cpp)
         target_link_libraries(rawr-reap PRIVATE deep2_engine_lib)
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=1)
     else()
@@ -7032,6 +7041,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         # CPU-only REAP remains a real structural planner/transform executable.
         # Runtime inference is intentionally absent unless the Vulkan-backed
         # Deep2 engine is built; the CLI reports that capability explicitly.
+        if(RAWRXD_REQUIRE_PRODUCT_DEPS)
+            message(FATAL_ERROR "Production rawr-reap requires deep2_engine_lib")
+        endif()
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=0)
     endif()
     # BOT12-R07: symbol-enabled optimized build (preserve Release optimization).
@@ -7047,6 +7059,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     endif()
     target_include_directories(rawr-reap PRIVATE
         ${CMAKE_SOURCE_DIR}/src/deep2 ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/tools)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/rawr-reap-link-$<CONFIG>.txt"
+        CONTENT "REAP=$<TARGET_PROPERTY:rawr-reap,LINK_LIBRARIES>\n")
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
