@@ -17,9 +17,17 @@ class StreamingPipeline {
 public:
     StreamingPipeline(uint64_t budgetBytes, uint64_t expertBytes)
         : budget_(budgetBytes), expertBytes_(expertBytes), res_(budgetBytes) {}
-    void Register(uint32_t layer, const SliceTensorDesc& t, const uint8_t* src) {
+    bool RegisterChecked(uint32_t layer, const SliceTensorDesc& t,
+                         const uint8_t* src) {
+        if (!src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
+            t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
+            return false;
+        if (!provider_.RegisterChecked(layer, t, src)) return false;
         ResetCache();
-        provider_.Register(layer, t, src);
+        return true;
+    }
+    void Register(uint32_t layer, const SliceTensorDesc& t, const uint8_t* src) {
+        (void)RegisterChecked(layer, t, src);
     }
     bool RegisterReader(uint32_t layer, const SliceTensorDesc& t, ExpertProvider::RangeReader reader) {
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||

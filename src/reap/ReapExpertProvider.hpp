@@ -26,8 +26,18 @@ public:
     }
     // Register a stacked expert tensor (descriptor + source buffer). Source must
     // outlive acquisitions (caller owns the checkpoint buffer).
+    // RegisterChecked is the fail-closed form used by new integrations.
+    bool RegisterChecked(uint32_t layer, const SliceTensorDesc& t,
+                         const uint8_t* src) {
+        if (!src || !t.bytes || t.dims.empty() || !t.dims.back() ||
+            t.bytes % t.dims.back()) return false;
+        tensors_[layer] = {t, src, {}};
+        return true;
+    }
+    // Compatibility entry point retained for existing callers. Invalid input
+    // is rejected without replacing an already-registered tensor.
     void Register(uint32_t layer, const SliceTensorDesc& t, const uint8_t* src) {
-        tensors_[layer] = {t, src};
+        (void)RegisterChecked(layer, t, src);
     }
     // Acquire one expert's bytes into dst (demand-driven). Returns false on
     // invalid layer/expert/buffer. Copies exactly one expert slice.

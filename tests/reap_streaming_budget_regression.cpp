@@ -37,5 +37,13 @@ int main(){
      correct=correct&&n==4&&bytes[0]==expert+1;++seen;
  })||!correct||seen!=2)return 16;
  if(provider.ForEachRetained(0,{0},3,[](auto,auto,auto){}))return 17;
+ StreamingPipeline checked(8,4);
+ if(!checked.RegisterChecked(0,desc,data.data()))return 18;
+ const uint8_t* before=nullptr;
+ if(!checked.Acquire(0,0,&before)||before[0]!=1)return 19;
+ if(checked.RegisterChecked(0,desc,nullptr))return 20;
+ if(!checked.Acquire(0,0,&before)||before[0]!=1)return 21;
+ if(checked.RegisterChecked(0,SliceTensorDesc{"bad",{4,3},8},data.data()))return 22;
+ if(!checked.Acquire(0,0,&before)||before[0]!=1)return 23;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
