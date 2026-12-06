@@ -29,8 +29,11 @@ public:
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
         if (!res_.CanInvalidateLayer(layer)) return false;
+        auto& generation = generations_[layer];
+        if (generation == std::numeric_limits<uint64_t>::max()) return false;
         if (!provider_.RegisterChecked(layer, t, src)) return false;
         InvalidateLayerCache(layer);
+        ++generation;
         return true;
     }
     void Register(uint32_t layer, const SliceTensorDesc& t, const uint8_t* src) {
@@ -40,8 +43,11 @@ public:
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
         if (!res_.CanInvalidateLayer(layer)) return false;
+        auto& generation = generations_[layer];
+        if (generation == std::numeric_limits<uint64_t>::max()) return false;
         if (!provider_.RegisterReader(layer, t, std::move(reader))) return false;
         InvalidateLayerCache(layer);
+        ++generation;
         return true;
     }
     // SC04: bind the active selection fingerprint (V06.2) so different selections
@@ -89,6 +95,18 @@ public:
             return false;
         }
     }
+    // Serialized source identity; zero means no successful registration.
+    uint64_t LayerGeneration(uint32_t layer) const {
+        const auto it = generations_.find(layer);
+        return it == generations_.end() ? 0 : it->second;
+    }
+    bool AcquireGeneration(uint32_t layer, uint32_t expert, uint64_t generation,
+                           const uint8_t** out) {
+        if (!out) return false;
+        *out = nullptr;
+        if (!generation || LayerGeneration(layer) != generation) return false;
+        return Acquire(layer, expert, out);
+    }
     uint64_t Hits() const noexcept { return hits_; }
     uint64_t Misses() const noexcept { return misses_; }
     uint64_t ResidencyUsed() const noexcept { return res_.Used(); }
@@ -113,6 +131,7 @@ private:
         res_ = ExpertResidency(budget_);
     }
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
+    std::unordered_map<uint32_t, uint64_t> generations_;
     ExpertProvider provider_;
     ExpertResidency res_;
     std::unordered_map<uint64_t, std::vector<uint8_t>> cache_;
