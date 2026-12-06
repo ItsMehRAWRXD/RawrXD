@@ -56,12 +56,21 @@ public:
         captured.reserve(tokens.size());
         for (size_t len = 1; len <= tokens.size(); ++len) {
             engine_.resetInferenceState();
+            if (!engine_.isVulkanEnabled() || !engine_.isVulkanInitialized() ||
+                !engine_.isVulkanStrictNoCpuFallback() || engine_.vulkanStrictViolation()) return false;
+            const auto gemvBefore = engine_.vulkanGemvSuccessCount();
+            const auto fallbackBefore = engine_.vulkanGemvFallbackCount();
+            const auto unplannedBefore = engine_.vulkanUnplannedFallbacks();
             std::vector<float> h(hidden * len, 0.0f);
             // Production prefill of the prefix [0..len); authoritative bit-exact path.
             if (engine_.prefillSerial(tokens.data(), len, h.data()) != len) return false;
             std::vector<float> logits(vocab, 0.0f);
             engine_.computeLogits(h.data() + (len - 1) * hidden, logits.data());
-            if (engine_.vulkanStrictViolation() || !engine_.isVulkanInitialized()) return false;
+            if (engine_.vulkanStrictViolation() || !engine_.isVulkanInitialized() ||
+                !engine_.isVulkanEnabled() || !engine_.isVulkanStrictNoCpuFallback() ||
+                engine_.vulkanGemvSuccessCount() <= gemvBefore ||
+                engine_.vulkanGemvFallbackCount() != fallbackBefore ||
+                engine_.vulkanUnplannedFallbacks() != unplannedBefore) return false;
             for (float value : logits) {
                 if (!std::isfinite(value)) return false;
             }
