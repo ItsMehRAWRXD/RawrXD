@@ -1078,6 +1078,14 @@ bool Deep2Engine::forwardLayerGpuResident(
                 physicalBackendOwner_.get());
             auto* backend = gpu->Backend();
             if (pkg && backend) {
+                if (gpuForwardTraceEnabled()) {
+                    char stage[192];
+                    std::snprintf(stage, sizeof(stage),
+                                  "stage=deferred_gemv_begin name=%s offset=%llu bytes=%zu",
+                                  wt.name.c_str(),
+                                  static_cast<unsigned long long>(wt.fileOffset), wt.sizeBytes);
+                    gpuForwardTrace(stage);
+                }
                 // G08/G12: Beaconism request-scoped admission + backpressure.
                 // admit() returns a retained reservation (refcount>=1); the
                 // request drops it in CompleteBeaconismBids() after the fence.
@@ -1085,6 +1093,11 @@ bool Deep2Engine::forwardLayerGpuResident(
                 const int adm = beaconism_
                     ? beaconism_->admit(bid, wt.sizeBytes, static_cast<int>(slot))
                     : 0;
+                if (gpuForwardTraceEnabled()) {
+                    char stage[96];
+                    std::snprintf(stage, sizeof(stage), "stage=beaconism_admit_result rc=%d", adm);
+                    gpuForwardTrace(stage);
+                }
                 if (adm == -2) {
                     // Backpressure: no RAM/VRAM budget -> host fallback.
                     if (gpuForwardTraceEnabled()) {
@@ -1098,7 +1111,10 @@ bool Deep2Engine::forwardLayerGpuResident(
                     // laid out sequentially in the package, so warm the next
                     // tensor's records while this one is consumed. Single-flight
                     // + budget-aware inside PackageReader::Prefetch.
-                    pkg->Prefetch(wt.fileOffset + wt.sizeBytes, wt.sizeBytes);
+                    gpuForwardTrace("stage=deferred_prefetch_begin");
+                    const bool prefetchOk = pkg->Prefetch(wt.fileOffset + wt.sizeBytes, wt.sizeBytes);
+                    gpuForwardTrace(prefetchOk ? "stage=deferred_prefetch_complete"
+                                               : "stage=deferred_prefetch_failed");
                     auto markPending = [&]() {
                         if (beaconism_) {
                             beaconism_->setPending(bid, true);
@@ -1173,8 +1189,10 @@ bool Deep2Engine::forwardLayerGpuResident(
                         }
                     }
                     // Cache hit: a lease already registered for this tensor name.
+                    gpuForwardTrace("stage=deferred_lease_lookup_begin");
                     if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                               rows, cols)) {
+                        gpuForwardTrace("stage=deferred_lease_lookup_complete");
                         markPending();
                         ++counters.opSubmits;
                         return true;
@@ -1183,13 +1201,23 @@ bool Deep2Engine::forwardLayerGpuResident(
                     // matches the tensor is consumed directly (no assembly, no
                     // duplicate VRAM allocation).
                     std::vector<Deep2::vwa::PackagePhysicalBackend::DeviceSpan> spans;
-                    if (pkg->ReadDeviceSpans(wt.fileOffset, wt.sizeBytes, spans) &&
+                    gpuForwardTrace("stage=read_device_spans_begin");
+                    const bool spansOk = pkg->ReadDeviceSpans(wt.fileOffset, wt.sizeBytes, spans);
+                    if (gpuForwardTraceEnabled()) {
+                        char stage[96];
+                        std::snprintf(stage, sizeof(stage), "stage=read_device_spans_result ok=%d count=%zu",
+                                      spansOk ? 1 : 0, spans.size());
+                        gpuForwardTrace(stage);
+                    }
+                    if (spansOk &&
                         spans.size() == 1 && spans[0].lease >= 0 &&
                         spans[0].logicalOffset == wt.fileOffset &&
                         spans[0].decodedBytes == wt.sizeBytes) {
                         backend->RegisterLease(wt.name, spans[0].lease);
+                        gpuForwardTrace("stage=span_lease_gemv_begin");
                         if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                                   rows, cols)) {
+                            gpuForwardTrace("stage=span_lease_gemv_complete");
                             markPending();
                             ++counters.opSubmits;
                             return true;
@@ -1198,11 +1226,21 @@ bool Deep2Engine::forwardLayerGpuResident(
                     // Contiguous path: assemble the whole tensor range into one
                     // device lease (correctly handles multi-record / offset spans).
                     int lease = -1;
-                    if (pkg->ReadDevice(wt.fileOffset, wt.sizeBytes, lease) &&
+                    gpuForwardTrace("stage=read_device_begin");
+                    const bool readDeviceOk = pkg->ReadDevice(wt.fileOffset, wt.sizeBytes, lease);
+                    if (gpuForwardTraceEnabled()) {
+                        char stage[96];
+                        std::snprintf(stage, sizeof(stage), "stage=read_device_result ok=%d lease=%d",
+                                      readDeviceOk ? 1 : 0, lease);
+                        gpuForwardTrace(stage);
+                    }
+                    if (readDeviceOk &&
                         lease >= 0) {
                         backend->RegisterLease(wt.name, lease);
+                        gpuForwardTrace("stage=assembled_lease_gemv_begin");
                         if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                                   rows, cols)) {
+                            gpuForwardTrace("stage=assembled_lease_gemv_complete");
                             markPending();
                             ++counters.opSubmits;
                             return true;
