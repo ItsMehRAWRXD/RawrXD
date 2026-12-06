@@ -15173,15 +15173,25 @@ void Deep2Engine::enableElasticResidency(bool enable)
                 // G07: device-resident async path -> device lease for direct
                 // quantized-kernel consumption (no mandatory host readback).
                 pkg->reader().setGpuDecoderAsync(
-                    [pickBackend](const uint8_t *enc, size_t encBytes,
+                    [pickBackend](uint64_t recordId, const uint8_t *enc, size_t encBytes,
                            size_t decBytes) -> int {
                         auto *backend = pickBackend();
                         if (!backend) return -1;
+                        const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu submit_begin enc=%zu dec=%zu\n",
+                                                (unsigned long long)recordId, encBytes, decBytes);
                         const int ticket = backend->SubmitEntropyAsync(
                             enc, encBytes, decBytes);
+                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu submit_return ticket=%d\n",
+                                                (unsigned long long)recordId, ticket);
                         if (ticket < 0) return -1;
-                        return backend->CompleteEntropyTicketToLease(
+                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu completion_begin ticket=%d\n",
+                                                (unsigned long long)recordId, ticket);
+                        const int lease = backend->CompleteEntropyTicketToLease(
                             ticket, 30000000000ull);
+                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu completion_return ticket=%d lease=%d\n",
+                                                (unsigned long long)recordId, ticket, lease);
+                        return lease;
                     });
                 // PDR04: mixed-codec contiguous ranges REQUIRE the bounded upload
                 // callback (ReapSelfContainedCodec decodeRangeToDevice mixedCodec

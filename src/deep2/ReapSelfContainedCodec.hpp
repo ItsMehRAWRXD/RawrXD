@@ -1381,11 +1381,11 @@ private:
     mutable std::mutex recordCacheMu_;
     Deep2::Beaconism::ResidencyScheduler beaconism_;   // G08/G12/G13 scheduler
     // G07: async GPU decoder returning a device-resident lease id (>=0) or -1.
-    std::function<int(const uint8_t*, size_t, size_t)> gpuDecoderAsync_;
+    std::function<int(uint64_t, const uint8_t*, size_t, size_t)> gpuDecoderAsync_;
     std::function<int(const uint8_t*, size_t)> gpuUpload_;
     std::function<std::vector<int>(const std::vector<std::vector<uint8_t>>&, const std::vector<size_t>&)> gpuDecoderBatch_;
 public:
-    void setGpuDecoderAsync(std::function<int(const uint8_t*, size_t, size_t)> fn) { gpuDecoderAsync_ = std::move(fn); }
+    void setGpuDecoderAsync(std::function<int(uint64_t, const uint8_t*, size_t, size_t)> fn) { gpuDecoderAsync_ = std::move(fn); }
     void setGpuUpload(std::function<int(const uint8_t*, size_t)> fn) { gpuUpload_ = std::move(fn); }
     void setGpuDecoderBatch(std::function<std::vector<int>(const std::vector<std::vector<uint8_t>>&, const std::vector<size_t>&)> fn) { gpuDecoderBatch_ = std::move(fn); }
     uint64_t recordCacheClock_ = 0;
@@ -1651,7 +1651,7 @@ public:
         std::vector<uint8_t> encoded(r.encodedBytes);
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
-        const int lease = gpuDecoderAsync_(encoded.data(), r.encodedBytes, r.decodedBytes);
+        const int lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes);
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_end record=%llu lease=%d\n",
                                 (unsigned long long)i, lease);
         if (lease < 0) return false;
