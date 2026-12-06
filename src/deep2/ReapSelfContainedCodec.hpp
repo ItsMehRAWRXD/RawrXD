@@ -422,7 +422,14 @@ struct Encoder {
         {
             std::vector<uint8_t> ent;
             EncodeEntropy(data, n, ent);
-            if (!ent.empty() && ent.size() < n) {
+            // Opt-in throughput policy: require at least 5% payload savings
+            // before paying entropy reconstruction cost. Default unchanged.
+            static const bool preferFastDecode =
+                std::getenv("RAWRXD_REAP_PREFER_FAST_DECODE") != nullptr;
+            const uint64_t minimumSavings = preferFastDecode
+                ? (static_cast<uint64_t>(n) + 19) / 20 : 1;
+            if (!ent.empty() && ent.size() < n &&
+                static_cast<uint64_t>(n) - ent.size() >= minimumSavings) {
                 std::vector<uint8_t> check(n);
                 if (DecodeEntropy(ent.data(), static_cast<uint32_t>(ent.size()),
                                   check.data(), n) &&
