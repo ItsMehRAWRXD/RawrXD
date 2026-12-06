@@ -59,5 +59,21 @@ int main(){
  const size_t readsBeforeHit=failingReads;
  if(!failReader.Acquire(0,0,&out)||out[0]!=1||
     failingReads!=readsBeforeHit||failReader.Hits()!=1)return 27;
+ // Total cap includes one transactional expert window.
+ StreamingPipeline strict(StreamingPipeline::TotalPayloadBudget{8},4);
+ if(strict.PayloadBudget()!=8||!strict.RegisterChecked(0,desc,data.data()))return 28;
+ if(!strict.Acquire(0,0,&out)||out[0]!=1||strict.ResidencyUsed()!=4)return 29;
+ if(!strict.Acquire(0,1,&out)||out[0]!=2||strict.ResidencyUsed()!=4)return 30;
+ if(!strict.Acquire(0,0,&out)||out[0]!=1||strict.Misses()!=3)return 31;
+ for(uint64_t cap: {uint64_t(0),uint64_t(3),uint64_t(4),uint64_t(7)}){
+     StreamingPipeline insufficient(StreamingPipeline::TotalPayloadBudget{cap},4);
+     insufficient.Register(0,desc,data.data());
+     if(insufficient.PayloadBudget()!=0||insufficient.Acquire(0,0,&out)||
+        out!=nullptr||insufficient.ResidencyUsed()!=0)return 32;
+ }
+ StreamingPipeline overflow(std::numeric_limits<uint64_t>::max(),4);
+ overflow.Register(0,desc,data.data());
+ if(overflow.PayloadBudget()!=0||overflow.Acquire(0,0,&out)||out!=nullptr)return 33;
+ if(p.PayloadBudget()!=12)return 34;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
