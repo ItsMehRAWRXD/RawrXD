@@ -17,6 +17,12 @@ class StreamingPipeline {
 public:
     StreamingPipeline(uint64_t budgetBytes, uint64_t expertBytes)
         : budget_(budgetBytes), expertBytes_(expertBytes), res_(budgetBytes) {}
+    // Explicit total-payload cap, reserving one expert for transactional reads.
+    // Legacy two-argument construction retains its residency-budget semantics.
+    struct TotalPayloadBudget { uint64_t bytes; };
+    StreamingPipeline(TotalPayloadBudget total, uint64_t expertBytes)
+        : StreamingPipeline(total.bytes >= expertBytes ? total.bytes - expertBytes : 0,
+                            expertBytes) {}
     bool RegisterChecked(uint32_t layer, const SliceTensorDesc& t,
                          const uint8_t* src) {
         if (!src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
