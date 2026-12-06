@@ -383,11 +383,12 @@ int main(int argc, char* argv[]) {
             nc += double(c[i]) * double(c[i]);
             const double d = std::fabs(double(g[i]) - double(c[i]));
             if (d > mx) mx = d;
-            if (std::isfinite(g[i])) ++finite;
+            if (std::isfinite(g[i]) && std::isfinite(c[i])) ++finite;
         }
         const double cos = ng > 0 && nc > 0 ? dot / (std::sqrt(ng) * std::sqrt(nc)) : 0.0;
         nonfinite_total += g.size() - finite;
-        const bool ok = (finite == g.size()) && ag == ac && cos >= 0.999 && mx < 5.0;
+        const bool ok = (finite == g.size()) && std::isfinite(cos) &&
+                        std::isfinite(mx) && ag == ac && cos >= 0.999 && mx < 5.0;
         std::printf("pos=%zu vocab=%zu finite=%zu gpu_argmax=%u cpu_argmax=%u cos=%.7f max_abs=%.4g %s\n",
                     pos, g.size(), finite, ag, ac, cos, mx, ok ? "PASS" : "FAIL");
         if (!ok) internal_pass = false;
