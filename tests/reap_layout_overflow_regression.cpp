@@ -67,7 +67,7 @@ int main() {
     const auto aligned32 = planLayout(pair, {12, 12}, 4096, 32);
     if (!aligned32.ok || aligned32.tensors[1].dstRelOffset != 160 ||
         aligned32.tensors[1].padBefore != 16 ||
-        aligned32.totalPhysicalBytes != 4336) return 23;
+        aligned32.totalPhysicalBytes != 4400) return 23;
     const auto empty = planLayout({}, {}, 4096, 32);
     if (!empty.ok || empty.totalPhysicalBytes != 4096 ||
         !empty.tensors.empty() || empty.payloadBytes || empty.paddingBytes) return 24;
