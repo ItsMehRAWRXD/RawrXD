@@ -1357,6 +1357,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
     if(TARGET rawrxd_compression_core)
         target_link_libraries(deep2_gpu_certify PRIVATE rawrxd_compression_core)
     endif()
+    if(TARGET deep2_engine_lib)
+        target_link_libraries(deep2_gpu_certify PRIVATE deep2_engine_lib)
+        message(STATUS "deep2_gpu_certify: linked canonical deep2_engine_lib for production adapter")
+    endif()
     if(TARGET ggml-vulkan)
         target_link_libraries(deep2_gpu_certify PRIVATE ggml-vulkan)
     endif()
@@ -4137,6 +4141,14 @@ endforeach()
         )
 
 message(STATUS "deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)")
+
+# QG20-D: production certification uses the canonical Deep2Engine adapter.
+# The certifier is declared before deep2_engine_lib, so this late link is
+# intentionally placed after the library definition.
+if(TARGET deep2_gpu_certify AND TARGET deep2_engine_lib)
+    target_link_libraries(deep2_gpu_certify PRIVATE deep2_engine_lib)
+    message(STATUS "deep2_gpu_certify: late-linked canonical deep2_engine_lib")
+endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/mars_vulkan_coexistence_test.cpp")
     add_executable(mars_vulkan_coexistence_test tools/mars_vulkan_coexistence_test.cpp)

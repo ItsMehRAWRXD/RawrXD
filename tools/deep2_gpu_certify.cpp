@@ -15,6 +15,7 @@
 //
 // Usage: deep2_gpu_certify.exe --model <gguf> [--tokens "1 185" ]
 //        [--reference-dir <independent logits directory>] [--dump <dir>]
+//        [--production-adapter]
 // ============================================================================
 #include <chrono>
 #include <algorithm>
@@ -164,15 +165,21 @@ int main(int argc, char* argv[]) {
 
     const auto started = std::chrono::steady_clock::now();
     std::string model, tokensArg = "1 185", dump = "gpu_certify", reference;
-    bool cpuCapture = false, explicitDump = false, explicitTokens = false;
+    bool cpuCapture = false, productionAdapter = false,
+         explicitDump = false, explicitTokens = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--model" && i + 1 < argc) model = argv[++i];
         else if (a == "--tokens" && i + 1 < argc) { tokensArg = argv[++i]; explicitTokens = true; }
         else if (a == "--dump" && i + 1 < argc) { dump = argv[++i]; explicitDump = true; }
         else if (a == "--cpu-capture") cpuCapture = true;
+        else if (a == "--production-adapter") productionAdapter = true;
         else if (a == "--reference-dir" && i + 1 < argc) reference = argv[++i];
         else { std::printf("unknown arg %s\n", a.c_str()); return 1; }
+    }
+    if (cpuCapture && productionAdapter) {
+        std::fprintf(stderr, "--cpu-capture and --production-adapter are mutually exclusive\n");
+        return 1;
     }
     if (cpuCapture && (!explicitDump || !explicitTokens || !reference.empty() || model.empty())) {
         std::fprintf(stderr, "--cpu-capture requires --model, explicit --tokens and a new --dump directory; do not use --reference-dir\n");
@@ -207,7 +214,7 @@ int main(int argc, char* argv[]) {
         return finish(1, "FAIL_RECEIPT_PATH", "cannot create dump directory: " + mkdir_error.message());
     }
     if (model.empty()) {
-        std::printf("usage: deep2_gpu_certify.exe --model <gguf> [--tokens \"1 185\"] [--dump DIR]\n");
+        std::printf("usage: deep2_gpu_certify.exe --model <gguf> [--tokens \"1 185\"] [--dump DIR] [--production-adapter]\n");
         return finish(1, "FAIL_ARGUMENTS", "--model is required");
     }
     std::vector<uint32_t> tokens;
@@ -227,6 +234,51 @@ int main(int argc, char* argv[]) {
     std::printf("tokens:");
     for (auto t : tokens) std::printf(" %u", t);
     std::printf("\n");
+
+    // QG20-D: exercise the authoritative Deep2Engine certification adapter.
+    // The historical RuntimeGraph path remains the default diagnostic path.
+    if (productionAdapter) {
+        rawrxd_certify::ProductionCertifyAdapter adapter;
+        if (!adapter.initialize()) {
+            return finish(2, "BLOCKED_PRODUCTION_INIT",
+                          "ProductionCertifyAdapter failed Vulkan initialization");
+        }
+        if (!adapter.loadModel(model)) {
+            return finish(1, "FAIL_PRODUCTION_LOAD",
+                          "ProductionCertifyAdapter failed model load");
+        }
+        std::vector<int> productionTokens;
+        productionTokens.reserve(tokens.size());
+        for (uint32_t token : tokens) {
+            if (token > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+                return finish(1, "FAIL_PRODUCTION_TOKENS",
+                              "token id exceeds adapter input range");
+            }
+            productionTokens.push_back(static_cast<int>(token));
+        }
+        std::vector<std::vector<float>> captured;
+        if (!adapter.captureLogits(productionTokens, captured) || captured.size() != tokens.size()) {
+            return finish(1, "FAIL_PRODUCTION_CAPTURE",
+                          "ProductionCertifyAdapter did not produce complete logits");
+        }
+        for (size_t pos = 0; pos < captured.size(); ++pos) {
+            if (captured[pos].size() != adapter.vocabSize()) {
+                return finish(1, "FAIL_PRODUCTION_CAPTURE",
+                              "production logits have unexpected vocabulary size");
+            }
+            char path[512];
+            std::snprintf(path, sizeof(path), "%s/production_logits_pos%zu.bin", dump.c_str(), pos);
+            if (!WriteLogits(path, captured[pos])) {
+                return finish(1, "FAIL_LOGIT_WRITE", "cannot persist production logits");
+            }
+        }
+        receipt.gpu_calls = adapter.captureTelemetry().gemvSuccess;
+        receipt.cpu_calls = 0;
+        receipt.execution_status = "PASS_PRODUCTION_CAPTURE";
+        receipt.certification_status = "CAPTURE_ONLY_NOT_CERTIFIED";
+        return finish(0, "PASS_PRODUCTION_CAPTURE",
+                      "authoritative Deep2Engine capture completed; independent comparison required");
+    }
 
     const Universal::IngestReport& rep = Universal::Ingest(model, false);
     if (!rep.ok) {
