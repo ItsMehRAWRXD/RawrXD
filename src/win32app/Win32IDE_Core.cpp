@@ -2714,6 +2714,25 @@ int Win32IDE::runMessageLoop()
         static std::atomic<unsigned long long> s_loopIter{0};
         for (;;)
         {
+            // UI-thread-owned timed smoke close. No timer callback, no destruction
+            // from a worker thread: the loop simply posts WM_CLOSE once the
+            // monotonic deadline has elapsed.
+            {
+                static int s_smokeCloseAfterMs = -1;
+                static bool s_smokeClosePosted = false;
+                if (s_smokeCloseAfterMs < 0) {
+                    const char* env = std::getenv("RAWRXD_SMOKE_CLOSE_AFTER_MS");
+                    s_smokeCloseAfterMs = env ? std::atoi(env) : 0;
+                }
+                if (!s_smokeClosePosted && s_smokeCloseAfterMs > 0) {
+                    const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::high_resolution_clock::now() - loopStart).count();
+                    if (elapsedMs >= s_smokeCloseAfterMs && m_hwndMain) {
+                        s_smokeClosePosted = true;
+                        PostMessageA(m_hwndMain, WM_CLOSE, 0, 0);
+                    }
+                }
+            }
             // File-flushed heartbeat: the last "iter=N alive" before a crash localizes
             // the death to the message pump (Drain/MsgWait/Peek).
             const unsigned long long it = ++s_loopIter;

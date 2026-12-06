@@ -441,6 +441,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
     const bool smokeExit = lpCmdLine && std::strstr(lpCmdLine, "--smoke-exit") != nullptr;
     std::string smokeReport;
+    int smokeCloseAfterMs = 0;
     if (smokeExit) {
         const char* p = std::strstr(lpCmdLine, "--smoke-report");
         if (p) {
@@ -448,7 +449,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             while (*p == ' ' || *p == '=') ++p;
             while (*p && *p != ' ') smokeReport += *p++;
         }
+        const char* c = std::strstr(lpCmdLine, "--smoke-close-after-ms");
+        if (c) {
+            c += 23;
+            while (*c == ' ' || *c == '=') ++c;
+            smokeCloseAfterMs = std::atoi(c);
+        }
         SetEnvironmentVariableA("RAWRXD_SMOKE_EXIT", "1");
+        if (smokeCloseAfterMs > 0) {
+            char buf[32];
+            _snprintf_s(buf, sizeof(buf), "%d", smokeCloseAfterMs);
+            SetEnvironmentVariableA("RAWRXD_SMOKE_CLOSE_AFTER_MS", buf);
+        }
         startupTrace("smoke-exit requested");
     }
 
@@ -546,7 +558,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         }
     startupTrace("showWindow returned");
 
-    if (smokeExit) {
+    if (smokeExit && smokeCloseAfterMs <= 0) {
         startupTrace("smoke-exit posting WM_CLOSE");
         PostMessageA(ide.getMainWindow(), WM_CLOSE, 0, 0);
     }
