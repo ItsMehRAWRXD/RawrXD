@@ -2076,13 +2076,13 @@ public:
                 decodedBytes.push_back(item.record.decodedBytes);
             }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
-            if (leases.size() != items.size()) return false;
-            for (size_t k = 0; k < items.size(); ++k) {
-                if (leases[k] < 0) return false;
-                out.push_back({leases[k], items[k].record.logicalOffset,
-                               items[k].record.decodedBytes});
+            bool complete=leases.size()==items.size();
+            for(size_t k=0;k<leases.size();++k) {
+                if(leases[k]<0) { complete=false; continue; }
+                if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
+                else out.push_back({leases[k],0,0}); // unmatched lease retained for caller retirement
             }
-            return true;
+            return complete;
         }
         for (const Item& item : items) {
             int lease = -1;
