@@ -1209,6 +1209,7 @@ public:
             }
             items.push_back({i, r});
         }
+        try { out.reserve(items.size()); } catch (...) { return false; }
         uint64_t covered=offset;
         for(const auto& item:items){
             const auto begin=(std::max)(offset,item.r.logicalOffset);
@@ -2109,7 +2110,6 @@ public:
                     return false;
                 decodedBytes.push_back(item.record.decodedBytes);
             }
-            try { out.reserve(items.size()); } catch (...) { return false; }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
             bool complete=leases.size()==items.size();
             for(size_t k=0;k<leases.size();++k) {
