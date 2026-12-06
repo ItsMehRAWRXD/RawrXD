@@ -236,6 +236,37 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         return tensor ? AcquireStatus::Failed : AcquireStatus::NotFound;
 
     const size_t alignment = request.alignment;
+    // BOT12 ER11/ER13: device-native acquisition BEFORE host allocation. A
+    // device request never allocates host memory or reads back; it publishes a
+    // device-backed handle from ReadDeviceSpans. Strict-native fails closed when
+    // the backend lacks native acquisition (no silent host fallback).
+    if (request.storageDomain == StorageDomain::Device) {
+        if (!physicalBackend_ || !physicalBackend_->HasNativeDeviceAcquisition())
+            return AcquireStatus::Failed;
+        std::vector<vwa::IPhysicalBackend::DeviceSpan> spans;
+        if (!physicalBackend_->ReadDeviceSpans(
+                tensor->shardId,
+                static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset,
+                request.byteLength, spans) || spans.empty())
+            return AcquireStatus::Failed;
+        const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
+        out.leaseId = lease;
+        out.cpuPtr = nullptr;
+        out.storageDomain = StorageDomain::Device;
+        out.deviceId = request.deviceId;
+        out.byteOffset = request.byteOffset;
+        out.byteLength = request.byteLength;
+        out.deviceSpans.reserve(spans.size());
+        for (const auto& s : spans) {
+            DeviceSpanRef r;
+            r.lease = s.lease;
+            r.logicalOffset = s.logicalOffset;
+            r.decodedBytes = s.decodedBytes;
+            out.deviceSpans.push_back(r);
+        }
+        out.ready = true;
+        return AcquireStatus::Ready;
+    }
     const size_t reserved = (static_cast<size_t>(request.byteLength) + alignment - 1) /
                             alignment * alignment;
     if (reserved == 0 || !ReserveWarmCompressed(reserved)) {

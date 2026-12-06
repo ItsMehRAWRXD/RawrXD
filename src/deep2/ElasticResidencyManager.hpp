@@ -275,18 +275,34 @@ public:
 // ============================================================================
 class ElasticResidencyManager {
 public:
+    enum class StorageDomain : uint8_t { Host, Device };
     struct RangeRequest {
         std::string tensorName;
         uint64_t byteOffset = 0;
         uint64_t byteLength = 0;
         uint32_t alignment = 4096;
+        // BOT12 ER07/ER08: default Host preserves existing callers. Device
+        // requests native reconstruction; deviceId is the requested physical GPU
+        // (validated against the backend's placement, not blindly trusted).
+        StorageDomain storageDomain = StorageDomain::Host;
+        int deviceId = -1;
+    };
+    struct DeviceSpanRef {
+        int lease = -1;
+        uint64_t logicalOffset = 0;
+        uint32_t decodedBytes = 0;
     };
     struct RangeHandle {
         uint64_t leaseId = 0;
-        void* cpuPtr = nullptr;
+        void* cpuPtr = nullptr;       // valid ONLY for StorageDomain::Host
         uint64_t byteOffset = 0;
         uint64_t byteLength = 0;
         bool ready = false;
+        // BOT12 ER09: device-backed handle. cpuPtr is null for device handles;
+        // validity is the device lease + spans, consumed by native GEMV.
+        StorageDomain storageDomain = StorageDomain::Host;
+        int deviceId = -1;
+        std::vector<DeviceSpanRef> deviceSpans;
     };
     ElasticResidencyManager();
     ~ElasticResidencyManager();
