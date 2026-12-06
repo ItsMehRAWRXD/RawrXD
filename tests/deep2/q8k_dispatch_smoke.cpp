@@ -1,5 +1,5 @@
 #include "deep2/vulkan_compute.h"
-#include "q8k_reference_oracle.h"`n#include "q8k_reference_oracle.h"
+#include "q8k_reference_oracle.h"
 
 #include <cmath>
 #include <cstdio>
@@ -63,6 +63,12 @@ int main() {
         if (!gpu.DownloadVector(out, o.data(), o.size())) return 0.0;
         return static_cast<double>(o[17]);
     };
+    // Keep every payload alive until the Vulkan cache is destroyed.  The
+    // compatibility cache key uses the caller pointer when no stable tensor
+    // identity is supplied; allowing allocator address reuse here would make
+    // this diagnostic compare a new payload against stale device weights.
+    std::vector<std::vector<unsigned char>> retainedWeights;
+    retainedWeights.reserve(16);
     for (int g = 0; g < 8; ++g) {
         std::vector<unsigned char> zw = w;
         for (int i = 4; i < 8; ++i) zw[i] &= 0xC0;
@@ -80,6 +86,8 @@ int main() {
         const double oz = rawrxd::test::q8k::vec_dot_q4_K_q8_K(zw.data(), zw.size(), x8, 256);
         const double oa = rawrxd::test::q8k::vec_dot_q4_K_q8_K(aw.data(), aw.size(), x8, 256);
         const double gz = runGpu(zw), ga = runGpu(aw);
+        retainedWeights.push_back(std::move(zw));
+        retainedWeights.push_back(std::move(aw));
         const double oc = oz - oa, gc = gz - ga;
         const double ratio = oc != 0.0 ? gc / oc : 0.0;
         std::printf("MIN-%02d oracle_corr=%.9g gpu_corr=%.9g ratio=%.9g error=%.9g\n",
