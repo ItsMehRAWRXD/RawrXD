@@ -48,5 +48,11 @@ int main() {
         paired.tensors[1].padBefore != 48 ||
         paired.payloadBytes != 288 || paired.paddingBytes != 48 ||
         paired.totalPhysicalBytes != 4432) return 16;
+
+    // Dimension products and packed row totals must reject uint64 overflow.
+    const auto maxDim = std::numeric_limits<int64_t>::max();
+    if (packedBytes(0, {maxDim, 2}, bytes)) return 17;
+    if (packedBytes(12, {256, maxDim}, bytes)) return 18;
+    if (packedBytes(12, {257}, bytes)) return 19;
     return 0;
 }
