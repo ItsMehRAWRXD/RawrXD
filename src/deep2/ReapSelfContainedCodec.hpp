@@ -2102,6 +2102,8 @@ public:
     bool assembleRangeDevice(uint64_t offset, uint64_t bytes, AssembleFn fn,
                              int& leaseOut) {
         leaseOut = -1;
+        if (!fn) return false;
+        if (!bytes) return true;
         std::vector<DeviceSpan> spans;
         static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (!decodeRangeToDevice(offset, bytes, spans)) {
