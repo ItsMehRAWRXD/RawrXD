@@ -26,7 +26,9 @@ public:
         cfg.numThreads = 1;
         cfg.maxSeqLen = 4096;
         if (!engine_.initialize(cfg)) return false;
-        return true;
+        engine_.setVulkanStrictNoCpuFallback(true);
+        engine_.enableVulkan(true);
+        return engine_.isVulkanEnabled() && engine_.isVulkanInitialized();
     }
     bool loadModel(const std::string& path) {
         if (!engine_.loadModel(path)) return false;
@@ -59,6 +61,7 @@ public:
             if (engine_.prefillSerial(tokens.data(), len, h.data()) != len) return false;
             std::vector<float> logits(vocab, 0.0f);
             engine_.computeLogits(h.data() + (len - 1) * hidden, logits.data());
+            if (engine_.vulkanStrictViolation() || !engine_.isVulkanInitialized()) return false;
             for (float value : logits) {
                 if (!std::isfinite(value)) return false;
             }
