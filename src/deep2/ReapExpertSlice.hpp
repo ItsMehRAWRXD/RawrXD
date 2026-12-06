@@ -9,6 +9,7 @@
 // physical expert count); stride = tensorBytes / originalExperts.
 #include <cstdint>
 #include <map>
+#include <unordered_set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,13 +42,17 @@ inline bool ComputeExpertSliceLayout(const std::vector<uint64_t>& dims,
     if (dims.empty()) { error = "EMPTY_DIMS"; return false; }
     const uint64_t originalExperts = dims.back();
     if (originalExperts == 0) { error = "ZERO_EXPERT_AXIS"; return false; }
+    if (!tensorBytes || retained.empty()) { error = "EMPTY_PAYLOAD_OR_SELECTION"; return false; }
+    if (retained.size() > originalExperts) { error = "TOO_MANY_EXPERTS"; return false; }
     if (tensorBytes % originalExperts != 0) { error = "BYTES_NOT_DIVISIBLE_BY_EXPERTS"; return false; }
     const uint64_t stride = tensorBytes / originalExperts;
     out.stride = stride;
     out.slices.reserve(retained.size());
     uint64_t total = 0;
+    std::unordered_set<uint32_t> seen;
     for (const uint32_t e : retained) {
         if (e >= originalExperts) { error = "RETAINED_EXPERT_OUT_OF_RANGE"; return false; }
+        if (!seen.insert(e).second) { error = "DUPLICATE_EXPERT"; return false; }
         const uint64_t off = static_cast<uint64_t>(e) * stride;
         if (off > tensorBytes || stride > tensorBytes - off) { error = "SLICE_OFFSET_OVERFLOW"; return false; }
         out.slices.push_back(ExpertSlice{off, stride});
