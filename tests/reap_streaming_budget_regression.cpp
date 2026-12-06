@@ -145,5 +145,25 @@ int main(){
  StreamingPipeline::InFlightToken stale{}; const uint8_t* staleOut=nullptr;
  if(!flight.AcquireInFlight(0,0,flight.LayerGeneration(0),&stale,&staleOut))return 63;
  if(flight.SetSelection(2)||!flight.CompleteInFlight(stale)||!flight.SetSelection(2))return 64;
+ // Shared leases must survive partial completion and failed admission.
+ StreamingPipeline shared(StreamingPipeline::TotalPayloadBudget{8},4);
+ if(!shared.RegisterChecked(0,desc,data.data()))return 65;
+ const auto sg=shared.LayerGeneration(0);
+ StreamingPipeline::InFlightToken first{},second{},denied{};
+ const uint8_t *firstPayload=nullptr,*secondPayload=nullptr;
+ if(!shared.AcquireInFlight(0,0,sg,&first,&firstPayload)||
+    !shared.AcquireInFlight(0,0,sg,&second,&secondPayload)||
+    first.nonce==second.nonce||firstPayload!=secondPayload||
+    shared.ResidencyUsed()!=4)return 66;
+ if(!shared.CompleteInFlight(first)||shared.CompleteInFlight(first))return 67;
+ if(shared.AcquireInFlight(0,1,sg,&denied,&out)||out!=nullptr||
+    denied.nonce!=0||shared.ResidencyUsed()!=4)return 68;
+ if(shared.RegisterChecked(0,desc,replacement.data())||
+    shared.SetSelection(3))return 69;
+ if(!shared.Acquire(0,0,&out)||out!=secondPayload||out[0]!=1)return 70;
+ if(!shared.CompleteInFlight(second))return 71;
+ if(!shared.Acquire(0,1,&out)||out[0]!=2||shared.ResidencyUsed()!=4)return 72;
+ if(!shared.RegisterChecked(0,desc,replacement.data())||
+    !shared.SetSelection(3))return 73;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
