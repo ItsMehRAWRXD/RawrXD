@@ -121,5 +121,16 @@ int main(){
     owned.AcquireGenerationCopy(0,1,generation1,copied.data(),copied.size())||
     !owned.AcquireGenerationCopy(0,2,generation2,copied.data(),copied.size())||
     copied[0]!=7)return 56;
+ // A provider callback cannot recursively reenter the pipeline.
+ StreamingPipeline reentrant(8,4);
+ bool callbackRejected=false;
+ if(!reentrant.RegisterReader(0,desc,[&](uint64_t offset,uint8_t* dst,size_t bytes){
+     const uint8_t* nested=nullptr;
+     callbackRejected = !reentrant.Acquire(0,0,&nested) && nested==nullptr;
+     if(offset>data.size()||bytes>data.size()-offset)return false;
+     std::memcpy(dst,data.data()+offset,bytes); return true;
+ }))return 57;
+ if(!reentrant.Acquire(0,0,&out)||!out||out[0]!=1||!callbackRejected||
+    reentrant.ResidencyUsed()!=4)return 58;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }

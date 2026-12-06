@@ -46,10 +46,25 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
+        if (!reader || callbackActive_) return false;
         if (!res_.CanInvalidateLayer(layer)) return false;
         auto& generation = generations_[layer];
         if (generation == std::numeric_limits<uint64_t>::max()) return false;
-        if (!provider_.RegisterReader(layer, t, std::move(reader))) return false;
+        auto guardedReader = [this, reader = std::move(reader)](uint64_t offset,
+                                                                uint8_t* dst,
+                                                                size_t bytes) mutable {
+            if (callbackActive_) return false;
+            callbackActive_ = true;
+            try {
+                const bool ok = reader(offset, dst, bytes);
+                callbackActive_ = false;
+                return ok;
+            } catch (...) {
+                callbackActive_ = false;
+                return false;
+            }
+        };
+        if (!provider_.RegisterReader(layer, t, std::move(guardedReader))) return false;
         InvalidateLayerCache(layer);
         ++generation;
         return true;
@@ -153,6 +168,7 @@ private:
     mutable std::recursive_mutex mutex_;
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
     std::unordered_map<uint32_t, uint64_t> generations_;
+    bool callbackActive_ = false;
     ExpertProvider provider_;
     ExpertResidency res_;
     std::unordered_map<uint64_t, std::vector<uint8_t>> cache_;
