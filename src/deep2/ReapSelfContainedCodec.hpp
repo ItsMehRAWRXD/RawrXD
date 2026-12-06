@@ -1760,7 +1760,7 @@ public:
         try { buf.resize(outBytes); } catch (...) { std::fclose(f); return false; }
         if (ok) ok = std::fread(buf.data(), 1, outBytes, f) == outBytes;
         if (ok) ok = std::fgetc(f)==EOF && !std::ferror(f);
-        std::fclose(f);
+        if(std::fclose(f)!=0) ok=false;
         if (!ok) return false;
         uint8_t want[32]; if(!sha256(buf.data(),outBytes,want)) return false;
         if (!ok || std::memcmp(stored, want, 32) != 0) return false;  // cryptographic integrity
