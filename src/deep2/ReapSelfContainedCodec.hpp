@@ -1116,6 +1116,17 @@ public:
         if (file_) std::fclose(file_);
         file_ = nullptr; metadata_.clear(); tensors_.clear(); records_.clear(); recordOrder_.clear(); path_.clear();
         recordDiskCacheEnabled_ = false;
+        {
+            std::lock_guard<std::mutex> lk(recordCacheMu_);
+            recordCache_.clear();
+            recordLru_.clear();
+            recordCacheBytes_=0;
+            recordCacheClock_=0;
+        }
+        {
+            std::lock_guard<std::mutex> lk(recordDiskMu_);
+            packageIdCache_.clear();
+        }
         payloadStart_ = recordStart_ = recordCount_ = 0;
         std::lock_guard<std::mutex> lock(cacheMutex_);
         blockCache_.clear();
