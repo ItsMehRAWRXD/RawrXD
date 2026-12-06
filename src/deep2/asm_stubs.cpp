@@ -42,7 +42,7 @@ void softmax_forward_avx2(const float* input, float* output, size_t dim) {
         output[i] = std::exp(input[i] - maxVal);
         sum += output[i];
     }
-    float invSum = 1.0f / (sum + 1e-6f);
+    float invSum = 1.0f / sum;
     for (size_t i = 0; i < dim; ++i) output[i] *= invSum;
 }
 
