@@ -1,6 +1,14 @@
 #include "deep2/ReapProviderBinding.hpp"
+
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <iterator>
+#include <string>
+#include <vector>
 namespace fs=std::filesystem;
 using namespace Deep2::ReapTransform;
 using Deep2::ReapQuant::QuantProfile;
