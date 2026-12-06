@@ -1597,7 +1597,8 @@ public:
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
         ++it->second.hits; it->second.lastTouch = ++recordCacheClock_;
-        recordLru_.erase(it->second.lru); recordLru_.push_front(i); it->second.lru = recordLru_.begin();
+        recordLru_.splice(recordLru_.begin(),recordLru_,it->second.lru);
+        it->second.lru=recordLru_.begin();
         return true;
     }
     void recordCachePut(uint64_t i, const uint8_t* data, size_t bytes) {
