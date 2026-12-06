@@ -1,3 +1,4 @@
+#include <chrono>
 #include "reap/ReapStreamingPipeline.hpp"
 #include <array>
 #include <atomic>
@@ -264,11 +265,52 @@ int main(){
      heldOk=held.ReadParallelCopy(0,0,held.LayerGeneration(0),
                                   heldBytes.data(),heldBytes.size());
  });
- while(!inside.load())std::this_thread::yield();
- if(held.SetSelection(2)||held.RegisterChecked(0,desc,data.data())||
-    held.SetParallelByteBudget(3)||held.ParallelReservedBytes()!=4)return 93;
+ const auto heldDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+ while(!inside.load()&&std::chrono::steady_clock::now()<heldDeadline)std::this_thread::yield();
+ const bool heldValid=inside.load()&&!held.SetSelection(2)&&!held.RegisterChecked(0,desc,data.data())&&
+    !held.SetParallelByteBudget(3)&&held.ParallelReservedBytes()==4;
  release=true;heldThread.join();
+ if(!heldValid)return 93;
  if(!heldOk||heldBytes[0]!=1||held.ParallelReservedBytes()!=0||
     !held.SetSelection(2))return 94;
+ // Hold the source until both leader and follower reserve ownership.
+ StreamingPipeline coalesced(4,4);
+ std::atomic<bool> entered{false}, unblock{false};
+ std::atomic<unsigned> reads{0};
+ if(!coalesced.SetInFlightLimit(2)||
+    !coalesced.RegisterReader(0,desc,[&](uint64_t off,uint8_t* dst,size_t len) {
+        ++reads; entered=true;
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        while(!unblock && std::chrono::steady_clock::now()<deadline)std::this_thread::yield();
+        if(!unblock || off>data.size() || len>data.size()-off)return false;
+        std::memcpy(dst,data.data()+off,len);return true;
+    }))return 95;
+ const auto cg=coalesced.LayerGeneration(0);
+ StreamingPipeline::InFlightToken leader{},follower{},extra{};
+ const uint8_t *lp=nullptr,*fp=nullptr,*ep=nullptr;
+ bool leaderOk=false,followerOk=false;
+ auto waitUntil=[&](auto predicate) {
+     const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+     while(!predicate() && std::chrono::steady_clock::now()<deadline)std::this_thread::yield();
+     return predicate();
+ };
+ std::thread lead([&]{leaderOk=coalesced.AcquireParallelInFlight(0,0,cg,&leader,&lp);});
+ const bool started=waitUntil([&]{return entered.load();});
+ std::thread follow([&]{followerOk=coalesced.AcquireParallelInFlight(0,0,cg,&follower,&fp);});
+ const bool joined=waitUntil([&]{return coalesced.ReservedOwnershipCount()==2;});
+ const bool boundedOk=joined && !coalesced.SetInFlightLimit(1) &&
+     !coalesced.AcquireParallelInFlight(0,1,cg,&extra,&ep);
+ unblock=true;lead.join();follow.join();
+ if(!started||!joined||!boundedOk)return 96;
+ if(!leaderOk||!followerOk||reads!=1||!lp||lp!=fp||lp[0]!=1||
+    leader.nonce==follower.nonce||coalesced.InFlightCount()!=2)return 97;
+ if(coalesced.ReservedOwnershipCount()||coalesced.ParallelReservedBytes()||
+    coalesced.LoadingExpertCount()||coalesced.ResidencyUsed()!=4)return 98;
+ if(!coalesced.CompleteInFlight(leader)||
+    coalesced.AcquireParallelInFlight(0,1,cg,&extra,&ep)||
+    !coalesced.CompleteInFlight(follower))return 99;
+ if(!coalesced.AcquireParallelInFlight(0,1,cg,&extra,&ep)||!ep||ep[0]!=2||
+    !coalesced.CompleteInFlight(extra)||coalesced.InFlightCount()||
+    coalesced.ReservedOwnershipCount()||coalesced.ParallelReservedBytes())return 100;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
