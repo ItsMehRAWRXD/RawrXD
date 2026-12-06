@@ -98,7 +98,7 @@ void flash_attn_asm_avx2(const float* Q, const float* K, const float* V,
         for (uint32_t kPos = 0; kPos <= qPos; ++kPos) {
             float dot = 0.0f;
             for (uint32_t d = 0; d < headDim; ++d) {
-                dot += Q[qPos * headDim + d] * K[kPos * headDim + d];
+                dot += Q[size_t(qPos) * headDim + d] * K[size_t(kPos) * headDim + d];
             }
             scores[kPos] = dot * scale;
             if (scores[kPos] > maxScore) maxScore = scores[kPos];
@@ -119,9 +119,9 @@ void flash_attn_asm_avx2(const float* Q, const float* K, const float* V,
         for (uint32_t d = 0; d < headDim; ++d) {
             float sum = 0.0f;
             for (uint32_t kPos = 0; kPos <= qPos; ++kPos) {
-                sum += attnWeights[kPos] * V[kPos * headDim + d];
+                sum += attnWeights[kPos] * V[size_t(kPos) * headDim + d];
             }
-            O[qPos * headDim + d] = sum;
+            O[size_t(qPos) * headDim + d] = sum;
         }
     }
 }
