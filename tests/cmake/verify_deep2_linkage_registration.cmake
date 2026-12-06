@@ -10,10 +10,10 @@ endif()
 
 file(READ "${_root_cmake}" _cmake_text)
 string(FIND "${_cmake_text}"
-    "include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake\")"
+    [=[include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")]=]
     _include_pos)
 string(FIND "${_cmake_text}"
-    "rawrxd_close_deep2_direct_vulkan_linkage(\"${CMAKE_CURRENT_SOURCE_DIR}\")"
+    [=[rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")]=]
     _call_pos)
 if(_include_pos LESS 0 OR _call_pos LESS 0)
     message(FATAL_ERROR "Root CMakeLists.txt does not include and invoke the linkage helper")
