@@ -1822,7 +1822,8 @@ public:
         }
         if(ec) return;
         std::sort(files.begin(),files.end(),[](const Entry& a,const Entry& b) {
-            return a.time<b.time;
+            if(a.time!=b.time) return a.time<b.time;
+            return a.path<b.path;
         });
         for(const auto& entry:files) {
             if(total<=recordDiskBudgetBytes_) break;
