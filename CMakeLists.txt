@@ -1411,6 +1411,21 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp)
+
+    # Keep the BackendModifiers implementation attached to this standalone
+    # acceptance executable. It compiles the agentic path directly rather than
+    # linking rawrxd_agentic_backend (declared later in this root file).
+    get_target_property(_strata_bridge_sources strata_bridge_acceptance SOURCES)
+    list(FIND _strata_bridge_sources "src/agentic/BackendModifiers.cpp"
+         _strata_backend_modifiers_index)
+    if(_strata_backend_modifiers_index EQUAL -1)
+        message(FATAL_ERROR
+            "strata_bridge_acceptance must compile src/agentic/BackendModifiers.cpp")
+    endif()
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/src/agentic/BackendModifiers.cpp")
+        message(FATAL_ERROR
+            "strata_bridge_acceptance requires missing src/agentic/BackendModifiers.cpp")
+    endif()
     target_include_directories(deep2_lifecycle_probe PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
