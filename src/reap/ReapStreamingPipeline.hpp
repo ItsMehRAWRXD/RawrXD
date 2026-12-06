@@ -170,6 +170,7 @@ public:
         *out = nullptr;
         if (callbackActive_ || parallelCallbackDepth_ || !pipelineId_ || !generation || LayerGeneration(layer) != generation ||
             inFlight_.size() >= inFlightLimit_ ||
+            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         const uint8_t* payload = nullptr;
         if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
@@ -305,23 +306,27 @@ public:
         const uint64_t key = (uint64_t(layer) << 32) | expert;
         // Wait only for an existing resident-fill leader, never a copy-only read.
         // Bound both waiter metadata and wait duration.
-        if (residentLoads_.count(key)) {
-            if (waitingConsumers_ >= inFlightLimit_) return false;
+        auto pending = residentLoads_.find(key);
+        if (pending != residentLoads_.end()) {
+            if (inFlight_.size() >= inFlightLimit_ ||
+                waitingConsumers_ >= inFlightLimit_ - inFlight_.size()) return false;
+            auto instance = pending->second;
             const auto epoch = selectionEpoch_;
             ++waitingConsumers_;
             bool ready = false;
             try {
                 ready = loadChanged_.wait_for(lock, std::chrono::seconds(30), [&] {
-                    return !residentLoads_.count(key);
+                    return instance->done;
                 });
             } catch (...) { --waitingConsumers_; return false; }
             --waitingConsumers_;
-            if (!ready || generation != LayerGeneration(layer) ||
+            if (!ready || !instance->success || generation != LayerGeneration(layer) ||
                 epoch != selectionEpoch_ || cache_.find(key) == cache_.end()) return false;
         }
         if (cache_.find(key) != cache_.end())
             return AcquireInFlight(layer, expert, generation, token, out);
-        if (inFlight_.size() >= inFlightLimit_ || !pipelineId_ ||
+        if (inFlight_.size() >= inFlightLimit_ ||
+            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() || !pipelineId_ ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         auto source = parallelSources_.find(layer);
         if (source == parallelSources_.end() || source->second.generation != generation ||
@@ -334,7 +339,7 @@ public:
             expertBytes_ > cap - res_.Used() - stagingBytes_) return false;
         try {
             if (!loadingExperts_.insert(key).second) return false;
-            try { residentLoads_.insert(key); }
+            try { residentLoads_.emplace(key, std::make_shared<ResidentLoad>()); }
             catch (...) { loadingExperts_.erase(key); return false; }
         } catch (...) { return false; }
         auto reader = source->second.reader;
@@ -359,14 +364,17 @@ public:
         std::vector<uint8_t>().swap(staging);
         stagingBytes_ -= expertBytes_; parallelReserved_ -= expertBytes_; --parallelReads_;
         loadingExperts_.erase(key);
-        residentLoads_.erase(key);
+        auto finished = residentLoads_.find(key);
+        finished->second->success = ok;
+        finished->second->done = true;
+        residentLoads_.erase(finished);
         loadChanged_.notify_all();
         return ok;
     }
     // Bound live token metadata by count; payload budget remains separate.
     bool SetInFlightLimit(size_t limit) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (callbackActive_ || parallelCallbackDepth_ || !limit || limit < inFlight_.size() || limit < waitingConsumers_) return false;
+        if (callbackActive_ || parallelCallbackDepth_ || !limit || limit < inFlight_.size() || waitingConsumers_ > limit - inFlight_.size()) return false;
         inFlightLimit_ = limit;
         return true;
     }
@@ -465,7 +473,8 @@ private:
     uint64_t parallelBudget_ = expertBytes_;
     std::unordered_map<uint32_t, ParallelSource> parallelSources_;
     std::unordered_set<uint64_t> loadingExperts_;
-    std::unordered_set<uint64_t> residentLoads_;
+    struct ResidentLoad { bool done = false; bool success = false; };
+    std::unordered_map<uint64_t, std::shared_ptr<ResidentLoad>> residentLoads_;
     std::condition_variable_any loadChanged_;
     size_t waitingConsumers_ = 0;
     ExpertProvider provider_;
