@@ -824,6 +824,30 @@ struct StreamingDecoder {
         if (recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
             payloadBytes!=binSize || binSize!=static_cast<uint64_t>(actualBinSize)) return fail();
         ok = true;
+        uint64_t expectedLogical=0, expectedPayload=0;
+        for (uint64_t i=0;i<recordCount;++i) {
+            uint64_t lo=0, po=0;
+            uint32_t dec=0, eb=0, ref=0;
+            Enc enc{};
+            if (!readRecord(i,lo,po,dec,eb,ref,enc) ||
+                lo!=expectedLogical || po!=expectedPayload || !dec ||
+                dec>UINT64_MAX-expectedLogical ||
+                expectedPayload>payloadBytes || eb>payloadBytes-expectedPayload)
+                return fail();
+            if (enc==Enc::Raw && eb!=dec) return fail();
+            if (enc==Enc::Zero && eb!=0) return fail();
+            if (enc==Enc::Dictionary) {
+                if (eb!=0 || ref>=i) return fail();
+                uint64_t baseLo=0, basePo=0;
+                uint32_t baseDec=0, baseEb=0, baseRef=0;
+                Enc baseEnc{};
+                if (!readRecord(ref,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
+                    baseDec!=dec) return fail();
+            }
+            expectedLogical+=dec;
+            expectedPayload+=eb;
+        }
+        if (expectedPayload!=payloadBytes) return fail();
         return true;
     }
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
@@ -837,7 +861,7 @@ struct StreamingDecoder {
 #endif
         if(!RU64(idx,logicalOff)||!RU64(idx,payloadOff)||!RU32(idx,decoded)||!RU32(idx,encBytes)||!RU32(idx,ref)) return false;
         uint8_t eb; if(std::fread(&eb,1,1,idx)!=1 || eb>static_cast<uint8_t>(Enc::Lz)) return false; e=(Enc)eb;
-        uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3) return false;
+        uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3 || pad[0] || pad[1] || pad[2]) return false;
         return true;
     }
     bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
