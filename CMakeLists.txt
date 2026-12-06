@@ -7034,6 +7034,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         # CPU-only REAP remains a real structural planner/transform executable.
         # Runtime inference is intentionally absent unless the Vulkan-backed
         # Deep2 engine is built; the CLI reports that capability explicitly.
+        if(RAWRXD_REQUIRE_PRODUCT_DEPS)
+            message(FATAL_ERROR "Production rawr-reap requires deep2_engine_lib")
+        endif()
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=0)
     endif()
     # BOT12-R07: symbol-enabled optimized build (preserve Release optimization).
