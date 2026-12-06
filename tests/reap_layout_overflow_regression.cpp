@@ -1,0 +1,41 @@
+#include "deep2/ReapTransformedWriter.hpp"
+
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+using namespace Deep2::ReapTransform;
+
+int main() {
+    uint64_t bytes = 0;
+    if (!packedBytes(0, {1}, bytes) || bytes != 4) return 1;
+    if (!packedBytes(1, {17}, bytes) || bytes != 34) return 2;
+    if (!packedBytes(2, {32}, bytes) || bytes != 18) return 3;
+    if (!packedBytes(12, {256}, bytes) || bytes != 144) return 4;
+    if (packedBytes(12, {255}, bytes)) return 5;
+    if (packedBytes(0xffffffffu, {256}, bytes)) return 6;
+    if (packedBytes(0, {}, bytes)) return 7;
+    if (packedBytes(0, {0}, bytes)) return 8;
+    if (packedBytes(0, {-1}, bytes)) return 9;
+
+    if (alignUp(0, 64) != 0 || alignUp(64, 64) != 64 ||
+        alignUp(65, 64) != 128) return 10;
+    if (alignUp(std::numeric_limits<uint64_t>::max(), 64) != 0) return 11;
+
+    std::vector<SrcTensor> tensors(1);
+    tensors[0].name = "tensor";
+    tensors[0].shape = {256};
+    std::vector<uint32_t> types{12};
+    const auto valid = planLayout(tensors, types, 4096, 64);
+    if (!valid.ok || valid.dataStart != 4096 || valid.prefixBytes != 4096 ||
+        valid.tensors.size() != 1 || valid.tensors[0].dstBytes != 144 ||
+        valid.totalPhysicalBytes != 4240) return 12;
+
+    const auto badAlignment = planLayout(tensors, types, 4096, 0);
+    if (badAlignment.ok) return 13;
+    const auto nonPowerOfTwo = planLayout(tensors, types, 4096, 48);
+    if (nonPowerOfTwo.ok) return 14;
+    const auto typeMismatch = planLayout(tensors, {}, 4096, 64);
+    if (typeMismatch.ok) return 15;
+    return 0;
+}
