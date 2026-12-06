@@ -8082,6 +8082,9 @@ if(TARGET ggml_interface AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_writ
     target_compile_features(reap_writer_budget_regression PRIVATE cxx_std_20)
     target_link_libraries(reap_writer_budget_regression PRIVATE ggml_interface)
     add_test(NAME reap_writer_budget_regression COMMAND reap_writer_budget_regression)
+    # The fixture performs bounded temporary-file round trips; prevent a
+    # filesystem regression from hanging the complete CTest suite indefinitely.
+    set_tests_properties(reap_writer_budget_regression PROPERTIES TIMEOUT 120)
 endif()
 
 # Portable regression for the canonical entropy identity allocator.
