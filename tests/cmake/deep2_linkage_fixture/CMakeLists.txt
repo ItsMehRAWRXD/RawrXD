@@ -23,6 +23,15 @@ add_executable(deep2_linkage_existing_owner
 # A target with no direct Deep2 Vulkan source must remain untouched.
 add_executable(deep2_linkage_unrelated plain.cpp)
 
+# Negative fixture: the production helper must reject duplicate owner entries.
+if(DEEP2_FIXTURE_DUPLICATE_OWNER)
+    add_executable(deep2_linkage_duplicate_owner
+        main.cpp
+        src/deep2/vulkan_compute.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp)
+endif()
+
 add_test(NAME direct_target_missing_owner COMMAND deep2_linkage_missing_owner)
 add_test(NAME direct_target_existing_owner COMMAND deep2_linkage_existing_owner)
 add_test(NAME unrelated_target_unchanged COMMAND deep2_linkage_unrelated)
