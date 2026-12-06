@@ -2018,7 +2018,8 @@ public:
             const uint64_t end = (std::min)(rangeEnd, recordEnd);
             if (begin >= end) continue;
             if (r.enc != Enc::Entropy) mixedCodec = true;
-            items.push_back({i, r, begin, end});
+            try { items.push_back({i,r,begin,end}); }
+            catch (...) { return false; }
         }
         if (items.empty()) {
             if (s_drtTrace) {
