@@ -166,7 +166,7 @@ static float decodeE2M1(uint8_t nibble) {
 
 static void Dequant_NVFP4_AVX2(const uint8_t* weights, const float* scales,
                                float* output, size_t rows, size_t cols) {
-    if (!weights || !output || !rows || !cols) return;
+    if (!weights || !output || !rows || !cols || cols > SIZE_MAX / sizeof(float) || rows > SIZE_MAX / sizeof(float) / cols) return;
     const size_t blockElems = 64;
     const size_t numBlocks = cols / blockElems + (cols % blockElems != 0);
     if (numBlocks > SIZE_MAX / 36 || rows > SIZE_MAX / (numBlocks * 36)) return;
