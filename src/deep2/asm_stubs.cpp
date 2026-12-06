@@ -198,6 +198,7 @@ static void Dequant_NVFP4_AVX2(const uint8_t* weights, const float* scales,
 static void NVFP4_GEMV_AVX2(const uint8_t* weights, const float* scales,
                             const float* input, float* output,
                             size_t rows, size_t cols) {
+    if (!weights || !input || !output || !rows || !cols) return;
     const size_t blockElems = 64;
     const size_t numBlocks = cols / blockElems + (cols % blockElems != 0);
 
