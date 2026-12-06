@@ -6675,6 +6675,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
     # repository, so drift on either side fails the build.
     add_executable(kquant_dot_parity src/deep2/test_kquant_dot_parity.cpp)
     target_include_directories(kquant_dot_parity PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/deep2
         ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
         ${CMAKE_SOURCE_DIR}/include)
@@ -8140,6 +8141,14 @@ if(TARGET ggml_interface AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_writ
     add_test(NAME reap_writer_budget_regression COMMAND reap_writer_budget_regression)
 endif()
 
+# Checked arithmetic and physical layout regression for the REAP GGUF writer.
+if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_layout_overflow_regression.cpp")
+    add_executable(reap_layout_overflow_regression tests/reap_layout_overflow_regression.cpp)
+    target_include_directories(reap_layout_overflow_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reap_layout_overflow_regression PRIVATE cxx_std_20)
+    add_test(NAME reap_layout_overflow_regression COMMAND reap_layout_overflow_regression)
+endif()
+
 # Portable regression for the canonical entropy identity allocator.
 if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_ticket_identity_regression.cpp")
     find_package(Threads REQUIRED)
@@ -8149,4 +8158,81 @@ if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_tick
     target_link_libraries(entropy_ticket_identity_regression PRIVATE Threads::Threads)
     add_test(NAME entropy_ticket_identity_regression COMMAND entropy_ticket_identity_regression)
     set_tests_properties(entropy_ticket_identity_regression PROPERTIES TIMEOUT 60)
+endif()
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-q4-layout-test tests/reap_scalar_q4_layout_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-q4-layout-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-q4-layout-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-q4-layout-test COMMAND rawr-reap-scalar-q4-layout-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-rmsnorm-test tests/reap_scalar_rmsnorm_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-rmsnorm-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-rmsnorm-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-rmsnorm-test COMMAND rawr-reap-scalar-rmsnorm-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-softmax-test tests/reap_scalar_softmax_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-softmax-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-softmax-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-softmax-test COMMAND rawr-reap-scalar-softmax-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-silu-test tests/reap_scalar_silu_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-silu-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-silu-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-silu-test COMMAND rawr-reap-scalar-silu-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-attention-test tests/reap_scalar_attention_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-attention-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-attention-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-attention-test COMMAND rawr-reap-scalar-attention-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-fp16-test tests/reap_scalar_fp16_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-fp16-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-fp16-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-fp16-test COMMAND rawr-reap-scalar-fp16-test)
+
+ 
+# Deep2 direct-source linkage closure. Apply after all root-directory targets
+# have been declared so every executable compiling vulkan_compute.cpp is audited.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")
+rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Regression coverage for automatic owner-TU attachment and helper ordering.
+if(RAWRXD_BUILD_TESTS)
+    add_test(NAME deep2_direct_vulkan_linkage_contract
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/deep2_linkage_fixture"
+            "-DBINARY_DIR=${CMAKE_BINARY_DIR}/deep2_linkage_fixture"
+            "-DLINKAGE_MODULE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/run_deep2_linkage_fixture.cmake")
+    set_tests_properties(deep2_direct_vulkan_linkage_contract PROPERTIES TIMEOUT 120)
+
+    add_test(NAME deep2_linkage_registration_audit
+        COMMAND "${CMAKE_COMMAND}"
+            "-DRAWRXD_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
+    set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
