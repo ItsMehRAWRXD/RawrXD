@@ -4156,6 +4156,8 @@ endforeach()
             ${_DEEP2_MASM_OBJECTS}
             ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
         )
+        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deep2-sources-$<CONFIG>.txt"
+            CONTENT "$<JOIN:$<TARGET_PROPERTY:deep2_engine_lib,SOURCES>,\n>\n")
         target_include_directories(deep2_engine_lib PUBLIC
             ${CMAKE_SOURCE_DIR}/src
             ${CMAKE_SOURCE_DIR}/src/deep2
