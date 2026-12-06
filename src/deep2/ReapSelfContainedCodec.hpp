@@ -2068,7 +2068,7 @@ public:
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
         auto releaseAcquired = [&]() {
-            if (!gpuLeaseRelease_) return;
+            if (out.empty() || !gpuLeaseRelease_) return;
             for (const auto& span : out)
                 if (span.lease >= 0) gpuLeaseRelease_(span.lease);
             out.clear();
