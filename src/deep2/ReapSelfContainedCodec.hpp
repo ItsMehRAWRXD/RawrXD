@@ -2008,6 +2008,7 @@ public:
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
         if (bytes == 0) return true;
+        if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_) ||
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
             bytes > static_cast<uint64_t>(UINT32_MAX))
@@ -2069,7 +2070,7 @@ public:
             covered=item.end;
         }
         if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
-        out.reserve(items.size());
+        try { out.reserve(items.size()); } catch (...) { return false; }
         auto releaseAcquired = [&]() {
             if (!gpuLeaseRelease_) return;
             for (const auto& span : out)
@@ -2137,9 +2138,9 @@ public:
             uint64_t stagingBytes=0;
             for(const auto& item:items){
                 const auto& r=item.record;
-                if(!r.encodedBytes || !r.decodedBytes || recordStart_<payloadStart_ ||
+                if(r.encodedBytes<5 || !r.decodedBytes || recordStart_<payloadStart_ ||
                    r.payloadOffset>recordStart_-payloadStart_ ||
-                   r.encodedBytes>recordStart_-payloadStart_) { releaseAcquired(); return false; }
+                   r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) { releaseAcquired(); return false; }
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
