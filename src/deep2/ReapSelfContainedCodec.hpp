@@ -543,12 +543,37 @@ struct Decoder {
 
     bool resolve(uint32_t idx, std::vector<uint8_t>& out) const {
         if (idx >= records.size()) return false;
+        const uint32_t requestedBytes=records[idx].decodedBytes;
+        while (records[idx].enc==Enc::Dictionary) {
+            const auto& alias=records[idx];
+            if (alias.ref>=idx || alias.encodedBytes!=0 ||
+                alias.decodedBytes!=requestedBytes ||
+                records[alias.ref].decodedBytes!=requestedBytes) return false;
+            idx=alias.ref;
+        }
         const BlockRec& r = records[idx];
-        if (r.decodedBytes > (uint64_t)1 << 32) return false;
+        if (r.payloadOffset>payload.size() ||
+            r.encodedBytes>payload.size()-r.payloadOffset) return false;
+        switch (r.enc) {
+        case Enc::Zero: if(r.encodedBytes!=0) return false; break;
+        case Enc::Constant: if(r.encodedBytes!=1) return false; break;
+        case Enc::Repeat: if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; break;
+        case Enc::Raw: if(r.encodedBytes!=r.decodedBytes) return false; break;
+        case Enc::Delta:
+        case Enc::Bitpack: {
+            if(!r.ref || r.ref>8 || (r.enc==Enc::Delta && !r.decodedBytes)) return false;
+            const uint64_t count=uint64_t(r.decodedBytes)-(r.enc==Enc::Delta?1:0);
+            if((count*r.ref+7)/8+(r.enc==Enc::Delta?1:0)!=r.encodedBytes) return false;
+            break;
+        }
+        case Enc::Rle: case Enc::Lz: case Enc::Entropy:
+            if(!r.encodedBytes || !r.decodedBytes) return false; break;
+        default: return false;
+        }
         out.resize(r.decodedBytes);
         switch (r.enc) {
         case Enc::Zero:
-            std::memset(out.data(), 0, out.size()); return true;
+            if (!out.empty()) std::memset(out.data(), 0, out.size()); return true;
         case Enc::Constant:
             if (r.payloadOffset + 1 > payload.size()) return false;
             std::memset(out.data(), payload[r.payloadOffset], out.size()); return true;
@@ -561,7 +586,7 @@ struct Decoder {
         }
         case Enc::Raw:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
-            std::memcpy(out.data(), payload.data() + r.payloadOffset, r.encodedBytes); return true;
+            if (r.encodedBytes) std::memcpy(out.data(), payload.data() + r.payloadOffset, r.encodedBytes); return true;
         case Enc::Rle:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             return DecodeRle(payload.data() + r.payloadOffset, r.encodedBytes,
@@ -570,11 +595,7 @@ struct Decoder {
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             return DecodeLz(payload.data() + r.payloadOffset, r.encodedBytes,
                             out.data(), r.decodedBytes);
-        case Enc::Dictionary: {
-            std::vector<uint8_t> base;
-            if (!resolve(r.ref, base) || base.size() != out.size()) return false;
-            std::memcpy(out.data(), base.data(), out.size()); return true;
-        }
+        case Enc::Dictionary: return false; // resolved before dispatch
         case Enc::Entropy:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             return DecodeEntropy(payload.data() + r.payloadOffset, r.encodedBytes,
