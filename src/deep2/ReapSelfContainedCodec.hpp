@@ -2104,7 +2104,7 @@ public:
                     if(!outputScratch)return false;
                     std::vector<uint8_t> decoded;
                     try { decoded.resize(item.record.decodedBytes); } catch (...) { return false; }
-                    if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
+                    if (!decodeIntoUncached(item.index,item.record,decoded.data(),decoded.size(),0))
                         return false;
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
                     const size_t len = static_cast<size_t>(item.end - item.begin);
