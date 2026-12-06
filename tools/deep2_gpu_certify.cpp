@@ -98,6 +98,7 @@ struct CertificationReceipt {
     size_t token_count = 0;
     uint64_t gpu_calls = 0;
     uint64_t cpu_calls = 0;
+    bool cpu_calls_measured = true;
     size_t nonfinite_logits = 0;
     bool gpu_cpu_internal_parity = false;
     bool independent_reference_parity = false;
@@ -133,6 +134,7 @@ bool WriteReceipt(const std::string& dump, const CertificationReceipt& r) {
         << "  \"token_count\":" << r.token_count << ",\n"
         << "  \"gpu_calls\":" << r.gpu_calls << ",\n"
         << "  \"cpu_calls\":" << r.cpu_calls << ",\n"
+        << "  \"cpu_calls_measured\":" << (r.cpu_calls_measured ? "true" : "false") << ",\n"
         << "  \"nonfinite_logits\":" << r.nonfinite_logits << ",\n"
         << "  \"gpu_cpu_internal_parity\":" << (r.gpu_cpu_internal_parity ? "true" : "false") << ",\n"
         << "  \"independent_reference_parity\":" << (r.independent_reference_parity ? "true" : "false") << ",\n"
@@ -273,6 +275,9 @@ int main(int argc, char* argv[]) {
             }
         }
         receipt.gpu_calls = adapter.captureTelemetry().gemvSuccess;
+        receipt.cpu_calls_measured = false;
+        // CPU operator totals are not measured by the production adapter.
+        // Do not represent an unknown CPU count as a measured zero.
         receipt.cpu_calls = 0;
         receipt.execution_status = "PASS_PRODUCTION_CAPTURE";
         receipt.certification_status = "CAPTURE_ONLY_NOT_CERTIFIED";
