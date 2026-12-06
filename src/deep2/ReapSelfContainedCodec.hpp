@@ -747,16 +747,37 @@ struct StreamingDecoder {
     bool ok = true;
 
     bool open(const std::string& base) {
+        close();
+        ok = false;
+        recordCount = payloadBytes = binSize = 0;
         idx = std::fopen((base + ".idx").c_str(), "rb");
         bin = std::fopen((base + ".bin").c_str(), "rb");
-        if(!idx||!bin){ok=false;return false;}
-        if(std::fseek(idx,-24,SEEK_END)!=0){ok=false;return false;}
-        if(!RU64(idx,recordCount)||!RU64(idx,payloadBytes)||!RU64(idx,binSize)){ok=false;return false;}
+        const auto fail = [&]() { close(); recordCount = payloadBytes = binSize = 0; return false; };
+        if (!idx || !bin) return fail();
+        char magic[8];
+        uint32_t version = 0;
+        if (std::fread(magic,1,8,idx)!=8 || std::memcmp(magic,"REAPSELF",8)!=0 ||
+            !RU32(idx,version) || version!=2) return fail();
+#ifdef _WIN32
+        if (_fseeki64(idx,0,SEEK_END)!=0 || _fseeki64(bin,0,SEEK_END)!=0) return fail();
+        const auto indexSize = _ftelli64(idx);
+        const auto actualBinSize = _ftelli64(bin);
+#else
+        if (fseeko(idx,0,SEEK_END)!=0 || fseeko(bin,0,SEEK_END)!=0) return fail();
+        const auto indexSize = ftello(idx);
+        const auto actualBinSize = ftello(bin);
+#endif
+        if (indexSize<36 || actualBinSize<0 || (indexSize-36)%32!=0) return fail();
+        if (std::fseek(idx,-24,SEEK_END)!=0 ||
+            !RU64(idx,recordCount) || !RU64(idx,payloadBytes) || !RU64(idx,binSize)) return fail();
+        if (recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
+            payloadBytes!=binSize || binSize!=static_cast<uint64_t>(actualBinSize)) return fail();
+        ok = true;
         return true;
     }
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
                     uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
-        if(i>=recordCount) return false;
+        if(!ok || !idx || !bin || i>=recordCount) return false;
         if (i > (uint64_t(INT64_MAX)-12)/32) return false;
 #ifdef _WIN32
         if (_fseeki64(idx, static_cast<int64_t>(12+i*32), SEEK_SET)!=0) return false;
@@ -764,7 +785,7 @@ struct StreamingDecoder {
         if (fseeko(idx, static_cast<off_t>(12+i*32), SEEK_SET)!=0) return false;
 #endif
         if(!RU64(idx,logicalOff)||!RU64(idx,payloadOff)||!RU32(idx,decoded)||!RU32(idx,encBytes)||!RU32(idx,ref)) return false;
-        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1) return false; e=(Enc)eb;
+        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1 || eb>static_cast<uint8_t>(Enc::Lz)) return false; e=(Enc)eb;
         uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3) return false;
         return true;
     }
