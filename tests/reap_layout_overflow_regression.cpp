@@ -54,5 +54,13 @@ int main() {
     if (packedBytes(0, {maxDim, 2}, bytes)) return 17;
     if (packedBytes(12, {256, maxDim}, bytes)) return 18;
     if (packedBytes(12, {257}, bytes)) return 19;
+
+    // The final absolute file size must be checked before addition.
+    const auto maxFile = std::numeric_limits<uint64_t>::max();
+    if (planLayout(tensors, types, maxFile - 143, 64).ok) return 20;
+    if (planLayout(tensors, types, maxFile, 64).ok) return 21;
+    auto malformed = tensors;
+    malformed[0].shape = {0};
+    if (planLayout(malformed, types, 4096, 64).ok) return 22;
     return 0;
 }
