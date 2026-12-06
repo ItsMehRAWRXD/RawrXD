@@ -18,6 +18,11 @@ if(DEEP2_FIXTURE_DUPLICATE_OWNER)
     add_executable(deep2_linkage_duplicate_owner
         main.cpp src/deep2/vulkan_compute.cpp
         src/deep2/MoEPlaceLiveCounters.cpp src/deep2/MoEPlaceLiveCounters.cpp)
+elseif(DEEP2_FIXTURE_DUPLICATE_OWNER_ALIAS)
+    # A lexical path alias must still be recognized as the same owner TU.
+    add_executable(deep2_linkage_duplicate_owner_alias
+        main.cpp src/deep2/vulkan_compute.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp src/deep2/./MoEPlaceLiveCounters.cpp)
 endif()
 
 add_test(NAME direct_target_missing_owner COMMAND deep2_linkage_missing_owner)
