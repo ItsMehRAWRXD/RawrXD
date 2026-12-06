@@ -772,12 +772,14 @@ public:
         }
         tensors_.clear();
         tensors_.reserve(tensorCount);
+        std::unordered_set<std::string> tensorNames;
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
             Tensor t; t.name.resize(nameBytes);
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
+            if(t.name.empty()||!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
             t.blockStart = blockStart; t.blockCount = blockCount; tensors_.push_back(std::move(t));
         }
         payloadStart_ = tell();
@@ -815,6 +817,25 @@ public:
                 return false;
             }
             r.enc = static_cast<Enc>(e);
+            const uint64_t payloadBytes=recordStart_-payloadStart_;
+            bool valid=r.decodedBytes!=0 && r.logicalOffset<=UINT64_MAX-r.decodedBytes &&
+                r.payloadOffset<=payloadBytes && r.encodedBytes<=payloadBytes-r.payloadOffset;
+            switch(r.enc){
+            case Enc::Raw: valid=valid&&r.encodedBytes==r.decodedBytes;break;
+            case Enc::Zero: valid=valid&&r.encodedBytes==0;break;
+            case Enc::Constant: valid=valid&&r.encodedBytes==1;break;
+            case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
+            case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
+                records_[r.ref].decodedBytes==r.decodedBytes;break;
+            case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
+            default: valid=false;break;
+            }
+            if(!valid){error="REAPSELF invalid record geometry at "+std::to_string(i);close();return false;}
+        }
+        for(const auto& t:tensors_){
+            if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
+                error="REAPSELF tensor block range invalid";close();return false;
+            }
         }
         recordOrder_.resize(static_cast<size_t>(recordCount_));
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
@@ -823,6 +844,13 @@ public:
                       return records_[static_cast<size_t>(a)].logicalOffset <
                              records_[static_cast<size_t>(b)].logicalOffset;
                   });
+        uint64_t previousEnd=0;
+        bool first=true;
+        for(auto idx:recordOrder_){
+            const auto& r=records_[static_cast<size_t>(idx)];
+            if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
+            previousEnd=r.logicalOffset+r.decodedBytes;first=false;
+        }
         path_ = path;
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
@@ -830,7 +858,7 @@ public:
         if (const char* mib = std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
             char* end = nullptr;
             const unsigned long long value = std::strtoull(mib, &end, 10);
-            if (end && *end == '\0' && value > 0)
+            if (end && *end == '\0' && value > 0 && value <= UINT64_MAX/(1024ull*1024ull))
                 cacheBudgetBytes_.store(value * 1024ull * 1024ull,
                                         std::memory_order_relaxed);
         }
@@ -910,7 +938,8 @@ public:
         struct Item { uint64_t idx; Record r; };
         std::vector<Item> items;
         items.reserve(16);
-        const uint64_t rangeEnd = offset > UINT64_MAX - bytes ? UINT64_MAX : offset + bytes;
+        if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
+        const uint64_t rangeEnd = offset + bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
@@ -936,7 +965,14 @@ public:
             }
             items.push_back({i, r});
         }
-        if (items.empty()) return bytes == 0;
+        uint64_t covered=offset;
+        for(const auto& item:items){
+            const auto begin=(std::max)(offset,item.r.logicalOffset);
+            const auto end=(std::min)(rangeEnd,item.r.logicalOffset+item.r.decodedBytes);
+            if(begin!=covered){error="REAPSELF logical coverage gap";return false;}
+            covered=end;
+        }
+        if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
         // D10-C: acquire shared immutable blocks (no per-item payload buffers).
         std::vector<std::shared_ptr<const Block>> blocks(items.size());
         std::vector<std::string> errs(items.size());
@@ -1704,7 +1740,7 @@ public:
         case Enc::Zero: std::memset(out,0,outBytes); return true;
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; for(uint32_t k=0;k<r.decodedBytes;++k) out[k]=p[k%r.ref]; return true; }
-        case Enc::Raw: if(std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
+        case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
@@ -1723,9 +1759,8 @@ public:
                                          (unsigned long long)i, r.encodedBytes, r.decodedBytes);
                             entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
                             // GPU bytes are wrong: fall back to CPU for correctness.
-                            DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes);
                             entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
-                            return true;
+                            return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes);
                         }
                     }
                     return true;
