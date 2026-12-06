@@ -8045,3 +8045,11 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_streaming_budget_regression.cp
     target_compile_features(reap_streaming_budget_regression PRIVATE cxx_std_20)
     add_test(NAME reap_streaming_budget_regression COMMAND reap_streaming_budget_regression)
 endif()
+
+if(TARGET ggml_interface AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_writer_budget_regression.cpp")
+    add_executable(reap_writer_budget_regression tests/reap_writer_budget_regression.cpp)
+    target_include_directories(reap_writer_budget_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reap_writer_budget_regression PRIVATE cxx_std_20)
+    target_link_libraries(reap_writer_budget_regression PRIVATE ggml_interface)
+    add_test(NAME reap_writer_budget_regression COMMAND reap_writer_budget_regression)
+endif()
