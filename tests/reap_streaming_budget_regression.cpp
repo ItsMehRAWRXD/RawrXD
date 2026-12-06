@@ -222,7 +222,7 @@ int main(){
      unsigned seen=maxActive.load();
      while(now>seen&&!maxActive.compare_exchange_weak(seen,now)) {}
      std::array<uint8_t,4> recursive{};
-     if(!parallel.ReadParallelCopy(0,0,parallel.LayerGeneration(0),
+     if(!parallel.ReadParallelCopy(0,0,1,
                                    recursive.data(),recursive.size()))++nestedRejected;
      std::this_thread::yield();
      if(off>data.size()||len>data.size()-off) { --activeReads;return false; }
