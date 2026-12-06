@@ -295,7 +295,7 @@ public:
     // Bound live token metadata by count; payload budget remains separate.
     bool SetInFlightLimit(size_t limit) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (callbackActive_ || !limit || limit < inFlight_.size()) return false;
+        if (callbackActive_ || parallelCallbackDepth_ || !limit || limit < inFlight_.size()) return false;
         inFlightLimit_ = limit;
         return true;
     }
