@@ -5939,6 +5939,10 @@ bool VulkanCompute::DispatchGemvQuantFromDevice(
     // with the wrong layout.
     const size_t rowBytes = QuantPackedRowBytes(type, cols);
     if (rowBytes == 0 || !qPipeline_) return false;
+    if (rowBytes > std::numeric_limits<size_t>::max() / rows) return false;
+    const uint64_t inputRequired = static_cast<uint64_t>(cols) * sizeof(float);
+    const uint64_t outputRequired = static_cast<uint64_t>(rows) * sizeof(float);
+    if (inputRequired > input.size || outputRequired > output.size) return false;
     const size_t expected = rowBytes * static_cast<size_t>(rows);
     if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
     if (weightBytes > std::numeric_limits<uint32_t>::max()) return false;
@@ -6033,6 +6037,12 @@ bool VulkanCompute::DispatchGemvQuantTiled(
     // shader implements (Q4_0/Q5_0/Q5_1/Q8_0/Q2_K/Q3_K/Q4_K/Q5_K/Q6_K/IQ4_NL).
     const size_t rowBytes = QuantPackedRowBytes(type, cols);
     if (rowBytes == 0) return false;   // type not supported by the shader
+    if (rowStart >= rows || tileRows > rows - rowStart) return false;
+    if (rowBytes > std::numeric_limits<size_t>::max() / tileRows) return false;
+    if (weightBytes > std::numeric_limits<uint32_t>::max()) return false;
+    const uint64_t inputRequired = static_cast<uint64_t>(cols) * sizeof(float);
+    const uint64_t outputRequired = (static_cast<uint64_t>(rowStart) + tileRows) * sizeof(float);
+    if (inputRequired > input.size || outputRequired > output.size) return false;
     const size_t expected = rowBytes * static_cast<size_t>(tileRows);
     if (expected == 0 || weightBytes < expected || weights.size < weightBytes) return false;
     // G-stream: the output byte offset must satisfy the device's storage-buffer
