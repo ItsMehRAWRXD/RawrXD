@@ -1090,7 +1090,8 @@ public:
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
         path_ = path;
-        fileGeneration_=std::make_shared<const uint8_t>(0);
+        try { fileGeneration_=std::make_shared<const uint8_t>(0); }
+        catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
@@ -1116,6 +1117,17 @@ public:
         if (file_) std::fclose(file_);
         file_ = nullptr; metadata_.clear(); tensors_.clear(); records_.clear(); recordOrder_.clear(); path_.clear();
         recordDiskCacheEnabled_ = false;
+        {
+            std::lock_guard<std::mutex> lk(recordCacheMu_);
+            recordCache_.clear();
+            recordLru_.clear();
+            recordCacheBytes_=0;
+            recordCacheClock_=0;
+        }
+        {
+            std::lock_guard<std::mutex> lk(recordDiskMu_);
+            packageIdCache_.clear();
+        }
         payloadStart_ = recordStart_ = recordCount_ = 0;
         std::lock_guard<std::mutex> lock(cacheMutex_);
         blockCache_.clear();
@@ -1579,8 +1591,9 @@ public:
     void setGpuLeaseRelease(std::function<void(int)> fn) { gpuLeaseRelease_ = std::move(fn); }
     uint64_t recordCacheClock_ = 0;
 
-    void recordCacheTrimLocked() {
-        while (recordCacheBytes_ > recordCacheBudgetBytes_ && !recordCache_.empty()) {
+    void recordCacheTrimLocked(size_t incoming=0) {
+        const size_t limit=incoming<=recordCacheBudgetBytes_?recordCacheBudgetBytes_-incoming:0;
+        while (recordCacheBytes_ > limit && !recordCache_.empty()) {
             auto victim = recordCache_.end();
             for (auto it = recordCache_.begin(); it != recordCache_.end(); ++it)
                 if (victim == recordCache_.end() || it->second.hits < victim->second.hits ||
@@ -1593,12 +1606,14 @@ public:
         }
     }
     bool recordCacheGet(uint64_t i, uint8_t* out, size_t outBytes) {
+        if(!out || !outBytes) return false;
         std::lock_guard<std::mutex> lk(recordCacheMu_);
         auto it = recordCache_.find(i);
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
         ++it->second.hits; it->second.lastTouch = ++recordCacheClock_;
-        recordLru_.erase(it->second.lru); recordLru_.push_front(i); it->second.lru = recordLru_.begin();
+        recordLru_.splice(recordLru_.begin(),recordLru_,it->second.lru);
+        it->second.lru=recordLru_.begin();
         return true;
     }
     void recordCachePut(uint64_t i, const uint8_t* data, size_t bytes) {
@@ -1606,25 +1621,33 @@ public:
         if (recordCache_.find(i) != recordCache_.end()) return;
         // G12: admission control. An entry larger than the whole budget is
         // rejected (backpressure); otherwise insert then evict to fit.
-        if (bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
-        auto b = std::make_shared<const std::vector<uint8_t>>(data, data + bytes);
-        recordCacheBytes_ += bytes;
-        recordLru_.push_front(i);
-        recordCache_[i] = RecordCacheEntry{b, recordLru_.begin(), 1, ++recordCacheClock_};
+        if (!data || !bytes || bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
+        recordCacheTrimLocked(bytes);
+        try {
+            auto b=std::make_shared<const std::vector<uint8_t>>(data,data+bytes);
+            recordLru_.push_front(i);
+            try {
+                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,++recordCacheClock_});
+                if(!inserted.second) { recordLru_.pop_front(); return; }
+            } catch (...) { recordLru_.pop_front(); return; }
+            recordCacheBytes_+=bytes;
+        } catch (...) { return; }
         recordCacheTrimLocked();
         if (recordCacheBytes_ > recordCacheBudgetBytes_) ramEvictions_.fetch_add(1);
     }
 
     // G10: persistent, storage-backed reconstructed-record cache. Survives
     // process restart and is reused across runs/processes. Each entry is stored
-    // as a file with a 4-byte FNV-1a integrity prefix; publication is atomic
+    // as a file with a 32-byte SHA-256 integrity prefix; publication uses rename
     // (temp file + rename); storage is bounded by recordDiskBudgetBytes_ with
     // oldest-first eviction. Keyed by the package-bound record index.
     size_t recordDiskBudgetBytes_ = static_cast<size_t>(1) << 30;  // 1 GiB
     mutable std::mutex recordDiskMu_;
     mutable std::string packageIdCache_;
     // Compact SHA-256 (cryptographic integrity).
-    static void sha256(const uint8_t* data, size_t n, uint8_t out[32]) {
+    template<class Read>
+    static bool sha256Source(Read read, uint64_t n, uint8_t out[32]) {
+        if(!out || n>UINT64_MAX/8) return false;
         static const uint32_t K[64] = {
             0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
             0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -1657,59 +1680,57 @@ public:
             }
             h[0]+=a; h[1]+=b; h[2]+=c; h[3]+=d; h[4]+=e; h[5]+=f; h[6]+=g; h[7]+=hh;
         };
-        size_t off=0;
-        while(n-off>=64) { compress(data+off); off+=64; }
+        uint64_t off=0;
+        uint8_t chunk[65536];
+        while(n-off>=64) {
+            const size_t take=static_cast<size_t>((std::min)(uint64_t(sizeof(chunk)),(n-off)&~uint64_t(63)));
+            if(!read(chunk,take)) return false;
+            for(size_t k=0;k<take;k+=64) compress(chunk+k);
+            off+=take;
+        }
         uint8_t tail[128]={};
-        const size_t remaining=n-off;
-        if(remaining) std::memcpy(tail,data+off,remaining);
+        const size_t remaining=static_cast<size_t>(n-off);
+        if(remaining && !read(tail,remaining)) return false;
         tail[remaining]=0x80;
         const size_t padded=remaining<56?64:128;
         for(int k=0;k<8;++k) tail[padded-1-k]=static_cast<uint8_t>(bits>>(k*8));
         compress(tail);
         if(padded==128) compress(tail+64);
         for (int k = 0; k < 8; ++k) { out[k*4]=h[k]>>24; out[k*4+1]=h[k]>>16; out[k*4+2]=h[k]>>8; out[k*4+3]=h[k]; }
+        return true;
     }
-    // Package CONTENT identity (not just path): size + sampled content hash.
+    static bool sha256(const uint8_t* data,size_t n,uint8_t out[32]) {
+        if((!data && n) || !out) return false;
+        size_t pos=0;
+        return sha256Source([&](uint8_t* dst,size_t len){ std::memcpy(dst,data+pos,len); pos+=len; return true; },n,out);
+    }
+    // Full package content identity, computed once per reader generation.
     std::string packageId() {
-        // Caller holds recordDiskMu_.
-        if (!packageIdCache_.empty()) return packageIdCache_;
-        uint64_t id = 1469598103934665603ull;
-        auto mix = [&](uint64_t v) { id ^= v; id *= 1099511628211ull; };
-        FILE* f = std::fopen(path_.c_str(), "rb");
-        if (!f) return {};
-        if (f) {
-            uint8_t buf[4096];
+        if(!packageIdCache_.empty()) return packageIdCache_;
+        FILE* f=std::fopen(path_.c_str(),"rb");
+        if(!f) return {};
 #ifdef _WIN32
-            const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
+        const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
 #else
-            const bool atEnd=fseeko(f,0,SEEK_END)==0;
+        const bool atEnd=fseeko(f,0,SEEK_END)==0;
 #endif
-            const uint64_t sz=atEnd?tellFile(f):0;
-            if(!atEnd || !sz || sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
-            mix(sz);
-            if(!seekFile(f,0)) { std::fclose(f); return {}; }
-            {
-                const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
-                size_t got=std::fread(buf,1,first,f);
-                if(got!=first) { std::fclose(f); return {}; }
-                for(size_t k=0;k<got;++k) mix(buf[k]);
-                if(sz>sizeof(buf)) {
-                    if(!seekFile(f,sz-sizeof(buf))) { std::fclose(f); return {}; }
-                    got=std::fread(buf,1,sizeof(buf),f);
-                    if(got!=sizeof(buf)) { std::fclose(f); return {}; }
-                    for(size_t k=0;k<got;++k) mix(buf[k]);
-                }
-            }
-            std::fclose(f);
-        }
-        char hex[32]; std::snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)id);
-        packageIdCache_ = hex;
+        const uint64_t sz=atEnd?tellFile(f):0;
+        uint8_t digest[32];
+        const bool ok=sz && sz<=UINT64_MAX/8 && seekFile(f,0) &&
+            sha256Source([&](uint8_t* dst,size_t n){return std::fread(dst,1,n,f)==n;},sz,digest) &&
+            std::fgetc(f)==EOF && !std::ferror(f);
+        std::fclose(f);
+        if(!ok) return {};
+        static constexpr char hex[]="0123456789abcdef";
+        std::string id(64,'0');
+        for(size_t k=0;k<32;++k) {id[2*k]=hex[digest[k]>>4];id[2*k+1]=hex[digest[k]&15];}
+        packageIdCache_=id;
         return packageIdCache_;
     }
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
-        if (!out || !outBytes || recordDiskBudgetBytes_<32 ||
+        if (!recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
             outBytes>recordDiskBudgetBytes_-32) return false;
         const auto dir=recordDiskDir();
         if(dir.empty()) return false;
@@ -1736,7 +1757,7 @@ public:
         if (ok) ok = std::fgetc(f)==EOF && !std::ferror(f);
         std::fclose(f);
         if (!ok) return false;
-        uint8_t want[32]; sha256(buf.data(), outBytes, want);
+        uint8_t want[32]; if(!sha256(buf.data(),outBytes,want)) return false;
         if (!ok || std::memcmp(stored, want, 32) != 0) return false;  // cryptographic integrity
         std::memcpy(out, buf.data(), outBytes);
         return true;
@@ -1745,7 +1766,7 @@ public:
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         namespace fs = std::filesystem;
         std::error_code ec;
-        if (!data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
+        if (!recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
         fs::create_directories(fs::path(dir), ec);
@@ -1755,9 +1776,9 @@ public:
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
+        uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
-        uint8_t sum[32]; sha256(data, bytes, sum);
         bool written=std::fwrite(sum,32,1,f)==1 &&
                      std::fwrite(data,1,bytes,f)==bytes;
         if(std::fflush(f)!=0) written=false;
@@ -1887,24 +1908,35 @@ public:
     }
     // D10-B: decode directly into a caller-provided final allocation.
     bool decodeInto(uint64_t i, uint8_t* out, size_t outBytes, uint32_t depth) {
-        if (depth > 64) return false;
+        if (depth > 64 || !out || !outBytes) return false;
         Record r{}; if (!readRecord(i,r)) return false;
         if (r.decodedBytes != outBytes) return false;
         // G08: predictive access-pattern learning (production integration).
         beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
         if (recordCacheGet(i, out, outBytes)) return true;
-        if (recordDiskCacheEnabled_ && recordDiskGet(i, out, outBytes)) {
+        bool diskHit=false;
+        if(recordDiskCacheEnabled_) {
+            try { diskHit=recordDiskGet(i,out,outBytes); } catch (...) { diskHit=false; }
+        }
+        if (diskHit) {
             recordCachePut(i, out, outBytes);
             return true;
         }
         // G12: Beaconism enforced memory admission for the reconstructed block.
         const int adm = beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
-        const bool ok = decodeIntoUncached(i, r, out, outBytes, depth);
+        bool ok=false;
+        try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
+        catch (...) {
+            if(adm!=-2) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
+            return false;
+        }
         if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
         if (ok) {
             recordCachePut(i, out, outBytes);
-            if (recordDiskCacheEnabled_) recordDiskPut(i, out, outBytes);
+            if (recordDiskCacheEnabled_) {
+                try { recordDiskPut(i,out,outBytes); } catch (...) { /* optional cache publication failed */ }
+            }
         }
         return ok;
     }
@@ -1932,7 +1964,8 @@ public:
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
             ScratchLease outputScratch(*this,r.decodedBytes);
             if(!outputScratch)return false;
-            std::vector<uint8_t> decoded(r.decodedBytes);
+            std::vector<uint8_t> decoded;
+            try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
             if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
             return leaseOut >= 0;
@@ -1944,7 +1977,8 @@ public:
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
         if(!staging)return false;
-        std::vector<uint8_t> encoded(r.encodedBytes);
+        std::vector<uint8_t> encoded;
+        try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
         const int lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes);
@@ -1996,7 +2030,8 @@ public:
             const uint64_t end = (std::min)(rangeEnd, recordEnd);
             if (begin >= end) continue;
             if (r.enc != Enc::Entropy) mixedCodec = true;
-            items.push_back({i, r, begin, end});
+            try { items.push_back({i,r,begin,end}); }
+            catch (...) { return false; }
         }
         if (items.empty()) {
             if (s_drtTrace) {
@@ -2009,6 +2044,12 @@ public:
             }
             return false;
         }
+        uint64_t covered=offset;
+        for(const auto& item:items) {
+            if(item.begin!=covered || item.end<=covered) return false;
+            covered=item.end;
+        }
+        if(covered!=rangeEnd) return false;
         if (s_drtTrace) {
             std::fprintf(stderr, "[PKG_DRT] records=%zu mixed=%d\n", items.size(), mixedCodec ? 1 : 0);
             for (const auto& item : items)
@@ -2019,7 +2060,7 @@ public:
                              (unsigned long long)item.record.encodedBytes,
                              (unsigned long long)item.record.decodedBytes);
         }
-        uint64_t covered=offset;
+        covered=offset;
         for(const auto& item:items){
             if(item.begin!=covered){drtTrace("coverage_gap");return false;}
             covered=item.end;
@@ -2038,7 +2079,7 @@ public:
             // decode + upload. No range-wide CPU fallback for GPU-eligible
             // entropy records. Returns ordered, ownership-bearing device spans.
             std::vector<bool> useEntropy;
-            useEntropy.reserve(items.size());
+            try { useEntropy.reserve(items.size()); } catch (...) { return false; }
             for (const Item& item : items) {
                 Record terminal=item.record;
                 uint64_t source=item.index;
@@ -2065,7 +2106,8 @@ public:
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch) { releaseAcquired(); return false; }
-                    std::vector<uint8_t> decoded(item.record.decodedBytes);
+                    std::vector<uint8_t> decoded;
+                    try { decoded.resize(item.record.decodedBytes); } catch (...) { releaseAcquired(); return false; }
                     if (!decodeInto(item.index, decoded.data(), decoded.size(), 0)) {
                         releaseAcquired(); return false;
                     }
@@ -2098,23 +2140,27 @@ public:
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
+            constexpr uint64_t perItem=sizeof(std::vector<uint8_t>)+sizeof(size_t);
+            if(items.size()>(UINT64_MAX-stagingBytes)/perItem) return false;
+            stagingBytes+=uint64_t(items.size())*perItem;
             ScratchLease staging(*this,stagingBytes);
             if(!staging){ releaseAcquired(); return false; }
             std::vector<std::vector<uint8_t>> encoded;
             std::vector<size_t> decodedBytes;
-            encoded.reserve(items.size()); decodedBytes.reserve(items.size());
+            try { encoded.reserve(items.size()); decodedBytes.reserve(items.size()); }
+            catch (...) { return false; }
             FILE* f = threadFile();
             if (!f) { releaseAcquired(); return false; }
             for (const Item& item : items) {
                 if (item.record.enc != Enc::Entropy ||
                     !seekFile(f, payloadStart_ + item.record.payloadOffset)) { releaseAcquired(); return false; }
-                encoded.emplace_back(item.record.encodedBytes);
+                try { encoded.emplace_back(item.record.encodedBytes); }
+                catch (...) { releaseAcquired(); return false; }
                 if (std::fread(encoded.back().data(), 1, item.record.encodedBytes, f) != item.record.encodedBytes) {
                     releaseAcquired(); return false;
                 }
                 decodedBytes.push_back(item.record.decodedBytes);
             }
-            try { out.reserve(items.size()); } catch (...) { return false; }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
             bool complete=leases.size()==items.size();
             for(size_t k=0;k<leases.size();++k) {
