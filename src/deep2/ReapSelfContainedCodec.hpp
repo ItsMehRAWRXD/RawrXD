@@ -1673,11 +1673,17 @@ public:
         if (!packageIdCache_.empty()) return packageIdCache_;
         uint64_t id = 1469598103934665603ull;
         auto mix = [&](uint64_t v) { id ^= v; id *= 1099511628211ull; };
-        mix(static_cast<uint64_t>(fileSize()));
         FILE* f = std::fopen(path_.c_str(), "rb");
         if (f) {
             uint8_t buf[4096];
-            const uint64_t sz=fileSize();
+#ifdef _WIN32
+            const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
+#else
+            const bool atEnd=fseeko(f,0,SEEK_END)==0;
+#endif
+            const uint64_t sz=atEnd?tellFile(f):0;
+            if(sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
+            mix(sz);
             if(sz && seekFile(f,0)) {
                 const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
                 size_t got=std::fread(buf,1,first,f);
