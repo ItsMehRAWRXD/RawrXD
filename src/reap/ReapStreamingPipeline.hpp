@@ -10,6 +10,7 @@
 #include <cstring>
 #include <mutex>
 #include <atomic>
+#include <memory>
 #include <vector>
 #include <unordered_map>
 #include <limits>
@@ -41,11 +42,12 @@ public:
         if (callbackActive_ || !src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
-        if (!res_.CanInvalidateLayer(layer)) return false;
+        if (parallelReads_ || !res_.CanInvalidateLayer(layer)) return false;
         auto& generation = generations_[layer];
         if (generation == std::numeric_limits<uint64_t>::max()) return false;
         if (!provider_.RegisterChecked(layer, t, src)) return false;
         InvalidateLayerCache(layer);
+        parallelSources_.erase(layer);
         ++generation;
         return true;
     }
@@ -56,17 +58,20 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
-        if (!reader || callbackActive_) return false;
-        if (!res_.CanInvalidateLayer(layer)) return false;
+        if (!reader || callbackActive_ || parallelCallbackDepth_) return false;
+        if (parallelReads_ || !res_.CanInvalidateLayer(layer)) return false;
         auto& generation = generations_[layer];
         if (generation == std::numeric_limits<uint64_t>::max()) return false;
-        auto guardedReader = [this, reader = std::move(reader)](uint64_t offset,
+        std::shared_ptr<ExpertProvider::RangeReader> stableReader;
+        try { stableReader = std::make_shared<ExpertProvider::RangeReader>(std::move(reader)); }
+        catch (...) { return false; }
+        auto guardedReader = [this, stableReader](uint64_t offset,
                                                                 uint8_t* dst,
                                                                 size_t bytes) mutable {
             if (callbackActive_) return false;
             callbackActive_ = true;
             try {
-                const bool ok = reader(offset, dst, bytes);
+                const bool ok = (*stableReader)(offset, dst, bytes);
                 callbackActive_ = false;
                 return ok;
             } catch (...) {
@@ -74,7 +79,14 @@ public:
                 return false;
             }
         };
-        if (!provider_.RegisterReader(layer, t, std::move(guardedReader))) return false;
+        // Prepare metadata before changing the authoritative provider.
+        try { parallelSources_.insert_or_assign(layer, ParallelSource{stableReader,
+                                                 t.dims.back(), generation + 1}); }
+        catch (...) { return false; }
+        bool registered = false;
+        try { registered = provider_.RegisterReader(layer, t, std::move(guardedReader)); }
+        catch (...) { registered = false; }
+        if (!registered) { parallelSources_.erase(layer); return false; }
         InvalidateLayerCache(layer);
         ++generation;
         return true;
@@ -85,7 +97,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (callbackActive_) return false;
         if (fp_ == selectionFingerprint) return true;
-        if (!inFlight_.empty() || selectionEpoch_ == std::numeric_limits<uint64_t>::max()) return false;
+        if (!inFlight_.empty() || parallelReads_ || selectionEpoch_ == std::numeric_limits<uint64_t>::max()) return false;
         ResetCache(); fp_ = selectionFingerprint; ++selectionEpoch_;
         return true;
     }
@@ -221,6 +233,65 @@ public:
         inFlight_.erase(it);
         return true;
     }
+    // Independent reader-backed expert reads into caller-owned buffers.
+    // Does not admit to LRU; callers budget their own destination storage.
+    // Pipeline, reader closure and backing storage must outlive each call.
+    // Reader callbacks must support concurrent invocation.
+    bool SetParallelReadLimit(size_t limit) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (callbackActive_ || parallelCallbackDepth_ || !limit ||
+            limit < parallelReads_) return false;
+        parallelReadLimit_ = limit;
+        return true;
+    }
+    bool SetParallelByteBudget(uint64_t bytes) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (callbackActive_ || parallelCallbackDepth_ ||
+            bytes < expertBytes_ || bytes < parallelReserved_) return false;
+        parallelBudget_ = bytes;
+        return true;
+    }
+    size_t ParallelReads() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return parallelReads_;
+    }
+    uint64_t ParallelReservedBytes() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return parallelReserved_;
+    }
+    bool ReadParallelCopy(uint32_t layer, uint32_t expert, uint64_t generation,
+                          uint8_t* dst, size_t dstBytes) {
+        if (!dst || !expertBytes_ || expertBytes_ > dstBytes ||
+            expertBytes_ > std::numeric_limits<size_t>::max() ||
+            parallelCallbackDepth_) return false;
+        std::shared_ptr<ExpertProvider::RangeReader> reader;
+        uint64_t offset = 0;
+        {
+            std::lock_guard<std::recursive_mutex> lock(mutex_);
+            if (callbackActive_ || !generation || LayerGeneration(layer) != generation ||
+                parallelReads_ >= parallelReadLimit_ ||
+                expertBytes_ > parallelBudget_ ||
+                parallelReserved_ > parallelBudget_ - expertBytes_) return false;
+            auto it = parallelSources_.find(layer);
+            if (it == parallelSources_.end() || it->second.generation != generation ||
+                expert >= it->second.experts) return false;
+            reader = it->second.reader;
+            offset = static_cast<uint64_t>(expert) * expertBytes_;
+            ++parallelReads_;
+            parallelReserved_ += expertBytes_;
+        }
+        ++parallelCallbackDepth_;
+        bool ok = false;
+        try { ok = (*reader)(offset, dst, static_cast<size_t>(expertBytes_)); }
+        catch (...) { ok = false; }
+        --parallelCallbackDepth_;
+        {
+            std::lock_guard<std::recursive_mutex> lock(mutex_);
+            --parallelReads_;
+            parallelReserved_ -= expertBytes_;
+        }
+        return ok;
+    }
     // Bound live token metadata by count; payload budget remains separate.
     bool SetInFlightLimit(size_t limit) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -247,6 +318,11 @@ public:
         return budget_ + expertBytes_;
     }
 private:
+    struct ParallelSource {
+        std::shared_ptr<ExpertProvider::RangeReader> reader;
+        uint64_t experts;
+        uint64_t generation;
+    };
     // Caller has already checked pins; serialized registration is required.
     void InvalidateLayerCache(uint32_t layer) {
         if (!res_.InvalidateLayer(layer)) { ResetCache(); return; }
@@ -280,6 +356,12 @@ private:
     std::unordered_map<uint64_t, InFlightToken> inFlight_;
     std::unordered_map<uint64_t, size_t> flightRefs_;
     bool callbackActive_ = false;
+    inline static thread_local unsigned parallelCallbackDepth_ = 0;
+    size_t parallelReadLimit_ = 1;
+    size_t parallelReads_ = 0;
+    uint64_t parallelReserved_ = 0;
+    uint64_t parallelBudget_ = expertBytes_;
+    std::unordered_map<uint32_t, ParallelSource> parallelSources_;
     ExpertProvider provider_;
     ExpertResidency res_;
     std::unordered_map<uint64_t, std::vector<uint8_t>> cache_;
