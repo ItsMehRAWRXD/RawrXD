@@ -1703,41 +1703,27 @@ public:
         size_t pos=0;
         if(!sha256Source([&](uint8_t* dst,size_t len){ std::memcpy(dst,data+pos,len); pos+=len; return true; },n,out)) std::memset(out,0,32);
     }
-    // Package CONTENT identity (not just path): size + sampled content hash.
+    // Full package content identity, computed once per reader generation.
     std::string packageId() {
-        // Caller holds recordDiskMu_.
-        if (!packageIdCache_.empty()) return packageIdCache_;
-        uint64_t id = 1469598103934665603ull;
-        auto mix = [&](uint64_t v) { id ^= v; id *= 1099511628211ull; };
-        FILE* f = std::fopen(path_.c_str(), "rb");
-        if (!f) return {};
-        if (f) {
-            uint8_t buf[4096];
+        if(!packageIdCache_.empty()) return packageIdCache_;
+        FILE* f=std::fopen(path_.c_str(),"rb");
+        if(!f) return {};
 #ifdef _WIN32
-            const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
+        const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
 #else
-            const bool atEnd=fseeko(f,0,SEEK_END)==0;
+        const bool atEnd=fseeko(f,0,SEEK_END)==0;
 #endif
-            const uint64_t sz=atEnd?tellFile(f):0;
-            if(!atEnd || !sz || sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
-            mix(sz);
-            if(!seekFile(f,0)) { std::fclose(f); return {}; }
-            {
-                const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
-                size_t got=std::fread(buf,1,first,f);
-                if(got!=first) { std::fclose(f); return {}; }
-                for(size_t k=0;k<got;++k) mix(buf[k]);
-                if(sz>sizeof(buf)) {
-                    if(!seekFile(f,sz-sizeof(buf))) { std::fclose(f); return {}; }
-                    got=std::fread(buf,1,sizeof(buf),f);
-                    if(got!=sizeof(buf)) { std::fclose(f); return {}; }
-                    for(size_t k=0;k<got;++k) mix(buf[k]);
-                }
-            }
-            std::fclose(f);
-        }
-        char hex[32]; std::snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)id);
-        packageIdCache_ = hex;
+        const uint64_t sz=atEnd?tellFile(f):0;
+        uint8_t digest[32];
+        const bool ok=sz && sz<=UINT64_MAX/8 && seekFile(f,0) &&
+            sha256Source([&](uint8_t* dst,size_t n){return std::fread(dst,1,n,f)==n;},sz,digest) &&
+            std::fgetc(f)==EOF && !std::ferror(f);
+        std::fclose(f);
+        if(!ok) return {};
+        static constexpr char hex[]="0123456789abcdef";
+        std::string id(64,'0');
+        for(size_t k=0;k<32;++k) {id[2*k]=hex[digest[k]>>4];id[2*k+1]=hex[digest[k]&15];}
+        packageIdCache_=id;
         return packageIdCache_;
     }
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
