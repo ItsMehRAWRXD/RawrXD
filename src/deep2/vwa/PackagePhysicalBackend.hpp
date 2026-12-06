@@ -111,6 +111,19 @@ public:
     bool ReadDeviceSpans(uint64_t off, uint64_t n, std::vector<DeviceSpan>& spans) {
         return reader_.decodeRangeToDevice(off, n, spans);
     }
+    // Assemble already-decoded spans without reconstructing the logical range
+    // a second time.  Callers use ReadDeviceSpans first to select the
+    // segmented fast path; when a contiguous GEMV lease is required, reuse
+    // those ownership-bearing spans and preserve the existing assembler's
+    // fence-qualified source retention.
+    bool AssembleDeviceSpans(uint64_t off, uint64_t n,
+                             const std::vector<DeviceSpan>& spans,
+                             int& leaseOut) {
+        leaseOut = -1;
+        if (!deviceAssembler_ || spans.empty() || n == 0) return false;
+        leaseOut = deviceAssembler_(n, off, spans);
+        return leaseOut >= 0;
+    }
     // BOT12: expose native device acquisition through the universal base
     // interface (shard ignored; single logical package space).
     bool HasNativeDeviceAcquisition() const override { return open_; }

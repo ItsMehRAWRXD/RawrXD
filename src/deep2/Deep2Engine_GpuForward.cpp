@@ -1232,11 +1232,12 @@ bool Deep2Engine::forwardLayerGpuResident(
                     // Contiguous path: assemble the whole tensor range into one
                     // device lease (correctly handles multi-record / offset spans).
                     int lease = -1;
-                    gpuForwardTrace("stage=read_device_begin");
-                    const bool readDeviceOk = pkg->ReadDevice(wt.fileOffset, wt.sizeBytes, lease);
+                    gpuForwardTrace("stage=assemble_device_spans_begin");
+                    const bool readDeviceOk = pkg->AssembleDeviceSpans(
+                        wt.fileOffset, wt.sizeBytes, spans, lease);
                     if (gpuForwardTraceEnabled()) {
                         char stage[96];
-                        std::snprintf(stage, sizeof(stage), "stage=read_device_result ok=%d lease=%d",
+                        std::snprintf(stage, sizeof(stage), "stage=assemble_device_spans_result ok=%d lease=%d",
                                       readDeviceOk ? 1 : 0, lease);
                         gpuForwardTrace(stage);
                     }
