@@ -10,4 +10,5 @@ static bool blocks(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i)
 static bool rows(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i){w[2+i]=0x99;w[20+i]=0xaa;}float x[32]={},y[2]={};x[0]=1;Dequant_Q4_0_AVX2(w,x,y,2,32);return y[0]==1&&y[1]==4;}
 static bool negative(){uint8_t w[20]={0,0xbc};w[2]=0x97;float x[32]={},y=0;x[0]=1;x[16]=2;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==-1;}
 static bool subnormal(){uint8_t w[20]={1,0};w[2]=0x99;float x[32]={},y=0;x[0]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==std::ldexp(1.f,-24);}
-int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split() && blocks() && rows() && negative() && subnormal());}
+static bool zeroScale(){uint8_t w[20]={};for(int i=0;i<16;++i)w[2+i]=0xff;float x[32]={},y=1;x[0]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==0;}
+int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split() && blocks() && rows() && negative() && subnormal() && zeroScale());}
