@@ -15204,10 +15204,41 @@ void Deep2Engine::enableElasticResidency(bool enable)
                                   const std::vector<size_t>& decodedBytes) -> std::vector<int> {
                         auto* backend = pickBackend();
                         if (!backend || encoded.size() != decodedBytes.size()) return {};
+                        // CD01-24M: optional deterministic replay capture.  This is
+                        // deliberately opt-in and bounded; normal production
+                        // execution does not write payloads or alter ownership.
+                        static std::mutex captureMu;
+                        static std::atomic<uint64_t> captureOrdinal{0};
+                        const char* captureRoot = std::getenv("RAWRXD_REAPSELF_ENTROPY_CAPTURE_DIR");
+                        const bool capture = captureRoot && captureRoot[0] != '\0';
+                        std::filesystem::path captureDir;
+                        if (capture) {
+                            captureDir = std::filesystem::path(captureRoot);
+                            std::error_code ec;
+                            std::filesystem::create_directories(captureDir, ec);
+                            if (ec) captureDir.clear();
+                        }
                         std::vector<Deep2::VulkanCompute::EntropyBlockInput> blocks;
                         blocks.reserve(encoded.size());
-                        for (size_t i = 0; i < encoded.size(); ++i)
+                        for (size_t i = 0; i < encoded.size(); ++i) {
+                            const uint64_t ordinal = captureOrdinal.fetch_add(1, std::memory_order_relaxed);
+                            const auto digest = deep2::sha256_bytes(encoded[i].data(), encoded[i].size());
+                            if (!captureDir.empty() && encoded[i].size() <= (16u << 20) && ordinal < 4096) {
+                                std::lock_guard<std::mutex> lock(captureMu);
+                                char name[64];
+                                std::snprintf(name, sizeof(name), "entropy_%06llu.bin",
+                                              static_cast<unsigned long long>(ordinal));
+                                std::ofstream payload(captureDir / name, std::ios::binary | std::ios::trunc);
+                                if (payload) payload.write(reinterpret_cast<const char*>(encoded[i].data()),
+                                                           static_cast<std::streamsize>(encoded[i].size()));
+                                std::ofstream meta(captureDir / "entropy_manifest.tsv",
+                                                   std::ios::app);
+                                if (meta) meta << ordinal << '\t' << i << '\t' << encoded[i].size()
+                                              << '\t' << decodedBytes[i] << '\t' << deep2::hex32(digest)
+                                              << '\t' << name << '\n';
+                            }
                             blocks.push_back({encoded[i].data(), encoded[i].size(), decodedBytes[i]});
+                        }
                         return backend->SubmitEntropyLeaseBatch(blocks);
                     });
                 // G07: device-side contiguous range assembly (multi-record).
