@@ -1707,7 +1707,8 @@ public:
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
-        if (!recordDiskBudgetBytes_ || !out || !outBytes) return false;
+        if (!out || !outBytes || recordDiskBudgetBytes_<32 ||
+            outBytes>recordDiskBudgetBytes_-32) return false;
         const auto dir=recordDiskDir();
         if(dir.empty()) return false;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
