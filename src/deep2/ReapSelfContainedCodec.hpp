@@ -950,6 +950,7 @@ struct StreamingDecoder {
 // Read(shard, absoluteOffset, bytes) requests without an intermediate GGUF.
 // Only one decoded block is materialized per request.
 class PackageReader {
+    friend struct PackageReaderSha256Fixture;
 public:
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
