@@ -261,11 +261,18 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
     for (int i = 1; i <= 256; ++i) { int j = i + (i & -i); if (j <= 256) bit[j] += bit[i]; }
     const auto bitUpdate = [&](int idx, uint32_t delta) { for (int i = idx + 1; i <= 256; i += i & -i) bit[i] += delta; };
     const auto bitFind = [&](uint32_t v, uint32_t& sumOut) -> int {
-        int idx = 0; uint32_t sum = 0;
-        for (int step = 256; step > 0; step >>= 1)
-            if (idx + step <= 256 && sum + bit[idx + step] <= v) { idx += step; sum += bit[idx]; }
-        sumOut = sum;  // prefix(idx) computed in the same pass (no second query)
-        return idx;    // largest idx with prefix(idx) <= v  ==  symbol
+        // Preserve the legacy out-of-range result; valid symbols need only
+        // eight probes, with every candidate index bounded by 255.
+        if (v >= bit[256]) { sumOut = bit[256]; return 256; }
+        int idx = 0; uint32_t remaining = v;
+        const auto probe = [&](int step) {
+            const uint32_t weight = bit[idx + step];
+            if (weight <= remaining) { idx += step; remaining -= weight; }
+        };
+        probe(128); probe(64); probe(32); probe(16);
+        probe(8); probe(4); probe(2); probe(1);
+        sumOut = v - remaining;
+        return idx;
     };
     for (int k = 0; k < 5; ++k) code = (code << 8) | nextByte();
     for (uint32_t i = 0; i < decodedBytes; ++i) {
