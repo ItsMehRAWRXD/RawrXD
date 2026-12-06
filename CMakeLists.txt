@@ -8150,3 +8150,12 @@ if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_tick
     add_test(NAME entropy_ticket_identity_regression COMMAND entropy_ticket_identity_regression)
     set_tests_properties(entropy_ticket_identity_regression PROPERTIES TIMEOUT 60)
 endif()
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-q4-layout-test tests/reap_scalar_q4_layout_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-q4-layout-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-q4-layout-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-q4-layout-test COMMAND rawr-reap-scalar-q4-layout-test)
