@@ -1759,11 +1759,16 @@ public:
             drtTrace("ok_mixed_perrecord");
             return true;
         }
-        const bool batchEntropyOptIn = [] {
+        // The bounded batch scheduler is now the production default.  It
+        // submits only the existing entropy-context limit of independent
+        // records before waiting, preserving lease ownership and dependency
+        // ordering while avoiding an unnecessary host wait per record.
+        // Keep an explicit opt-out for controlled rollback experiments.
+        const bool batchEntropyEnabled = [] {
             const char* v = std::getenv("RAWRXD_REAPSELF_GPU_ENTROPY_BATCH");
-            return v && v[0] == '1' && v[1] == '\0';
+            return !(v && v[0] == '0' && v[1] == '\0');
         }();
-        if (gpuDecoderBatch_ && batchEntropyOptIn) {
+        if (gpuDecoderBatch_ && batchEntropyEnabled) {
             uint64_t stagingBytes=0;
             for(const auto& item:items){
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes)return false;
