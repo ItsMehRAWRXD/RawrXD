@@ -36,8 +36,10 @@ add_test(NAME direct_target_missing_owner COMMAND deep2_linkage_missing_owner)
 add_test(NAME direct_target_existing_owner COMMAND deep2_linkage_existing_owner)
 add_test(NAME unrelated_target_unchanged COMMAND deep2_linkage_unrelated)
 
+add_subdirectory(nested)
+
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
-# Calling the closure twice must be idempotent: no duplicate source is appended.
+# Calling the closure twice# Calling the closure twice must be idempotent: no duplicate source is appended.
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
 
 function(assert_counter_source_once target_name)
