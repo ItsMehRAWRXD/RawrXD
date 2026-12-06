@@ -1699,9 +1699,10 @@ public:
         for (int k = 0; k < 8; ++k) { out[k*4]=h[k]>>24; out[k*4+1]=h[k]>>16; out[k*4+2]=h[k]>>8; out[k*4+3]=h[k]; }
         return true;
     }
-    static void sha256(const uint8_t* data,size_t n,uint8_t out[32]) {
+    static bool sha256(const uint8_t* data,size_t n,uint8_t out[32]) {
+        if((!data && n) || !out) return false;
         size_t pos=0;
-        if(!sha256Source([&](uint8_t* dst,size_t len){ std::memcpy(dst,data+pos,len); pos+=len; return true; },n,out)) std::memset(out,0,32);
+        return sha256Source([&](uint8_t* dst,size_t len){ std::memcpy(dst,data+pos,len); pos+=len; return true; },n,out);
     }
     // Full package content identity, computed once per reader generation.
     std::string packageId() {
@@ -1756,7 +1757,7 @@ public:
         if (ok) ok = std::fgetc(f)==EOF && !std::ferror(f);
         std::fclose(f);
         if (!ok) return false;
-        uint8_t want[32]; sha256(buf.data(), outBytes, want);
+        uint8_t want[32]; if(!sha256(buf.data(),outBytes,want)) return false;
         if (!ok || std::memcmp(stored, want, 32) != 0) return false;  // cryptographic integrity
         std::memcpy(out, buf.data(), outBytes);
         return true;
@@ -1775,9 +1776,9 @@ public:
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
+        uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
-        uint8_t sum[32]; sha256(data, bytes, sum);
         bool written=std::fwrite(sum,32,1,f)==1 &&
                      std::fwrite(data,1,bytes,f)==bytes;
         if(std::fflush(f)!=0) written=false;
