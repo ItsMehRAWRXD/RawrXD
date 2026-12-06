@@ -8072,3 +8072,16 @@ endif()
 # Deep2 direct-source linkage closure is shared with the isolated CMake fixture.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Regression fixture: prove that standalone targets receive the real owner TU
+# and that targets already listing it do not receive a duplicate.
+if(RAWRXD_BUILD_TESTS)
+    add_test(NAME deep2_direct_vulkan_linkage_contract
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/deep2_linkage_fixture"
+            "-DBINARY_DIR=${CMAKE_BINARY_DIR}/deep2_linkage_fixture"
+            "-DLINKAGE_MODULE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/run_deep2_linkage_fixture.cmake")
+    set_tests_properties(deep2_direct_vulkan_linkage_contract PROPERTIES
+        TIMEOUT 120)
+endif()
