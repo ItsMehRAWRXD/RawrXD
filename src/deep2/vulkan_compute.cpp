@@ -6192,12 +6192,26 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
 int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
     if (lostSeq_.lost || !bytes || size == 0) return -1;
     DeviceBuf dst{};
+    // 091-B: reuse a compatible pooled device buffer (size >= requested).
+    {
+        std::lock_guard<std::mutex> lk(leaseMu_);
+        for (auto it = devicePool_.begin(); it != devicePool_.end(); ++it) {
+            if (it->size >= size) {
+                dst = std::move(*it);
+                devicePool_.erase(it);
+                devicePoolBytes_ -= dst.size;
+                break;
+            }
+        }
+    }
+    if (!dst) {
     if (!createBuffer(size,
                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                           VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst))
         return -1;
+    }
     if (fused_) {
         // 091-C: persistent staging arena with aligned bump suballocation. Each
         // unfinished copy gets a UNIQUE range; the arena is reset only after the
@@ -11611,7 +11625,18 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
     if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size()) return;
     DeviceLease& l = deviceLeases_[id];
     if (l.refcount > 0) --l.refcount;
-    if (l.refcount == 0 && l.buf) destroyBuffer(l.buf);
+    if (l.refcount == 0 && l.buf) {
+        // 091-B: return compatible device-local buffers to a bounded pool
+        // instead of destroying; reused by UploadDeviceLease. Bounded to avoid
+        // unbounded VRAM growth.
+        const size_t cap = 512ull * 1024ull * 1024ull;
+        if (devicePoolBytes_ + l.buf.size <= cap) {
+            devicePoolBytes_ += l.buf.size;
+            devicePool_.push_back(std::move(l.buf));
+        } else {
+            destroyBuffer(l.buf);
+        }
+    }
 }
 
 // G06: complete a ticket by transferring the device-resident result into a
