@@ -1683,6 +1683,21 @@ public:
         return leaseOut >= 0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
+        // 085a-2: per-record decode timing (delta between consecutive calls).
+        static std::atomic<uint64_t> s_n{0}, s_ns{0};
+        static std::atomic<int64_t> s_last{0};
+        const auto now = std::chrono::steady_clock::now();
+        const int64_t nowNs = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
+        const int64_t prev = s_last.exchange(nowNs, std::memory_order_relaxed);
+        if (prev != 0) {
+            s_ns.fetch_add((uint64_t)(nowNs - prev), std::memory_order_relaxed);
+            if (s_n.fetch_add(1, std::memory_order_relaxed) % 5 == 0)
+                std::fprintf(stderr, "[DECODE_085a] calls=%llu avg_ms=%llu enc=%u dec=%u\n",
+                    (unsigned long long)s_n.load(std::memory_order_relaxed),
+                    (unsigned long long)(s_ns.load(std::memory_order_relaxed)/1000000ull/(s_n.load(std::memory_order_relaxed)+1)),
+                    r.encodedBytes, r.decodedBytes);
+            std::fflush(stderr);
+        }
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {
