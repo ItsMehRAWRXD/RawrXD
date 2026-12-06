@@ -1771,8 +1771,10 @@ bool VulkanCompute::endSubmitWait(
     // Own the handles before attempting queue submission. The slot requires
     // no heap allocation during failure handling and blocks reuse until drain.
     // The returned ticket binds Complete() to THIS acquisition (S9.02).
+    stage("ownership_begin");
     const uint64_t oneShotTicket =
         oneShot_.Acquire({cmd, query, fence}, deviceGeneration_);
+    stage("ownership_end", oneShotTicket ? 0 : -1);
     if (!oneShotTicket) {
         discardUnsubmitted();
         vkDestroyFence(device_, fence, nullptr);
@@ -1872,7 +1874,9 @@ bool VulkanCompute::endSubmitWait(
 
     GpuWorkInterval wi{};
     if (wait == VK_SUCCESS) {
+        stage("finalize_interval_begin");
         finalizeInterval(query, submitNs, completeNs, epoch, bytes, kind, wi);
+        stage("finalize_interval_end");
         wi.queueSubmitCallNs = submitReturnedNs - submitNs;
         wi.fenceWaitWallNs = completeNs - waitStartedNs;
         recordInterval(wi);
@@ -1892,6 +1896,7 @@ bool VulkanCompute::endSubmitWait(
                                                          : "fence");
     }
 
+    stage("retire_begin");
     const bool reclaimed = oneShot_.Complete(static_cast<int>(wait), oneShotTicket,
         [this](const OneShotHandles& h) noexcept { releaseOneShot(h); });
     if (!reclaimed) {
@@ -1905,6 +1910,7 @@ bool VulkanCompute::endSubmitWait(
                      (unsigned long long)globalSeq);
         std::fflush(stderr);
     }
+    stage("return", reclaimed ? 0 : -1);
     return reclaimed;
 }
 
