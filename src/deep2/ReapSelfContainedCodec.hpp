@@ -444,9 +444,17 @@ struct Encoder {
         // DICTIONARY: exact match of a previously seen, RAW-registered block.
         const uint64_t h = BlockHash(data, n);
         auto it = dict.find(h);
-        if (it != dict.end()) {
-            r.enc = Enc::Dictionary; r.ref = it->second; r.encodedBytes = 0;
-            records.push_back(r); logical += n; return;
+        // Hashes select candidates only; a collision must never change bytes.
+        if (it != dict.end() && it->second < records.size()) {
+            const auto& candidate = records[it->second];
+            if (candidate.enc == Enc::Raw && candidate.decodedBytes == n &&
+                candidate.encodedBytes == n &&
+                candidate.payloadOffset <= payload.size() &&
+                n <= payload.size() - candidate.payloadOffset &&
+                std::memcmp(payload.data() + candidate.payloadOffset, data, n) == 0) {
+                r.enc = Enc::Dictionary; r.ref = it->second; r.encodedBytes = 0;
+                records.push_back(r); logical += n; return;
+            }
         }
         // RAW fallback (incompressible) + register in dictionary.
         r.enc = Enc::Raw; r.payloadOffset = payload.size();
@@ -691,28 +699,75 @@ struct StreamingEncoder {
     FILE* bin = nullptr;
     uint64_t logical = 0, payloadBytes = 0, recordCount = 0;
     std::unordered_map<uint64_t, uint32_t> dict;
-    size_t dictCap = 8192; // bounded cache; overflow falls back to RAW (correctness unaffected)
+    size_t dictCap = 8192; // bounded candidate index; only exact raw matches are reused
     bool ok = true;
 
+    void close() noexcept {
+        if (idx) { std::fclose(idx); idx=nullptr; }
+        if (bin) { std::fclose(bin); bin=nullptr; }
+        ok=false;
+    }
     bool open(const std::string& base) {
+        if (idx || bin) return false;
+        logical=payloadBytes=recordCount=0;
+        dict.clear();
+        ok=true;
         idx = std::fopen((base + ".idx").c_str(), "wb+");
         bin = std::fopen((base + ".bin").c_str(), "wb+");
-        if (!idx || !bin) { ok = false; return false; }
+        if (!idx || !bin) { close(); return false; }
         const char m[8] = {'R','E','A','P','S','E','L','F'};
-        if (std::fwrite(m,1,8,idx)!=8) { ok=false; return false; }
-        if (!WU32(idx,2)) { ok=false; return false; } // version 2 (RC03B)
+        if (std::fwrite(m,1,8,idx)!=8) { close(); return false; }
+        if (!WU32(idx,2)) { close(); return false; } // version 2 (RC03B)
         return true;
     }
     void encodeBlock(const uint8_t* data, uint32_t n) {
         if (!ok) return;
+        if (!idx || !bin || (!data && n) || logical > UINT64_MAX-n || recordCount==UINT64_MAX) { ok=false; return; }
+        if (!n) return;
         // Delegate to the canonical verified block codec (single source of truth).
-        // A fresh Encoder per block keeps memory bounded and avoids cross-block
-        // dictionary state; all ten encodings except Dictionary are produced by
-        // the same arithmetic that passes the 1098/1098 in-memory self-test.
+        // Encode locally, then reuse an earlier raw block only after exact byte comparison.
         Encoder e;
         e.encodeBlock(data, n);
-        if (e.records.empty()) return;
-        const BlockRec& r = e.records[0];
+        if (e.records.size()!=1) { ok=false; return; }
+        BlockRec r = e.records[0];
+        const uint64_t hash = BlockHash(data,n);
+        const auto candidate = dict.find(hash);
+        if (r.enc==Enc::Raw && candidate!=dict.end()) {
+            const uint64_t pos=12+uint64_t(candidate->second)*32;
+            uint64_t lo=0, po=0;
+            uint32_t dec=0, eb=0, ref=0;
+            uint8_t kind=0;
+#ifdef _WIN32
+            const bool seekIndex=_fseeki64(idx,static_cast<int64_t>(pos),SEEK_SET)==0;
+#else
+            const bool seekIndex=fseeko(idx,static_cast<off_t>(pos),SEEK_SET)==0;
+#endif
+            if (!seekIndex || !RU64(idx,lo) || !RU64(idx,po) || !RU32(idx,dec) ||
+                !RU32(idx,eb) || !RU32(idx,ref) || std::fread(&kind,1,1,idx)!=1) { ok=false; return; }
+            if (kind==static_cast<uint8_t>(Enc::Raw) && dec==n && eb==n &&
+                po<=payloadBytes && n<=payloadBytes-po && po<=uint64_t(INT64_MAX)) {
+#ifdef _WIN32
+                if (_fseeki64(bin,static_cast<int64_t>(po),SEEK_SET)!=0) { ok=false; return; }
+#else
+                if (fseeko(bin,static_cast<off_t>(po),SEEK_SET)!=0) { ok=false; return; }
+#endif
+                uint8_t chunk[4096];
+                bool equal=true;
+                for (uint64_t off=0;off<n;) {
+                    const size_t take=static_cast<size_t>((n-off)<sizeof(chunk)?(n-off):sizeof(chunk));
+                    if (std::fread(chunk,1,take,bin)!=take) { ok=false; return; }
+                    if (std::memcmp(chunk,data+off,take)!=0) { equal=false; break; }
+                    off+=take;
+                }
+                if (equal) { r.enc=Enc::Dictionary; r.ref=candidate->second; r.encodedBytes=0; r.payloadOffset=0; }
+            }
+#ifdef _WIN32
+            if (_fseeki64(idx,0,SEEK_END)!=0 || _fseeki64(bin,0,SEEK_END)!=0) { ok=false; return; }
+#else
+            if (fseeko(idx,0,SEEK_END)!=0 || fseeko(bin,0,SEEK_END)!=0) { ok=false; return; }
+#endif
+        }
+        if (r.decodedBytes!=n || r.payloadOffset>e.payload.size() || r.encodedBytes>e.payload.size()-r.payloadOffset || payloadBytes>UINT64_MAX-r.encodedBytes) { ok=false; return; }
         const uint64_t payloadOff = payloadBytes;
         if (r.encodedBytes &&
             std::fwrite(e.payload.data() + r.payloadOffset, 1, r.encodedBytes, bin) != r.encodedBytes) { ok = false; return; }
@@ -720,15 +775,19 @@ struct StreamingEncoder {
         if(!WU64(idx,logical)||!WU64(idx,payloadOff)||!WU32(idx,n)||!WU32(idx,r.encodedBytes)||!WU32(idx,r.ref)) { ok=false; return; }
         uint8_t eb=(uint8_t)r.enc; if(std::fwrite(&eb,1,1,idx)!=1){ok=false;return;}
         uint8_t pad[3]={0,0,0}; if(std::fwrite(pad,1,3,idx)!=3){ok=false;return;}
+        if (r.enc==Enc::Raw && recordCount<=UINT32_MAX && dict.size()<dictCap) dict.emplace(hash,static_cast<uint32_t>(recordCount));
         logical += n; ++recordCount;
     }
     bool finalize() {
-        if(!ok) return false;
-        uint64_t binSize = payloadBytes;
-        if(!WU64(idx,recordCount)||!WU64(idx,payloadBytes)||!WU64(idx,binSize)) return false;
-        if(std::fclose(idx)!=0) return false; idx=nullptr;
-        if(std::fclose(bin)!=0) return false; bin=nullptr;
-        return true;
+        if (!ok || !idx || !bin) { close(); return false; }
+        const bool payloadFlushed = std::fflush(bin)==0;
+        const bool footerWritten = payloadFlushed && WU64(idx,recordCount) &&
+            WU64(idx,payloadBytes) && WU64(idx,payloadBytes);
+        const bool indexFlushed = footerWritten && std::fflush(idx)==0;
+        const int binResult=std::fclose(bin); bin=nullptr;
+        const int idxResult=std::fclose(idx); idx=nullptr;
+        ok=indexFlushed && binResult==0 && idxResult==0;
+        return ok;
     }
 };
 
@@ -739,19 +798,45 @@ struct StreamingDecoder {
     bool ok = true;
 
     bool open(const std::string& base) {
+        close();
+        ok = false;
+        recordCount = payloadBytes = binSize = 0;
         idx = std::fopen((base + ".idx").c_str(), "rb");
         bin = std::fopen((base + ".bin").c_str(), "rb");
-        if(!idx||!bin){ok=false;return false;}
-        if(std::fseek(idx,-24,SEEK_END)!=0){ok=false;return false;}
-        if(!RU64(idx,recordCount)||!RU64(idx,payloadBytes)||!RU64(idx,binSize)){ok=false;return false;}
+        const auto fail = [&]() { close(); recordCount = payloadBytes = binSize = 0; return false; };
+        if (!idx || !bin) return fail();
+        char magic[8];
+        uint32_t version = 0;
+        if (std::fread(magic,1,8,idx)!=8 || std::memcmp(magic,"REAPSELF",8)!=0 ||
+            !RU32(idx,version) || version!=2) return fail();
+#ifdef _WIN32
+        if (_fseeki64(idx,0,SEEK_END)!=0 || _fseeki64(bin,0,SEEK_END)!=0) return fail();
+        const auto indexSize = _ftelli64(idx);
+        const auto actualBinSize = _ftelli64(bin);
+#else
+        if (fseeko(idx,0,SEEK_END)!=0 || fseeko(bin,0,SEEK_END)!=0) return fail();
+        const auto indexSize = ftello(idx);
+        const auto actualBinSize = ftello(bin);
+#endif
+        if (indexSize<36 || actualBinSize<0 || (indexSize-36)%32!=0) return fail();
+        if (std::fseek(idx,-24,SEEK_END)!=0 ||
+            !RU64(idx,recordCount) || !RU64(idx,payloadBytes) || !RU64(idx,binSize)) return fail();
+        if (recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
+            payloadBytes!=binSize || binSize!=static_cast<uint64_t>(actualBinSize)) return fail();
+        ok = true;
         return true;
     }
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
                     uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
-        if(i>=recordCount) return false;
-        if(std::fseek(idx,(long)(12+i*32),SEEK_SET)!=0) return false;
+        if(!ok || !idx || !bin || i>=recordCount) return false;
+        if (i > (uint64_t(INT64_MAX)-12)/32) return false;
+#ifdef _WIN32
+        if (_fseeki64(idx, static_cast<int64_t>(12+i*32), SEEK_SET)!=0) return false;
+#else
+        if (fseeko(idx, static_cast<off_t>(12+i*32), SEEK_SET)!=0) return false;
+#endif
         if(!RU64(idx,logicalOff)||!RU64(idx,payloadOff)||!RU32(idx,decoded)||!RU32(idx,encBytes)||!RU32(idx,ref)) return false;
-        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1) return false; e=(Enc)eb;
+        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1 || eb>static_cast<uint8_t>(Enc::Lz)) return false; e=(Enc)eb;
         uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3) return false;
         return true;
     }
@@ -760,9 +845,17 @@ struct StreamingDecoder {
         uint64_t lo,po; uint32_t dec,eb,ref; Enc e;
         if(!readRecord(i,lo,po,dec,eb,ref,e)) return false;
         // Delegate to the canonical verified block decoder (single source of truth).
+        if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
         std::vector<uint8_t> payload(eb);
-        if(eb){ if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(payload.data(),1,eb,bin)!=(size_t)eb) return false; }
-        if(e==Enc::Dictionary){ std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
+        if (eb) {
+#ifdef _WIN32
+            if (_fseeki64(bin, static_cast<int64_t>(po), SEEK_SET)!=0) return false;
+#else
+            if (fseeko(bin, static_cast<off_t>(po), SEEK_SET)!=0) return false;
+#endif
+            if (std::fread(payload.data(),1,eb,bin)!=size_t(eb)) return false;
+        }
+        if(e==Enc::Dictionary){ if(ref>=i || eb!=0) return false; std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
         BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
         std::vector<BlockRec> recs; recs.push_back(r);
         Decoder d(payload, recs);
