@@ -53,6 +53,12 @@ requires the helper to reject that target with the duplicate-source diagnostic.
 The fixture uses small isolated implementations and does not link or
 impersonate the production engine.
 
+A second CTest, `deep2_linkage_registration_audit`, checks the production root
+CMake file: the shared module must be included, invoked after the final direct
+Vulkan source declaration, and must name the canonical owner translation unit.
+This is a structural ordering check, not a substitute for compiling the
+production targets.
+
 Manual invocation from a configured build tree:
 
 ```powershell
