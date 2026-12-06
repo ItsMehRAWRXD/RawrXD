@@ -951,18 +951,39 @@ public:
             const uint64_t reqs = blockRequests_.load(std::memory_order_relaxed);
             static std::atomic<uint64_t> s_last{0};
             const uint64_t prev = s_last.load(std::memory_order_relaxed);
-            if (reqs / 20ull != prev / 20ull) {
+            if (reqs / 1ull != prev / 1ull) {
                 s_last.store(reqs, std::memory_order_relaxed);
+                // ZA10: one-shot codec histogram (non-Entropy codecs explain CPU decode cost).
+                static std::atomic<bool> s_hist{false};
+                if (!s_hist.exchange(true)) {
+                    uint64_t cnt[16]{};
+                    for (const auto& rr : records_) {
+                        const uint8_t e = static_cast<uint8_t>(rr.enc);
+                        if (e < 16) ++cnt[e];
+                    }
+                    std::fprintf(stderr,
+                        "[REAPSELF_CODEC] Raw=%llu Zero=%llu Constant=%llu Repeat=%llu "
+                        "Dictionary=%llu Delta=%llu Bitpack=%llu Entropy=%llu Rle=%llu Lz=%llu total=%zu\n",
+                        (unsigned long long)cnt[0],(unsigned long long)cnt[1],(unsigned long long)cnt[2],
+                        (unsigned long long)cnt[3],(unsigned long long)cnt[4],(unsigned long long)cnt[5],
+                        (unsigned long long)cnt[6],(unsigned long long)cnt[7],(unsigned long long)cnt[8],
+                        (unsigned long long)cnt[9], records_.size());
+                    std::fflush(stderr);
+                }
+                const uint64_t ud = uniqueDecodes_.load(std::memory_order_relaxed);
+                const uint64_t de = decodeEvents_.load(std::memory_order_relaxed);
                 std::fprintf(stderr,
                     "[REAPSELF_STATS] block_requests=%llu repeated=%llu cache_hits=%llu "
-                    "unique_decodes=%llu decode_events=%llu decoded_bytes=%llu "
+                    "unique_decodes=%llu decode_events=%llu redecode=%llu amp=%.2fx decoded_bytes=%llu "
                     "entropy_attempts=%llu entropy_completions=%llu entropy_fallbacks=%llu "
                     "cache_bytes=%llu budget=%llu\n",
                     (unsigned long long)reqs,
                     (unsigned long long)repeatedBlockRequests_.load(std::memory_order_relaxed),
                     (unsigned long long)cacheHits_.load(std::memory_order_relaxed),
-                    (unsigned long long)uniqueDecodes_.load(std::memory_order_relaxed),
-                    (unsigned long long)decodeEvents_.load(std::memory_order_relaxed),
+                    (unsigned long long)ud,
+                    (unsigned long long)de,
+                    (unsigned long long)(de - ud),
+                    ud ? (double)de / (double)ud : 0.0,
                     (unsigned long long)decodedBytes_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyAttempts_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyCompletions_.load(std::memory_order_relaxed),
