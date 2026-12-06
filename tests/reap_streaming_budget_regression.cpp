@@ -132,5 +132,18 @@ int main(){
  }))return 57;
  if(!reentrant.Acquire(0,0,&out)||!out||out[0]!=1||!callbackRejected||
     reentrant.ResidencyUsed()!=4)return 58;
+ // In-flight completion must be generation- and nonce-qualified.
+ StreamingPipeline flight(8,4);
+ if(!flight.RegisterChecked(0,desc,data.data()))return 59;
+ const uint64_t fg=flight.LayerGeneration(0);
+ StreamingPipeline::InFlightToken token{};
+ if(!flight.AcquireInFlight(0,0,fg,&token,&out)||!out||out[0]!=1||
+    token.generation!=fg||token.nonce==0||flight.ResidencyUsed()!=4)return 60;
+ auto forged=token; forged.nonce++;
+ if(flight.CompleteInFlight(forged)||!flight.CompleteInFlight(token))return 61;
+ if(flight.ResidencyUsed()!=4||!flight.SetSelection(1))return 62;
+ StreamingPipeline::InFlightToken stale{}; const uint8_t* staleOut=nullptr;
+ if(!flight.AcquireInFlight(0,0,flight.LayerGeneration(0),&stale,&staleOut))return 63;
+ if(flight.SetSelection(2)||!flight.CompleteInFlight(stale)||!flight.SetSelection(2))return 64;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }

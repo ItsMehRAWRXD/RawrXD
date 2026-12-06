@@ -17,6 +17,13 @@ namespace RawrXD::Reap {
 
 class StreamingPipeline {
 public:
+    struct InFlightToken {
+        uint32_t layer = 0;
+        uint32_t expert = 0;
+        uint64_t generation = 0;
+        uint64_t selection = 0;
+        uint64_t nonce = 0;
+    };
     StreamingPipeline(uint64_t budgetBytes, uint64_t expertBytes)
         : budget_(budgetBytes), expertBytes_(expertBytes), res_(budgetBytes) {}
     // Explicit total-payload cap, reserving one expert for transactional reads.
@@ -71,9 +78,12 @@ public:
     }
     // SC04: bind the active selection fingerprint (V06.2) so different selections
     // never reuse each other's cached experts. Default 0 preserves prior behavior.
-    void SetSelection(uint64_t selectionFingerprint) {
+    bool SetSelection(uint64_t selectionFingerprint) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (fp_ != selectionFingerprint) { ResetCache(); fp_ = selectionFingerprint; }
+        if (fp_ == selectionFingerprint) return true;
+        if (!inFlight_.empty()) return false;
+        ResetCache(); fp_ = selectionFingerprint;
+        return true;
     }
     // Cache-aware acquire: returns pointer to a resident buffer (valid until the
     // next mutation may evict). Borrowed pointers require external serialization.
@@ -142,6 +152,39 @@ public:
         std::memmove(dst, payload, static_cast<size_t>(expertBytes_));
         return true;
     }
+    // Acquire and pin a payload until the matching completion token is retired.
+    // The borrowed pointer remains valid only while the caller holds the token
+    // and does not mutate the pipeline.
+    bool AcquireInFlight(uint32_t layer, uint32_t expert, uint64_t generation,
+                         InFlightToken* token, const uint8_t** out) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!token || !out || !generation || LayerGeneration(layer) != generation ||
+            generation == 0) return false;
+        *token = {};
+        *out = nullptr;
+        if (!AcquireGeneration(layer, expert, generation, out) || !*out) return false;
+        const uint64_t nonce = ++nextNonce_;
+        if (!nonce) return false;
+        res_.SetPinned(layer, expert, true);
+        *token = {layer, expert, generation, fp_, nonce};
+        inFlight_.emplace(nonce, *token);
+        return true;
+    }
+    // Retire only the exact live token. Stale, duplicated or forged completions
+    // cannot unpin a newer allocation.
+    bool CompleteInFlight(const InFlightToken& token) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        const auto it = inFlight_.find(token.nonce);
+        if (!token.nonce || it == inFlight_.end() ||
+            it->second.layer != token.layer || it->second.expert != token.expert ||
+            it->second.generation != token.generation ||
+            it->second.selection != token.selection ||
+            LayerGeneration(token.layer) != token.generation || fp_ != token.selection)
+            return false;
+        res_.SetPinned(token.layer, token.expert, false);
+        inFlight_.erase(it);
+        return true;
+    }
     uint64_t Hits() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return hits_; }
     uint64_t Misses() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return misses_; }
     uint64_t ResidencyUsed() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return res_.Used(); }
@@ -168,6 +211,8 @@ private:
     mutable std::recursive_mutex mutex_;
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
     std::unordered_map<uint32_t, uint64_t> generations_;
+    uint64_t nextNonce_ = 0;
+    std::unordered_map<uint64_t, InFlightToken> inFlight_;
     bool callbackActive_ = false;
     ExpertProvider provider_;
     ExpertResidency res_;
