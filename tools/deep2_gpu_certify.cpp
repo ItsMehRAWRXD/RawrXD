@@ -412,7 +412,10 @@ int main(int argc, char* argv[]) {
             double ref_dot = 0.0, ref_ng = 0.0, ref_nr = 0.0, ref_max = 0.0;
             if (ref_ok) {
                 for (size_t i = 0; i < g.size(); ++i) {
-                    if (!std::isfinite(ref[i])) { ref_ok = false; break; }
+                    if (!std::isfinite(g[i]) || !std::isfinite(ref[i])) {
+                        ref_ok = false;
+                        break;
+                    }
                     if (ref[i] > ref[ar]) ar = static_cast<uint32_t>(i);
                     ref_dot += double(g[i]) * double(ref[i]);
                     ref_ng += double(g[i]) * double(g[i]);
@@ -422,7 +425,7 @@ int main(int argc, char* argv[]) {
             }
             const double ref_cos = ref_ng > 0.0 && ref_nr > 0.0
                 ? ref_dot / (std::sqrt(ref_ng) * std::sqrt(ref_nr)) : 0.0;
-            ref_ok = ref_ok && std::isfinite(ref_cos) && ar == ag &&
+            ref_ok = ref_ok && std::isfinite(ref_cos) && std::isfinite(ref_max) && ar == ag &&
                      ref_cos >= 0.99 && ref_max < 2.0;
             ++reference_positions;
             reference_min_cosine = std::min(reference_min_cosine, ref_cos);
@@ -439,7 +442,8 @@ int main(int argc, char* argv[]) {
     receipt.reference_failures = reference_failures;
     receipt.reference_min_cosine = reference_positions ? reference_min_cosine : 0.0;
     receipt.reference_max_abs = reference_max_abs;
-    receipt.independent_reference_parity = reference_positions != 0 && reference_failures == 0;
+    receipt.independent_reference_parity = !tokens.empty() &&
+        reference_positions == tokens.size() && reference_failures == 0;
     reference_pass = receipt.independent_reference_parity;
     if (!reference.empty() && !reference_pass) {
         receipt.execution_status = "FAIL";
@@ -458,6 +462,11 @@ int main(int argc, char* argv[]) {
                       "GPU execution completed with finite logits and no CPU fallback, "
                       "but GPU/CPU internal diagnostic parity failed at one or more positions; "
                       "no independent reference logits were supplied");
+    }
+    if (!internal_pass || nonfinite_total != 0) {
+        receipt.execution_status = "FAIL";
+        receipt.certification_status = "FAIL_INTERNAL_PARITY";
+        return finish(1, "FAIL_INTERNAL_PARITY", "internal numerical validation failed");
     }
     receipt.certification_status = "FULL_MODEL_CERTIFIED";
     std::printf("VERDICT=PASS_FULL_MODEL\n");
