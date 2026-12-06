@@ -11432,17 +11432,14 @@ int VulkanCompute::AcquireEntropyContext() {
             c.busy = false;
         }
         bool available = false;
-        for (const auto& c : entropyContexts_) if (!c.busy && c.generation < 0x7FFFu) { available = true; break; }
+        for (const auto& c : entropyContexts_) if (!c.busy) { available = true; break; }
         if (available) break;
-        bool remaining = false;
-        for (const auto& c : entropyContexts_) if (c.generation < 0x7FFFu) { remaining = true; break; }
-        if (!remaining) return -1;
         if (std::chrono::steady_clock::now() >= deadline) return -1;
         entropyCtxCv_.wait_until(lk, std::min(deadline,
             std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
     }
     for (size_t i = 0; i < entropyContexts_.size(); ++i) {
-        if (!entropyContexts_[i].busy && entropyContexts_[i].generation < 0x7FFFu && i <= 0xFFFFu) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
+        if (!entropyContexts_[i].busy && i <= 0x7FFFFFFFu) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
     }
     return -1;
 }
@@ -11472,16 +11469,14 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     const int ctxIdx = AcquireEntropyContext();
     if (ctxIdx < 0) return -1;
     EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
-    // The signed ticket reserves 16 bits for the index and 15 for generation.
-    // Never submit work whose completion handle cannot be represented.
-    // Process-wide sequence survives context destruction and backend recreation.
-    // Keep the legacy signed ABI; fail closed rather than recycle an identity.
+    // Opaque positive ticket: use the entire signed ABI for process-wide identity.
+    // Resolve the owning context under entropyCtxMu_, not by packed index.
     static std::atomic<uint32_t> nextGeneration{1};
     uint32_t generation = nextGeneration.load(std::memory_order_relaxed);
-    while (generation <= 0x7FFFu &&
+    while (generation <= 0x7FFFFFFFu &&
            !nextGeneration.compare_exchange_weak(generation, generation + 1,
                std::memory_order_relaxed, std::memory_order_relaxed)) {}
-    if (ctxIdx > 0xFFFF || generation > 0x7FFFu) {
+    if (generation > 0x7FFFFFFFu) {
         ReleaseEntropyContext(ctxIdx);
         return -1;
     }
@@ -11584,7 +11579,7 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     ctx.cancelled = false;
     ctx.generation = generation;
     entropyBudget_.outstandingBytes += decBytes;
-    return EncodeTicket(ctx.generation, ctxIdx);   // generation-safe handle
+    return static_cast<int>(generation); // opaque process-wide handle
 }
 
 // G04/G06/G11: complete a generation-safe async ticket. Waits on the context
@@ -11593,13 +11588,17 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
 // then reclaims command/descriptor/fence resources and releases the lease.
 bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
                                           uint64_t timeoutNs) {
-    if (ticket <= 0 || TicketGen(ticket) == 0) return false;
-    const int idx = TicketIndex(ticket);
-    const uint64_t gen = TicketGen(ticket);
+    if (ticket <= 0) return false;
+    int idx = -1;
+    const uint64_t gen = static_cast<uint64_t>(ticket);
     EntropyContext* ctxp = nullptr;
     {
         std::unique_lock<std::mutex> lk(entropyCtxMu_);
-        if (idx < 0 || static_cast<size_t>(idx) >= entropyContexts_.size()) return false;
+        for (size_t i = 0; i < entropyContexts_.size(); ++i)
+            if (entropyContexts_[i].inFlight && entropyContexts_[i].generation == gen) {
+                idx = static_cast<int>(i); break;
+            }
+        if (idx < 0) return false;
         EntropyContext& c = entropyContexts_[static_cast<size_t>(idx)];
         // Reject stale tickets: the generation must match the current lease.
         if (!c.inFlight || c.generation != gen) return false;
@@ -11643,13 +11642,11 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
 // host copy) without destroying the in-flight submission or any shared/leased
 // resource; reclamation still happens in CompleteEntropyTicket.
 void VulkanCompute::CancelEntropyTicket(int ticket) {
-    if (ticket <= 0 || TicketGen(ticket) == 0) return;
-    const int idx = TicketIndex(ticket);
-    const uint64_t gen = TicketGen(ticket);
+    if (ticket <= 0) return;
+    const uint64_t gen = static_cast<uint64_t>(ticket);
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
-    if (idx >= 0 && static_cast<size_t>(idx) < entropyContexts_.size()) {
-        EntropyContext& c = entropyContexts_[static_cast<size_t>(idx)];
-        if (c.inFlight && c.generation == gen) c.cancelled = true;
+    for (auto& c : entropyContexts_) {
+        if (c.inFlight && c.generation == gen) { c.cancelled = true; break; }
     }
 }
 
@@ -11721,13 +11718,17 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
 // G06: complete a ticket by transferring the device-resident result into a
 // lease that survives context reuse. Returns the lease id, or -1 on failure.
 int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) {
-    if (ticket <= 0 || TicketGen(ticket) == 0) return -1;
-    const int idx = TicketIndex(ticket);
-    const uint64_t gen = TicketGen(ticket);
+    if (ticket <= 0) return -1;
+    int idx = -1;
+    const uint64_t gen = static_cast<uint64_t>(ticket);
     EntropyContext* ctxp = nullptr;
     {
         std::unique_lock<std::mutex> lk(entropyCtxMu_);
-        if (idx < 0 || static_cast<size_t>(idx) >= entropyContexts_.size()) return -1;
+        for (size_t i = 0; i < entropyContexts_.size(); ++i)
+            if (entropyContexts_[i].inFlight && entropyContexts_[i].generation == gen) {
+                idx = static_cast<int>(i); break;
+            }
+        if (idx < 0) return -1;
         EntropyContext& c = entropyContexts_[static_cast<size_t>(idx)];
         if (!c.inFlight || c.generation != gen) return -1;   // stale ticket
         ctxp = &c;
