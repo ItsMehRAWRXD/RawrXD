@@ -1921,7 +1921,12 @@ public:
         }
         // G12: Beaconism enforced memory admission for the reconstructed block.
         const int adm = beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
-        const bool ok = decodeIntoUncached(i, r, out, outBytes, depth);
+        bool ok=false;
+        try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
+        catch (...) {
+            if(adm!=-2) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
+            return false;
+        }
         if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
         if (ok) {
             recordCachePut(i, out, outBytes);
