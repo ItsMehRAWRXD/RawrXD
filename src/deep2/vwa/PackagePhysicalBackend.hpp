@@ -13,6 +13,8 @@
 
 #include <cstdlib>
 #include <cstdio>
+#include <atomic>
+#include <intrin.h>
 #include <string>
 
 namespace Deep2 {
@@ -42,6 +44,19 @@ public:
     bool Read(uint32_t shard, uint64_t off, uint64_t n, void* dst) override {
         (void)shard;
         if (!open_) return false;
+        // BOT12-R R05/R06: one-shot runtime caller capture at the physical
+        // acquisition boundary. The return address is symbolized offline
+        // against the executable PDB (addr2line / llvm-symbolizer) to identify
+        // the ACTUAL compiled weight resolver (no speculative source tracing).
+        if (const char* st = std::getenv("RAWRXD_BOT12_STACK"); st && st[0] == '1' && st[1] == '\0') {
+            static std::atomic<bool> s_once{false};
+            if (!s_once.exchange(true)) {
+                void* ra = _ReturnAddress();
+                std::fprintf(stderr, "[BOT12_READ] caller_ret=%p off=%llu n=%llu\n",
+                             ra, (unsigned long long)off, (unsigned long long)n);
+                std::fflush(stderr);
+            }
+        }
         std::string error;
         return reader_.readLogicalRange(off, n, dst, error);
     }
