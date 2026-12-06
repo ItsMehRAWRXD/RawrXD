@@ -18,6 +18,9 @@ add_executable(deep2_linkage_existing_owner
     src/deep2/vulkan_compute.cpp
     src/deep2/MoEPlaceLiveCounters.cpp)
 
+# A target with no direct Deep2 Vulkan source must remain untouched.
+add_executable(deep2_linkage_unrelated plain.cpp)
+
 rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
 
 function(assert_counter_source_once target_name)
@@ -41,3 +44,9 @@ endfunction()
 
 assert_counter_source_once(deep2_linkage_missing_owner)
 assert_counter_source_once(deep2_linkage_existing_owner)
+get_target_property(_plain_sources deep2_linkage_unrelated SOURCES)
+foreach(_source IN LISTS _plain_sources)
+    if(_source MATCHES "MoEPlaceLiveCounters\\.cpp$")
+        message(FATAL_ERROR "Unrelated target was modified by Deep2 linkage closure")
+    endif()
+endforeach()
