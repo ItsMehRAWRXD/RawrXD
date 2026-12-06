@@ -2137,7 +2137,7 @@ public:
                 const auto& r=item.record;
                 if(!r.encodedBytes || !r.decodedBytes || recordStart_<payloadStart_ ||
                    r.payloadOffset>recordStart_-payloadStart_ ||
-                   r.encodedBytes>recordStart_-payloadStart_) { releaseAcquired(); return false; }
+                   r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) { releaseAcquired(); return false; }
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
