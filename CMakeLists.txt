@@ -8111,8 +8111,28 @@ foreach(_rawrxd_target IN LISTS _rawrxd_directory_targets)
             endif()
             target_sources(${_rawrxd_target} PRIVATE
                 "${_rawrxd_deep2_moe_counter_source}")
+            # Re-read the property: fail at configure time if a policy/toolchain
+            # wrapper did not retain the required source on this target.
+            get_target_property(_rawrxd_verified_sources ${_rawrxd_target} SOURCES)
+            set(_rawrxd_verified_moe_counter FALSE)
+            foreach(_rawrxd_verified_source IN LISTS _rawrxd_verified_sources)
+                if(NOT _rawrxd_verified_source MATCHES "^\\$<")
+                    get_filename_component(_rawrxd_verified_source_abs
+                        "${_rawrxd_verified_source}" ABSOLUTE
+                        BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+                    if(_rawrxd_verified_source_abs STREQUAL
+                       _rawrxd_deep2_moe_counter_source)
+                        set(_rawrxd_verified_moe_counter TRUE)
+                    endif()
+                endif()
+            endforeach()
+            if(NOT _rawrxd_verified_moe_counter)
+                message(FATAL_ERROR
+                    "Deep2 linkage closure failed: ${_rawrxd_target} still lacks "
+                    "MoEPlaceLiveCounters.cpp after target_sources()")
+            endif()
             message(STATUS
-                "Deep2 linkage closure: attached MoEPlaceLiveCounters.cpp to ${_rawrxd_target}")
+                "Deep2 linkage closure: verified MoEPlaceLiveCounters.cpp on ${_rawrxd_target}")
         endif()
     endif()
 endforeach()
