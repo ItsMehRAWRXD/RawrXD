@@ -11885,7 +11885,9 @@ std::vector<int> VulkanCompute::PrefetchBlocks(const std::vector<BlockReq>& reqs
 bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
                                           uint8_t* dec, size_t decBytes) {
     if (lostSeq_.lost) return false;
-    if (!enc || !dec || encBytes == 0 || decBytes == 0) return false;
+    if (!enc || !dec || encBytes == 0 || decBytes == 0 ||
+        encBytes > UINT32_MAX || decBytes > UINT32_MAX ||
+        encBytes > SIZE_MAX-3 || decBytes > SIZE_MAX-3) return false;
     // D10-G (G02/G03): lease an INDEPENDENT dispatch context. The context owns
     // its encoded/decoded buffers, command pool and descriptor pool for the
     // whole submit+wait, so parallel block reconstruction never shares mutable
@@ -11893,6 +11895,11 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
     // execution, fence wait or readback. This removes both the shared-Scratch
     // race and the fused_ fallback dependency.
     if (!EnsureEntropyDecodePipeline()) return false;
+    // Allocate padded host storage before leasing a context. Word-oriented
+    // transfers must not read or write beyond the caller's byte ranges.
+    std::vector<float> paddedEnc((encBytes+3)/4, 0.0f);
+    std::vector<float> paddedDec((decBytes+3)/4);
+    std::memcpy(paddedEnc.data(), enc, encBytes);
     const int ctxIdx = AcquireEntropyContext();
     if (ctxIdx < 0) {
         if (std::getenv("RAWRXD_ENTROPY_TRACE"))
@@ -11924,7 +11931,7 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
                               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) { failStage = 2; break; }
             destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
         }
-        if (!UploadVector(ctx.enc, reinterpret_cast<const float*>(enc), encWords)) { failStage = 3; break; }
+        if (!UploadVector(ctx.enc, paddedEnc.data(), encWords)) { failStage = 3; break; }
 
         VkDescriptorSet set = VK_NULL_HANDLE;
         VkDescriptorSetAllocateInfo ai{};
@@ -11988,11 +11995,22 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
         VkResult wait = VK_SUCCESS;
         if (submit == VK_SUCCESS)
             wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, 30000000000ull);
+        if (submit == VK_SUCCESS && wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
+            std::lock_guard<std::mutex> lk(entropyCtxMu_);
+            ctx.cmd = cmd;
+            ctx.fence = fence;
+            ctx.decBytes = decBytes;
+            ctx.inFlight = true;
+            ctx.cancelled = true;
+            entropyBudget_.outstandingBytes += decBytes;
+            return false; // admission-driven reclamation owns the submission
+        }
         vkDestroyFence(device_, fence, nullptr);
         vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
         if (submit != VK_SUCCESS || wait != VK_SUCCESS) { failStage = (submit != VK_SUCCESS) ? 9 : 10; break; }
 
-        if (!DownloadVector(ctx.dec, reinterpret_cast<float*>(dec), decWords)) { failStage = 11; break; }
+        if (!DownloadVector(ctx.dec, paddedDec.data(), decWords)) { failStage = 11; break; }
+        std::memcpy(dec, paddedDec.data(), decBytes);
         ok = true;
     } while (false);
     if (!ok && std::getenv("RAWRXD_ENTROPY_TRACE"))
