@@ -84,6 +84,26 @@ public:
     bool ReadDeviceSpans(uint64_t off, uint64_t n, std::vector<DeviceSpan>& spans) {
         return reader_.decodeRangeToDevice(off, n, spans);
     }
+    // BOT12: expose native device acquisition through the universal base
+    // interface (shard ignored; single logical package space).
+    bool HasNativeDeviceAcquisition() const override { return open_; }
+    bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
+                         std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
+        (void)shard;
+        if (!open_) return false;
+        std::vector<DeviceSpan> internal;
+        if (!reader_.decodeRangeToDevice(off, n, internal)) return false;
+        spans.clear();
+        spans.reserve(internal.size());
+        for (const auto& s : internal) {
+            IPhysicalBackend::DeviceSpan o;
+            o.lease = s.lease;
+            o.logicalOffset = s.logicalOffset;
+            o.decodedBytes = s.decodedBytes;
+            spans.push_back(o);
+        }
+        return true;
+    }
 
 private:
     Deep2::ReapSelf::PackageReader reader_;
