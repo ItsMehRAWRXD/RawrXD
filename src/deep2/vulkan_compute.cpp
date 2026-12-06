@@ -11430,6 +11430,7 @@ int VulkanCompute::AcquireEntropyContext() {
             c.decBytes = 0;
             c.inFlight = false;
             c.cancelled = false;
+            c.generation = 0;
             c.busy = false;
         }
         bool available = false;
@@ -11448,6 +11449,7 @@ int VulkanCompute::AcquireEntropyContext() {
 void VulkanCompute::ReleaseEntropyContext(int idx) {
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
     if (idx >= 0 && static_cast<size_t>(idx) < entropyContexts_.size()) {
+        entropyContexts_[idx].generation = 0;
         entropyContexts_[idx].busy = false;
         entropyCtxCv_.notify_one();
     }
@@ -11607,14 +11609,19 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
     const size_t doneBytes = ctx.decBytes;
     VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
-        // Keep the busy context and its submission intact. The same ticket
-        // may be completed again; never recycle a pending command buffer.
+        // Abandon the result but preserve the pending GPU submission.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         ctx.cancelled = true; // failed completion abandons the result
         ctx.inFlight = true;
         return false;
     }
-    bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ok = (wait == VK_SUCCESS) && !ctx.cancelled;
+        // Commit the completion decision. Later cancellation is a no-op.
+        ctx.generation = 0;
+    }
     if (ok && hostDst) {
         try {
             std::vector<float> padded((ctx.decBytes + 3) / 4);
@@ -11644,7 +11651,7 @@ void VulkanCompute::CancelEntropyTicket(int ticket) {
     const uint64_t gen = static_cast<uint64_t>(ticket);
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
     for (auto& c : entropyContexts_) {
-        if (c.inFlight && c.generation == gen) { c.cancelled = true; break; }
+        if (c.busy && c.generation == gen) { c.cancelled = true; break; }
     }
 }
 
@@ -11741,7 +11748,13 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         ctx.inFlight = true;
         return -1;
     }
-    bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ok = (wait == VK_SUCCESS) && !ctx.cancelled;
+        // Commit the completion decision. Later cancellation is a no-op.
+        ctx.generation = 0;
+    }
     vkDestroyFence(device_, ctx.fence, nullptr);
     if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
     vkResetDescriptorPool(device_, ctx.descPool, 0);
