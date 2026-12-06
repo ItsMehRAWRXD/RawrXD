@@ -1688,13 +1688,16 @@ bool VulkanCompute::endSubmitWait(
     const bool trace = std::getenv("DEEP2_SUBMIT_TRACE") != nullptr;
     static std::atomic<uint64_t> traceSequence{0};
     const uint64_t traceId = trace ? traceSequence.fetch_add(1, std::memory_order_relaxed) + 1 : 0;
+    static std::atomic<uint64_t> traceThreadSequence{0};
+    static thread_local uint64_t traceThreadId = 0;
+    if (trace && !traceThreadId) traceThreadId = traceThreadSequence.fetch_add(1, std::memory_order_relaxed) + 1;
     const uint64_t traceStart = trace ? nowNs() : 0;
     uint64_t tracePrevious = traceStart;
     auto stage = [&](const char* name, int rc = 0) {
         if (trace) {
             const uint64_t stamp = nowNs();
-            std::fprintf(stderr, "[ESW] id=%llu backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu elapsed_ns=%llu stage_delta_ns=%llu epoch=%llu timeout_ns=%llu\n",
-                (unsigned long long)traceId,
+            std::fprintf(stderr, "[ESW] id=%llu thread=%llu backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu elapsed_ns=%llu stage_delta_ns=%llu epoch=%llu timeout_ns=%llu\n",
+                (unsigned long long)traceId, (unsigned long long)traceThreadId,
                 static_cast<void*>(this), (void*)cmd, static_cast<unsigned>(kind),
                 (unsigned long long)bytes, name, rc, (unsigned long long)stamp,
                 (unsigned long long)(stamp - traceStart),
@@ -1795,7 +1798,7 @@ bool VulkanCompute::endSubmitWait(
         return false;
     }
     const uint64_t submitNs = nowNs();
-    if (std::getenv("DEEP2_SUBMIT_TRACE")) {
+    if (trace) {
         std::fprintf(stderr,
             "SUBMIT_TRACE kind=endSubmitWait dependency=FENCE_WAIT necessary=1 "
             "work_kind=%u bytes=%llu fused=%d\n",
@@ -1813,6 +1816,13 @@ bool VulkanCompute::endSubmitWait(
                      (unsigned long long)globalSeq, (void*)cmd, prior);
         std::fflush(stderr);
     }
+    if (trace) {
+        std::fprintf(stderr, "[ESW_OWNERSHIP] id=%llu thread=%llu device=%p queue=%p fence=%p ticket=%llu generation=%llu\n",
+            (unsigned long long)traceId, (unsigned long long)traceThreadId,
+            (void*)device_, (void*)queue_, (void*)fence,
+            (unsigned long long)oneShotTicket, (unsigned long long)deviceGeneration_);
+        std::fflush(stderr);
+    }
     stage("queue_submit_begin");
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
     stage("queue_submit_end", static_cast<int>(submit));
@@ -1827,6 +1837,7 @@ bool VulkanCompute::endSubmitWait(
         D2SubmitDump("queue_submit_failed");
         (void)NoteVkResult(static_cast<int>(submit), "submit");
         if (globalSerial) g_gpuInFlight.fetch_sub(1);
+        stage("return_submit_quarantined", static_cast<int>(submit));
         return false;
     }
     const uint64_t submitReturnedNs = nowNs();
@@ -1848,7 +1859,9 @@ bool VulkanCompute::endSubmitWait(
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, timeoutNs);
     stage("fence_wait_end", static_cast<int>(wait));
     const uint64_t completeNs = nowNs();
+    stage("submit_record_begin");
     D2SubmitRecord(queueSubmitCount_, (unsigned)kind, bytes, (int)submit, (int)wait);
+    stage("submit_record_end");
     // rawrxd.perf.v1: separate queue-submission CPU cost (P04) from fence
     // blocking (P01). Neither is labelled GPU execution.
     if (rawrxd::perf::Recorder::instance().enabled()) {
