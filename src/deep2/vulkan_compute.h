@@ -2188,12 +2188,6 @@ private:
     bool EnsureEntropyContextsLocked();          // caller holds entropyCtxMu_
     int  AcquireEntropyContext();                // index, or -1 on device failure
     void ReleaseEntropyContext(int idx);
-    // G04 generation-safe ticket: (generation << 16) | contextIndex.
-    static int      EncodeTicket(uint64_t gen, int idx) {
-        return static_cast<int>((gen << 16) | (static_cast<uint64_t>(idx) & 0xFFFFu));
-    }
-    static int      TicketIndex(int t) { return t & 0xFFFF; }
-    static uint64_t TicketGen(int t) { return static_cast<uint32_t>(t) >> 16; }
     // G04/G06/G11: async submission reconstructs device-resident into ctx.dec.
 public:
     int  SubmitEntropyAsync(const uint8_t* enc, size_t encBytes, size_t decBytes);
