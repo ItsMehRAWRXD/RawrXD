@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+#include <limits>
 // ============================================================================
 // ReapTransformedWriter.hpp — Bounded, two-pass TRANSFORMED GGUF writer.
 //
@@ -305,6 +307,8 @@ struct TransformOptions {
     // general conversion, or authorized lossy requant); precision expansion is
     // rejected unless authorizeRequant is set. Unlisted tensors use the profile.
     std::unordered_map<std::string, uint32_t> typeOverrides;
+    // Optional exact tensor-relative reader; caller binds it to the same source identity.
+    std::function<bool(const std::string&, uint64_t, uint8_t*, size_t)> tensorReader;
 };
 
 inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
@@ -437,14 +441,33 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             out.write((char*)pad.data(), (std::streamsize)pad.size());
             outPos = target;
         }
-        in.seekg((std::streamoff)(srcDataStart + rec.srcRelOffset));
+        uint64_t consumed = 0;
+        auto readPayload = [&](uint8_t* dstBytes, uint64_t count) -> bool {
+            if (!dstBytes || !count || consumed > rec.srcBytes ||
+                count > rec.srcBytes - consumed ||
+                count > std::numeric_limits<size_t>::max() ||
+                count > uint64_t(std::numeric_limits<std::streamsize>::max())) return false;
+            if (opts.tensorReader) {
+                if (!opts.tensorReader(rec.name, consumed, dstBytes, static_cast<size_t>(count))) return false;
+            } else {
+                const auto maxOff = uint64_t(std::numeric_limits<std::streamoff>::max());
+                if (srcDataStart > maxOff || rec.srcRelOffset > maxOff-srcDataStart ||
+                    consumed > maxOff-srcDataStart-rec.srcRelOffset) return false;
+                in.clear();
+                in.seekg(static_cast<std::streamoff>(srcDataStart+rec.srcRelOffset+consumed));
+                if (!in) return false;
+                in.read(reinterpret_cast<char*>(dstBytes), static_cast<std::streamsize>(count));
+                if (in.gcount() != static_cast<std::streamsize>(count)) return false;
+            }
+            consumed += count;
+            return true;
+        };
         if (rec.op == "COPY_EXACT") {
             uint64_t left = rec.srcBytes;
             std::vector<uint8_t> chunk(1u<<20);
             while (left) {
                 size_t want = (size_t)std::min<uint64_t>(left, chunk.size());
-                in.read((char*)chunk.data(), (std::streamsize)want);
-                if (in.gcount() != (std::streamsize)want) { R.error = "short tensor read: " + rec.name; return R; }
+                if (!readPayload(chunk.data(), want)) { R.error = "short tensor read: " + rec.name; return R; }
                 out.write((char*)chunk.data(), (std::streamsize)want);
                 left -= want;
             }
@@ -456,8 +479,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             const uint64_t totalBlocks = blocksPerRow * rows;
             ReapQuant::Q4Block srcBlk; ReapQuant::Q2Block dstBlk; ReapQuant::Error e;
             for (uint64_t b = 0; b < totalBlocks; ++b) {
-                in.read((char*)srcBlk.data(), ReapQuant::Q4Bytes);
-                if (in.gcount() != (std::streamsize)ReapQuant::Q4Bytes) { R.error = "short Q4_K block: " + rec.name; return R; }
+                if (!readPayload(srcBlk.data(), ReapQuant::Q4Bytes)) { R.error = "short Q4_K block: " + rec.name; return R; }
                 if (!ReapQuant::Convert(srcBlk, dstBlk, e)) { R.error = "encode failed: " + rec.name; return R; }
                 out.write((char*)dstBlk.data(), ReapQuant::Q2Bytes);
             }
@@ -486,8 +508,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
                 uint64_t srcChunkBytes = (rec.srcType==kTypeF32) ? n*sizeof(float)
                                      : (n/(uint64_t)sBs)*(uint64_t)sTr->type_size;
                 std::vector<uint8_t> sbuf((size_t)srcChunkBytes);
-                in.read((char*)sbuf.data(), (std::streamsize)srcChunkBytes);
-                if (in.gcount() != (std::streamsize)srcChunkBytes) { R.error = "short general-convert source: " + rec.name; return R; }
+                if (!readPayload(sbuf.data(), srcChunkBytes)) { R.error = "short general-convert source: " + rec.name; return R; }
                 // Decode to f32.
                 std::string derr;
                 if (!ReapQuant::decodeToF32(rec.srcType, sbuf.data(), srcChunkBytes, n, f32.data(), chunk, derr)) {
@@ -507,6 +528,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             if (outWritten != rec.dstBytes) { R.error = "general-convert byte mismatch: " + rec.name; return R; }
             outPos += rec.dstBytes;
         }
+        if (consumed != rec.srcBytes || !out) { R.error = "payload coverage or write failure: " + rec.name; return R; }
     }
     out.flush(); out.close();
     if (!out) { R.error = "output flush/close failed"; return R; }
@@ -514,6 +536,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     // Actual byte counts.
     { std::ifstream f(src, std::ios::binary|std::ios::ate); R.sourceBytes = (uint64_t)f.tellg(); }
     { std::ifstream f(dst, std::ios::binary|std::ios::ate); R.outputBytes = (uint64_t)f.tellg(); }
+    if (R.outputBytes != R.totalPhysicalBytes) { R.error = "physical output size mismatch"; return R; }
     R.success = true;
     R.outputPath = dst;
     return R;
