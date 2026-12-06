@@ -7595,6 +7595,37 @@ endif()
 # ============================================================
 option(RAWRXD_ENABLE_PACKAGING "Enable CPack packaging (ZIP, NSIS, etc.)" OFF)
 
+# MF009: TR186 production Vulkan MatVec fixtures (ported from recovery tree).
+# Calls the same GenericVulkan adapter used by Deep2 (not a standalone demo).
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_vulkan_matvec_fixtures.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND
+   Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_executable(deep2_vulkan_matvec_fixtures
+        tools/deep2_vulkan_matvec_fixtures.cpp
+        src/deep2/generic_vulkan_matmul.cpp)
+    target_include_directories(deep2_vulkan_matvec_fixtures PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${_rawrxd_vk_sdk_inc})
+    if(TARGET ggml_interface)
+        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE ggml_interface)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE ggml-vulkan)
+    endif()
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE Vulkan::Vulkan)
+    endif()
+    if(MSVC)
+        target_compile_options(deep2_vulkan_matvec_fixtures PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(deep2_vulkan_matvec_fixtures PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+    endif()
+    set_target_properties(deep2_vulkan_matvec_fixtures PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    add_test(NAME deep2_vulkan_matvec_fixtures COMMAND deep2_vulkan_matvec_fixtures)
+endif()
+
 if(RAWRXD_ENABLE_PACKAGING)
     # Package metadata
     set(CPACK_PACKAGE_NAME "RawrXD")
