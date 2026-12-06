@@ -1796,6 +1796,7 @@ public:
         struct Entry { fs::file_time_type time; fs::path path; uintmax_t bytes; };
         std::vector<Entry> files;
         uintmax_t total=0;
+        if(!recordDiskCacheEnabled_) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
         fs::directory_iterator it(fs::path(dir),ec), end;
@@ -1944,6 +1945,7 @@ public:
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
         leaseOut = -1;
+        if(!file_) return false;
         const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] begin record=%llu\n", (unsigned long long)i);
         Record r{}; if (!readRecord(i,r)) return false;
@@ -2297,7 +2299,7 @@ public:
         return remaining==0 && acc==0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
-        if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
+        if(depth>64||!outBytes||outBytes!=initial.decodedBytes||!out)return false;
         Record r=initial;
         while(r.enc==Enc::Dictionary) {
             if(depth>=64 || r.ref>=i || r.encodedBytes!=0) return false;
