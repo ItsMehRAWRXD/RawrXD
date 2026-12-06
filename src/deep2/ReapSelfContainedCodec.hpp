@@ -1747,7 +1747,6 @@ public:
         uint8_t stored[32];
         bool ok = std::fread(stored, 32, 1, f) == 1;
         if (!ok) { std::fclose(f); return false; }
-        if(outBytes>uint64_t(INT64_MAX)-32) { std::fclose(f); return false; }
 #ifdef _WIN32
         const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
 #else
