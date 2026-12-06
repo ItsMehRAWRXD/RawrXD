@@ -1685,12 +1685,16 @@ public:
             const uint64_t sz=atEnd?tellFile(f):0;
             if(!atEnd || !sz || sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
             mix(sz);
-            if(sz && seekFile(f,0)) {
+            if(!seekFile(f,0)) { std::fclose(f); return {}; }
+            {
                 const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
                 size_t got=std::fread(buf,1,first,f);
+                if(got!=first) { std::fclose(f); return {}; }
                 for(size_t k=0;k<got;++k) mix(buf[k]);
-                if(sz>sizeof(buf) && seekFile(f,sz-sizeof(buf))) {
+                if(sz>sizeof(buf)) {
+                    if(!seekFile(f,sz-sizeof(buf))) { std::fclose(f); return {}; }
                     got=std::fread(buf,1,sizeof(buf),f);
+                    if(got!=sizeof(buf)) { std::fclose(f); return {}; }
                     for(size_t k=0;k<got;++k) mix(buf[k]);
                 }
             }
