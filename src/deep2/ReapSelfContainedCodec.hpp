@@ -1571,10 +1571,12 @@ private:
     std::function<int(uint64_t, const uint8_t*, size_t, size_t)> gpuDecoderAsync_;
     std::function<int(const uint8_t*, size_t)> gpuUpload_;
     std::function<std::vector<int>(const std::vector<std::vector<uint8_t>>&, const std::vector<size_t>&)> gpuDecoderBatch_;
+    std::function<void(int)> gpuLeaseRelease_;
 public:
     void setGpuDecoderAsync(std::function<int(uint64_t, const uint8_t*, size_t, size_t)> fn) { gpuDecoderAsync_ = std::move(fn); }
     void setGpuUpload(std::function<int(const uint8_t*, size_t)> fn) { gpuUpload_ = std::move(fn); }
     void setGpuDecoderBatch(std::function<std::vector<int>(const std::vector<std::vector<uint8_t>>&, const std::vector<size_t>&)> fn) { gpuDecoderBatch_ = std::move(fn); }
+    void setGpuLeaseRelease(std::function<void(int)> fn) { gpuLeaseRelease_ = std::move(fn); }
     uint64_t recordCacheClock_ = 0;
 
     void recordCacheTrimLocked() {
@@ -2008,6 +2010,12 @@ public:
         }
         if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
         out.reserve(items.size());
+        auto releaseAcquired = [&]() {
+            if (!gpuLeaseRelease_) return;
+            for (const auto& span : out)
+                if (span.lease >= 0) gpuLeaseRelease_(span.lease);
+            out.clear();
+        };
         if (mixedCodec) {
             // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
@@ -2033,20 +2041,22 @@ public:
                 if (useEntropy[k]) {
                     int lease = -1;
                     if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                        releaseAcquired();
                         drtTrace("mixed_entropy_gpu_fail"); return false;
                     }
                     out.push_back({lease, item.record.logicalOffset,
                                    item.record.decodedBytes});
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
-                    if(!outputScratch)return false;
+                    if(!outputScratch) { releaseAcquired(); return false; }
                     std::vector<uint8_t> decoded(item.record.decodedBytes);
-                    if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
-                        return false;
+                    if (!decodeInto(item.index, decoded.data(), decoded.size(), 0)) {
+                        releaseAcquired(); return false;
+                    }
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
                     const size_t len = static_cast<size_t>(item.end - item.begin);
                     const int lease = gpuUpload_(decoded.data()+srcOff, len);
-                    if (lease < 0) return false;
+                    if (lease < 0) { releaseAcquired(); return false; }
                     out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
                 }
             }
@@ -2068,23 +2078,24 @@ public:
                 const auto& r=item.record;
                 if(!r.encodedBytes || !r.decodedBytes || recordStart_<payloadStart_ ||
                    r.payloadOffset>recordStart_-payloadStart_ ||
-                   r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
-                if(item.record.encodedBytes>UINT64_MAX-stagingBytes)return false;
+                   r.encodedBytes>recordStart_-payloadStart_) { releaseAcquired(); return false; }
+                if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
             ScratchLease staging(*this,stagingBytes);
-            if(!staging)return false;
+            if(!staging){ releaseAcquired(); return false; }
             std::vector<std::vector<uint8_t>> encoded;
             std::vector<size_t> decodedBytes;
             encoded.reserve(items.size()); decodedBytes.reserve(items.size());
             FILE* f = threadFile();
-            if (!f) return false;
+            if (!f) { releaseAcquired(); return false; }
             for (const Item& item : items) {
                 if (item.record.enc != Enc::Entropy ||
-                    !seekFile(f, payloadStart_ + item.record.payloadOffset)) return false;
+                    !seekFile(f, payloadStart_ + item.record.payloadOffset)) { releaseAcquired(); return false; }
                 encoded.emplace_back(item.record.encodedBytes);
-                if (std::fread(encoded.back().data(), 1, item.record.encodedBytes, f) != item.record.encodedBytes)
-                    return false;
+                if (std::fread(encoded.back().data(), 1, item.record.encodedBytes, f) != item.record.encodedBytes) {
+                    releaseAcquired(); return false;
+                }
                 decodedBytes.push_back(item.record.decodedBytes);
             }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
@@ -2092,14 +2103,15 @@ public:
             for(size_t k=0;k<leases.size();++k) {
                 if(leases[k]<0) { complete=false; continue; }
                 if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
-                else out.push_back({leases[k],0,0}); // unmatched lease retained for caller retirement
+                else if (gpuLeaseRelease_) gpuLeaseRelease_(leases[k]);
             }
+            if (!complete) releaseAcquired();
             return complete;
         }
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
-            if (!decodeIntoDevice(item.index, lease)) { drtTrace("decode_into_device_fail"); return false; }
+            if (!decodeIntoDevice(item.index, lease)) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
             out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
         }
         drtTrace("ok");

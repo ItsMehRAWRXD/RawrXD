@@ -15214,6 +15214,12 @@ void Deep2Engine::enableElasticResidency(bool enable)
                                                 (unsigned long long)recordId, ticket, lease);
                         return lease;
                     });
+                pkg->reader().setGpuLeaseRelease(
+                    [pickBackend](int lease) {
+                        if (lease < 0) return;
+                        if (auto* backend = pickBackend())
+                            backend->ReleaseDeviceLease(lease);
+                    });
                 // PDR04: mixed-codec contiguous ranges REQUIRE the bounded upload
                 // callback (ReapSelfContainedCodec decodeRangeToDevice mixedCodec
                 // path). Without it those ranges fail silently. Enable by default;
