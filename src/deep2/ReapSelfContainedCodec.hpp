@@ -2170,7 +2170,7 @@ public:
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
-            if (!decodeIntoDevice(item.index, lease)) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
+            if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
             out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
         }
         drtTrace("ok");
