@@ -2377,8 +2377,11 @@ public:
     bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
         if (depth > 64) return false;
         Record r{}; if (!readRecord(i,r)) return false;
-        out.resize(r.decodedBytes);
-        return decodeInto(i, out.data(), out.size(), depth);
+        std::vector<uint8_t> decoded;
+        try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
+        if(!decodeInto(i,decoded.data(),decoded.size(),depth)) return false;
+        out.swap(decoded);
+        return true;
     }
 
     uint64_t scratchBudget_=256ull*1024*1024;
