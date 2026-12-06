@@ -86,11 +86,6 @@ bool BackendModifiers::PrepareRequest(std::vector<ChatMessage>& messages, Backen
 bool BackendModifiers::PrepareFIM(std::string& prefix, std::string& suffix,
                                   BackendConfig& config, std::string& error) const {
     const BackendModifierConfig policy = GetConfig();
-    if (policy.reject_empty_requests && prefix.empty() && suffix.empty()) {
-        rejected_requests_.fetch_add(1);
-        error = "FIM request contains no prefix or suffix";
-        return false;
-    }
     const std::string old_prefix = prefix;
     const std::string old_suffix = suffix;
     // Whitespace is significant for fill-in-middle prompts, so only remove
