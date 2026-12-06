@@ -6196,37 +6196,28 @@ int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst))
         return -1;
     if (fused_) {
-        // 091: persistent staging reuse. Keep one staging buffer resident and
-        // reuse it across records (grow only when insufficient) instead of
-        // createBuffer + free per record. The recordCopy references it; it
-        // stays alive (persistent) so the fused fence always sees valid memory.
-        static DeviceBuf stagingBuf;
-        static size_t stagingWords = 0;
-        const size_t needWords = (size + 3) / 4;
-        if (stagingWords < needWords) {
-            if (stagingBuf) destroyBuffer(stagingBuf);
-            stagingBuf = DeviceBuf{};
-            if (!createBuffer(needWords * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuf)) {
-                stagingWords = 0;
-                destroyBuffer(dst);
-                return -1;
-            }
-            stagingWords = needWords;
+        DeviceBuf staging{};
+        if (!createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging)) {
+            destroyBuffer(dst);
+            return -1;
         }
         void* mapped = nullptr;
-        if (vkMapMemory(device_, stagingBuf.memory, 0, size, 0, &mapped) != VK_SUCCESS) {
+        if (vkMapMemory(device_, staging.memory, 0, size, 0, &mapped) != VK_SUCCESS) {
+            destroyBuffer(staging);
             destroyBuffer(dst);
             return -1;
         }
         std::memcpy(mapped, bytes, size);
-        vkUnmapMemory(device_, stagingBuf.memory);
-        if (!recordCopy(fusedCmd_, stagingBuf, dst, size)) {
+        vkUnmapMemory(device_, staging.memory);
+        if (!recordCopy(fusedCmd_, staging, dst, size)) {
+            destroyBuffer(staging);
             destroyBuffer(dst);
             return -1;
         }
         recordComputeBarrier(fusedCmd_);
+        pendingDeviceBufferFrees_.push_back(std::move(staging));
         const int lease = AcquireDeviceLease(std::move(dst));
         if (lease < 0 && dst) destroyBuffer(dst);
         return lease;
