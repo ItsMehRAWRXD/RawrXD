@@ -257,6 +257,21 @@ int main(int argc, char* argv[]) {
         // Validate the reference input sequence before initializing any GPU.
         // This sidecar binds position order, not model identity or producer trust.
         if (!reference.empty()) {
+            // Explicit convention: position p predicts the next token after
+            // consuming input tokens [0,p], including the final input.
+            std::ifstream convention(std::filesystem::path(reference) / "reference_position.txt",
+                                     std::ios::binary);
+            const std::string expected = "after_each_input_token_v1";
+            std::string actual(expected.size(), '\0');
+            if (!convention.read(actual.data(), static_cast<std::streamsize>(actual.size())) ||
+                actual != expected)
+                return finish(1, "FAIL_REFERENCE_CONVENTION", "missing or incompatible reference position convention");
+            // Permit only EOF, LF, or CRLF after the exact convention identifier.
+            int tail = convention.get();
+            if (tail == '\r') tail = convention.get();
+            if (tail == '\n') tail = convention.get();
+            if (tail != std::char_traits<char>::eof() || convention.bad())
+                return finish(1, "FAIL_REFERENCE_CONVENTION", "invalid reference convention suffix");
             std::ifstream manifest(std::filesystem::path(reference) / "reference_tokens.txt",
                                    std::ios::binary | std::ios::ate);
             if (!manifest || manifest.tellg() <= 0 || manifest.tellg() > 65536)
@@ -301,9 +316,9 @@ int main(int argc, char* argv[]) {
                 return finish(1, "FAIL_PRODUCTION_CAPTURE",
                               "production logits have unexpected vocabulary size");
             }
-            char path[512];
-            std::snprintf(path, sizeof(path), "%s/production_logits_pos%zu.bin", dump.c_str(), pos);
-            if (!WriteLogits(path, captured[pos])) {
+            const auto path = std::filesystem::path(dump) /
+                ("production_logits_pos" + std::to_string(pos) + ".bin");
+            if (!WriteLogits(path.string(), captured[pos])) {
                 return finish(1, "FAIL_LOGIT_WRITE", "cannot persist production logits");
             }
         }
