@@ -126,21 +126,7 @@ public:
         try {
             std::vector<uint8_t> buf(static_cast<size_t>(expertBytes_));
             if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) return false;
-            // Allocate cache bookkeeping before residency mutation.
-            auto inserted = cache_.emplace(key, std::move(buf));
-            try {
-                if (!res_.Admit(layer, expert, expertBytes_)) {
-                    cache_.erase(inserted.first); return false;
-                }
-            } catch (...) {
-                cache_.erase(inserted.first); return false;
-            }
-            for (auto i = cache_.begin(); i != cache_.end();) {
-                if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
-                    i = cache_.erase(i);
-                else ++i;
-            }
-            *out = inserted.first->second.data(); ++misses_; return true;
+            return PublishLoadedLocked(layer, expert, std::move(buf), out);
         } catch (...) {
             // Source or cache allocation failure leaves existing leases intact.
             return false;
@@ -330,6 +316,36 @@ public:
         return budget_ + expertBytes_;
     }
 private:
+    // Shared transactional publication primitive. Caller holds mutex_ and
+    // owns a complete expert-sized staging buffer.
+    bool PublishLoadedLocked(uint32_t layer, uint32_t expert,
+                             std::vector<uint8_t>&& buf, const uint8_t** out) {
+        if (!out || buf.size() != expertBytes_) return false;
+        *out = nullptr;
+        const uint64_t key = (uint64_t(layer) << 32) | expert;
+        auto existing = cache_.find(key);
+        if (existing != cache_.end()) {
+            res_.Complete(layer, expert);
+            ++hits_; *out = existing->second.data(); return true;
+        }
+        try {
+            // Allocate cache bookkeeping before residency mutation.
+            auto inserted = cache_.emplace(key, std::move(buf));
+            try {
+                if (!res_.Admit(layer, expert, expertBytes_)) {
+                    cache_.erase(inserted.first); return false;
+                }
+            } catch (...) {
+                cache_.erase(inserted.first); return false;
+            }
+            for (auto i = cache_.begin(); i != cache_.end();) {
+                if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
+                    i = cache_.erase(i);
+                else ++i;
+            }
+            *out = inserted.first->second.data(); ++misses_; return true;
+        } catch (...) { return false; }
+    }
     struct ParallelSource {
         std::shared_ptr<ExpertProvider::RangeReader> reader;
         uint64_t experts;
