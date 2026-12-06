@@ -913,6 +913,11 @@ APIResponse LLMHttpClient::parseHTTPResponse(
             case 401:
                 response.statusMessage = "Unauthorized";
                 response.error = "Authentication failed. Check API key.";
+                // C07: 401 on an OAuth2 path means the token was rejected —
+                // revoke locally so subsequent calls force re-authentication.
+                if (m_credentials.type == AuthType::OAUTH2) {
+                    revokeCredentials();
+                }
                 break;
             case 403:
                 response.statusMessage = "Forbidden";
@@ -977,11 +982,49 @@ int LLMHttpClient::calculateBackoffDelay(int retryCount) {
 }
 
 bool LLMHttpClient::isTokenExpired() const {
+    // C07: 30 s clock-skew safety margin — refresh proactively before the
+    // provider's stated expiry so in-flight requests never race revocation.
+    constexpr int64_t kSkewMs = 30 * 1000;
     return (m_credentials.tokenExpiresAt > 0 &&
-            m_credentials.tokenExpiresAt < getCurrentTimestampMs());
+            m_credentials.tokenExpiresAt < getCurrentTimestampMs() + kSkewMs);
+}
+
+// C07: scrub a secret in place. volatile prevents the compiler from eliding
+// the stores; SecureZeroMemory additionally guarantees the pages are zeroed.
+void LLMHttpClient::secureZero(std::string& s) {
+    if (s.empty()) return;
+#if defined(_WIN32)
+    SecureZeroMemory(s.data(), s.size());
+#else
+    volatile char* p = s.data();
+    for (size_t i = 0; i < s.size(); ++i) p[i] = 0;
+#endif
+    s.clear();
+}
+
+// C07: revocation — wipe every secret and force re-authentication.
+void LLMHttpClient::revokeCredentials() {
+    std::lock_guard<std::mutex> lock(m_authMutex);
+    secureZero(m_credentials.token);
+    secureZero(m_credentials.refreshToken);
+    secureZero(m_credentials.clientSecret);
+    m_credentials.tokenExpiresAt = 0;
 }
 
 bool LLMHttpClient::refreshOAuth2Token() {
+    // C07: single-flight — concurrent callers wait for the in-flight refresh
+    // instead of stampeding the provider with duplicate refresh grants.
+    bool expected = false;
+    if (!m_refreshInFlight.compare_exchange_strong(expected, true)) {
+        while (m_refreshInFlight.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return !isTokenExpired() && !m_credentials.token.empty();
+    }
+    struct RefreshGuard {
+        std::atomic<bool>& f;
+        ~RefreshGuard() { f.store(false); }
+    } guard{m_refreshInFlight};
     // Real OAuth2 token refresh using client credentials or refresh token grant
     if (m_credentials.type != AuthType::OAUTH2) {
         std::cerr << "[LLMHttpClient] OAuth2 refresh called but auth type is not OAUTH2"
@@ -1062,8 +1105,14 @@ bool LLMHttpClient::refreshOAuth2Token() {
         curl_easy_cleanup(curl);
 
         if (responseCode != 200) {
+            // C07: never log the raw token response — it can contain
+            // access_token / refresh_token material. Log status only.
+            if (responseCode == 400) {
+                // invalid_grant → the refresh token is revoked/expired.
+                revokeCredentials();
+            }
             std::cerr << "[LLMHttpClient] OAuth2 refresh returned HTTP " << responseCode
-                      << ": " << writeContext.data << std::endl;
+                      << " (body redacted)" << std::endl;
             return false;
         }
 
@@ -1087,8 +1136,9 @@ bool LLMHttpClient::refreshOAuth2Token() {
                           << expiresIn << " seconds" << std::endl;
                 success = true;
             } else {
-                std::cerr << "[LLMHttpClient] OAuth2 response missing access_token: "
-                          << writeContext.data << std::endl;
+                // C07: response body redacted — it may carry token material.
+                std::cerr << "[LLMHttpClient] OAuth2 response missing access_token "
+                          << "(body redacted)" << std::endl;
             }
         } catch (const json::parse_error& e) {
             std::cerr << "[LLMHttpClient] Failed to parse OAuth2 response: " << e.what()

@@ -7,6 +7,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <mutex>
+#include <atomic>
 #include <queue>
 #include <chrono>
 
@@ -288,6 +289,9 @@ private:
     // OAuth2 token management
     bool refreshOAuth2Token();
     bool isTokenExpired() const;
+    // C07: single-flight refresh guard + credential revocation (zeroizes secrets).
+    void revokeCredentials();
+    static void secureZero(std::string& s);
 
     // Stream parsing helpers
     std::vector<std::string> splitSSELines(const std::string& data);
@@ -296,7 +300,11 @@ private:
     // Member variables
     LLMBackend m_backend = LLMBackend::OLLAMA;
     HTTPConfig m_config;
+    // AuthCredentials m_credentials;
     AuthCredentials m_credentials;
+    // C07: serializes token refresh across concurrent callers (single-flight).
+    mutable std::mutex m_authMutex;
+    std::atomic<bool> m_refreshInFlight{false};
     RequestStats m_stats;
 
     // Rate limiting

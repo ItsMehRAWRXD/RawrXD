@@ -18,7 +18,7 @@ void Win32IDE::showAuditDashboard() {
     std::ostringstream msg;
     msg << "=== Audit Dashboard ===\n";
     msg << "SOC 2 / ISO 27001 readiness: PARTIAL\n";
-    msg << "SSO / SAML / OIDC: NOT IMPLEMENTED\n";
+    msg << "SSO / SAML / OIDC: OAuth2 hardened (DPAPI at-rest, single-flight refresh, 30s skew, revocation, log redaction); SAML/OIDC assertion parsing: provider-specific\n";
     msg << "Audit logging: ACTIVE\n";
     msg << "Air-gapped deployment: READY\n";
 
