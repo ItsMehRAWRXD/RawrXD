@@ -312,5 +312,34 @@ int main(){
  if(!coalesced.AcquireParallelInFlight(0,1,cg,&extra,&ep)||!ep||ep[0]!=2||
     !coalesced.CompleteInFlight(extra)||coalesced.InFlightCount()||
     coalesced.ReservedOwnershipCount()||coalesced.ParallelReservedBytes())return 100;
+ // Failed leader reads release every reservation and can be retried.
+ StreamingPipeline recovery(8,4);
+ std::atomic<unsigned> attempts{0};
+ if(!recovery.RegisterReader(0,desc,[&](uint64_t off,uint8_t* dst,size_t len){
+     if(++attempts==1) throw 1;
+     if(off>data.size()||len>data.size()-off)return false;
+     std::memcpy(dst,data.data()+off,len); return true;
+ }))return 101;
+ const auto rg=recovery.LayerGeneration(0);
+ StreamingPipeline::InFlightToken failed{},retry{}; const uint8_t *failedOut=nullptr,*retryOut=nullptr;
+ if(recovery.AcquireParallelInFlight(0,0,rg,&failed,&failedOut)||failedOut||
+    recovery.LoadingExpertCount()!=0||recovery.ReservedOwnershipCount()!=0||
+    recovery.ParallelReservedBytes()!=0)return 102;
+ if(!recovery.AcquireParallelInFlight(0,0,rg,&retry,&retryOut)||!retryOut||retryOut[0]!=1||
+    !recovery.CompleteInFlight(retry)||recovery.LoadingExpertCount()!=0||
+    recovery.ReservedOwnershipCount()!=0||recovery.ParallelReservedBytes()!=0)return 103;
+ // Combined staging budget rejects a second load without leaking the first.
+ StreamingPipeline budgeted(StreamingPipeline::TotalPayloadBudget{8},4);
+ if(!budgeted.SetParallelReadLimit(2)||!budgeted.SetParallelByteBudget(4)||
+    !budgeted.RegisterReader(0,desc,[&](uint64_t off,uint8_t* dst,size_t len){
+        if(off>data.size()||len>data.size()-off)return false;
+        std::memcpy(dst,data.data()+off,len); return true;
+    }))return 104;
+ const auto bg2=budgeted.LayerGeneration(0);
+ StreamingPipeline::InFlightToken ba{},bb{}; const uint8_t *bpa=nullptr,*bpb=nullptr;
+ if(!budgeted.AcquireParallelInFlight(0,0,bg2,&ba,&bpa)||!bpa||
+    budgeted.AcquireParallelInFlight(0,1,bg2,&bb,&bpb)||bpb||
+    budgeted.ParallelReservedBytes()!=0||budgeted.LoadingExpertCount()!=0)return 105;
+ if(!budgeted.CompleteInFlight(ba)||budgeted.InFlightCount()!=0)return 106;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
