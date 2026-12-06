@@ -1318,6 +1318,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         # The executor's stateful GDN path uses the Deep2 VulkanCompute
         # implementation (separate from the legacy quant-dot wrapper below).
         # Keep both translation units: quant_dot_dispatch.cpp intentionally
@@ -4382,6 +4383,7 @@ endif()
 # Gate 10 diagnostic — uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
+
 if(TARGET rawrxd_gpu_compute AND TARGET deep2_engine_lib AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/tools/gpu_profiler/deep2_uneven_tp_gemv.cpp")
     add_executable(deep2_uneven_tp_gemv
         tools/gpu_profiler/deep2_uneven_tp_gemv.cpp
