@@ -2352,7 +2352,11 @@ public:
                     // D10-G: optional byte-exact validation vs CPU reference.
                     static const bool validate = std::getenv("RAWRXD_ENTROPY_VALIDATE") != nullptr;
                     if (validate) {
-                        std::vector<uint8_t> ref(r.decodedBytes);
+                        std::vector<uint8_t> ref;
+                        try { ref.resize(r.decodedBytes); } catch (...) {
+                            entropyFallbacks_.fetch_add(1,std::memory_order_relaxed);
+                            return DecodeEntropy(encoded.data(),r.encodedBytes,out,r.decodedBytes);
+                        }
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes) ||
                             std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
                             std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
