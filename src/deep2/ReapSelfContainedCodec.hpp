@@ -865,9 +865,17 @@ struct StreamingDecoder {
         return true;
     }
     bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
-        if(depth>64) return false;
-        uint64_t lo,po; uint32_t dec,eb,ref; Enc e;
-        if(!readRecord(i,lo,po,dec,eb,ref,e)) return false;
+        if(depth<0 || depth>64) return false;
+        uint64_t lo=0,po=0; uint32_t dec=0,eb=0,ref=0; Enc e{};
+        if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec) return false;
+        const uint32_t requestedBytes=dec;
+        // Follow strictly decreasing record IDs without recursive allocation.
+        while(e==Enc::Dictionary) {
+            if(ref>=i || eb!=0 || depth>=64) return false;
+            i=ref;
+            ++depth;
+            if(!readRecord(i,lo,po,dec,eb,ref,e) || dec!=requestedBytes) return false;
+        }
         // Delegate to the canonical verified block decoder (single source of truth).
         if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
         std::vector<uint8_t> payload(eb);
@@ -879,13 +887,15 @@ struct StreamingDecoder {
 #endif
             if (std::fread(payload.data(),1,eb,bin)!=size_t(eb)) return false;
         }
-        if(e==Enc::Dictionary){ if(ref>=i || eb!=0) return false; std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
         BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
         std::vector<BlockRec> recs; recs.push_back(r);
         Decoder d(payload, recs);
-        return d.resolve(0, out);
+        std::vector<uint8_t> decoded;
+        if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        out.swap(decoded);
+        return true;
     }
-    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; }
+    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
 };
 
 // REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
