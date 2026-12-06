@@ -10189,6 +10189,7 @@ void VulkanCompute::cleanup() {
     }
     // Device idle or confirmed terminal loss above authorizes these drains.
     if (!resetDownloadRing(true) || !resetAsyncCmdRing(true)) return;
+    DestroyEntropyDecodePipeline();
     // Caller quiescence and device-idle evidence authorize entropy teardown.
     DestroyEntropyDecodePipeline();
 
@@ -11367,6 +11368,7 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
         for (auto& c : entropyContexts_) {
             if (device_) {
                 if (c.fence) { vkDestroyFence(device_, c.fence, nullptr); c.fence = VK_NULL_HANDLE; }
+                if (c.fence) { vkDestroyFence(device_, c.fence, nullptr); c.fence = VK_NULL_HANDLE; }
                 if (c.descPool) { vkDestroyDescriptorPool(device_, c.descPool, nullptr); c.descPool = VK_NULL_HANDLE; }
                 if (c.cmdPool) { vkDestroyCommandPool(device_, c.cmdPool, nullptr); c.cmdPool = VK_NULL_HANDLE; }
             }
@@ -11375,7 +11377,9 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
             c.encWords = c.decWords = 0;
         }
         entropyContexts_.clear();
+        entropyBudget_.outstandingBytes = 0;
         entropyContextsReady_ = false;
+        entropyCtxCv_.notify_all();
         entropyBudget_.outstandingBytes = 0;
         entropyCtxCv_.notify_all();
     }
@@ -11418,10 +11422,11 @@ bool VulkanCompute::EnsureEntropyContextsLocked() {
 
 int VulkanCompute::AcquireEntropyContext() {
     std::unique_lock<std::mutex> lk(entropyCtxMu_);
-    if (!EnsureEntropyContextsLocked()) return -1;
+    if (cleanupBlocked_.load(std::memory_order_acquire) || !EnsureEntropyContextsLocked()) return -1;
     // Reclaim only abandoned/cancelled submissions, never a live ticket.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     for (;;) {
+        if (cleanupBlocked_.load(std::memory_order_acquire)) return -1;
         for (auto& c : entropyContexts_) {
             if (!c.busy || !c.inFlight || !c.cancelled || !c.fence) continue;
             if (vkGetFenceStatus(device_, c.fence) != VK_SUCCESS) continue;
