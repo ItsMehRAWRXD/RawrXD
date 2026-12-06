@@ -1673,11 +1673,18 @@ public:
         if (!packageIdCache_.empty()) return packageIdCache_;
         uint64_t id = 1469598103934665603ull;
         auto mix = [&](uint64_t v) { id ^= v; id *= 1099511628211ull; };
-        mix(static_cast<uint64_t>(fileSize()));
         FILE* f = std::fopen(path_.c_str(), "rb");
+        if (!f) return {};
         if (f) {
             uint8_t buf[4096];
-            const uint64_t sz=fileSize();
+#ifdef _WIN32
+            const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
+#else
+            const bool atEnd=fseeko(f,0,SEEK_END)==0;
+#endif
+            const uint64_t sz=atEnd?tellFile(f):0;
+            if(!atEnd || !sz || sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
+            mix(sz);
             if(sz && seekFile(f,0)) {
                 const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
                 size_t got=std::fread(buf,1,first,f);
@@ -1693,15 +1700,18 @@ public:
         packageIdCache_ = hex;
         return packageIdCache_;
     }
-    std::string recordDiskDir() { return path_ + ".reapcache-" + packageId(); }
+    std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         if (!recordDiskBudgetBytes_ || !out || !outBytes) return false;
-        const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
+        const auto dir=recordDiskDir();
+        if(dir.empty()) return false;
+        const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
         FILE* f = std::fopen(fn.c_str(), "rb");
         if (!f) return false;
         uint8_t stored[32];
         bool ok = std::fread(stored, 32, 1, f) == 1;
+        if (!ok) { std::fclose(f); return false; }
         ScratchLease scratch(*this,outBytes);
         if(!scratch) { std::fclose(f); return false; }
         std::vector<uint8_t> buf;
@@ -1720,9 +1730,11 @@ public:
         namespace fs = std::filesystem;
         std::error_code ec;
         if (!data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
-        fs::create_directories(fs::path(recordDiskDir()), ec);
+        const auto dir=recordDiskDir();
+        if(dir.empty()) return;
+        fs::create_directories(fs::path(dir), ec);
         if(ec) return;
-        const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
+        const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
         static std::atomic<uint64_t> tmpSeq{0};
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
@@ -2084,6 +2096,7 @@ public:
             }
             return complete;
         }
+        if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
             if (!decodeIntoDevice(item.index, lease)) { drtTrace("decode_into_device_fail"); return false; }
@@ -2102,6 +2115,8 @@ public:
     bool assembleRangeDevice(uint64_t offset, uint64_t bytes, AssembleFn fn,
                              int& leaseOut) {
         leaseOut = -1;
+        if (!fn) return false;
+        if (!bytes) return true;
         std::vector<DeviceSpan> spans;
         static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (!decodeRangeToDevice(offset, bytes, spans)) {
@@ -2199,7 +2214,7 @@ public:
             ++at;
             acc &= (1u<<bits)-1u;
         }
-        return remaining==0;
+        return remaining==0 && acc==0;
     }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
         if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
