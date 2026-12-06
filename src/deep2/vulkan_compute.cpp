@@ -11469,6 +11469,12 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     const int ctxIdx = AcquireEntropyContext();
     if (ctxIdx < 0) return -1;
     EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
+    // The signed ticket reserves 16 bits for the index and 15 for generation.
+    // Never submit work whose completion handle cannot be represented.
+    if (ctxIdx > 0xFFFF || ctx.generation >= 0x7FFFu) {
+        ReleaseEntropyContext(ctxIdx);
+        return -1;
+    }
     const size_t encWords = (encBytes + 3) / 4;
     const size_t decWords = (decBytes + 3) / 4;
     if (ctx.encWords < encWords) {
@@ -11577,6 +11583,7 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
 // then reclaims command/descriptor/fence resources and releases the lease.
 bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
                                           uint64_t timeoutNs) {
+    if (ticket <= 0 || TicketGen(ticket) == 0) return false;
     const int idx = TicketIndex(ticket);
     const uint64_t gen = TicketGen(ticket);
     EntropyContext* ctxp = nullptr;
@@ -11626,6 +11633,7 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
 // host copy) without destroying the in-flight submission or any shared/leased
 // resource; reclamation still happens in CompleteEntropyTicket.
 void VulkanCompute::CancelEntropyTicket(int ticket) {
+    if (ticket <= 0 || TicketGen(ticket) == 0) return;
     const int idx = TicketIndex(ticket);
     const uint64_t gen = TicketGen(ticket);
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
@@ -11703,6 +11711,7 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
 // G06: complete a ticket by transferring the device-resident result into a
 // lease that survives context reuse. Returns the lease id, or -1 on failure.
 int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) {
+    if (ticket <= 0 || TicketGen(ticket) == 0) return -1;
     const int idx = TicketIndex(ticket);
     const uint64_t gen = TicketGen(ticket);
     EntropyContext* ctxp = nullptr;
