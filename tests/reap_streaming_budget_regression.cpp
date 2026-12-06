@@ -165,5 +165,28 @@ int main(){
  if(!shared.Acquire(0,1,&out)||out[0]!=2||shared.ResidencyUsed()!=4)return 72;
  if(!shared.RegisterChecked(0,desc,replacement.data())||
     !shared.SetSelection(3))return 73;
+ // Token capacity is independent of resident payload capacity.
+ StreamingPipeline bounded(8,4);
+ if(bounded.InFlightLimit()!=4096||bounded.InFlightCount()!=0||
+    bounded.SetInFlightLimit(0)||!bounded.SetInFlightLimit(2))return 74;
+ if(!bounded.RegisterChecked(0,desc,data.data()))return 75;
+ const auto bg=bounded.LayerGeneration(0);
+ StreamingPipeline::InFlightToken b1{},b2{},b3{};
+ if(!bounded.AcquireInFlight(0,0,bg,&b1,&out)||
+    !bounded.AcquireInFlight(0,0,bg,&b2,&out)||
+    bounded.InFlightCount()!=2||bounded.ResidencyUsed()!=4)return 76;
+ const auto beforeHits=bounded.Hits(),beforeMisses=bounded.Misses();
+ if(bounded.AcquireInFlight(0,1,bg,&b3,&out)||out!=nullptr||
+    b3.nonce||bounded.Hits()!=beforeHits||bounded.Misses()!=beforeMisses||
+    bounded.ResidencyUsed()!=4||bounded.InFlightCount()!=2)return 77;
+ if(bounded.SetInFlightLimit(1)||bounded.InFlightLimit()!=2)return 78;
+ if(!bounded.CompleteInFlight(b1)||bounded.InFlightCount()!=1||
+    !bounded.SetInFlightLimit(1))return 79;
+ if(bounded.AcquireInFlight(0,1,bg,&b3,&out)||out!=nullptr)return 80;
+ if(!bounded.SetInFlightLimit(2)||
+    !bounded.AcquireInFlight(0,1,bg,&b3,&out)||!out||out[0]!=2||
+    bounded.InFlightCount()!=2||bounded.ResidencyUsed()!=8)return 81;
+ if(!bounded.CompleteInFlight(b2)||!bounded.CompleteInFlight(b3)||
+    bounded.InFlightCount()!=0||!bounded.SetSelection(7))return 82;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
