@@ -2007,6 +2007,12 @@ public:
             }
             return false;
         }
+        uint64_t covered=offset;
+        for(const auto& item:items) {
+            if(item.begin!=covered || item.end<=covered) return false;
+            covered=item.end;
+        }
+        if(covered!=rangeEnd) return false;
         if (s_drtTrace) {
             std::fprintf(stderr, "[PKG_DRT] records=%zu mixed=%d\n", items.size(), mixedCodec ? 1 : 0);
             for (const auto& item : items)
