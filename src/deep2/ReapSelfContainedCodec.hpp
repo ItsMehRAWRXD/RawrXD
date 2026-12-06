@@ -1967,8 +1967,10 @@ public:
             std::vector<uint8_t> decoded;
             try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
             if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
-            leaseOut = gpuUpload_(decoded.data(), decoded.size());
-            return leaseOut >= 0;
+            const int acquired=gpuUpload_(decoded.data(),decoded.size());
+            if(acquired<0) return false;
+            leaseOut=acquired;
+            return true;
         }
         if (!gpuDecoderAsync_ || r.encodedBytes<5 || !r.decodedBytes ||
             recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
