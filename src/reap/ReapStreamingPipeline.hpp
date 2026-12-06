@@ -28,8 +28,9 @@ public:
         if (!src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
+        if (!res_.CanInvalidateLayer(layer)) return false;
         if (!provider_.RegisterChecked(layer, t, src)) return false;
-        ResetCache();
+        InvalidateLayerCache(layer);
         return true;
     }
     void Register(uint32_t layer, const SliceTensorDesc& t, const uint8_t* src) {
@@ -38,8 +39,9 @@ public:
     bool RegisterReader(uint32_t layer, const SliceTensorDesc& t, ExpertProvider::RangeReader reader) {
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
+        if (!res_.CanInvalidateLayer(layer)) return false;
         if (!provider_.RegisterReader(layer, t, std::move(reader))) return false;
-        ResetCache();
+        InvalidateLayerCache(layer);
         return true;
     }
     // SC04: bind the active selection fingerprint (V06.2) so different selections
@@ -98,6 +100,14 @@ public:
         return budget_ + expertBytes_;
     }
 private:
+    // Caller has already checked pins; serialized registration is required.
+    void InvalidateLayerCache(uint32_t layer) {
+        if (!res_.InvalidateLayer(layer)) { ResetCache(); return; }
+        for (auto it = cache_.begin(); it != cache_.end();) {
+            if (uint32_t(it->first >> 32) == layer) it = cache_.erase(it);
+            else ++it;
+        }
+    }
     void ResetCache() {
         cache_.clear();
         res_ = ExpertResidency(budget_);
