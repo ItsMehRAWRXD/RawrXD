@@ -170,7 +170,8 @@ public:
         *out = nullptr;
         if (callbackActive_ || parallelCallbackDepth_ || !pipelineId_ || !generation || LayerGeneration(layer) != generation ||
             inFlight_.size() >= inFlightLimit_ ||
-            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() ||
+            leaderReservations_ >= inFlightLimit_ - inFlight_.size() ||
+            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() - leaderReservations_ ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         const uint8_t* payload = nullptr;
         if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
@@ -309,7 +310,8 @@ public:
         auto pending = residentLoads_.find(key);
         if (pending != residentLoads_.end()) {
             if (inFlight_.size() >= inFlightLimit_ ||
-                waitingConsumers_ >= inFlightLimit_ - inFlight_.size()) return false;
+                leaderReservations_ >= inFlightLimit_ - inFlight_.size() ||
+            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() - leaderReservations_) return false;
             auto instance = pending->second;
             const auto epoch = selectionEpoch_;
             ++waitingConsumers_;
@@ -326,7 +328,8 @@ public:
         if (cache_.find(key) != cache_.end())
             return AcquireInFlight(layer, expert, generation, token, out);
         if (inFlight_.size() >= inFlightLimit_ ||
-            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() || !pipelineId_ ||
+            leaderReservations_ >= inFlightLimit_ - inFlight_.size() ||
+            waitingConsumers_ >= inFlightLimit_ - inFlight_.size() - leaderReservations_ || !pipelineId_ ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         auto source = parallelSources_.find(layer);
         if (source == parallelSources_.end() || source->second.generation != generation ||
@@ -344,6 +347,7 @@ public:
         } catch (...) { return false; }
         auto reader = source->second.reader;
         const auto epoch = selectionEpoch_;
+        ++leaderReservations_;
         ++parallelReads_; parallelReserved_ += expertBytes_; stagingBytes_ += expertBytes_;
         lock.unlock();
         std::vector<uint8_t> staging;
@@ -355,6 +359,8 @@ public:
         } catch (...) { ok = false; }
         --parallelCallbackDepth_;
         lock.lock();
+        // Convert the reserved leader slot under the same lock used for token issuance.
+        --leaderReservations_;
         if (ok && generation == LayerGeneration(layer) && epoch == selectionEpoch_) {
             const uint8_t* published = nullptr;
             ok = PublishLoadedLocked(layer, expert, std::move(staging), &published);
@@ -374,9 +380,15 @@ public:
     // Bound live token metadata by count; payload budget remains separate.
     bool SetInFlightLimit(size_t limit) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (callbackActive_ || parallelCallbackDepth_ || !limit || limit < inFlight_.size() || waitingConsumers_ > limit - inFlight_.size()) return false;
+        if (callbackActive_ || parallelCallbackDepth_ || !limit || limit < inFlight_.size() ||
+            leaderReservations_ > limit - inFlight_.size() ||
+            waitingConsumers_ > limit - inFlight_.size() - leaderReservations_) return false;
         inFlightLimit_ = limit;
         return true;
+    }
+    size_t ReservedOwnershipCount() const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return leaderReservations_ + waitingConsumers_;
     }
     size_t InFlightCount() const {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -477,6 +489,7 @@ private:
     std::unordered_map<uint64_t, std::shared_ptr<ResidentLoad>> residentLoads_;
     std::condition_variable_any loadChanged_;
     size_t waitingConsumers_ = 0;
+    size_t leaderReservations_ = 0;
     ExpertProvider provider_;
     ExpertResidency res_;
     std::unordered_map<uint64_t, std::vector<uint8_t>> cache_;
