@@ -20,6 +20,7 @@ struct PackageReaderSha256Fixture {
   {uint8_t d[32]={};unsigned calls=0;auto read=[&](uint8_t*,size_t){++calls;return false;};if(PackageReader::sha256(nullptr,1,d)||PackageReader::sha256(nullptr,0,nullptr)||PackageReader::sha256Source(read,UINT64_MAX/8+1,d)||calls)return 7;}
   {uint8_t d[32]={};if(!PackageReader::sha256(nullptr,0,d)||!match(d,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))return 8;}
   {uint8_t d[32]={};unsigned calls=0;if(!PackageReader::sha256Source([&](uint8_t*,size_t){++calls;return false;},0,d)||calls||!match(d,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))return 9;}
+  {uint8_t d[32];std::memset(d,0x5a,32);if(PackageReader::sha256Source([](uint8_t*,size_t){return false;},64,d))return 10;for(auto v:d)if(v!=0x5a)return 11;}
   return 0;
  }
 };
