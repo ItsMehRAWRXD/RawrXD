@@ -258,15 +258,15 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
     for (int k = 0; k < 5; ++k) shiftLow();
 }
 
-inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
-    if ((!enc && encBytes) || (!out && decodedBytes)) return false;
-    if (encBytes == 0 && decodedBytes > 0) return false; // empty encoding cannot reconstruct a non-empty block
+template<class ReadByte>
+inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
+    if ((!out && decodedBytes) || encBytes<5) return false;
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
     uint32_t total = 256;
     uint32_t range = 0xFFFFFFFFu;
     uint32_t code = 0;
     uint32_t in = 0;
-    const auto nextByte = [&]() -> uint8_t { return in < encBytes ? enc[in++] : 0; };
+    const auto nextByte = [&](uint8_t& v) -> bool { if(in>=encBytes || !readByte(v)) return false; ++in; return true; };
     // Fenwick tree over freq (1-indexed) for O(log 256) prefix search, replacing
     // the O(sym) linear scan. Arithmetic is identical (same freq/total/rescale).
     // Unit frequencies imply each Fenwick node equals its low bit.
@@ -288,9 +288,10 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
         sumOut = v - remaining;
         return idx;
     };
-    for (int k = 0; k < 5; ++k) code = (code << 8) | nextByte();
+    for (int k = 0; k < 5; ++k) { uint8_t v=0; if(!nextByte(v)) return false; code=(code<<8)|v; }
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
+        if (!range) return false;
         const uint32_t v = code / range;
         uint32_t c = 0;
         int sym = bitFind(v, c);
@@ -304,10 +305,16 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
             for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; bit[j + 1] = freq[j]; }
             for (int j = 1; j <= 256; ++j) { int k = j + (j & -j); if (k <= 256) bit[k] += bit[j]; }
         }
-        while (range < (1u << 24)) { if (range == 0 || in >= encBytes) return false; range <<= 8; code = (code << 8) | nextByte(); }
+        while (range < (1u << 24)) { uint8_t v=0; if (range == 0 || !nextByte(v)) return false; range <<= 8; code = (code << 8) | v; }
         out[i] = static_cast<uint8_t>(sym);
     }
     return true;
+}
+
+inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
+    if (!enc && encBytes) return false;
+    uint32_t pos=0;
+    return DecodeEntropySource([&](uint8_t& v) { v=enc[pos++]; return true; },encBytes,out,decodedBytes);
 }
 // Bounded encoder: one block at a time; payload grows only by what is needed.
 struct Encoder {
@@ -1049,6 +1056,13 @@ public:
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
             case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
+            case Enc::Delta: case Enc::Bitpack: {
+                const bool delta=r.enc==Enc::Delta;
+                const uint64_t count=r.decodedBytes?uint64_t(r.decodedBytes)-(delta?1u:0u):0;
+                valid=valid&&r.ref>=1&&r.ref<=8&&
+                    r.encodedBytes==(count*r.ref+7)/8+(delta?1u:0u);
+                break;
+            }
             case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
             default: valid=false;break;
             }
@@ -2051,6 +2065,72 @@ public:
         ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
         explicit operator bool() const noexcept{return ok_;}
     };
+    // Decode token streams directly from the bounded payload into final output.
+    static bool decodeFileTokens(FILE* f, const Record& r, uint8_t* out) {
+        if (!f || !out || !r.encodedBytes || !r.decodedBytes ||
+            (r.enc!=Enc::Rle && r.enc!=Enc::Lz)) return false;
+        uint32_t remaining=r.encodedBytes, at=0;
+        const auto byte=[&](uint8_t& v) {
+            if (!remaining || std::fread(&v,1,1,f)!=1) return false;
+            --remaining;
+            return true;
+        };
+        while(at<r.decodedBytes) {
+            uint8_t token=0;
+            if(!byte(token)) return false;
+            const bool match=(token&0x80u)!=0;
+            const uint32_t count=uint32_t(token&0x7fu)+(match?3u:1u);
+            if(count>r.decodedBytes-at) return false;
+            if(!match) {
+                if(count>remaining || std::fread(out+at,1,count,f)!=count) return false;
+                remaining-=count;
+            } else if(r.enc==Enc::Rle) {
+                uint8_t value=0;
+                if(!byte(value)) return false;
+                std::memset(out+at,value,count);
+            } else {
+                uint8_t lo=0,hi=0;
+                if(!byte(lo)||!byte(hi)) return false;
+                const uint32_t distance=uint32_t(lo)|(uint32_t(hi)<<8);
+                if(!distance || distance>at) return false;
+                for(uint32_t j=0;j<count;++j) out[at+j]=out[at-distance+j];
+            }
+            at+=count;
+        }
+        return remaining==0;
+    }
+    static bool decodeFilePacked(FILE* f, const Record& r, uint8_t* out) {
+        if(!f || !out || !r.decodedBytes || !r.ref || r.ref>8 ||
+            (r.enc!=Enc::Delta && r.enc!=Enc::Bitpack)) return false;
+        const bool delta=r.enc==Enc::Delta;
+        const uint64_t count=uint64_t(r.decodedBytes)-(delta?1u:0u);
+        if(r.encodedBytes!=(count*r.ref+7)/8+(delta?1u:0u)) return false;
+        uint32_t remaining=r.encodedBytes, at=0, acc=0, bits=0;
+        const auto byte=[&](uint8_t& v) {
+            if(!remaining || std::fread(&v,1,1,f)!=1) return false;
+            --remaining;
+            return true;
+        };
+        if(delta) {
+            if(!byte(out[0])) return false;
+            at=1;
+        }
+        const uint32_t mask=(1u<<r.ref)-1u;
+        while(at<r.decodedBytes) {
+            while(bits<r.ref) {
+                uint8_t v=0;
+                if(!byte(v)) return false;
+                acc=(acc<<8)|v;
+                bits+=8;
+            }
+            bits-=r.ref;
+            const uint8_t value=static_cast<uint8_t>((acc>>bits)&mask);
+            out[at]=delta?static_cast<uint8_t>(out[at-1]+value):value;
+            ++at;
+            acc &= (1u<<bits)-1u;
+        }
+        return remaining==0;
+    }
     bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
         if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
         Record r=initial;
@@ -2062,8 +2142,7 @@ public:
         }
         // Raw, zero, constant and repeat decode directly into caller storage.
         uint64_t scratch=0;
-        if(r.enc==Enc::Rle || r.enc==Enc::Lz || r.enc==Enc::Entropy) scratch=r.encodedBytes;
-        if(r.enc==Enc::Entropy)scratch+=r.decodedBytes;
+        if(r.enc==Enc::Entropy && gpuDecoder_) scratch=uint64_t(r.encodedBytes)+r.decodedBytes;
         ScratchLease reservation(*this,scratch);
         if(!reservation)return false;
         // Opt-in actual elapsed decode time, not intervals between callers.
@@ -2099,8 +2178,11 @@ public:
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
-        case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
+        case Enc::Rle: return decodeFileTokens(f,r,out);
+        case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
+        case Enc::Entropy: {
+            if (!gpuDecoder_) return DecodeEntropySource([&](uint8_t& v) { return std::fread(&v,1,1,f)==1; },r.encodedBytes,out,r.decodedBytes);
+            std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
                 entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
@@ -2126,7 +2208,7 @@ public:
                 entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
             }
             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
+        case Enc::Lz: return decodeFileTokens(f,r,out);
         case Enc::Dictionary: return false; // resolved before dispatch
         default: return false;
         }
