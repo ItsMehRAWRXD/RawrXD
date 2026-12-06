@@ -1722,20 +1722,37 @@ public:
     void recordDiskTrimLocked() {
         namespace fs = std::filesystem;
         std::error_code ec;
-        std::vector<std::pair<fs::file_time_type, fs::path>> files;
-        size_t total = 0;
-        for (auto& e : fs::directory_iterator(fs::path(recordDiskDir()), ec))
-            if (e.path().extension() == ".bin") {
-                auto sz = fs::file_size(e.path(), ec);
-                total += static_cast<size_t>(sz);
-                files.push_back({fs::last_write_time(e.path(), ec), e.path()});
-            }
-        std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-        for (auto& kv : files) {
-            if (total <= recordDiskBudgetBytes_) break;
-            auto sz = fs::file_size(kv.second, ec);
-            fs::remove(kv.second, ec);
-            total -= static_cast<size_t>(sz);
+        struct Entry { fs::file_time_type time; fs::path path; uintmax_t bytes; };
+        std::vector<Entry> files;
+        uintmax_t total=0;
+        fs::directory_iterator it(fs::path(recordDiskDir()),ec), end;
+        if(ec) return;
+        for(;it!=end;it.increment(ec)) {
+            if(ec) return;
+            const auto& e=*it;
+            if(e.path().extension()!=".bin") continue;
+            const auto status=e.symlink_status(ec);
+            if(ec) return;
+            if(!fs::is_regular_file(status)) continue;
+            const auto sz=e.file_size(ec);
+            if(ec || sz>UINTMAX_MAX-total) return;
+            const auto time=e.last_write_time(ec);
+            if(ec) return;
+            total+=sz;
+            files.push_back({time,e.path(),sz});
+        }
+        if(ec) return;
+        std::sort(files.begin(),files.end(),[](const Entry& a,const Entry& b) {
+            return a.time<b.time;
+        });
+        for(const auto& entry:files) {
+            if(total<=recordDiskBudgetBytes_) break;
+            ec.clear();
+            const auto status=fs::symlink_status(entry.path,ec);
+            if(ec || !fs::is_regular_file(status)) continue;
+            const auto current=fs::file_size(entry.path,ec);
+            if(ec || current!=entry.bytes) continue;
+            if(fs::remove(entry.path,ec) && !ec) total-=entry.bytes;
         }
     }
 
