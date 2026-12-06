@@ -22,10 +22,11 @@ jobs:
       - name: Inventory native toolchain
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Continue'
           cmake --version
-          cmake -G
-          where.exe cl
-          where.exe msbuild
+          cmake -G 2>&1 | Out-Host
+          Get-Command cl.exe, msbuild.exe -ErrorAction SilentlyContinue | Format-List Name, Source
+          exit 0
       - name: Configure native IDE without Qt or downloads
         shell: pwsh
         run: |
