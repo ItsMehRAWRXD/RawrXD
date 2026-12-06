@@ -1707,7 +1707,7 @@ bool VulkanCompute::endSubmitWait(
     stage("api_lock_begin");
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     stage("api_lock_end");
-    if (!cmd || !device_) return false;
+    if (!cmd || !device_) { stage("invalid_handles", -1); return false; }
     // D03-F: request-scoped submission/fence accounting. The guard bumps
     // MOE_GPU_SUBMISSIONS on entry and MOE_GPU_FENCE_WAITS on exit only when
     // this call actually blocked on a fence (set just before the wait below).
@@ -1734,6 +1734,7 @@ bool VulkanCompute::endSubmitWait(
                      (unsigned long long)device_lost_.load());
         std::fflush(stderr);
         discardUnsubmitted();
+        stage("refused_device_or_ownership", -1);
         return false;
     }
     std::unique_lock<std::recursive_mutex> globalLock;
@@ -1744,8 +1745,11 @@ bool VulkanCompute::endSubmitWait(
         globalLock = std::unique_lock<std::recursive_mutex>(g_gpuSubmitGate);
         stage("global_lock_end");
     }
-    if (query)
+    if (query) {
+        stage("timestamp_record_begin");
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query, 1);
+        stage("timestamp_record_end");
+    }
     stage("end_command_begin");
     const VkResult endResult = vkEndCommandBuffer(cmd);
     stage("end_command_end", static_cast<int>(endResult));
@@ -1826,7 +1830,9 @@ bool VulkanCompute::endSubmitWait(
         return false;
     }
     const uint64_t submitReturnedNs = nowNs();
+    stage("mark_submitted_begin");
     oneShot_.MarkSubmitted();   // H47-C: the acquisition reached the GPU queue
+    stage("mark_submitted_end");
     ++queueSubmitCount_;
     if (globalSerial) {
         std::fprintf(stderr,
@@ -1889,7 +1895,9 @@ bool VulkanCompute::endSubmitWait(
         stage("finalize_interval_end");
         wi.queueSubmitCallNs = submitReturnedNs - submitNs;
         wi.fenceWaitWallNs = completeNs - waitStartedNs;
+        stage("record_interval_begin");
         recordInterval(wi);
+        stage("record_interval_end");
         if (interval) *interval = wi;
         (void)NoteVkResult(static_cast<int>(VK_SUCCESS), "ok");
     } else {
@@ -1909,6 +1917,7 @@ bool VulkanCompute::endSubmitWait(
     stage("retire_begin");
     const bool reclaimed = oneShot_.Complete(static_cast<int>(wait), oneShotTicket,
         [this](const OneShotHandles& h) noexcept { releaseOneShot(h); });
+    stage("retire_end", reclaimed ? 0 : -1);
     if (!reclaimed) {
         std::fprintf(stderr, "[GPU] endSubmitWait owned quarantine vk=%d\n",
                      static_cast<int>(wait));
