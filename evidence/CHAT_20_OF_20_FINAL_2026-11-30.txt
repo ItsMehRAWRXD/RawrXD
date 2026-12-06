@@ -1,8 +1,0 @@
-campaign=20/20 PASS
-model=llama3.2:3b
-min_s=12.7
-median_s=14.9
-max_s=18.0
-exe=E:\RawrXD-Retry-Build\bin\RawrXD-Win32IDE-Native.exe
-fix=async appendToOutput WM_APP+2 (9c3a8c2f2b)
-receipts=evidence/final_chat_1..20.txt

@@ -1,1 +1,0 @@
-usage: deep2_bench_tps.exe --model <gguf> --tokens "1 185" [--decode N] [--runs N] [--cpu] [--device N] [--serial-prefill] [--wide-batch|--no-wide-batch] [--no-batch]

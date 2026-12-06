@@ -1,1 +1,0 @@
-{"model":"llama3.2:3b","messages":[{"role":"user","content":"Say exactly: AGENT_RESULT=5"}],"max_tokens":16,"stream":true}

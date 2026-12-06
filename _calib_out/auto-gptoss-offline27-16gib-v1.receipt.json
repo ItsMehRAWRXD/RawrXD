@@ -1,1 +1,0 @@
-[{"status":"BLOCKED","reason":"REAP_PHYSICAL_TRANSFORM_FAILED","detail":"expert slice copy failed: blk.35.ffn_down_exps.weight","model":"F:\\OllamaModels\\_rawrxd_ws6_links\\gpt-oss-120b.gguf","source_immutable":true,"writer_invoked":false}]

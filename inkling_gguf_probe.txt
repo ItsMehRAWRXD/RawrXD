@@ -1,7 +1,0 @@
-=== RawrXD Deep2 universal GGUF integration probe ===
-store: C:\Users\Garrett\.ollama\models
-
-F:\OllamaModels\blobs\sha256-87fa0a6c23b7b222fafcd9fecc0fcaf1ffdfc5b5fc6672f1abdad56b4526a0ba  14.52 GiB  arch=inkling2_loop    tensors=  704 dim= 2304 layers= 24 vocab=201024 experts=128
-  quants: f32=478 q4_0=48 q8_0=178
-  roles: attn-k=56 attn-norm=20 attn-output=24 attn-q=52 attn-v=56 embedding=1 ffn-down=24 ffn-gate=24 other=421 output=1 output-norm=1 router=24
-  weights=14.51 GiB  compute=OK (0.3 ms, dot=551.623)

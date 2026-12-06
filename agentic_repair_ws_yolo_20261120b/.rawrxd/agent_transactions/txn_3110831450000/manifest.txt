@@ -1,4 +1,0 @@
-state=pending
-target=calc.cpp
-backup=F:\rawrxd\agentic_repair_ws_yolo_20261120b\.rawrxd\agent_transactions\txn_3110831450000\before.bin
-before_exists=1

@@ -1,5 +1,0 @@
-winhttp_connect=PASS (NO_PROXY)
-ollama_native_chat=PASS
-tool_calls=PASS (list_repo/read_file/edit_files/write_file/run_shell)
-self_audit=timeout_after_tools
-commit=76fb00f8fd

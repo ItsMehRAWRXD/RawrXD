@@ -1,3 +1,0 @@
-<|im_start|>user
-Say hi in one word.<|im_end|>
-<|im_start|>assistant

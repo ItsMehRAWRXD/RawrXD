@@ -1,5 +1,0 @@
-deep2_chat=PASS
-ollama=PONG_OLLAMA
-colibri=PASS
-strata=NOT_RUN
-rawr_cli=NOT_BUILT_IN_E_TREE

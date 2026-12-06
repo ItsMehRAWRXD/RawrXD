@@ -1,3 +1,0 @@
-term_smoke=PASS
-exit_code=7 (expected)
-transport=CONPTY

@@ -1,3 +1,0 @@
-﻿REQUEST_A_ORIGINAL
-This is request A content
-Should be cancelled

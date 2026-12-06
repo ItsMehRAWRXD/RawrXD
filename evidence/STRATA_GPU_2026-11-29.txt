@@ -1,4 +1,0 @@
-gpu_calls=9354
-generated=8
-nonfinite=0
-fix=call Finalise() before Stats()

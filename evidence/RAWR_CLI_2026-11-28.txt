@@ -1,4 +1,0 @@
-rawr_cli=PASS
-help_exit=0
-models=PASS (11 GGUF)
-binary=E:\RawrXD-Retry-Build\bin-msvc\rawr.exe

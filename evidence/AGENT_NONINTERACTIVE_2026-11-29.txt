@@ -1,5 +1,0 @@
-goal=PONG_NONINTERACTIVE
-response=PONG_NONINTERACTIVE
-turns=3
-exit=1 (grounding verdict)
-model=llama3.2:3b

@@ -1,5 +1,0 @@
-COLIBRI_GENERATE=PASS
-TPS=1.22203
-RESPONSE={"id":"chatcmpl-a95f8ae1394745d3942ad8dc6508fa56","object":"chat.completion","created":1795911887,"model":"qwen3.6-colibri","choices":[{"index":0,"message":{"role":"assistant","content":"1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 1","refusal":null},"logprobs":null,"finish_reason":"length"}],"usage":{"prompt_tokens":22,"completion_tokens":64,"total_tokens":86}}
-ERROR=
-OVERALL=PASS

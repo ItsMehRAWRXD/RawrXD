@@ -1,3 +1,0 @@
-bp ntdll!LdrUnloadDll ".echo === LdrUnloadDll HIT ===; k; .echo === ACTIVE THREADS ===; ~*; gc"
-g
-qd

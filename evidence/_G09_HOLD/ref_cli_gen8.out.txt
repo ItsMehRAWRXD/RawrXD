@@ -1,3 +1,0 @@
-
-Loading model... 
-Failed to load the model

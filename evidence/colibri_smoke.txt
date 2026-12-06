@@ -1,5 +1,0 @@
-COLIBRI_GENERATE=PASS
-TPS=0
-RESPONSE={"error":{"message":"The model `qwen36` does not exist.","type":"invalid_request_error","param":"model","code":"model_not_found"}}
-ERROR=
-OVERALL=PASS

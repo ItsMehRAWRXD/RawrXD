@@ -1,3 +1,0 @@
-state=rolled_back
-target=bug.cpp
-backup=F:\rawrxd\evidence\RELEASE_FREEZE_001\artifacts\_s15_smoke4\.rawrxd\agent_transactions\txn_30086665810300\before.bin

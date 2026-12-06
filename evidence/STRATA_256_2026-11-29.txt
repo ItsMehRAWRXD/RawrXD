@@ -1,7 +1,0 @@
-steps=256
-gpu_calls=68626
-nonfinite=0
-progress_flush=16
-text=decoded but incoherent (numerical parity pending)
-model=gemma3_latest.gguf
-backend=R9700 Vulkan

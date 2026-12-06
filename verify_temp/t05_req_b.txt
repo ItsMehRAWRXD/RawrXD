@@ -1,3 +1,0 @@
-﻿REQUEST_B_ORIGINAL
-This is request B content
-Should complete successfully

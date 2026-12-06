@@ -1,3 +1,0 @@
-state=rolled_back
-target=calc.cpp
-backup=F:\rawrxd\agent_e2e_fixture_small\.rawrxd\agent_transactions\txn_151284554057200\before.bin

@@ -1,9 +1,0 @@
-{
-  "answer": "OLLAMA_OK --backend ollama",
-  "context_facts_used": 0,
-  "grounded_in_executed_tool": false,
-  "kind": "answer",
-  "question": "Reply exactly OLLAMA_OK --backend ollama",
-  "receipts": [],
-  "tools_executed": 0
-}

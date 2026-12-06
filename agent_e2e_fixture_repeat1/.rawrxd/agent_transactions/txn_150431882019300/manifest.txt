@@ -1,3 +1,0 @@
-state=committed
-target=calc.cpp
-backup=F:\rawrxd\agent_e2e_fixture_repeat1\.rawrxd\agent_transactions\txn_150431882019300\before.bin

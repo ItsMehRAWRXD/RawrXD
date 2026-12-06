@@ -1,4 +1,0 @@
-state=recovered
-target=calc.cpp
-backup=agentic_ws\.rawrxd\agent_transactions\txn_158326157041400\before.bin
-before_exists=1
