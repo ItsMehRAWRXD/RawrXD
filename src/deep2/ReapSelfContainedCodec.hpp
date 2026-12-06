@@ -1687,12 +1687,16 @@ public:
             const uint64_t sz=atEnd?tellFile(f):0;
             if(!atEnd || !sz || sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
             mix(sz);
-            if(sz && seekFile(f,0)) {
+            if(!seekFile(f,0)) { std::fclose(f); return {}; }
+            {
                 const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
                 size_t got=std::fread(buf,1,first,f);
+                if(got!=first) { std::fclose(f); return {}; }
                 for(size_t k=0;k<got;++k) mix(buf[k]);
-                if(sz>sizeof(buf) && seekFile(f,sz-sizeof(buf))) {
+                if(sz>sizeof(buf)) {
+                    if(!seekFile(f,sz-sizeof(buf))) { std::fclose(f); return {}; }
                     got=std::fread(buf,1,sizeof(buf),f);
+                    if(got!=sizeof(buf)) { std::fclose(f); return {}; }
                     for(size_t k=0;k<got;++k) mix(buf[k]);
                 }
             }
@@ -1705,7 +1709,8 @@ public:
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
-        if (!recordDiskBudgetBytes_ || !out || !outBytes) return false;
+        if (!out || !outBytes || recordDiskBudgetBytes_<32 ||
+            outBytes>recordDiskBudgetBytes_-32) return false;
         const auto dir=recordDiskDir();
         if(dir.empty()) return false;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
@@ -1714,6 +1719,15 @@ public:
         uint8_t stored[32];
         bool ok = std::fread(stored, 32, 1, f) == 1;
         if (!ok) { std::fclose(f); return false; }
+        if(outBytes>uint64_t(INT64_MAX)-32) { std::fclose(f); return false; }
+#ifdef _WIN32
+        const bool atEnd=_fseeki64(f,0,SEEK_END)==0;
+#else
+        const bool atEnd=fseeko(f,0,SEEK_END)==0;
+#endif
+        if(!atEnd || tellFile(f)!=uint64_t(outBytes)+32 || !seekFile(f,32)) {
+            std::fclose(f); return false;
+        }
         ScratchLease scratch(*this,outBytes);
         if(!scratch) { std::fclose(f); return false; }
         std::vector<uint8_t> buf;
@@ -1741,7 +1755,7 @@ public:
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
-        FILE* f = std::fopen(tmp.c_str(), "wb");
+        FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
         uint8_t sum[32]; sha256(data, bytes, sum);
         bool written=std::fwrite(sum,32,1,f)==1 &&
@@ -1761,7 +1775,9 @@ public:
         struct Entry { fs::file_time_type time; fs::path path; uintmax_t bytes; };
         std::vector<Entry> files;
         uintmax_t total=0;
-        fs::directory_iterator it(fs::path(recordDiskDir()),ec), end;
+        const auto dir=recordDiskDir();
+        if(dir.empty()) return;
+        fs::directory_iterator it(fs::path(dir),ec), end;
         if(ec) return;
         for(;it!=end;it.increment(ec)) {
             if(ec) return;
@@ -2098,6 +2114,7 @@ public:
                 }
                 decodedBytes.push_back(item.record.decodedBytes);
             }
+            try { out.reserve(items.size()); } catch (...) { return false; }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
             bool complete=leases.size()==items.size();
             for(size_t k=0;k<leases.size();++k) {
