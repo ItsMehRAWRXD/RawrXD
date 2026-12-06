@@ -1,5 +1,8 @@
 #pragma once
 #include <unordered_set>
+#include <algorithm>
+#include <chrono>
+#include <exception>
 #include <functional>
 #include <limits>
 // ============================================================================
@@ -310,6 +313,13 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
         if (t.relOffset % alignment || t.relOffset > fileSize-dataStart ||
             t.sizeBytes > fileSize-dataStart-t.relOffset) { err="invalid tensor payload range: "+t.name; return false; }
     }
+    std::vector<std::pair<uint64_t,uint64_t>> ranges;
+    ranges.reserve(tensors.size());
+    for (const auto& t : tensors) ranges.emplace_back(t.relOffset,t.relOffset+t.sizeBytes);
+    std::sort(ranges.begin(),ranges.end());
+    for (size_t i=1;i<ranges.size();++i) {
+        if (ranges[i].first < ranges[i-1].second) { err="overlapping tensor payloads"; return false; }
+    }
     prefixBytes = dataStart;
     (void)tensorDirStart;
     return true;
@@ -395,6 +405,13 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     // Mixed precision if we both transformed and copied tensors of differing type.
     R.mixedPrecision = (R.transformedTensors > 0 && R.copiedTensors > 0);
 
+    // Admit the actual planned output size before opening the destination.
+    std::error_code capacityError;
+    const auto parent = std::filesystem::absolute(std::filesystem::path(dst)).parent_path();
+    const auto capacity = std::filesystem::space(parent, capacityError);
+    if (capacityError || capacity.available < R.totalPhysicalBytes) {
+        R.error = "insufficient or unknown disk capacity for planned output"; return R;
+    }
     // Open streams.
     std::ifstream in(src, std::ios::binary);
     if (!in) { R.error = "cannot open source for streaming"; return R; }
@@ -578,18 +595,28 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
     if (!fs::exists(sp, ec)) { R.error = "source does not exist: " + sp.string(); return R; }
     if (fs::exists(dp, ec) && fs::equivalent(sp, dp, ec)) { R.error = "source and destination alias (same file/hardlink)"; return R; }
     if (fs::exists(dp, ec) && !opts.overwrite) { R.error = "destination exists (use overwrite policy)"; return R; }
-    // Disk capacity: require output estimate + margin.
-    const uint64_t srcSize = (uint64_t)fs::file_size(sp, ec);
-    const fs::path tmp = dp;
-    const uint64_t avail = (uint64_t)fs::space(dp.parent_path(), ec).available;
-    if (avail < srcSize / 2) { R.error = "insufficient disk capacity for output"; return R; }
+    // Claim a private staging directory using exclusive directory creation.
     static std::atomic<uint64_t> ctr{0};
-    const fs::path tmpPath = fs::path(dp.string() + ".tmp." + std::to_string(++ctr));
+    fs::path staging;
+    for (unsigned attempt=0;attempt<32;++attempt) {
+        const auto tick=std::chrono::steady_clock::now().time_since_epoch().count();
+        auto candidate=dp.parent_path()/(".reap-stage-"+std::to_string(tick)+"-"+std::to_string(++ctr));
+        ec.clear();
+        if (fs::create_directory(candidate,ec)) { staging=std::move(candidate); break; }
+        if (ec) { R.error="cannot create staging directory: "+ec.message(); return R; }
+    }
+    if (staging.empty()) { R.error="cannot claim staging directory"; return R; }
+    struct StageGuard {
+        fs::path path;
+        ~StageGuard() { std::error_code ignored; fs::remove(path/"payload.gguf",ignored); fs::remove(path,ignored); }
+    } guard{staging};
+    const fs::path tmpPath=staging/"payload.gguf";
     std::error_code rmec;
-    fs::remove(tmpPath, rmec);
-
-    TransformResult T = writeTransformedTo(sp.string(), tmpPath.string(), profile, opts);
-    if (!T.success) { fs::remove(tmpPath, rmec); R.error = T.error; return R; }
+    TransformResult T;
+    try { T=writeTransformedTo(sp.string(),tmpPath.string(),profile,opts); }
+    catch (const std::exception& e) { R.error=std::string("transform exception: ")+e.what(); return R; }
+    catch (...) { R.error="unknown transform exception"; return R; }
+    if (!T.success) { R.error=T.error; return R; }
     // Independent structural validation of the temp output.
     {
         std::vector<SrcTensor> vt; uint64_t vds=0, va=0, vp=0; std::string verr;
@@ -597,16 +624,21 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
             fs::remove(tmpPath, rmec); R.error = "temp output structural validation failed: " + verr; return R;
         }
     }
-    // Publish atomically: move existing dst aside, rename temp->dst, then drop backup.
+    // Recheck destination policy before publication. Existing backup recovery remains explicit.
+    if (fs::exists(dp,ec) && !opts.overwrite) { R.error="destination appeared during transform"; return R; }
+    if (ec) { R.error="destination status unavailable"; return R; }
     fs::path backup;
     if (fs::exists(dp, ec)) {
-        backup = fs::path(dp.string() + ".bak." + std::to_string(++ctr));
+        backup = staging / "previous.gguf";
         fs::rename(dp, backup, ec);
         if (ec) { fs::remove(tmpPath, rmec); R.error = "cannot move existing destination aside: " + ec.message(); return R; }
     }
     fs::rename(tmpPath, dp, ec);
     if (ec) {
-        if (!backup.empty()) fs::rename(backup, dp, rmec); // restore
+        if (!backup.empty()) {
+            fs::rename(backup, dp, rmec);
+            if (rmec) { R.error="publish and restore failed; preserved backup: "+backup.string(); return R; }
+        }
         fs::remove(tmpPath, rmec);
         R.error = "atomic publish failed: " + ec.message(); return R;
     }
