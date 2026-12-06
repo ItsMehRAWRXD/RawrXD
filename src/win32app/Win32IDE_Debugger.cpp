@@ -12,25 +12,14 @@
 #include <cstring>
 #include <memory>
 
-// Owns heap-allocated strings retained by ListView controls (LVIF_TEXT does
-// not copy text; it retains the pointer).  unique_ptr keeps each char[] at a
-// stable address while the vector itself may reallocate.
-struct CharHeap {
-    std::vector<std::unique_ptr<char[]>> owned;
-    char* add(const std::string& s) {
-        auto p = std::make_unique<char[]>(s.size() + 1);
-        std::memcpy(p.get(), s.c_str(), s.size() + 1);
-        char* raw = p.get();
-        owned.push_back(std::move(p));
-        return raw;
-    }
-    void clear() { owned.clear(); }
-};
+#include "Win32IDE_StringHeap.h"
+
+using rawrxd::ide::CharHeap;
 
 static CharHeap g_debuggerStringHeap;
-static std::vector<char*> g_varStringHeap;
-static std::vector<char*> g_watchStringHeap;
-static std::vector<char*> g_stackStringHeap;
+static CharHeap g_varStringHeap;
+static CharHeap g_watchStringHeap;
+static CharHeap g_stackStringHeap;
 
 // Debugger Control IDs
 #define IDC_DEBUGGER_CONTAINER 2100
@@ -836,27 +825,21 @@ void Win32IDE::updateWatchList()
 
         lvi.iItem = static_cast<int>(i);
         lvi.iSubItem = 0;
-        char* exprHeap = new char[item.expression.length() + 1];
-        strcpy_s(exprHeap, item.expression.length() + 1, item.expression.c_str());
+        char* exprHeap = g_watchStringHeap.add(item.expression);
         lvi.pszText = exprHeap;
         lvi.lParam = reinterpret_cast<LPARAM>(exprHeap);
-        g_watchStringHeap.push_back(exprHeap);
         SendMessageA(m_hwndDebuggerWatch, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 1;
-        char* valHeap = new char[item.value.length() + 1];
-        strcpy_s(valHeap, item.value.length() + 1, item.value.c_str());
+        char* valHeap = g_watchStringHeap.add(item.value);
         lvi.pszText = valHeap;
         lvi.lParam = reinterpret_cast<LPARAM>(valHeap);
-        g_watchStringHeap.push_back(valHeap);
         SendMessageA(m_hwndDebuggerWatch, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 2;
-        char* typeHeap = new char[item.type.length() + 1];
-        strcpy_s(typeHeap, item.type.length() + 1, item.type.c_str());
+        char* typeHeap = g_watchStringHeap.add(item.type);
         lvi.pszText = typeHeap;
         lvi.lParam = reinterpret_cast<LPARAM>(typeHeap);
-        g_watchStringHeap.push_back(typeHeap);
         SendMessageA(m_hwndDebuggerWatch, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
     }
 }
@@ -898,18 +881,13 @@ void Win32IDE::updateVariables()
     // H02: id 1317 is ListView (LVM_GETITEMCOUNT). Also mirror sidebar 6043.
     if (m_hwndDebuggerVariables) {
         ListView_DeleteAllItems(m_hwndDebuggerVariables);
-        for (char* p : g_varStringHeap) delete[] p;
         g_varStringHeap.clear();
         LVITEMA lvi{};
         lvi.mask = LVIF_TEXT;
         for (size_t i = 0; i < m_localVariables.size(); ++i) {
             const auto& var = m_localVariables[i];
-            char* nameHeap = new char[var.name.length() + 1];
-            memcpy(nameHeap, var.name.c_str(), var.name.length() + 1);
-            g_varStringHeap.push_back(nameHeap);
-            char* valHeap = new char[var.value.length() + 1];
-            memcpy(valHeap, var.value.c_str(), var.value.length() + 1);
-            g_varStringHeap.push_back(valHeap);
+            char* nameHeap = g_varStringHeap.add(var.name);
+            char* valHeap = g_varStringHeap.add(var.value);
             lvi.iItem = static_cast<int>(i);
             lvi.iSubItem = 0;
             lvi.pszText = nameHeap;
@@ -939,29 +917,23 @@ void Win32IDE::updateCallStack()
 
         lvi.iItem = static_cast<int>(i);
         lvi.iSubItem = 0;
-        char* funcHeap = new char[frame.function.length() + 1];
-        strcpy_s(funcHeap, frame.function.length() + 1, frame.function.c_str());
+        char* funcHeap = g_stackStringHeap.add(frame.function);
         lvi.pszText = funcHeap;
         lvi.lParam = reinterpret_cast<LPARAM>(funcHeap);
-        g_stackStringHeap.push_back(funcHeap);
         SendMessageA(m_hwndDebuggerStackTrace, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 1;
-        char* fileHeap = new char[frame.file.length() + 1];
-        strcpy_s(fileHeap, frame.file.length() + 1, frame.file.c_str());
+        char* fileHeap = g_stackStringHeap.add(frame.file);
         lvi.pszText = fileHeap;
         lvi.lParam = reinterpret_cast<LPARAM>(fileHeap);
-        g_stackStringHeap.push_back(fileHeap);
         SendMessageA(m_hwndDebuggerStackTrace, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
 
         lvi.iSubItem = 2;
         char lineBuf[32];
         _snprintf_s(lineBuf, sizeof(lineBuf), "%d", frame.line);
-        char* lineHeap = new char[strlen(lineBuf) + 1];
-        strcpy_s(lineHeap, strlen(lineBuf) + 1, lineBuf);
+        char* lineHeap = g_stackStringHeap.add(std::string(lineBuf));
         lvi.pszText = lineHeap;
         lvi.lParam = reinterpret_cast<LPARAM>(lineHeap);
-        g_stackStringHeap.push_back(lineHeap);
         SendMessageA(m_hwndDebuggerStackTrace, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
     }
 }
