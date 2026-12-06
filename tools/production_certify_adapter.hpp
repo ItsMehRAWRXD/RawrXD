@@ -10,6 +10,9 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <cmath>
+#include <limits>
+#include <utility>
 
 namespace rawrxd_certify {
 
@@ -35,15 +38,20 @@ public:
     std::vector<int> tokenize(const std::string& text) { return engine_.tokenize(text); }
 
     // Teacher-forced prefill + per-position full logits (production path).
-    // Returns false on any engine failure (fail closed; no CPU substitution).
+    // Captures production logits; backend residency must be verified separately.
     bool captureLogits(const std::vector<int>& tokens,
                        std::vector<std::vector<float>>& outLogits) {
-        if (tokens.empty()) return false;
+        outLogits.clear();
+        if (tokens.empty() || tokens.size() > 4096) return false;
         const size_t hidden = hiddenDim();
         const size_t vocab = vocabSize();
         if (hidden == 0 || vocab == 0) return false;
-        outLogits.clear();
-        if (tokens.size() > 4096) return false;
+        if (hidden > std::numeric_limits<size_t>::max() / tokens.size()) return false;
+        for (int token : tokens) {
+            if (token < 0 || static_cast<size_t>(token) >= vocab) return false;
+        }
+        std::vector<std::vector<float>> captured;
+        captured.reserve(tokens.size());
         for (size_t len = 1; len <= tokens.size(); ++len) {
             engine_.resetInferenceState();
             std::vector<float> h(hidden * len, 0.0f);
@@ -51,8 +59,12 @@ public:
             if (engine_.prefillSerial(tokens.data(), len, h.data()) != len) return false;
             std::vector<float> logits(vocab, 0.0f);
             engine_.computeLogits(h.data() + (len - 1) * hidden, logits.data());
-            outLogits.push_back(std::move(logits));
+            for (float value : logits) {
+                if (!std::isfinite(value)) return false;
+            }
+            captured.push_back(std::move(logits));
         }
+        outLogits.swap(captured);
         return true;
     }
 private:
