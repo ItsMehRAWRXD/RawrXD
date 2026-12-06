@@ -111,5 +111,13 @@ int main() {
         if (layout.payloadBytes != payload || layout.paddingBytes != padding ||
             layout.totalPhysicalBytes != 8192 + cursor) return 29;
     }
+
+    // Multidimensional tensors use row-wise block packing.
+    if (!packedBytes(0, {7, 3, 2}, bytes) || bytes != 168) return 30;
+    if (!packedBytes(8, {64, 2}, bytes) || bytes != 136) return 31;
+    if (!packedBytes(12, {512, 3, 2}, bytes) || bytes != 1728) return 32;
+    if (!packedBytes(10, {512, 1}, bytes) || bytes != 168) return 33;
+    if (packedBytes(12, {512, 3, 0}, bytes)) return 34;
+    if (packedBytes(12, {512, 3, -2}, bytes)) return 35;
     return 0;
 }
