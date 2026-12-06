@@ -194,7 +194,18 @@ inline LayoutPlan planLayout(const std::vector<SrcTensor>& srcT,
         lt.dstRelOffset = off;
         if (dsz > UINT64_MAX-off) { L.error="aligned layout overflow"; return L; }
         cursor = off + dsz;
-        L.payloadBytes += dsz; L.paddingBytes += lt.padBefore;
+        if (dsz > UINT64_MAX - L.payloadBytes) {
+            L.error = "payload accounting overflow: " + srcT[i].name; return L;
+        }
+        if (lt.padBefore > UINT64_MAX - L.paddingBytes) {
+            L.error = "padding accounting overflow: " + srcT[i].name; return L;
+        }
+        L.payloadBytes += dsz;
+        L.paddingBytes += lt.padBefore;
+        // The cursor is the sum of all payload and inter-tensor padding.
+        if (L.payloadBytes > cursor || L.paddingBytes != cursor - L.payloadBytes) {
+            L.error = "layout accounting invariant failed: " + srcT[i].name; return L;
+        }
         L.tensors.push_back(std::move(lt));
     }
     if (cursor > ~0ull - dataStart) { L.error = "physical size overflow"; return L; }
