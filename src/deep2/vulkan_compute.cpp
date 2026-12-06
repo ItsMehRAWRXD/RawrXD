@@ -10189,6 +10189,8 @@ void VulkanCompute::cleanup() {
     }
     // Device idle or confirmed terminal loss above authorizes these drains.
     if (!resetDownloadRing(true) || !resetAsyncCmdRing(true)) return;
+    // Caller quiescence and device-idle evidence authorize entropy teardown.
+    DestroyEntropyDecodePipeline();
 
     clearRecordedQ4K();
     clearRecordedGroups();
@@ -11364,6 +11366,7 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         for (auto& c : entropyContexts_) {
             if (device_) {
+                if (c.fence) { vkDestroyFence(device_, c.fence, nullptr); c.fence = VK_NULL_HANDLE; }
                 if (c.descPool) { vkDestroyDescriptorPool(device_, c.descPool, nullptr); c.descPool = VK_NULL_HANDLE; }
                 if (c.cmdPool) { vkDestroyCommandPool(device_, c.cmdPool, nullptr); c.cmdPool = VK_NULL_HANDLE; }
             }
@@ -11373,6 +11376,8 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
         }
         entropyContexts_.clear();
         entropyContextsReady_ = false;
+        entropyBudget_.outstandingBytes = 0;
+        entropyCtxCv_.notify_all();
     }
     if (entropyPipeline_) { vkDestroyPipeline(device_, entropyPipeline_, nullptr); entropyPipeline_ = VK_NULL_HANDLE; }
     if (entropyPipelineLayout_) { vkDestroyPipelineLayout(device_, entropyPipelineLayout_, nullptr); entropyPipelineLayout_ = VK_NULL_HANDLE; }
