@@ -214,5 +214,32 @@ int main(){
  });
  for(auto& worker:workers) worker.join();
  if(failures.load()!=0||concurrent.InFlightCount()!=0||concurrent.ResidencyUsed()!=4)return 87;
+ // Identical source coordinates in distinct pipelines must not alias ownership.
+ StreamingPipeline identityA(4,4),identityB(4,4);
+ if(!identityA.RegisterChecked(0,desc,data.data())||
+    !identityB.RegisterChecked(0,desc,data.data()))return 83;
+ StreamingPipeline::InFlightToken ia{},ib{},ic{};
+ const auto ig=identityA.LayerGeneration(0);
+ if(!identityA.AcquireInFlight(0,0,ig,&ia,&out)||
+    !identityB.AcquireInFlight(0,0,identityB.LayerGeneration(0),&ib,&out)||
+    !ia.pipeline||!ib.pipeline||ia.pipeline==ib.pipeline||
+    ia.nonce!=ib.nonce)return 84;
+ if(identityA.CompleteInFlight(ib)||identityB.CompleteInFlight(ia)||
+    identityA.InFlightCount()!=1||identityB.InFlightCount()!=1)return 85;
+ auto wrongEpoch=ia; ++wrongEpoch.epoch;
+ if(identityA.CompleteInFlight(wrongEpoch)||identityA.InFlightCount()!=1)return 86;
+ if(!identityA.CompleteInFlight(ia)||!identityB.CompleteInFlight(ib))return 87;
+ if(!identityA.SetSelection(9)||!identityA.SetSelection(0)||
+    !identityA.AcquireInFlight(0,0,ig,&ic,&out)||
+    ic.selection!=ia.selection||ic.epoch!=ia.epoch+2)return 88;
+ auto aba=ic; aba.epoch=ia.epoch;
+ if(identityA.CompleteInFlight(aba)||identityA.CompleteInFlight(ia)||
+    identityA.InFlightCount()!=1)return 89;
+ if(!identityA.SetSelection(0)||identityA.SetSelection(9)||
+    !identityA.CompleteInFlight(ic))return 90;
+ StreamingPipeline::InFlightToken sameEpoch{};
+ if(!identityA.AcquireInFlight(0,0,ig,&sameEpoch,&out)||
+    sameEpoch.epoch!=ic.epoch||sameEpoch.nonce==ic.nonce||
+    !identityA.CompleteInFlight(sameEpoch))return 91;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
