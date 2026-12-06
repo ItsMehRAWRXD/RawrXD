@@ -1770,6 +1770,7 @@ public:
         if (!recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
+        uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         fs::create_directories(fs::path(dir), ec);
         if(ec) return;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
@@ -1777,7 +1778,6 @@ public:
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
-        uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
         bool written=std::fwrite(sum,32,1,f)==1 &&
