@@ -65,6 +65,7 @@ void Dequant_Q4_0_AVX2(const uint8_t* weights, const float* input, float* output
     if (!weights || !input || !output || !outDim || !inDim || inDim % 32) return;
     const size_t blockSize = 32;
     const size_t numBlocks = inDim / blockSize;
+    if (numBlocks > SIZE_MAX / 20 || outDim > SIZE_MAX / (numBlocks * 20)) return;
     
     for (size_t o = 0; o < outDim; ++o) {
         float sum = 0.0f;
