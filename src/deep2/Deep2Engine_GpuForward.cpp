@@ -1111,10 +1111,16 @@ bool Deep2Engine::forwardLayerGpuResident(
                     // laid out sequentially in the package, so warm the next
                     // tensor's records while this one is consumed. Single-flight
                     // + budget-aware inside PackageReader::Prefetch.
-                    gpuForwardTrace("stage=deferred_prefetch_begin");
-                    const bool prefetchOk = pkg->Prefetch(wt.fileOffset + wt.sizeBytes, wt.sizeBytes);
-                    gpuForwardTrace(prefetchOk ? "stage=deferred_prefetch_complete"
-                                               : "stage=deferred_prefetch_failed");
+                    const char* disablePrefetch = std::getenv("RAWRXD_DISABLE_PREDICTIVE_PREFETCH");
+                    const bool prefetchDisabled = disablePrefetch && disablePrefetch[0] == '1' && disablePrefetch[1] == '\0';
+                    if (prefetchDisabled) {
+                        gpuForwardTrace("stage=deferred_prefetch_suppressed");
+                    } else {
+                        gpuForwardTrace("stage=deferred_prefetch_begin");
+                        const bool prefetchOk = pkg->Prefetch(wt.fileOffset + wt.sizeBytes, wt.sizeBytes);
+                        gpuForwardTrace(prefetchOk ? "stage=deferred_prefetch_complete"
+                                                   : "stage=deferred_prefetch_failed");
+                    }
                     auto markPending = [&]() {
                         if (beaconism_) {
                             beaconism_->setPending(bid, true);

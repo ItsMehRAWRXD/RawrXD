@@ -1122,6 +1122,10 @@ public:
     // duplicating it). Returns the number of blocks that are now resident.
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
         if (!file_ || bytes == 0 || offset>UINT64_MAX-bytes) return 0;
+        const bool trace = [] { const char* e = std::getenv("RAWRXD_PREFETCH_TRACE");
+            return e && e[0] == '1' && e[1] == '\0'; }();
+        if (trace) std::fprintf(stderr, "[REAP_PREFETCH] begin offset=%llu bytes=%llu\n",
+                                (unsigned long long)offset, (unsigned long long)bytes);
         uint64_t prefetched = 0;
         std::string error;
         const uint64_t rangeEnd = offset > UINT64_MAX - bytes
@@ -1144,9 +1148,18 @@ public:
                 std::lock_guard<std::mutex> lock(cacheMutex_);
                 if (blockCache_.find(i) != blockCache_.end()) continue;  // resident
             }
-            if (acquireBlock(i, error)) ++prefetched;
+            if (trace) std::fprintf(stderr, "[REAP_PREFETCH] acquire_begin record=%llu logical=%llu encoded=%llu decoded=%llu\n",
+                                    (unsigned long long)i, (unsigned long long)r.logicalOffset,
+                                    (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes);
+            const auto acquired = acquireBlock(i, error);
+            if (acquired) ++prefetched;
+            if (trace) std::fprintf(stderr, "[REAP_PREFETCH] acquire_end record=%llu ok=%d error=%s\n",
+                                    (unsigned long long)i, acquired ? 1 : 0,
+                                    error.c_str());
         }
         prefetchRequests_.fetch_add(prefetched, std::memory_order_relaxed);
+        if (trace) std::fprintf(stderr, "[REAP_PREFETCH] end resident=%llu\n",
+                                (unsigned long long)prefetched);
         return prefetched;
     }
 
