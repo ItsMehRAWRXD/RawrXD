@@ -169,6 +169,7 @@ static void Dequant_NVFP4_AVX2(const uint8_t* weights, const float* scales,
     if (!weights || !output || !rows || !cols) return;
     const size_t blockElems = 64;
     const size_t numBlocks = cols / blockElems + (cols % blockElems != 0);
+    if (numBlocks > SIZE_MAX / 36 || rows > SIZE_MAX / (numBlocks * 36)) return;
 
     for (size_t r = 0; r < rows; ++r) {
         const uint8_t* rowWeights = weights + r * numBlocks * 36; // 36 bytes per block
@@ -201,6 +202,7 @@ static void NVFP4_GEMV_AVX2(const uint8_t* weights, const float* scales,
     if (!weights || !input || !output || !rows || !cols) return;
     const size_t blockElems = 64;
     const size_t numBlocks = cols / blockElems + (cols % blockElems != 0);
+    if (numBlocks > SIZE_MAX / 36 || rows > SIZE_MAX / (numBlocks * 36)) return;
 
     for (size_t r = 0; r < rows; ++r) {
         const uint8_t* rowWeights = weights + r * numBlocks * 36;
