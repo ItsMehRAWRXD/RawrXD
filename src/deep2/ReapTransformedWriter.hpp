@@ -1,4 +1,5 @@
 #pragma once
+#include <unordered_set>
 #include <functional>
 #include <limits>
 // ============================================================================
@@ -220,7 +221,9 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
     std::ifstream in(path, std::ios::binary);
     if (!in) { err = "cannot open source: " + path; return false; }
     in.seekg(0, std::ios::end);
-    const uint64_t fileSize = (uint64_t)in.tellg();
+    const auto endPos = in.tellg();
+    if (endPos < 0) { err = "source size unavailable"; return false; }
+    const uint64_t fileSize = (uint64_t)endPos;
     in.seekg(0, std::ios::beg);
 
     std::vector<uint8_t> buf;
@@ -240,30 +243,43 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
     buf.resize((size_t)std::min<uint64_t>(fileSize, 64ull*1024ull*1024ull));
     in.read((char*)buf.data(), (std::streamsize)buf.size());
     const size_t got = (size_t)in.gcount();
+    if (got < 24) { err = "short prefix"; return false; }
     const uint8_t* p = buf.data();
     const uint8_t* end = buf.data() + got;
     p += 24; // header
 
+    alignment = 32;
+    bool alignmentSeen = false;
     // Skip metadata.
     for (uint64_t i = 0; i < metaCount; ++i) {
         if ((size_t)(end-p) < 8) { err="truncated metadata key"; return false; }
         uint64_t klen = rdU64(p); p += 8;
         if (klen > (uint64_t)(end-p)) { err="truncated metadata key bytes"; return false; }
+        const std::string key(reinterpret_cast<const char*>(p), static_cast<size_t>(klen));
         p += (size_t)klen;
         if ((size_t)(end-p) < 4) { err="truncated metadata type"; return false; }
         uint32_t type = rdU32(p); p += 4;
+        if (key == "general.alignment") {
+            if (alignmentSeen || type != 4 || end-p < 4) { err="invalid alignment metadata"; return false; }
+            alignmentSeen = true;
+            alignment = rdU32(p);
+            if (!alignment || (alignment & (alignment-1))) { err="invalid alignment"; return false; }
+        }
         if (!skipValue(type, p, end, 0)) { err="truncated metadata value"; return false; }
     }
     const uint64_t tensorDirStart = (uint64_t)(p - buf.data());
 
     // Parse tensor descriptors.
     tensors.clear();
+    if (tensorCount > uint64_t(end-p)/32) { err="tensor count exceeds prefix"; return false; }
     tensors.reserve((size_t)tensorCount);
+    std::unordered_set<std::string> names;
     for (uint64_t i = 0; i < tensorCount; ++i) {
         if ((size_t)(end-p) < 8) { err="truncated tensor name"; return false; }
         uint64_t nlen = rdU64(p); p += 8;
         if (nlen > (uint64_t)(end-p)) { err="truncated tensor name bytes"; return false; }
         SrcTensor t; t.name.assign((const char*)p, (size_t)nlen); p += (size_t)nlen;
+        if (t.name.empty() || !names.insert(t.name).second) { err="empty or duplicate tensor name"; return false; }
         if ((size_t)(end-p) < 4) { err="truncated tensor dims"; return false; }
         uint32_t nd = rdU32(p); p += 4;
         if (nd == 0 || nd > 8) { err="bad tensor dim count"; return false; }
@@ -286,10 +302,14 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
 
     // alignment: read general.alignment from metadata is complex here; default 32
     // (loader default). Source data start must equal alignUp(tableEnd, alignment).
-    alignment = 32;
+    if (tableEnd > UINT64_MAX-(alignment-1)) { err="alignment overflow"; return false; }
     dataStart = alignUp(tableEnd, alignment);
     // Cross-check with file size sanity.
     if (dataStart > fileSize) { err = "data start beyond file"; return false; }
+    for (const auto& t : tensors) {
+        if (t.relOffset % alignment || t.relOffset > fileSize-dataStart ||
+            t.sizeBytes > fileSize-dataStart-t.relOffset) { err="invalid tensor payload range: "+t.name; return false; }
+    }
     prefixBytes = dataStart;
     (void)tensorDirStart;
     return true;
@@ -394,18 +414,19 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     // Compute directory start from the records' original layout:
     // Re-parse to get tensorDirStart.
     {
-        std::ifstream in2(src, std::ios::binary);
-        std::vector<uint8_t> b2((size_t)std::min<uint64_t>(srcDataStart, 512ull*1024ull*1024ull));
-        in2.read((char*)b2.data(), (std::streamsize)b2.size());
-        const uint8_t* q = b2.data(); const uint8_t* e2 = b2.data() + in2.gcount();
+        const auto& b2 = pfx;
+        if (b2.size() < 24) { R.error="short metadata prefix"; return R; }
+        const uint8_t* q = b2.data(); const uint8_t* e2 = b2.data() + b2.size();
         q += 24; const uint64_t mc = rdU64(b2.data()+16);
         uint64_t ftValueOff = 0; uint32_t ftType = 0; bool ftFound = false;
         for (uint64_t i=0;i<mc;++i){
+            if (e2-q < 8) { R.error="short metadata key length"; return R; }
             uint64_t kl=rdU64(q); q+=8;
+            if (kl > uint64_t(e2-q) || uint64_t(e2-q)-kl < 4) { R.error="short metadata key/type"; return R; }
             std::string key((const char*)q,(size_t)kl); q+=(size_t)kl;
             uint32_t ty=rdU32(q); q+=4;
             if (key=="general.file_type") { ftValueOff=(uint64_t)(q-b2.data()); ftType=ty; ftFound=true; }
-            skipValue(ty,q,e2,0);
+            if (!skipValue(ty,q,e2,0)) { R.error="invalid metadata value"; return R; }
         }
         const uint64_t dirStart = (uint64_t)(q - b2.data());
         // Build new directory.
@@ -418,7 +439,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             wrU32(b4, rec.dstType); dir.insert(dir.end(),b4,b4+4);
             uint8_t b8[8]; wrU64(b8, rec.dstRelOffset); dir.insert(dir.end(),b8,b8+8);
         }
-        if (dirStart + dir.size() > pfx.size()) { R.error="directory splice overflow"; return R; }
+        if (dirStart > pfx.size() || dir.size() > pfx.size()-dirStart) { R.error="directory splice overflow"; return R; }
         std::memcpy(pfx.data()+dirStart, dir.data(), dir.size());
         // U02-B: mixed-precision output has no single standard file_type; use the
         // documented GUESSED convention (1024) so loaders re-derive from tensors.
