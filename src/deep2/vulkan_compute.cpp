@@ -3398,7 +3398,17 @@ bool VulkanCompute::dispatchQuant(
     DeviceBuf& weights, DeviceBuf& input, DeviceBuf& output,
     const QPush& push)
 {
-    const bool traceLargeQ = push.type == 12 && push.rows >= 24576u;
+    const bool trace = std::getenv("DEEP2_SUBMIT_TRACE") != nullptr;
+    const bool traceLargeQ = trace || (push.type == 12 && push.rows >= 24576u);
+    auto stage = [&](const char* name, VkCommandBuffer cmd) {
+        if (trace) {
+            std::fprintf(stderr, "[QGEMV] backend=%p cmd=%p stage=%s type=%u rows=%u cols=%u bytes=%u fused=%d ns=%llu\n",
+                static_cast<void*>(this), (void*)cmd, name, push.type, push.rows,
+                push.cols, push.weightBytes, fused_ ? 1 : 0, (unsigned long long)nowNs());
+            std::fflush(stderr);
+        }
+    };
+    stage("enter", VK_NULL_HANDLE);
     const auto fail = [&](const char* stage) {
         if (traceLargeQ) {
             std::fprintf(stderr,
@@ -3434,7 +3444,9 @@ bool VulkanCompute::dispatchQuant(
     VkQueryPool query = fusedQuery_;
     const bool own = !fused_;
     if (own) {
-        if (!beginCommand(cmd, query, true)) return false;
+        stage("begin_command", cmd);
+        if (!beginCommand(cmd, query, true)) return fail("BEGIN_COMMAND");
+        stage("command_ready", cmd);
     }
 
     // DEEP2_RESIDENT_Q4K_KERNEL_PARITY_001: lane-tagged counters + geometry
@@ -3466,7 +3478,9 @@ bool VulkanCompute::dispatchQuant(
     }
     ++q4kParitySeq_;
 
+    stage("descriptor_begin", cmd);
     VkDescriptorSet set=getQuantDescriptor(weights,input,output);
+    stage("descriptor_end", cmd);
     if(set==VK_NULL_HANDLE) return fail("QUANT_DESCRIPTOR");
     if (traceLargeQ) {
         std::fprintf(stderr,
@@ -3484,6 +3498,7 @@ bool VulkanCompute::dispatchQuant(
                      dispatchPush.rows, dispatchPush.cols, dispatchPush.weightBytes);
         std::fflush(stderr);
     }
+    stage(useTiled4x ? "bind_tiled4x" : "bind_reference", cmd);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, selectedPipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
                             selectedLayout, 0, 1, &set, 0, nullptr);
@@ -3509,6 +3524,7 @@ bool VulkanCompute::dispatchQuant(
     // deep2_qgemv.comp maps one 256-lane workgroup to each row. Use a 2D
     // dispatch so rows > 65535 (e.g. the 128256-row lm_head) are covered
     // instead of being silently dropped by the vkCmdDispatch x limit (65535).
+    stage("dispatch_record_begin", cmd);
     if (useTiled4x) {
         vkCmdDispatch(cmd, (dispatchPush.rows + 3u) / 4u, 1, 1);
     } else {
@@ -3530,8 +3546,10 @@ bool VulkanCompute::dispatchQuant(
         ++q4kParityNext_;
     }
     prevPipelineType_ = currPipeline;
+    stage("dispatch_record_end", cmd);
 
-    if (!own) return true;
+    if (!own) { stage("fused_recorded", cmd); return true; }
+    stage("standalone_submit", cmd);
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
                          dispatchPush.weightBytes, workEpoch_, nullptr);
 }
