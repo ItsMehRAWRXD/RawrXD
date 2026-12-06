@@ -256,9 +256,10 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
     const auto nextByte = [&]() -> uint8_t { return in < encBytes ? enc[in++] : 0; };
     // Fenwick tree over freq (1-indexed) for O(log 256) prefix search, replacing
     // the O(sym) linear scan. Arithmetic is identical (same freq/total/rescale).
-    uint32_t bit[257]; for (int i = 0; i <= 256; ++i) bit[i] = 0;
-    for (int i = 0; i < 256; ++i) bit[i + 1] = 1;
-    for (int i = 1; i <= 256; ++i) { int j = i + (i & -i); if (j <= 256) bit[j] += bit[i]; }
+    // Unit frequencies imply each Fenwick node equals its low bit.
+    uint32_t bit[257];
+    bit[0] = 0;
+    for (int i = 1; i <= 256; ++i) bit[i] = static_cast<uint32_t>(i & -i);
     const auto bitUpdate = [&](int idx, uint32_t delta) { for (int i = idx + 1; i <= 256; i += i & -i) bit[i] += delta; };
     const auto bitFind = [&](uint32_t v, uint32_t& sumOut) -> int {
         // Preserve the legacy out-of-range result; valid symbols need only
@@ -286,7 +287,7 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
         freq[sym] += 32; total += 32; bitUpdate(sym, 32);
         if (total > (1u << 24)) {
             total = 0;
-            for (int j = 0; j <= 256; ++j) bit[j] = 0;
+            bit[0] = 0; // Every other node is overwritten below.
             for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; bit[j + 1] = freq[j]; }
             for (int j = 1; j <= 256; ++j) { int k = j + (j & -j); if (k <= 256) bit[k] += bit[j]; }
         }
