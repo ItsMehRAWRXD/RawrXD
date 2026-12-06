@@ -46,7 +46,7 @@ bool DialogBoxWithInput(LPCWSTR title, LPCWSTR prompt, LPWSTR buffer, int buffer
     static const wchar_t cls[] = L"RawrXD.InputDialog";
     static ATOM atom = [] {
         WNDCLASSW wc{}; wc.lpfnWndProc = InputProc; wc.hInstance = GetModuleHandleW(nullptr);
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(OCR_NORMAL)); wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         wc.lpszClassName = cls; return RegisterClassW(&wc);
     }();
     if (!atom) return false;
