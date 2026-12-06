@@ -107,10 +107,8 @@ void Win32IDE::onHoverTimer() {
     int col = m_hoverState.column;
 
     // Background thread: request LSP hover
-    std::thread([this, line, col]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-        std::string uri = filePathToUri(m_currentFile);
+    spawnDetached([this, line, col]() {
+                std::string uri = filePathToUri(m_currentFile);
         LSPHoverInfo hover = lspHover(uri, line, col);
 
         if (!hover.contents.empty()) {
@@ -121,7 +119,7 @@ void Win32IDE::onHoverTimer() {
         } else {
             m_hoverState.pending = false;
         }
-    }).detach();
+    });
 }
 
 // ── Hover result ready ─────────────────────────────────────────────────────

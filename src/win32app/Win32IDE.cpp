@@ -10729,10 +10729,8 @@ void Win32IDE::analyzeScript()
 
     // Asynchronous analysis to avoid blocking UI
 
-    std::thread([this, script]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-
+    spawnDetached([this, script]() {
+        
         if (m_nativeEngine) {
 
             std::string prompt = "Analyze the following script and report potential bugs, security issues, and improvements:\n\n" + script;
@@ -10755,7 +10753,7 @@ void Win32IDE::analyzeScript()
 
         }
 
-    }).detach();
+    });
 
 }
 
@@ -15799,9 +15797,7 @@ void Win32IDE::generateResponseAsync(
 
     if (m_inferenceWatchdog.joinable()) m_inferenceWatchdog.join();
     m_inferenceWatchdog = std::thread([this, requestGeneration, callback]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-        for (int i = 0; i < 600; ++i) {
+                for (int i = 0; i < 600; ++i) {
             if (m_activeInferenceGeneration.load(std::memory_order_acquire) != requestGeneration) return;
             Sleep(100);
         }
@@ -15817,9 +15813,7 @@ void Win32IDE::generateResponseAsync(
                                      requestMaxTokens, requestContextTokens, reasoningMode,
 
                                      webBrowsingEnabled, requestGeneration]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-
+        
         auto finishIfCurrent = [this, callback, requestGeneration](
 
             const std::string& result, bool success) {
@@ -18721,9 +18715,7 @@ const bool forcedLocalFile = !forcedLocalPath.empty() &&
     m_modelDiscoveryThread = std::thread([this, mainWindow, generationID, cancel,
 
                                           workspaceRoot = std::move(workspaceRoot)]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-
+        
         auto postPayload = [mainWindow, generationID, cancel](
 
                 std::vector<ChatModelEntry> models, bool mergeOnly) {

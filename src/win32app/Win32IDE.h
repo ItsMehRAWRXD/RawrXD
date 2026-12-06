@@ -3477,4 +3477,27 @@ private:
     };
 
     bool isShuttingDown() const { return m_shuttingDown.load(std::memory_order_acquire); }
+
+    std::shared_ptr<DetachedThreadGuard> reserveDetachedWorker() {
+        return std::make_shared<DetachedThreadGuard>(
+            m_activeDetachedThreads, m_shuttingDown,
+            m_detachedThreadsMutex, m_detachedThreadsCv);
+    }
+
+    // Reserves ownership BEFORE creating the OS thread.  The reservation is
+    // captured by the thread and released exactly once on every exit path.
+    template <typename Fn>
+    bool spawnDetached(Fn&& fn) {
+        auto reservation = reserveDetachedWorker();
+        if (!reservation || reservation->cancelled) return false;
+        try {
+            std::thread([reservation, f = std::forward<Fn>(fn)]() mutable {
+                if (!reservation || reservation->cancelled) return;
+                f();
+            }).detach();
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
 };

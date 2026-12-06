@@ -397,10 +397,8 @@ void Win32IDE::tickChatSmoke() {
         // Watchdog thread: the UI thread can block, so the timer alone cannot
         // guarantee a failure receipt. It never exits on first tokens; it only
         // writes intermediate progress and, at the deadline, a final FAIL.
-        std::thread([this] {
-            DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-            if (_detachedGuard.cancelled) return;
-            const ULONGLONG t0 = GetTickCount64();
+        spawnDetached([this] {
+                        const ULONGLONG t0 = GetTickCount64();
             while (GetTickCount64() - t0 < 180000ull) {
                 if (m_chatSmokeFinalized.load(std::memory_order_acquire)) return;
                 if (m_chatSmokeSawTokens && !m_chatSmokeWatchdogTokensWritten) {
@@ -418,7 +416,7 @@ std::ofstream rec(m_chatSmokeReceiptPath, std::ios::app);
                 rec.close();
             }
             ::ExitProcess(2u);
-        }).detach();
+        });
         m_chatSmokePhase = 1;
         return;
     }

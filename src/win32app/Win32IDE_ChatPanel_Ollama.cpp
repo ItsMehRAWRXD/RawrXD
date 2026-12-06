@@ -135,10 +135,8 @@ void Win32IDE::fetchOllamaModelsAsync()
     if (GetEnvironmentVariableA("RAWRXD_DISABLE_OLLAMA_FETCH", skip, sizeof(skip)) > 0 && skip[0] == '1')
         return;
 
-    std::thread([this]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-        std::string response = HttpRequest("localhost", 11434, OLLAMA_API_TAGS);
+    spawnDetached([this]() {
+                std::string response = HttpRequest("localhost", 11434, OLLAMA_API_TAGS);
         
         if (response.empty()) {
             OutputDebugStringA("[Ollama] Failed to fetch models - is Ollama running?\n");
@@ -168,7 +166,7 @@ void Win32IDE::fetchOllamaModelsAsync()
             snprintf(buf, sizeof(buf), "[Ollama] JSON parse error: %s\n", e.what());
             OutputDebugStringA(buf);
         }
-    }).detach();
+    });
 }
 
 // ============================================================================
@@ -231,10 +229,8 @@ void Win32IDE::sendChatMessageToOllama(const std::string& message,
     std::string requestJson = requestBody.dump();
     
     // Launch async request
-    std::thread([this, requestJson, callback]() {
-        DetachedThreadGuard _detachedGuard(m_activeDetachedThreads, m_shuttingDown, m_detachedThreadsMutex, m_detachedThreadsCv);
-        if (_detachedGuard.cancelled) return;
-        HINTERNET hSession = WinHttpOpen(L"RawrXD-IDE/1.0", 
+    spawnDetached([this, requestJson, callback]() {
+                HINTERNET hSession = WinHttpOpen(L"RawrXD-IDE/1.0", 
             WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
             WINHTTP_NO_PROXY_NAME, 
             WINHTTP_NO_PROXY_BYPASS, 0);
@@ -340,7 +336,7 @@ void Win32IDE::sendChatMessageToOllama(const std::string& message,
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
         
-    }).detach();
+    });
 }
 
 // ============================================================================
