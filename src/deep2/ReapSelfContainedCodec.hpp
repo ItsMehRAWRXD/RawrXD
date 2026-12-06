@@ -1904,7 +1904,7 @@ public:
             return true;
         }
         FILE* f = threadFile();
-        if (i > (UINT64_MAX-recordStart_)/29ull || !f || !seekFile(f, recordStart_ + i * 29ull) || !read64(f, r.logicalOffset) || !read64(f, r.payloadOffset) ||
+        if (recordStart_>uint64_t(INT64_MAX) || i > (uint64_t(INT64_MAX)-recordStart_)/29ull || !f || !seekFile(f, recordStart_ + i * 29ull) || !read64(f, r.logicalOffset) || !read64(f, r.payloadOffset) ||
             !read32(f, r.decodedBytes) || !read32(f, r.encodedBytes) || !read32(f, r.ref)) return false;
         uint8_t e = 0; if (std::fread(&e,1,1,f) != 1 || e>static_cast<uint8_t>(Enc::Lz)) return false; r.enc = static_cast<Enc>(e); return true;
     }
