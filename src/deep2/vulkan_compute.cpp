@@ -11810,17 +11810,28 @@ std::vector<int> VulkanCompute::SubmitEntropyLeaseBatch(
     std::vector<BlockReq> reqs;
     reqs.reserve(blocks.size());
     for (const auto& b : blocks) {
-        if (!b.encoded || b.encodedBytes == 0 || b.decodedBytes == 0) return {};
+        if (!b.encoded || b.encodedBytes == 0 || b.decodedBytes == 0 ||
+            b.decodedBytes > UINT32_MAX || b.encodedBytes > UINT32_MAX) return {};
         BlockKey key{};
         key.hash = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(b.encoded)) ^
                    (static_cast<uint64_t>(b.encodedBytes) << 17);
         key.decBytes = static_cast<uint32_t>(b.decodedBytes);
         reqs.push_back({key, b.encoded, b.encodedBytes});
     }
+    // Allocate the return storage before acquiring device resources.
+    std::vector<int> leases(blocks.size(), -1);
     const auto results = SubmitBlockBatch(reqs);
-    std::vector<int> leases;
-    leases.reserve(results.size());
-    for (const auto& r : results) leases.push_back(r.ok ? r.lease : -1);
+    bool complete = results.size() == blocks.size();
+    for (const auto& r : results)
+        if (!r.ok || r.lease < 0) complete = false;
+    if (!complete) {
+        // Every successful completion owns one reference on THIS backend.
+        // Do not return a partially acquired batch to the package reader.
+        for (const auto& r : results)
+            if (r.ok && r.lease >= 0) ReleaseDeviceLease(r.lease);
+        return {};
+    }
+    for (size_t i = 0; i < results.size(); ++i) leases[i] = results[i].lease;
     return leases;
 }
 
