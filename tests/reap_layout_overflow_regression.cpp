@@ -62,5 +62,14 @@ int main() {
     auto malformed = tensors;
     malformed[0].shape = {0};
     if (planLayout(malformed, types, 4096, 64).ok) return 22;
+
+    // Exercise the default GGUF alignment and the empty-layout boundary.
+    const auto aligned32 = planLayout(pair, {12, 12}, 4096, 32);
+    if (!aligned32.ok || aligned32.tensors[1].dstRelOffset != 160 ||
+        aligned32.tensors[1].padBefore != 16 ||
+        aligned32.totalPhysicalBytes != 4336) return 23;
+    const auto empty = planLayout({}, {}, 4096, 32);
+    if (!empty.ok || empty.totalPhysicalBytes != 4096 ||
+        !empty.tensors.empty() || empty.payloadBytes || empty.paddingBytes) return 24;
     return 0;
 }
