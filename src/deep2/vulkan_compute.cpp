@@ -11413,12 +11413,31 @@ bool VulkanCompute::EnsureEntropyContextsLocked() {
 int VulkanCompute::AcquireEntropyContext() {
     std::unique_lock<std::mutex> lk(entropyCtxMu_);
     if (!EnsureEntropyContextsLocked()) return -1;
-    // A failed fence wait quarantines its context until completion is observed.
-    // Bound admission wait even if every context is quarantined.
-    if (!entropyCtxCv_.wait_for(lk, std::chrono::seconds(30), [this] {
-        for (const auto& c : entropyContexts_) if (!c.busy) return true;
-        return false;
-    })) return -1;
+    // Reclaim only abandoned/cancelled submissions, never a live ticket.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    for (;;) {
+        for (auto& c : entropyContexts_) {
+            if (!c.busy || !c.inFlight || !c.cancelled || !c.fence) continue;
+            if (vkGetFenceStatus(device_, c.fence) != VK_SUCCESS) continue;
+            vkDestroyFence(device_, c.fence, nullptr);
+            if (c.cmd) vkFreeCommandBuffers(device_, c.cmdPool, 1, &c.cmd);
+            c.fence = VK_NULL_HANDLE;
+            c.cmd = VK_NULL_HANDLE;
+            vkResetDescriptorPool(device_, c.descPool, 0);
+            entropyBudget_.outstandingBytes -=
+                std::min(entropyBudget_.outstandingBytes, c.decBytes);
+            c.decBytes = 0;
+            c.inFlight = false;
+            c.cancelled = false;
+            c.busy = false;
+        }
+        bool available = false;
+        for (const auto& c : entropyContexts_) if (!c.busy) { available = true; break; }
+        if (available) break;
+        if (std::chrono::steady_clock::now() >= deadline) return -1;
+        entropyCtxCv_.wait_until(lk, std::min(deadline,
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
+    }
     for (size_t i = 0; i < entropyContexts_.size(); ++i) {
         if (!entropyContexts_[i].busy) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
     }
@@ -11535,16 +11554,14 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
         vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
         vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
     }
+    std::lock_guard<std::mutex> lk(entropyCtxMu_);
     ctx.cmd = cmd;
     ctx.fence = fence;
-    ctx.decBytes = decBytes;   // result stays device-resident in ctx.dec (G06)
+    ctx.decBytes = decBytes;
     ctx.inFlight = true;
     ctx.cancelled = false;
     ++ctx.generation;
-    {
-        std::lock_guard<std::mutex> lk(entropyCtxMu_);
-        entropyBudget_.outstandingBytes += decBytes;
-    }
+    entropyBudget_.outstandingBytes += decBytes;
     return EncodeTicket(ctx.generation, ctxIdx);   // generation-safe handle
 }
 
@@ -11573,6 +11590,7 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
         // Keep the busy context and its submission intact. The same ticket
         // may be completed again; never recycle a pending command buffer.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ctx.cancelled = true; // failed completion abandons the result
         ctx.inFlight = true;
         return false;
     }
@@ -11690,6 +11708,7 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
     if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ctx.cancelled = true; // failed completion abandons the result
         ctx.inFlight = true;
         return -1;
     }
