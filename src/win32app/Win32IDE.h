@@ -1831,7 +1831,7 @@ void stopVoiceListening();
     int m_buildProblemCount = 0;
     void syncEditorToGpuSurface();
     void initializeEditorSurface();
-    static LRESULT CALLBACK EditorSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+    LRESULT CALLBACK EditorSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
     static constexpr const wchar_t* kEditorWndProp = L"RawrXD_IDE_PTR";
     static constexpr const wchar_t* kEditorProcProp = L"RawrXD_EDITOR_PROC";
     TerminalPane* findTerminalPane(int paneId);

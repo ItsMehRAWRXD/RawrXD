@@ -20034,3 +20034,29 @@ m_inferenceStopRequested = true;
 
 
 
+
+LRESULT CALLBACK Win32IDE::EditorSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    auto* ide = reinterpret_cast<Win32IDE*>(GetPropW(hwnd, kEditorWndProp));
+    WNDPROC original = reinterpret_cast<WNDPROC>(GetPropW(hwnd, kEditorProcProp));
+
+    switch (uMsg) {
+    case WM_PAINT:
+    case WM_ERASEBKGND:
+        return 0;
+    case WM_SETFOCUS:
+        HideCaret(hwnd);
+        break;
+    case WM_DESTROY:
+        if (original) SetWindowLongPtr(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(original));
+        RemovePropW(hwnd, kEditorWndProp);
+        RemovePropW(hwnd, kEditorProcProp);
+        if (ide) ide->m_editorHooksInstalled = false;
+        break;
+    default:
+        break;
+    }
+
+    if (original) return CallWindowProcW(original, hwnd, uMsg, wParam, lParam);
+    return DefWindowProcW(hwnd, uMsg, wParam, lParam);
+}
