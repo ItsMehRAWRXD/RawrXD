@@ -440,7 +440,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     applyUserDataDirFromCmdLine(lpCmdLine);
 
     const bool smokeExit = lpCmdLine && std::strstr(lpCmdLine, "--smoke-exit") != nullptr;
+    std::string smokeReport;
     if (smokeExit) {
+        const char* p = std::strstr(lpCmdLine, "--smoke-report");
+        if (p) {
+            p += 14;
+            while (*p == ' ' || *p == '=') ++p;
+            while (*p && *p != ' ') smokeReport += *p++;
+        }
         SetEnvironmentVariableA("RAWRXD_SMOKE_EXIT", "1");
         startupTrace("smoke-exit requested");
     }
@@ -962,6 +969,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     startupTrace("entering message loop");
     int rc = ide.runMessageLoop();
     LOG_INFO("Message loop exited with code " + std::to_string(rc));
+    if (smokeExit && !smokeReport.empty()) {
+        std::ofstream out(smokeReport, std::ios::trunc);
+        if (out) {
+            out << "SMOKE_EXIT=PASS\nEXIT_CODE=" << rc << "\n";
+            out.close();
+        }
+    }
     if (extQuit) {
         // Skip ~Win32IDE join of discovery/HTTP workers past smoke WaitForExit.
         startupTrace("ext-quit ExitProcess");
