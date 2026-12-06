@@ -2074,6 +2074,7 @@ public:
                 if (span.lease >= 0) gpuLeaseRelease_(span.lease);
             out.clear();
         };
+        try {
         if (mixedCodec) {
             // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
@@ -2180,6 +2181,10 @@ public:
         }
         drtTrace("ok");
         return true;
+        } catch (...) {
+            releaseAcquired();
+            return false;
+        }
     }
     // G07: contiguous device assembly. Reconstructs the range into spans, then
     // allocates a contiguous device buffer of `bytes` and copies each span into
