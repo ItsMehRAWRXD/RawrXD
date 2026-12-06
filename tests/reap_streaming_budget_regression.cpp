@@ -276,10 +276,10 @@ int main(){
  // Hold the source until both leader and follower reserve ownership.
  StreamingPipeline coalesced(4,4);
  std::atomic<bool> entered{false}, unblock{false};
- std::atomic<unsigned> reads{0};
+ std::atomic<unsigned> coalescedReads{0};
  if(!coalesced.SetInFlightLimit(2)||
     !coalesced.RegisterReader(0,desc,[&](uint64_t off,uint8_t* dst,size_t len) {
-        ++reads; entered=true;
+        ++coalescedReads; entered=true;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
         while(!unblock && std::chrono::steady_clock::now()<deadline)std::this_thread::yield();
         if(!unblock || off>data.size() || len>data.size()-off)return false;
@@ -302,7 +302,7 @@ int main(){
      !coalesced.AcquireParallelInFlight(0,1,cg,&extra,&ep);
  unblock=true;lead.join();follow.join();
  if(!started||!joined||!boundedOk)return 96;
- if(!leaderOk||!followerOk||reads!=1||!lp||lp!=fp||lp[0]!=1||
+ if(!leaderOk||!followerOk||coalescedReads!=1||!lp||lp!=fp||lp[0]!=1||
     leader.nonce==follower.nonce||coalesced.InFlightCount()!=2)return 97;
  if(coalesced.ReservedOwnershipCount()||coalesced.ParallelReservedBytes()||
     coalesced.LoadingExpertCount()||coalesced.ResidencyUsed()!=4)return 98;
