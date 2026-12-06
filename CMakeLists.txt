@@ -7802,7 +7802,7 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
   # Q4_0 GPU Parity Test - standalone validation of GGML type 2 (Q4_0) format
   # through the active Deep2 Vulkan backend. Tests dequantization reference
   # accuracy and GPU GEMV dispatch across column counts 32, 64, 96, 2048.
-  if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q4_0_gpu_parity_test.cpp")
+  if(ENABLE_VULKAN AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q4_0_gpu_parity_test.cpp")
       add_executable(q4_0_gpu_parity_test
           src/deep2/q4_0_gpu_parity_test.cpp
       )
@@ -7831,7 +7831,7 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
   # Production-path Q5_K stress harness. It calls the same Deep2 Vulkan
   # DispatchGemvQuant(type=13) entry used by Kimi, and compares each result
   # against ggml's independent Q5_K dequantizer before repeating dispatches.
-  if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q5k_gpu_stress.cpp")
+  if(ENABLE_VULKAN AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q5k_gpu_stress.cpp")
       add_executable(deep2_q5k_gpu_stress
           src/deep2/q5k_gpu_stress.cpp
           # DispatchGemvQuant shares the production VulkanCompute object,
