@@ -699,7 +699,7 @@ struct StreamingEncoder {
     FILE* bin = nullptr;
     uint64_t logical = 0, payloadBytes = 0, recordCount = 0;
     std::unordered_map<uint64_t, uint32_t> dict;
-    size_t dictCap = 8192; // bounded cache; overflow falls back to RAW (correctness unaffected)
+    size_t dictCap = 8192; // bounded candidate index; only exact raw matches are reused
     bool ok = true;
 
     void close() noexcept {
@@ -725,13 +725,48 @@ struct StreamingEncoder {
         if (!idx || !bin || (!data && n) || logical > UINT64_MAX-n || recordCount==UINT64_MAX) { ok=false; return; }
         if (!n) return;
         // Delegate to the canonical verified block codec (single source of truth).
-        // A fresh Encoder per block keeps memory bounded and avoids cross-block
-        // dictionary state; all ten encodings except Dictionary are produced by
-        // the same arithmetic that passes the 1098/1098 in-memory self-test.
+        // Encode locally, then reuse an earlier raw block only after exact byte comparison.
         Encoder e;
         e.encodeBlock(data, n);
         if (e.records.size()!=1) { ok=false; return; }
-        const BlockRec& r = e.records[0];
+        BlockRec r = e.records[0];
+        const uint64_t hash = BlockHash(data,n);
+        const auto candidate = dict.find(hash);
+        if (r.enc==Enc::Raw && candidate!=dict.end()) {
+            const uint64_t pos=12+uint64_t(candidate->second)*32;
+            uint64_t lo=0, po=0;
+            uint32_t dec=0, eb=0, ref=0;
+            uint8_t kind=0;
+#ifdef _WIN32
+            const bool seekIndex=_fseeki64(idx,static_cast<int64_t>(pos),SEEK_SET)==0;
+#else
+            const bool seekIndex=fseeko(idx,static_cast<off_t>(pos),SEEK_SET)==0;
+#endif
+            if (!seekIndex || !RU64(idx,lo) || !RU64(idx,po) || !RU32(idx,dec) ||
+                !RU32(idx,eb) || !RU32(idx,ref) || std::fread(&kind,1,1,idx)!=1) { ok=false; return; }
+            if (kind==static_cast<uint8_t>(Enc::Raw) && dec==n && eb==n &&
+                po<=payloadBytes && n<=payloadBytes-po && po<=uint64_t(INT64_MAX)) {
+#ifdef _WIN32
+                if (_fseeki64(bin,static_cast<int64_t>(po),SEEK_SET)!=0) { ok=false; return; }
+#else
+                if (fseeko(bin,static_cast<off_t>(po),SEEK_SET)!=0) { ok=false; return; }
+#endif
+                uint8_t chunk[4096];
+                bool equal=true;
+                for (uint64_t off=0;off<n;) {
+                    const size_t take=static_cast<size_t>((n-off)<sizeof(chunk)?(n-off):sizeof(chunk));
+                    if (std::fread(chunk,1,take,bin)!=take) { ok=false; return; }
+                    if (std::memcmp(chunk,data+off,take)!=0) { equal=false; break; }
+                    off+=take;
+                }
+                if (equal) { r.enc=Enc::Dictionary; r.ref=candidate->second; r.encodedBytes=0; r.payloadOffset=0; }
+            }
+#ifdef _WIN32
+            if (_fseeki64(idx,0,SEEK_END)!=0 || _fseeki64(bin,0,SEEK_END)!=0) { ok=false; return; }
+#else
+            if (fseeko(idx,0,SEEK_END)!=0 || fseeko(bin,0,SEEK_END)!=0) { ok=false; return; }
+#endif
+        }
         if (r.decodedBytes!=n || r.payloadOffset>e.payload.size() || r.encodedBytes>e.payload.size()-r.payloadOffset || payloadBytes>UINT64_MAX-r.encodedBytes) { ok=false; return; }
         const uint64_t payloadOff = payloadBytes;
         if (r.encodedBytes &&
@@ -740,6 +775,7 @@ struct StreamingEncoder {
         if(!WU64(idx,logical)||!WU64(idx,payloadOff)||!WU32(idx,n)||!WU32(idx,r.encodedBytes)||!WU32(idx,r.ref)) { ok=false; return; }
         uint8_t eb=(uint8_t)r.enc; if(std::fwrite(&eb,1,1,idx)!=1){ok=false;return;}
         uint8_t pad[3]={0,0,0}; if(std::fwrite(pad,1,3,idx)!=3){ok=false;return;}
+        if (r.enc==Enc::Raw && recordCount<=UINT32_MAX && dict.size()<dictCap) dict.emplace(hash,static_cast<uint32_t>(recordCount));
         logical += n; ++recordCount;
     }
     bool finalize() {
