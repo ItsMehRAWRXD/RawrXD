@@ -872,7 +872,9 @@ endif()
 # Discovers every model installed in the local ollama store, parses each blob
 # architecturally (any arch, any ggml quant, any tensor layout) and runs a real
 # ggml op on the model's own weights - so Deep2 works regardless of model.
-find_package(Vulkan QUIET)
+if(ENABLE_VULKAN)
+    find_package(Vulkan QUIET)
+endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/gguf_universal_probe.cpp")
     add_executable(gguf_universal_probe tools/gguf_universal_probe.cpp)
     target_include_directories(gguf_universal_probe PRIVATE
@@ -906,12 +908,15 @@ find_package(Vulkan QUIET)
 # The repo's include/ ships a vulkan/vulkan.h STUB (no vk* entry points), which
 # FindVulkan is happy to resolve. Point the target at the real SDK instead:
 # VULKAN_SDK (set by the SDK installer) wins over the discovered stub path.
-set(_rawrxd_vk_sdk_inc "$ENV{VULKAN_SDK}/Include")
-if(NOT EXISTS "${_rawrxd_vk_sdk_inc}/vulkan/vulkan.h")
-    set(_rawrxd_vk_sdk_inc "${Vulkan_INCLUDE_DIRS}")
-endif()
-if(NOT EXISTS "${_rawrxd_vk_sdk_inc}/vulkan/vulkan.h")
-    set(_rawrxd_vk_sdk_inc "")
+set(_rawrxd_vk_sdk_inc "")
+if(ENABLE_VULKAN)
+    set(_rawrxd_vk_sdk_inc "$ENV{VULKAN_SDK}/Include")
+    if(NOT EXISTS "${_rawrxd_vk_sdk_inc}/vulkan/vulkan.h")
+        set(_rawrxd_vk_sdk_inc "${Vulkan_INCLUDE_DIRS}")
+    endif()
+    if(NOT EXISTS "${_rawrxd_vk_sdk_inc}/vulkan/vulkan.h")
+        set(_rawrxd_vk_sdk_inc "")
+    endif()
 endif()
 message(STATUS "profiler gate: Vulkan_FOUND=${Vulkan_FOUND} vulkan_include='${_rawrxd_vk_sdk_inc}'")
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_token_profiler.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
@@ -7802,7 +7807,7 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
   # Q4_0 GPU Parity Test - standalone validation of GGML type 2 (Q4_0) format
   # through the active Deep2 Vulkan backend. Tests dequantization reference
   # accuracy and GPU GEMV dispatch across column counts 32, 64, 96, 2048.
-  if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q4_0_gpu_parity_test.cpp")
+  if(ENABLE_VULKAN AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q4_0_gpu_parity_test.cpp")
       add_executable(q4_0_gpu_parity_test
           src/deep2/q4_0_gpu_parity_test.cpp
       )
@@ -7831,7 +7836,7 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
   # Production-path Q5_K stress harness. It calls the same Deep2 Vulkan
   # DispatchGemvQuant(type=13) entry used by Kimi, and compares each result
   # against ggml's independent Q5_K dequantizer before repeating dispatches.
-  if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q5k_gpu_stress.cpp")
+  if(ENABLE_VULKAN AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q5k_gpu_stress.cpp")
       add_executable(deep2_q5k_gpu_stress
           src/deep2/q5k_gpu_stress.cpp
           # DispatchGemvQuant shares the production VulkanCompute object,
