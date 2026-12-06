@@ -44,9 +44,14 @@ targets:
   allowed.
 - An unrelated target; it must remain untouched.
 
-The fixture asserts exactly one counter TU on each direct-Vulkan target and
-then links both executables. It uses small fixture implementations and does
-not link or impersonate the production engine.
+The fixture asserts exactly one counter TU on each direct-Vulkan target,
+checks that unrelated targets remain untouched, calls the closure twice to
+prove idempotence, and exercises a nested CMake directory. It builds and runs
+the missing-owner, existing-owner, unrelated, and nested executables through
+CTest. A separate negative configure deliberately adds the owner TU twice and
+requires the helper to reject that target with the duplicate-source diagnostic.
+The fixture uses small isolated implementations and does not link or
+impersonate the production engine.
 
 Manual invocation from a configured build tree:
 
@@ -65,8 +70,9 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The isolated fixture verifies the CMake source-ownership rule. It does not prove
-that the production targets compile or link. A successful production target
+The isolated fixture verifies the CMake source-ownership rule and its positive,
+negative, idempotence, and nested-directory behavior. It does not prove that
+the production targets compile or link. A successful production target
 link is required to close the original LNK2001. Full-build, CTest, physical GPU,
 and real-model results must be recorded separately. No result is certified by
 this source change alone.
