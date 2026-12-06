@@ -8,7 +8,10 @@ function(rawrxd_close_deep2_direct_vulkan_linkage root_dir)
     get_filename_component(_rawrxd_root "${root_dir}" ABSOLUTE)
     set(_rawrxd_counter "${_rawrxd_root}/src/deep2/MoEPlaceLiveCounters.cpp")
     set(_rawrxd_vulkan "${_rawrxd_root}/src/deep2/vulkan_compute.cpp")
-    get_property(_rawrxd_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    # Bind enumeration explicitly to the caller's directory. This matters
+    # when the helper is invoked from a nested CMakeLists.txt.
+    get_property(_rawrxd_targets DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        PROPERTY BUILDSYSTEM_TARGETS)
     set(_rawrxd_direct_targets)
 
     foreach(_rawrxd_target IN LISTS _rawrxd_targets)
