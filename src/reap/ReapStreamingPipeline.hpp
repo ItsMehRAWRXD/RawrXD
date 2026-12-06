@@ -54,12 +54,19 @@ public:
         }
         if (!expertBytes_ || expertBytes_ > budget_ ||
             expertBytes_ > std::numeric_limits<size_t>::max()) return false;
+        // Residency budget excludes one transactional read window. Reject
+        // configurations whose combined payload bound cannot be represented.
+        if (expertBytes_ > std::numeric_limits<uint64_t>::max() - budget_) return false;
+        bool residencyMutation = false;
         // Acquire into a temporary window before changing residency. A reader
         // failure must not evict or invalidate an otherwise healthy cache.
         try {
             std::vector<uint8_t> buf(static_cast<size_t>(expertBytes_));
             if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) return false;
-            if (!res_.Admit(layer, expert, expertBytes_)) return false;
+            residencyMutation = true;
+            if (!res_.Admit(layer, expert, expertBytes_)) {
+                ResetCache(); return false;
+            }
             for (auto i = cache_.begin(); i != cache_.end();) {
                 if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
                     i = cache_.erase(i);
@@ -68,14 +75,22 @@ public:
             auto inserted = cache_.emplace(key, std::move(buf));
             *out = inserted.first->second.data(); ++misses_; return true;
         } catch (...) {
-            // Uncertain allocation failures fail closed; never clear unrelated
-            // valid cache entries merely because a source read failed.
+            // Before admission, source/allocation failure leaves cache intact.
+            // After admission, an exception can desynchronize the LRU and map.
+            if (residencyMutation) ResetCache();
             return false;
         }
     }
     uint64_t Hits() const noexcept { return hits_; }
     uint64_t Misses() const noexcept { return misses_; }
     uint64_t ResidencyUsed() const noexcept { return res_.Used(); }
+    // Maximum logical payload bytes, excluding container/allocator overhead.
+    // Zero denotes an invalid or overflowing configuration.
+    uint64_t PayloadBudget() const noexcept {
+        if (!expertBytes_ || expertBytes_ > budget_ ||
+            expertBytes_ > std::numeric_limits<uint64_t>::max() - budget_) return 0;
+        return budget_ + expertBytes_;
+    }
 private:
     void ResetCache() {
         cache_.clear();
