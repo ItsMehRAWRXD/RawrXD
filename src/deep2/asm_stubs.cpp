@@ -157,6 +157,14 @@ void RegisterIQKernels() {
 // Value = (-1)^sign * 2^(exp-1) * (1 + mantissa * 0.5) * block_scale
 //   where exp is 2-bit biased by 1, mantissa is 1 bit
 // ============================================================================
+// E2M1 magnitude: exponent zero encodes zero and the subnormal 0.5.
+static float decodeE2M1(uint8_t nibble) {
+    const unsigned exp=(nibble>>1)&3u, mant=nibble&1u;
+    const float magnitude=exp==0 ? 0.5f*float(mant) :
+        std::ldexp(1.0f+0.5f*float(mant),int(exp)-1);
+    return (nibble&8u) ? -magnitude : magnitude;
+}
+
 static void Dequant_NVFP4_AVX2(const uint8_t* weights, const float* scales,
                                float* output, size_t rows, size_t cols) {
     const size_t blockElems = 64;
@@ -176,15 +184,8 @@ static void Dequant_NVFP4_AVX2(const uint8_t* weights, const float* scales,
                 uint8_t byte = packed[byteIdx];
                 uint8_t nibble = (i % 2 == 0) ? (byte & 0x0F) : (byte >> 4);
 
-                uint8_t sign = (nibble >> 3) & 0x1;
-                uint8_t exp  = (nibble >> 1) & 0x3;
-                uint8_t mant = nibble & 0x1;
 
-                // NVFP4 E2M1: value = (-1)^sign * 2^(exp-1) * (1 + mant * 0.5)
-                float mantissa = 1.0f + static_cast<float>(mant) * 0.5f;
-                float exponent = (exp == 0) ? 0.5f : ldexpf(1.0f, exp - 1);
-                float val = exponent * mantissa;
-                if (sign) val = -val;
+                float val = decodeE2M1(nibble);
                 output[r * cols + elemStart + i] = val * blockScale;
             }
         }
@@ -215,14 +216,8 @@ static void NVFP4_GEMV_AVX2(const uint8_t* weights, const float* scales,
                 uint8_t byte = packed[byteIdx];
                 uint8_t nibble = (i % 2 == 0) ? (byte & 0x0F) : (byte >> 4);
 
-                uint8_t sign = (nibble >> 3) & 0x1;
-                uint8_t exp  = (nibble >> 1) & 0x3;
-                uint8_t mant = nibble & 0x1;
 
-                float mantissa = 1.0f + static_cast<float>(mant) * 0.5f;
-                float exponent = (exp == 0) ? 0.5f : ldexpf(1.0f, exp - 1);
-                float val = exponent * mantissa;
-                if (sign) val = -val;
+                float val = decodeE2M1(nibble);
 
                 acc += val * blockScale * input[elemStart + i];
             }
