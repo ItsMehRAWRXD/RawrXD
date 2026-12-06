@@ -1578,8 +1578,9 @@ public:
     void setGpuDecoderBatch(std::function<std::vector<int>(const std::vector<std::vector<uint8_t>>&, const std::vector<size_t>&)> fn) { gpuDecoderBatch_ = std::move(fn); }
     uint64_t recordCacheClock_ = 0;
 
-    void recordCacheTrimLocked() {
-        while (recordCacheBytes_ > recordCacheBudgetBytes_ && !recordCache_.empty()) {
+    void recordCacheTrimLocked(size_t incoming=0) {
+        const size_t limit=incoming<=recordCacheBudgetBytes_?recordCacheBudgetBytes_-incoming:0;
+        while (recordCacheBytes_ > limit && !recordCache_.empty()) {
             auto victim = recordCache_.end();
             for (auto it = recordCache_.begin(); it != recordCache_.end(); ++it)
                 if (victim == recordCache_.end() || it->second.hits < victim->second.hits ||
@@ -1606,7 +1607,8 @@ public:
         if (recordCache_.find(i) != recordCache_.end()) return;
         // G12: admission control. An entry larger than the whole budget is
         // rejected (backpressure); otherwise insert then evict to fit.
-        if (bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
+        if (!data || !bytes || bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
+        recordCacheTrimLocked(bytes);
         auto b = std::make_shared<const std::vector<uint8_t>>(data, data + bytes);
         recordCacheBytes_ += bytes;
         recordLru_.push_front(i);
