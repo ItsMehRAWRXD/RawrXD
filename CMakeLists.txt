@@ -6611,6 +6611,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
     # K-quant dot-product parity gate (Q8_K packing + Q4_K/Q6_K x Q8_K dots).
     # Compares Deep2's kernels against the vendored ggml reference in this
     # repository, so drift on either side fails the build.
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/ggml/include/ggml.h")
+        message(FATAL_ERROR
+            "kquant_dot_parity requires the vendored ggml headers at 3rdparty/ggml/include")
+    endif()
     add_executable(kquant_dot_parity src/deep2/test_kquant_dot_parity.cpp)
     target_include_directories(kquant_dot_parity PRIVATE
         ${CMAKE_SOURCE_DIR}/src/deep2
