@@ -2084,6 +2084,7 @@ public:
             }
             return complete;
         }
+        if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
             if (!decodeIntoDevice(item.index, lease)) { drtTrace("decode_into_device_fail"); return false; }
