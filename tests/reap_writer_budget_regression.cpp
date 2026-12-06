@@ -56,22 +56,22 @@ int main(){
  }
  {std::ofstream f(qsrc,std::ios::binary);f.write(reinterpret_cast<const char*>(qb.data()),qb.size());if(!f)return 12;}
  for(uint32_t type:{8u,12u}){
-     TransformOptions small,large;
-     small.authorizeRequant=true;large.authorizeRequant=true;
-     small.typeOverrides["blk.0.ffn_up.weight"]=type;
-     large.typeOverrides=small.typeOverrides;
-     small.payloadScratchBudget=8192;large.payloadScratchBudget=1u<<20;
+     TransformOptions boundedOptions,referenceOptions;
+     boundedOptions.authorizeRequant=true;referenceOptions.authorizeRequant=true;
+     boundedOptions.typeOverrides["blk.0.ffn_up.weight"]=type;
+     referenceOptions.typeOverrides=boundedOptions.typeOverrides;
+     boundedOptions.payloadScratchBudget=8192;referenceOptions.payloadScratchBudget=1u<<20;
      auto p1=root/("small-"+std::to_string(type)+".gguf");
      auto p2=root/("large-"+std::to_string(type)+".gguf");
-     auto x=writeTransformed(qsrc.string(),p1.string(),QuantProfile::PRESERVE,small);
-     auto y=writeTransformed(qsrc.string(),p2.string(),QuantProfile::PRESERVE,large);
-     if(!x.success||!y.success||x.peakPayloadScratchBytes>small.payloadScratchBudget||
+     auto x=writeTransformed(qsrc.string(),p1.string(),QuantProfile::PRESERVE,boundedOptions);
+     auto y=writeTransformed(qsrc.string(),p2.string(),QuantProfile::PRESERVE,referenceOptions);
+     if(!x.success||!y.success||x.peakPayloadScratchBytes>boundedOptions.payloadScratchBudget||
         x.transformedTensors!=1||read(p1)!=read(p2)){std::cerr<<x.error<<" "<<y.error;return 13;}
      uint64_t expected=type==8?8192/32*34:8192/256*144;
      if(x.outputBytes!=start+expected)return 14;
-     small.payloadScratchBudget=1;
+     boundedOptions.payloadScratchBudget=1;
      auto rejected=root/("rejected-"+std::to_string(type)+".gguf");
-     if(writeTransformed(qsrc.string(),rejected.string(),QuantProfile::PRESERVE,small).success||fs::exists(rejected))return 15;
+     if(writeTransformed(qsrc.string(),rejected.string(),QuantProfile::PRESERVE,boundedOptions).success||fs::exists(rejected))return 15;
  }
  TransformOptions loss;
  loss.typeOverrides["blk.0.ffn_up.weight"]=10;
