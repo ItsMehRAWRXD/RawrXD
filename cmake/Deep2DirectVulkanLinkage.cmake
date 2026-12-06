@@ -21,6 +21,13 @@ function(rawrxd_close_deep2_direct_vulkan_linkage root_dir)
 
     foreach(_rawrxd_target IN LISTS _rawrxd_targets)
         get_target_property(_rawrxd_sources ${_rawrxd_target} SOURCES)
+        # Relative SOURCES are interpreted relative to the directory in which
+        # the target was created, not necessarily the repository root or the
+        # directory from which this helper is called.
+        get_target_property(_rawrxd_target_source_dir ${_rawrxd_target} SOURCE_DIR)
+        if(NOT _rawrxd_target_source_dir)
+            set(_rawrxd_target_source_dir "${_rawrxd_target_directory}")
+        endif()
         set(_rawrxd_uses_vulkan FALSE)
         set(_rawrxd_counter_count 0)
 
@@ -29,7 +36,7 @@ function(rawrxd_close_deep2_direct_vulkan_linkage root_dir)
                 continue()
             endif()
             get_filename_component(_rawrxd_abs "${_rawrxd_source}"
-                ABSOLUTE BASE_DIR "${_rawrxd_root}")
+                ABSOLUTE BASE_DIR "${_rawrxd_target_source_dir}")
             if(_rawrxd_abs STREQUAL _rawrxd_vulkan)
                 set(_rawrxd_uses_vulkan TRUE)
             elseif(_rawrxd_abs STREQUAL _rawrxd_counter)
@@ -63,7 +70,7 @@ function(rawrxd_close_deep2_direct_vulkan_linkage root_dir)
                     continue()
                 endif()
                 get_filename_component(_rawrxd_abs "${_rawrxd_source}"
-                    ABSOLUTE BASE_DIR "${_rawrxd_root}")
+                    ABSOLUTE BASE_DIR "${_rawrxd_target_source_dir}")
                 if(_rawrxd_abs STREQUAL _rawrxd_counter)
                     math(EXPR _rawrxd_final_counter_count
                         "${_rawrxd_final_counter_count} + 1")
