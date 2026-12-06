@@ -1,0 +1,8 @@
+// Standalone scalar reference fixture; link with src/deep2/asm_stubs.cpp.
+// Exit zero only when the computed result matches the independent expectation.
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+extern "C" void Dequant_Q4_0_AVX2(const uint8_t*,const float*,float*,size_t,size_t);
+// Diagnostic for standard GGML Q4_0 layout, padded to avoid overread by legacy 20-byte implementation.
+int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6);}
