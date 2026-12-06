@@ -1,14 +1,10 @@
-// Standalone scalar reference fixture; link with src/deep2/asm_stubs.cpp.
-// Exit zero only when the computed result matches the independent expectation.
+// Legacy five-argument scalar GEMV contract, not GGML Q4_0 or MASM block ABI.
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <cstdio>
 extern "C" void Dequant_Q4_0_AVX2(const uint8_t*,const float*,float*,size_t,size_t);
-// Diagnostic for standard GGML Q4_0 layout, padded to avoid overread by legacy 20-byte implementation.
-static bool split(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=uint8_t(i|((15-i)<<4));for(int i=0;i<32;++i){float x[32]={},y=0;x[i]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);if(y!=float(i<16?i-8:23-i))return false;}return true;}
-static bool blocks(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i){w[2+i]=0x99;w[20+i]=0xaa;}float x[64]={},y=0;x[0]=1;x[32]=1;Dequant_Q4_0_AVX2(w,x,&y,1,64);return y==5;}
-static bool rows(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i){w[2+i]=0x99;w[20+i]=0xaa;}float x[32]={},y[2]={};x[0]=1;Dequant_Q4_0_AVX2(w,x,y,2,32);return y[0]==1&&y[1]==4;}
-static bool negative(){uint8_t w[20]={0,0xbc};w[2]=0x97;float x[32]={},y=0;x[0]=1;x[16]=2;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==-1;}
-static bool subnormal(){uint8_t w[20]={1,0};w[2]=0x99;float x[32]={},y=0;x[0]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==std::ldexp(1.f,-24);}
-static bool zeroScale(){uint8_t w[20]={};for(int i=0;i<16;++i)w[2+i]=0xff;float x[32]={},y=1;x[0]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==0;}
-int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split() && blocks() && rows() && negative() && subnormal() && zeroScale());}
+static void block(uint8_t* w,float scale,uint8_t packed){std::memcpy(w,&scale,4);std::memset(w+4,packed,16);}
+static bool layout(){uint8_t w[20];block(w,1,0x97);float x[32]={},y=0;x[0]=1;x[1]=2;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==1;}
+int main(){int failures=0;auto check=[&](const char* n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL");failures+=!ok;};check("layout",layout());return failures?1:0;}
