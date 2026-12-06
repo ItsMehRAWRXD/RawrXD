@@ -254,6 +254,25 @@ int main(int argc, char* argv[]) {
     // QG20-D: exercise the authoritative Deep2Engine certification adapter.
     // The historical RuntimeGraph path remains the default diagnostic path.
     if (productionAdapter) {
+        // Validate the reference input sequence before initializing any GPU.
+        // This sidecar binds position order, not model identity or producer trust.
+        if (!reference.empty()) {
+            std::ifstream manifest(std::filesystem::path(reference) / "reference_tokens.txt",
+                                   std::ios::binary | std::ios::ate);
+            if (!manifest || manifest.tellg() <= 0 || manifest.tellg() > 65536)
+                return finish(1, "FAIL_REFERENCE_TOKENS", "missing or oversized reference_tokens.txt");
+            const auto length = static_cast<size_t>(manifest.tellg());
+            std::string raw(length, '\0');
+            manifest.seekg(0);
+            if (!manifest.read(raw.data(), static_cast<std::streamsize>(length)))
+                return finish(1, "FAIL_REFERENCE_TOKENS", "cannot read reference token sequence");
+            try {
+                if (reap_capture::ParseTokens(raw) != tokens)
+                    return finish(1, "FAIL_REFERENCE_TOKENS", "reference input sequence differs");
+            } catch (const std::exception& e) {
+                return finish(1, "FAIL_REFERENCE_TOKENS", e.what());
+            }
+        }
         rawrxd_certify::ProductionCertifyAdapter adapter;
         if (!adapter.initialize()) {
             return finish(2, "BLOCKED_PRODUCTION_INIT",
