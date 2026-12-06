@@ -2051,12 +2051,19 @@ public:
         ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
         explicit operator bool() const noexcept{return ok_;}
     };
-    bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
-        if(depth>64||outBytes!=r.decodedBytes||!out)return false;
-        // Account explicit codec buffers, including dictionary child output
-        // and optional entropy validation. Caller-owned output is separate.
-        uint64_t scratch=r.encodedBytes;
-        if(r.enc==Enc::Dictionary||r.enc==Enc::Entropy)scratch+=r.decodedBytes;
+    bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
+        if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
+        Record r=initial;
+        while(r.enc==Enc::Dictionary) {
+            if(depth>=64 || r.ref>=i || r.encodedBytes!=0) return false;
+            i=r.ref;
+            ++depth;
+            if(!readRecord(i,r) || r.decodedBytes!=outBytes) return false;
+        }
+        // Raw, zero, constant and repeat decode directly into caller storage.
+        uint64_t scratch=0;
+        if(r.enc==Enc::Rle || r.enc==Enc::Lz || r.enc==Enc::Entropy) scratch=r.encodedBytes;
+        if(r.enc==Enc::Entropy)scratch+=r.decodedBytes;
         ScratchLease reservation(*this,scratch);
         if(!reservation)return false;
         // Opt-in actual elapsed decode time, not intervals between callers.
@@ -2090,7 +2097,7 @@ public:
         switch (r.enc) {
         case Enc::Zero: std::memset(out,0,outBytes); return true;
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
-        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; std::memcpy(out,p.data(),p.size()); size_t filled=p.size(); while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
+        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
@@ -2120,7 +2127,7 @@ public:
             }
             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=outBytes) return false; std::memcpy(out,base.data(),outBytes); return true; }
+        case Enc::Dictionary: return false; // resolved before dispatch
         default: return false;
         }
     }
