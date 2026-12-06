@@ -7027,7 +7027,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     add_executable(rawr-reap src/reap_cli.cpp src/reap_cli_contract.cpp
         src/deep2/ReapMoETransformer.cpp)
     if(TARGET deep2_engine_lib)
-        target_sources(rawr-reap PRIVATE src/reap/ReapRuntime.cpp)
         target_link_libraries(rawr-reap PRIVATE deep2_engine_lib)
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=1)
     else()
