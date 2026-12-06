@@ -1773,7 +1773,7 @@ public:
         if(ec) return;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
         static std::atomic<uint64_t> tmpSeq{0};
-        // Process-unique tag (heap address) + counter -> unique across processes.
+        // Address and counter are naming hints; exclusive creation rejects collisions.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
         uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
@@ -1784,8 +1784,8 @@ public:
         if(std::fflush(f)!=0) written=false;
         if(std::fclose(f)!=0) written=false;
         if(!written) { fs::remove(fs::path(tmp),ec); return; }
-        // Atomic replace: rename overwrites the target atomically (no pre-delete
-        // window) on both MSVC std::filesystem and POSIX.
+        // Publish by rename without pre-deleting an existing entry.
+        // If the platform rejects replacement, retain the existing entry.
         fs::rename(fs::path(tmp), fs::path(fn), ec);
         if(ec) { fs::remove(fs::path(tmp),ec); return; }
         recordDiskTrimLocked();
@@ -1951,6 +1951,7 @@ public:
                                 (unsigned long long)i, static_cast<unsigned>(r.enc),
                                 (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes,
                                 (unsigned long long)r.payloadOffset);
+        if(!r.decodedBytes) return false;
         // Resolve dictionary aliases before device dispatch; preserve the
         // requested record identity for the caller's logical span.
         uint64_t source=i;
@@ -1967,8 +1968,10 @@ public:
             std::vector<uint8_t> decoded;
             try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
             if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
-            leaseOut = gpuUpload_(decoded.data(), decoded.size());
-            return leaseOut >= 0;
+            const int acquired=gpuUpload_(decoded.data(),decoded.size());
+            if(acquired<0) return false;
+            leaseOut=acquired;
+            return true;
         }
         if (!gpuDecoderAsync_ || !r.encodedBytes || !r.decodedBytes ||
             recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
@@ -2108,7 +2111,7 @@ public:
                     if(!outputScratch) { releaseAcquired(); return false; }
                     std::vector<uint8_t> decoded;
                     try { decoded.resize(item.record.decodedBytes); } catch (...) { releaseAcquired(); return false; }
-                    if (!decodeInto(item.index, decoded.data(), decoded.size(), 0)) {
+                    if (!decodeIntoUncached(item.index,item.record,decoded.data(),decoded.size(),0)) {
                         releaseAcquired(); return false;
                     }
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
@@ -2191,7 +2194,7 @@ public:
                              int& leaseOut) {
         leaseOut = -1;
         if (!fn) return false;
-        if (!bytes) return true;
+        if (!bytes) return false;
         std::vector<DeviceSpan> spans;
         static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (!decodeRangeToDevice(offset, bytes, spans)) {
@@ -2200,7 +2203,9 @@ public:
             return false;
         }
         if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return bytes == 0; }
-        leaseOut = fn(bytes, offset, spans);
+        const int assembled=fn(bytes,offset,spans);
+        if(assembled<0) return false;
+        leaseOut=assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
                                      (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
         return leaseOut >= 0;
@@ -2300,6 +2305,8 @@ public:
             ++depth;
             if(!readRecord(i,r) || r.decodedBytes!=outBytes) return false;
         }
+        if(recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
+           r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         // Raw, zero, constant and repeat decode directly into caller storage.
         uint64_t scratch=0;
         if(r.enc==Enc::Entropy && gpuDecoder_) scratch=uint64_t(r.encodedBytes)+r.decodedBytes;
@@ -2334,15 +2341,18 @@ public:
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {
-        case Enc::Zero: std::memset(out,0,outBytes); return true;
-        case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
+        case Enc::Zero: if(r.encodedBytes!=0) return false; std::memset(out,0,outBytes); return true;
+        case Enc::Constant: { uint8_t v=0; if(r.encodedBytes!=1 || std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: return decodeFileTokens(f,r,out);
         case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
         case Enc::Entropy: {
+            if(r.encodedBytes<5 || !r.decodedBytes) return false;
             if (!gpuDecoder_) return DecodeEntropySource([&](uint8_t& v) { return std::fread(&v,1,1,f)==1; },r.encodedBytes,out,r.decodedBytes);
-            std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
+            std::vector<uint8_t> encoded;
+            try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
+            if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
                 entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
@@ -2352,7 +2362,11 @@ public:
                     // D10-G: optional byte-exact validation vs CPU reference.
                     static const bool validate = std::getenv("RAWRXD_ENTROPY_VALIDATE") != nullptr;
                     if (validate) {
-                        std::vector<uint8_t> ref(r.decodedBytes);
+                        std::vector<uint8_t> ref;
+                        try { ref.resize(r.decodedBytes); } catch (...) {
+                            entropyFallbacks_.fetch_add(1,std::memory_order_relaxed);
+                            return DecodeEntropy(encoded.data(),r.encodedBytes,out,r.decodedBytes);
+                        }
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes) ||
                             std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
                             std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
@@ -2376,8 +2390,11 @@ public:
     bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
         if (depth > 64) return false;
         Record r{}; if (!readRecord(i,r)) return false;
-        out.resize(r.decodedBytes);
-        return decodeInto(i, out.data(), out.size(), depth);
+        std::vector<uint8_t> decoded;
+        try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
+        if(!decodeInto(i,decoded.data(),decoded.size(),depth)) return false;
+        out.swap(decoded);
+        return true;
     }
 
     uint64_t scratchBudget_=256ull*1024*1024;
