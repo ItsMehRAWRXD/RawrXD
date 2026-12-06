@@ -45,7 +45,7 @@ public:
         if (callbackActive_ || parallelCallbackDepth_ || !src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
-        if (parallelReads_ || !res_.CanInvalidateLayer(layer)) return false;
+        if (parallelReads_ || waitingConsumers_ || !res_.CanInvalidateLayer(layer)) return false;
         auto& generation = generations_[layer];
         if (generation == std::numeric_limits<uint64_t>::max()) return false;
         if (!provider_.RegisterChecked(layer, t, src)) return false;
@@ -62,7 +62,7 @@ public:
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
         if (!reader || callbackActive_ || parallelCallbackDepth_) return false;
-        if (parallelReads_ || !res_.CanInvalidateLayer(layer)) return false;
+        if (parallelReads_ || waitingConsumers_ || !res_.CanInvalidateLayer(layer)) return false;
         auto& generation = generations_[layer];
         if (generation == std::numeric_limits<uint64_t>::max()) return false;
         std::shared_ptr<ExpertProvider::RangeReader> stableReader;
@@ -100,7 +100,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (callbackActive_ || parallelCallbackDepth_) return false;
         if (fp_ == selectionFingerprint) return true;
-        if (!inFlight_.empty() || parallelReads_ || selectionEpoch_ == std::numeric_limits<uint64_t>::max()) return false;
+        if (!inFlight_.empty() || parallelReads_ || waitingConsumers_ || selectionEpoch_ == std::numeric_limits<uint64_t>::max()) return false;
         ResetCache(); fp_ = selectionFingerprint; ++selectionEpoch_;
         return true;
     }
@@ -216,7 +216,9 @@ public:
         auto ref = flightRefs_.find(key);
         if (ref == flightRefs_.end() || !ref->second) return false;
         if (ref->second == 1) {
-            res_.SetPinned(token.layer, token.expert, false);
+            auto pending = residentLoads_.find(key);
+            if (pending == residentLoads_.end() || !pending->second->success || !pending->second->waiters)
+                res_.SetPinned(token.layer, token.expert, false);
             flightRefs_.erase(ref);
         } else {
             --ref->second;
@@ -314,16 +316,24 @@ public:
             waitingConsumers_ >= inFlightLimit_ - inFlight_.size() - leaderReservations_) return false;
             auto instance = pending->second;
             const auto epoch = selectionEpoch_;
-            ++waitingConsumers_;
+            ++waitingConsumers_; ++instance->waiters;
             bool ready = false;
             try {
                 ready = loadChanged_.wait_for(lock, std::chrono::seconds(30), [&] {
                     return instance->done;
                 });
-            } catch (...) { --waitingConsumers_; return false; }
+            } catch (...) { ready = false; }
             --waitingConsumers_;
-            if (!ready || !instance->success || generation != LayerGeneration(layer) ||
-                epoch != selectionEpoch_ || cache_.find(key) == cache_.end()) return false;
+            const bool valid = ready && instance->success && generation == LayerGeneration(layer) &&
+                epoch == selectionEpoch_ && cache_.find(key) != cache_.end();
+            const bool acquired = valid && AcquireInFlight(layer, expert, generation, token, out);
+            --instance->waiters;
+            if (instance->done && !instance->waiters) {
+                auto ref = flightRefs_.find(key);
+                if (ref == flightRefs_.end()) res_.SetPinned(layer, expert, false);
+                residentLoads_.erase(key);
+            }
+            return acquired;
         }
         if (cache_.find(key) != cache_.end())
             return AcquireInFlight(layer, expert, generation, token, out);
@@ -373,7 +383,7 @@ public:
         auto finished = residentLoads_.find(key);
         finished->second->success = ok;
         finished->second->done = true;
-        residentLoads_.erase(finished);
+        if (!finished->second->waiters) residentLoads_.erase(finished);
         loadChanged_.notify_all();
         return ok;
     }
@@ -485,7 +495,7 @@ private:
     uint64_t parallelBudget_ = expertBytes_;
     std::unordered_map<uint32_t, ParallelSource> parallelSources_;
     std::unordered_set<uint64_t> loadingExperts_;
-    struct ResidentLoad { bool done = false; bool success = false; };
+    struct ResidentLoad { bool done = false; bool success = false; size_t waiters = 0; };
     std::unordered_map<uint64_t, std::shared_ptr<ResidentLoad>> residentLoads_;
     std::condition_variable_any loadChanged_;
     size_t waitingConsumers_ = 0;
