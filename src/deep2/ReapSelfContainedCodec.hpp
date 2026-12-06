@@ -2088,7 +2088,8 @@ public:
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch)return false;
-                    std::vector<uint8_t> decoded(item.record.decodedBytes);
+                    std::vector<uint8_t> decoded;
+                    try { decoded.resize(item.record.decodedBytes); } catch (...) { return false; }
                     if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
                         return false;
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
