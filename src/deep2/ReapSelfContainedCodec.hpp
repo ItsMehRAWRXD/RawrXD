@@ -750,6 +750,13 @@ struct StreamingDecoder {
 class PackageReader {
 public:
     ~PackageReader() { close(); }
+    bool setScratchBudgetBytes(uint64_t bytes) {
+        if(isOpen()||!bytes)return false;
+        scratchBudget_=bytes;return true;
+    }
+    uint64_t peakScratchBytes() const noexcept {return scratchPeak_.load();}
+    uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
+    uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
     bool setReconstructionLimits(uint64_t directoryBytes,uint64_t blockBytes) {
@@ -759,6 +766,7 @@ public:
 
     bool open(const std::string& path, std::string& error) {
         close();
+        scratchPeak_.store(0);scratchRejected_.store(0);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
         char magic[6]{};
@@ -1590,6 +1598,8 @@ public:
         if (!gpuDecoderAsync_) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
+        ScratchLease staging(*this,r.encodedBytes);
+        if(!staging)return false;
         std::vector<uint8_t> encoded(r.encodedBytes);
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         const int lease = gpuDecoderAsync_(encoded.data(), r.encodedBytes, r.decodedBytes);
@@ -1692,6 +1702,13 @@ public:
             return v && v[0] == '1' && v[1] == '\0';
         }();
         if (gpuDecoderBatch_ && batchEntropyOptIn) {
+            uint64_t stagingBytes=0;
+            for(const auto& item:items){
+                if(item.record.encodedBytes>UINT64_MAX-stagingBytes)return false;
+                stagingBytes+=item.record.encodedBytes;
+            }
+            ScratchLease staging(*this,stagingBytes);
+            if(!staging)return false;
             std::vector<std::vector<uint8_t>> encoded;
             std::vector<size_t> decodedBytes;
             encoded.reserve(items.size()); decodedBytes.reserve(items.size());
@@ -1745,7 +1762,34 @@ public:
                                      (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
         return leaseOut >= 0;
     }
+    class ScratchLease {
+        PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
+    public:
+        ScratchLease(PackageReader& p,uint64_t n):p_(p){
+            auto used=p_.scratchUsed_.load();
+            for(;;){
+                if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
+                    p_.scratchRejected_.fetch_add(1);return;
+                }
+                if(p_.scratchUsed_.compare_exchange_weak(used,used+n))break;
+            }
+            bytes_=n;ok_=true;
+            auto peak=p_.scratchPeak_.load();
+            while(peak<used+n&&!p_.scratchPeak_.compare_exchange_weak(peak,used+n)){}
+        }
+        ScratchLease(const ScratchLease&)=delete;
+        ScratchLease& operator=(const ScratchLease&)=delete;
+        ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
+        explicit operator bool() const noexcept{return ok_;}
+    };
     bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
+        if(depth>64||outBytes!=r.decodedBytes||!out)return false;
+        // Account explicit codec buffers, including dictionary child output
+        // and optional entropy validation. Caller-owned output is separate.
+        uint64_t scratch=r.encodedBytes;
+        if(r.enc==Enc::Dictionary||r.enc==Enc::Entropy)scratch+=r.decodedBytes;
+        ScratchLease reservation(*this,scratch);
+        if(!reservation)return false;
         // 085a-2: per-record decode timing (delta between consecutive calls).
         static std::atomic<uint64_t> s_n{0}, s_ns{0};
         static std::atomic<int64_t> s_last{0};
@@ -1807,6 +1851,8 @@ public:
         return decodeInto(i, out.data(), out.size(), depth);
     }
 
+    uint64_t scratchBudget_=256ull*1024*1024;
+    std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0};
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
     FILE* file_ = nullptr; std::string path_, metadata_;
