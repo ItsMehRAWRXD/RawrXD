@@ -2204,7 +2204,7 @@ public:
                                          (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
-        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return bytes == 0; }
+        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
         const int assembled=fn(bytes,offset,spans);
         if(assembled<0) return false;
         leaseOut=assembled;
