@@ -2067,7 +2067,7 @@ public:
             covered=item.end;
         }
         if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
-        out.reserve(items.size());
+        try { out.reserve(items.size()); } catch (...) { return false; }
         auto releaseAcquired = [&]() {
             if (!gpuLeaseRelease_) return;
             for (const auto& span : out)
