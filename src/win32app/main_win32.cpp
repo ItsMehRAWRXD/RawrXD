@@ -451,9 +451,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         }
         const char* c = std::strstr(lpCmdLine, "--smoke-close-after-ms");
         if (c) {
-            c += 23;
+            c += 22;
             while (*c == ' ' || *c == '=') ++c;
             smokeCloseAfterMs = std::atoi(c);
+        }
+        if (smokeCloseAfterMs < 0) {
+            startupTrace("smoke-exit invalid arguments");
+            return 5;
         }
         SetEnvironmentVariableA("RAWRXD_SMOKE_EXIT", "1");
         if (smokeCloseAfterMs > 0) {
