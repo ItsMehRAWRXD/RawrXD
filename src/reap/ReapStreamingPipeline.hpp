@@ -8,6 +8,7 @@
 #include "reap/ReapExpertResidency.hpp"
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <vector>
 #include <unordered_map>
 #include <limits>
@@ -26,6 +27,7 @@ public:
                             expertBytes) {}
     bool RegisterChecked(uint32_t layer, const SliceTensorDesc& t,
                          const uint8_t* src) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
@@ -41,6 +43,7 @@ public:
         (void)RegisterChecked(layer, t, src);
     }
     bool RegisterReader(uint32_t layer, const SliceTensorDesc& t, ExpertProvider::RangeReader reader) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_) return false;
         if (!res_.CanInvalidateLayer(layer)) return false;
@@ -54,11 +57,14 @@ public:
     // SC04: bind the active selection fingerprint (V06.2) so different selections
     // never reuse each other's cached experts. Default 0 preserves prior behavior.
     void SetSelection(uint64_t selectionFingerprint) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (fp_ != selectionFingerprint) { ResetCache(); fp_ = selectionFingerprint; }
     }
     // Cache-aware acquire: returns pointer to a resident buffer (valid until the
-    // next Acquire may evict). False on invalid/over-budget.
+    // next mutation may evict). Borrowed pointers require external serialization.
+    // Reader callbacks must not reenter this pipeline. False on invalid/over-budget.
     bool Acquire(uint32_t layer, uint32_t expert, const uint8_t** out) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!out) return false;
         *out = nullptr;
         const uint64_t key = (uint64_t(layer) << 32) | expert;
@@ -98,29 +104,32 @@ public:
     }
     // Serialized source identity; zero means no successful registration.
     uint64_t LayerGeneration(uint32_t layer) const {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         const auto it = generations_.find(layer);
         return it == generations_.end() ? 0 : it->second;
     }
     bool AcquireGeneration(uint32_t layer, uint32_t expert, uint64_t generation,
                            const uint8_t** out) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!out) return false;
         *out = nullptr;
         if (!generation || LayerGeneration(layer) != generation) return false;
         return Acquire(layer, expert, out);
     }
-    // Copy into caller-owned storage while serialized access is held by caller.
+    // Copy into caller-owned storage under the pipeline lock.
     // No borrowed cache pointer escapes; destination memory is caller-budgeted.
     bool AcquireGenerationCopy(uint32_t layer, uint32_t expert, uint64_t generation,
                                uint8_t* dst, size_t dstBytes) {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!dst || !expertBytes_ || expertBytes_ > dstBytes) return false;
         const uint8_t* payload = nullptr;
         if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
         std::memmove(dst, payload, static_cast<size_t>(expertBytes_));
         return true;
     }
-    uint64_t Hits() const noexcept { return hits_; }
-    uint64_t Misses() const noexcept { return misses_; }
-    uint64_t ResidencyUsed() const noexcept { return res_.Used(); }
+    uint64_t Hits() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return hits_; }
+    uint64_t Misses() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return misses_; }
+    uint64_t ResidencyUsed() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return res_.Used(); }
     // Maximum logical payload bytes, excluding container/allocator overhead.
     // Zero denotes an invalid or overflowing configuration.
     uint64_t PayloadBudget() const noexcept {
@@ -141,6 +150,7 @@ private:
         cache_.clear();
         res_ = ExpertResidency(budget_);
     }
+    mutable std::recursive_mutex mutex_;
     uint64_t budget_, expertBytes_, hits_ = 0, misses_ = 0, fp_ = 0;
     std::unordered_map<uint32_t, uint64_t> generations_;
     ExpertProvider provider_;
