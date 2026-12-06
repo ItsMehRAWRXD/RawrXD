@@ -6191,6 +6191,7 @@ int VulkanCompute::AssembleDeviceBuffer(uint64_t bytes,
 
 int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
     if (lostSeq_.lost || !bytes || size == 0) return -1;
+    const auto tk0 = std::chrono::steady_clock::now();
     DeviceBuf dst{};
     // 091-B: reuse a compatible pooled device buffer (size >= requested).
     {
@@ -6211,6 +6212,16 @@ int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dst))
         return -1;
+    }
+    {
+        static std::atomic<uint64_t> s_n{0}, s_allocNs{0};
+        const auto tk1 = std::chrono::steady_clock::now();
+        s_allocNs.fetch_add((uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(tk1-tk0).count(), std::memory_order_relaxed);
+        if (s_n.fetch_add(1, std::memory_order_relaxed) % 50 == 0)
+            std::fprintf(stderr, "[UPLOAD_085a] calls=%llu alloc_ms=%llu\n",
+                (unsigned long long)s_n.load(std::memory_order_relaxed),
+                (unsigned long long)(s_allocNs.load(std::memory_order_relaxed)/1000000ull));
+        std::fflush(stderr);
     }
     if (fused_) {
         // 091-C: persistent staging arena with aligned bump suballocation. Each
