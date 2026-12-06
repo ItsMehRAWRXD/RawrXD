@@ -6619,7 +6619,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
         # The parity oracle includes vendored ggml headers directly.
         ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include)
     target_compile_features(kquant_dot_parity PRIVATE cxx_std_20)
-    target_compile_options(kquant_dot_parity PRIVATE /EHsc $<$<CONFIG:Release>:/O2>)
+    if(MSVC)
+        target_compile_options(kquant_dot_parity PRIVATE /EHsc $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(kquant_dot_parity PRIVATE -fexceptions $<$<CONFIG:Release>:-O2>)
+    endif()
     target_compile_definitions(kquant_dot_parity PRIVATE
         NOMINMAX _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
     set_target_properties(kquant_dot_parity PROPERTIES
