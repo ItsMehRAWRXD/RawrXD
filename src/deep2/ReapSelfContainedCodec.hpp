@@ -1221,7 +1221,6 @@ public:
             }
             items.push_back({i, r});
         }
-        try { out.reserve(items.size()); } catch (...) { return false; }
         uint64_t covered=offset;
         for(const auto& item:items){
             const auto begin=(std::max)(offset,item.r.logicalOffset);
