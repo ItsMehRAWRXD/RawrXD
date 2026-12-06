@@ -15,10 +15,17 @@ on:
   workflow_dispatch:
 jobs:
   native-ide:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Inventory native toolchain
+        shell: pwsh
+        run: |
+          cmake --version
+          cmake -G
+          where.exe cl
+          where.exe msbuild
       - name: Configure native IDE without Qt or downloads
         shell: pwsh
         run: |
