@@ -681,17 +681,36 @@ struct Container {
         if (!GetU32(bytes, o, ver) || ver != 2) return false; // RC03B: reject legacy v1 (LSB BITPACK/DELTA) explicitly
         if (!GetU32(bytes, o, n)) return false;
         if (!GetU64(bytes, o, psz)) return false;
-        records.resize(n);
+        constexpr size_t wireRecordBytes=29;
+        if (o>bytes.size() || n>(bytes.size()-o)/wireRecordBytes) return false;
+        const size_t directoryBytes=static_cast<size_t>(n)*wireRecordBytes;
+        if (psz!=bytes.size()-o-directoryBytes) return false;
+        std::vector<BlockRec> parsed;
+        parsed.reserve(n);
+        uint64_t logicalEnd=0, payloadEnd=0;
         for (uint32_t i = 0; i < n; ++i) {
             BlockRec r;
             if (!GetU64(bytes, o, r.logicalOffset) || !GetU64(bytes, o, r.payloadOffset) ||
                 !GetU32(bytes, o, r.decodedBytes) || !GetU32(bytes, o, r.encodedBytes) ||
                 !GetU32(bytes, o, r.ref) || o >= bytes.size()) return false;
-            r.enc = static_cast<Enc>(bytes[o++]);
-            records[i] = r;
+            const uint8_t kind=bytes[o++];
+            if (kind>static_cast<uint8_t>(Enc::Lz)) return false;
+            r.enc=static_cast<Enc>(kind);
+            if (r.logicalOffset!=logicalEnd || r.decodedBytes>UINT64_MAX-logicalEnd ||
+                r.payloadOffset!=payloadEnd || payloadEnd>psz ||
+                r.encodedBytes>psz-payloadEnd) return false;
+            if (r.enc==Enc::Raw && r.encodedBytes!=r.decodedBytes) return false;
+            if (r.enc==Enc::Zero && r.encodedBytes!=0) return false;
+            if (r.enc==Enc::Dictionary &&
+                (r.ref>=i || r.encodedBytes!=0 || parsed[r.ref].decodedBytes!=r.decodedBytes)) return false;
+            logicalEnd+=r.decodedBytes;
+            payloadEnd+=r.encodedBytes;
+            parsed.push_back(r);
         }
-        if (o + psz > bytes.size()) return false;
-        payload.assign(bytes.begin() + o, bytes.begin() + o + psz);
+        if (payloadEnd!=psz || psz!=bytes.size()-o) return false;
+        std::vector<uint8_t> parsedPayload(bytes.begin()+o,bytes.end());
+        records.swap(parsed);
+        payload.swap(parsedPayload);
         return true;
     }
 };
