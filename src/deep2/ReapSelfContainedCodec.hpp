@@ -1605,6 +1605,7 @@ public:
         }
     }
     bool recordCacheGet(uint64_t i, uint8_t* out, size_t outBytes) {
+        if(!out || !outBytes) return false;
         std::lock_guard<std::mutex> lk(recordCacheMu_);
         auto it = recordCache_.find(i);
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
