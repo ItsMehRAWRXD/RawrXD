@@ -258,15 +258,15 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
     for (int k = 0; k < 5; ++k) shiftLow();
 }
 
-inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
-    if ((!enc && encBytes) || (!out && decodedBytes)) return false;
-    if (encBytes == 0 && decodedBytes > 0) return false; // empty encoding cannot reconstruct a non-empty block
+template<class ReadByte>
+inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
+    if ((!out && decodedBytes) || encBytes<5) return false;
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
     uint32_t total = 256;
     uint32_t range = 0xFFFFFFFFu;
     uint32_t code = 0;
     uint32_t in = 0;
-    const auto nextByte = [&]() -> uint8_t { return in < encBytes ? enc[in++] : 0; };
+    const auto nextByte = [&](uint8_t& v) -> bool { if(in>=encBytes || !readByte(v)) return false; ++in; return true; };
     // Fenwick tree over freq (1-indexed) for O(log 256) prefix search, replacing
     // the O(sym) linear scan. Arithmetic is identical (same freq/total/rescale).
     // Unit frequencies imply each Fenwick node equals its low bit.
@@ -288,9 +288,10 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
         sumOut = v - remaining;
         return idx;
     };
-    for (int k = 0; k < 5; ++k) code = (code << 8) | nextByte();
+    for (int k = 0; k < 5; ++k) { uint8_t v=0; if(!nextByte(v)) return false; code=(code<<8)|v; }
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
+        if (!range) return false;
         const uint32_t v = code / range;
         uint32_t c = 0;
         int sym = bitFind(v, c);
@@ -304,10 +305,16 @@ inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, u
             for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; bit[j + 1] = freq[j]; }
             for (int j = 1; j <= 256; ++j) { int k = j + (j & -j); if (k <= 256) bit[k] += bit[j]; }
         }
-        while (range < (1u << 24)) { if (range == 0 || in >= encBytes) return false; range <<= 8; code = (code << 8) | nextByte(); }
+        while (range < (1u << 24)) { uint8_t v=0; if (range == 0 || !nextByte(v)) return false; range <<= 8; code = (code << 8) | v; }
         out[i] = static_cast<uint8_t>(sym);
     }
     return true;
+}
+
+inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
+    if (!enc && encBytes) return false;
+    uint32_t pos=0;
+    return DecodeEntropySource([&](uint8_t& v) { v=enc[pos++]; return true; },encBytes,out,decodedBytes);
 }
 // Bounded encoder: one block at a time; payload grows only by what is needed.
 struct Encoder {
@@ -444,9 +451,17 @@ struct Encoder {
         // DICTIONARY: exact match of a previously seen, RAW-registered block.
         const uint64_t h = BlockHash(data, n);
         auto it = dict.find(h);
-        if (it != dict.end()) {
-            r.enc = Enc::Dictionary; r.ref = it->second; r.encodedBytes = 0;
-            records.push_back(r); logical += n; return;
+        // Hashes select candidates only; a collision must never change bytes.
+        if (it != dict.end() && it->second < records.size()) {
+            const auto& candidate = records[it->second];
+            if (candidate.enc == Enc::Raw && candidate.decodedBytes == n &&
+                candidate.encodedBytes == n &&
+                candidate.payloadOffset <= payload.size() &&
+                n <= payload.size() - candidate.payloadOffset &&
+                std::memcmp(payload.data() + candidate.payloadOffset, data, n) == 0) {
+                r.enc = Enc::Dictionary; r.ref = it->second; r.encodedBytes = 0;
+                records.push_back(r); logical += n; return;
+            }
         }
         // RAW fallback (incompressible) + register in dictionary.
         r.enc = Enc::Raw; r.payloadOffset = payload.size();
@@ -535,12 +550,37 @@ struct Decoder {
 
     bool resolve(uint32_t idx, std::vector<uint8_t>& out) const {
         if (idx >= records.size()) return false;
+        const uint32_t requestedBytes=records[idx].decodedBytes;
+        while (records[idx].enc==Enc::Dictionary) {
+            const auto& alias=records[idx];
+            if (alias.ref>=idx || alias.encodedBytes!=0 ||
+                alias.decodedBytes!=requestedBytes ||
+                records[alias.ref].decodedBytes!=requestedBytes) return false;
+            idx=alias.ref;
+        }
         const BlockRec& r = records[idx];
-        if (r.decodedBytes > (uint64_t)1 << 32) return false;
+        if (r.payloadOffset>payload.size() ||
+            r.encodedBytes>payload.size()-r.payloadOffset) return false;
+        switch (r.enc) {
+        case Enc::Zero: if(r.encodedBytes!=0) return false; break;
+        case Enc::Constant: if(r.encodedBytes!=1) return false; break;
+        case Enc::Repeat: if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; break;
+        case Enc::Raw: if(r.encodedBytes!=r.decodedBytes) return false; break;
+        case Enc::Delta:
+        case Enc::Bitpack: {
+            if(!r.ref || r.ref>8 || (r.enc==Enc::Delta && !r.decodedBytes)) return false;
+            const uint64_t count=uint64_t(r.decodedBytes)-(r.enc==Enc::Delta?1:0);
+            if((count*r.ref+7)/8+(r.enc==Enc::Delta?1:0)!=r.encodedBytes) return false;
+            break;
+        }
+        case Enc::Rle: case Enc::Lz: case Enc::Entropy:
+            if(!r.encodedBytes || !r.decodedBytes) return false; break;
+        default: return false;
+        }
         out.resize(r.decodedBytes);
         switch (r.enc) {
         case Enc::Zero:
-            std::memset(out.data(), 0, out.size()); return true;
+            if (!out.empty()) std::memset(out.data(), 0, out.size()); return true;
         case Enc::Constant:
             if (r.payloadOffset + 1 > payload.size()) return false;
             std::memset(out.data(), payload[r.payloadOffset], out.size()); return true;
@@ -553,7 +593,7 @@ struct Decoder {
         }
         case Enc::Raw:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
-            std::memcpy(out.data(), payload.data() + r.payloadOffset, r.encodedBytes); return true;
+            if (r.encodedBytes) std::memcpy(out.data(), payload.data() + r.payloadOffset, r.encodedBytes); return true;
         case Enc::Rle:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             return DecodeRle(payload.data() + r.payloadOffset, r.encodedBytes,
@@ -562,11 +602,7 @@ struct Decoder {
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             return DecodeLz(payload.data() + r.payloadOffset, r.encodedBytes,
                             out.data(), r.decodedBytes);
-        case Enc::Dictionary: {
-            std::vector<uint8_t> base;
-            if (!resolve(r.ref, base) || base.size() != out.size()) return false;
-            std::memcpy(out.data(), base.data(), out.size()); return true;
-        }
+        case Enc::Dictionary: return false; // resolved before dispatch
         case Enc::Entropy:
             if (r.payloadOffset + r.encodedBytes > payload.size()) return false;
             return DecodeEntropy(payload.data() + r.payloadOffset, r.encodedBytes,
@@ -652,17 +688,36 @@ struct Container {
         if (!GetU32(bytes, o, ver) || ver != 2) return false; // RC03B: reject legacy v1 (LSB BITPACK/DELTA) explicitly
         if (!GetU32(bytes, o, n)) return false;
         if (!GetU64(bytes, o, psz)) return false;
-        records.resize(n);
+        constexpr size_t wireRecordBytes=29;
+        if (o>bytes.size() || n>(bytes.size()-o)/wireRecordBytes) return false;
+        const size_t directoryBytes=static_cast<size_t>(n)*wireRecordBytes;
+        if (psz!=bytes.size()-o-directoryBytes) return false;
+        std::vector<BlockRec> parsed;
+        parsed.reserve(n);
+        uint64_t logicalEnd=0, payloadEnd=0;
         for (uint32_t i = 0; i < n; ++i) {
             BlockRec r;
             if (!GetU64(bytes, o, r.logicalOffset) || !GetU64(bytes, o, r.payloadOffset) ||
                 !GetU32(bytes, o, r.decodedBytes) || !GetU32(bytes, o, r.encodedBytes) ||
                 !GetU32(bytes, o, r.ref) || o >= bytes.size()) return false;
-            r.enc = static_cast<Enc>(bytes[o++]);
-            records[i] = r;
+            const uint8_t kind=bytes[o++];
+            if (kind>static_cast<uint8_t>(Enc::Lz)) return false;
+            r.enc=static_cast<Enc>(kind);
+            if (r.logicalOffset!=logicalEnd || r.decodedBytes>UINT64_MAX-logicalEnd ||
+                r.payloadOffset!=payloadEnd || payloadEnd>psz ||
+                r.encodedBytes>psz-payloadEnd) return false;
+            if (r.enc==Enc::Raw && r.encodedBytes!=r.decodedBytes) return false;
+            if (r.enc==Enc::Zero && r.encodedBytes!=0) return false;
+            if (r.enc==Enc::Dictionary &&
+                (r.ref>=i || r.encodedBytes!=0 || parsed[r.ref].decodedBytes!=r.decodedBytes)) return false;
+            logicalEnd+=r.decodedBytes;
+            payloadEnd+=r.encodedBytes;
+            parsed.push_back(r);
         }
-        if (o + psz > bytes.size()) return false;
-        payload.assign(bytes.begin() + o, bytes.begin() + o + psz);
+        if (payloadEnd!=psz || psz!=bytes.size()-o) return false;
+        std::vector<uint8_t> parsedPayload(bytes.begin()+o,bytes.end());
+        records.swap(parsed);
+        payload.swap(parsedPayload);
         return true;
     }
 };
@@ -691,28 +746,75 @@ struct StreamingEncoder {
     FILE* bin = nullptr;
     uint64_t logical = 0, payloadBytes = 0, recordCount = 0;
     std::unordered_map<uint64_t, uint32_t> dict;
-    size_t dictCap = 8192; // bounded cache; overflow falls back to RAW (correctness unaffected)
+    size_t dictCap = 8192; // bounded candidate index; only exact raw matches are reused
     bool ok = true;
 
+    void close() noexcept {
+        if (idx) { std::fclose(idx); idx=nullptr; }
+        if (bin) { std::fclose(bin); bin=nullptr; }
+        ok=false;
+    }
     bool open(const std::string& base) {
+        if (idx || bin) return false;
+        logical=payloadBytes=recordCount=0;
+        dict.clear();
+        ok=true;
         idx = std::fopen((base + ".idx").c_str(), "wb+");
         bin = std::fopen((base + ".bin").c_str(), "wb+");
-        if (!idx || !bin) { ok = false; return false; }
+        if (!idx || !bin) { close(); return false; }
         const char m[8] = {'R','E','A','P','S','E','L','F'};
-        if (std::fwrite(m,1,8,idx)!=8) { ok=false; return false; }
-        if (!WU32(idx,2)) { ok=false; return false; } // version 2 (RC03B)
+        if (std::fwrite(m,1,8,idx)!=8) { close(); return false; }
+        if (!WU32(idx,2)) { close(); return false; } // version 2 (RC03B)
         return true;
     }
     void encodeBlock(const uint8_t* data, uint32_t n) {
         if (!ok) return;
+        if (!idx || !bin || (!data && n) || logical > UINT64_MAX-n || recordCount==UINT64_MAX) { ok=false; return; }
+        if (!n) return;
         // Delegate to the canonical verified block codec (single source of truth).
-        // A fresh Encoder per block keeps memory bounded and avoids cross-block
-        // dictionary state; all ten encodings except Dictionary are produced by
-        // the same arithmetic that passes the 1098/1098 in-memory self-test.
+        // Encode locally, then reuse an earlier raw block only after exact byte comparison.
         Encoder e;
         e.encodeBlock(data, n);
-        if (e.records.empty()) return;
-        const BlockRec& r = e.records[0];
+        if (e.records.size()!=1) { ok=false; return; }
+        BlockRec r = e.records[0];
+        const uint64_t hash = BlockHash(data,n);
+        const auto candidate = dict.find(hash);
+        if (r.enc==Enc::Raw && candidate!=dict.end()) {
+            const uint64_t pos=12+uint64_t(candidate->second)*32;
+            uint64_t lo=0, po=0;
+            uint32_t dec=0, eb=0, ref=0;
+            uint8_t kind=0;
+#ifdef _WIN32
+            const bool seekIndex=_fseeki64(idx,static_cast<int64_t>(pos),SEEK_SET)==0;
+#else
+            const bool seekIndex=fseeko(idx,static_cast<off_t>(pos),SEEK_SET)==0;
+#endif
+            if (!seekIndex || !RU64(idx,lo) || !RU64(idx,po) || !RU32(idx,dec) ||
+                !RU32(idx,eb) || !RU32(idx,ref) || std::fread(&kind,1,1,idx)!=1) { ok=false; return; }
+            if (kind==static_cast<uint8_t>(Enc::Raw) && dec==n && eb==n &&
+                po<=payloadBytes && n<=payloadBytes-po && po<=uint64_t(INT64_MAX)) {
+#ifdef _WIN32
+                if (_fseeki64(bin,static_cast<int64_t>(po),SEEK_SET)!=0) { ok=false; return; }
+#else
+                if (fseeko(bin,static_cast<off_t>(po),SEEK_SET)!=0) { ok=false; return; }
+#endif
+                uint8_t chunk[4096];
+                bool equal=true;
+                for (uint64_t off=0;off<n;) {
+                    const size_t take=static_cast<size_t>((n-off)<sizeof(chunk)?(n-off):sizeof(chunk));
+                    if (std::fread(chunk,1,take,bin)!=take) { ok=false; return; }
+                    if (std::memcmp(chunk,data+off,take)!=0) { equal=false; break; }
+                    off+=take;
+                }
+                if (equal) { r.enc=Enc::Dictionary; r.ref=candidate->second; r.encodedBytes=0; r.payloadOffset=0; }
+            }
+#ifdef _WIN32
+            if (_fseeki64(idx,0,SEEK_END)!=0 || _fseeki64(bin,0,SEEK_END)!=0) { ok=false; return; }
+#else
+            if (fseeko(idx,0,SEEK_END)!=0 || fseeko(bin,0,SEEK_END)!=0) { ok=false; return; }
+#endif
+        }
+        if (r.decodedBytes!=n || r.payloadOffset>e.payload.size() || r.encodedBytes>e.payload.size()-r.payloadOffset || payloadBytes>UINT64_MAX-r.encodedBytes) { ok=false; return; }
         const uint64_t payloadOff = payloadBytes;
         if (r.encodedBytes &&
             std::fwrite(e.payload.data() + r.payloadOffset, 1, r.encodedBytes, bin) != r.encodedBytes) { ok = false; return; }
@@ -720,15 +822,19 @@ struct StreamingEncoder {
         if(!WU64(idx,logical)||!WU64(idx,payloadOff)||!WU32(idx,n)||!WU32(idx,r.encodedBytes)||!WU32(idx,r.ref)) { ok=false; return; }
         uint8_t eb=(uint8_t)r.enc; if(std::fwrite(&eb,1,1,idx)!=1){ok=false;return;}
         uint8_t pad[3]={0,0,0}; if(std::fwrite(pad,1,3,idx)!=3){ok=false;return;}
+        if (r.enc==Enc::Raw && recordCount<=UINT32_MAX && dict.size()<dictCap) dict.emplace(hash,static_cast<uint32_t>(recordCount));
         logical += n; ++recordCount;
     }
     bool finalize() {
-        if(!ok) return false;
-        uint64_t binSize = payloadBytes;
-        if(!WU64(idx,recordCount)||!WU64(idx,payloadBytes)||!WU64(idx,binSize)) return false;
-        if(std::fclose(idx)!=0) return false; idx=nullptr;
-        if(std::fclose(bin)!=0) return false; bin=nullptr;
-        return true;
+        if (!ok || !idx || !bin) { close(); return false; }
+        const bool payloadFlushed = std::fflush(bin)==0;
+        const bool footerWritten = payloadFlushed && WU64(idx,recordCount) &&
+            WU64(idx,payloadBytes) && WU64(idx,payloadBytes);
+        const bool indexFlushed = footerWritten && std::fflush(idx)==0;
+        const int binResult=std::fclose(bin); bin=nullptr;
+        const int idxResult=std::fclose(idx); idx=nullptr;
+        ok=indexFlushed && binResult==0 && idxResult==0;
+        return ok;
     }
 };
 
@@ -739,36 +845,104 @@ struct StreamingDecoder {
     bool ok = true;
 
     bool open(const std::string& base) {
+        close();
+        ok = false;
+        recordCount = payloadBytes = binSize = 0;
         idx = std::fopen((base + ".idx").c_str(), "rb");
         bin = std::fopen((base + ".bin").c_str(), "rb");
-        if(!idx||!bin){ok=false;return false;}
-        if(std::fseek(idx,-24,SEEK_END)!=0){ok=false;return false;}
-        if(!RU64(idx,recordCount)||!RU64(idx,payloadBytes)||!RU64(idx,binSize)){ok=false;return false;}
+        const auto fail = [&]() { close(); recordCount = payloadBytes = binSize = 0; return false; };
+        if (!idx || !bin) return fail();
+        char magic[8];
+        uint32_t version = 0;
+        if (std::fread(magic,1,8,idx)!=8 || std::memcmp(magic,"REAPSELF",8)!=0 ||
+            !RU32(idx,version) || version!=2) return fail();
+#ifdef _WIN32
+        if (_fseeki64(idx,0,SEEK_END)!=0 || _fseeki64(bin,0,SEEK_END)!=0) return fail();
+        const auto indexSize = _ftelli64(idx);
+        const auto actualBinSize = _ftelli64(bin);
+#else
+        if (fseeko(idx,0,SEEK_END)!=0 || fseeko(bin,0,SEEK_END)!=0) return fail();
+        const auto indexSize = ftello(idx);
+        const auto actualBinSize = ftello(bin);
+#endif
+        if (indexSize<36 || actualBinSize<0 || (indexSize-36)%32!=0) return fail();
+        if (std::fseek(idx,-24,SEEK_END)!=0 ||
+            !RU64(idx,recordCount) || !RU64(idx,payloadBytes) || !RU64(idx,binSize)) return fail();
+        if (recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
+            payloadBytes!=binSize || binSize!=static_cast<uint64_t>(actualBinSize)) return fail();
+        ok = true;
+        uint64_t expectedLogical=0, expectedPayload=0;
+        for (uint64_t i=0;i<recordCount;++i) {
+            uint64_t lo=0, po=0;
+            uint32_t dec=0, eb=0, ref=0;
+            Enc enc{};
+            if (!readRecord(i,lo,po,dec,eb,ref,enc) ||
+                lo!=expectedLogical || po!=expectedPayload || !dec ||
+                dec>UINT64_MAX-expectedLogical ||
+                expectedPayload>payloadBytes || eb>payloadBytes-expectedPayload)
+                return fail();
+            if (enc==Enc::Raw && eb!=dec) return fail();
+            if (enc==Enc::Zero && eb!=0) return fail();
+            if (enc==Enc::Dictionary) {
+                if (eb!=0 || ref>=i) return fail();
+                uint64_t baseLo=0, basePo=0;
+                uint32_t baseDec=0, baseEb=0, baseRef=0;
+                Enc baseEnc{};
+                if (!readRecord(ref,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
+                    baseDec!=dec) return fail();
+            }
+            expectedLogical+=dec;
+            expectedPayload+=eb;
+        }
+        if (expectedPayload!=payloadBytes) return fail();
         return true;
     }
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
                     uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
-        if(i>=recordCount) return false;
-        if(std::fseek(idx,(long)(12+i*32),SEEK_SET)!=0) return false;
+        if(!ok || !idx || !bin || i>=recordCount) return false;
+        if (i > (uint64_t(INT64_MAX)-12)/32) return false;
+#ifdef _WIN32
+        if (_fseeki64(idx, static_cast<int64_t>(12+i*32), SEEK_SET)!=0) return false;
+#else
+        if (fseeko(idx, static_cast<off_t>(12+i*32), SEEK_SET)!=0) return false;
+#endif
         if(!RU64(idx,logicalOff)||!RU64(idx,payloadOff)||!RU32(idx,decoded)||!RU32(idx,encBytes)||!RU32(idx,ref)) return false;
-        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1) return false; e=(Enc)eb;
-        uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3) return false;
+        uint8_t eb; if(std::fread(&eb,1,1,idx)!=1 || eb>static_cast<uint8_t>(Enc::Lz)) return false; e=(Enc)eb;
+        uint8_t pad[3]; if(std::fread(pad,1,3,idx)!=3 || pad[0] || pad[1] || pad[2]) return false;
         return true;
     }
     bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
-        if(depth>64) return false;
-        uint64_t lo,po; uint32_t dec,eb,ref; Enc e;
-        if(!readRecord(i,lo,po,dec,eb,ref,e)) return false;
+        if(depth<0 || depth>64) return false;
+        uint64_t lo=0,po=0; uint32_t dec=0,eb=0,ref=0; Enc e{};
+        if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec) return false;
+        const uint32_t requestedBytes=dec;
+        // Follow strictly decreasing record IDs without recursive allocation.
+        while(e==Enc::Dictionary) {
+            if(ref>=i || eb!=0 || depth>=64) return false;
+            i=ref;
+            ++depth;
+            if(!readRecord(i,lo,po,dec,eb,ref,e) || dec!=requestedBytes) return false;
+        }
         // Delegate to the canonical verified block decoder (single source of truth).
+        if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
         std::vector<uint8_t> payload(eb);
-        if(eb){ if(std::fseek(bin,(long)po,SEEK_SET)!=0||std::fread(payload.data(),1,eb,bin)!=(size_t)eb) return false; }
-        if(e==Enc::Dictionary){ std::vector<uint8_t> base; if(!resolve(ref,base,depth+1)||base.size()!=dec) return false; out.swap(base); return true; }
+        if (eb) {
+#ifdef _WIN32
+            if (_fseeki64(bin, static_cast<int64_t>(po), SEEK_SET)!=0) return false;
+#else
+            if (fseeko(bin, static_cast<off_t>(po), SEEK_SET)!=0) return false;
+#endif
+            if (std::fread(payload.data(),1,eb,bin)!=size_t(eb)) return false;
+        }
         BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
         std::vector<BlockRec> recs; recs.push_back(r);
         Decoder d(payload, recs);
-        return d.resolve(0, out);
+        std::vector<uint8_t> decoded;
+        if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        out.swap(decoded);
+        return true;
     }
-    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; }
+    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
 };
 
 // REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
@@ -882,6 +1056,13 @@ public:
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
             case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
+            case Enc::Delta: case Enc::Bitpack: {
+                const bool delta=r.enc==Enc::Delta;
+                const uint64_t count=r.decodedBytes?uint64_t(r.decodedBytes)-(delta?1u:0u):0;
+                valid=valid&&r.ref>=1&&r.ref<=8&&
+                    r.encodedBytes==(count*r.ref+7)/8+(delta?1u:0u);
+                break;
+            }
             case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
             default: valid=false;break;
             }
@@ -909,6 +1090,7 @@ public:
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
         path_ = path;
+        fileGeneration_=std::make_shared<const uint8_t>(0);
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
@@ -926,6 +1108,11 @@ public:
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
+        if (fileGeneration_) {
+            auto& slot=threadPackageSlot();
+            if (slot.generation.lock()==fileGeneration_) slot.reset();
+            fileGeneration_.reset();
+        }
         if (file_) std::fclose(file_);
         file_ = nullptr; metadata_.clear(); tensors_.clear(); records_.clear(); recordOrder_.clear(); path_.clear();
         recordDiskCacheEnabled_ = false;
@@ -1556,6 +1743,7 @@ public:
     struct Record { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; Enc enc = Enc::Raw; };
 
     static bool seekFile(FILE* f, uint64_t off) {
+        if (!f || off>uint64_t(INT64_MAX)) return false;
 #ifdef _WIN32
         return _fseeki64(f, static_cast<__int64>(off), SEEK_SET) == 0;
 #else
@@ -1563,6 +1751,7 @@ public:
 #endif
     }
     static uint64_t tellFile(FILE* f) {
+        if (!f) return UINT64_MAX;
 #ifdef _WIN32
         return static_cast<uint64_t>(_ftelli64(f));
 #else
@@ -1571,34 +1760,61 @@ public:
     }
     uint64_t tell() const { return tellFile(file_); }
     uint64_t fileSize() {
-        const uint64_t cur = tell();
-        std::fseek(file_, 0, SEEK_END); const uint64_t end = tell(); seekFile(file_, cur); return end;
+        if (!file_) return 0;
+        const uint64_t cur=tell();
+        if (cur>uint64_t(INT64_MAX)) return 0;
+#ifdef _WIN32
+        const bool moved=_fseeki64(file_,0,SEEK_END)==0;
+#else
+        const bool moved=fseeko(file_,0,SEEK_END)==0;
+#endif
+        const uint64_t end=moved?tell():UINT64_MAX;
+        if (!seekFile(file_,cur) || end>uint64_t(INT64_MAX)) return 0;
+        return end;
     }
     bool seek(uint64_t off) { return seekFile(file_, off); }
     // BC02: each thread gets its own FILE* handle to the package so decode can
     // run outside the global cache mutex without racing on a shared file
-    // position. The handle is (re)opened lazily when the package path changes.
-    FILE* threadFile() const {
-        thread_local FILE* tf = nullptr;
-        thread_local std::string tfPath;
-        if (!tf || tfPath != path_) {
-            if (tf) std::fclose(tf);
-            tf = std::fopen(path_.c_str(), "rb");
-            tfPath = path_;
+    // position. Reopen on reader generation changes, even for the same path.
+    struct ThreadPackageFile {
+        FILE* handle=nullptr;
+        std::weak_ptr<const uint8_t> generation;
+        ~ThreadPackageFile() { reset(); }
+        void reset() noexcept {
+            if (handle) std::fclose(handle);
+            handle=nullptr;
+            generation.reset();
         }
-        return tf;
+    };
+    static ThreadPackageFile& threadPackageSlot() {
+        thread_local ThreadPackageFile slot;
+        return slot;
+    }
+    FILE* threadFile() const {
+        auto& slot=threadPackageSlot();
+        if (!file_ || !fileGeneration_ || path_.empty()) {
+            slot.reset();
+            return nullptr;
+        }
+        if (!slot.handle || slot.generation.lock()!=fileGeneration_) {
+            slot.reset();
+            slot.handle=std::fopen(path_.c_str(),"rb");
+            if (slot.handle) slot.generation=fileGeneration_;
+        }
+        return slot.handle;
     }
     static bool read32(FILE* f, uint32_t& v) { uint8_t b[4]; if (f && std::fread(b,1,4,f) == 4) { v = b[0] | (uint32_t(b[1])<<8) | (uint32_t(b[2])<<16) | (uint32_t(b[3])<<24); return true; } return false; }
     static bool read64(FILE* f, uint64_t& v) { uint8_t b[8]; if (f && std::fread(b,1,8,f) == 8) { v=0; for(int i=0;i<8;++i) v |= uint64_t(b[i]) << (8*i); return true; } return false; }
     bool readRecord(uint64_t i, Record& r) {
+        if (i>=recordCount_) return false;
         if (i < records_.size()) {
             r = records_[static_cast<size_t>(i)];
             return true;
         }
         FILE* f = threadFile();
-        if (i >= recordCount_ || !f || !seekFile(f, recordStart_ + i * 29ull) || !read64(f, r.logicalOffset) || !read64(f, r.payloadOffset) ||
+        if (i > (UINT64_MAX-recordStart_)/29ull || !f || !seekFile(f, recordStart_ + i * 29ull) || !read64(f, r.logicalOffset) || !read64(f, r.payloadOffset) ||
             !read32(f, r.decodedBytes) || !read32(f, r.encodedBytes) || !read32(f, r.ref)) return false;
-        uint8_t e = 0; if (std::fread(&e,1,1,f) != 1) return false; r.enc = static_cast<Enc>(e); return true;
+        uint8_t e = 0; if (std::fread(&e,1,1,f) != 1 || e>static_cast<uint8_t>(Enc::Lz)) return false; r.enc = static_cast<Enc>(e); return true;
     }
     // D10-B: decode directly into a caller-provided final allocation.
     bool decodeInto(uint64_t i, uint8_t* out, size_t outBytes, uint32_t depth) {
@@ -1634,16 +1850,27 @@ public:
                                 (unsigned long long)i, static_cast<unsigned>(r.enc),
                                 (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes,
                                 (unsigned long long)r.payloadOffset);
+        // Resolve dictionary aliases before device dispatch; preserve the
+        // requested record identity for the caller's logical span.
+        uint64_t source=i;
+        for (uint32_t depth=0; r.enc==Enc::Dictionary; ++depth) {
+            if (depth>=64 || r.ref>=source || r.encodedBytes!=0) return false;
+            const uint32_t expected=r.decodedBytes;
+            source=r.ref;
+            if (!readRecord(source,r) || r.decodedBytes!=expected) return false;
+        }
         if (r.enc != Enc::Entropy) {
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
             ScratchLease outputScratch(*this,r.decodedBytes);
             if(!outputScratch)return false;
             std::vector<uint8_t> decoded(r.decodedBytes);
-            if (!decodeIntoUncached(i, r, decoded.data(), decoded.size(), 0)) return false;
+            if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
             return leaseOut >= 0;
         }
-        if (!gpuDecoderAsync_) return false;
+        if (!gpuDecoderAsync_ || !r.encodedBytes || !r.decodedBytes ||
+            recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
+            r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
@@ -1849,12 +2076,84 @@ public:
         ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
         explicit operator bool() const noexcept{return ok_;}
     };
-    bool decodeIntoUncached(uint64_t i, const Record& r, uint8_t* out, size_t outBytes, uint32_t depth) {
-        if(depth>64||outBytes!=r.decodedBytes||!out)return false;
-        // Account explicit codec buffers, including dictionary child output
-        // and optional entropy validation. Caller-owned output is separate.
-        uint64_t scratch=r.encodedBytes;
-        if(r.enc==Enc::Dictionary||r.enc==Enc::Entropy)scratch+=r.decodedBytes;
+    // Decode token streams directly from the bounded payload into final output.
+    static bool decodeFileTokens(FILE* f, const Record& r, uint8_t* out) {
+        if (!f || !out || !r.encodedBytes || !r.decodedBytes ||
+            (r.enc!=Enc::Rle && r.enc!=Enc::Lz)) return false;
+        uint32_t remaining=r.encodedBytes, at=0;
+        const auto byte=[&](uint8_t& v) {
+            if (!remaining || std::fread(&v,1,1,f)!=1) return false;
+            --remaining;
+            return true;
+        };
+        while(at<r.decodedBytes) {
+            uint8_t token=0;
+            if(!byte(token)) return false;
+            const bool match=(token&0x80u)!=0;
+            const uint32_t count=uint32_t(token&0x7fu)+(match?3u:1u);
+            if(count>r.decodedBytes-at) return false;
+            if(!match) {
+                if(count>remaining || std::fread(out+at,1,count,f)!=count) return false;
+                remaining-=count;
+            } else if(r.enc==Enc::Rle) {
+                uint8_t value=0;
+                if(!byte(value)) return false;
+                std::memset(out+at,value,count);
+            } else {
+                uint8_t lo=0,hi=0;
+                if(!byte(lo)||!byte(hi)) return false;
+                const uint32_t distance=uint32_t(lo)|(uint32_t(hi)<<8);
+                if(!distance || distance>at) return false;
+                for(uint32_t j=0;j<count;++j) out[at+j]=out[at-distance+j];
+            }
+            at+=count;
+        }
+        return remaining==0;
+    }
+    static bool decodeFilePacked(FILE* f, const Record& r, uint8_t* out) {
+        if(!f || !out || !r.decodedBytes || !r.ref || r.ref>8 ||
+            (r.enc!=Enc::Delta && r.enc!=Enc::Bitpack)) return false;
+        const bool delta=r.enc==Enc::Delta;
+        const uint64_t count=uint64_t(r.decodedBytes)-(delta?1u:0u);
+        if(r.encodedBytes!=(count*r.ref+7)/8+(delta?1u:0u)) return false;
+        uint32_t remaining=r.encodedBytes, at=0, acc=0, bits=0;
+        const auto byte=[&](uint8_t& v) {
+            if(!remaining || std::fread(&v,1,1,f)!=1) return false;
+            --remaining;
+            return true;
+        };
+        if(delta) {
+            if(!byte(out[0])) return false;
+            at=1;
+        }
+        const uint32_t mask=(1u<<r.ref)-1u;
+        while(at<r.decodedBytes) {
+            while(bits<r.ref) {
+                uint8_t v=0;
+                if(!byte(v)) return false;
+                acc=(acc<<8)|v;
+                bits+=8;
+            }
+            bits-=r.ref;
+            const uint8_t value=static_cast<uint8_t>((acc>>bits)&mask);
+            out[at]=delta?static_cast<uint8_t>(out[at-1]+value):value;
+            ++at;
+            acc &= (1u<<bits)-1u;
+        }
+        return remaining==0;
+    }
+    bool decodeIntoUncached(uint64_t i, const Record& initial, uint8_t* out, size_t outBytes, uint32_t depth) {
+        if(depth>64||outBytes!=initial.decodedBytes||!out)return false;
+        Record r=initial;
+        while(r.enc==Enc::Dictionary) {
+            if(depth>=64 || r.ref>=i || r.encodedBytes!=0) return false;
+            i=r.ref;
+            ++depth;
+            if(!readRecord(i,r) || r.decodedBytes!=outBytes) return false;
+        }
+        // Raw, zero, constant and repeat decode directly into caller storage.
+        uint64_t scratch=0;
+        if(r.enc==Enc::Entropy && gpuDecoder_) scratch=uint64_t(r.encodedBytes)+r.decodedBytes;
         ScratchLease reservation(*this,scratch);
         if(!reservation)return false;
         // Opt-in actual elapsed decode time, not intervals between callers.
@@ -1888,10 +2187,13 @@ public:
         switch (r.enc) {
         case Enc::Zero: std::memset(out,0,outBytes); return true;
         case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
-        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes) return false; std::vector<uint8_t> p(r.ref); if(std::fread(p.data(),1,p.size(),f)!=p.size()) return false; std::memcpy(out,p.data(),p.size()); size_t filled=p.size(); while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
+        case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
-        case Enc::Rle: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeRle(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Entropy: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
+        case Enc::Rle: return decodeFileTokens(f,r,out);
+        case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
+        case Enc::Entropy: {
+            if (!gpuDecoder_) return DecodeEntropySource([&](uint8_t& v) { return std::fread(&v,1,1,f)==1; },r.encodedBytes,out,r.decodedBytes);
+            std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
                 entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
@@ -1917,8 +2219,8 @@ public:
                 entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
             }
             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Lz: { std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false; return DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
-        case Enc::Dictionary: { std::vector<uint8_t> base; if(!decode(r.ref,base,depth+1)||base.size()!=outBytes) return false; std::memcpy(out,base.data(),outBytes); return true; }
+        case Enc::Lz: return decodeFileTokens(f,r,out);
+        case Enc::Dictionary: return false; // resolved before dispatch
         default: return false;
         }
     }
@@ -1934,6 +2236,7 @@ public:
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
     FILE* file_ = nullptr; std::string path_, metadata_;
+    std::shared_ptr<const uint8_t> fileGeneration_;
     std::vector<Tensor> tensors_;
     // Metadata-only resident directory; payload blocks remain on disk/cache.
     std::vector<Record> records_;
