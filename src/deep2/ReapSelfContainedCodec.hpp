@@ -1674,6 +1674,7 @@ public:
         uint64_t id = 1469598103934665603ull;
         auto mix = [&](uint64_t v) { id ^= v; id *= 1099511628211ull; };
         FILE* f = std::fopen(path_.c_str(), "rb");
+        if (!f) return {};
         if (f) {
             uint8_t buf[4096];
 #ifdef _WIN32
@@ -1682,7 +1683,7 @@ public:
             const bool atEnd=fseeko(f,0,SEEK_END)==0;
 #endif
             const uint64_t sz=atEnd?tellFile(f):0;
-            if(sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
+            if(!atEnd || !sz || sz>uint64_t(INT64_MAX)) { std::fclose(f); return {}; }
             mix(sz);
             if(sz && seekFile(f,0)) {
                 const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
@@ -1699,11 +1700,13 @@ public:
         packageIdCache_ = hex;
         return packageIdCache_;
     }
-    std::string recordDiskDir() { return path_ + ".reapcache-" + packageId(); }
+    std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         if (!recordDiskBudgetBytes_ || !out || !outBytes) return false;
-        const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
+        const auto dir=recordDiskDir();
+        if(dir.empty()) return false;
+        const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(outBytes) + ".bin";
         FILE* f = std::fopen(fn.c_str(), "rb");
         if (!f) return false;
         uint8_t stored[32];
@@ -1727,9 +1730,11 @@ public:
         namespace fs = std::filesystem;
         std::error_code ec;
         if (!data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
-        fs::create_directories(fs::path(recordDiskDir()), ec);
+        const auto dir=recordDiskDir();
+        if(dir.empty()) return;
+        fs::create_directories(fs::path(dir), ec);
         if(ec) return;
-        const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
+        const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
         static std::atomic<uint64_t> tmpSeq{0};
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
