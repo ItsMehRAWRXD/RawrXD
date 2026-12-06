@@ -1725,8 +1725,8 @@ public:
         const bool ok=sz && sz<=uint64_t(INT64_MAX) && sz<=UINT64_MAX/8 && seekFile(f,0) &&
             sha256Source([&](uint8_t* dst,size_t n){return std::fread(dst,1,n,f)==n;},sz,digest) &&
             std::fgetc(f)==EOF && !std::ferror(f);
-        std::fclose(f);
-        if(!ok) return {};
+        const bool closed=std::fclose(f)==0;
+        if(!ok || !closed) return {};
         static constexpr char hex[]="0123456789abcdef";
         std::string id(64,'0');
         for(size_t k=0;k<32;++k) {id[2*k]=hex[digest[k]>>4];id[2*k+1]=hex[digest[k]&15];}
