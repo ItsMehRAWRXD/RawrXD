@@ -19,7 +19,7 @@ float f16(uint h) { return unpackHalf2x16(h).x; }
 void scmin(uint base, uint j, out uint sc, out uint m) {
   if (j < 4u) { sc = u8(base + j) & 63u; m = u8(base + j + 4u) & 63u; }
   else {
-    sc = (u8(base + j + 4u) & 0xFu) | ((u8(base + j - 4u) >> 6u) << 4u);
+    sc = (u8(base + j + 4u) & 0xFu) | ((u8(base + j) >> 6u) << 4u);
     m = (u8(base + j + 4u) >> 4u) | ((u8(base + j) >> 6u) << 4u);
   }
 }

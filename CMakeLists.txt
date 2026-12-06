@@ -1974,6 +1974,24 @@ if(GLSLC_EXECUTABLE)
         endif()
     endforeach()
 
+    # Keep the Q4_K diagnostic shader reproducible with the production
+    # compiler.  The numerical smoke uses this artifact directly.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/backend/gemv_q4k_dump.comp")
+        set(_deep2_q4k_dump_output
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/gemv_q4k_dump.spv")
+        add_custom_command(
+            OUTPUT "${_deep2_q4k_dump_output}"
+            COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.3
+                "${CMAKE_SOURCE_DIR}/src/backend/gemv_q4k_dump.comp"
+                -o "${_deep2_q4k_dump_output}"
+            DEPENDS "${CMAKE_SOURCE_DIR}/src/backend/gemv_q4k_dump.comp"
+            VERBATIM
+            COMMENT "Compiling Q4_K numerical diagnostic shader")
+        add_custom_target(deep2_q4k_dump_shader
+            DEPENDS "${_deep2_q4k_dump_output}")
+        add_dependencies(deep2_tiled4x_qgemv_shader deep2_q4k_dump_shader)
+    endif()
+
     # D10-A: native Vulkan range-decoder for REAPSELF Entropy blocks.
     set(_deep2_entropy_decode_source
         "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_entropy_decode.comp")

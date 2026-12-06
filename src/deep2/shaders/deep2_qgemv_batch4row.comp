@@ -36,7 +36,7 @@ void q4kScaleMin(uint base,uint sb,out uint sc,out uint mn) {
     } else {
         uint j=sb-4u;
         sc=(getb(base+12u+j)&15u) |
-           ((getb(base+4u+j)>>6u)<<4u);
+           ((getb(base+8u+j)>>6u)<<4u);
         mn=(getb(base+12u+j)>>4u) |
            ((getb(base+8u+j)>>6u)<<4u);
     }
