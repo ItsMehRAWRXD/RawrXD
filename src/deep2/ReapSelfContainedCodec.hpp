@@ -2385,6 +2385,7 @@ public:
     bool decode(uint64_t i, std::vector<uint8_t>& out, uint32_t depth) {
         if (depth > 64) return false;
         Record r{}; if (!readRecord(i,r)) return false;
+        if(!r.decodedBytes) return false;
         ScratchLease outputScratch(*this,r.decodedBytes);
         if(!outputScratch) return false;
         std::vector<uint8_t> decoded;
