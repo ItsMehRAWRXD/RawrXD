@@ -1970,7 +1970,7 @@ public:
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
             return leaseOut >= 0;
         }
-        if (!gpuDecoderAsync_ || !r.encodedBytes || !r.decodedBytes ||
+        if (!gpuDecoderAsync_ || r.encodedBytes<5 || !r.decodedBytes ||
             recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
             r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
         FILE* f = threadFile();
