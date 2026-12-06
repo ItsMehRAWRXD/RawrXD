@@ -66,4 +66,4 @@ if(NOT _ctest_result EQUAL 0)
 endif()
 
 message(STATUS
-    "Deep2 linkage fixture PASS: configure, build, and 3/3 executable tests")
+    "Deep2 linkage fixture PASS: configure, build, 4/4 executable tests, and duplicate-owner rejection")
