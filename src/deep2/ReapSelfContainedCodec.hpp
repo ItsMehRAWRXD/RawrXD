@@ -216,6 +216,8 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
     out.clear();
     if (!data || n == 0) return;
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
+    uint32_t bit[257]{};
+    for (int k = 1; k <= 256; ++k) bit[k] = static_cast<uint32_t>(k & -k);
     uint32_t total = 256;
     uint64_t low = 0; uint32_t range = 0xFFFFFFFFu;
     uint8_t cache = 0; uint64_t cacheSize = 1;
@@ -234,12 +236,23 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
     out.reserve(n / 2 + 16);
     for (uint32_t i = 0; i < n; ++i) {
         const uint8_t sym = data[i];
-        uint32_t cum = 0; for (int j = 0; j < sym; ++j) cum += freq[j];
+        uint32_t cum = 0; for (int j = sym; j > 0; j -= j & -j) cum += bit[j];
         range /= total;
         low += static_cast<uint64_t>(cum) * range;
         range *= freq[sym];
         freq[sym] += 32; total += 32;
-        if (total > (1u << 24)) { total = 0; for (int j = 0; j < 256; ++j) { freq[j] = (freq[j] + 1) >> 1; total += freq[j]; } }
+        for (int j = static_cast<int>(sym) + 1; j <= 256; j += j & -j) bit[j] += 32;
+        if (total > (1u << 24)) {
+            total = 0;
+            for (int j = 0; j < 256; ++j) {
+                freq[j] = (freq[j] + 1) >> 1;
+                total += freq[j]; bit[j + 1] = freq[j];
+            }
+            for (int j = 1; j <= 256; ++j) {
+                const int parent = j + (j & -j);
+                if (parent <= 256) bit[parent] += bit[j];
+            }
+        }
         while (range < (1u << 24)) { if (range == 0) { out.clear(); return; } range <<= 8; shiftLow(); }
     }
     for (int k = 0; k < 5; ++k) shiftLow();
