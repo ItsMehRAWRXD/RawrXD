@@ -1868,6 +1868,26 @@ if(GLSLC_EXECUTABLE)
     add_custom_target(deep2_resident_qgemv_shader
         DEPENDS "${_deep2_resident_qgemv_output}")
 
+    # PC125: native ordered GEMV diagnostic shader. Same canonical Vulkan 1.2
+    # target environment and qSetLayout_/QPush ABI as deep2_qgemv.spv. Chained
+    # under the resident target so a clean build regenerates it from source and
+    # the loaded binary can never drift from the authoritative .comp.
+    set(_deep2_ordered_qgemv_source
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_ordered.comp")
+    set(_deep2_ordered_qgemv_output
+        "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qgemv_ordered.spv")
+    add_custom_command(
+        OUTPUT "${_deep2_ordered_qgemv_output}"
+        COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.2
+            "${_deep2_ordered_qgemv_source}"
+            -o "${_deep2_ordered_qgemv_output}"
+        DEPENDS "${_deep2_ordered_qgemv_source}"
+        VERBATIM
+        COMMENT "Compiling ordered Deep2 GEMV diagnostic shader")
+    add_custom_target(deep2_ordered_qgemv_shader
+        DEPENDS "${_deep2_ordered_qgemv_output}")
+    add_dependencies(deep2_resident_qgemv_shader deep2_ordered_qgemv_shader)
+
     # Authoritative source for the zero-copy Q4_K pipeline. The runtime loads
     # "gemv_q4k.spv"; generate it from the SAME authoritative .comp source so
     # the prebuilt binary can never drift from source. Chained under the

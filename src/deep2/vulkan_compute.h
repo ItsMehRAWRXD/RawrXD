@@ -307,6 +307,19 @@ public:
                            DeviceBuf& input, DeviceBuf& output,
                            uint32_t rows, uint32_t cols,
                            uint64_t cacheKey = 0);
+    // PC125: default-off ordered-GEMV diagnostic. Binds the SAME production
+    // weights and ArenaNormed activation used by the subgroup path, dispatches
+    // deep2_qgemv_ordered.spv with identical geometry, and writes an
+    // INDEPENDENT output buffer (never the production output). Returns the
+    // ordered result through outHost when non-null. Has no effect on the
+    // production dispatch unless explicitly invoked.
+    bool DispatchGemvQuantOrderedDiagnostic(int type, const void* weights,
+                                            size_t weightBytes, DeviceBuf& input,
+                                            uint32_t rows, uint32_t cols,
+                                            std::vector<float>* outHost = nullptr);
+    // SHA-256 of the loaded ordered SPIR-V (empty until the pipeline loads).
+    const std::string& gemvOrderedSha256() const noexcept { return qgemvOrderedSha256_; }
+    bool gemvOrderedReady() const noexcept { return qgemvOrderedPipeline_ != VK_NULL_HANDLE; }
     // Accumulating packed GEMV for partial-row tiling. `accum`=0 overwrites the
     // output (first column tile); `accum`!=0 accumulates (subsequent tiles).
     // `colOffset` is the absolute, block-aligned column base for this chunk.
@@ -1941,7 +1954,8 @@ private:
                                 VkDescriptorSetLayout layout,
                                 uint32_t pushBytes,
                                 VkPipelineLayout& pipelineLayout,
-                                VkPipeline& pipeline);
+                                VkPipeline& pipeline,
+                                std::string* sha256Out = nullptr);
     bool ensureQwen35GatedPipeline();
     bool ensureSsmConv1DPipeline();
 
@@ -2082,6 +2096,15 @@ private:
     // tiling; shares qSetLayout_ with the non-accum qPipeline_.
     VkPipeline qgemvAccumPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout qgemvAccumPipelineLayout_ = VK_NULL_HANDLE;
+    // PC125: native ordered GEMV diagnostic pipeline (deep2_qgemv_ordered.spv).
+    // Strict-order FP32 reference; shares qSetLayout_ and the 20-byte QPush
+    // contract with qPipeline_. Default-off; production dispatch is unchanged.
+    VkPipeline qgemvOrderedPipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout qgemvOrderedPipelineLayout_ = VK_NULL_HANDLE;
+    // Independent diagnostic output storage (never aliases production arenas).
+    DeviceBuf qgemvOrderedOutBuf_{};
+    // SHA-256 of the actual SPIR-V byte buffer handed to vkCreateShaderModule.
+    std::string qgemvOrderedSha256_;
     VkPipeline qNvfp4Pipeline_ = VK_NULL_HANDLE;
     VkPipeline q40Pipeline_ = VK_NULL_HANDLE;
     VkPipeline gdnPipeline_ = VK_NULL_HANDLE;
