@@ -7,4 +7,5 @@
 extern "C" void Dequant_Q4_0_AVX2(const uint8_t*,const float*,float*,size_t,size_t);
 static void block(uint8_t* w,float scale,uint8_t packed){std::memcpy(w,&scale,4);std::memset(w+4,packed,16);}
 static bool layout(){uint8_t w[20];block(w,1,0x97);float x[32]={},y=0;x[0]=1;x[1]=2;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==1;}
-int main(){int failures=0;auto check=[&](const char* n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL");failures+=!ok;};check("layout",layout());return failures?1:0;}
+static bool positions(){uint8_t w[20];block(w,1,0);for(int i=0;i<16;++i)w[4+i]=uint8_t(i|((15-i)<<4));for(int i=0;i<32;++i){float x[32]={},y=0;x[i]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);if(y!=float(i%2?7-i/2:i/2-8))return false;}return true;}
+int main(){int failures=0;auto check=[&](const char* n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL");failures+=!ok;};check("layout",layout());check("positions",positions());return failures?1:0;}
