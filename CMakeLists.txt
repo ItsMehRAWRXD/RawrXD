@@ -8084,4 +8084,11 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/run_deep2_linkage_fixture.cmake")
     set_tests_properties(deep2_direct_vulkan_linkage_contract PROPERTIES
         TIMEOUT 120)
+
+    add_test(NAME deep2_linkage_registration_audit
+        COMMAND "${CMAKE_COMMAND}"
+            "-DRAWRXD_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
+    set_tests_properties(deep2_linkage_registration_audit PROPERTIES
+        TIMEOUT 15)
 endif()
