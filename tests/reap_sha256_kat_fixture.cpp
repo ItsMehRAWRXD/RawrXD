@@ -17,6 +17,7 @@ struct PackageReaderSha256Fixture {
   if(!kat("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq","248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")) return 3;
   if(!kat(std::string(1000000,'a'),"cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")) return 4;
   {uint8_t d[32];std::memset(d,0xa5,32);unsigned calls=0;bool ok=PackageReader::sha256Source([&](uint8_t* p,size_t n){++calls;std::memset(p,0,n);return calls==1;},65537,d);if(ok||calls!=2)return 5;for(auto v:d)if(v!=0xa5)return 6;}
+  {uint8_t d[32]={};unsigned calls=0;auto read=[&](uint8_t*,size_t){++calls;return false;};if(PackageReader::sha256(nullptr,1,d)||PackageReader::sha256(nullptr,0,nullptr)||PackageReader::sha256Source(read,UINT64_MAX/8+1,d)||calls)return 7;}
   return 0;
  }
 };
