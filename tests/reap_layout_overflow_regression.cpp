@@ -119,5 +119,19 @@ int main() {
     if (!packedBytes(10, {512, 1}, bytes) || bytes != 168) return 33;
     if (packedBytes(12, {512, 3, 0}, bytes)) return 34;
     if (packedBytes(12, {512, 3, -2}, bytes)) return 35;
+
+    // Mixed tensor types preserve per-entry byte sizes and alignment gaps.
+    std::vector<SrcTensor> mixed(3);
+    mixed[0].name = "q4k"; mixed[0].shape = {256};
+    mixed[1].name = "f32"; mixed[1].shape = {3};
+    mixed[2].name = "q8"; mixed[2].shape = {32};
+    const auto mixedLayout = planLayout(mixed, {12,0,8}, 16384, 64);
+    if (!mixedLayout.ok || mixedLayout.tensors[0].dstBytes != 144 ||
+        mixedLayout.tensors[1].dstBytes != 12 ||
+        mixedLayout.tensors[2].dstBytes != 34 ||
+        mixedLayout.tensors[1].dstRelOffset != 192 ||
+        mixedLayout.tensors[2].dstRelOffset != 256 ||
+        mixedLayout.payloadBytes != 190 || mixedLayout.paddingBytes != 100 ||
+        mixedLayout.totalPhysicalBytes != 16674) return 36;
     return 0;
 }
