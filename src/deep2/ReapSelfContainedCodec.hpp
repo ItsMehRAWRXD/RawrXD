@@ -1595,33 +1595,33 @@ public:
             return false;
         }
         if (mixedCodec) {
-            // Decode the bounded requested range once, then upload one device
-            // lease. This handles LZ/RLE/raw records without creating one
-            // synchronous Vulkan submission per package block.
+            // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
+            // async decoder (decodeIntoDevice); non-Entropy records use CPU
+            // decode + upload. No range-wide CPU fallback for GPU-eligible
+            // entropy records. Returns ordered, ownership-bearing device spans.
             if (!gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
-            std::vector<uint8_t> assembled(static_cast<size_t>(bytes), 0);
-            uint64_t copied = 0;
             for (const Item& item : items) {
-                std::vector<uint8_t> decoded(item.record.decodedBytes);
-                // Use the normal record path here instead of bypassing the
-                // reconstructed-block cache.  Mixed-codec ranges are common
-                // at tensor boundaries; decoding every covered record again
-                // made the GPU path pay the full CPU reconstruction cost on
-                // every token even when Beaconism had already admitted the
-                // immutable block.  decodeInto() remains byte-exact and
-                // bounded, while selecting the cache/disk-cache fast path.
-                if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
-                    return false;
-                const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
-                const size_t len = static_cast<size_t>(item.end - item.begin);
-                std::memcpy(assembled.data() + (item.begin - offset),
-                            decoded.data() + srcOff, len);
-                copied += len;
+                if (item.record.enc == Enc::Entropy && gpuDecoderAsync_) {
+                    int lease = -1;
+                    if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                        drtTrace("mixed_entropy_gpu_fail"); return false;
+                    }
+                    out.push_back({lease, item.record.logicalOffset,
+                                   item.record.decodedBytes});
+                } else {
+                    std::vector<uint8_t> decoded(item.record.decodedBytes);
+                    if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
+                        return false;
+                    const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
+                    const size_t len = static_cast<size_t>(item.end - item.begin);
+                    std::vector<uint8_t> part(len);
+                    std::memcpy(part.data(), decoded.data() + srcOff, len);
+                    const int lease = gpuUpload_(part.data(), part.size());
+                    if (lease < 0) return false;
+                    out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
+                }
             }
-            if (copied != bytes) return false;
-            const int lease = gpuUpload_(assembled.data(), assembled.size());
-            if (lease < 0) return false;
-            out.push_back({lease, offset, static_cast<uint32_t>(bytes)});
+            drtTrace("ok_mixed_perrecord");
             return true;
         }
         const bool batchEntropyOptIn = [] {
