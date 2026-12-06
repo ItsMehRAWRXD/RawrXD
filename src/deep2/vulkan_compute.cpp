@@ -1685,7 +1685,18 @@ bool VulkanCompute::endSubmitWait(
     GpuWorkKind kind, uint64_t bytes, uint64_t epoch,
     GpuWorkInterval* interval, uint64_t timeoutNs)
 {
+    const bool trace = std::getenv("DEEP2_SUBMIT_TRACE") != nullptr;
+    auto stage = [&](const char* name, int rc = 0) {
+        if (trace) {
+            std::fprintf(stderr, "[ESW] backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu\n",
+                static_cast<void*>(this), (void*)cmd, static_cast<unsigned>(kind),
+                (unsigned long long)bytes, name, rc, (unsigned long long)nowNs());
+            std::fflush(stderr);
+        }
+    };
+    stage("api_lock_begin");
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
+    stage("api_lock_end");
     if (!cmd || !device_) return false;
     // D03-F: request-scoped submission/fence accounting. The guard bumps
     // MOE_GPU_SUBMISSIONS on entry and MOE_GPU_FENCE_WAITS on exit only when
@@ -1718,11 +1729,16 @@ bool VulkanCompute::endSubmitWait(
     std::unique_lock<std::recursive_mutex> globalLock;
     const bool globalSerial = GlobalGpuSerialEnabled();
     uint64_t globalSeq = 0;
-    if (globalSerial)
+    if (globalSerial) {
+        stage("global_lock_begin");
         globalLock = std::unique_lock<std::recursive_mutex>(g_gpuSubmitGate);
+        stage("global_lock_end");
+    }
     if (query)
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query, 1);
+    stage("end_command_begin");
     const VkResult endResult = vkEndCommandBuffer(cmd);
+    stage("end_command_end", static_cast<int>(endResult));
     if (endResult != VK_SUCCESS) {
         std::fprintf(stderr, "[GPU] endSubmitWait stage=end_command vk=%d\n",
                      static_cast<int>(endResult));
@@ -1735,7 +1751,9 @@ bool VulkanCompute::endSubmitWait(
     VkFenceCreateInfo fi{};
     fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     VkFence fence = VK_NULL_HANDLE;
+    stage("create_fence_begin");
     const VkResult fenceResult = vkCreateFence(device_, &fi, nullptr, &fence);
+    stage("create_fence_end", static_cast<int>(fenceResult));
     if (fenceResult != VK_SUCCESS) {
         std::fprintf(stderr, "[GPU] endSubmitWait stage=create_fence vk=%d\n",
                      static_cast<int>(fenceResult));
@@ -1779,7 +1797,9 @@ bool VulkanCompute::endSubmitWait(
                      (unsigned long long)globalSeq, (void*)cmd, prior);
         std::fflush(stderr);
     }
+    stage("queue_submit_begin");
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
+    stage("queue_submit_end", static_cast<int>(submit));
     if (submit != VK_SUCCESS) {
         // Submission outcome is unresolved. Keep the owned slot intact.
         std::fprintf(stderr, "[GPU] endSubmitWait stage=queue_submit quarantined vk=%d\n",
@@ -1806,7 +1826,9 @@ bool VulkanCompute::endSubmitWait(
 
     const uint64_t waitStartedNs = nowNs();
     moeSubmitGuard.waited = true; // D03-F: this submission blocks on a fence
+    stage("fence_wait_begin");
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, timeoutNs);
+    stage("fence_wait_end", static_cast<int>(wait));
     const uint64_t completeNs = nowNs();
     D2SubmitRecord(queueSubmitCount_, (unsigned)kind, bytes, (int)submit, (int)wait);
     // rawrxd.perf.v1: separate queue-submission CPU cost (P04) from fence
