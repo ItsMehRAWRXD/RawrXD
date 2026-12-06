@@ -106,5 +106,20 @@ int main(){
     generations.LayerGeneration(0)!=g+1)return 48;
  if(generations.AcquireGeneration(0,0,g,&out)||out!=nullptr)return 49;
  if(!generations.AcquireGeneration(0,0,g+1,&out)||out[0]!=9)return 50;
+ // Caller-owned generation-qualified copies validate ownership and bounds.
+ StreamingPipeline owned(8,4);
+ if(!owned.RegisterChecked(0,desc,data.data()))return 51;
+ const uint64_t generation1=owned.LayerGeneration(0);
+ std::array<uint8_t,4> copied{};
+ if(!generation1||!owned.AcquireGenerationCopy(0,1,generation1,copied.data(),copied.size())||
+    copied[0]!=2)return 52;
+ if(owned.AcquireGenerationCopy(0,1,generation1,nullptr,copied.size()))return 53;
+ if(owned.AcquireGenerationCopy(0,1,generation1,copied.data(),copied.size()-1))return 54;
+ if(!owned.RegisterChecked(0,desc,replacement.data()))return 55;
+ const uint64_t generation2=owned.LayerGeneration(0);
+ if(!generation2||generation2==generation1||
+    owned.AcquireGenerationCopy(0,1,generation1,copied.data(),copied.size())||
+    !owned.AcquireGenerationCopy(0,2,generation2,copied.data(),copied.size())||
+    copied[0]!=7)return 56;
  std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
 }
