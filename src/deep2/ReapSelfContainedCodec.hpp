@@ -1772,6 +1772,7 @@ public:
         namespace fs = std::filesystem;
         std::error_code ec;
         if (!recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
+        if(bytes>uint64_t(INT64_MAX)-32) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
         uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
