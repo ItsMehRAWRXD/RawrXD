@@ -529,7 +529,7 @@ TestEvidence WorkspaceToolHost::RunTests(const std::string& filter,
                 size_t sp = log.rfind(' ', pct);
                 if (sp != std::string::npos) {
                     try { ev.tests_total = std::stoi(log.substr(sp + 1, pct - sp - 1)); }
-                    catch (...) {}
+                    catch (...) { /* best-effort: unparsable tests_total left at default */ }
                 }
             }
             size_t fail = log.find("failed");

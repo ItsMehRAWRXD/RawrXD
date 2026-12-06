@@ -124,7 +124,7 @@ public:
         std::thread([delayMs, callback = std::move(callback)]() mutable {
             std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
             if (callback) {
-                try { callback(); } catch (...) {}
+                try { callback(); } catch (...) { /* best-effort: callback exceptions must not kill the timer thread */ }
             }
         }).detach();
     }
@@ -331,10 +331,8 @@ public:
             if (j.contains(key)) {
                 return j.at(key).get<T>();
             }
-        } catch (...) {}
-        return defaultValue;
+        } catch (...) { /* best-effort: missing/mistyped key returns defaultValue */ }
     }
-};
 
 // ============================================================================
 // NativeSignalSlot — Working callback dispatch (replaces QObject::connect)

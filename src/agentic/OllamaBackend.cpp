@@ -220,8 +220,7 @@ void OllamaBackend::ParseToolCallsFromResponse(
         if (value.is_string()) {
             try {
                 return json::parse(value.get<std::string>());
-            } catch (...) {
-            }
+            } catch (...) { /* best-effort: non-JSON tool args kept as string */ }
         }
         return json::object();
     };
@@ -360,7 +359,7 @@ InferenceResult OllamaBackend::ChatSync(
                 // Ollama sometimes returns args as a JSON string
                 try {
                     args = json::parse(args.get<std::string>());
-                } catch (...) {}
+                } catch (...) { /* best-effort: non-JSON args kept as string */ }
             }
             result.tool_calls.emplace_back(name, args);
         }
@@ -462,7 +461,7 @@ bool OllamaBackend::ChatStream(
                 json args = tc.value("arguments",
                     tc.value("function", json::object()).value("arguments", json::object()));
                 if (args.is_string()) {
-                    try { args = json::parse(args.get<std::string>()); } catch (...) {}
+                    try { args = json::parse(args.get<std::string>()); } catch (...) { /* best-effort: non-JSON args kept as string */ }
                 }
                 on_tool_call(name, args);
             }

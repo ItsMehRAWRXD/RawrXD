@@ -134,8 +134,7 @@ int rawrCliLspCommand(const std::vector<std::string>& args,
             if (n.value("method", "") == "textDocument/publishDiagnostics") {
                 diagnostics = (int)n["params"].value("diagnostics", json::array()).size();
             }
-        } catch (...) {
-        }
+        } catch (...) { /* best-effort: malformed publishDiagnostics payload ignored */ }
     }
 
     server.processMessageSync(

@@ -7,8 +7,10 @@
 #include <fstream>
 #include <mutex>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <thread>
 #include <dbghelp.h>
 #include <filesystem>
 #include "rawrxd/config/AppPaths.h"
@@ -947,9 +949,51 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             startupTrace("initial document queued for post-session flush");
         }
     }
+    // C10 early-shutdown fixture: post WM_CLOSE at a configurable delay after
+    // the window exists, with a watchdog that records a forced-kill if the
+    // message loop cannot drain the close during startup.
+    int earlyCloseDelayMs = -1;
+    if (lpCmdLine && std::strstr(lpCmdLine, "--early-close")) {
+        const char* p = std::strstr(lpCmdLine, "--early-close");
+        p += 13;
+        while (*p == ' ' || *p == '=') ++p;
+        earlyCloseDelayMs = (*p) ? std::atoi(p) : 0;
+    }
+    if (earlyCloseDelayMs >= 0) {
+        HWND hw = ide.getMainWindow();
+        std::thread([hw, earlyCloseDelayMs]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds(earlyCloseDelayMs));
+            if (hw && IsWindow(hw)) {
+                startupTrace("early-close PostMessage WM_CLOSE");
+                PostMessageA(hw, WM_CLOSE, 0, 0);
+            }
+        }).detach();
+        std::thread([earlyCloseDelayMs]() {
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(earlyCloseDelayMs + 15000));
+            const char* dir = std::getenv("RAWRXD_EARLY_CLOSE_RECEIPT_DIR");
+            std::string path = (dir && *dir) ? dir : ".";
+            path += "\\early_close_watchdog.txt";
+            std::ofstream w(path, std::ios::trunc);
+            if (w) w << "EARLY_CLOSE=WATCHDOG_FORCED_KILL\ndelay_ms=" << earlyCloseDelayMs << "\n";
+            startupTrace("early-close WATCHDOG forced kill");
+            ::ExitProcess(3);
+        }).detach();
+        startupTrace("early-close fixture armed");
+    }
     LOG_INFO("Entering message loop");
     startupTrace("entering message loop");
     int rc = ide.runMessageLoop();
+    if (earlyCloseDelayMs >= 0) {
+        const char* dir = std::getenv("RAWRXD_EARLY_CLOSE_RECEIPT_DIR");
+        std::string path = (dir && *dir) ? dir : ".";
+        path += "\\early_close_receipt.txt";
+        std::ofstream r(path, std::ios::trunc);
+        if (r) {
+            r << "EARLY_CLOSE=CLEAN_EXIT\nrc=" << rc
+              << "\ndelay_ms=" << earlyCloseDelayMs << "\n";
+        }
+    }
     LOG_INFO("Message loop exited with code " + std::to_string(rc));
     if (extQuit) {
         // Skip ~Win32IDE join of discovery/HTTP workers past smoke WaitForExit.

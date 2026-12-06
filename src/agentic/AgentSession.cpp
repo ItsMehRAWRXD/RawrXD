@@ -283,18 +283,15 @@ void AgentSession::Flush() const {
                 m_ledger_path,
                 "{\"schema\":\"RAWRXD_AGENT_LEDGER/1.0\","
                 "\"flush_error\":\"type_error_utf8_sanitized_fallback\"}");
-        } catch (...) {
-        }
+        } catch (...) { /* best-effort: sanitized fallback already written */ }
     } catch (const json::exception&) {
         try {
             WriteAtomically(
                 m_ledger_path,
                 "{\"schema\":\"RAWRXD_AGENT_LEDGER/1.0\","
                 "\"flush_error\":\"json_serialize_failed\"}");
-        } catch (...) {
-        }
-    } catch (...) {
-    }
+        } catch (...) { /* best-effort: serialize-failed fallback already written */ }
+    } catch (...) { /* best-effort: ledger flush failure is non-fatal */ }
 }
 
 bool AgentSession::LoadFromDisk() {

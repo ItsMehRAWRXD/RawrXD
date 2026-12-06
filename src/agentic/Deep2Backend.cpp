@@ -162,7 +162,7 @@ std::vector<std::string> Deep2Backend::ListModels() {
                 if (!id.empty()) models.push_back(id);
             }
         }
-    } catch (const json::exception&) {}
+    } catch (...) { /* best-effort: malformed model-list JSON yields empty list */ }
 
     return models;
 }

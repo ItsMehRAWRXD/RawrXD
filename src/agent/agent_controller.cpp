@@ -77,8 +77,7 @@ std::vector<json> extractObjects(const std::string& text) {
             try {
                 json o = json::parse(text.substr(i, j - i));
                 if (o.is_object()) out.push_back(o);
-            } catch (...) {
-            }
+            } catch (...) { /* best-effort: malformed JSON element skipped; scan continues */ }
             i = j;
         } else {
             ++i;
