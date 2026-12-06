@@ -5,4 +5,5 @@
 #include <cstdint>
 extern "C" void Dequant_Q4_0_AVX2(const uint8_t*,const float*,float*,size_t,size_t);
 // Diagnostic for standard GGML Q4_0 layout, padded to avoid overread by legacy 20-byte implementation.
-int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6);}
+static bool split(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=uint8_t(i|((15-i)<<4));for(int i=0;i<32;++i){float x[32]={},y=0;x[i]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);if(y!=float(i<16?i-8:23-i))return false;}return true;}
+int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split());}
