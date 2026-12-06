@@ -8,14 +8,6 @@ function(rawrxd_close_deep2_direct_vulkan_linkage root_dir)
     get_filename_component(_rawrxd_root "${root_dir}" ABSOLUTE)
     set(_rawrxd_counter "${_rawrxd_root}/src/deep2/MoEPlaceLiveCounters.cpp")
     set(_rawrxd_vulkan "${_rawrxd_root}/src/deep2/vulkan_compute.cpp")
-    if(NOT EXISTS "${_rawrxd_vulkan}")
-        message(FATAL_ERROR "Deep2 linkage audit: missing ${_rawrxd_vulkan}")
-    endif()
-    if(NOT EXISTS "${_rawrxd_counter}")
-        message(FATAL_ERROR
-            "Deep2 linkage audit: missing defining source ${_rawrxd_counter}")
-    endif()
-
     get_property(_rawrxd_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     set(_rawrxd_direct_targets)
     foreach(_rawrxd_target IN LISTS _rawrxd_targets)
@@ -36,6 +28,15 @@ function(rawrxd_close_deep2_direct_vulkan_linkage root_dir)
         endforeach()
 
         if(_rawrxd_uses_vulkan)
+            # Do not impose a Deep2 source requirement on Vulkan-disabled or
+            # unrelated configurations that declare no direct-source target.
+            if(NOT EXISTS "${_rawrxd_vulkan}")
+                message(FATAL_ERROR "Deep2 linkage audit: missing ${_rawrxd_vulkan}")
+            endif()
+            if(NOT EXISTS "${_rawrxd_counter}")
+                message(FATAL_ERROR
+                    "Deep2 linkage audit: missing defining source ${_rawrxd_counter}")
+            endif()
             list(APPEND _rawrxd_direct_targets "${_rawrxd_target}")
             if(NOT _rawrxd_has_counter)
                 target_sources(${_rawrxd_target} PRIVATE "${_rawrxd_counter}")
