@@ -35,6 +35,24 @@ foreach(_duplicate_mode IN ITEMS "exact" "alias")
     endif()
 endforeach()
 
+# A missing owner implementation must fail configuration, never silently
+# leave a direct-Vulkan executable with an unresolved production symbol.
+set(_missing_source_dir "${BINARY_DIR}_missing_owner_source")
+set(_missing_binary_dir "${BINARY_DIR}_missing_owner_source_build")
+file(REMOVE_RECURSE "${_missing_source_dir}" "${_missing_binary_dir}")
+file(COPY "${SOURCE_DIR}/" DESTINATION "${_missing_source_dir}")
+file(REMOVE "${_missing_source_dir}/src/deep2/MoEPlaceLiveCounters.cpp")
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_missing_source_dir}" -B "${_missing_binary_dir}"
+    "-DLINKAGE_MODULE=${LINKAGE_MODULE}"
+    RESULT_VARIABLE _missing_owner_result OUTPUT_VARIABLE _missing_owner_stdout ERROR_VARIABLE _missing_owner_stderr)
+if(_missing_owner_result EQUAL 0)
+    message(FATAL_ERROR "Deep2 linkage fixture unexpectedly configured without its owner implementation")
+endif()
+set(_missing_owner_output "${_missing_owner_stdout}\n${_missing_owner_stderr}")
+if(NOT _missing_owner_output MATCHES "missing defining source")
+    message(FATAL_ERROR "Missing-owner fixture failed for the wrong reason\n${_missing_owner_output}")
+endif()
+
 execute_process(COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir "${BINARY_DIR}" -C Release --output-on-failure
     RESULT_VARIABLE _ctest_result OUTPUT_VARIABLE _ctest_stdout ERROR_VARIABLE _ctest_stderr)
 if(NOT _ctest_result EQUAL 0)
