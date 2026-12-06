@@ -1090,7 +1090,8 @@ public:
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
         path_ = path;
-        fileGeneration_=std::make_shared<const uint8_t>(0);
+        try { fileGeneration_=std::make_shared<const uint8_t>(0); }
+        catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
