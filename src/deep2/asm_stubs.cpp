@@ -70,7 +70,8 @@ void Dequant_Q4_0_AVX2(const uint8_t* weights, const float* input, float* output
         float sum = 0.0f;
         for (size_t b = 0; b < numBlocks; ++b) {
             size_t blockOffset = o * numBlocks * 20 + b * 20; // 20 = 4 scale + 16 quants
-            float scale = *reinterpret_cast<const float*>(weights + blockOffset);
+            float scale;
+            std::memcpy(&scale, weights + blockOffset, sizeof(scale));
             const uint8_t* quants = weights + blockOffset + 4;
             
             for (size_t i = 0; i < blockSize; ++i) {
