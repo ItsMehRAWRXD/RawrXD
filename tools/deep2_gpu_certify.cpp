@@ -43,8 +43,8 @@ bool WriteLogits(const std::string& path, const std::vector<float>& v) {
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
     const size_t n = std::fwrite(v.data(), sizeof(float), v.size(), f);
-    std::fclose(f);
-    return n == v.size();
+    const int closeResult = std::fclose(f);
+    return n == v.size() && closeResult == 0;
 }
 
 size_t FiniteCount(const std::vector<float>& v) {
@@ -140,15 +140,18 @@ bool WriteReceipt(const std::string& dump, const CertificationReceipt& r) {
         << "  \"reference_min_cosine\":" << std::setprecision(10) << r.reference_min_cosine << ",\n"
         << "  \"reference_max_abs\":" << std::setprecision(10) << r.reference_max_abs << "\n"
         << "}\n";
+    out.close();
     return static_cast<bool>(out);
 }
 
-bool ReadLogits(const std::string& path, std::vector<float>& values) {
+bool ReadLogits(const std::string& path, std::vector<float>& values, size_t expectedCount) {
+    values.clear();
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) return false;
     const std::streamoff bytes = in.tellg();
     if (bytes < 0 || bytes % static_cast<std::streamoff>(sizeof(float)) != 0) return false;
-    values.resize(static_cast<size_t>(bytes / static_cast<std::streamoff>(sizeof(float))));
+    if (static_cast<uint64_t>(bytes / static_cast<std::streamoff>(sizeof(float))) != expectedCount) return false;
+    values.resize(expectedCount);
     in.seekg(0, std::ios::beg);
     return values.empty() || static_cast<bool>(in.read(reinterpret_cast<char*>(values.data()), bytes));
 }
@@ -395,17 +398,19 @@ int main(int argc, char* argv[]) {
         char p1[512], p2[512];
         std::snprintf(p1, sizeof(p1), "%s/gpu_logits_pos%zu.bin", dump.c_str(), pos);
         std::snprintf(p2, sizeof(p2), "%s/cpu_logits_pos%zu.bin", dump.c_str(), pos);
-        WriteLogits(p1, g);
-        WriteLogits(p2, c);
+        if (!WriteLogits(p1, g) || !WriteLogits(p2, c)) {
+            receipt.execution_status = "FAIL";
+            return finish(1, "FAIL_LOGIT_WRITE", "cannot persist comparison logits");
+        }
 
         if (!reference.empty()) {
             std::vector<float> ref;
             char rp[512];
             std::snprintf(rp, sizeof(rp), "%s/ref_logits_pos%zu.bin", reference.c_str(), pos);
-            bool loaded = ReadLogits(rp, ref);
+            bool loaded = ReadLogits(rp, ref, g.size());
             if (!loaded) {
                 std::snprintf(rp, sizeof(rp), "%s/reference_logits_pos%zu.bin", reference.c_str(), pos);
-                loaded = ReadLogits(rp, ref);
+                loaded = ReadLogits(rp, ref, g.size());
             }
             bool ref_ok = loaded && ref.size() == g.size();
             uint32_t ar = 0;
