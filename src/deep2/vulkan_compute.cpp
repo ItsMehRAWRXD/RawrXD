@@ -11768,6 +11768,7 @@ size_t VulkanCompute::EntropyPoolBytes() const {
 // G06: move a device buffer into an independently refcounted lease.
 int VulkanCompute::AcquireDeviceLease(DeviceBuf&& buf) {
     std::lock_guard<std::mutex> lk(leaseMu_);
+    if (!buf || deviceLeases_.size() > static_cast<size_t>(std::numeric_limits<int>::max())) return -1;
     DeviceLease l;
     l.buf = std::move(buf);
     l.refcount = 1;
@@ -11781,7 +11782,7 @@ bool VulkanCompute::RetainDeviceLease(int id) {
     std::lock_guard<std::mutex> lk(leaseMu_);
     if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size()) return false;
     DeviceLease& l = deviceLeases_[id];
-    if (l.refcount == 0) return false;
+    if (!l.buf || l.refcount == 0 || l.refcount == std::numeric_limits<uint64_t>::max()) return false;
     ++l.refcount;
     return true;
 }
@@ -11791,15 +11792,18 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
     std::lock_guard<std::mutex> lk(leaseMu_);
     if (id < 0 || static_cast<size_t>(id) >= deviceLeases_.size()) return;
     DeviceLease& l = deviceLeases_[id];
-    if (l.refcount > 0) --l.refcount;
+    if (l.refcount == 0) return;
+    --l.refcount;
     if (l.refcount == 0 && l.buf) {
         // 091-B: return compatible device-local buffers to a bounded pool
         // instead of destroying; reused by UploadDeviceLease. Bounded to avoid
         // unbounded VRAM growth.
         const size_t cap = 512ull * 1024ull * 1024ull;
-        if (devicePoolBytes_ + l.buf.size <= cap) {
-            devicePoolBytes_ += l.buf.size;
+        if (devicePoolBytes_ <= cap && l.buf.size <= cap - devicePoolBytes_) {
+            const auto bytes = l.buf.size;
             devicePool_.push_back(std::move(l.buf));
+            l.buf = DeviceBuf{};
+            devicePoolBytes_ += bytes;
         } else {
             destroyBuffer(l.buf);
         }
