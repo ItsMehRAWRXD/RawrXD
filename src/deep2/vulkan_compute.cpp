@@ -11413,11 +11413,12 @@ bool VulkanCompute::EnsureEntropyContextsLocked() {
 int VulkanCompute::AcquireEntropyContext() {
     std::unique_lock<std::mutex> lk(entropyCtxMu_);
     if (!EnsureEntropyContextsLocked()) return -1;
-    // Bounded backpressure: wait (never spin) until a context is free.
-    entropyCtxCv_.wait(lk, [this] {
+    // A failed fence wait quarantines its context until completion is observed.
+    // Bound admission wait even if every context is quarantined.
+    if (!entropyCtxCv_.wait_for(lk, std::chrono::seconds(30), [this] {
         for (const auto& c : entropyContexts_) if (!c.busy) return true;
         return false;
-    });
+    })) return -1;
     for (size_t i = 0; i < entropyContexts_.size(); ++i) {
         if (!entropyContexts_[i].busy) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
     }
@@ -11568,6 +11569,13 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
     EntropyContext& ctx = *ctxp;   // stable: vector fixed after ready, ctx busy
     const size_t doneBytes = ctx.decBytes;
     VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
+        // Keep the busy context and its submission intact. The same ticket
+        // may be completed again; never recycle a pending command buffer.
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ctx.inFlight = true;
+        return false;
+    }
     bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
     if (ok && hostDst)
         ok = DownloadVector(ctx.dec, reinterpret_cast<float*>(hostDst), (ctx.decBytes + 3) / 4);
@@ -11680,6 +11688,11 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     EntropyContext& ctx = *ctxp;
     const size_t doneBytes = ctx.decBytes;
     VkResult wait = vkWaitForFences(device_, 1, &ctx.fence, VK_TRUE, timeoutNs);
+    if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ctx.inFlight = true;
+        return -1;
+    }
     bool ok = (wait == VK_SUCCESS) && !ctx.cancelled;
     vkDestroyFence(device_, ctx.fence, nullptr);
     if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
