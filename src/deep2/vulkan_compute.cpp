@@ -6450,9 +6450,12 @@ int VulkanCompute::UploadDeviceLease(const void* bytes, size_t size) {
 void VulkanCompute::DrainPendingAssemblyReclaim() {
     std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
     if (!device_) return;
-    // G-stream: free tile descriptors retained after a failed (timeout/lost)
-    // dispatch. By the next drain the 30s fence wait has elapsed and the GPU
-    // has quiesced, so freeing is safe.
+    // Elapsed time is not completion evidence. Keep deferred resources
+    // while the canonical one-shot owner is unresolved or fusion is active.
+    // Device-loss cleanup belongs to the device retirement path.
+    if (OneShotBlocked() || DeviceIsLost() || fused_) return;
+    // Reclaim deferred tile descriptors only outside active fusion and
+    // unresolved one-shot submissions.
     for (auto sit = pendingTileDescriptorFrees_.begin();
          sit != pendingTileDescriptorFrees_.end();) {
         vkFreeDescriptorSets(device_, descriptorPool_, 1, &*sit);
