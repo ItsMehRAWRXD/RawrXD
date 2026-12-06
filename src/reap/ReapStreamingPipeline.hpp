@@ -7,6 +7,7 @@
 #include "reap/ReapExpertProvider.hpp"
 #include "reap/ReapExpertResidency.hpp"
 #include <cstdint>
+#include <cstring>
 #include <vector>
 #include <unordered_map>
 #include <limits>
@@ -106,6 +107,16 @@ public:
         *out = nullptr;
         if (!generation || LayerGeneration(layer) != generation) return false;
         return Acquire(layer, expert, out);
+    }
+    // Copy into caller-owned storage while serialized access is held by caller.
+    // No borrowed cache pointer escapes; destination memory is caller-budgeted.
+    bool AcquireGenerationCopy(uint32_t layer, uint32_t expert, uint64_t generation,
+                               uint8_t* dst, size_t dstBytes) {
+        if (!dst || !expertBytes_ || expertBytes_ > dstBytes) return false;
+        const uint8_t* payload = nullptr;
+        if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
+        std::memmove(dst, payload, static_cast<size_t>(expertBytes_));
+        return true;
     }
     uint64_t Hits() const noexcept { return hits_; }
     uint64_t Misses() const noexcept { return misses_; }
