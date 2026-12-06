@@ -2062,7 +2062,7 @@ public:
             // decode + upload. No range-wide CPU fallback for GPU-eligible
             // entropy records. Returns ordered, ownership-bearing device spans.
             std::vector<bool> useEntropy;
-            useEntropy.reserve(items.size());
+            try { useEntropy.reserve(items.size()); } catch (...) { return false; }
             for (const Item& item : items) {
                 Record terminal=item.record;
                 uint64_t source=item.index;
