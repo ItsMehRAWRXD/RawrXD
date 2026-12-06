@@ -397,34 +397,9 @@ bool Deep2Engine::forwardLayerGpuResident(
     // one contiguous device lease, registering it by weight name so the existing
     // TryGemvFromLease consumers resolve it. No host memcpy / storage. Returns
     // the device lease (>=0) or -1 (strict-native fail closed).
-    auto stageLogicalDevice = [&](const WeightTensor& wt) -> int {
-        if (!wt.deferredRom || !elasticResidency_ || wt.name.empty() || !gpu)
-            return -1;
-        ElasticResidencyManager::RangeRequest req{};
-        req.tensorName = wt.name;
-        req.byteOffset = 0;
-        req.byteLength = wt.sizeBytes;
-        req.alignment = 4096;
-        req.storageDomain = ElasticResidencyManager::StorageDomain::Device;
-        req.deviceId = slot;
-        ElasticResidencyManager::RangeHandle h{};
-        const auto status = elasticResidency_->AcquireRange(req, h);
-        if (status != ElasticResidencyManager::AcquireStatus::Ready ||
-            h.storageDomain != ElasticResidencyManager::StorageDomain::Device ||
-            h.cpuPtr != nullptr || h.deviceSpans.empty())
-            return -1;
-        int devLease = -1;
-        if (h.deviceSpans.size() == 1 &&
-            h.deviceSpans[0].decodedBytes >= static_cast<uint32_t>(wt.sizeBytes)) {
-            devLease = h.deviceSpans[0].lease;   // direct single-span binding
-        } else if (!elasticResidency_->ReadDeviceAssembled(0, wt.sizeBytes, devLease) ||
-                   devLease < 0) {
-            return -1;   // strict-native: no host fallback
-        }
-        gpu->RegisterLease(wt.name, devLease);
-        return devLease;
-    };
-    (void)stageLogicalDevice;  // DL-C wires the TryGemvFromLease call sites
+    // MC17: stageLogicalDevice removed — the gemv lambda below (TryGemvFromLease
+    // -> ReadDeviceSpans/ReadDevice -> RegisterLease) already implements the
+    // native device acquisition/assembly/registration/GEMV path.
 
     // Nemotron-H SSM layers are a real fourth topology.  They do not expose
     // attention projections, so they must not enter the attention readiness
