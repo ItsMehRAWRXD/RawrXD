@@ -925,7 +925,8 @@ struct StreamingDecoder {
         }
         // Delegate to the canonical verified block decoder (single source of truth).
         if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
-        std::vector<uint8_t> payload(eb);
+        std::vector<uint8_t> payload;
+        try { payload.resize(eb); } catch (...) { return false; }
         if (eb) {
 #ifdef _WIN32
             if (_fseeki64(bin, static_cast<int64_t>(po), SEEK_SET)!=0) return false;
