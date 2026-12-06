@@ -8,4 +8,5 @@ extern "C" void Dequant_Q4_0_AVX2(const uint8_t*,const float*,float*,size_t,size
 static bool split(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=uint8_t(i|((15-i)<<4));for(int i=0;i<32;++i){float x[32]={},y=0;x[i]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);if(y!=float(i<16?i-8:23-i))return false;}return true;}
 static bool blocks(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i){w[2+i]=0x99;w[20+i]=0xaa;}float x[64]={},y=0;x[0]=1;x[32]=1;Dequant_Q4_0_AVX2(w,x,&y,1,64);return y==5;}
 static bool rows(){uint8_t w[40]={};w[1]=0x3c;w[19]=0x40;for(int i=0;i<16;++i){w[2+i]=0x99;w[20+i]=0xaa;}float x[32]={},y[2]={};x[0]=1;Dequant_Q4_0_AVX2(w,x,y,2,32);return y[0]==1&&y[1]==4;}
-int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split() && blocks() && rows());}
+static bool negative(){uint8_t w[20]={0,0xbc};w[2]=0x97;float x[32]={},y=0;x[0]=1;x[16]=2;Dequant_Q4_0_AVX2(w,x,&y,1,32);return y==-1;}
+int main(){uint8_t w[20]={0,0x3c};for(int i=0;i<16;++i)w[2+i]=0x97;float x[32]={};x[0]=1;x[16]=2;float y=0;Dequant_Q4_0_AVX2(w,x,&y,1,32);return !(std::abs(y-1.f)<1e-6 && split() && blocks() && rows() && negative());}
