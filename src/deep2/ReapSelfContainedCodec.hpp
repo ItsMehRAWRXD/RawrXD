@@ -1608,6 +1608,7 @@ public:
     bool recordCacheGet(uint64_t i, uint8_t* out, size_t outBytes) {
         if(!out || !outBytes) return false;
         std::lock_guard<std::mutex> lk(recordCacheMu_);
+        if(!recordCacheBudgetBytes_) return false;
         auto it = recordCache_.find(i);
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
@@ -1716,7 +1717,7 @@ public:
 #endif
         const uint64_t sz=atEnd?tellFile(f):0;
         uint8_t digest[32];
-        const bool ok=sz && sz<=UINT64_MAX/8 && seekFile(f,0) &&
+        const bool ok=sz && sz<=uint64_t(INT64_MAX) && sz<=UINT64_MAX/8 && seekFile(f,0) &&
             sha256Source([&](uint8_t* dst,size_t n){return std::fread(dst,1,n,f)==n;},sz,digest) &&
             std::fgetc(f)==EOF && !std::ferror(f);
         std::fclose(f);
@@ -1769,6 +1770,7 @@ public:
         if (!recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
+        uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         fs::create_directories(fs::path(dir), ec);
         if(ec) return;
         const std::string fn = dir + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
@@ -1776,7 +1778,6 @@ public:
         // Address and counter are naming hints; exclusive creation rejects collisions.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
         const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
-        uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
         bool written=std::fwrite(sum,32,1,f)==1 &&
@@ -1945,7 +1946,7 @@ public:
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
         leaseOut = -1;
-        if(!file_) return false;
+        if(!file_ || !gpuLeaseRelease_) return false;
         const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] begin record=%llu\n", (unsigned long long)i);
         Record r{}; if (!readRecord(i,r)) return false;
@@ -2068,7 +2069,7 @@ public:
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
         auto releaseAcquired = [&]() {
-            if (!gpuLeaseRelease_) return;
+            if (out.empty() || !gpuLeaseRelease_) return;
             for (const auto& span : out)
                 if (span.lease >= 0) gpuLeaseRelease_(span.lease);
             out.clear();
@@ -2204,7 +2205,7 @@ public:
                                          (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
-        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return bytes == 0; }
+        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
         const int assembled=fn(bytes,offset,spans);
         if(assembled<0) return false;
         leaseOut=assembled;
