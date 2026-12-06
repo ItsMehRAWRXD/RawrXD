@@ -241,11 +241,13 @@ extern "C" void Deep2_FP16_GEMV(const void* weights, const float* input, float* 
         for (unsigned int c = 0; c < cols; ++c) {
             // Convert FP16 to FP32
             uint16_t h = w[r * cols + c];
-            uint32_t bits = (static_cast<uint32_t>(h & 0x8000) << 16) |
-                           (((h >> 10) & 0x1F) == 0 ? 0 : (((h >> 10) & 0x1F) + 112) << 23) |
-                           (static_cast<uint32_t>(h & 0x3FF) << 13);
+            const uint32_t exp=(h>>10)&31u, frac=h&1023u;
+            uint32_t bits=(uint32_t(h&0x8000u)<<16);
+            if(exp==31u) bits|=0x7f800000u|(frac<<13);
+            else if(exp!=0u) bits|=((exp+112u)<<23)|(frac<<13);
             float fw;
-            std::memcpy(&fw, &bits, sizeof(float));
+            if(exp==0u) fw=std::copysign(std::ldexp(float(frac),-24), (h&0x8000u)?-1.0f:1.0f);
+            else std::memcpy(&fw,&bits,sizeof(float));
             sum += fw * input[c];
         }
         output[r] = sum;
