@@ -75,6 +75,7 @@ bool BackendModifiers::PrepareRequest(std::vector<ChatMessage>& messages, Backen
         ClampConfig(config);
         changed = changed || before.temperature != config.temperature ||
                   before.top_p != config.top_p || before.max_tokens != config.max_tokens ||
+                  before.fim_max_tokens != config.fim_max_tokens ||
                   before.num_ctx != config.num_ctx || before.timeout_ms != config.timeout_ms;
     }
     messages = std::move(normalized);
