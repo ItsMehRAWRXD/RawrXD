@@ -1677,11 +1677,16 @@ public:
         FILE* f = std::fopen(path_.c_str(), "rb");
         if (f) {
             uint8_t buf[4096];
-            std::fseek(f, 0, SEEK_END); long sz = std::ftell(f);
-            std::fseek(f, 0, SEEK_SET);
-            size_t got = std::fread(buf, 1, std::min<long>(sizeof(buf), sz), f);
-            for (size_t k = 0; k < got; ++k) mix(buf[k]);
-            if (sz > (long)sizeof(buf)) { std::fseek(f, sz - (long)sizeof(buf), SEEK_SET); got = std::fread(buf,1,sizeof(buf),f); for (size_t k=0;k<got;++k) mix(buf[k]); }
+            const uint64_t sz=fileSize();
+            if(sz && seekFile(f,0)) {
+                const size_t first=static_cast<size_t>((std::min)(uint64_t(sizeof(buf)),sz));
+                size_t got=std::fread(buf,1,first,f);
+                for(size_t k=0;k<got;++k) mix(buf[k]);
+                if(sz>sizeof(buf) && seekFile(f,sz-sizeof(buf))) {
+                    got=std::fread(buf,1,sizeof(buf),f);
+                    for(size_t k=0;k<got;++k) mix(buf[k]);
+                }
+            }
             std::fclose(f);
         }
         char hex[32]; std::snprintf(hex, sizeof(hex), "%016llx", (unsigned long long)id);
