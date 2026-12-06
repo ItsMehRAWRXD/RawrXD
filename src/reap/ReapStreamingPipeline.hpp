@@ -39,7 +39,7 @@ public:
     bool RegisterChecked(uint32_t layer, const SliceTensorDesc& t,
                          const uint8_t* src) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (callbackActive_ || !src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
+        if (callbackActive_ || parallelCallbackDepth_ || !src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
         if (parallelReads_ || !res_.CanInvalidateLayer(layer)) return false;
@@ -95,7 +95,7 @@ public:
     // never reuse each other's cached experts. Default 0 preserves prior behavior.
     bool SetSelection(uint64_t selectionFingerprint) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (callbackActive_) return false;
+        if (callbackActive_ || parallelCallbackDepth_) return false;
         if (fp_ == selectionFingerprint) return true;
         if (!inFlight_.empty() || parallelReads_ || selectionEpoch_ == std::numeric_limits<uint64_t>::max()) return false;
         ResetCache(); fp_ = selectionFingerprint; ++selectionEpoch_;
@@ -108,7 +108,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!out) return false;
         *out = nullptr;
-        if (callbackActive_) return false;
+        if (callbackActive_ || parallelCallbackDepth_) return false;
         const uint64_t key = (uint64_t(layer) << 32) | expert;
         auto it = cache_.find(key);
         if (it != cache_.end()) {
@@ -179,7 +179,7 @@ public:
         if (!token || !out) return false;
         *token = {};
         *out = nullptr;
-        if (callbackActive_ || !pipelineId_ || !generation || LayerGeneration(layer) != generation ||
+        if (callbackActive_ || parallelCallbackDepth_ || !pipelineId_ || !generation || LayerGeneration(layer) != generation ||
             inFlight_.size() >= inFlightLimit_ ||
             nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
         const uint8_t* payload = nullptr;
@@ -211,7 +211,7 @@ public:
     // cannot unpin a newer allocation.
     bool CompleteInFlight(const InFlightToken& token) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (callbackActive_) return false;
+        if (callbackActive_ || parallelCallbackDepth_) return false;
         const auto it = inFlight_.find(token.nonce);
         if (!token.nonce || !pipelineId_ || token.pipeline != pipelineId_ ||
             token.epoch != selectionEpoch_ || it == inFlight_.end() ||
