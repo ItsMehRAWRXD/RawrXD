@@ -2005,6 +2005,7 @@ public:
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
         if (bytes == 0) return true;
+        if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_) ||
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
             bytes > static_cast<uint64_t>(UINT32_MAX))
