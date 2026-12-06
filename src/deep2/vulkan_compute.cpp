@@ -1691,13 +1691,19 @@ bool VulkanCompute::endSubmitWait(
     static std::atomic<uint64_t> traceThreadSequence{0};
     static thread_local uint64_t traceThreadId = 0;
     if (trace && !traceThreadId) traceThreadId = traceThreadSequence.fetch_add(1, std::memory_order_relaxed) + 1;
+    static thread_local unsigned submitDepth = 0;
+    struct SubmitDepthScope {
+        unsigned& depth;
+        explicit SubmitDepthScope(unsigned& d) noexcept : depth(d) { ++depth; }
+        ~SubmitDepthScope() { --depth; }
+    } depthScope(submitDepth);
     const uint64_t traceStart = trace ? nowNs() : 0;
     uint64_t tracePrevious = traceStart;
     auto stage = [&](const char* name, int rc = 0) {
         if (trace) {
             const uint64_t stamp = nowNs();
-            std::fprintf(stderr, "[ESW] id=%llu thread=%llu backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu elapsed_ns=%llu stage_delta_ns=%llu epoch=%llu timeout_ns=%llu\n",
-                (unsigned long long)traceId, (unsigned long long)traceThreadId,
+            std::fprintf(stderr, "[ESW] id=%llu thread=%llu depth=%u backend=%p cmd=%p kind=%u bytes=%llu stage=%s rc=%d ns=%llu elapsed_ns=%llu stage_delta_ns=%llu epoch=%llu timeout_ns=%llu\n",
+                (unsigned long long)traceId, (unsigned long long)traceThreadId, submitDepth,
                 static_cast<void*>(this), (void*)cmd, static_cast<unsigned>(kind),
                 (unsigned long long)bytes, name, rc, (unsigned long long)stamp,
                 (unsigned long long)(stamp - traceStart),
@@ -1853,12 +1859,15 @@ bool VulkanCompute::endSubmitWait(
         std::fflush(stderr);
     }
 
-    const uint64_t waitStartedNs = nowNs();
     moeSubmitGuard.waited = true; // D03-F: this submission blocks on a fence
     stage("fence_wait_begin");
+    const uint64_t waitStartedNs = nowNs();
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, timeoutNs);
-    stage("fence_wait_end", static_cast<int>(wait));
     const uint64_t completeNs = nowNs();
+    stage("fence_wait_end", static_cast<int>(wait));
+    if (wait == VK_TIMEOUT) stage("fence_timeout_pending", static_cast<int>(wait));
+    else if (wait == VK_ERROR_DEVICE_LOST) stage("fence_device_lost", static_cast<int>(wait));
+    else if (wait != VK_SUCCESS) stage("fence_wait_error", static_cast<int>(wait));
     stage("submit_record_begin");
     D2SubmitRecord(queueSubmitCount_, (unsigned)kind, bytes, (int)submit, (int)wait);
     stage("submit_record_end");
