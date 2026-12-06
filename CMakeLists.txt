@@ -999,6 +999,10 @@ src/deep2/quant_dot_dispatch.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp
     )
+    # RAWRXD_BATCH251_LINK_001: this target compiles vulkan_compute.cpp directly,
+    # so include the translation unit that owns Deep2::MoEPlaceLive().
+    target_sources(deep2_parity_trace PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/deep2/MoEPlaceLiveCounters.cpp)
     target_include_directories(deep2_parity_trace PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
