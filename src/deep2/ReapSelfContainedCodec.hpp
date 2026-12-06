@@ -2053,6 +2053,10 @@ public:
         if (gpuDecoderBatch_ && batchEntropyEnabled) {
             uint64_t stagingBytes=0;
             for(const auto& item:items){
+                const auto& r=item.record;
+                if(!r.encodedBytes || !r.decodedBytes || recordStart_<payloadStart_ ||
+                   r.payloadOffset>recordStart_-payloadStart_ ||
+                   r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes)return false;
                 stagingBytes+=item.record.encodedBytes;
             }
