@@ -13,11 +13,17 @@
 #include <cmath>
 #include <limits>
 #include <utility>
+#include <cstdint>
 
 namespace rawrxd_certify {
 
 class ProductionCertifyAdapter {
 public:
+    struct CaptureTelemetry {
+        uint64_t gemvSuccess = 0;
+        size_t positions = 0;
+    };
+    const CaptureTelemetry& captureTelemetry() const { return telemetry_; }
     bool initialize() {
         Deep2::EngineConfig cfg;
         cfg.useKVCache = true;
@@ -44,6 +50,8 @@ public:
     bool captureLogits(const std::vector<int>& tokens,
                        std::vector<std::vector<float>>& outLogits) {
         outLogits.clear();
+        telemetry_ = {};
+        CaptureTelemetry measured;
         if (tokens.empty() || tokens.size() > 4096) return false;
         const size_t hidden = hiddenDim();
         const size_t vocab = vocabSize();
@@ -74,12 +82,18 @@ public:
             for (float value : logits) {
                 if (!std::isfinite(value)) return false;
             }
+            const auto delta = engine_.vulkanGemvSuccessCount() - gemvBefore;
+            if (delta > std::numeric_limits<uint64_t>::max() - measured.gemvSuccess) return false;
+            measured.gemvSuccess += delta;
+            ++measured.positions;
             captured.push_back(std::move(logits));
         }
         outLogits.swap(captured);
+        telemetry_ = measured;
         return true;
     }
 private:
+    CaptureTelemetry telemetry_{};
     Deep2::Deep2Engine engine_;
 };
 
