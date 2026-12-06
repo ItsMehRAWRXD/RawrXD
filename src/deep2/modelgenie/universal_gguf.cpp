@@ -1498,14 +1498,10 @@ OpGraph BuildGraph(const ModelSpec& s, const std::vector<TensorRec>& tensors) {
         }
     }
 
-    // Anything the family needs but has no primitive is recorded, not hidden.
-    if (false) {
-        GraphOp u;
-        u.op = Op::Unsupported;
-        u.detail = "SSM/linear-attention scan primitive not implemented in Deep2";
-        g.ops.push_back(u);
-        g.unsupported++;
-    }
+    // Unsupported operations are emitted by the family-specific branches
+    // above.  Do not retain a dead synthetic SSM marker here: Deep2 has a
+    // live Mamba-2 selective-scan path and capability reporting must reflect
+    // the actual graph constructed for the inspected model.
     return g;
 }
 
