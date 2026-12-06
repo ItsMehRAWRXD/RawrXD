@@ -281,6 +281,52 @@ int main(int argc, char* argv[]) {
         receipt.cpu_calls = 0;
         receipt.execution_status = "PASS_PRODUCTION_CAPTURE";
         receipt.certification_status = "CAPTURE_ONLY_NOT_CERTIFIED";
+        if (!reference.empty()) {
+            receipt.reference_min_cosine = 1.0;
+            for (size_t pos = 0; pos < captured.size(); ++pos) {
+                const auto& g = captured[pos];
+                std::vector<float> ref;
+                const auto suffix = std::to_string(pos) + ".bin";
+                bool loaded = ReadLogits((std::filesystem::path(reference) /
+                    ("ref_logits_pos" + suffix)).string(), ref, g.size());
+                if (!loaded) loaded = ReadLogits((std::filesystem::path(reference) /
+                    ("reference_logits_pos" + suffix)).string(), ref, g.size());
+                bool ok = loaded && !g.empty() && ref.size() == g.size();
+                double dot = 0, ng = 0, nr = 0, mx = 0;
+                size_t ag = 0, ar = 0;
+                if (ok) {
+                    for (size_t i = 0; i < g.size(); ++i) {
+                        if (!std::isfinite(g[i]) || !std::isfinite(ref[i])) {
+                            ok = false;
+                            break;
+                        }
+                        if (g[i] > g[ag]) ag = i;
+                        if (ref[i] > ref[ar]) ar = i;
+                        dot += double(g[i]) * double(ref[i]);
+                        ng += double(g[i]) * double(g[i]);
+                        nr += double(ref[i]) * double(ref[i]);
+                        mx = std::max(mx, std::fabs(double(g[i]) - double(ref[i])));
+                    }
+                }
+                const double cos = ok && ng > 0 && nr > 0
+                    ? dot / (std::sqrt(ng) * std::sqrt(nr)) : 0.0;
+                ok = ok && std::isfinite(cos) && std::isfinite(mx) &&
+                    ag == ar && cos >= 0.99 && mx < 2.0;
+                ++receipt.reference_positions;
+                receipt.reference_min_cosine = std::min(receipt.reference_min_cosine, cos);
+                receipt.reference_max_abs = std::max(receipt.reference_max_abs, mx);
+                if (!ok) ++receipt.reference_failures;
+            }
+            receipt.independent_reference_parity =
+                receipt.reference_positions == tokens.size() && receipt.reference_failures == 0;
+            if (!receipt.independent_reference_parity) {
+                receipt.certification_status = "FAIL_REFERENCE_PARITY";
+                return finish(1, "FAIL_REFERENCE_PARITY", "production logits failed reference comparison");
+            }
+            receipt.certification_status = "REFERENCE_PARITY_PASS_RESIDENCY_UNVERIFIED";
+            return finish(2, "PASS_PRODUCTION_REFERENCE",
+                          "supplied reference logits matched; full GPU residency and reference provenance remain unverified");
+        }
         return finish(0, "PASS_PRODUCTION_CAPTURE",
                       "authoritative Deep2Engine capture completed; independent comparison required");
     }
