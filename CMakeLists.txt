@@ -8064,3 +8064,62 @@ if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_tick
     add_test(NAME entropy_ticket_identity_regression COMMAND entropy_ticket_identity_regression)
     set_tests_properties(entropy_ticket_identity_regression PROPERTIES TIMEOUT 60)
 endif()
+
+# ---------------------------------------------------------------------------
+# Deep2 direct-source linkage closure (Batch 253).
+#
+# Several diagnostic/acceptance executables intentionally compile
+# src/deep2/vulkan_compute.cpp directly instead of linking deep2_engine_lib.
+# That translation unit owns a reference to Deep2::MoEPlaceLive(), whose
+# single definition is in MoEPlaceLiveCounters.cpp.  Keep these standalone
+# targets link-complete centrally so a newly added direct-source target cannot
+# regress into an executable-specific LNK2001.
+# ---------------------------------------------------------------------------
+set(_rawrxd_deep2_moe_counter_source
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/deep2/MoEPlaceLiveCounters.cpp")
+set(_rawrxd_deep2_direct_vulkan_targets)
+
+get_property(_rawrxd_directory_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_rawrxd_target IN LISTS _rawrxd_directory_targets)
+    get_target_property(_rawrxd_target_sources ${_rawrxd_target} SOURCES)
+    set(_rawrxd_uses_deep2_vulkan FALSE)
+    set(_rawrxd_has_moe_counter FALSE)
+
+    foreach(_rawrxd_source IN LISTS _rawrxd_target_sources)
+        # Generator expressions are not filesystem paths and are intentionally
+        # ignored by this source-ownership check.
+        if(_rawrxd_source MATCHES "^\\$<")
+            continue()
+        endif()
+        get_filename_component(_rawrxd_source_abs "${_rawrxd_source}"
+            ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        if(_rawrxd_source_abs STREQUAL
+           "${CMAKE_CURRENT_SOURCE_DIR}/src/deep2/vulkan_compute.cpp")
+            set(_rawrxd_uses_deep2_vulkan TRUE)
+        elseif(_rawrxd_source_abs STREQUAL _rawrxd_deep2_moe_counter_source)
+            set(_rawrxd_has_moe_counter TRUE)
+        endif()
+    endforeach()
+
+    if(_rawrxd_uses_deep2_vulkan)
+        list(APPEND _rawrxd_deep2_direct_vulkan_targets ${_rawrxd_target})
+        if(NOT _rawrxd_has_moe_counter)
+            if(NOT EXISTS "${_rawrxd_deep2_moe_counter_source}")
+                message(FATAL_ERROR
+                    "${_rawrxd_target} compiles src/deep2/vulkan_compute.cpp "
+                    "but the defining source MoEPlaceLiveCounters.cpp is missing")
+            endif()
+            target_sources(${_rawrxd_target} PRIVATE
+                "${_rawrxd_deep2_moe_counter_source}")
+            message(STATUS
+                "Deep2 linkage closure: attached MoEPlaceLiveCounters.cpp to ${_rawrxd_target}")
+        endif()
+    endif()
+endforeach()
+
+if(_rawrxd_deep2_direct_vulkan_targets)
+    list(REMOVE_DUPLICATES _rawrxd_deep2_direct_vulkan_targets)
+    list(JOIN _rawrxd_deep2_direct_vulkan_targets ", " _rawrxd_deep2_target_summary)
+    message(STATUS
+        "Deep2 direct-Vulkan linkage audit: ${_rawrxd_deep2_target_summary}")
+endif()
