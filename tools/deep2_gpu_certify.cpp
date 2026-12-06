@@ -99,6 +99,9 @@ struct CertificationReceipt {
     uint64_t gpu_calls = 0;
     uint64_t cpu_calls = 0;
     bool cpu_calls_measured = true;
+    std::string execution_mode = "runtime_graph";
+    std::vector<uint32_t> input_tokens;
+    bool reference_provenance_verified = false;
     size_t nonfinite_logits = 0;
     bool gpu_cpu_internal_parity = false;
     bool independent_reference_parity = false;
@@ -135,6 +138,14 @@ bool WriteReceipt(const std::string& dump, const CertificationReceipt& r) {
         << "  \"gpu_calls\":" << r.gpu_calls << ",\n"
         << "  \"cpu_calls\":" << r.cpu_calls << ",\n"
         << "  \"cpu_calls_measured\":" << (r.cpu_calls_measured ? "true" : "false") << ",\n"
+        << "  \"execution_mode\":\"" << JsonEscape(r.execution_mode) << "\",\n"
+        << "  \"reference_provenance_verified\":" << (r.reference_provenance_verified ? "true" : "false") << ",\n"
+        << "  \"input_tokens\":[";
+    for (size_t i = 0; i < r.input_tokens.size(); ++i) {
+        if (i) out << ",";
+        out << r.input_tokens[i];
+    }
+    out << "],\n"
         << "  \"nonfinite_logits\":" << r.nonfinite_logits << ",\n"
         << "  \"gpu_cpu_internal_parity\":" << (r.gpu_cpu_internal_parity ? "true" : "false") << ",\n"
         << "  \"independent_reference_parity\":" << (r.independent_reference_parity ? "true" : "false") << ",\n"
@@ -196,6 +207,8 @@ int main(int argc, char* argv[]) {
     }
     CertificationReceipt receipt;
     receipt.model = model;
+    receipt.execution_mode = productionAdapter ? "production_adapter" : (cpuCapture ? "cpu_capture" : "runtime_graph");
+    if (productionAdapter) receipt.cpu_calls_measured = false;
     receipt.reference_dir = reference;
     std::error_code mkdir_error;
     if (!cpuCapture) std::filesystem::create_directories(dump, mkdir_error);
@@ -233,6 +246,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     receipt.token_count = tokens.size();
+    receipt.input_tokens = tokens;
     std::printf("tokens:");
     for (auto t : tokens) std::printf(" %u", t);
     std::printf("\n");
