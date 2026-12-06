@@ -1899,16 +1899,58 @@ bool Deep2Engine::forwardLayerGpuResident(
         ++counters.ffnResidualOps;
     } else {
         gpuForwardTrace("stage=dense_ffn_selected");
-        // Dense FFN path (original)
-        ffnOk = gpu->DispatchRmsNorm(gpu->ArenaResidual(), ffnNormDevice,
-                                     gpu->ArenaNormed(), hidden, modelWeights.normEps) &&
-                gemv(lw.wGate, gpu->ArenaNormed(), gpu->ArenaGate(), intermediate, hidden) &&
-                gemv(lw.wUp, gpu->ArenaNormed(), gpu->ArenaUp(), intermediate, hidden) &&
-                gpu->DispatchSwiGLU(gpu->ArenaGate(), gpu->ArenaUp(),
-                                    gpu->ArenaFFNAct(), intermediate) &&
-                gemv(lw.wDown, gpu->ArenaFFNAct(), gpu->ArenaDown(), hidden, intermediate) &&
-                gpu->DispatchResidualAdd(gpu->ArenaResidual(), gpu->ArenaDown(),
-                                         gpu->ArenaHidden(), hidden);
+        gpuForwardTrace("stage=ffn_norm_begin");
+        if (!gpu->DispatchRmsNorm(gpu->ArenaResidual(), ffnNormDevice,
+                                  gpu->ArenaNormed(), hidden, modelWeights.normEps)) {
+            gpuForwardTrace("stage=ffn_norm_failed");
+            return fail();
+        }
+        gpuForwardTrace("stage=ffn_norm_complete");
+        auto traceFfnWeight = [](const char* stage, const WeightTensor& wt) {
+            if (!gpuForwardTraceEnabled()) return;
+            char msg[192];
+            std::snprintf(msg, sizeof(msg),
+                          "stage=%s type=%d rows=%zu cols=%zu bytes=%zu source=%s",
+                          stage, static_cast<int>(wt.type), wt.rows, wt.cols, wt.sizeBytes,
+                          wt.deferredRom ? "deferred" : (wt.data ? "resident" : "missing"));
+            gpuForwardTrace(msg);
+        };
+        traceFfnWeight("ffn_gate_gemv_weight", lw.wGate);
+        gpuForwardTrace("stage=ffn_gate_gemv_begin");
+        if (!gemv(lw.wGate, gpu->ArenaNormed(), gpu->ArenaGate(), intermediate, hidden)) {
+            gpuForwardTrace("stage=ffn_gate_gemv_failed");
+            return fail();
+        }
+        gpuForwardTrace("stage=ffn_gate_gemv_complete");
+        traceFfnWeight("ffn_up_gemv_weight", lw.wUp);
+        gpuForwardTrace("stage=ffn_up_gemv_begin");
+        if (!gemv(lw.wUp, gpu->ArenaNormed(), gpu->ArenaUp(), intermediate, hidden)) {
+            gpuForwardTrace("stage=ffn_up_gemv_failed");
+            return fail();
+        }
+        gpuForwardTrace("stage=ffn_up_gemv_complete");
+        gpuForwardTrace("stage=ffn_swiglu_begin");
+        if (!gpu->DispatchSwiGLU(gpu->ArenaGate(), gpu->ArenaUp(),
+                                 gpu->ArenaFFNAct(), intermediate)) {
+            gpuForwardTrace("stage=ffn_swiglu_failed");
+            return fail();
+        }
+        gpuForwardTrace("stage=ffn_swiglu_complete");
+        traceFfnWeight("ffn_down_gemv_weight", lw.wDown);
+        gpuForwardTrace("stage=ffn_down_gemv_begin");
+        if (!gemv(lw.wDown, gpu->ArenaFFNAct(), gpu->ArenaDown(), hidden, intermediate)) {
+            gpuForwardTrace("stage=ffn_down_gemv_failed");
+            return fail();
+        }
+        gpuForwardTrace("stage=ffn_down_gemv_complete");
+        gpuForwardTrace("stage=ffn_residual_begin");
+        if (!gpu->DispatchResidualAdd(gpu->ArenaResidual(), gpu->ArenaDown(),
+                                      gpu->ArenaHidden(), hidden)) {
+            gpuForwardTrace("stage=ffn_residual_failed");
+            return fail();
+        }
+        gpuForwardTrace("stage=ffn_residual_complete");
+        ffnOk = true;
         ++counters.ffnNormOps;
         ++counters.ffnActOps;
         ++counters.ffnResidualOps;
