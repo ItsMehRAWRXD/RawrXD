@@ -35,7 +35,7 @@ public:
     bool RegisterChecked(uint32_t layer, const SliceTensorDesc& t,
                          const uint8_t* src) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
+        if (callbackActive_ || !src || !expertBytes_ || t.dims.empty() || !t.dims.back() ||
             t.bytes % t.dims.back() || t.bytes / t.dims.back() != expertBytes_)
             return false;
         if (!res_.CanInvalidateLayer(layer)) return false;
@@ -80,6 +80,7 @@ public:
     // never reuse each other's cached experts. Default 0 preserves prior behavior.
     bool SetSelection(uint64_t selectionFingerprint) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (callbackActive_) return false;
         if (fp_ == selectionFingerprint) return true;
         if (!inFlight_.empty()) return false;
         ResetCache(); fp_ = selectionFingerprint;
@@ -92,6 +93,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (!out) return false;
         *out = nullptr;
+        if (callbackActive_) return false;
         const uint64_t key = (uint64_t(layer) << 32) | expert;
         auto it = cache_.find(key);
         if (it != cache_.end()) {
@@ -103,27 +105,28 @@ public:
         // Residency budget excludes one transactional read window. Reject
         // configurations whose combined payload bound cannot be represented.
         if (expertBytes_ > std::numeric_limits<uint64_t>::max() - budget_) return false;
-        bool residencyMutation = false;
         // Acquire into a temporary window before changing residency. A reader
         // failure must not evict or invalidate an otherwise healthy cache.
         try {
             std::vector<uint8_t> buf(static_cast<size_t>(expertBytes_));
             if (!provider_.Acquire(layer, expert, buf.data(), buf.size())) return false;
-            residencyMutation = true;
-            if (!res_.Admit(layer, expert, expertBytes_)) {
-                ResetCache(); return false;
+            // Allocate cache bookkeeping before residency mutation.
+            auto inserted = cache_.emplace(key, std::move(buf));
+            try {
+                if (!res_.Admit(layer, expert, expertBytes_)) {
+                    cache_.erase(inserted.first); return false;
+                }
+            } catch (...) {
+                cache_.erase(inserted.first); return false;
             }
             for (auto i = cache_.begin(); i != cache_.end();) {
                 if (!res_.Contains(uint32_t(i->first >> 32), uint32_t(i->first)))
                     i = cache_.erase(i);
                 else ++i;
             }
-            auto inserted = cache_.emplace(key, std::move(buf));
             *out = inserted.first->second.data(); ++misses_; return true;
         } catch (...) {
-            // Before admission, source/allocation failure leaves cache intact.
-            // After admission, an exception can desynchronize the LRU and map.
-            if (residencyMutation) ResetCache();
+            // Source or cache allocation failure leaves existing leases intact.
             return false;
         }
     }
@@ -158,22 +161,28 @@ public:
     bool AcquireInFlight(uint32_t layer, uint32_t expert, uint64_t generation,
                          InFlightToken* token, const uint8_t** out) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!token || !out || !generation || LayerGeneration(layer) != generation ||
-            generation == 0) return false;
+        if (!token || !out) return false;
         *token = {};
         *out = nullptr;
-        if (!AcquireGeneration(layer, expert, generation, out) || !*out) return false;
-        const uint64_t nonce = ++nextNonce_;
-        if (!nonce) return false;
-        res_.SetPinned(layer, expert, true);
-        *token = {layer, expert, generation, fp_, nonce};
-        inFlight_.emplace(nonce, *token);
+        if (callbackActive_ || !generation || LayerGeneration(layer) != generation ||
+            nextNonce_ == std::numeric_limits<uint64_t>::max()) return false;
+        const uint8_t* payload = nullptr;
+        if (!AcquireGeneration(layer, expert, generation, &payload)) return false;
+        const InFlightToken candidate{layer, expert, generation, fp_, ++nextNonce_};
+        try {
+            inFlight_.emplace(candidate.nonce, candidate);
+            try { res_.SetPinned(layer, expert, true); }
+            catch (...) { inFlight_.erase(candidate.nonce); return false; }
+        } catch (...) { return false; }
+        *token = candidate;
+        *out = payload;
         return true;
     }
     // Retire only the exact live token. Stale, duplicated or forged completions
     // cannot unpin a newer allocation.
     bool CompleteInFlight(const InFlightToken& token) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (callbackActive_) return false;
         const auto it = inFlight_.find(token.nonce);
         if (!token.nonce || it == inFlight_.end() ||
             it->second.layer != token.layer || it->second.expert != token.expert ||
@@ -181,8 +190,11 @@ public:
             it->second.selection != token.selection ||
             LayerGeneration(token.layer) != token.generation || fp_ != token.selection)
             return false;
-        res_.SetPinned(token.layer, token.expert, false);
         inFlight_.erase(it);
+        for (const auto& entry : inFlight_)
+            if (entry.second.layer == token.layer && entry.second.expert == token.expert)
+                return true;
+        res_.SetPinned(token.layer, token.expert, false);
         return true;
     }
     uint64_t Hits() const { std::lock_guard<std::recursive_mutex> lock(mutex_); return hits_; }
