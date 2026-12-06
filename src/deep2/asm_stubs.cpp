@@ -240,7 +240,7 @@ extern "C" void Deep2_FP16_GEMV(const void* weights, const float* input, float* 
         float sum = 0.0f;
         for (unsigned int c = 0; c < cols; ++c) {
             // Convert FP16 to FP32
-            uint16_t h = w[r * cols + c];
+            uint16_t h = w[size_t(r) * cols + c];
             const uint32_t exp=(h>>10)&31u, frac=h&1023u;
             uint32_t bits=(uint32_t(h&0x8000u)<<16);
             if(exp==31u) bits|=0x7f800000u|(frac<<13);
