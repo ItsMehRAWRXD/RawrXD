@@ -1590,6 +1590,8 @@ public:
         Record r{}; if (!readRecord(i,r)) return false;
         if (r.enc != Enc::Entropy) {
             if (!gpuUpload_ || r.decodedBytes == 0) return false;
+            ScratchLease outputScratch(*this,r.decodedBytes);
+            if(!outputScratch)return false;
             std::vector<uint8_t> decoded(r.decodedBytes);
             if (!decodeIntoUncached(i, r, decoded.data(), decoded.size(), 0)) return false;
             leaseOut = gpuUpload_(decoded.data(), decoded.size());
@@ -1667,6 +1669,7 @@ public:
             covered=item.end;
         }
         if(covered!=rangeEnd){drtTrace("incomplete_coverage");return false;}
+        out.reserve(items.size());
         if (mixedCodec) {
             // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
             // async decoder (decodeIntoDevice); non-Entropy records use CPU
@@ -1682,14 +1685,14 @@ public:
                     out.push_back({lease, item.record.logicalOffset,
                                    item.record.decodedBytes});
                 } else {
+                    ScratchLease outputScratch(*this,item.record.decodedBytes);
+                    if(!outputScratch)return false;
                     std::vector<uint8_t> decoded(item.record.decodedBytes);
                     if (!decodeInto(item.index, decoded.data(), decoded.size(), 0))
                         return false;
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
                     const size_t len = static_cast<size_t>(item.end - item.begin);
-                    std::vector<uint8_t> part(len);
-                    std::memcpy(part.data(), decoded.data() + srcOff, len);
-                    const int lease = gpuUpload_(part.data(), part.size());
+                    const int lease = gpuUpload_(decoded.data()+srcOff, len);
                     if (lease < 0) return false;
                     out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
                 }
