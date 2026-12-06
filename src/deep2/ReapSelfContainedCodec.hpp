@@ -1952,6 +1952,7 @@ public:
                                 (unsigned long long)i, static_cast<unsigned>(r.enc),
                                 (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes,
                                 (unsigned long long)r.payloadOffset);
+        if(!r.decodedBytes) return false;
         // Resolve dictionary aliases before device dispatch; preserve the
         // requested record identity for the caller's logical span.
         uint64_t source=i;
