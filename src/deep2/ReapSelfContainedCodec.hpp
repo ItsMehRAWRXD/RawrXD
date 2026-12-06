@@ -1633,15 +1633,11 @@ public:
             0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
             0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
         uint32_t h[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
-        std::vector<uint8_t> msg(data, data + n);
         const uint64_t bits = static_cast<uint64_t>(n) * 8;
-        msg.push_back(0x80);
-        while (msg.size() % 64 != 56) msg.push_back(0);
-        for (int k = 7; k >= 0; --k) msg.push_back(static_cast<uint8_t>(bits >> (k * 8)));
-        for (size_t off = 0; off < msg.size(); off += 64) {
+        const auto compress = [&](const uint8_t* block) {
             uint32_t w[64];
             for (int k = 0; k < 16; ++k)
-                w[k] = (uint32_t(msg[off+k*4])<<24)|(uint32_t(msg[off+k*4+1])<<16)|(uint32_t(msg[off+k*4+2])<<8)|uint32_t(msg[off+k*4+3]);
+                w[k] = (uint32_t(block[k*4])<<24)|(uint32_t(block[k*4+1])<<16)|(uint32_t(block[k*4+2])<<8)|uint32_t(block[k*4+3]);
             for (int k = 16; k < 64; ++k) {
                 uint32_t s0 = (w[k-15]>>7|w[k-15]<<25) ^ (w[k-15]>>18|w[k-15]<<14) ^ (w[k-15]>>3);
                 uint32_t s1 = (w[k-2]>>17|w[k-2]<<15) ^ (w[k-2]>>19|w[k-2]<<13) ^ (w[k-2]>>10);
@@ -1658,7 +1654,17 @@ public:
                 hh=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
             }
             h[0]+=a; h[1]+=b; h[2]+=c; h[3]+=d; h[4]+=e; h[5]+=f; h[6]+=g; h[7]+=hh;
-        }
+        };
+        size_t off=0;
+        while(n-off>=64) { compress(data+off); off+=64; }
+        uint8_t tail[128]={};
+        const size_t remaining=n-off;
+        if(remaining) std::memcpy(tail,data+off,remaining);
+        tail[remaining]=0x80;
+        const size_t padded=remaining<56?64:128;
+        for(int k=0;k<8;++k) tail[padded-1-k]=static_cast<uint8_t>(bits>>(k*8));
+        compress(tail);
+        if(padded==128) compress(tail+64);
         for (int k = 0; k < 8; ++k) { out[k*4]=h[k]>>24; out[k*4+1]=h[k]>>16; out[k*4+2]=h[k]>>8; out[k*4+3]=h[k]; }
     }
     // Package CONTENT identity (not just path): size + sampled content hash.
@@ -1711,12 +1717,15 @@ public:
         FILE* f = std::fopen(tmp.c_str(), "wb");
         if (!f) return;
         uint8_t sum[32]; sha256(data, bytes, sum);
-        std::fwrite(sum, 32, 1, f);
-        std::fwrite(data, 1, bytes, f);
-        std::fclose(f);
+        bool written=std::fwrite(sum,32,1,f)==1 &&
+                     std::fwrite(data,1,bytes,f)==bytes;
+        if(std::fflush(f)!=0) written=false;
+        if(std::fclose(f)!=0) written=false;
+        if(!written) { fs::remove(fs::path(tmp),ec); return; }
         // Atomic replace: rename overwrites the target atomically (no pre-delete
         // window) on both MSVC std::filesystem and POSIX.
         fs::rename(fs::path(tmp), fs::path(fn), ec);
+        if(ec) { fs::remove(fs::path(tmp),ec); return; }
         recordDiskTrimLocked();
     }
     void recordDiskTrimLocked() {
