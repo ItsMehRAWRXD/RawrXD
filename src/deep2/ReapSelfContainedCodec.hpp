@@ -1915,7 +1915,11 @@ public:
         beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
         if (recordCacheGet(i, out, outBytes)) return true;
-        if (recordDiskCacheEnabled_ && recordDiskGet(i, out, outBytes)) {
+        bool diskHit=false;
+        if(recordDiskCacheEnabled_) {
+            try { diskHit=recordDiskGet(i,out,outBytes); } catch (...) { diskHit=false; }
+        }
+        if (diskHit) {
             recordCachePut(i, out, outBytes);
             return true;
         }
@@ -1930,7 +1934,9 @@ public:
         if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
         if (ok) {
             recordCachePut(i, out, outBytes);
-            if (recordDiskCacheEnabled_) recordDiskPut(i, out, outBytes);
+            if (recordDiskCacheEnabled_) {
+                try { recordDiskPut(i,out,outBytes); } catch (...) { /* optional cache publication failed */ }
+            }
         }
         return ok;
     }
