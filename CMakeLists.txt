@@ -4164,6 +4164,11 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
             ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src
         )
+        foreach(_dep IN ITEMS rawrxd_gpu_compute ggml Vulkan::Vulkan)
+            if(NOT TARGET ${_dep})
+                message(FATAL_ERROR "Deep2 required link target missing: ${_dep}")
+            endif()
+        endforeach()
         target_link_libraries(deep2_engine_lib PUBLIC
             rawrxd_gpu_compute
             ggml
