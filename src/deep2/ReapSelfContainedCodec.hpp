@@ -1944,6 +1944,7 @@ public:
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
         leaseOut = -1;
+        if(!file_) return false;
         const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] begin record=%llu\n", (unsigned long long)i);
         Record r{}; if (!readRecord(i,r)) return false;
