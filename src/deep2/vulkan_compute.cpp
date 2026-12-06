@@ -11432,14 +11432,17 @@ int VulkanCompute::AcquireEntropyContext() {
             c.busy = false;
         }
         bool available = false;
-        for (const auto& c : entropyContexts_) if (!c.busy) { available = true; break; }
+        for (const auto& c : entropyContexts_) if (!c.busy && c.generation < 0x7FFFu) { available = true; break; }
         if (available) break;
+        bool remaining = false;
+        for (const auto& c : entropyContexts_) if (c.generation < 0x7FFFu) { remaining = true; break; }
+        if (!remaining) return -1;
         if (std::chrono::steady_clock::now() >= deadline) return -1;
         entropyCtxCv_.wait_until(lk, std::min(deadline,
             std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
     }
     for (size_t i = 0; i < entropyContexts_.size(); ++i) {
-        if (!entropyContexts_[i].busy) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
+        if (!entropyContexts_[i].busy && entropyContexts_[i].generation < 0x7FFFu && i <= 0xFFFFu) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
     }
     return -1;
 }
