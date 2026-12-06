@@ -6675,6 +6675,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
     # repository, so drift on either side fails the build.
     add_executable(kquant_dot_parity src/deep2/test_kquant_dot_parity.cpp)
     target_include_directories(kquant_dot_parity PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/deep2
         ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
         ${CMAKE_SOURCE_DIR}/include)
