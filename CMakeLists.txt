@@ -1258,6 +1258,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_bench_tps.cpp" AND
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -1395,6 +1396,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
