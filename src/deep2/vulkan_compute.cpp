@@ -11474,7 +11474,14 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
     // The signed ticket reserves 16 bits for the index and 15 for generation.
     // Never submit work whose completion handle cannot be represented.
-    if (ctxIdx > 0xFFFF || ctx.generation >= 0x7FFFu) {
+    // Process-wide sequence survives context destruction and backend recreation.
+    // Keep the legacy signed ABI; fail closed rather than recycle an identity.
+    static std::atomic<uint32_t> nextGeneration{1};
+    uint32_t generation = nextGeneration.load(std::memory_order_relaxed);
+    while (generation <= 0x7FFFu &&
+           !nextGeneration.compare_exchange_weak(generation, generation + 1,
+               std::memory_order_relaxed, std::memory_order_relaxed)) {}
+    if (ctxIdx > 0xFFFF || generation > 0x7FFFu) {
         ReleaseEntropyContext(ctxIdx);
         return -1;
     }
@@ -11575,7 +11582,7 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     ctx.decBytes = decBytes;
     ctx.inFlight = true;
     ctx.cancelled = false;
-    ++ctx.generation;
+    ctx.generation = generation;
     entropyBudget_.outstandingBytes += decBytes;
     return EncodeTicket(ctx.generation, ctxIdx);   // generation-safe handle
 }
