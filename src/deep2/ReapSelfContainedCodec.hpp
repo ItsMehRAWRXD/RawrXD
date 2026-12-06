@@ -1716,7 +1716,9 @@ public:
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         namespace fs = std::filesystem;
         std::error_code ec;
+        if (!data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
         fs::create_directories(fs::path(recordDiskDir()), ec);
+        if(ec) return;
         const std::string fn = recordDiskDir() + "/" + std::to_string(i) + "_" + std::to_string(bytes) + ".bin";
         static std::atomic<uint64_t> tmpSeq{0};
         // Process-unique tag (heap address) + counter -> unique across processes.
