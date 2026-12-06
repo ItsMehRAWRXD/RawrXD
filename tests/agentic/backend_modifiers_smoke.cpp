@@ -42,6 +42,14 @@ int main() {
     CHECK(modifiers.PreparePrompt(prompt, error));
     CHECK(prompt == "strata prompt");
 
+    policy.reject_empty_requests = true;
+    policy.sanitize_control_characters = true;
+    modifiers.SetConfig(policy);
+    prefix = std::string(1, '\x01');
+    suffix = std::string(1, '\x02');
+    CHECK(!modifiers.PrepareFIM(prefix, suffix, config, error));
+    CHECK(prefix.empty() && suffix.empty());
+
     std::cout << "backend_modifiers_smoke: PASS\n";
     return 0;
 }
