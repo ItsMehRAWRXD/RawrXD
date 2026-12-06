@@ -19,6 +19,7 @@ extern "C" {
 //   output[i] = input[i] / sqrt(mean(input^2) + eps)
 // ============================================================================
 void Deep2_RMSNorm_AVX2(const float* input, float* output, size_t dim, float eps) {
+    if (!input || !output || dim == 0) return;
     float sumSq = 0.0f;
     for (size_t i = 0; i < dim; ++i) sumSq += input[i] * input[i];
     float rms = 1.0f / std::sqrt(sumSq / static_cast<float>(dim) + eps);
@@ -33,6 +34,7 @@ void rmsnorm_forward_avx2(const float* input, float* output, size_t dim, float e
 // Softmax — Numerically stable softmax
 // ============================================================================
 void softmax_forward_avx2(const float* input, float* output, size_t dim) {
+    if (!input || !output || dim == 0) return;
     float maxVal = input[0];
     for (size_t i = 1; i < dim; ++i) if (input[i] > maxVal) maxVal = input[i];
     float sum = 0.0f;
@@ -40,7 +42,7 @@ void softmax_forward_avx2(const float* input, float* output, size_t dim) {
         output[i] = std::exp(input[i] - maxVal);
         sum += output[i];
     }
-    float invSum = 1.0f / (sum + 1e-6f);
+    float invSum = 1.0f / sum;
     for (size_t i = 0; i < dim; ++i) output[i] *= invSum;
 }
 
@@ -48,6 +50,7 @@ void softmax_forward_avx2(const float* input, float* output, size_t dim) {
 // SiLU — Sigmoid Linear Unit: x * sigmoid(x)
 // ============================================================================
 void silu_activation_avx512(const float* input, float* output, size_t dim) {
+    if (!input || !output) return;
     for (size_t i = 0; i < dim; ++i) {
         output[i] = input[i] * (1.0f / (1.0f + std::exp(-input[i])));
     }
@@ -95,7 +98,7 @@ void flash_attn_asm_avx2(const float* Q, const float* K, const float* V,
         for (uint32_t kPos = 0; kPos <= qPos; ++kPos) {
             float dot = 0.0f;
             for (uint32_t d = 0; d < headDim; ++d) {
-                dot += Q[qPos * headDim + d] * K[kPos * headDim + d];
+                dot += Q[size_t(qPos) * headDim + d] * K[size_t(kPos) * headDim + d];
             }
             scores[kPos] = dot * scale;
             if (scores[kPos] > maxScore) maxScore = scores[kPos];
@@ -116,9 +119,9 @@ void flash_attn_asm_avx2(const float* Q, const float* K, const float* V,
         for (uint32_t d = 0; d < headDim; ++d) {
             float sum = 0.0f;
             for (uint32_t kPos = 0; kPos <= qPos; ++kPos) {
-                sum += attnWeights[kPos] * V[kPos * headDim + d];
+                sum += attnWeights[kPos] * V[size_t(kPos) * headDim + d];
             }
-            O[qPos * headDim + d] = sum;
+            O[size_t(qPos) * headDim + d] = sum;
         }
     }
 }
@@ -238,11 +241,13 @@ extern "C" void Deep2_FP16_GEMV(const void* weights, const float* input, float* 
         for (unsigned int c = 0; c < cols; ++c) {
             // Convert FP16 to FP32
             uint16_t h = w[r * cols + c];
-            uint32_t bits = (static_cast<uint32_t>(h & 0x8000) << 16) |
-                           (((h >> 10) & 0x1F) == 0 ? 0 : (((h >> 10) & 0x1F) + 112) << 23) |
-                           (static_cast<uint32_t>(h & 0x3FF) << 13);
+            const uint32_t exp=(h>>10)&31u, frac=h&1023u;
+            uint32_t bits=(uint32_t(h&0x8000u)<<16);
+            if(exp==31u) bits|=0x7f800000u|(frac<<13);
+            else if(exp!=0u) bits|=((exp+112u)<<23)|(frac<<13);
             float fw;
-            std::memcpy(&fw, &bits, sizeof(float));
+            if(exp==0u) fw=std::copysign(std::ldexp(float(frac),-24), (h&0x8000u)?-1.0f:1.0f);
+            else std::memcpy(&fw,&bits,sizeof(float));
             sum += fw * input[c];
         }
         output[r] = sum;
