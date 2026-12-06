@@ -56,6 +56,22 @@ public:
         auto it = index_.find(((uint64_t)layer << 32) | expert);
         if (it != index_.end()) Touch(it->second);
     }
+    // Serialized layer replacement: refuse to invalidate in-flight entries.
+    bool CanInvalidateLayer(uint32_t layer) const {
+        for (const auto key : pinned_)
+            if (uint32_t(key >> 32) == layer) return false;
+        return true;
+    }
+    bool InvalidateLayer(uint32_t layer) {
+        if (!CanInvalidateLayer(layer)) return false;
+        for (auto it = lru_.begin(); it != lru_.end();) {
+            if (uint32_t(it->first >> 32) != layer) { ++it; continue; }
+            used_ -= it->second;
+            index_.erase(it->first);
+            it = lru_.erase(it);
+        }
+        return true;
+    }
     bool Pinned(uint32_t layer, uint32_t expert) const {
         return pinned_.count(((uint64_t)layer << 32) | expert) != 0;
     }
