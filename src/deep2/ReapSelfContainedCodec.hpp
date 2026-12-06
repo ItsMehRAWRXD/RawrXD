@@ -1924,7 +1924,7 @@ public:
             try { diskHit=recordDiskGet(i,out,outBytes); } catch (...) { diskHit=false; }
         }
         if (diskHit) {
-            recordCachePut(i, out, outBytes);
+            try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             return true;
         }
         // G12: Beaconism enforced memory admission for the reconstructed block.
