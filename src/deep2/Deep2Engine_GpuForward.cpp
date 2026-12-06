@@ -1552,15 +1552,27 @@ bool Deep2Engine::forwardLayerGpuResident(
     // consuming the stale pre-attention hidden state.
     auto& attentionResidual = attentionOnlyLayer
         ? gpu->ArenaHidden() : gpu->ArenaResidual();
+    if (gpuForwardTraceEnabled()) {
+        char stage[160];
+        std::snprintf(stage, sizeof(stage),
+                      "stage=output_gemv_begin layer=%u type=%d rows=%zu cols=%zu source=%s",
+                      layer, static_cast<int>(wo.type), wo.rows, wo.cols,
+                      wo.deferredRom ? "deferred" : (wo.data ? "resident" : "missing"));
+        gpuForwardTrace(stage);
+    }
     if (!gemv(wo, gpu->ArenaAttn(), gpu->ArenaDown(),
-              static_cast<uint32_t>(wo.rows),
-              static_cast<uint32_t>(wo.cols)) ||
-        !gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
-                                  attentionResidual, hidden))
-    {
-        gpuForwardTrace("layer fail: output projection or residual");
+              static_cast<uint32_t>(wo.rows), static_cast<uint32_t>(wo.cols))) {
+        gpuForwardTrace("stage=output_gemv_failed");
         return fail();
     }
+    gpuForwardTrace("stage=output_gemv_complete");
+    gpuForwardTrace("stage=attention_residual_begin");
+    if (!gpu->DispatchResidualAdd(gpu->ArenaHidden(), gpu->ArenaDown(),
+                                  attentionResidual, hidden)) {
+        gpuForwardTrace("stage=attention_residual_failed");
+        return fail();
+    }
+    gpuForwardTrace("stage=attention_residual_complete");
     ++counters.oProjOps;
     ++counters.residualOps;
     if (layer == 5 && gpuForwardTraceEnabled()) {
@@ -1598,6 +1610,7 @@ bool Deep2Engine::forwardLayerGpuResident(
     if (modelWeights.isMoE &&
         (!lw.moeGate.empty() ||
          (usableWeight(lw.moeRouter) && moeWeightProxy_ && moeWeightProxy_->IsAttached()))) {
+        gpuForwardTrace("stage=moe_branch_selected");
         // Build router weight view
         std::vector<uint8_t> routerStorage;
         const void* routerData = stageLogical(lw.moeRouter, routerStorage);
@@ -1636,6 +1649,7 @@ bool Deep2Engine::forwardLayerGpuResident(
         if (layer < moeRouters_.size() && moeRouters_[layer])
             biasPtr = &moeRouters_[layer]->CorrectionBias();
         const bool hasBias = (biasPtr && !biasPtr->empty());
+        gpuForwardTrace("stage=router_begin");
         if (!gpu->DispatchRouterTopKDevice(routerView, gpu->ArenaNormed(),
                                            moeConfig_.scoringFunc,
                                            moeConfig_.nGroup, moeConfig_.topkGroup,
@@ -1645,9 +1659,10 @@ bool Deep2Engine::forwardLayerGpuResident(
                                            hasBias ? biasPtr->size() : 0,
                                            expertIds, expertWeights,
                                            static_cast<int>(topK))) {
-            gpuForwardTrace("layer fail: DispatchRouterTopK");
+            gpuForwardTrace("stage=router_failed");
             return fail();
         }
+        gpuForwardTrace("stage=router_complete");
         // Record the routing decision at the production GPU call site.  The
         // physical-bank counters are intentionally observational: they do not
         // alter selection or admission, and inactive banks count all routes
@@ -1883,6 +1898,7 @@ bool Deep2Engine::forwardLayerGpuResident(
         ffnOk = true;
         ++counters.ffnResidualOps;
     } else {
+        gpuForwardTrace("stage=dense_ffn_selected");
         // Dense FFN path (original)
         ffnOk = gpu->DispatchRmsNorm(gpu->ArenaResidual(), ffnNormDevice,
                                      gpu->ArenaNormed(), hidden, modelWeights.normEps) &&
