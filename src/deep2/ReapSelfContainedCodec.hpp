@@ -1702,6 +1702,7 @@ public:
         if (!f) return false;
         uint8_t stored[32];
         bool ok = std::fread(stored, 32, 1, f) == 1;
+        if (!ok) { std::fclose(f); return false; }
         ScratchLease scratch(*this,outBytes);
         if(!scratch) { std::fclose(f); return false; }
         std::vector<uint8_t> buf;
