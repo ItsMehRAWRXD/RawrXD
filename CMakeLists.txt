@@ -4347,6 +4347,38 @@ else()
     message(STATUS "deep2_gpu_decode_roofline EXCLUDED: deep2_engine_lib not available or test source/Vulkan SDK unavailable")
 endif()
 
+# NC17: runtime dispatch target registration (extracted from recovery worktree).
+# Exercises the four-way positional logit contract from the integration build.
+if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_runtime_dispatch.cpp" AND Vulkan_FOUND)
+    add_executable(deep2_runtime_dispatch
+        tools/deep2_runtime_dispatch.cpp)
+    target_sources(deep2_runtime_dispatch PRIVATE
+        src/deep2/runtime_graph_executor.cpp
+        src/deep2/modelgenie/universal_gguf.cpp)
+    target_include_directories(deep2_runtime_dispatch PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${_rawrxd_vk_sdk_inc})
+    target_link_libraries(deep2_runtime_dispatch PRIVATE
+        deep2_engine_lib
+        ggml_interface
+        Vulkan::Vulkan)
+    target_compile_features(deep2_runtime_dispatch PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(deep2_runtime_dispatch PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(deep2_runtime_dispatch PRIVATE -std=c++20 -fexceptions)
+    endif()
+    target_compile_definitions(deep2_runtime_dispatch PRIVATE
+        NOMINMAX _CRT_SECURE_NO_WARNINGS
+        DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders")
+    set_target_properties(deep2_runtime_dispatch PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
 # Gate 10 diagnostic — uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
