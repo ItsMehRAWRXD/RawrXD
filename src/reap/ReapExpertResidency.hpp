@@ -22,7 +22,7 @@ public:
         auto it = index_.find(key);
         if (it != index_.end()) { Touch(it->second); return true; }
         if (bytes > budget_) return false;
-        while (used_ + bytes > budget_) {
+        while (bytes > budget_ - used_) {
             if (!EvictOne()) return false;   // all remaining are pinned
         }
         lru_.push_front({key, bytes}); index_[key] = lru_.begin(); used_ += bytes;
@@ -40,6 +40,9 @@ public:
     }
     bool Pinned(uint32_t layer, uint32_t expert) const {
         return pinned_.count(((uint64_t)layer << 32) | expert) != 0;
+    }
+    bool Contains(uint32_t layer, uint32_t expert) const {
+        return index_.count((uint64_t(layer) << 32) | expert) != 0;
     }
     uint64_t Used() const noexcept { return used_; }
     uint64_t Budget() const noexcept { return budget_; }
