@@ -1,5 +1,11 @@
 #pragma once
 #include <unordered_set>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -220,7 +226,7 @@ inline bool skipValue(uint32_t type, const uint8_t*& p, const uint8_t* end, int 
 // Parse the source GGUF prefix. Fills tensors (file order), dataStart, alignment.
 inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors,
                         uint64_t& dataStart, uint64_t& alignment, std::string& err,
-                        uint64_t& prefixBytes) {
+                        uint64_t& prefixBytes, uint64_t metadataBudget = 64ull*1024*1024) {
     std::ifstream in(path, std::ios::binary);
     if (!in) { err = "cannot open source: " + path; return false; }
     in.seekg(0, std::ios::end);
@@ -243,7 +249,8 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
     // Read the rest of the prefix incrementally: we need metadata + directory.
     // Upper bound: read whole prefix up to a sane cap (metadata is small vs data).
     in.seekg(0, std::ios::beg);
-    buf.resize((size_t)std::min<uint64_t>(fileSize, 64ull*1024ull*1024ull));
+    if (metadataBudget < 24 || metadataBudget > std::numeric_limits<size_t>::max() || metadataBudget > uint64_t(std::numeric_limits<std::streamsize>::max())) { err="invalid metadata budget"; return false; }
+    buf.resize((size_t)std::min<uint64_t>(fileSize, metadataBudget));
     in.read((char*)buf.data(), (std::streamsize)buf.size());
     const size_t got = (size_t)in.gcount();
     if (got < 24) { err = "short prefix"; return false; }
@@ -320,6 +327,7 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
     for (size_t i=1;i<ranges.size();++i) {
         if (ranges[i].first < ranges[i-1].second) { err="overlapping tensor payloads"; return false; }
     }
+    if (dataStart > metadataBudget) { err="prefix exceeds metadata budget"; return false; }
     prefixBytes = dataStart;
     (void)tensorDirStart;
     return true;
@@ -339,6 +347,7 @@ struct TransformOptions {
     std::unordered_map<std::string, uint32_t> typeOverrides;
     // Optional exact tensor-relative reader; caller binds it to the same source identity.
     std::function<bool(const std::string&, uint64_t, uint8_t*, size_t)> tensorReader;
+    uint64_t metadataBudget = 64ull*1024*1024;
 };
 
 inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
@@ -347,7 +356,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     std::vector<SrcTensor> srcT;
     uint64_t align=32, srcDataStart=0, prefix=0;
     std::string err;
-    if (!parseSource(src, srcT, srcDataStart, align, err, prefix)) { R.error = err; return R; }
+    if (!parseSource(src, srcT, srcDataStart, align, err, prefix, opts.metadataBudget)) { R.error = err; return R; }
     R.srcDataStart = srcDataStart; R.prefixBytes = prefix;
 
     // Pass 1: choose per-tensor target types (policy + validated overrides).
@@ -620,29 +629,22 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
     // Independent structural validation of the temp output.
     {
         std::vector<SrcTensor> vt; uint64_t vds=0, va=0, vp=0; std::string verr;
-        if (!parseSource(tmpPath.string(), vt, vds, va, verr, vp) || vt.size()!=T.totalTensors) {
+        if (!parseSource(tmpPath.string(), vt, vds, va, verr, vp, opts.metadataBudget) || vt.size()!=T.totalTensors) {
             fs::remove(tmpPath, rmec); R.error = "temp output structural validation failed: " + verr; return R;
         }
     }
-    // Recheck destination policy before publication. Existing backup recovery remains explicit.
-    if (fs::exists(dp,ec) && !opts.overwrite) { R.error="destination appeared during transform"; return R; }
-    if (ec) { R.error="destination status unavailable"; return R; }
-    fs::path backup;
-    if (fs::exists(dp, ec)) {
-        backup = staging / "previous.gguf";
-        fs::rename(dp, backup, ec);
-        if (ec) { fs::remove(tmpPath, rmec); R.error = "cannot move existing destination aside: " + ec.message(); return R; }
+    // Publish without moving the existing destination out of the way.
+#ifdef _WIN32
+    const DWORD flags = MOVEFILE_WRITE_THROUGH |
+        (opts.overwrite ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!::MoveFileExW(tmpPath.c_str(), dp.c_str(), flags)) {
+        R.error = "publication failed: " + std::to_string(::GetLastError()); return R;
     }
-    fs::rename(tmpPath, dp, ec);
-    if (ec) {
-        if (!backup.empty()) {
-            fs::rename(backup, dp, rmec);
-            if (rmec) { R.error="publish and restore failed; preserved backup: "+backup.string(); return R; }
-        }
-        fs::remove(tmpPath, rmec);
-        R.error = "atomic publish failed: " + ec.message(); return R;
-    }
-    if (!backup.empty()) fs::remove(backup, rmec);
+#else
+    if (opts.overwrite) fs::rename(tmpPath, dp, ec);
+    else fs::create_hard_link(tmpPath, dp, ec);
+    if (ec) { R.error = "publication failed: " + ec.message(); return R; }
+#endif
     T.outputPath = dp.string();
     return T;
 }
