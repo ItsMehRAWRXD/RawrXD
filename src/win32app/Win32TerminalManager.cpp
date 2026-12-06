@@ -31,7 +31,12 @@ ResizePseudoConsole_fn DynResizePseudoConsole() {
 }
 
 void traceLine(const std::string& line) {
-    std::ofstream trace("F:\\rawrxd\\terminal_start_trace.log", std::ios::app);
+    char temp[MAX_PATH]{};
+    const DWORD n = GetTempPathA(MAX_PATH, temp);
+    std::string path = (n && n < MAX_PATH)
+        ? (std::string(temp) + "rawrxd_terminal_start_trace.log")
+        : std::string("rawrxd_terminal_start_trace.log");
+    std::ofstream trace(path, std::ios::app);
     if (trace) trace << line << '\n';
 }
 

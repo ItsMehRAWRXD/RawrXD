@@ -5,20 +5,18 @@
 #include <fstream>
 #include <filesystem>
 #include <string>
+#include <nlohmann/json.hpp>
 
 namespace fs = std::filesystem;
 
 static std::string grabJson(const std::string& j, const char* key) {
-    std::string k = std::string("\"") + key + "\"";
-    size_t p = j.find(k);
-    if (p == std::string::npos) return {};
-    p = j.find(':', p);
-    if (p == std::string::npos) return {};
-    p = j.find('"', p);
-    if (p == std::string::npos) return {};
-    size_t e = j.find('"', p + 1);
-    if (e == std::string::npos) return {};
-    return j.substr(p + 1, e - p - 1);
+    try {
+        auto v = nlohmann::json::parse(j);
+        if (!v.is_object() || !v.contains(key) || !v[key].is_string()) return {};
+        return v[key].get<std::string>();
+    } catch (...) {
+        return {};
+    }
 }
 
 int ExtHost_LoadAndActivate(ExtHostActivateResult* io) {

@@ -36,6 +36,7 @@
 // ── State ──────────────────────────────────────────────────────────────────
 namespace {
     static std::atomic<bool> s_searchRunning{false};
+static std::atomic<bool> s_searchRegexInvalid{false};
     static std::atomic<int>  s_searchResultCount{0};
     static std::atomic<int>  s_searchFileCount{0};
 }
@@ -245,6 +246,7 @@ void Win32IDE::performSearch() {
     ListView_DeleteAllItems(m_hwndSearchResults);
     s_searchResultCount = 0;
     s_searchFileCount = 0;
+    s_searchRegexInvalid = false;
 
     if (m_hwndSearchStatus)
         SetWindowTextA(m_hwndSearchStatus, "Searching...");
@@ -266,6 +268,12 @@ void Win32IDE::performSearch() {
                     caseSensitive, useRegex, wholeWord,
                     includeStr, excludeStr);
 
+    if (s_searchRegexInvalid) {
+        if (m_hwndSearchStatus)
+            SetWindowTextA(m_hwndSearchStatus, "Invalid regular expression");
+        return;
+    }
+
     if (m_hwndSearchStatus) {
         char statusBuf[256];
         sprintf_s(statusBuf, "%d results in %d files",
@@ -282,7 +290,7 @@ void Win32IDE::searchDirectory(const std::string& dir, const char* query, int de
                                 bool caseSensitive, bool useRegex, bool wholeWord,
                                 const std::string& includeFilter,
                                 const std::string& excludeFilter) {
-    if (depth > 8) return;
+    if (depth > 8 || s_searchRegexInvalid) return;
 
     WIN32_FIND_DATAA findData;
     std::string pattern = dir + "\\*";
@@ -313,7 +321,12 @@ void Win32IDE::searchDirectory(const std::string& dir, const char* query, int de
             if (!caseSensitive) flags |= std::regex::icase;
             rxPattern = std::regex(query, flags);
             regexValid = true;
-        } catch (...) {}
+        } catch (...) {
+            s_searchRegexInvalid = true;
+            if (m_hwndSearchStatus)
+                SetWindowTextA(m_hwndSearchStatus, "Invalid regular expression");
+            return;
+        }
     }
 
     do {

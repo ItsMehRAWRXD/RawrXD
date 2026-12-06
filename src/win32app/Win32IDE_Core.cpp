@@ -2403,13 +2403,6 @@ bool Win32IDE::createWindow()
     }
     p0StartupCk("after config scope exit");
 
-    // Bisect D: config scope destroyed; SettingsManager not yet touched.
-    if (p0BisectEquals("after_config_scope"))
-    {
-        p0StartupCk("RETURNING AFTER CONFIG SCOPE EXIT (bisect D)");
-        return true;
-    }
-
     // ====================================================================
     // Initialize Settings Manager for persistent preferences
     // ====================================================================
@@ -5098,14 +5091,13 @@ void Win32IDE::onDestroy()
             RawrXD::CommandTelemetry::CmdDiagBreadcrumb(
                 -1, "onDestroy_PATHB_BODY_DONE_EXIT0");
             PostQuitMessage(0);
-            ::ExitProcess(0);
         }
     }
 
     // Invoked from WM_NCDESTROY: child HWNDs are already destroyed. Safe to free.
     stopLocalServer();
-    try { m_ggufLoader.reset(); } catch (...) {}
-    try { m_modelResolver.reset(); } catch (...) {}
+    try { m_ggufLoader.reset(); } catch (...) { LOG_ERROR("gguf loader reset failed during shutdown"); }
+    try { m_modelResolver.reset(); } catch (...) { LOG_ERROR("model resolver reset failed during shutdown"); }
     RawrXD::CommandTelemetry::CmdDiagBreadcrumb(-1, "onDestroy_AFTER_loader_reset");
     // JS hosts already detached in WM_DESTROY. Native FreeLibrary + API facade
     // shutdown only here (WM_NCDESTROY: children already destroyed).
