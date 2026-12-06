@@ -29,4 +29,19 @@ if(NOT _build_result EQUAL 0)
         "${_build_stdout}\n${_build_stderr}")
 endif()
 
-message(STATUS "Deep2 linkage fixture PASS: auto-added and pre-existing owner targets linked")
+execute_process(
+    COMMAND "${CMAKE_CTEST_COMMAND}"
+        --test-dir "${BINARY_DIR}"
+        -C Release
+        --output-on-failure
+    RESULT_VARIABLE _ctest_result
+    OUTPUT_VARIABLE _ctest_stdout
+    ERROR_VARIABLE _ctest_stderr)
+if(NOT _ctest_result EQUAL 0)
+    message(FATAL_ERROR
+        "Deep2 linkage fixture runtime tests failed (${_ctest_result})\n"
+        "${_ctest_stdout}\n${_ctest_stderr}")
+endif()
+
+message(STATUS
+    "Deep2 linkage fixture PASS: configure, build, and 3/3 executable tests")
