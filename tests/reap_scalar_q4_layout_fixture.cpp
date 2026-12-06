@@ -10,4 +10,5 @@ static bool layout(){uint8_t w[20];block(w,1,0x97);float x[32]={},y=0;x[0]=1;x[1
 static bool positions(){uint8_t w[20];block(w,1,0);for(int i=0;i<16;++i)w[4+i]=uint8_t(i|((15-i)<<4));for(int i=0;i<32;++i){float x[32]={},y=0;x[i]=1;Dequant_Q4_0_AVX2(w,x,&y,1,32);if(y!=float(i%2?7-i/2:i/2-8))return false;}return true;}
 static bool blocks(){uint8_t w[40];block(w,1,0x99);block(w+20,2,0xaa);float x[64]={},y=0;x[0]=1;x[32]=1;Dequant_Q4_0_AVX2(w,x,&y,1,64);return y==5;}
 static bool rows(){uint8_t w[40];block(w,1,0x99);block(w+20,2,0xaa);float x[32]={},y[2]={};x[0]=1;Dequant_Q4_0_AVX2(w,x,y,2,32);return y[0]==1&&y[1]==4;}
-int main(){int failures=0;auto check=[&](const char* n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL");failures+=!ok;};check("layout",layout());check("positions",positions());check("blocks",blocks());check("rows",rows());return failures?1:0;}
+static bool scales(){uint8_t w[40];block(w,-2,0x99);block(w+20,.25f,0xaa);float x[32]={},y[2]={};x[0]=1;Dequant_Q4_0_AVX2(w,x,y,2,32);return y[0]==-2&&y[1]==.5f;}
+int main(){int failures=0;auto check=[&](const char* n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL");failures+=!ok;};check("layout",layout());check("positions",positions());check("blocks",blocks());check("rows",rows());check("scales",scales());return failures?1:0;}
