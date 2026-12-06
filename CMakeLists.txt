@@ -8168,3 +8168,12 @@ if(MSVC)
 endif()
 enable_testing()
 add_test(NAME rawr-reap-scalar-rmsnorm-test COMMAND rawr-reap-scalar-rmsnorm-test)
+
+# Standalone scalar regression: intentionally excludes MASM and engine libraries.
+add_executable(rawr-reap-scalar-softmax-test tests/reap_scalar_softmax_fixture.cpp src/deep2/asm_stubs.cpp)
+target_compile_features(rawr-reap-scalar-softmax-test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(rawr-reap-scalar-softmax-test PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME rawr-reap-scalar-softmax-test COMMAND rawr-reap-scalar-softmax-test)
