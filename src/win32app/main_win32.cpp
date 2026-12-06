@@ -439,6 +439,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
     applyUserDataDirFromCmdLine(lpCmdLine);
 
+    const bool smokeExit = lpCmdLine && std::strstr(lpCmdLine, "--smoke-exit") != nullptr;
+    if (smokeExit) {
+        SetEnvironmentVariableA("RAWRXD_SMOKE_EXIT", "1");
+        startupTrace("smoke-exit requested");
+    }
+
     // Headless product health: config/model discovery + backend reachability,
     // then ExitProcess before any GUI/GPU init (no UI races).
     if (lpCmdLine && std::strstr(lpCmdLine, "--health-check")) {
@@ -491,7 +497,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     // document.  WinMain receives the command line without argv[0]; accept a
     // single quoted or unquoted path and load it only after the editor HWND
     // exists so the normal document/session machinery is used.
-    if (lpCmdLine && *lpCmdLine) {
+    if (!smokeExit && lpCmdLine && *lpCmdLine) {
         initialPath = lpCmdLine;
         while (!initialPath.empty() &&
                (initialPath.front() == ' ' || initialPath.front() == '\t')) {
@@ -532,6 +538,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             }
         }
     startupTrace("showWindow returned");
+
+    if (smokeExit) {
+        startupTrace("smoke-exit posting WM_CLOSE");
+        PostMessageA(ide.getMainWindow(), WM_CLOSE, 0, 0);
+    }
 
     // Native GUI chat smoke (local-first Ollama): send → tokens → cancel →
     // second request → editor save/open. Writes receipt then ExitProcess.
