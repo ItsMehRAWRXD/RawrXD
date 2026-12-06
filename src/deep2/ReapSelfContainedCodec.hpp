@@ -1707,6 +1707,7 @@ public:
     }
     // Full package content identity, computed once per reader generation.
     std::string packageId() {
+        if(!file_ || path_.empty()) return {};
         if(!packageIdCache_.empty()) return packageIdCache_;
         FILE* f=std::fopen(path_.c_str(),"rb");
         if(!f) return {};
