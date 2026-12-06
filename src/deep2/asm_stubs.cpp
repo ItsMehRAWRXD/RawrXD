@@ -34,6 +34,7 @@ void rmsnorm_forward_avx2(const float* input, float* output, size_t dim, float e
 // Softmax — Numerically stable softmax
 // ============================================================================
 void softmax_forward_avx2(const float* input, float* output, size_t dim) {
+    if (!input || !output || dim == 0) return;
     float maxVal = input[0];
     for (size_t i = 1; i < dim; ++i) if (input[i] > maxVal) maxVal = input[i];
     float sum = 0.0f;
