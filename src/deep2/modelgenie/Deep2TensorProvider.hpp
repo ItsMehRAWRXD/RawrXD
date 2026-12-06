@@ -74,6 +74,23 @@ public:
 
     virtual const TensorProviderCaps& caps() const noexcept = 0;
     virtual const char* name() const noexcept = 0;
+
+    // BOT12 B02: native device-resident acquisition. Backends with native
+    // device reconstruction override these; others inherit the explicit
+    // unsupported result (no silent host fallback). Host read() is unchanged.
+    struct DeviceSpan {
+        int lease = -1;
+        uint64_t logicalOffset = 0;
+        uint32_t decodedBytes = 0;
+    };
+    virtual bool hasNativeDeviceAcquisition() const noexcept { return false; }
+    virtual bool readDeviceSpans(const TensorLocation& location,
+                                 uint64_t relativeOffset,
+                                 uint64_t bytes,
+                                 std::vector<DeviceSpan>& spans) noexcept {
+        (void)location; (void)relativeOffset; (void)bytes; (void)spans;
+        return false;  // explicit unsupported (strict native must fail closed)
+    }
 };
 
 // ---------------------------------------------------------------------------
