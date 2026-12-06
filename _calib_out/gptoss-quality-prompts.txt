@@ -1,0 +1,3 @@
+Explain the purpose of a deterministic model transformation.
+Write a short example of a reliable data pipeline.
+Summarize how routing decisions affect a mixture-of-experts model.

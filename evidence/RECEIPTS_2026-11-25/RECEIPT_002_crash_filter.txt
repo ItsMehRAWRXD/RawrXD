@@ -1,0 +1,23 @@
+RawrXD — Crash-Filter Acceptance Receipt (RECEIPT_002)
+=====================================================
+Date: 2026-11-25
+Commit: 7a9fb04cdd (branch fix/ide-default-model-scan)
+Item: 6 (crash-filter certification) — ACCEPTANCE, not a gate promotion.
+
+E2E fault-injection evidence (real product binary, --crash-inject gated by RAWRXD_TEST_HOOKS):
+  av    -> exit 0xC0000005 (ACCESS_VIOLATION)  -> IDE_CRASH.log witness + minidump + exception_stack.txt
+  div0  -> exit 0xC0000094 (INT_DIVIDE_BY_ZERO) -> witness + minidump + stack
+  abort -> exit 0xC0000409 (fail-fast)          -> no internal witness (external capture required)
+
+Verified behaviors:
+  - Single authoritative SetUnhandledExceptionFilter (RawrxdCrashFilter) chains to minidump.
+  - Witness records code/address/module/thread via stack-only C stdio (no heap/lock in path).
+  - Production safety: hook inert unless RAWRXD_TEST_HOOKS is set (verified: without env, --term-smoke exit 0).
+  - Regression: --term-smoke START/CONPTY/ALIVE_ECHO = PASS.
+
+Disposition:
+  CRASH_FILTER_ACCEPTANCE = PASS (AV + div0)
+  FAIL_FAST_BOUNDARY      = CONFIRMED (abort bypasses internal handler; WER LocalDumps needed)
+  CERTIFIED               = 0 (no gate promoted; formal cert requires independent review)
+  PROMOTE                 = 0
+  RELEASE                 = HELD

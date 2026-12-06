@@ -1,0 +1,15 @@
+model=nemotron-3.5-lightning-30b
+status=SELF_CONTAINED_EXACT
+decoded_bytes=25422842624
+verified_bytes=25422842624
+byte_mismatches=0
+external_backing_used=false
+weights_copied=false
+tensors=417
+blocks=24561
+payload_bytes=25184315736
+package_bytes=25185041413
+peak_working_set=1246662656
+source_commit=a775c53e27
+exe_sha256=02a7b3c6d5237220a88be9039a05be338542fcf94b894841dcd37f91ba569131
+

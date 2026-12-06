@@ -1,0 +1,13 @@
+schema	RAWRXD_REAP_PRUNE_BUDGET_001
+first_shard_sha256	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+expert_count	8
+top_k	2
+group_count	2
+groups_used	2
+budget_bytes	1000
+minimum_bytes	500
+max_retained	6
+predicted_max_bytes	900
+rewrite_authorized	0
+expected_layer	3
+expected_layer	5

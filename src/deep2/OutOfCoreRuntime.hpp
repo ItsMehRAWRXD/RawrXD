@@ -1,0 +1,192 @@
+// ============================================================================
+// OutOfCoreRuntime.hpp — Stub header for OutOfCoreRuntime base class
+// ============================================================================
+
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+#include <functional>
+#include <map>
+#include <mutex>
+
+namespace rawrxd {
+
+// Forward declarations
+class Chamber;
+class PlasmaGovernor;
+enum class ChamberResult : uint8_t;
+struct FormulaRoute;
+struct ThermalState;
+
+// Ensure telemetry namespace exists for Deep2Telemetry.hpp
+namespace telemetry {}
+
+// Minimal stub types
+using TensorId = uint64_t;
+
+enum class Residency : uint8_t {
+    None = 0,
+    RAM = 1,
+    VRAM = 2,
+    NVMe = 3
+};
+
+enum class PatchKind : uint8_t {
+    Replace = 0,
+    Merge = 1,
+    Subtract = 2
+};
+
+enum class Backend : uint8_t {
+    CPU = 0,
+    GPU = 1
+};
+
+using PatchId = uint64_t;
+
+struct PatchRequest {
+    TensorId tensor = 0;
+    PatchKind kind = PatchKind::Replace;
+    uint64_t offset = 0;
+    const void* data = nullptr;
+    size_t size = 0;
+};
+
+struct TensorDescriptor {
+    TensorId id = 0;
+    std::string name;
+    size_t size = 0;
+    Residency residency = Residency::None;
+};
+
+struct RuntimeStats {
+    size_t ramUsed = 0;
+    size_t vramUsed = 0;
+    size_t tensorCount = 0;
+};
+
+class ResidencyLease {
+public:
+    ResidencyLease() = default;
+    explicit ResidencyLease(TensorId id) : id_(id), valid_(true) {}
+    bool valid() const { return valid_; }
+    TensorId id() const { return id_; }
+
+private:
+    TensorId id_ = 0;
+    bool valid_ = false;
+};
+
+class ExecutionBuffer {
+public:
+    ExecutionBuffer() = default;
+    explicit ExecutionBuffer(std::vector<uint8_t> data) : data_(std::move(data)) {}
+    const uint8_t* data() const noexcept { return data_.data(); }
+    size_t size() const noexcept { return data_.size(); }
+    uint8_t* mutable_data() noexcept { return data_.data(); }
+    void resize(size_t n) { data_.resize(n); }
+
+private:
+    std::vector<uint8_t> data_;
+};
+
+class ExecutionBackend {
+public:
+    virtual ~ExecutionBackend() = default;
+    virtual Backend type() const { return Backend::CPU; }
+    virtual std::shared_ptr<ExecutionBuffer> upload(const uint8_t* data, size_t bytes) {
+        if (!data || bytes == 0) return nullptr;
+        auto buf = std::make_shared<ExecutionBuffer>();
+        buf->resize(bytes);
+        std::memcpy(buf->mutable_data(), data, bytes);
+        return buf;
+    }
+    virtual bool download(const std::shared_ptr<ExecutionBuffer>& buffer, uint8_t* destination, size_t bytes) {
+        if (!buffer || !destination || bytes == 0) return false;
+        if (buffer->size() < bytes) return false;
+        std::memcpy(destination, buffer->data(), bytes);
+        return true;
+    }
+    virtual void release(std::shared_ptr<ExecutionBuffer>& /*buffer*/) {}
+    virtual bool execute(const TensorDescriptor& /*tensor*/, const std::shared_ptr<ExecutionBuffer>& /*buffer*/) { return false; }
+};
+
+class Storage {
+public:
+    virtual ~Storage() = default;
+    virtual bool valid() const { return true; }
+};
+
+class FileStorage : public Storage {
+public:
+    explicit FileStorage(const std::string& /*path*/) {}
+};
+
+class CPUBackend : public ExecutionBackend {
+public:
+    CPUBackend() = default;
+};
+
+class OutOfCoreRuntime {
+public:
+    OutOfCoreRuntime(std::shared_ptr<Storage> storage,
+                     size_t ramBudgetBytes, size_t vramBudgetBytes);
+    virtual ~OutOfCoreRuntime();
+
+    void setBackend(std::shared_ptr<ExecutionBackend> backend);
+
+    // Tensor management
+    void registerTensor(const TensorDescriptor& descriptor);
+    bool hasTensor(TensorId id) const;
+    ResidencyLease acquire(TensorId id, Backend backend);
+    bool execute(TensorId id);
+    PatchId installPatch(const PatchRequest& request);
+    PatchId installPatch(TensorId tensor, PatchKind kind, uint64_t offset,
+                         const void* data, size_t size);
+    bool removePatch(PatchId id);
+    bool setPatchEnabled(PatchId id, bool enabled);
+    bool reapplyPatches(TensorId id);
+    Residency residency(TensorId id) const;
+    bool evict(TensorId id);
+    RuntimeStats stats() const;
+    void clearStats();
+    size_t ramUsed() const;
+    size_t vramUsed() const;
+
+private:
+    struct TensorEntry {
+        TensorDescriptor descriptor;
+        std::vector<uint8_t> data;
+        Residency residency = Residency::None;
+        bool patchEnabled = true;
+    };
+
+    struct PatchEntry {
+        PatchId id;
+        TensorId tensor;
+        PatchKind kind;
+        uint64_t offset;
+        std::vector<uint8_t> data;
+        bool enabled = true;
+    };
+
+    std::shared_ptr<Storage> storage_;
+    std::shared_ptr<ExecutionBackend> backend_;
+    size_t ramBudgetBytes_;
+    size_t vramBudgetBytes_;
+    size_t ramUsed_ = 0;
+    size_t vramUsed_ = 0;
+
+    mutable std::mutex mutex_;
+    std::map<TensorId, TensorEntry> tensors_;
+    std::map<PatchId, PatchEntry> patches_;
+    PatchId nextPatchId_ = 1;
+    TensorId nextTensorId_ = 1;
+};
+
+} // namespace rawrxd

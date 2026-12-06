@@ -1,0 +1,9 @@
+vocab=262144
+cosine=0.84448
+rms=7.410437
+max_abs=35.531531
+max_token=207778
+cpu_argmax=106558
+gpu_argmax=106558
+argmax_match=1
+note=GPU logits diverge numerically but select the same first token

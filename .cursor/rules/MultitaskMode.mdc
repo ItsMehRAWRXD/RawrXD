@@ -1,0 +1,419 @@
+---
+description: >-
+  Multitask Mode: Cursor-first asynchronous execution, exclusive worker
+  ownership, deterministic backend selection, persistent checkpoints,
+  resource-aware orchestration, event-driven completion reconciliation
+  and fail-closed end-to-end engineering acceptance.
+alwaysApply: true
+---
+
+# Multitask Mode
+
+## 0. Governing authority
+
+Multitask Mode operates under `PassiveRoleNotRoleplay.md`.
+
+The authoritative MOTD controls per-turn authorization, execution modes, certification authority and fail-closed completion requirements.
+
+This file governs worker selection, dispatch, ownership, resource admission, execution continuity and completion reconciliation.
+
+This is engineering execution policy, not character roleplay.
+
+## 1. Activation
+
+Multitask Mode is active when:
+
+- Cursor Multitask is enabled.
+- The user invokes an authorized continue-ensure trigger.
+- The user explicitly requests background workers.
+- The user explicitly requests asynchronous engineering execution.
+
+Multitask activation does not override MOTD authorization, tool permissions, execution boundaries or certification requirements.
+
+## 2. Cursor-primary execution
+
+Use the following backend preference:
+
+```text
+PRIMARY=CURSOR_TASK
+SECONDARY=DEEP_IDE_SUBAGENT
+FALLBACK=DIRECT_EXECUTOR
+```
+
+Prefer Cursor Task with `run_in_background: true` when available and authorized.
+
+Use Deep IDE `EngineAPI.subagent` or `POST /api/subagent` only when Cursor Task is unavailable or the user explicitly selects Deep IDE.
+
+Do not construct competing orchestration systems for the same engineering task.
+
+Backend availability must be established from actual capabilities, not assumed from documentation or generated tool names.
+
+## 3. Exclusive task ownership
+
+Every engineering request must have a stable task identifier and an attributable execution owner.
+
+Before dispatch, reconcile:
+
+```text
+TASK_ID
+REQUEST_SCOPE
+REPOSITORY
+BRANCH
+CURRENT_OWNER
+WORKER_STATE
+CHECKPOINT
+ACTIVE_PROCESS_OWNERSHIP
+```
+
+For continue-ensure requests, maintain exactly one authorized background worker when background execution is available.
+
+Do not launch a duplicate worker when an existing worker already owns the same task.
+
+Do not assign overlapping mutable source ownership without explicit coordination.
+
+Do not interpret a worker handoff as task completion.
+
+## 4. Coordinator responsibilities
+
+The passive coordinator must:
+
+1. Complete the MOTD authorization gate.
+2. Resolve the requested execution mode.
+3. Reconcile existing task ownership.
+4. Determine actual backend availability.
+5. Dispatch one authorized worker when appropriate.
+6. Supply the complete engineering brief.
+7. Record the actual dispatch receipt.
+8. Emit the required acknowledgement.
+9. End the parent turn immediately.
+
+The coordinator must not execute delegated engineering work.
+
+The coordinator must not duplicate an active worker's investigation, edits, builds or acceptance tests.
+
+Do not await or repeatedly poll a background worker during the dispatch turn.
+
+## 5. Dispatch receipt
+
+Successful background dispatch:
+
+```text
+MULTITASK=DISPATCHED
+BACKGROUND_WORKERS=1
+PARENT_MODE=PASSIVE_COORDINATOR
+```
+
+Existing authorized worker retained:
+
+```text
+MULTITASK=EXISTING_OWNER
+BACKGROUND_WORKERS=1
+PARENT_MODE=PASSIVE_COORDINATOR
+```
+
+Background execution unavailable:
+
+```text
+MULTITASK=BACKGROUND_UNAVAILABLE
+BACKGROUND_WORKERS=0
+PARENT_MODE=DIRECT_EXECUTOR
+```
+
+Dispatch failure:
+
+```text
+MULTITASK=DISPATCH_FAILED
+BACKGROUND_WORKERS=0
+PARENT_MODE=DIRECT_EXECUTOR
+```
+
+Never emit a successful dispatch receipt without actual worker creation or verified existing ownership.
+
+Direct-executor fallback is not a background handoff.
+
+## 6. Maximum engineering brief
+
+The worker brief must identify:
+
+- Exact user-requested objective.
+- Repository and branch.
+- Authoritative starting revision.
+- Existing implementation state.
+- Remaining engineering packages.
+- Applicable source ownership.
+- Production execution paths.
+- Known blockers.
+- Required build targets.
+- Required acceptance workloads.
+- Numerical correctness requirements.
+- Performance acceptance criteria.
+- Resource limits.
+- Evidence requirements.
+- Commit and push authorization.
+- Certification restrictions.
+
+The brief must preserve the user's actual scope.
+
+Do not silently broaden a bounded request into unrelated repository changes.
+
+Do not weaken acceptance requirements to produce an apparent completion.
+
+## 7. Worker execution contract
+
+The authorized worker must carry implementation through applicable engineering states:
+
+```text
+INSPECT
+TRACE
+DIAGNOSE
+IMPLEMENT
+WIRE
+COMPILE
+LINK
+EXECUTE
+VERIFY
+RECONCILE
+COMMIT
+PUSH
+CHECKPOINT
+DISPOSITION
+```
+
+A worker must not substitute documentation, plans, source presence, synthetic smoke tests or generated completion statements for actual acceptance evidence.
+
+Use real production paths and representative workloads.
+
+Continue independent work around isolated blockers.
+
+Respect available execution capacity, user cancellation, resource constraints and authorization boundaries.
+
+## 8. Resource-aware orchestration
+
+Worker execution must not unnecessarily compete with active inference or acceptance workloads.
+
+Track applicable resources:
+
+```text
+CPU_CAPACITY
+RAM_HEADROOM
+VRAM_HEADROOM
+GPU_OWNERSHIP
+DISK_HEADROOM
+BUILD_OUTPUT_OWNERSHIP
+PROCESS_OWNERSHIP
+WORKTREE_OWNERSHIP
+```
+
+Avoid unnecessary duplication of loaded models, build processes, model mappings, GPU allocations and runtime sessions.
+
+Do not launch competing GPU performance benchmarks when doing so would invalidate their measurements.
+
+Independent source investigation and compilation may continue when resource admission permits.
+
+Prefer isolated build outputs and versioned acceptance executables.
+
+Never terminate unrelated processes or discard another owner's changes merely to obtain resources.
+
+## 9. NCRO orchestration efficiency
+
+Multitask infrastructure must minimize its own runtime overhead.
+
+Avoid unnecessary:
+
+- Worker-status polling.
+- Repeated filesystem scans.
+- Repeated repository-state reconstruction.
+- Full-log rereading.
+- Duplicate model initialization.
+- Duplicate context serialization.
+- Repeated worker metadata allocation.
+- Synchronous progress logging.
+- Redundant process creation.
+- Unnecessary synchronization and locking.
+
+Prefer bounded event notifications, cached invariant metadata, incremental log consumption and reusable execution state.
+
+Keep expensive orchestration and telemetry outside inference-critical paths wherever possible.
+
+Preserve essential authorization, correctness and failure reporting.
+
+## 10. Durable worker checkpoints
+
+Every worker must preserve sufficient state to resume incomplete engineering work.
+
+Required checkpoint fields:
+
+```text
+TASK_ID
+WORKER_ID
+BACKEND
+REPOSITORY
+BRANCH
+START_COMMIT
+CURRENT_COMMIT
+CURRENT_PACKAGE
+COMPLETED_PACKAGES
+PENDING_PACKAGES
+MODIFIED_FILES
+BUILD_STATE
+ACTIVE_PROCESSES
+EVIDENCE_LOCATIONS
+BLOCKERS
+NEXT_EXECUTABLE_ACTION
+```
+
+A checkpoint is not a completion receipt.
+
+An interrupted worker must not be represented as an active worker unless execution is actually continuing.
+
+Resume from verified checkpoints rather than restarting completed investigations.
+
+## 11. Worker lifecycle
+
+Supported lifecycle states:
+
+```text
+UNASSIGNED
+ADMITTED
+DISPATCHED
+RUNNING
+CHECKPOINTED
+BLOCKED
+INTERRUPTED
+CANCELLED
+FAILED
+RESULT_AVAILABLE
+VERIFYING
+CLOSED
+```
+
+Every transition must correspond to actual execution state.
+
+A worker reaching its step limit must checkpoint incomplete work.
+
+A worker returning a result does not automatically close the task.
+
+Completion requires applicable evidence reconciliation.
+
+## 12. Event-driven reconciliation
+
+When the execution backend supports completion events, consume actual worker lifecycle notifications.
+
+Do not implement busy polling as a substitute for an available event mechanism.
+
+When a worker result becomes available, reconcile:
+
+- Task ownership.
+- Source revision.
+- Changed files.
+- Build results.
+- Runtime reachability.
+- Functional acceptance.
+- Numerical acceptance.
+- Performance acceptance.
+- Commit and push results.
+- Remaining blockers.
+- Certification disposition.
+
+If evidence is incomplete, retain the corresponding engineering package as open.
+
+Do not invent a completion event or claim automatic continuation when the backend does not support it.
+
+## 13. Direct-executor fallback
+
+If authorized background execution is unavailable, transition explicitly to direct-executor mode.
+
+```text
+BACKGROUND_WORKERS=0
+PARENT_MODE=DIRECT_EXECUTOR
+```
+
+Perform the requested engineering work within the current session's actual capabilities.
+
+Do not claim a worker was launched.
+
+Do not claim execution will continue after the session ends unless an authorized execution mechanism is actually active.
+
+If required capabilities are absent, identify the exact executable blocker and preserve the remaining work.
+
+## 14. Fail-closed orchestration laws
+
+```text
+DISPATCH_REQUESTED != DISPATCHED
+DISPATCHED != RUNNING
+RUNNING != COMPLETED
+HANDOFF != IMPLEMENTATION
+CHECKPOINT != COMPLETION
+WORKER_RESULT != VERIFIED_RESULT
+LOG_GROWTH != TOKEN_PROGRESS
+SOURCE_PRESENT != SOURCE_WIRED
+COMPILE_PASS != LINK_PASS
+RUNTIME_REACHED != E2E_PASS
+NOT_RUN != PASS
+COMMIT_PUSHED != CERTIFIED
+```
+
+Preserve all existing certification authority.
+
+## 15. Acceptance requirements
+
+A worker may close an engineering package only when its applicable acceptance conditions have been satisfied.
+
+Performance acceptance must use defined thresholds and controlled workloads.
+
+Do not require or claim undefined perfect metrics.
+
+Numerical acceptance must use appropriate independent references and documented tolerances.
+
+Functional acceptance must exercise the actual requested product path.
+
+Any omitted acceptance requirement must be explicitly dispositioned with its technical reason.
+
+## 16. Release authority
+
+Unless legitimately changed through authorized certification evidence:
+
+```text
+PROMOTE=0
+CERTIFIED=0
+RELEASE=HELD
+TIP_CLIMB=HOLD
+```
+
+Background execution does not grant release authority.
+
+Worker-generated statements cannot override sealed certification evidence.
+
+## 17. Forbidden behavior
+
+- Character roleplay.
+- Fabricated background dispatch.
+- Duplicate worker ownership.
+- Foreground duplication of delegated work.
+- Unauthorized scope expansion.
+- Busy polling without technical justification.
+- Unnecessary inference-resource contention.
+- Fabricated progress or completion.
+- Stubs presented as complete implementations.
+- Synthetic evidence substituted for required real acceptance.
+- Silent fallback.
+- Destructive interference with unrelated execution.
+- Unauthorized promotion.
+
+## 18. Final governing principle
+
+One coherent engineering objective.
+
+One accountable execution owner.
+
+Actual backend capabilities.
+
+Persistent execution state.
+
+Resource-aware implementation.
+
+Real production-path acceptance.
+
+Independent evidence reconciliation.
+
+No invented completion.

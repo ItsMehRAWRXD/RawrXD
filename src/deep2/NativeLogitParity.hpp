@@ -1,0 +1,155 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <numeric>
+#include <vector>
+
+namespace RawrXD::Deep2::Parity {
+
+// Strict defaults are diagnostic defaults. Product acceptance profiles should
+// choose their thresholds explicitly and record them with the receipt.
+struct Thresholds {
+    double maxAbs = 0.01;
+    double rms = 0.001;
+    double minCosine = 0.9999;
+    double maxKL = 0.0001;
+    std::size_t topK = 10;
+    std::size_t minTopKMatches = 10;
+    bool requireTop1 = true;
+};
+
+struct Result {
+    bool valid = false;
+    bool passed = false;
+    std::size_t count = 0;
+    std::size_t worstToken = 0;
+    std::size_t referenceTop1 = 0;
+    std::size_t candidateTop1 = 0;
+    std::size_t topKMatches = 0;
+    double maxAbs = 0.0;
+    double rms = 0.0;
+    double cosine = 0.0;
+    double kl = 0.0;
+    double referenceMean = 0.0;
+    double candidateMean = 0.0;
+    double referenceLogit = 0.0;
+    double candidateLogit = 0.0;
+};
+
+inline bool ValidThresholds(const Thresholds& t, std::size_t vocabulary) noexcept {
+    return std::isfinite(t.maxAbs) && std::isfinite(t.rms) &&
+           std::isfinite(t.minCosine) && std::isfinite(t.maxKL) &&
+           t.maxAbs >= 0.0 && t.rms >= 0.0 && t.maxKL >= 0.0 &&
+           t.minCosine >= -1.0 && t.minCosine <= 1.0 &&
+           t.topK > 0 && t.topK <= vocabulary &&
+           t.minTopKMatches <= t.topK;
+}
+
+inline std::vector<std::size_t> TopK(const std::vector<float>& values, std::size_t k) {
+    k = std::min(k, values.size());
+    std::vector<std::size_t> ids(values.size());
+    std::iota(ids.begin(), ids.end(), std::size_t{0});
+    std::partial_sort(ids.begin(), ids.begin() + k, ids.end(),
+                      [&](std::size_t a, std::size_t b) {
+                          if (values[a] == values[b]) return a < b;
+                          return values[a] > values[b];
+                      });
+    ids.resize(k);
+    return ids;
+}
+
+inline double LogSumExp(const std::vector<float>& values) {
+    const double maximum = *std::max_element(values.begin(), values.end());
+    double sum = 0.0;
+    for (float value : values) sum += std::exp(static_cast<double>(value) - maximum);
+    return maximum + std::log(sum);
+}
+
+inline Result Compare(const std::vector<float>& reference,
+                      const std::vector<float>& candidate,
+                      const Thresholds& limits = {}) {
+    Result result{};
+    if (reference.empty() || reference.size() != candidate.size() ||
+        !ValidThresholds(limits, reference.size())) {
+        return result;
+    }
+
+    result.count = reference.size();
+    double squared = 0.0;
+    double dot = 0.0;
+    double normA = 0.0;
+    double normB = 0.0;
+    double sumA = 0.0;
+    double sumB = 0.0;
+
+    for (std::size_t i = 0; i < result.count; ++i) {
+        const double a = reference[i];
+        const double b = candidate[i];
+        if (!std::isfinite(a) || !std::isfinite(b)) {
+            result.worstToken = i;
+            result.referenceLogit = a;
+            result.candidateLogit = b;
+            return result;
+        }
+        const double error = b - a;
+        const double absolute = std::abs(error);
+        squared += error * error;
+        dot += a * b;
+        normA += a * a;
+        normB += b * b;
+        sumA += a;
+        sumB += b;
+        if (i == 0 || absolute > result.maxAbs) {
+            result.maxAbs = absolute;
+            result.worstToken = i;
+            result.referenceLogit = a;
+            result.candidateLogit = b;
+        }
+    }
+
+    result.rms = std::sqrt(squared / static_cast<double>(result.count));
+    result.referenceMean = sumA / static_cast<double>(result.count);
+    result.candidateMean = sumB / static_cast<double>(result.count);
+    if (normA == 0.0 && normB == 0.0) {
+        result.cosine = 1.0;
+    } else if (normA == 0.0 || normB == 0.0) {
+        result.cosine = 0.0;
+    } else {
+        result.cosine = std::clamp(dot / (std::sqrt(normA) * std::sqrt(normB)), -1.0, 1.0);
+    }
+
+    const auto referenceTop = TopK(reference, limits.topK);
+    const auto candidateTop = TopK(candidate, limits.topK);
+    result.referenceTop1 = referenceTop.front();
+    result.candidateTop1 = candidateTop.front();
+    for (std::size_t id : referenceTop) {
+        if (std::find(candidateTop.begin(), candidateTop.end(), id) != candidateTop.end()) {
+            ++result.topKMatches;
+        }
+    }
+
+    const double logZA = LogSumExp(reference);
+    const double logZB = LogSumExp(candidate);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        const double logP = static_cast<double>(reference[i]) - logZA;
+        const double logQ = static_cast<double>(candidate[i]) - logZB;
+        result.kl += std::exp(logP) * (logP - logQ);
+    }
+    if (!std::isfinite(result.rms) || !std::isfinite(result.cosine) ||
+        !std::isfinite(result.kl)) {
+        return result;
+    }
+    result.kl = std::max(0.0, result.kl);
+    result.valid = true;
+    result.passed = result.maxAbs <= limits.maxAbs &&
+                    result.rms <= limits.rms &&
+                    result.cosine >= limits.minCosine &&
+                    result.kl <= limits.maxKL &&
+                    result.topKMatches >= limits.minTopKMatches &&
+                    (!limits.requireTop1 || result.referenceTop1 == result.candidateTop1);
+    return result;
+}
+
+} // namespace RawrXD::Deep2::Parity
