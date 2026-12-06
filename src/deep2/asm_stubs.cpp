@@ -167,7 +167,7 @@ static float decodeE2M1(uint8_t nibble) {
 static void Dequant_NVFP4_AVX2(const uint8_t* weights, const float* scales,
                                float* output, size_t rows, size_t cols) {
     const size_t blockElems = 64;
-    const size_t numBlocks = (cols + blockElems - 1) / blockElems;
+    const size_t numBlocks = cols / blockElems + (cols % blockElems != 0);
 
     for (size_t r = 0; r < rows; ++r) {
         const uint8_t* rowWeights = weights + r * numBlocks * 36; // 36 bytes per block
@@ -198,7 +198,7 @@ static void NVFP4_GEMV_AVX2(const uint8_t* weights, const float* scales,
                             const float* input, float* output,
                             size_t rows, size_t cols) {
     const size_t blockElems = 64;
-    const size_t numBlocks = (cols + blockElems - 1) / blockElems;
+    const size_t numBlocks = cols / blockElems + (cols % blockElems != 0);
 
     for (size_t r = 0; r < rows; ++r) {
         const uint8_t* rowWeights = weights + r * numBlocks * 36;
