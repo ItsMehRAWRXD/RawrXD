@@ -8146,3 +8146,25 @@ if(RAWRXD_BUILD_TESTS)
     add_test(NAME residency_manager_lifetime_test COMMAND residency_manager_lifetime_test)
     set_tests_properties(residency_manager_lifetime_test PROPERTIES TIMEOUT 30)
 endif()
+
+
+# Elastic/Beaconism native-device range ownership gate. This uses the production
+# ElasticResidencyManager through deep2_engine_lib and a fake physical backend;
+# no GPU hardware is required to prove device-lease lifetime semantics.
+if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)
+    add_executable(elastic_device_range_ownership_test
+        tests/elastic_device_range_ownership_test.cpp)
+    target_include_directories(elastic_device_range_ownership_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_link_libraries(elastic_device_range_ownership_test PRIVATE deep2_engine_lib)
+    target_compile_features(elastic_device_range_ownership_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(elastic_device_range_ownership_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(elastic_device_range_ownership_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME elastic_device_range_ownership_test
+             COMMAND elastic_device_range_ownership_test)
+    set_tests_properties(elastic_device_range_ownership_test PROPERTIES TIMEOUT 30)
+endif()
