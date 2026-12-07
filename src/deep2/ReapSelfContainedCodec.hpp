@@ -795,7 +795,8 @@ struct StreamingEncoder {
         ok=false;
     }
     bool open(const std::string& base) {
-        if (idx || bin) return false;
+        // Empty paths would silently create ".idx"/".bin" in the CWD.
+        if (base.empty() || idx || bin) return false;
         logical=payloadBytes=recordCount=0;
         dict.clear();
         ok=true;
@@ -892,6 +893,7 @@ struct StreamingDecoder {
     bool open(const std::string& base) {
         close();
         ok = false;
+        if (base.empty()) return false;
         recordCount = payloadBytes = binSize = 0;
         idx = std::fopen((base + ".idx").c_str(), "rb");
         bin = std::fopen((base + ".bin").c_str(), "rb");
@@ -911,7 +913,12 @@ struct StreamingDecoder {
         const auto actualBinSize = ftello(bin);
 #endif
         if (indexSize<36 || actualBinSize<0 || (indexSize-36)%32!=0) return fail();
-        if (std::fseek(idx,-24,SEEK_END)!=0 ||
+#ifdef _WIN32
+        const bool footerSeek = _fseeki64(idx,-24,SEEK_END)==0;
+#else
+        const bool footerSeek = fseeko(idx,static_cast<off_t>(-24),SEEK_END)==0;
+#endif
+        if (!footerSeek ||
             !RU64(idx,recordCount) || !RU64(idx,payloadBytes) || !RU64(idx,binSize)) return fail();
         if (recordCount == 0 ||
             recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
