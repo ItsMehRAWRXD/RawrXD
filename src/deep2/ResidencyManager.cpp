@@ -86,10 +86,15 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
     }
     std::lock_guard<std::mutex> lock(prefetchMutex_);
     if (prefetchClosing_) return false;
+    // Observe failures from fire-and-forget workers before retiring them.
     prefetchFutures_.erase(
         std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
             [](std::future<void>& task) {
-                return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+                if (!task.valid()) return true;
+                if (task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+                try { task.get(); }
+                catch (...) { ResidencyCounters::OnResidencyError(); }
+                return true;
             }), prefetchFutures_.end());
     if (prefetchFutures_.size() >= MaxPrefetchTasks) return false;
     try {
@@ -97,7 +102,12 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
         // an untracked worker while holding prefetchMutex_.
         prefetchFutures_.reserve(prefetchFutures_.size() + 1);
         prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch] {
-            auto lease = AcquireLeaseForEpoch(name, epoch);
+            try {
+                auto lease = AcquireLeaseForEpoch(name, epoch);
+            } catch (...) {
+                ResidencyCounters::OnResidencyError();
+                fprintf(stderr, "[ResidencyManager] prefetch worker failed\n");
+            }
         }));
     } catch (...) {
         return false;
