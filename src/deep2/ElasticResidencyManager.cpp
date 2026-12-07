@@ -161,6 +161,14 @@ void ElasticResidencyManager::Shutdown() {
     }
     queueCv_.notify_all();
     if (schedulerThread_.joinable()) schedulerThread_.join();
+    // A passive manager can still accumulate speculative requests and an
+    // active scheduler may leave pending work after a shutdown signal.
+    // Neither is allowed to execute on a subsequent Initialize generation.
+    {
+        std::lock_guard<std::mutex> queueLock(queueMutex_);
+        std::queue<TransferRequest> empty;
+        requestQueue_.swap(empty);
+    }
 
     std::lock_guard<std::mutex> lock(tensorsMutex_);
     // The scheduler is joined and new acquisitions have been disabled.
@@ -1959,6 +1967,12 @@ void ElasticResidencyManager::EnqueueRequest(TransferRequest::Type type,
                                               const std::string& name,
                                               uint32_t priority) {
     std::lock_guard<std::mutex> lock(queueMutex_);
+    // Recheck under the queue lock to exclude producers racing Shutdown.
+    // A late speculative request must never become a stale transfer when the
+    // same manager is initialized with a different tensor registry later.
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire))
+        return;
     TransferRequest req;
     req.type = type;
     req.tensorName = name;
