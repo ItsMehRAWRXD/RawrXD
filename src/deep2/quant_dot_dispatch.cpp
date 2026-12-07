@@ -849,6 +849,14 @@ bool DotBlockedOn(int32_t device, int kind,
                                     : (kind == 0 ? (n_in / 256u) * 144u : (n_in / 256u) * 210u);
     const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
 
+    if ((!legacy && n_in % 256u) || (kind == 7 && n_in % 64u) ||
+        !row_bytes || n_out > wBytesCount / row_bytes ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        (q8_interleaved && n_sb > q8_bytes / (273u * sizeof(float)))) {
+        g_receipt.fallback_reason = "quant-dot invalid packed or activation span";
+        return false;
+    }
+
     if (g_force_cpu || force_cpu) {
         if (!q8_interleaved) { g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer"; return false; }
         for (size_t j = 0; j < n_out; ++j) {
@@ -861,7 +869,7 @@ bool DotBlockedOn(int32_t device, int kind,
 
     VulkanCompute* gpu = nullptr;
     try { gpu = &GpuFor(device); } catch (const std::exception& e) {
-        g_receipt.fallback_reason = e.what();
+        g_receipt.fallback_reason = "requested GPU initialization failed";
     }
     const bool gpuOk = gpu && q8_interleaved && q8_bytes >= n_sb * 273u * sizeof(float)
         ? gpu->ExecuteQuantDot(wBytes, wBytesCount, q8_interleaved, q8_bytes,
@@ -899,7 +907,7 @@ bool DotF16On(int32_t device,
     }
     if (!g_force_cpu && !force_cpu) {
         VulkanCompute* gpu = nullptr;
-        try { gpu = &GpuFor(device); } catch (const std::exception& e) { g_receipt.fallback_reason = e.what(); }
+        try { gpu = &GpuFor(device); } catch (const std::exception& e) { g_receipt.fallback_reason = "requested GPU initialization failed"; }
         if (gpu && gpu->ExecuteF16Dot(wBytes, wBytesCount, x, n_in, y, n_out * sizeof(float), n_out)) {
             g_receipt.used_gpu = true; g_receipt.gpu_rows = n_out; return true;
         }
@@ -936,6 +944,12 @@ bool DispatchLmHeadBatchQ4K(
         g_receipt.fallback_reason = "lmhead-batch: invalid arguments";
         return false;
     }
+    if (cols > UINT32_MAX || rows > UINT32_MAX ||
+        cols > SIZE_MAX / sizeof(float) / batch ||
+        rows > SIZE_MAX / sizeof(float) / batch) {
+        g_receipt.fallback_reason = "lmhead-batch: geometry overflow";
+        return false;
+    }
     if (inputBatchCount != batch * cols) {
         g_receipt.fallback_reason = "lmhead-batch: inputBatchCount mismatch";
         return false;
@@ -956,6 +970,13 @@ bool DispatchLmHeadBatchQ4K(
 
     if (quant_type != 12 && quant_type != 14) {
         g_receipt.fallback_reason = "lmhead-batch: unsupported quant type";
+        return false;
+    }
+
+    const size_t blockBytes = quant_type == 12 ? 144u : 210u;
+    if (cols % 256u || cols / 256u > SIZE_MAX / blockBytes ||
+        rows > wBytesCount / ((cols / 256u) * blockBytes)) {
+        g_receipt.fallback_reason = "lmhead-batch: invalid packed weight span";
         return false;
     }
 
