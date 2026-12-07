@@ -610,15 +610,37 @@ PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t i
 PatchResult GGUFServerHotpatch::modifyWeightsBatch(const QHash<QString, QHash<size_t, QByteArray>>& modifications)
 {
     QMutexLocker locker(&m_mutex);
-    
-    int totalModifications = 0;
-    for (auto it = modifications.constBegin(); it != modifications.constEnd(); ++it) {
-        totalModifications += it.value().size();
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+
+    struct PendingWrite { size_t absolute; QByteArray data; };
+    QVector<PendingWrite> writes;
+    quint64 totalBytes = 0;
+    for (auto tensorIt = modifications.constBegin(); tensorIt != modifications.constEnd(); ++tensorIt) {
+        if (!m_tensorOffsets.contains(tensorIt.key()) || !m_tensorSizes.contains(tensorIt.key()))
+            return PatchResult::error(8005, "Unknown tensor: " + tensorIt.key());
+        const size_t base = m_tensorOffsets.value(tensorIt.key());
+        const size_t extent = m_tensorSizes.value(tensorIt.key());
+        if (base > static_cast<size_t>(m_modelData.size()) ||
+            extent > static_cast<size_t>(m_modelData.size()) - base)
+            return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+        for (auto writeIt = tensorIt.value().constBegin(); writeIt != tensorIt.value().constEnd(); ++writeIt) {
+            const size_t offset = writeIt.key();
+            const size_t length = static_cast<size_t>(writeIt.value().size());
+            if (offset > extent || length > extent - offset)
+                return PatchResult::error(8006, "Batch weight write exceeds tensor bounds");
+            if (totalBytes > std::numeric_limits<quint64>::max() - length)
+                return PatchResult::error(8004, "Batch weight byte count overflow");
+            totalBytes += length;
+            writes.push_back({base + offset, writeIt.value()});
+        }
     }
-    
-    qInfo() << "[GGUFServerHotpatch] Applied batch modifications:" << totalModifications;
-    m_stats.patchesApplied += totalModifications;
-    return PatchResult::ok("Batch weight modifications completed", totalModifications);
+
+    for (const auto& write : writes)
+        if (!write.data.isEmpty()) std::memcpy(m_modelData.data() + write.absolute, write.data.constData(), static_cast<size_t>(write.data.size()));
+    m_stats.bytesPatched += static_cast<qint64>(totalBytes);
+    m_stats.patchesApplied += writes.size();
+    qInfo() << "[GGUFServerHotpatch] Applied batch modifications:" << writes.size();
+    return PatchResult::ok("Batch weight modifications completed", static_cast<qint64>(totalBytes));
 }
 
 PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteArray& data, int durationMs)
