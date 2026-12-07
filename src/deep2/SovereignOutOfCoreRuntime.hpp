@@ -101,6 +101,21 @@ public:
     bool promoteToGPU(TensorId id);
     bool demoteToRAM(TensorId id);
     bool validateAccounting() const;
+    double ramPressure() const;
+    double vramPressure() const;
+    bool applyPressurePolicy(double ramHigh, double vramHigh);
+    bool beginStep(TensorId id, Backend backend, std::size_t lookahead);
+    bool endStep(TensorId id, Residency retireTarget);
+    std::size_t runSequential(const std::vector<TensorId>& ids, Backend backend, std::size_t lookahead, Residency retireTarget);
+    bool pin(TensorId id);
+    bool unpin(TensorId id);
+    bool isPinned(TensorId id) const;
+    std::size_t pinnedCount() const;
+    std::size_t pinnedBytes() const;
+    bool setPressureTargets(double ramTarget, double vramTarget);
+    std::size_t enforcePressureTargets();
+    bool automaticEviction() const;
+    void setAutomaticEviction(bool enabled);
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
