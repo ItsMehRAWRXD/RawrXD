@@ -2321,16 +2321,19 @@ public:
             }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
             bool complete = leases.size() == items.size();
-            std::vector<int> all;
-            all.reserve(leases.size());
+            // Inspect returned lease IDs in-place: allocating an auxiliary
+            // "seen" vector can throw after the backend has allocated every
+            // GPU lease, leaving no way to retire the unrecorded handles.
             for (size_t k = 0; k < leases.size(); ++k) {
                 const int lease = leases[k];
                 if (lease < 0) { complete = false; continue; }
-                if (std::find(all.begin(), all.end(), lease) != all.end()) {
+                bool duplicate = false;
+                for (size_t prev = 0; prev < k; ++prev)
+                    if (leases[prev] == lease) { duplicate = true; break; }
+                if (duplicate) {
                     complete = false; // never publish duplicate device ownership
                     continue;
                 }
-                all.push_back(lease);
                 if (k < items.size()) {
                     if (!acceptOwned(lease, items[k].record.logicalOffset,
                                      items[k].record.decodedBytes))
