@@ -5,6 +5,8 @@
 #include <QJsonObject>
 #include <QFileInfo>
 #include <algorithm>
+#include <limits>
+#include <cstring>
 
 StreamingGGUFLoader::StreamingGGUFLoader(QObject* parent)
     : QObject(parent) {
@@ -151,12 +153,27 @@ bool StreamingGGUFLoader::LoadZone(const QString& zoneName) {
     
     qDebug().noquote() << QJsonDocument(logEntry).toJson(QJsonDocument::Compact);
     
-    // TODO: Compute zone boundaries from tensor index
-    // For now, use stub implementation
-    
+    quint64 zoneStart = std::numeric_limits<quint64>::max();
+    quint64 zoneEnd = 0;
+    for (auto it = m_tensorIndex.constBegin(); it != m_tensorIndex.constEnd(); ++it) {
+        if (it.value().zone_id != zoneName) continue;
+        const quint64 start = it.value().absolute_offset;
+        if (it.value().size_bytes > std::numeric_limits<quint64>::max() - start) {
+            emit ErrorOccurred("Tensor range overflow in zone " + zoneName);
+            return false;
+        }
+        zoneStart = std::min(zoneStart, start);
+        zoneEnd = std::max(zoneEnd, start + it.value().size_bytes);
+    }
+    if (zoneStart == std::numeric_limits<quint64>::max() || zoneEnd <= zoneStart ||
+        zoneEnd > static_cast<quint64>(m_totalSize)) {
+        emit ErrorOccurred("Invalid or empty tensor zone: " + zoneName);
+        return false;
+    }
+
     ZoneMemory zone;
-    zone.start_offset_in_file = 0; // TODO: Calculate from tensor index
-    zone.size_bytes = 1024 * 1024; // TODO: Calculate actual size
+    zone.start_offset_in_file = zoneStart;
+    zone.size_bytes = zoneEnd - zoneStart;
     zone.last_access_time = std::chrono::system_clock::now();
     zone.access_count = 1;
     
@@ -329,9 +346,20 @@ bool StreamingGGUFLoader::GetTensorData(const QString& tensorName, std::vector<u
     // Update zone access time
     updateZoneAccessTime(meta.zone_id);
     
-    // TODO: Copy tensor data from mapped memory to outData
-    // For now, stub implementation
-    outData.resize(meta.size_bytes);
+    const ZoneMemory& zone = m_loadedZones[meta.zone_id];
+    if (!zone.mapped_data || meta.absolute_offset < zone.start_offset_in_file ||
+        meta.size_bytes > zone.size_bytes ||
+        meta.absolute_offset - zone.start_offset_in_file > zone.size_bytes - meta.size_bytes) {
+        outData.clear();
+        emit ErrorOccurred("Tensor range is outside mapped zone: " + tensorName);
+        return false;
+    }
+    const quint64 relativeOffset = meta.absolute_offset - zone.start_offset_in_file;
+    outData.resize(static_cast<size_t>(meta.size_bytes));
+    if (meta.size_bytes > 0) {
+        std::memcpy(outData.data(), zone.mapped_data + relativeOffset,
+                    static_cast<size_t>(meta.size_bytes));
+    }
     
     m_metrics.total_tensors_accessed++;
     
