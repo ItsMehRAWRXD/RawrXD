@@ -778,7 +778,36 @@ static void unregister_contract() {
     check(m.GetRegisteredTensorCount()==0 && m.GetActiveLeaseCount()==0,"UNREG no remaining descriptors or pins");
 }
 
+static void snapshot_contract() {
+    std::array<unsigned char,4096> borrowed{};
+    auto owner=std::make_shared<std::array<unsigned char,4096>>();
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes=8192;
+    check(!m.GetSnapshot().initialized,"SNAP inactive");
+    check(m.Initialize(cfg),"SNAP initialize");
+    check(m.RegisterTensor("a",0,4096,borrowed.data()),"SNAP borrowed");
+    check(m.RegisterOwnedTensor("b",4096,4096,std::shared_ptr<const void>(owner,owner->data())),"SNAP owned");
+    auto s=m.GetSnapshot();
+    check(s.initialized && s.budgetBytes==8192,"SNAP budget");
+    check(s.registeredBytes==8192 && s.registeredTensors==2,"SNAP registration");
+    check(s.borrowedSources==1 && s.ownedSources==1 && s.fileSources==0,"SNAP source classes");
+    check(s.openBackingFiles==0,"SNAP no streams");
+    auto a=m.AcquireLease("a"), b=m.AcquireLease("b");
+    s=m.GetSnapshot();
+    check(a.valid() && b.valid(),"SNAP acquisitions");
+    check(s.residentBytes==8192 && s.peakBytes==8192,"SNAP memory");
+    check(s.residentTensors==2 && s.activeLeases==2,"SNAP residency");
+    check(s.acquires==2 && s.remaps==2 && s.releases==0,"SNAP counters");
+    a.release(); b.release();
+    check(m.EvictTensor("a"),"SNAP eviction");
+    s=m.GetSnapshot();
+    check(s.residentBytes==4096 && s.activeLeases==0 && s.evictions==1 && s.releases==2,"SNAP reconciled");
+    m.Shutdown(); s=m.GetSnapshot();
+    check(!s.initialized && s.registeredTensors==0 && s.residentBytes==0,"SNAP shutdown");
+}
+
 int main() {
+    snapshot_contract();
     unregister_contract();
     shared_file_streams();
     owned_source_contract();
