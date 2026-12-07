@@ -184,11 +184,29 @@ public:
            descriptor.size>UINT64_MAX-offset||!nextTensorId_)return 0;
         TensorEntry entry;entry.descriptor=descriptor;entry.descriptor.id=nextTensorId_;
         entry.residency=Residency::RAM;entry.descriptor.residency=Residency::RAM;
+        entry.fileBacked=true;entry.sourceOffset=offset;
         entry.data.resize(descriptor.size);
         if(!storage_->read(offset,entry.data.data(),entry.data.size()))return 0;
         const auto id=nextTensorId_;
         if(!tensors_.emplace(id,std::move(entry)).second)return 0;
         ++nextTensorId_;ramUsed_+=descriptor.size;return id;
+    }
+    // Reconstruct from immutable storage, not the already modified tensor.
+    // Charge the staging buffer against the same RAM ceiling during replay.
+    bool restoreFileTensor(TensorId id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto it=tensors_.find(id);
+        if(it==tensors_.end()||!it->second.fileBacked||!storage_||!storage_->valid())return false;
+        auto& t=it->second;const auto size=t.descriptor.size;
+        if(ramUsed_>ramBudgetBytes_||size>ramBudgetBytes_-ramUsed_)return false;
+        std::vector<uint8_t> pending(size);
+        if(!storage_->read(t.sourceOffset,pending.data(),size))return false;
+        for(const auto& kv:patches_){const auto& p=kv.second;
+            if(p.tensor!=id||!p.enabled)continue;
+            if(p.kind!=PatchKind::Replace||p.offset>size||p.data.size()>size-p.offset)return false;
+            std::memcpy(pending.data()+static_cast<size_t>(p.offset),p.data.data(),p.data.size());
+        }
+        t.data.swap(pending);return true;
     }
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);
@@ -212,6 +230,8 @@ private:
         std::vector<uint8_t> data;
         Residency residency = Residency::None;
         bool patchEnabled = true;
+        bool fileBacked = false;
+        uint64_t sourceOffset = 0;
     };
 
     struct PatchEntry {
