@@ -228,8 +228,10 @@ QByteArray GGUFServerHotpatch::patchRequestBytes(const QByteArray& requestData)
         }
     }
     
-    m_stats.bytesPatched += modified.size();
-    
+    if (modified != requestData) {
+        m_stats.bytesPatched += static_cast<quint64>(modified.size());
+    }
+
     return modified;
 }
 
@@ -256,8 +258,10 @@ QByteArray GGUFServerHotpatch::patchResponseBytes(const QByteArray& responseData
         }
     }
     
-    m_stats.bytesPatched += modified.size();
-    
+    if (modified != responseData) {
+        m_stats.bytesPatched += static_cast<quint64>(modified.size());
+    }
+
     return modified;
 }
 
