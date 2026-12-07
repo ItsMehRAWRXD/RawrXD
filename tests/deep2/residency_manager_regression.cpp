@@ -522,7 +522,40 @@ static void file_backed_residency() {
     check(m.GetRegisteredBytes() == 0 && m.GetCurrentResidentBytes() == 0, "FILE shutdown cleanup");
 }
 
+static void escaped_leases() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyLease a, b;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    {
+        ResidencyManager m;
+        check(m.Initialize(cfg), "ESC initialize");
+        check(m.RegisterTensor("a", 0, src.size(), src.data()), "ESC register");
+        a=m.AcquireLease("a");
+        b=m.AcquireAsync("a").get();
+        check(a.valid(), "ESC direct lease");
+        check(b.valid(), "ESC async lease");
+        check(a.data()==b.data(), "ESC same view");
+        check(m.GetActiveLeaseCount()==2, "ESC two pins");
+        m.Shutdown();
+        check(a.valid() && b.valid(), "ESC explicit shutdown blocked");
+    }
+    check(!a.valid(), "ESC direct invalidated");
+    check(!b.valid(), "ESC async invalidated");
+    check(a.data()==nullptr && b.data()==nullptr, "ESC pointers hidden");
+    ResidencyLease moved(std::move(a));
+    check(!moved.valid() && !a.valid(), "ESC move invalidated lease");
+    moved.release();
+    check(moved.bytes()==0 && moved.generation()==0, "ESC release clears metadata");
+    b.release();
+    check(!b.valid() && b.data()==nullptr, "ESC escaped release safe");
+    b.release();
+    check(b.bytes()==0, "ESC repeated release");
+    check(!a.valid() && a.data()==nullptr, "ESC moved from invalid");
+}
+
 int main() {
+    escaped_leases();
     session_accounting();
     reentrant_lease_release();
     async_session_contract();
