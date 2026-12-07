@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <limits>
 #include <cstring>
+#include <functional>
 
 StreamingGGUFLoader::StreamingGGUFLoader(QObject* parent)
     : QObject(parent) {
@@ -75,61 +76,40 @@ bool StreamingGGUFLoader::Open(const QString& filePath) {
 }
 
 bool StreamingGGUFLoader::BuildTensorIndex() {
-    QElapsedTimer timer;
-    timer.start();
-
-    if (!m_file.isOpen() || m_totalSize < 24) {
-        emit ErrorOccurred("GGUF file is not open or is too small");
-        return false;
-    }
+    QElapsedTimer timer; timer.start();
+    if (!m_file.isOpen() || m_totalSize < 24) { emit ErrorOccurred("GGUF file is not open or is too small"); return false; }
     m_tensorIndex.clear();
 
-    auto readU32 = [this](quint32& value) -> bool {
-        const QByteArray bytes = m_file.read(4);
-        if (bytes.size() != 4) return false;
-        const auto* p = reinterpret_cast<const unsigned char*>(bytes.constData());
-        value = quint32(p[0]) | (quint32(p[1]) << 8) | (quint32(p[2]) << 16) | (quint32(p[3]) << 24);
-        return true;
-    };
-    auto readU64 = [this](quint64& value) -> bool {
-        const QByteArray bytes = m_file.read(8);
-        if (bytes.size() != 8) return false;
-        value = 0;
-        for (int i = 0; i < 8; ++i)
-            value |= quint64(static_cast<unsigned char>(bytes[i])) << (8 * i);
-        return true;
-    };
-
-    if (!m_file.seek(0)) return false;
-    quint32 magic = 0, version = 0;
-    quint64 tensorCount = 0, metadataCount = 0;
-    if (!readU32(magic) || !readU32(version) || !readU64(tensorCount) || !readU64(metadataCount) ||
-        magic != 0x46554747u || version < 2 || version > 3 || tensorCount > 10000000ull ||
-        metadataCount > 10000000ull) {
-        emit ErrorOccurred("Invalid or unsupported GGUF header");
+    auto readU32=[this](quint32&v){ QByteArray b=m_file.read(4); if(b.size()!=4)return false; const uchar*p=(const uchar*)b.constData(); v=quint32(p[0])|(quint32(p[1])<<8)|(quint32(p[2])<<16)|(quint32(p[3])<<24); return true; };
+    auto readU64=[this](quint64&v){ QByteArray b=m_file.read(8); if(b.size()!=8)return false; v=0; for(int i=0;i<8;++i)v|=quint64((uchar)b[i])<<(8*i); return true; };
+    auto readString=[this,&readU64](QString&o){ quint64 n=0; if(!readU64(n)||n>64ull*1024*1024||m_file.pos()<0||n>quint64(m_totalSize-m_file.pos()))return false; QByteArray b=m_file.read((qint64)n); if(quint64(b.size())!=n)return false; o=QString::fromUtf8(b); return true; };
+    std::function<bool(quint32)> skip;
+    skip=[this,&readU32,&readU64,&readString,&skip](quint32 t)->bool{
+        if(t<=7){static const int w[]={1,1,2,2,4,4,4,1}; return m_file.read(w[t]).size()==w[t];}
+        if(t==8){QString x;return readString(x);}
+        if(t==9){quint32 e=0;quint64 n=0;if(!readU32(e)||!readU64(n)||n>10000000ull)return false;for(quint64 i=0;i<n;++i)if(!skip(e))return false;return true;}
+        if(t>=10&&t<=12)return m_file.read(8).size()==8;
         return false;
+    };
+
+    if(!m_file.seek(0))return false; quint32 magic=0,ver=0;quint64 nt=0,nkv=0;
+    if(!readU32(magic)||!readU32(ver)||!readU64(nt)||!readU64(nkv)||magic!=0x46554747u||ver<2||ver>3||nt>10000000ull||nkv>1000000ull){emit ErrorOccurred("Invalid or unsupported GGUF header");return false;}
+    quint64 align=32;
+    for(quint64 i=0;i<nkv;++i){QString k;quint32 t=0;if(!readString(k)||!readU32(t))return false;
+        if(k=="general.alignment"&&t==4){quint32 v=0;if(!readU32(v)||!v||(v&(v-1))||v>4096)return false;align=v;}
+        else if(k=="general.alignment"&&t==10){quint64 v=0;if(!readU64(v)||!v||(v&(v-1))||v>4096)return false;align=v;}
+        else if(!skip(t)){emit ErrorOccurred(QString("Unsupported GGUF metadata type %1").arg(t));return false;}
     }
-
-    // Metadata values are variably typed; parsing them correctly is required to
-    // locate tensor descriptors. Until that parser is present, fail closed rather
-    // than reporting an empty index as successfully built.
-    emit ErrorOccurred(QString("GGUF metadata parser required before indexing %1 tensors (%2 metadata entries)")
-                       .arg(tensorCount).arg(metadataCount));
-    return false;
-
-    qint64 index_time_ms = timer.elapsed();
-    
-    QJsonObject resultLog;
-    resultLog["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
-    resultLog["level"] = "INFO";
-    resultLog["component"] = "StreamingGGUFLoader";
-    resultLog["event"] = "tensor_index_built";
-    resultLog["tensor_count"] = m_tensorIndex.size();
-    resultLog["index_time_ms"] = index_time_ms;
-    
-    qInfo().noquote() << QJsonDocument(resultLog).toJson(QJsonDocument::Compact);
-    
-    return true;
+    struct P{TensorMetadata m;quint64 rel=0;}; std::vector<P> ps;ps.reserve((size_t)nt);
+    for(quint64 i=0;i<nt;++i){P p;quint32 nd=0;if(!readString(p.m.name)||!readU32(nd)||!nd||nd>16)return false;quint64 elems=1;
+        for(quint32 d=0;d<nd;++d){quint64 x=0;if(!readU64(x)||!x||elems>std::numeric_limits<quint64>::max()/x)return false;elems*=x;}
+        if(!readU32(p.m.ggml_type)||!readU64(p.rel))return false;p.m.ndims=nd;
+        auto bs=[elems](quint64 n,quint64 z){quint64 c=(elems+n-1)/n;return c>std::numeric_limits<quint64>::max()/z?0:c*z;};
+        switch(p.m.ggml_type){case 0:p.m.size_bytes=elems*4;break;case 1:p.m.size_bytes=elems*2;break;case 2:p.m.size_bytes=bs(32,18);break;case 3:p.m.size_bytes=bs(32,20);break;case 6:p.m.size_bytes=bs(32,22);break;case 7:p.m.size_bytes=bs(32,24);break;case 8:p.m.size_bytes=bs(32,34);break;case 10:p.m.size_bytes=bs(256,84);break;case 11:p.m.size_bytes=bs(256,110);break;case 12:p.m.size_bytes=bs(256,144);break;case 13:p.m.size_bytes=bs(256,176);break;case 14:p.m.size_bytes=bs(256,210);break;case 15:p.m.size_bytes=bs(256,292);break;default:emit ErrorOccurred(QString("Unsupported GGML tensor type %1").arg(p.m.ggml_type));return false;} if(!p.m.size_bytes)return false;ps.push_back(std::move(p));}
+    quint64 end=(quint64)m_file.pos();if(end>std::numeric_limits<quint64>::max()-(align-1))return false;quint64 data=(end+align-1)&~(align-1);if(data>quint64(m_totalSize))return false;
+    for(auto&p:ps){if(p.rel>quint64(m_totalSize)-data||p.m.size_bytes>quint64(m_totalSize)-data-p.rel)return false;p.m.absolute_offset=data+p.rel;
+        QString n=p.m.name;int bp=n.indexOf("blk.");if(n.contains("token_embd")||n.contains("embedding"))p.m.zone_id="embedding";else if(n.contains("output")||n.contains("lm_head"))p.m.zone_id="output_head";else if(bp>=0){bool ok=false;int l=n.mid(bp+4).section('.',0,0).toInt(&ok);p.m.zone_id=ok?QString("layers_%1").arg(l/8):"misc";}else p.m.zone_id="misc";if(m_tensorIndex.contains(n))return false;m_tensorIndex.insert(n,p.m);}
+    qInfo()<<"[StreamingGGUFLoader] indexed"<<m_tensorIndex.size()<<"tensors in"<<timer.elapsed()<<"ms";return m_tensorIndex.size()==static_cast<qsizetype>(nt);
 }
 
 void StreamingGGUFLoader::Close() {
