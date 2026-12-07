@@ -40,7 +40,11 @@ class GuiReceiptTest(unittest.TestCase):
         struct.pack_into('<I', data, 0x3c, 0x80)
         data[0x80:0x84] = b'PE\x00\x00'
         struct.pack_into('<H', data, 0x84, 0x8664)
+        struct.pack_into('<H', data, 0x86, 1)  # one section
+        struct.pack_into('<H', data, 0x94, 0xf0)  # optional header bytes
+        struct.pack_into('<H', data, 0x96, 0x0002)  # IMAGE_FILE_EXECUTABLE_IMAGE
         struct.pack_into('<H', data, 0x98, 0x20b)
+        struct.pack_into('<H', data, 0xdc, 2)  # WINDOWS_GUI subsystem
         self.exe.write_bytes(data)
         self.record = {
             'kind': 'native_win32_gui_smoke',
@@ -147,6 +151,47 @@ class GuiReceiptTest(unittest.TestCase):
         self.save()
         with self.assertRaisesRegex(ValueError, 'positive integer'):
             self.check()
+
+
+    def rehash(self):
+        self.record['executable_sha256'] = hashlib.sha256(self.exe.read_bytes()).hexdigest()
+        self.save()
+
+    def test_console_subsystem_rejected(self):
+        data = bytearray(self.exe.read_bytes())
+        struct.pack_into('<H', data, 0xdc, 3)
+        self.exe.write_bytes(data)
+        self.rehash()
+        with self.assertRaisesRegex(ValueError, 'Windows GUI'):
+            self.check()
+
+    def test_missing_executable_characteristic_rejected(self):
+        data = bytearray(self.exe.read_bytes())
+        struct.pack_into('<H', data, 0x96, 0)
+        self.exe.write_bytes(data)
+        self.rehash()
+        with self.assertRaisesRegex(ValueError, 'executable image'):
+            self.check()
+
+    def test_no_sections_rejected(self):
+        data = bytearray(self.exe.read_bytes())
+        struct.pack_into('<H', data, 0x86, 0)
+        self.exe.write_bytes(data)
+        self.rehash()
+        with self.assertRaisesRegex(ValueError, 'section count'):
+            self.check()
+
+    def test_truncated_section_table_rejected(self):
+        data = bytearray(self.exe.read_bytes())
+        struct.pack_into('<H', data, 0x86, 10)
+        self.exe.write_bytes(data)
+        self.rehash()
+        with self.assertRaisesRegex(ValueError, 'section table'):
+            self.check()
+
+    def test_requested_architecture_mismatch_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'requested GUI architecture'):
+            verifier.check_receipt(self.repo, self.receipt, self.source, 'Win32')
 
 
 if __name__ == '__main__':
