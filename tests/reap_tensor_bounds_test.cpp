@@ -21,6 +21,9 @@ int main(){
     check(!LayerIndex("blk.-1.ffn_up_exps.weight",layer),"negative layer rejected");
     check(!LayerIndex("blk.4294967296.ffn_down_exps.weight",layer),"wrapped layer rejected");
     check(!LayerIndex("blk.4294967295.x",layer)&&!LayerIndex("blk..x",layer)&&!LayerIndex("blk.1.",layer),"invalid layer sentinels rejected");
+    check(!ValidRanges({}, 4096, 32), "empty tensor directory fails closed");
+    check(ValidRanges({{0,1}}, 1, 1), "single byte tensor boundary accepted");
+    check(!ValidRanges({{1,1}}, 1, 1), "past-end tensor rejected");
     check(ValidRanges({{64,17},{0,33},{96,4}},100,32),"unordered nonoverlapping aligned ranges");
     check(!ValidRanges({{0,65},{64,1}},100,32),"overlapping ranges rejected");
     check(!ValidRanges({{0,4},{0,4}},100,32),"duplicate offsets rejected");
