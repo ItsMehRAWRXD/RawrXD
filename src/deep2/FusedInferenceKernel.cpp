@@ -211,4 +211,69 @@ bool FusedLayerKernel::LoadWeights(const FusedLayerWeightsView& w) {
     return true;
 }
 
+// ---- FusedLayerKernel: real causal GQA attention (212.3b) ------------------
+void FusedLayerKernel::AttentionFused(const float* qkv, uint32_t seq_pos,
+                                      float* out) noexcept {
+    if (!qkv || !out || !HasValidWeights()) return;
+    const uint32_t H = cfg_.hidden_dim, nh = cfg_.num_heads;
+    const uint32_t nkv = cfg_.num_kv_heads, hd = cfg_.head_dim;
+    const uint32_t qdim = nh * hd, kvdim = nkv * hd, qkv_dim = qdim + 2 * kvdim;
+    // 1) QKV projection: qkv_proj[k] = sum_h Wqkv[h][k]*qkv[h]  (Wqkv [H][qkv_dim])
+    if (scratch_q_.size() < qkv_dim) scratch_q_.resize(qkv_dim);
+    for (uint32_t k = 0; k < qkv_dim; ++k) {
+        float acc = 0.0f;
+        for (uint32_t h = 0; h < H; ++h)
+            acc += w_qkv_[static_cast<size_t>(h) * qkv_dim + k] * qkv[h];
+        scratch_q_[k] = acc;
+    }
+    float* Q = scratch_q_.data();
+    float* K = scratch_q_.data() + qdim;
+    float* V = scratch_q_.data() + qdim + kvdim;
+    // 2) RoPE on Q (per head) and K (per kv head) at seq_pos.
+    if (cfg_.use_rope) {
+        for (uint32_t h = 0; h < nh; ++h) rope_.RotateInPlace(Q + h * hd, hd, seq_pos);
+        for (uint32_t h = 0; h < nkv; ++h) rope_.RotateInPlace(K + h * hd, hd, seq_pos);
+    }
+    // 3) KV cache write at seq_pos (capacity check).
+    const size_t kvStride = kvdim;
+    if (static_cast<size_t>(seq_pos) * kvStride + kvdim <= k_cache_.size()) {
+        std::memcpy(k_cache_.data() + static_cast<size_t>(seq_pos) * kvStride, K, kvdim * sizeof(float));
+        std::memcpy(v_cache_.data() + static_cast<size_t>(seq_pos) * kvStride, V, kvdim * sizeof(float));
+    }
+    // 4) Causal attention per query head (GQA: kv head = h * nkv / nh).
+    if (scratch_attn_.size() < qdim) scratch_attn_.resize(qdim);
+    const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
+    for (uint32_t h = 0; h < nh; ++h) {
+        const uint32_t kvh = (nh > 0) ? (h * nkv / nh) : 0;
+        float scores[4096];
+        const uint32_t len = seq_pos + 1;
+        float mx = -std::numeric_limits<float>::infinity();
+        for (uint32_t p = 0; p < len; ++p) {
+            const float* kp = k_cache_.data() + static_cast<size_t>(p) * kvStride + kvh * hd;
+            float dot = 0.0f;
+            for (uint32_t d = 0; d < hd; ++d) dot += Q[h * hd + d] * kp[d];
+            scores[p] = dot * scale;
+            if (scores[p] > mx) mx = scores[p];
+        }
+        float sum = 0.0f;
+        for (uint32_t p = 0; p < len; ++p) { scores[p] = std::exp(scores[p] - mx); sum += scores[p]; }
+        const float inv = (sum > 0.0f) ? (1.0f / sum) : 0.0f;
+        float* o = scratch_attn_.data() + h * hd;
+        for (uint32_t d = 0; d < hd; ++d) o[d] = 0.0f;
+        for (uint32_t p = 0; p < len; ++p) {
+            const float* vp = v_cache_.data() + static_cast<size_t>(p) * kvStride + kvh * hd;
+            const float a = scores[p] * inv;
+            for (uint32_t d = 0; d < hd; ++d) o[d] += a * vp[d];
+        }
+    }
+    // 5) Attention output projection: out[o] = sum_h Wout[o][h]*attn[h] (Wout [H][qdim]).
+    for (uint32_t o = 0; o < H; ++o) {
+        float acc = 0.0f;
+        for (uint32_t h = 0; h < qdim; ++h)
+            acc += w_attn_out_[static_cast<size_t>(o) * qdim + h] * scratch_attn_[h];
+        out[o] = acc;
+    }
+    kv_len_ = seq_pos + 1;
+}
+
 } // namespace Deep2
