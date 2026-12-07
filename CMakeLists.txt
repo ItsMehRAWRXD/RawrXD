@@ -8126,3 +8126,14 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+# Wave 15 — real ElasticResidencyManager placement and live-generation leases.
+# Link the actual engine; a synthetic header-only smoke is not sufficient.
+if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)
+    add_executable(beaconism_placement_smoke tests/beaconism_placement_smoke.cpp)
+    target_include_directories(beaconism_placement_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(beaconism_placement_smoke PRIVATE cxx_std_20)
+    target_link_libraries(beaconism_placement_smoke PRIVATE deep2_engine_lib)
+    add_test(NAME beaconism_placement_smoke COMMAND beaconism_placement_smoke)
+    set_tests_properties(beaconism_placement_smoke PROPERTIES TIMEOUT 40)
+endif()
