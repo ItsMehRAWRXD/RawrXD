@@ -1371,15 +1371,16 @@ public:
         if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
         if(bytes>scratchBudget_){scratchRejected_.fetch_add(1,std::memory_order_relaxed);error="REAPSELF logical range exceeds scratch budget";return false;}
         uint8_t* out = static_cast<uint8_t*>(dst);
-        // Collect overlapping blocks first, then reconstruct them concurrently
-        // on the persistent worker pool. Dictionary dependencies recurse inside
-        // a single worker (no task submission), so the pool cannot starve.
+        // Collect the bounded range directory first. Decode/copy/release each
+        // block in order so a zero-cache request never retains multiple decoded
+        // blocks after their individual scratch reservations have been released.
+        // Separate readLogicalRange calls may still execute concurrently.
         struct Item { uint64_t idx; Record r; };
         constexpr uint64_t kPerItemAdmissionBytes =
             sizeof(Item)+sizeof(std::shared_ptr<const Block>)+sizeof(std::string);
         // std::vector growth may reserve up to roughly twice its live size;
         // retain that headroom so the item directory cannot consume the full
-        // scratch budget before block leases and result arrays are admitted.
+        // scratch budget before the single-block decode lease is acquired.
         const uint64_t maxItems=scratchBudget_/(2u*kPerItemAdmissionBytes);
         std::vector<Item> items;
         try { items.reserve(static_cast<size_t>((std::min)(uint64_t{16},maxItems))); }
