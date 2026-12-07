@@ -147,7 +147,41 @@ int main() {
         check(cache->resident_bytes() == 0, "R2_FINAL_ACCOUNTING");
     }
 
-    // KICKER_INSERT
+    // K3: deterministic eviction and shared-budget regression checks.
+    {
+        using Cache = gguf_shard_cache::TensorResidencyCache;
+        Cache::Config cfg;
+        cfg.max_active = 2;
+        cfg.max_resident_bytes = 128 * 1024;
+        Cache c(cfg);
+        check(c.register_shard(0, path.string()), "K3_REGISTER");
+        auto* a = c.acquire(0, 0, 64 * 1024);
+        check(a != nullptr, "K3_A");
+        auto* b = c.acquire(0, 64 * 1024, 64 * 1024);
+        check(b != nullptr, "K3_B");
+        c.release(b);
+        check(c.acquire(0, 0, 192 * 1024) == nullptr, "K3_IMPOSSIBLE");
+        check(c.diagnostics().evictions == 0, "K3_IMPOSSIBLE_NO_EVICTION");
+        auto* d = c.acquire(0, 128 * 1024, 64 * 1024);
+        check(d != nullptr, "K3_D");
+        check(c.diagnostics().evictions == 1, "K3_SKIP_PINNED");
+        c.release(a);
+        c.release(d);
+        auto* e = c.acquire(0, 192 * 1024, 64 * 1024);
+        check(e != nullptr, "K3_E");
+        check(c.diagnostics().evictions == 2, "K3_EVICT_OLDEST");
+        auto* dAgain = c.acquire(0, 128 * 1024, 64 * 1024);
+        check(dAgain != nullptr, "K3_D_REUSE");
+        check(c.diagnostics().evictions == 2, "K3_REUSE_NO_EVICTION");
+        c.release(dAgain);
+        c.release(e);
+        check(c.clear(), "K3_CLEAR");
+        check(c.reserve_external(64 * 1024), "K3_EXTERNAL_RESERVE");
+        check(!c.release_external(64 * 1024 + 1), "K3_EXTERNAL_UNDERFLOW");
+        const bool released = c.release_external(64 * 1024);
+        check(released && c.resident_bytes() == 0, "K3_EXTERNAL_BALANCE");
+    }
+
     cache.reset();
     fs::remove(path);
     if (failures != 0) return 7;
