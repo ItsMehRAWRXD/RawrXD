@@ -90,6 +90,8 @@ public:
         if (it == resident_.end()) { history_.erase(id); return true; }
         if (it->second.refcount || it->second.pending) return false;
         auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
+        if ((it->second.device == -1 && slot.ramUsed < it->second.bytes) ||
+            (it->second.device != -1 && slot.vramUsed < it->second.bytes)) return false;
         if (it->second.device == -1) slot.ramUsed -= it->second.bytes;
         else slot.vramUsed -= it->second.bytes;
         lru_.erase(it->second.lru);
@@ -124,14 +126,25 @@ public:
         int dev = chooseDeviceLocked(bytes, preferredDevice, hostOnly);
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
+        // Advance identities only after a successful allocation and map insert.
+        // An allocator failure must not consume an epoch or leave a phantom LRU.
+        const uint64_t nextGeneration = generation_ + 1;
+        const uint64_t nextClock = clock_ == (std::numeric_limits<uint64_t>::max)()
+                                 ? clock_ : clock_ + 1;
         lru_.push_front(id);
-        if(clock_!=(std::numeric_limits<uint64_t>::max)())++clock_;
         try {
-            resident_.emplace(id, ResidentEntry{id, bytes, 1, clock_, 1, false, dev, lru_.begin(), ++generation_});
+            const auto added = resident_.emplace(id, ResidentEntry{id, bytes, 1, nextClock,
+                                    1, false, dev, lru_.begin(), nextGeneration});
+            if (!added.second) {
+                lru_.pop_front();
+                return -2;
+            }
         } catch (...) {
             lru_.pop_front();
             throw;
         }
+        generation_ = nextGeneration;
+        clock_ = nextClock;
         if (dev == -1) slot.ramUsed += bytes; else slot.vramUsed += bytes;
         if(generationOut)*generationOut=generation_;
         return dev;
