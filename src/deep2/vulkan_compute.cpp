@@ -5869,7 +5869,8 @@ bool VulkanCompute::ensureWeightF32(
         out = &it->second.buffer;
         return true;
     }
-    if (!weights || !bytes) return false;
+    if (!weights || !bytes || bytes % sizeof(float) != 0 ||
+        bytes > std::numeric_limits<size_t>::max() - 3u) return false;
     if (weightBudgetBytes_ && bytes > weightBudgetBytes_) return false;
     if (!evictWeightCacheUntil(bytes)) return false;
     if (!checkLiveHeapAdmission(bytes)) {
@@ -5897,7 +5898,19 @@ bool VulkanCompute::ensureWeightF32(
         return false;
     }
     e.bytes=bytes; e.type=0; e.lastUse=weightUseClock_++;
-    auto ins = weightCache_.emplace(key,std::move(e)).first;
+    decltype(weightCache_)::iterator ins;
+    try {
+        auto result = weightCache_.try_emplace(key);
+        if (!result.second) {
+            destroyBuffer(e.buffer);
+            return false;
+        }
+        ins = result.first;
+    } catch (...) {
+        destroyBuffer(e.buffer);
+        return false;
+    }
+    ins->second = std::move(e);
     // P0-A: transfer reservation -> committed (W) atomically w.r.t. admission
     // (both under apiMu_). Release the reservation immediately before the commit
     // so there is no transient A+W double count.
@@ -5949,7 +5962,7 @@ bool VulkanCompute::ensureWeightQuant(
         out=&it->second.buffer;
         return true;
     }
-    if(!weights||!bytes) {
+    if(!weights||!bytes||bytes > std::numeric_limits<size_t>::max() - 3u) {
         fprintf(stderr,"[EWB_Q4K] FAIL1 weights=%p bytes=%zu\n",weights,bytes);
         return false;
     }
@@ -6003,6 +6016,9 @@ bool VulkanCompute::ensureWeightQuant(
 
     WeightCacheEntry e{};
     size_t padded=(bytes+3u)&~size_t(3u);
+    std::vector<unsigned char> tmp;
+    try { tmp.resize(padded,0); } catch (...) { return false; }
+    std::memcpy(tmp.data(),weights,bytes);
     if(!createBuffer(padded,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
         VK_BUFFER_USAGE_TRANSFER_DST_BIT |
@@ -6012,15 +6028,25 @@ bool VulkanCompute::ensureWeightQuant(
         return false;
     }
 
-    std::vector<unsigned char> tmp(padded,0);
-    std::memcpy(tmp.data(),weights,bytes);
     if(!uploadToBuffer(e.buffer,tmp.data(),padded)){
         fprintf(stderr,"[EWB_Q4K] FAIL5 uploadToBuffer padded=%zu\n",padded);
         destroyBuffer(e.buffer); return false;
     }
     e.bytes=bytes; e.type=type; e.lastUse=weightUseClock_++;
 
-    auto ins=weightCache_.emplace(key,std::move(e)).first;
+    decltype(weightCache_)::iterator ins;
+    try {
+        auto result = weightCache_.try_emplace(key);
+        if (!result.second) {
+            destroyBuffer(e.buffer);
+            return false;
+        }
+        ins = result.first;
+    } catch (...) {
+        destroyBuffer(e.buffer);
+        return false;
+    }
+    ins->second = std::move(e);
     reservation.release();
     weightCacheBytes_+=bytes;
     ++weightUploads_;
