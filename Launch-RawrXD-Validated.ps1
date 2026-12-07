@@ -25,6 +25,14 @@ if ($EnableWatchdog) {
         [Console]::Error.WriteLine('Validated launcher requested a missing local watchdog')
         exit 2
     }
+    # The watchdog's own defaults reference a historic D: build. Supply the
+    # actually selected GUI binary, and do not pass -StartIDE: this wrapper
+    # launches it once below.
+    $selectedIde = & $startup -Mode ide -ResolveOnly
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($selectedIde)) {
+        [Console]::Error.WriteLine('Validated launcher could not resolve an IDE executable')
+        exit 2
+    }
     $psExe = Join-Path $PSHOME 'powershell.exe'
     if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) {
         $psExe = 'powershell.exe'
@@ -32,7 +40,8 @@ if ($EnableWatchdog) {
     Start-Process -FilePath $psExe -ArgumentList @(
         '-NoLogo','-NoProfile','-ExecutionPolicy','Bypass',
         '-File', ('"' + $watchdog + '"'),
-        '-StartIDE','-AutoHeal',
+        '-BinaryPath', ('"' + [string]$selectedIde + '"'),
+        '-AutoHeal',
         '-LogDir', ('"' + (Join-Path $PSScriptRoot 'Logs') + '"')
     ) -WindowStyle Hidden | Out-Null
 }
