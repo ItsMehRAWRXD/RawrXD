@@ -1,5 +1,6 @@
 """Regression tests for strict closure ledger and receipt admission."""
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -60,11 +61,47 @@ class ClosureEvidenceTest(unittest.TestCase):
         changed = ledger().replace('- [ ] **01.01**', '- [x] **01.01**')
         record = dict(status='CERTIFIED', commit_sha=SHA, test='smoke',
                       test_result='PASS', receipt_sha=SHA, receipt_uri='ci/run',
-                      required_gates=['ci'], gates={'ci': {'result': 'PASS',
-                      'source_sha': SHA, 'receipt_uri': 'ci/run'}})
+                      required_gates=list(validator.POLICY[1]),
+                      gates={name: {'result': 'PASS', 'source_sha': SHA, 'receipt_uri': 'ci/run'}
+                             for name in validator.POLICY[1]})
         self.assertEqual(validator.check_evidence(validator.inventory(changed),
            {'source_sha': SHA, 'targets': {'01.01': record}}, SHA), ['01.01'])
 
+
+    def test_self_selected_ci_only_cannot_certify_beaconism(self):
+        target = validator.inventory(ledger())
+        record = dict(status='CERTIFIED', commit_sha=SHA, test='smoke',
+                      test_result='PASS', receipt_sha=SHA, receipt_uri='ci/run',
+                      required_gates=['ci'], gates={'ci': {'result': 'PASS',
+                      'source_sha': SHA, 'receipt_uri': 'ci/run'}})
+        with self.assertRaisesRegex(ValueError, 'policy-mandated'):
+            validator.check_evidence(target, {'source_sha': SHA,
+                'targets': {'03.01': record}}, SHA)
+
+    def test_every_batch_has_mandatory_policy(self):
+        self.assertEqual(set(validator.POLICY), set(range(1, 32)))
+        self.assertTrue(all('ci' in value for value in validator.POLICY.values()))
+
+    def test_duplicate_json_certification_keys_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'Duplicate JSON'):
+            json.loads('{"source_sha":"first","source_sha":"second","targets":{}}',
+                       object_pairs_hook=validator.reject_duplicate_keys)
+
+    def test_duplicate_nested_evidence_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'Duplicate JSON'):
+            json.loads('{"targets":{"03.01":{"status":"CERTIFIED","status":"BLOCKED"}}}',
+                       object_pairs_hook=validator.reject_duplicate_keys)
+
+    def test_missing_mandated_hardware_evidence_fails(self):
+        record = dict(status='CERTIFIED', commit_sha=SHA, test='smoke',
+                      test_result='PASS', receipt_sha=SHA, receipt_uri='ci/run',
+                      required_gates=['ci', 'concurrency', 'memory_bounds'],
+                      gates={gate: {'result': 'PASS', 'source_sha': SHA,
+                             'receipt_uri': 'ci/run'}
+                             for gate in ('ci', 'concurrency', 'memory_bounds')})
+        with self.assertRaisesRegex(ValueError, 'amd_hardware'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'03.01': record}}, SHA)
 
 if __name__ == '__main__':
     unittest.main()
