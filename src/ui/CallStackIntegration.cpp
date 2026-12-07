@@ -29,7 +29,7 @@ void RegisterWithDapService() {
 bool IsInitialized() { return g_hwnd != nullptr; }
 
 void UnregisterFromDapService() { if (g_registered) Debug::DapService::instance().setCallbacks({}); g_registered = false; }
-void Shutdown() { g_hwnd = nullptr; g_panel = nullptr; g_registered = false; }
+void Shutdown() { UnregisterFromDapService(); g_hwnd = nullptr; g_panel = nullptr; }
 
 bool HandleDapMessages(HWND hwnd, UINT msg, WPARAM, LPARAM) { if (!g_registered || hwnd != g_hwnd || msg != WM_APP + 620) return false; if (g_panel) g_panel->Invalidate(); return true; }
 
