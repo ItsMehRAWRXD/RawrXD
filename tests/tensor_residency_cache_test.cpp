@@ -146,8 +146,15 @@ int main() {
             auto external = cache.reserve_external_lease(32);
             ok &= check(static_cast<bool>(external), "RAII external reservation acquires budget");
             ok &= check(external.bytes() == 32, "RAII external reservation reports owned bytes");
+            ok &= check(external.token() != 0, "RAII external reservation owns a unique token");
             ok &= check(cache.external_resident_bytes() == 32,
                         "RAII external reservation charges budget");
+            ok &= check(!cache.release_external(32),
+                        "legacy byte release cannot consume token-owned budget");
+            ok &= check(!cache.release_external_token(external.token() + 1),
+                        "foreign external token cannot release owned budget");
+            ok &= check(cache.external_resident_bytes() == 32,
+                        "foreign release attempts preserve owned budget");
         }
         ok &= check(cache.external_resident_bytes() == 0,
                     "RAII external reservation releases on scope exit");
@@ -162,6 +169,66 @@ int main() {
                     "unregistered shard cannot be acquired");
         ok &= check(cache.register_shard(0, path.string()),
                     "shard can be reopened after unregister");
+
+        // Stale pointer receipt: clear invalidates the prior generation, and a
+        // release attempt from that generation must be rejected diagnostically.
+        auto* stale = cache.acquire(0, 0, 32);
+        ok &= check(stale != nullptr, "acquire mapping for stale-generation receipt");
+        cache.release(stale);
+        const auto generation_before_clear = cache.generation();
+        cache.clear();
+        ok &= check(cache.generation() != generation_before_clear,
+                    "clear advances cache generation");
+        const auto invalid_before = cache.diagnostics().invalid_releases;
+        cache.release(stale);
+        ok &= check(cache.diagnostics().invalid_releases == invalid_before + 1,
+                    "stale mapping release is rejected and counted");
+
+        // Explicit pinned-pressure receipt.
+        ok &= check(cache.register_shard(0, path.string()), "reopen after clear");
+        auto* pressure = cache.acquire(0, 0, 32);
+        ok &= check(pressure != nullptr, "acquire pinned pressure mapping");
+        const auto pinned_before = cache.diagnostics().pinned_pressure_rejections;
+        auto* blocked = cache.acquire(0, 65536, 32);
+        if (cache.resident_count() >= 2) {
+            // The main cache permits two active entries; pin another and force
+            // pressure with a third acquisition.
+            auto* pressure2 = blocked;
+            blocked = cache.acquire(0, 131072, 32);
+            ok &= check(blocked == nullptr, "all-pinned cache rejects additional admission");
+            ok &= check(cache.diagnostics().pinned_pressure_rejections == pinned_before + 1,
+                        "pinned-pressure rejection is counted");
+            cache.release(pressure2);
+        }
+        cache.release(pressure);
+
+        // Idle reset closes descriptors, clears mappings and advances generation.
+        cache.clear();
+        ok &= check(cache.register_shard(0, path.string()), "register before idle reset");
+        auto lease_for_reset = cache.acquire_lease(0, 0, 32);
+        ok &= check(static_cast<bool>(lease_for_reset), "lease blocks idle reset while active");
+        const auto reset_reject_before = cache.diagnostics().reset_rejections;
+        ok &= check(!cache.reset_if_idle(), "idle reset rejects active mapping lease");
+        ok &= check(cache.diagnostics().reset_rejections == reset_reject_before + 1,
+                    "idle reset rejection counted");
+        lease_for_reset.reset();
+        const auto reset_generation = cache.generation();
+        ok &= check(cache.reset_if_idle(), "idle reset succeeds after leases retire");
+        ok &= check(cache.generation() != reset_generation, "idle reset advances generation");
+        ok &= check(cache.resident_count() == 0 && cache.resident_bytes() == 0,
+                    "idle reset preserves exact zero resident accounting");
+        ok &= check(cache.open_shard_count() == 0, "idle reset closes all shard descriptors");
+
+        // Repeat reopen/reset to catch lifecycle drift.
+        for (int cycle = 0; cycle < 3; ++cycle) {
+            ok &= check(cache.register_shard(0, path.string()), "repeated lifecycle reopen");
+            auto cycle_lease = cache.acquire_lease(0, 0, 32);
+            ok &= check(static_cast<bool>(cycle_lease), "repeated lifecycle acquire");
+            cycle_lease.reset();
+            ok &= check(cache.reset_if_idle(), "repeated lifecycle idle reset");
+            ok &= check(cache.resident_count() == 0 && cache.open_shard_count() == 0,
+                        "repeated lifecycle returns to empty state");
+        }
 
         cache.clear();
         ok &= check(cache.resident_count() == 0, "clear releases unpinned mappings");
