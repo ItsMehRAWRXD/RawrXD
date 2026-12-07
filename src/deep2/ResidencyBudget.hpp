@@ -68,6 +68,14 @@ inline bool admitModel(const ResidencyBudget& b,
     return true;
 }
 
+// Strict admission for production callers requiring a measured driver budget.
+inline bool admitMeasuredModel(const ResidencyBudget& b,
+                               uint64_t weights, uint64_t kv,
+                               uint64_t scratch, uint64_t staging) noexcept {
+    if (!b.physical || !b.budget || !weights) return false;
+    return admitModel(b, weights, kv, scratch, staging);
+}
+
 } // namespace Deep2
 
 #endif // RAWRXD_DEEP2_RESIDENCY_BUDGET_HPP
