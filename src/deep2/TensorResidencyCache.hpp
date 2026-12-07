@@ -281,6 +281,13 @@ public:
             return nullptr;  // pinned entries or hard budget prevent admission
         }
 
+        // Even without a configured byte cap, never let the resident-byte
+        // counter wrap to a small value that defeats later admission checks.
+        if (map_len > (std::numeric_limits<uint64_t>::max)() - resident_bytes_) {
+            ++diagnostics_.budget_rejections;
+            return nullptr;
+        }
+
         // Create new mapping
         Mapping m;
         m.shard = shard_idx;
@@ -323,17 +330,47 @@ public:
 #endif
 
         MappingKey key{shard_idx, aligned_off, map_len, offset};
-        auto lru_it = lru_.insert(lru_.begin(), key);
-        auto ins = map_.emplace(key, std::move(m));
-        if (!ins.second) {
-            unmap(ins.first->second);
-            lru_.erase(lru_it);
+        // The new OS view has not been charged to resident_bytes_ yet.
+        // Insertion failure must unmap THIS view, not the existing entry
+        // returned by unordered_map::emplace on a duplicate key.
+        void* uncommitted_base = m.base;
+        const uint64_t uncommitted_length = m.map_len;
+        const auto discard_uncommitted = [&]() {
+#if defined(_WIN32)
+            UnmapViewOfFile(uncommitted_base);
+#else
+            ::munmap(uncommitted_base, static_cast<size_t>(uncommitted_length));
+#endif
+            ++diagnostics_.unmaps;
+        };
+        std::list<MappingKey>::iterator lru_it;
+        try {
+            lru_it = lru_.insert(lru_.begin(), key);
+        } catch (...) {
+            discard_uncommitted();
+            ++diagnostics_.map_failures;
             return nullptr;
         }
-        resident_bytes_ += ins.first->second.map_len;
-        ins.first->second.lru_it = lru_it;
-        ++diagnostics_.acquisitions;
-        return &ins.first->second;
+        try {
+            auto ins = map_.emplace(key, std::move(m));
+            if (!ins.second) {
+                discard_uncommitted();
+                lru_.erase(lru_it);
+                ++diagnostics_.map_failures;
+                return nullptr;
+            }
+            resident_bytes_ += ins.first->second.map_len;
+            ins.first->second.lru_it = lru_it;
+            ++diagnostics_.acquisitions;
+            return &ins.first->second;
+        } catch (...) {
+            // An allocation/rehash failure must not strand either the newly
+            // mapped OS view or its LRU node.
+            discard_uncommitted();
+            lru_.erase(lru_it);
+            ++diagnostics_.map_failures;
+            return nullptr;
+        }
     }
 
     // Release a mapping (decrement refcount). If refcount hits 0, the mapping
