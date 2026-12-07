@@ -255,6 +255,22 @@ std::size_t SovereignOutOfCoreRuntime::enforcePressureTargets(){std::lock_guard<
 bool SovereignOutOfCoreRuntime::automaticEviction()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->automaticEviction();}
 void SovereignOutOfCoreRuntime::setAutomaticEviction(bool e){std::lock_guard<std::mutex>l(mutex_);runtime_->setAutomaticEviction(e);}
 
+std::size_t SovereignOutOfCoreRuntime::freeRAMBytes()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->freeRAMBytes();}
+std::size_t SovereignOutOfCoreRuntime::freeVRAMBytes()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->freeVRAMBytes();}
+bool SovereignOutOfCoreRuntime::admit(TensorId id,Backend b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->admit(id,b);}
+bool SovereignOutOfCoreRuntime::prefetchNext(TensorId id,Backend b){std::lock_guard<std::mutex>l(mutex_);return runtime_->prefetchNext(id,b);}
+std::size_t SovereignOutOfCoreRuntime::prefetchAfter(TensorId id,std::size_t n,Backend b){std::lock_guard<std::mutex>l(mutex_);return runtime_->prefetchAfter(id,n,b);}
+TensorId SovereignOutOfCoreRuntime::nextTensor(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->nextTensor(id);}
+TensorId SovereignOutOfCoreRuntime::previousTensor(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->previousTensor(id);}
+std::vector<TensorId> SovereignOutOfCoreRuntime::orderedTensorIds()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->orderedTensorIds();}
+std::vector<TensorId> SovereignOutOfCoreRuntime::dirtyTensorIds()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->dirtyTensorIds();}
+std::vector<TensorId> SovereignOutOfCoreRuntime::cleanTensorIds()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->cleanTensorIds();}
+std::size_t SovereignOutOfCoreRuntime::dirtyResidentBytes(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->dirtyResidentBytes(r);}
+std::size_t SovereignOutOfCoreRuntime::cleanResidentBytes(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->cleanResidentBytes(r);}
+bool SovereignOutOfCoreRuntime::ensureRAM(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->ensureRAM(id);}
+bool SovereignOutOfCoreRuntime::ensureVRAM(TensorId id){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->ensureVRAM(id);}
+bool SovereignOutOfCoreRuntime::ensureNVMe(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->ensureNVMe(id);}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
