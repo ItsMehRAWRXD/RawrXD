@@ -115,7 +115,7 @@ jobs:
         if: matrix.config == 'Release' && matrix.arch == 'x64'
         shell: pwsh
         run: |
-          foreach ($script in @('scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
+          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
             pwsh -NoProfile -File $script
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
