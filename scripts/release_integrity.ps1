@@ -17,13 +17,16 @@ foreach ($root in @($ArtifactsDir, $ReceiptsDir)) {
 
 # 1) Hash verification.
 if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
+  $manifestItem = Get-Item -LiteralPath $Manifest
+  if ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected release manifest' }
+  if ($manifestItem.Length -le 0 -or $manifestItem.Length -gt 16777216) { throw 'Invalid release manifest size' }
   $m = Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json
   if ($null -eq $m.artifacts -or @($m.artifacts).Count -eq 0) { $fail += 'EMPTY artifact inventory' }
   $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
   foreach ($a in $m.artifacts) {
     $name = [string]$a.name
     $digest = [string]$a.sha256
-    if ([string]::IsNullOrWhiteSpace($name) -or $name -match '[/\\:]' -or $name -in @('.', '..') -or $digest -notmatch '^[0-9a-fA-F]{64}$' -or !$seen.Add($name)) {
+    if ([string]::IsNullOrWhiteSpace($name) -or $name -match '[/\\:]' -or $name -in @('.', '..') -or $name.EndsWith('.') -or $name.EndsWith(' ') -or $name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or $digest -notmatch '^[0-9a-fA-F]{64}$' -or !$seen.Add($name)) {
       $fail += "INVALID or duplicate artifact record: $name"; continue
     }
     $p = Join-Path $ArtifactsDir $name
