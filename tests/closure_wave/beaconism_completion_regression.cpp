@@ -115,5 +115,24 @@ int main() {
           decayed.hostResidentBytes()==64,"stale decay receipt cannot retire new generation");
     check(decayed.retireDecayedGeneration(reused,second,UINT64_MAX,true)&&
           decayed.hostResidentBytes()==0,"current decay receipt retires exactly one reservation");
+    ResidencyScheduler batch;
+    check(batch.configureHostBudget(256),"batch host budget");
+    uint64_t gA=0,gB=0;
+    check(batch.admit(a,64,-1,&gA,true)==-1,"batch first admission");
+    check(batch.admit(b,64,-1,&gB,true)==-1,"batch second admission");
+    check(batch.releaseGeneration(a,gA)&&batch.releaseGeneration(b,gB),
+          "batch retired references but retained residency");
+    const std::vector<ResidencyScheduler::RetiredFragment> duplicate{
+        {a,gA},{a,gA}
+    };
+    check(!batch.collapseRetired({}),"empty batch cannot claim a retirement");
+    check(!batch.collapseRetired(duplicate),"duplicate batch identifiers rejected");
+    check(batch.hostResidentBytes()==128,"duplicate rejection changes no accounting");
+    check(!batch.collapseRetired({{a,gA},{b,gB+1}}),
+          "wrong-generation batch rejected transactionally");
+    check(batch.hostResidentBytes()==128,"wrong generation leaves both reservations intact");
+    check(batch.collapseRetired({{a,gA},{b,gB}}),"two valid retirements committed");
+    check(batch.hostResidentBytes()==0&&batch.residentBytes()==0,
+          "batch retirement clears complete accounting");
     return failures?1:0;
 }
