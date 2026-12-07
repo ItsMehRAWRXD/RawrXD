@@ -43,6 +43,8 @@ int main() {
         ok &= check(cache.acquire(99, 0, 1) == nullptr, "unregistered shard acquisition rejected");
         ok &= check(!cache.register_shard(0, path.string() + ".other"),
                     "open shard cannot be silently replaced");
+        ok &= check(cache.open_shard_count() == 1,
+                    "open shard count reports bounded descriptor ownership");
         ok &= check(cache.diagnostics().shard_registrations == 1,
                     "shard registration counted once");
         ok &= check(cache.diagnostics().shard_registration_idempotent == 1,
@@ -116,11 +118,20 @@ int main() {
         const auto diag = cache.diagnostics();
         ok &= check(diag.cache_hits >= 1, "diagnostics count cache hits");
         ok &= check(diag.cache_misses >= 3, "diagnostics count cache misses");
+        ok &= check(cache.cache_hit_ratio() > 0.0 && cache.cache_hit_ratio() < 1.0,
+                    "cache hit ratio is measurable and bounded");
         ok &= check(diag.acquisitions >= 3, "diagnostics count successful acquisitions");
         ok &= check(diag.external_reservations >= 2,
                     "diagnostics count external reservations");
         ok &= check(diag.external_releases >= 3,
                     "diagnostics count exact external releases");
+        ok &= check(diag.external_reservations_high_water >= 1,
+                    "external reservation high-water is recorded");
+        ok &= check(diag.external_reservations_active == 0,
+                    "external reservation active count returns to zero");
+        ok &= check(diag.resident_high_water_bytes > 0 &&
+                    diag.resident_high_water_bytes <= cache.resident_budget_bytes(),
+                    "resident byte high-water stays within configured budget");
         ok &= check(diag.accounting_errors == 0,
                     "resident accounting remains exact");
 
@@ -145,6 +156,8 @@ int main() {
                     "unpinned shard unregister releases mappings and descriptor");
         ok &= check(cache.diagnostics().shard_unregistrations == 1,
                     "shard unregister counted");
+        ok &= check(cache.open_shard_count() == 0,
+                    "unregister closes shard descriptor");
         ok &= check(cache.acquire(0, 0, 1) == nullptr,
                     "unregistered shard cannot be acquired");
         ok &= check(cache.register_shard(0, path.string()),
