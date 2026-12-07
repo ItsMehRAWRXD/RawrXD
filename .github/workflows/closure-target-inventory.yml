@@ -8,6 +8,8 @@ on:
       - 'scripts/closure/validate_target_evidence.py'
       - 'scripts/closure/validate_action_overlay.py'
       - 'tests/closure_wave/test_action_overlay_inventory.py'
+      - 'tests/closure_wave/test_backend_router_contract.py'
+      - 'src/agentic/BackendRouter.cpp'
       - 'docs/closure/batches_41_60_300_execution_checks_20261207.md'
       - 'docs/closure/complete_ide_subsystem_and_backend_exit_matrix_20261207.md'
       - 'tests/closure_wave/test_target_evidence_validator.py'
@@ -27,3 +29,5 @@ jobs:
         run: python3 scripts/closure/validate_action_overlay.py --batches docs/closure/batches_41_60_300_execution_checks_20261207.md --beaconism docs/closure/complete_ide_subsystem_and_backend_exit_matrix_20261207.md
       - name: Run closure action inventory negative controls
         run: python3 -m unittest discover -s tests/closure_wave -p test_action_overlay_inventory.py -v
+      - name: Verify no unchecked Chat/FIM route or fabricated failover
+        run: python3 -m unittest discover -s tests/closure_wave -p test_backend_router_contract.py -v
