@@ -6762,6 +6762,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
              -KquantExe "$<TARGET_FILE:kquant_dot_parity>"
              -RepoRoot "${CMAKE_SOURCE_DIR}"
              -EvidenceDir "${CMAKE_BINARY_DIR}/gate2_manifest_evidence")
+    set_tests_properties(gate2_manifest_consistency PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     message(STATUS "q8k parity harness: Q8_K byte-level verification targets enabled")
 endif()
 
