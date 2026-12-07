@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
+#include <atomic>
 #include <vector>
 
 namespace {
@@ -60,6 +62,35 @@ bool opens(const std::filesystem::path& path, bool expected) {
     reader.close();
     return actual == expected;
 }
+bool readsExact(const std::filesystem::path& path, uint64_t offset,
+                const std::vector<uint8_t>& expected) {
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.open(path.string(), error)) return false;
+    std::vector<uint8_t> actual(expected.size());
+    const bool ok = reader.readLogicalRange(offset, actual.size(), actual.data(), error);
+    reader.close();
+    return ok && actual == expected;
+}
+bool concurrentReadsExact(const std::filesystem::path& path,
+                          const std::vector<uint8_t>& expected) {
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.open(path.string(), error)) return false;
+    std::atomic<bool> ok{true};
+    std::vector<std::thread> workers;
+    for (unsigned i = 0; i < 8; ++i) {
+        workers.emplace_back([&] {
+            std::vector<uint8_t> actual(expected.size());
+            std::string localError;
+            if (!reader.readLogicalRange(0, actual.size(), actual.data(), localError) ||
+                actual != expected) ok.store(false, std::memory_order_relaxed);
+        });
+    }
+    for (auto& worker : workers) worker.join();
+    reader.close();
+    return ok.load(std::memory_order_relaxed);
+}
 }
 
 int main() {
@@ -78,6 +109,8 @@ int main() {
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
+    check("raw-range-byte-exact", readsExact(path, 0, oneByte));
+    check("concurrent-identical-reads-byte-exact", concurrentReadsExact(path, oneByte));
 
     check("write-count-mismatch", writePackage(path, {{"tensor", 0, 1}},
         oneByte, oneRecord, 0));
