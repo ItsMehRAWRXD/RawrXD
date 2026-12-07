@@ -7,6 +7,7 @@ on:
       - 'Launch-RawrXD-Validated.ps1'
       - 'tests/launcher_original_compat_smoke.ps1'
       - 'src/win32app/Win32IDE_FileOps.cpp'
+      - 'tests/closure_wave/test_native_fileops_contract.py'
       - '.github/workflows/launcher-original-compat.yml'
   workflow_dispatch:
 
@@ -35,3 +36,6 @@ jobs:
         run: |
           & .\tests\launcher_original_compat_smoke.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Fail-closed editor atomic-save/profile regression (source-level)
+        shell: pwsh
+        run: python -m unittest discover -s tests/closure_wave -p test_native_fileops_contract.py -v
