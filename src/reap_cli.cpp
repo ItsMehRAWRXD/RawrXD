@@ -2879,22 +2879,47 @@ static int selfContained(int argc, char** argv) {
 static int selfContainedReadRange(int argc, char** argv) {
     if (argc < 5) { usage(); return 2; }
     const std::string package = argv[2];
-    const uint64_t offset = std::strtoull(argv[3], nullptr, 10);
-    const uint64_t bytes = std::strtoull(argv[4], nullptr, 10);
-    if (bytes > (1ull << 30)) { std::cerr << "REAPSELF_RANGE_TOO_LARGE\n"; return 2; }
+    uint64_t offset = 0, bytes = 0;
+    try {
+        const std::string offsetText = argv[3], bytesText = argv[4];
+        size_t offsetUsed = 0, bytesUsed = 0;
+        if (offsetText.empty() || bytesText.empty() || offsetText.front() == '-' || bytesText.front() == '-')
+            throw std::invalid_argument("negative or empty range");
+        offset = std::stoull(offsetText, &offsetUsed, 10);
+        bytes = std::stoull(bytesText, &bytesUsed, 10);
+        if (offsetUsed != offsetText.size() || bytesUsed != bytesText.size())
+            throw std::invalid_argument("trailing range characters");
+    } catch (const std::exception&) {
+        std::cerr << "REAPSELF_RANGE_ARGUMENT_INVALID\\n";
+        return 2;
+    }
+    if (bytes > (1ull << 30) || offset > UINT64_MAX - bytes) {
+        std::cerr << "REAPSELF_RANGE_TOO_LARGE_OR_OVERFLOW\\n";
+        return 2;
+    }
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
-    if (!reader.open(package, error)) { std::cerr << "REAPSELF_OPEN_FAILED: " << error << "\n"; return 4; }
-    std::vector<uint8_t> data(static_cast<size_t>(bytes));
-    if (!reader.readLogicalRange(offset, bytes, data.data(), error)) {
-        std::cerr << "REAPSELF_RANGE_FAILED: " << error << "\n"; return 4;
+    if (!reader.open(package, error)) { std::cerr << "REAPSELF_OPEN_FAILED: " << error << "\\n"; return 4; }
+    std::array<uint8_t, 64 * 1024> window{};
+    uint64_t hash = 1469598103934665603ull;
+    uint64_t completed = 0;
+    while (completed < bytes) {
+        const size_t take = static_cast<size_t>((std::min)(
+            uint64_t(window.size()), bytes - completed));
+        if (!reader.readLogicalRange(offset + completed, take, window.data(), error)) {
+            std::cerr << "REAPSELF_RANGE_FAILED: " << error << "\\n"; return 4;
+        }
+        for (size_t i = 0; i < take; ++i) {
+            hash ^= window[i];
+            hash *= 1099511628211ull;
+        }
+        completed += take;
     }
-    std::cout << "{\"status\":\"REAPSELF_RANGE_OK\",\"package\":"
-              << json_quote(package) << ",\"offset\":" << offset
-              << ",\"bytes\":" << bytes << ",\"records\":"
-              << reader.recordCount() << ",\"metadata_bytes\":"
-              << reader.metadataJson().size() << ",\"hash\":"
-              << Deep2::ReapSelf::BlockHash(data.data(), data.size()) << "}\n";
+    std::cout << "{\\"status\\":\\"REAPSELF_RANGE_OK\\",\\"package\\":"
+              << json_quote(package) << ",\\"offset\\":" << offset
+              << ",\\"bytes\\":" << bytes << ",\\"records\\":"
+              << reader.recordCount() << ",\\"metadata_bytes\\":"
+              << reader.metadataJson().size() << ",\\"hash\\":" << hash << "}\\n";
     return 0;
 }
 
