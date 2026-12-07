@@ -176,6 +176,21 @@ public:
     std::size_t restoreAllFromNVMe();
     std::size_t promoteManyToGPU(const std::vector<TensorId>& ids);
     std::size_t demoteManyToRAM(const std::vector<TensorId>& ids);
+    bool patchExists(PatchId id) const;
+    bool patchEnabled(PatchId id) const;
+    std::size_t patchSize(PatchId id) const;
+    TensorId patchTensor(PatchId id) const;
+    std::size_t patchCount() const;
+    bool clearPatches();
+    bool removeTensor(TensorId id);
+    bool evictAll();
+    bool evictResidency(Residency tier);
+    std::vector<TensorId> residentTensorIds(Residency tier) const;
+    std::size_t residentBytes(Residency tier) const;
+    bool setStorageBacking(TensorId id, std::uint64_t offset);
+    bool isStorageBacked(TensorId id) const;
+    std::uint64_t storageOffset(TensorId id) const;
+    bool markClean(TensorId id);
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
