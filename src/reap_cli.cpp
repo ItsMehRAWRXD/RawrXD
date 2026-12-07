@@ -2547,7 +2547,13 @@ static int selfContained(int argc, char** argv) {
     // Duplicate names would make the package unreadable and ambiguous to callers.
     std::map<std::string, std::pair<uint64_t, uint64_t>> tensorSourceRanges;
     std::vector<std::pair<uint64_t, uint64_t>> tensorRanges;
-    tensorRanges.reserve(manifest["tensors"].size());
+    try {
+        tensorRanges.reserve(manifest["tensors"].size());
+    } catch (const std::bad_alloc&) {
+        std::cerr << "REAP_SELFCONTAINED_TENSOR_RANGE_ALLOCATION_FAILED\\n";
+        return 5;
+    }
+    try {
     for (const auto& tensor : manifest["tensors"]) {
         const std::string name = tensor.value("name", std::string{});
         const uint64_t offset = tensor.value("offset", uint64_t{0});
@@ -2567,6 +2573,10 @@ static int selfContained(int argc, char** argv) {
             std::cerr << "REAP_SELFCONTAINED_DUPLICATE_TENSOR_NAME: " << name << "\\n";
             return 4;
         }
+    }
+    } catch (const std::bad_alloc&) {
+        std::cerr << "REAP_SELFCONTAINED_TENSOR_DIRECTORY_ALLOCATION_FAILED\\n";
+        return 5;
     }
     std::sort(tensorRanges.begin(), tensorRanges.end());
     for (size_t i = 1; i < tensorRanges.size(); ++i) {
