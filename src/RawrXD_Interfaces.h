@@ -2,7 +2,15 @@
 #define RAWRXD_INTERFACES_H
 
 #pragma once
+#ifdef _WIN32
 #include <windows.h>
+#else
+// Opaque window handle for the renderer interface on non-Windows builds
+// (same shape as the Win32 declaration).
+struct HWND__;
+typedef HWND__* HWND;
+typedef unsigned int UINT;
+#endif
 #include <string>
 #include <vector>
 #include <map>

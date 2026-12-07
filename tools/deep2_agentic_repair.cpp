@@ -33,6 +33,11 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#define _popen popen
+#define _pclose pclose
+#endif
+
 #include "runtime_graph_executor.hpp"
 #include "deep2_tokenizer.hpp"
 

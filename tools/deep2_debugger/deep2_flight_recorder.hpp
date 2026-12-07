@@ -2,20 +2,38 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <string>
+#include <functional>
 #include <thread>
 #include <unordered_map>
 #include <utility>
 
 namespace rawrxd::debug {
+#ifdef _WIN32
 inline uint64_t clock_ms() noexcept { return GetTickCount64(); }
+#else
+inline uint64_t clock_ms() noexcept {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+inline void Sleep(unsigned long ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+#endif
+#ifdef _WIN32
 inline unsigned long tid() noexcept { return GetCurrentThreadId(); }
+#else
+inline unsigned long tid() noexcept {
+    return static_cast<unsigned long>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+}
+#endif
 
 // Per-process flight recorder. All file writes are serialized and flushed.
 // Do not place model prompts, source contents or tensor values in labels.
@@ -74,7 +92,17 @@ public:
     bool start(const wchar_t* path, uint32_t slowMs=5000,uint32_t pollMs=1000){
         std::lock_guard<std::mutex> lk(mu_);
         if(running_.load()||file_)return false;
+#ifdef _WIN32
         if(_wfopen_s(&file_,path,L"ab")!=0 || !file_)return false;
+#else
+        if(!path)return false;
+        char narrow[1024];
+        const size_t n=std::wcstombs(narrow,path,sizeof(narrow)-1);
+        if(n==static_cast<size_t>(-1))return false;
+        narrow[n<sizeof(narrow)?n:sizeof(narrow)-1]='\0';
+        file_=std::fopen(narrow,"ab");
+        if(!file_)return false;
+#endif
         slowThresholdMs_=slowMs?slowMs:5000;
         monitorPeriodMs_=pollMs?pollMs:1000;
         lastProgress_=clock_ms();lastReport_=0;

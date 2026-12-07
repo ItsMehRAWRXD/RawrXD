@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <atomic>
 #include <string>
 #include <map>
@@ -22,8 +23,14 @@ public:
         if (!path) return false;
         // Convert wide path to narrow for fopen
         char narrow[512];
+#ifdef _MSC_VER
         size_t conv = 0;
         wcstombs_s(&conv, narrow, sizeof(narrow), path, _TRUNCATE);
+#else
+        const size_t conv = std::wcstombs(narrow, path, sizeof(narrow) - 1);
+        if (conv == static_cast<size_t>(-1)) return false;
+        narrow[conv < sizeof(narrow) ? conv : sizeof(narrow) - 1] = '\0';
+#endif
         logFile_ = std::fopen(narrow, "w");
         if (!logFile_) return false;
         startTime_ = std::chrono::steady_clock::now();

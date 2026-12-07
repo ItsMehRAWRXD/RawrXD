@@ -2,6 +2,7 @@
 #include "model_loader/GGUFConstants.hpp"
 #include "utils/Diagnostics.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 #include <iostream>
@@ -898,12 +899,22 @@ bool StreamingGGUFLoader::LoadTensorSlice(const std::string& tensor_name,
     // Bypass msvcp140!istream::read -> local filebuf::xsgetn ABI skew.
     // Open a dedicated CRT FILE* and fread(dst, 1, n, fp) with element size 1.
     FILE* fp = nullptr;
-    if (fopen_s(&fp, path_it->second.c_str(), "rb") != 0 || fp == nullptr) {
+#ifdef _WIN32
+    if (fopen_s(&fp, path_it->second.c_str(), "rb") != 0) fp = nullptr;
+#else
+    fp = std::fopen(path_it->second.c_str(), "rb");
+#endif
+    if (fp == nullptr) {
         std::cerr << "[GGUF] LoadTensorSlice fopen failed: " << path_it->second << std::endl;
         data.clear();
         return false;
     }
-    if (_fseeki64(fp, static_cast<__int64>(absolute), SEEK_SET) != 0) {
+#ifdef _WIN32
+    const int seekRc = _fseeki64(fp, static_cast<__int64>(absolute), SEEK_SET);
+#else
+    const int seekRc = fseeko(fp, static_cast<off_t>(absolute), SEEK_SET);
+#endif
+    if (seekRc != 0) {
         std::cerr << "[GGUF] LoadTensorSlice seek failed off=" << absolute << std::endl;
         fclose(fp);
         data.clear();

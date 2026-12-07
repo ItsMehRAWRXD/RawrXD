@@ -86,7 +86,7 @@ public:
         // Read from file
         FILE* f = fopen(filePath, "rb");
         if (!f) {
-            _aligned_free(view.data_);
+            tensorview_aligned_free(view.data_);
             view.data_ = nullptr;
             view.ownsData_ = false;
             return view;
@@ -96,7 +96,7 @@ public:
         fclose(f);
 
         if (read != byteSize) {
-            _aligned_free(view.data_);
+            tensorview_aligned_free(view.data_);
             view.data_ = nullptr;
             view.ownsData_ = false;
         }

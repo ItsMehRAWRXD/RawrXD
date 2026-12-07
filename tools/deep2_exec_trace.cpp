@@ -345,7 +345,7 @@ int main(int argc, char* argv[])
                 produced > 0 ? (double)disp / (double)produced : 0.0);
     {
         // Read the true submission/wait/timing split from the dispatch layer.
-        const BackendStats b0 = BackendCounters();
+        const QuantDot::BackendStats b0 = QuantDot::BackendCounters();
         (void)b0;
     }
     std::printf("sample=%s\n", gen.size() > 80 ? gen.substr(0, 80).c_str() : gen.c_str());

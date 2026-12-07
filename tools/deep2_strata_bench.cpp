@@ -36,6 +36,7 @@
 #include "quant_dot_dispatch.hpp"
 #include "StrataExpertResidency.hpp"
 #include "universal_gguf.hpp"
+#include "PortablePageAlloc.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -296,16 +297,14 @@ static void MeasureTransferBandwidth(PcieCalib& c)
     const int kIters = 5;
     void* src = nullptr;
     void* dst = nullptr;
-#ifdef _WIN32
-    src = VirtualAlloc(nullptr, kBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    dst = VirtualAlloc(nullptr, kBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-#endif
+    src = rawrxd::PageAlloc(kBytes);
+    dst = rawrxd::PageAlloc(kBytes);
     if (!src || !dst)
     {
         if (src)
-            VirtualFree(src, 0, MEM_RELEASE);
+            rawrxd::PageFree(src, kBytes);
         if (dst)
-            VirtualFree(dst, 0, MEM_RELEASE);
+            rawrxd::PageFree(dst, kBytes);
         return;
     }
     std::memset(src, 0x5A, kBytes);
@@ -325,8 +324,8 @@ static void MeasureTransferBandwidth(PcieCalib& c)
     c.h2d_gbps = gib / (h2d_ms / 1e3);
     c.d2h_gbps = gib / (d2h_ms / 1e3);
     c.bytes_moved = 2.0 * (double)kBytes * kIters;
-    VirtualFree(src, 0, MEM_RELEASE);
-    VirtualFree(dst, 0, MEM_RELEASE);
+    rawrxd::PageFree(src, kBytes);
+    rawrxd::PageFree(dst, kBytes);
 }
 
 int main(int argc, char* argv[])

@@ -42,6 +42,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdarg>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>

@@ -16,6 +16,7 @@
 #include "deep2/QuantKernelRegistry.hpp"
 #include "deep2/GGUFLoader.hpp"
 
+#include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>

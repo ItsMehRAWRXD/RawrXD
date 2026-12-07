@@ -55,7 +55,9 @@ struct SubmissionSnapshots {
 #include "quant_dot_dispatch.hpp"
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 using namespace RawrXD::Deep2;  // Universal / RuntimeGraph / QuantDot
 
@@ -365,7 +367,11 @@ int main(int argc, char** argv)
     std::vector<uint32_t> generated;
     std::FILE* logitsFile = nullptr;
     if (!logitsOut.empty()) {
+#ifdef _WIN32
         if (fopen_s(&logitsFile, logitsOut.c_str(), "wb") != 0) logitsFile = nullptr;
+#else
+        logitsFile = std::fopen(logitsOut.c_str(), "wb");
+#endif
     }
     const auto decT0 = std::chrono::steady_clock::now();
     uint32_t next = prompt.back();

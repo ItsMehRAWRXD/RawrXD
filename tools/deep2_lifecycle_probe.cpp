@@ -29,7 +29,9 @@
 #include "quant_dot_dispatch.hpp"
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 using namespace RawrXD::Deep2;  // Universal / RuntimeGraph / QuantDot
 

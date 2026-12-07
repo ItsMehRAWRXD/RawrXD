@@ -11,6 +11,7 @@
 #include "ReapRingOwnership.hpp"
 #include "ReapMlaGeometry.hpp"
 #include "deep2_sha256.hpp"
+#include "PortablePageAlloc.hpp"
 #include "core/log_toggle.hpp"
 #include "../telemetry/RawrxdPerfV1.hpp"
 
@@ -472,15 +473,14 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     const size_t allocSize = testBytes > 0 ? testBytes : 4096;
     const size_t alignedSize = (allocSize + 4095ULL) & ~4095ULL;
 
-    // Use VirtualAlloc for guaranteed page-aligned allocation (≥64 KiB alignment).
-    void* hostPtr = VirtualAlloc(nullptr, alignedSize,
-                                 MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    // Page-aligned host allocation (VirtualAlloc on Windows, mmap on POSIX).
+    void* hostPtr = rawrxd::PageAlloc(alignedSize);
     if (!hostPtr) return r;
 
     auto fpGetMemProps = reinterpret_cast<PFN_vkGetMemoryHostPointerPropertiesEXT>(
         vkGetDeviceProcAddr(device_, "vkGetMemoryHostPointerPropertiesEXT"));
     if (!fpGetMemProps) {
-        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        rawrxd::PageFree(hostPtr, alignedSize);
         return r;
     }
 
@@ -490,7 +490,7 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
                                   hostPtr, &props);
     r.hostPointerQueryResult = static_cast<int32_t>(qr);
     if (qr != VK_SUCCESS) {
-        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        rawrxd::PageFree(hostPtr, alignedSize);
         return r;
     }
     r.memoryTypeBits = props.memoryTypeBits;
@@ -515,7 +515,7 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
         }
     }
     if (memType == UINT32_MAX) {
-        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        rawrxd::PageFree(hostPtr, alignedSize);
         r.importMemoryResult = static_cast<int32_t>(VK_ERROR_INCOMPATIBLE_DRIVER);
         return r;
     }
@@ -535,7 +535,7 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     VkResult ar = vkAllocateMemory(device_, &ai, nullptr, &importedMemory);
     r.importMemoryResult = static_cast<int32_t>(ar);
     if (ar != VK_SUCCESS) {
-        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        rawrxd::PageFree(hostPtr, alignedSize);
         return r;
     }
 
@@ -549,7 +549,7 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     VkResult br = vkCreateBuffer(device_, &bi, nullptr, &buffer);
     if (br != VK_SUCCESS) {
         vkFreeMemory(device_, importedMemory, nullptr);
-        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        rawrxd::PageFree(hostPtr, alignedSize);
         r.bindResult = static_cast<int32_t>(br);
         return r;
     }
@@ -559,7 +559,7 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
 
     vkDestroyBuffer(device_, buffer, nullptr);
     vkFreeMemory(device_, importedMemory, nullptr);
-    VirtualFree(hostPtr, 0, MEM_RELEASE);
+    rawrxd::PageFree(hostPtr, alignedSize);
     return r;
 }
 
