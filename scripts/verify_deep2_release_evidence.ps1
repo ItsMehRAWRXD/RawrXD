@@ -62,7 +62,7 @@ try {
             $artifact = [string]$receipt.artifact
             if ($artifact -cnotmatch '^[a-zA-Z0-9_.-]+$' -or
                 $artifact -eq '.' -or $artifact -eq '..' -or
-                $artifact -imatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$') {
+                $artifact -imatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$') {
                 throw 'unsafe or missing artifact basename'
             }
             $artifactPath = Join-Path $EvidenceDir $artifact
