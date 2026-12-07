@@ -4363,7 +4363,7 @@ endif()
 # kernel optimisation is trusted: a "faster" kernel that dequantizes wrongly is
 # worse than a slow one.
 # ---------------------------------------------------------------------------
-if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_q5_0_parity.cpp")
+if(TARGET ggml-base AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_q5_0_parity.cpp")
     add_executable(deep2_q5_0_parity
         tests/deep2_q5_0_parity.cpp
         ${CMAKE_SOURCE_DIR}/src/deep2/QuantKernelRegistry.cpp
@@ -4375,6 +4375,7 @@ if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_q5_0_parity.cpp")
         ${CMAKE_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
     )
+    target_link_libraries(deep2_q5_0_parity PRIVATE ggml-base)
     target_compile_features(deep2_q5_0_parity PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(deep2_q5_0_parity PRIVATE /EHsc /std:c++20)

@@ -8,7 +8,7 @@
 // Pass criteria: severe ≤ 1e-4 relative AND exact agreement between the two
 // published kernels.  Fails loudly if either is violated.
 // ============================================================================
-#include "../deep2/QuantKernelRegistry.hpp"
+#include "deep2/QuantKernelRegistry.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -20,14 +20,6 @@ using namespace Deep2;
 using Deep2::GEMVKernelFn;
 using Deep2::DequantKernelFn;
 
-// The Q5_0 path never calls the sovereign FP16 MASM kernel. Provide a local
-// definition so the parity binary links without the .asm library. This is a
-// test-only stub; the engine links the real sovereign_fp16_gemv.asm.
-extern "C" void Deep2_FP16_GEMV(const void* /*weights*/, const float* /*input*/,
-                                float* /*output*/, unsigned int rows,
-                                unsigned int /*cols*/) {
-    (void)rows;  // intentionally unused: no FP16 tensor in this test
-}
 
 static uint16_t f32_to_f16_ref(float f) {
     // Minimal IEEE-754 round-to-nearest-even F32->F16 (enough for a test).
@@ -104,9 +96,9 @@ static Q5BlockRef packQ5_0(const float* src, size_t count /* <= 32 */) {
         if (q < 0) q = 0;
         if (q > 31) q = 31;
         const uint32_t uq = uint32_t(q);
-        // low 4 bits alternate into the same byte
-        if (i % 2 == 0) b.qs[i / 2] |= uint8_t((uq & 0x0Fu));
-        else            b.qs[i / 2] |= uint8_t((uq & 0x0Fu) << 4);
+        // GGML stores elements 0..15 in low nibbles, 16..31 in high nibbles
+        if (i < 16) b.qs[i] |= uint8_t(uq & 0x0Fu);
+        else        b.qs[i - 16] |= uint8_t((uq & 0x0Fu) << 4);
         // high bit into qh[i/8] bit (i%8)
         b.qh[i / 8] |= uint8_t((uq >> 4) & 0x01u) << (i % 8);
     }
@@ -120,8 +112,8 @@ static Q5BlockRef packQ5_0(const float* src, size_t count /* <= 32 */) {
 static void refDequantQ5_0(const Q5BlockRef& b, float* dst) {
     const float d = f16_to_f32_ref(b.d);
     for (int i = 0; i < 32; ++i) {
-        const int lo = (i % 2 == 0) ? (b.qs[i / 2] & 0x0F)
-                                    : (b.qs[i / 2] >> 4);
+        const int lo = (i < 16) ? (b.qs[i] & 0x0F)
+                                : (b.qs[i - 16] >> 4);
         const int hi = (b.qh[i / 8] >> (i % 8)) & 0x01;
         const int q = (lo | (hi << 4)) - 16;      // <-- THE SIGNED OFFSET
         dst[i] = d * float(q);
