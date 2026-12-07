@@ -2888,6 +2888,29 @@ public:
                 error = "REAPSELF writer payload contains unowned bytes";
                 return false;
             }
+            uint64_t totalFileBytes = 18;
+            const auto addFileBytes = [&](uint64_t amount) {
+                if (totalFileBytes > static_cast<uint64_t>(INT64_MAX) ||
+                    amount > static_cast<uint64_t>(INT64_MAX) - totalFileBytes)
+                    return false;
+                totalFileBytes += amount;
+                return true;
+            };
+            if (!addFileBytes(metadataJson.size()) || !addFileBytes(sizeof(uint32_t)) ||
+                !addFileBytes(payload.size()) || !addFileBytes(sizeof(uint32_t)) ||
+                !addFileBytes(uint64_t(records.size()) * 29u) ||
+                !addFileBytes(sizeof(uint32_t))) {
+                error = "REAPSELF writer total file extent exceeds seekable format range";
+                return false;
+            }
+            for (const auto& tensor : canonicalTensors) {
+                if (!addFileBytes(sizeof(uint32_t)) ||
+                    !addFileBytes(tensor.name.size()) ||
+                    !addFileBytes(2u * sizeof(uint64_t))) {
+                    error = "REAPSELF writer tensor directory extent overflow";
+                    return false;
+                }
+            }
         } catch (...) {
             error = "REAPSELF writer validation allocation failed";
             return false;
