@@ -138,9 +138,10 @@ Not promoted by this checkpoint. The package writer/reader round-trip is not evi
 
 ### Verification state at this checkpoint
 
-- Branch HEAD: `83157ba63138dcafcba28ae4d08f91c390b83f70`.
-- REAPSELF standalone regression workflow: queued at publication time.
-- Native Win32 no-dependency workflow: queued at publication time.
+- Source implementation HEAD before this ledger-only commit: `83157ba63138dcafcba28ae4d08f91c390b83f70`.
+- Ledger-only branch HEAD: `221fe94ba8457a1bdeaadf9e0a7f68702f6b6634`.
+- REAPSELF standalone regression workflow for the implementation HEAD: queued at publication time.
+- Native Win32 no-dependency workflow for the implementation HEAD: queued at publication time.
 - No build or CTest result is claimed for this HEAD.
 - `PROMOTE=0 CERTIFIED=0 RELEASE=HELD`.
 
