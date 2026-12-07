@@ -961,8 +961,19 @@ struct StreamingDecoder {
                 uint64_t baseLo=0, basePo=0;
                 uint32_t baseDec=0, baseEb=0, baseRef=0;
                 Enc baseEnc{};
-                if (!readRecord(ref,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
-                    baseDec!=dec) return fail();
+                // Admission must enforce the same 64-hop dictionary bound
+                // as resolve(), rather than accepting packages no reader can
+                // reconstruct. Every hop points to an earlier record.
+                uint64_t target = ref;
+                unsigned hops = 1;
+                for (;;) {
+                    if (!readRecord(target,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
+                        baseDec!=dec) return fail();
+                    if (baseEnc!=Enc::Dictionary) break;
+                    if (hops>=64 || baseEb!=0 || baseRef>=target) return fail();
+                    target=baseRef;
+                    ++hops;
+                }
             }
             expectedLogical+=dec;
             expectedPayload+=eb;
