@@ -1014,8 +1014,11 @@ public:
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
-            if(directoryUsed>directoryBudget_ || nameBytes>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
-            directoryUsed+=nameBytes;
+            const uint64_t nameStorage=uint64_t(nameBytes)*2u;
+            if(directoryUsed>directoryBudget_ || nameStorage>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
+            // One copy belongs to Tensor::name and one to the duplicate-name
+            // set. The hash-node and string-object overhead was reserved above.
+            directoryUsed+=nameStorage;
             Tensor t; t.name.resize(nameBytes);
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
