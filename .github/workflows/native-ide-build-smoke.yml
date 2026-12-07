@@ -6,11 +6,21 @@ on:
     paths:
       - 'src/win32app/**'
       - 'CMakeLists.txt'
+      - 'STARTUP.ps1'
+      - 'STARTUP.bat'
+      - 'Launch-RawrXD.ps1'
+      - 'Launch-RawrXD-Canonical.cmd'
+      - 'Launch_RawrXD_IDE.bat'
       - '.github/workflows/native-ide-build-smoke.yml'
   pull_request:
     paths:
       - 'src/win32app/**'
       - 'CMakeLists.txt'
+      - 'STARTUP.ps1'
+      - 'STARTUP.bat'
+      - 'Launch-RawrXD.ps1'
+      - 'Launch-RawrXD-Canonical.cmd'
+      - 'Launch_RawrXD_IDE.bat'
       - '.github/workflows/native-ide-build-smoke.yml'
 
 permissions:
@@ -46,6 +56,37 @@ jobs:
           "SIZE=$($exe.Length)" | Out-File -Encoding ascii -Append native-build-receipt.txt
           "CERTIFIED=0" | Out-File -Encoding ascii -Append native-build-receipt.txt
           Get-Content native-build-receipt.txt
+      - name: Verify original and canonical launchers resolve to the actual built binary
+        shell: pwsh
+        run: |
+          $build = (Resolve-Path -LiteralPath build-native-smoke).ProviderPath
+          $binaries = @(Get-ChildItem -Path $build -Recurse -File -Filter RawrXD-Win32IDE-Native.exe)
+          if ($binaries.Count -eq 0) { throw "NATIVE_IDE_BINARY_NOT_FOUND" }
+          $launcherNames = @('STARTUP.ps1','Launch-RawrXD.ps1',
+                             'STARTUP.bat','Launch-RawrXD-Canonical.cmd','Launch_RawrXD_IDE.bat')
+          $firstHash = $null
+          foreach ($name in $launcherNames) {
+            $script = Join-Path (Get-Location).Path $name
+            if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
+              throw "MISSING_ORIGINAL_LAUNCHER_$name"
+            }
+            $output = @(& $script -BuildDir $build -ResolveOnly)
+            if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1) {
+              throw "LAUNCHER_RESOLUTION_FAILED_$name"
+            }
+            $resolved = [IO.Path]::GetFullPath(([string]$output[0]).Trim())
+            $matched = @($binaries | Where-Object { $_.FullName -eq $resolved })
+            if ($matched.Count -ne 1) { throw "LAUNCHER_NOT_USING_BUILT_IDE_$name" }
+            $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $resolved).Hash
+            if ($null -ne $firstHash -and $sha -ne $firstHash) {
+              throw "LAUNCHER_BINARY_IDENTITY_MISMATCH_$name"
+            }
+            $firstHash = $sha
+            "LAUNCHER_RESOLVED_$name=$resolved" | Out-File -Encoding ascii -Append native-build-receipt.txt
+          }
+          "LAUNCHER_SOURCE_SHA=$env:GITHUB_SHA" | Out-File -Encoding ascii -Append native-build-receipt.txt
+          "LAUNCHER_TARGET_SHA256=$firstHash" | Out-File -Encoding ascii -Append native-build-receipt.txt
+          "LAUNCHER_RESOLUTION=PASS_NOT_GUI_CERTIFIED" | Out-File -Encoding ascii -Append native-build-receipt.txt
       - name: Native process launch smoke (no model, no GUI certification)
         shell: pwsh
         run: |
