@@ -987,7 +987,8 @@ public:
         if(metadataBytes>directoryBudget_||metadataBytes>packageBytes||
            metadataBytes>SIZE_MAX){error="REAPSELF metadata budget exceeded";close();return false;}
         uint64_t directoryUsed=metadataBytes;
-        metadata_.resize(static_cast<size_t>(metadataBytes));
+        try { metadata_.resize(static_cast<size_t>(metadataBytes)); }
+        catch (...) { error="REAPSELF metadata allocation failed";close();return false; }
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
             error = "REAPSELF metadata truncated"; close(); return false;
         }
@@ -1008,9 +1009,10 @@ public:
             error="REAPSELF tensor directory budget exceeded";close();return false;
         }
         directoryUsed+=tensorStorage+hashStorage;
-        tensors_.reserve(tensorCount);
-        std::unordered_set<std::string> tensorNames;
-        tensorNames.reserve(tensorCount);
+        try {
+            tensors_.reserve(tensorCount);
+            tensorNames.reserve(tensorCount);
+        } catch (...) { error="REAPSELF tensor directory allocation failed";close();return false; }
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
