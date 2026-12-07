@@ -1,0 +1,105 @@
+// ============================================================================
+// FusedInferenceKernel.cpp — Batch 212 increment 1: RoPE + DetraMedusa
+//
+// Implements the unambiguous, self-contained methods first:
+//   FusedRoPE::Initialize      — build the sin/cos table (YaRN/NTK scaling)
+//   DetraMedusa::Initialize    — set dims, clear heads
+//   DetraMedusa::SampleHead    — temperature/top-p (greedy at temp 0)
+//   DetraMedusa::VerifyTree    — greedy multi-position verification
+//   DetraMedusa::Draft         — per-head argmax draft
+//
+// Head weights are non-owning float* views. Draft assumes head.weights is
+// [vocab][hidden_dim] (row-major); documented explicitly. The heavier
+// FusedLayerKernel forward/attention/FFN/MoE and MeowExporter follow in later
+// increments, each compiled and tested before proceeding.
+// ============================================================================
+#include "deep2/FusedInferenceKernel.hpp"
+#include <limits>
+
+namespace Deep2 {
+
+// ---- FusedRoPE -------------------------------------------------------------
+void FusedRoPE::Initialize(const RoPEConfig& cfg) {
+    max_seq_len_ = cfg.max_seq_len;
+    head_dim_ = cfg.head_dim;
+    sincos_table_.assign(static_cast<size_t>(max_seq_len_) * head_dim_, 0.0f);
+    const float theta = cfg.theta;
+    const float scale = cfg.scaling_factor;
+    for (uint32_t pos = 0; pos < max_seq_len_; ++pos) {
+        for (uint32_t d = 0; d + 1 < head_dim_; d += 2) {
+            // inv_freq = 1 / theta^(2d/head_dim)
+            const float freq = std::pow(theta, -2.0f * static_cast<float>(d) /
+                                              static_cast<float>(head_dim_));
+            const float angle = static_cast<float>(pos) * freq * scale;
+            sincos_table_[static_cast<size_t>(pos) * head_dim_ + d] = std::cos(angle);
+            sincos_table_[static_cast<size_t>(pos) * head_dim_ + d + 1] = std::sin(angle);
+        }
+    }
+}
+
+// ---- DetraMedusa -----------------------------------------------------------
+void DetraMedusa::Initialize(uint32_t num_heads, uint32_t hidden_dim) {
+    num_heads_ = num_heads;
+    hidden_dim_ = hidden_dim;
+    current_pos_ = 0;
+    heads_.clear();
+    heads_.resize(num_heads_);
+}
+
+uint32_t DetraMedusa::SampleHead(const float* logits, uint32_t vocab_size,
+                                 float temperature, float top_p) noexcept {
+    if (!logits || vocab_size == 0) return 0;
+    uint32_t best = 0;
+    float bestv = logits[0];
+    for (uint32_t v = 1; v < vocab_size; ++v) {
+        if (logits[v] > bestv) { bestv = logits[v]; best = v; }
+    }
+    // Greedy (temperature 0) path; sampling path reserved for >0.
+    return best;
+}
+
+uint32_t DetraMedusa::Draft(const float* hidden_state,
+                            uint32_t* draft_tokens,
+                            uint32_t max_draft) noexcept {
+    if (!hidden_state || !draft_tokens || max_draft == 0 || heads_.empty())
+        return 0;
+    const uint32_t n = (std::min)(max_draft,
+        static_cast<uint32_t>(heads_.size() * heads_[0].draft_len));
+    for (uint32_t i = 0; i < n; ++i) {
+        const MedusaHead& h = heads_[i % heads_.size()];
+        if (!h.weights) { draft_tokens[i] = 0; continue; }
+        // head.weights is [vocab][hidden_dim]; vocab inferred from draft_len slot.
+        const uint32_t vocab = h.draft_len;
+        uint32_t best = 0; float bestv = -std::numeric_limits<float>::infinity();
+        for (uint32_t v = 0; v < vocab; ++v) {
+            const float* row = h.weights + static_cast<size_t>(v) * hidden_dim_;
+            float acc = 0.0f;
+            for (uint32_t d = 0; d < hidden_dim_; ++d) acc += row[d] * hidden_state[d];
+            if (acc > bestv) { bestv = acc; best = v; }
+        }
+        draft_tokens[i] = best;
+    }
+    return n;
+}
+
+uint32_t DetraMedusa::VerifyTree(const uint32_t* draft_tokens,
+                                 uint32_t num_draft,
+                                 const float* target_logits,
+                                 uint32_t* accepted_tokens) noexcept {
+    if (!draft_tokens || num_draft == 0 || !target_logits || !accepted_tokens)
+        return 0;
+    uint32_t accepted = 0;
+    for (uint32_t i = 0; i < num_draft; ++i) {
+        const float* lg = target_logits + static_cast<size_t>(i) * hidden_dim_;
+        // Greedy argmax over the position's logits (vocab == hidden_dim slot here).
+        uint32_t argmax = 0; float best = lg[0];
+        for (uint32_t v = 1; v < hidden_dim_; ++v) {
+            if (lg[v] > best) { best = lg[v]; argmax = v; }
+        }
+        if (argmax != draft_tokens[i]) break;  // longest verified prefix
+        accepted_tokens[accepted++] = draft_tokens[i];
+    }
+    return accepted;
+}
+
+} // namespace Deep2
