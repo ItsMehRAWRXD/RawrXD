@@ -951,7 +951,7 @@ void IDEWindow::OnSaveFile()
         ofn.nMaxFile = sizeof(szFile) / sizeof(wchar_t);
         ofn.lpstrFilter = L"PowerShell Scripts (*.ps1)\0*.ps1\0All Files (*.*)\0*.*\0";
         ofn.nFilterIndex = 1;
-        ofn.Flags = OFN_OVERWRITEPROMPT;
+        ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
         ofn.lpstrDefExt = L"ps1";
         
         if (!GetSaveFileNameW(&ofn)) {
@@ -968,6 +968,10 @@ void IDEWindow::OnSaveFile()
     if (file.is_open()) {
         file << buffer.data();
         file.close();
+        if (!file) {
+            SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Save failed: write or close error");
+            return;
+        }
         isModified_ = false;
         
         std::wstring msg = L"File saved: " + currentFilePath_;
@@ -981,6 +985,8 @@ void IDEWindow::OnSaveFile()
             if (lastSlash != std::wstring::npos) fileName = fileName.substr(lastSlash+1);
             UpdateTabTitle(activeTabId_, fileName);
         }
+    } else {
+        SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Save failed: cannot open file");
     }
 }
 
