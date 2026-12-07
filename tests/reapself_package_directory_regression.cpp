@@ -221,6 +221,21 @@ bool concurrentReadsExact(const std::filesystem::path& path,
 
 int main() {
     using Deep2::ReapSelf::PackageReader;
+
+    const auto root = std::filesystem::temp_directory_path();
+    const auto stem = "rawrxd-reapself-directory-" +
+        std::to_string(static_cast<unsigned long long>(
+            std::filesystem::file_time_type::clock::now().time_since_epoch().count()));
+    const auto path = root / (stem + ".reapsc");
+    const auto cleanup = [&] { std::error_code ec; std::filesystem::remove(path, ec); };
+    const std::vector<uint8_t> oneByte{0x5a};
+    const std::vector<Record> oneRecord{{0, 0, 1, 1, 0, 0}};
+    int failures = 0;
+    auto check = [&](const char* name, bool ok) {
+        if (!ok) { std::fprintf(stderr, "FAIL %s\n", name); ++failures; }
+    };
+
+    using Deep2::ReapSelf::PackageReader;
     check("worker-default-hardware", PackageReader::resolveWorkerCount(8, nullptr) == 8);
     check("worker-default-minimum", PackageReader::resolveWorkerCount(0, nullptr) == 4);
     check("worker-default-maximum", PackageReader::resolveWorkerCount(64, nullptr) == 16);
@@ -245,18 +260,6 @@ int main() {
     check("concurrent-pool-callers-both-complete", poolCalls.load() == 8);
     poolReader.close();
 
-    const auto root = std::filesystem::temp_directory_path();
-    const auto stem = "rawrxd-reapself-directory-" +
-        std::to_string(static_cast<unsigned long long>(
-            std::filesystem::file_time_type::clock::now().time_since_epoch().count()));
-    const auto path = root / (stem + ".reapsc");
-    const auto cleanup = [&] { std::error_code ec; std::filesystem::remove(path, ec); };
-    const std::vector<uint8_t> oneByte{0x5a};
-    const std::vector<Record> oneRecord{{0, 0, 1, 1, 0, 0}};
-    int failures = 0;
-    auto check = [&](const char* name, bool ok) {
-        if (!ok) { std::fprintf(stderr, "FAIL %s\n", name); ++failures; }
-    };
     std::atomic<uint64_t> snapshotBucket{0};
     bool earlySnapshots = false;
     for (uint64_t request = 1; request < 20; ++request)
