@@ -1,0 +1,75 @@
+"""Filesystem-level git regression for read-only closure change-overlap analyzer."""
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).resolve().parents[2] / 'scripts' / 'closure' / 'inspect_concurrent_branches.py'
+spec = importlib.util.spec_from_file_location('conflicts', SCRIPT)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+def run(root, *args):
+    return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
+
+class GitOverlapTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        run(self.repo, 'init', '-q')
+        run(self.repo, 'config', 'user.email', 'test@example.invalid')
+        run(self.repo, 'config', 'user.name', 'Fixture')
+        (self.repo / 'shared.txt').write_text('original\n', encoding='utf-8')
+        run(self.repo, 'add', '.')
+        run(self.repo, 'commit', '-qm', 'initial')
+        self.original = run(self.repo, 'rev-parse', 'HEAD')
+        run(self.repo, 'branch', 'base')
+        run(self.repo, 'branch', 'proposed')
+        run(self.repo, 'branch', 'peer')
+
+    def change(self, branch, file, value):
+        run(self.repo, 'checkout', '-q', branch)
+        (self.repo / file).write_text(value, encoding='utf-8')
+        run(self.repo, 'add', '.')
+        run(self.repo, 'commit', '-qm', 'fixture change')
+
+    def test_detects_parallel_file_overlap_without_modifying_git(self):
+        self.change('proposed', 'shared.txt', 'proposed\n')
+        self.change('peer', 'shared.txt', 'peer\n')
+        before = run(self.repo, 'status', '--porcelain')
+        report = module.inspect(self.repo, 'base', 'proposed', ['peer'])
+        self.assertEqual(report['peers'][0]['overlap'], ['shared.txt'])
+        self.assertFalse(report['safe_to_merge'])
+        self.assertEqual(run(self.repo, 'status', '--porcelain'), before)
+
+    def test_disjoint_changes_are_not_called_conflicts(self):
+        self.change('proposed', 'new-one.txt', 'one\n')
+        self.change('peer', 'new-two.txt', 'two\n')
+        report = module.inspect(self.repo, 'base', 'proposed', ['peer'])
+        self.assertEqual(report['peers'][0]['overlap'], [])
+        self.assertFalse(report['safe_to_merge'])
+
+    def test_moving_base_reports_stale_head(self):
+        self.change('proposed', 'other.txt', 'other\n')
+        self.change('base', 'shared.txt', 'advanced\n')
+        report = module.inspect(self.repo, 'base', 'proposed', [])
+        self.assertFalse(report['head_is_up_to_date'])
+        self.assertEqual(report['base_overlap'], [])
+
+    def test_same_file_changed_on_moving_base_warns(self):
+        self.change('proposed', 'shared.txt', 'proposed\n')
+        self.change('base', 'shared.txt', 'base\n')
+        report = module.inspect(self.repo, 'base', 'proposed', [])
+        self.assertEqual(report['base_overlap'], ['shared.txt'])
+
+    def test_names_with_spaces_remain_intact(self):
+        self.change('proposed', 'tensor owner.txt', 'proposed\n')
+        self.change('peer', 'tensor owner.txt', 'peer\n')
+        report = module.inspect(self.repo, 'base', 'proposed', ['peer'])
+        self.assertEqual(report['peers'][0]['overlap'], ['tensor owner.txt'])
+
+if __name__ == '__main__':
+    unittest.main()
