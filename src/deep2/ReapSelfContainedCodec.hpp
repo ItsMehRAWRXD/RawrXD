@@ -950,8 +950,16 @@ struct StreamingDecoder {
                 uint64_t baseLo=0, basePo=0;
                 uint32_t baseDec=0, baseEb=0, baseRef=0;
                 Enc baseEnc{};
-                if (!readRecord(ref,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
-                    baseDec!=dec) return fail();
+                uint64_t target = ref;
+                unsigned hops = 1;
+                for (;;) {
+                    if (!readRecord(target,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
+                        baseDec!=dec) return fail();
+                    if (baseEnc!=Enc::Dictionary) break;
+                    if (hops>=64 || baseEb!=0 || baseRef>=target) return fail();
+                    target=baseRef;
+                    ++hops;
+                }
             }
             expectedLogical+=dec;
             expectedPayload+=eb;
@@ -999,11 +1007,12 @@ struct StreamingDecoder {
             if (std::fread(payload.data(),1,eb,bin)!=size_t(eb)) return false;
         }
         BlockRec r; r.logicalOffset=lo; r.payloadOffset=0; r.decodedBytes=dec; r.encodedBytes=eb; r.ref=ref; r.enc=e;
-        std::vector<BlockRec> recs; recs.push_back(r);
-        Decoder d(payload, recs);
         std::vector<uint8_t> decoded;
-        try { if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false; }
-        catch (...) { return false; }
+        try {
+            std::vector<BlockRec> recs{r};
+            Decoder d(payload, recs);
+            if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        } catch (...) { return false; }
         out.swap(decoded);
         return true;
     }

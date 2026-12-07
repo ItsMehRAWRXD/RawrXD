@@ -94,10 +94,13 @@ inline Result Compare(const std::vector<float>& reference,
         const double a = reference[i];
         const double b = candidate[i];
         if (!std::isfinite(a) || !std::isfinite(b)) {
-            result.worstToken = i;
-            result.referenceLogit = a;
-            result.candidateLogit = b;
-            return result;
+            // Invalid input must not expose a partial distribution metric.
+            Result invalid{};
+            invalid.count = result.count;
+            invalid.worstToken = i;
+            invalid.referenceLogit = a;
+            invalid.candidateLogit = b;
+            return invalid;
         }
         const double error = b - a;
         const double absolute = std::abs(error);

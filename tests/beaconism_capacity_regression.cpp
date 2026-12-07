@@ -137,6 +137,15 @@ int main() {
     auto clonedReport = ownedReport;
     check(clonedReport.findings[0].code == "TEMPORARY_BEACON",
           "copied beacon report preserves source ownership");
+    check(owned.kv[0].key.empty() && owned.kv[0].value.empty(),
+          "ledger reset clears owned evidence storage");
+    ownedReport.blockedAt("BLOCK","phase","blocked");
+    ownedReport.add(static_cast<rawrxd::BeaconKind>(255),"bad","key","x","x");
+    ownedReport.reset();
+    check(ownedReport.clean() && ownedReport.count==0 && ownedReport.findings[0].code.empty(),
+          "report reset clears counters, flags and owned fields");
+    check(clonedReport.findings[0].code=="TEMPORARY_BEACON",
+          "report reset preserves independent copy");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }

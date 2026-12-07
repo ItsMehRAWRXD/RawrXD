@@ -31,7 +31,11 @@ struct BeaconLedger {
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
     void reset() noexcept {
-        // A new attestation must never inherit a prior request's evidence.
+        // Drop owned buffers as well as the logical session entries.
+        for (uint32_t i=0; i<256; ++i) {
+            std::string{}.swap(kv[i].key);
+            std::string{}.swap(kv[i].value);
+        }
         count = 0;
         overflow = false;
         invalidInput = false;
@@ -132,6 +136,18 @@ struct BeaconReport {
 
     BeaconReport() : count(0), missing(0), illegal(0), blocked(0),
                      overflow(false), invalidInput(false) {}
+
+    void reset() noexcept {
+        for (uint32_t i=0; i<256; ++i) {
+            std::string{}.swap(findings[i].code);
+            std::string{}.swap(findings[i].key);
+            std::string{}.swap(findings[i].expected);
+            std::string{}.swap(findings[i].message);
+            findings[i].kind=BeaconKind::Info;
+        }
+        count=missing=illegal=blocked=0;
+        overflow=invalidInput=false;
+    }
 
     void add(
         BeaconKind kind,

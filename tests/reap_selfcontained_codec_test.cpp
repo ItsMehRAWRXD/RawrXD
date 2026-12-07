@@ -324,6 +324,41 @@ int main() {
         }
     }
 
+    // Dictionary-chain admission and actual resolution must agree at the depth limit.
+    {
+        const std::string chain = base + "_chain";
+        auto writeChain = [&](uint32_t count) {
+            FILE* ix=std::fopen((chain+".idx").c_str(),"wb");
+            FILE* payload=std::fopen((chain+".bin").c_str(),"wb");
+            bool success=ix && payload;
+            if (success) success=std::fwrite("REAPSELF",1,8,ix)==8 && WU32(ix,2);
+            for (uint32_t i=0;success && i<count;++i) {
+                const uint8_t tag[4]={static_cast<uint8_t>(i?Enc::Dictionary:Enc::Zero),0,0,0};
+                success=WU64(ix,uint64_t(i)*4) && WU64(ix,0) && WU32(ix,4) &&
+                    WU32(ix,0) && WU32(ix,i?i-1:0) && std::fwrite(tag,1,4,ix)==4;
+            }
+            if (success) success=WU64(ix,count) && WU64(ix,0) && WU64(ix,0);
+            if (ix && std::fclose(ix)!=0) success=false;
+            if (payload && std::fclose(payload)!=0) success=false;
+            return success;
+        };
+        Chk(writeChain(65),"write 64-hop dictionary fixture");
+        {
+            StreamingDecoder decoder;
+            std::vector<uint8_t> out{42};
+            Chk(decoder.open(chain) && decoder.resolve(64,out) &&
+                out==std::vector<uint8_t>(4,0),"64-hop dictionary accepted and resolved");
+        }
+        Chk(writeChain(66),"write 65-hop dictionary fixture");
+        {
+            StreamingDecoder decoder;
+            Chk(!decoder.open(chain),"unresolvable dictionary depth rejected on admission");
+            Chk(!decoder.ok && !decoder.idx && !decoder.bin,"failed admission closes both files");
+        }
+        std::remove((chain+".idx").c_str());
+        std::remove((chain+".bin").c_str());
+    }
+
     // A valid footer cannot certify an empty stand-alone model package.
     {
         const std::string noBlocks = base + "_empty";
