@@ -264,8 +264,10 @@ void Win32IDE_DAPServer::serverLoop()
         int clientAddrLen = sizeof(clientAddr);
 
         SOCKET clientSocket = accept(m_serverSocket, (sockaddr*)&clientAddr, &clientAddrLen);
-        if (clientSocket == INVALID_SOCKET)
+        if (clientSocket == INVALID_SOCKET) {
+            if (!m_running || m_serverSocket == INVALID_SOCKET) break;
             continue;
+        }
 
         m_client.socket = clientSocket;
         m_client.nextSeq = 1;
