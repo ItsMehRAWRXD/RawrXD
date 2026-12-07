@@ -278,6 +278,8 @@ private:
     std::shared_ptr<ResidencyLifetime> lifetime_ = std::make_shared<ResidencyLifetime>();
     ResidencyConfig config_;
     bool initialized_ = false;
+    // Protected by mutex_: deny new admissions during Shutdown() worker drain.
+    bool shutdownAdmissionClosed_ = false;
 
     // Resident tensor registry
     std::map<std::string, ResidentTensor> residents_;
@@ -311,6 +313,9 @@ private:
 
     // Thread safety
     mutable std::mutex mutex_;
+    // Serialize Shutdown() without joining while holding the residency lock.
+    // Reentrant attempts return rather than deadlocking observer callbacks.
+    std::mutex shutdownMutex_;
     std::mutex prefetchMutex_;
     std::vector<std::future<void>> prefetchFutures_;
     std::set<std::pair<std::string, uint64_t>> pendingPrefetchKeys_; // prefetchMutex_ held
