@@ -142,19 +142,36 @@ jobs:
 
           mkdir $outDir -Force
 
-          # Native dependency-free binaries produced by this project
-          # (Qt-dependent surfaces are excluded from the native build).
-          Copy-Item "build_release/bin/Release/RawrXD-Chromatic.exe" -Destination "$outDir/" -ErrorAction SilentlyContinue
-          Copy-Item "build_release/bin/Release/quant_scalar_smoke.exe" -Destination "$outDir/" -ErrorAction SilentlyContinue
-
-          # Copy dependencies
-          Copy-Item "build_release/bin/Release/*.dll" -Destination "$outDir/" -Force -ErrorAction SilentlyContinue
-
-          $packaged = Get-ChildItem "$outDir" -Filter *.exe -ErrorAction SilentlyContinue
-          if (-not $packaged) {
-            Write-Error "No native executables found in build_release/bin/Release - nothing to package"
-            exit 1
+          # A quantization smoke-test executable is not the RawrXD IDE.
+          # Ship only when the actual native Windows GUI was built.
+          $nativeDir = "build_release/bin/Release"
+          $guiCandidates = @(
+            'RawrXD-Win32IDE-Native-Ext.exe',
+            'RawrXD-Win32IDE-Native.exe',
+            'RawrXD-Win32IDE.exe',
+            'RawrXD-Chromatic.exe'
+          )
+          $gui = $null
+          foreach ($name in $guiCandidates) {
+            $candidate = Join-Path $nativeDir $name
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+              $gui = $candidate
+              break
+            }
           }
+          if (-not $gui) {
+            throw "RELEASE_PACKAGE=FAIL: a native IDE binary was not built"
+          }
+          Copy-Item -LiteralPath $gui -Destination $outDir -ErrorAction Stop
+          Get-ChildItem -LiteralPath $nativeDir -Filter '*.dll' -File |
+            Copy-Item -Destination $outDir -Force -ErrorAction Stop
+
+          $assets = Join-Path $nativeDir 'share/rawrxd'
+          if (-not (Test-Path -LiteralPath $assets -PathType Container)) {
+            throw "RELEASE_PACKAGE=FAIL: installed shader/runtime registry assets missing"
+          }
+          New-Item -ItemType Directory -Path (Join-Path $outDir 'share') -Force | Out-Null
+          Copy-Item -LiteralPath $assets -Destination (Join-Path $outDir 'share') -Recurse -Force -ErrorAction Stop
 
           # Create manifest
           @"
