@@ -194,5 +194,14 @@ class GuiReceiptTest(unittest.TestCase):
             verifier.check_receipt(self.repo, self.receipt, self.source, 'Win32')
 
 
+    def test_future_timestamp_rejected(self):
+        self.record['observed_utc'] = (
+            datetime.datetime.now(datetime.timezone.utc)
+            + datetime.timedelta(days=1)).isoformat()
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'in the future'):
+            self.check()
+
+
 if __name__ == '__main__':
     unittest.main()
