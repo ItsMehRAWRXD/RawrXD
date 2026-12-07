@@ -14,7 +14,7 @@ $required = @(
     'Test-Path -LiteralPath $InstallDir -PathType Container',
     "portable installation test must run outside source build trees",
     "CLI executable must be a valid basename",
-    "Get-ChildItem -LiteralPath $dir -Force",
+    'Get-ChildItem -LiteralPath $dir -Force',
     "[IO.FileAttributes]::ReparsePoint",
     "Redirected installation entry",
     "Portable CLI executable is empty or truncated",
