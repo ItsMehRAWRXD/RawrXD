@@ -415,6 +415,15 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             if(mnem=="xsaves"||mnem=="xrstors")emit8(0x0F);
             emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;
         }
+
+        if (mnem == "cmovns" || mnem == "cmovo" || mnem == "cmovno" || mnem == "cmovp" || mnem == "cmovnp" ||
+            mnem == "setnp" || mnem == "setc" || mnem == "setnc" || mnem == "setpe" || mnem == "setpo" ||
+            mnem == "jns" || mnem == "jp" || mnem == "jnp" || mnem == "jc" || mnem == "jnc") {
+            static const std::map<std::string,uint8_t> cc={{"cmovns",0x49},{"cmovo",0x40},{"cmovno",0x41},{"cmovp",0x4A},{"cmovnp",0x4B},{"setnp",0x9B},{"setc",0x92},{"setnc",0x93},{"setpe",0x9A},{"setpo",0x9B},{"jns",0x89},{"jp",0x8A},{"jnp",0x8B},{"jc",0x82},{"jnc",0x83}};
+            if(mnem.rfind("cmov",0)==0){size_t c=rest.find(',');if(c==std::string::npos){errorMsg=mnem+": missing ','";return false;}int d=regId(rest.substr(0,c)),r=regId(rest.substr(c+1));if(d<0||r<0){errorMsg=mnem+": bad reg";return false;}emit8(static_cast<uint8_t>(0x48|(d>=8?4:0)|(r>=8?1:0)));emit8(0x0F);emit8(cc.at(mnem));emit8(static_cast<uint8_t>(0xC0|((d&7)<<3)|(r&7)));continue;}
+            if(mnem.rfind("set",0)==0){int id=regId(rest);if(id<0){errorMsg=mnem+": bad reg";return false;}if(id>=4)emit8(static_cast<uint8_t>(0x40|(id>=8?1:0)));emit8(0x0F);emit8(cc.at(mnem));emit8(static_cast<uint8_t>(0xC0|(id&7)));continue;}
+            auto it=labels.find(rest);if(it==labels.end()){errorMsg="conditional jump requires an already-defined label: "+rest;return false;}emit8(0x0F);emit8(cc.at(mnem));int32_t rel=static_cast<int32_t>(it->second)-static_cast<int32_t>(code.size()+4);emit32(rel);continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -731,6 +740,15 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             int ext=mnem=="fxsave"?0:mnem=="fxrstor"?1:mnem=="xsave"?4:mnem=="xrstor"?5:mnem=="xsaveopt"?6:mnem=="xsaves"?4:5;
             if(mnem=="xsaves"||mnem=="xrstors")emit8(0x0F);
             emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;
+        }
+
+        if (mnem=="cmovns" || mnem=="cmovo" || mnem=="cmovno" || mnem=="cmovp" || mnem=="cmovnp" ||
+            mnem=="setnp" || mnem=="setc" || mnem=="setnc" || mnem=="setpe" || mnem=="setpo" ||
+            mnem=="jns" || mnem=="jp" || mnem=="jnp" || mnem=="jc" || mnem=="jnc"){
+            static const std::map<std::string,uint8_t> cc={{"cmovns",0x49},{"cmovo",0x40},{"cmovno",0x41},{"cmovp",0x4A},{"cmovnp",0x4B},{"setnp",0x9B},{"setc",0x92},{"setnc",0x93},{"setpe",0x9A},{"setpo",0x9B},{"jns",0x89},{"jp",0x8A},{"jnp",0x8B},{"jc",0x82},{"jnc",0x83}};
+            if(mnem.rfind("cmov",0)==0){size_t c=rest.find(',');if(c==std::string::npos){errorMsg=mnem+": missing ','";return false;}int d=regId(rest.substr(0,c)),r=regId(rest.substr(c+1));if(d<0||r<0){errorMsg=mnem+": bad reg";return false;}emit8(static_cast<uint8_t>(0x48|(d>=8?4:0)|(r>=8?1:0)));emit8(0x0F);emit8(cc.at(mnem));emit8(static_cast<uint8_t>(0xC0|((d&7)<<3)|(r&7)));continue;}
+            if(mnem.rfind("set",0)==0){int id=regId(rest);if(id<0){errorMsg=mnem+": bad reg";return false;}if(id>=4)emit8(static_cast<uint8_t>(0x40|(id>=8?1:0)));emit8(0x0F);emit8(cc.at(mnem));emit8(static_cast<uint8_t>(0xC0|(id&7)));continue;}
+            auto it=labels.find(rest);if(it==labels.end()){errorMsg="conditional jump requires an already-defined label: "+rest;return false;}emit8(0x0F);emit8(cc.at(mnem));int32_t rel=static_cast<int32_t>(it->second)-static_cast<int32_t>(code.size()+4);emit32(rel);continue;
         }
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
