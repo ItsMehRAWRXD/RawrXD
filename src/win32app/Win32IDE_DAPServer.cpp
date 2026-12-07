@@ -526,12 +526,12 @@ void Win32IDE_DAPServer::handleEvaluate(DAPClientState& client, const DAP::Reque
             body["result"] = result;
             body["type"] = type;
         } else {
-            body["result"] = expression;
-            body["type"] = "unknown";
+            sendResponse(client, req.seq, false, {}, "Expression unavailable in active native debugger");
+            return;
         }
     } else {
-        body["result"] = expression;
-        body["type"] = "unknown";
+        sendResponse(client, req.seq, false, {}, "No active debug session or empty expression");
+        return;
     }
     body["variablesReference"] = 0;
     
