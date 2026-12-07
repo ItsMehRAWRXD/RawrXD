@@ -2553,6 +2553,11 @@ static int selfContained(int argc, char** argv) {
         std::cerr << "REAP_SELFCONTAINED_OUTPUT_ALIASES_SOURCE\n";
         return 2;
     }
+    aliasError.clear();
+    if (fs::equivalent(fs::path(manifestPath), fs::path(output), aliasError) && !aliasError) {
+        std::cerr << "REAP_SELFCONTAINED_OUTPUT_ALIASES_MANIFEST\n";
+        return 2;
+    }
     const std::string tempOutput = output + ".partial-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     // Remove incomplete artifacts on every exit path, including validation and
     // I/O failures before the explicit publication step.
