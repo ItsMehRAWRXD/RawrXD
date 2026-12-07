@@ -36,6 +36,8 @@ struct Reservation {
     uint64_t leaseId = 0;
     int device = -2;
     Reservation() = default;
+    Reservation(BlockId block, uint64_t token, int slot) noexcept
+        : id(block), leaseId(token), device(slot) {}
     Reservation(const Reservation&) = delete;
     Reservation& operator=(const Reservation&) = delete;
     Reservation(Reservation&& other) noexcept
