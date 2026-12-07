@@ -1637,17 +1637,22 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
 void ElasticResidencyManager::ExecuteDequantStage(ElasticResidentTensor& t) {
     t.inFlightOps.fetch_add(1);
 
-    if (!TryTransition(t.name, ResidencyState::WarmCompressed, ResidencyState::WarmStaged)) {
+    // Never publish WarmStaged until the copy exists. Previously another
+    // acquirer could pin WarmStaged while stagedData was still null, and
+    // quantized GPU mode advertised a staged buffer it never allocated.
+    if (!TryTransition(t.name, ResidencyState::WarmCompressed, ResidencyState::StreamingIn)) {
         t.inFlightOps.fetch_sub(1);
         return;
     }
 
-    // Packed GPU path: keep quantized bytes; no whole-tensor FP32 expand.
+    // Packed GPU kernels consume native compressed bytes directly. No staged
+    // representation is fabricated in this mode.
     if (config_.useQuantizedGpuPath) {
         t.stagedData = nullptr;
         t.stagedBytes = 0;
         t.stagedAllocated = 0;
-        t.stagedFormat = t.nativeFormat;
+        t.stagedFormat = TensorFormat::Unknown;
+        t.state.store(ResidencyState::WarmCompressed, std::memory_order_release);
         t.inFlightOps.fetch_sub(1);
         return;
     }
