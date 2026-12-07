@@ -11,10 +11,22 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path $InstallDir)) { throw "install dir not found: $InstallDir" }
-$cli = Get-ChildItem -LiteralPath $InstallDir -Recurse -Filter $CliName -File | Select-Object -First 1
-if (-not $cli) { $cli = Get-ChildItem -LiteralPath $InstallDir -Recurse -Filter 'RawrXD-CLI-V2.exe' -File | Select-Object -First 1 }
-if (-not $cli) { throw "$CliName not found under $InstallDir" }
+if (-not (Test-Path -LiteralPath $InstallDir -PathType Container)) {
+    throw "install dir not found: $InstallDir"
+}
+$root = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $InstallDir).ProviderPath)
+if ($root -match '(^|[\\/])build(?:[\\/_-][^\\/]*)?([\\/]|$)') {
+    throw "portable install must be verified outside the build tree: $root"
+}
+$cli = Get-ChildItem -LiteralPath $root -Recurse -Filter $CliName -File | Select-Object -First 1
+if (-not $cli) { $cli = Get-ChildItem -LiteralPath $root -Recurse -Filter 'RawrXD-CLI-V2.exe' -File | Select-Object -First 1 }
+if (-not $cli) { throw "$CliName not found under $root" }
+$actual = [IO.Path]::GetFullPath($cli.FullName)
+if (-not $actual.StartsWith($root.TrimEnd([char[]]@([char]'/',[char]'\')) +
+                           [IO.Path]::DirectorySeparatorChar,
+                           [StringComparison]::OrdinalIgnoreCase)) {
+    throw "CLI executable escaped the installation root"
+}
 
 $old = @{}
 foreach ($k in [Environment]::GetEnvironmentVariables().Keys) {
@@ -29,8 +41,11 @@ try {
     Write-Host "exit=$code"
     Write-Host ($out -join "`n")
     if ($code -ne 0) { throw "CLI --help failed with exit $code" }
-    if (-not (Test-Path (Join-Path $InstallDir 'share/rawrxd'))) {
-        Write-Warning 'share/rawrxd missing (shaders/registry not installed)'
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'share/rawrxd') -PathType Container)) {
+        throw 'share/rawrxd missing: standalone shaders/registry are not installed'
+    }
+    if (-not $out -or [string]::IsNullOrWhiteSpace(($out -join "`n"))) {
+        throw 'CLI help produced no user-visible output'
     }
     Write-Host 'PORTABLE_INSTALL=PASS'
 } finally {
