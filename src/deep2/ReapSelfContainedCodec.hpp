@@ -1326,8 +1326,12 @@ public:
         }
         if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
         // D10-C: acquire shared immutable blocks (no per-item payload buffers).
-        std::vector<std::shared_ptr<const Block>> blocks(items.size());
-        std::vector<std::string> errs(items.size());
+        std::vector<std::shared_ptr<const Block>> blocks;
+        std::vector<std::string> errs;
+        try {
+            blocks.resize(items.size());
+            errs.resize(items.size());
+        } catch (...) { error="REAPSELF range result allocation failed";return false; }
         parallelFor(items.size(), [&](size_t k) {
             blocks[k] = acquireBlock(items[k].idx, errs[k]);
         });
