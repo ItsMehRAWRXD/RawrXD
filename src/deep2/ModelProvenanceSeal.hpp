@@ -142,7 +142,13 @@ inline FileIdentity identify_file_locator(const std::string& locator) {
     }
 
     std::uint64_t h = kFnvOffset;
+    // Case folding is correct for ordinary Windows paths, but not for two
+    // distinct POSIX files whose names differ only by letter case.
+#ifdef _WIN32
     h = mix_str(h, lower_copy(out.canonicalLocator));
+#else
+    h = mix_str(h, out.canonicalLocator);
+#endif
     h = mix_u64(h, out.fileBytes);
     h = mix_u64(h, out.writeStamp);
     out.locatorHash = h;
@@ -164,6 +170,13 @@ inline std::uint64_t tensor_name_shape_hash(std::vector<TensorDigestItem> items)
                   return a.name < b.name;
               });
 
+    // Duplicate tensor names, empty names, or zero-width tensors cannot
+    // uniquely identify reconstruction geometry. Zero is a failure sentinel.
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].name.empty() || items[i].rows == 0 || items[i].cols == 0 ||
+            items[i].sizeBytes == 0 ||
+            (i && items[i].name == items[i - 1].name)) return 0;
+    }
     std::uint64_t h = kFnvOffset;
     h = mix_u64(h, static_cast<std::uint64_t>(items.size()));
     for (const auto& t : items) {
@@ -274,6 +287,10 @@ inline bool validate(Provenance& p) {
     // model sources, even when their paths exist.
     if (p.file.fileBytes == 0) {
         p.why = "EMPTY_MODEL_SOURCE";
+        return false;
+    }
+    if (p.tensorHash == 0) {
+        p.why = "INVALID_TENSOR_DIRECTORY";
         return false;
     }
     if (p.inheritedSchemaAuthority) {
