@@ -16,9 +16,11 @@ $root = [IO.Path]::GetFullPath($PSScriptRoot)
 if (-not [IO.Path]::IsPathRooted($BuildDir)) { $BuildDir = Join-Path $root $BuildDir }
 $BuildDir = [IO.Path]::GetFullPath($BuildDir)
 $defaultBuild = [IO.Path]::GetFullPath((Join-Path $root 'build_native'))
+$explicitBuild = $PSBoundParameters.ContainsKey('BuildDir')
 # An explicitly selected build root must exist. The default may not: historical
 # build/bin and crashfix_verify/bin must still be searched during recovery.
-if ($BuildDir -ne $defaultBuild -and -not (Test-Path -LiteralPath $BuildDir -PathType Container)) {
+if (($explicitBuild -or $BuildDir -ne $defaultBuild) -and
+    -not (Test-Path -LiteralPath $BuildDir -PathType Container)) {
     [Console]::Error.WriteLine("Build directory does not exist: $BuildDir")
     exit 2
 }
@@ -38,7 +40,7 @@ $dirs = @(
     (Join-Path $BuildDir 'bin-clang'),
     $BuildDir
 )
-if ($BuildDir -eq $defaultBuild) {
+if (-not $explicitBuild -and $BuildDir -eq $defaultBuild) {
     $dirs += @(
         (Join-Path $root "build/bin/$Configuration"),
         (Join-Path $root "build/bin-msvc/$Configuration"),
