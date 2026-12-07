@@ -15,6 +15,7 @@
 #include <mutex>
 #include <functional>
 #include <future>
+#include <exception>
 #include <chrono>
 #include <algorithm>
 #include <optional>
@@ -159,7 +160,8 @@ public:
     // Acquire a lease as RAII wrapper (preferred API).
     ResidencyLease AcquireLease(const std::string& name);
 
-    // Async acquisition for prefetch / overlap.
+    // Async acquisition for prefetch / overlap. The caller must consume or
+    // discard the result and release any lease before destroying the manager.
     std::future<ResidencyLease> AcquireAsync(const std::string& name);
 
     // Prefetch a tensor into residency without acquiring a lease.
@@ -327,9 +329,40 @@ inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
 }
 
 inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name) {
-    return std::async(std::launch::async, [this, name]() {
-        return AcquireLease(name);
-    });
+    auto promise = std::make_shared<std::promise<ResidencyLease>>();
+    auto result = promise->get_future();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!initialized_ || sources_.find(name) == sources_.end()) {
+            promise->set_value(ResidencyLease{});
+            return result;
+        }
+    }
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    prefetchFutures_.erase(
+        std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
+            [](std::future<void>& task) {
+                return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+            }), prefetchFutures_.end());
+    if (prefetchClosing_ || prefetchFutures_.size() >= MaxPrefetchTasks) {
+        promise->set_value(ResidencyLease{});
+        return result;
+    }
+    try {
+        prefetchFutures_.reserve(prefetchFutures_.size() + 1);
+        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, promise]() mutable {
+            try {
+                promise->set_value(AcquireLease(name));
+            } catch (...) {
+                promise->set_exception(std::current_exception());
+            }
+            // Do not retain a lease in a completed worker's shared state.
+            promise.reset();
+        }));
+    } catch (...) {
+        promise->set_exception(std::current_exception());
+    }
+    return result;
 }
 
 
