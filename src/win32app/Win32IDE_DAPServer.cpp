@@ -376,15 +376,6 @@ void Win32IDE_DAPServer::handleInitialize(DAPClientState& client, const DAP::Req
     responseBody["supportsSetVariable"] = caps.supportsSetVariable;
     responseBody["supportsTerminateDebuggee"] = caps.supportsTerminateDebuggee;
     responseBody["supportsDelayedStackTraceLoading"] = caps.supportsDelayedStackTraceLoading;
-    /* legacy nested capability object removed */
-    /*
-        {"supportsFunctionBreakpoints", caps.supportsFunctionBreakpoints},
-        {"supportsConditionalBreakpoints", caps.supportsConditionalBreakpoints},
-        {"supportsEvaluateForHovers", caps.supportsEvaluateForHovers},
-        {"supportsSetVariable", caps.supportsSetVariable},
-        {"supportsTerminateDebuggee", caps.supportsTerminateDebuggee},
-        {"supportsDelayedStackTraceLoading", caps.supportsDelayedStackTraceLoading},
-    }; */
 
     sendResponse(client, req.seq, true, responseBody);
     broadcastOutput("DAP debugger initialized - press F5 to launch", "console");
