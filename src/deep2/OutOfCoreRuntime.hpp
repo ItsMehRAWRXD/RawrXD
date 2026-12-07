@@ -427,6 +427,21 @@ public:
     bool executeWorkingSet(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
     bool canAdmitWorkingSet(const std::vector<TensorId>& ids, Backend backend) const;
     double workingSetPressure(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t windowAdditionalRAMBytes(const std::vector<TensorId>& ids) const;
+    size_t windowAdditionalVRAMBytes(const std::vector<TensorId>& ids) const;
+    size_t windowAlreadyRAMBytes(const std::vector<TensorId>& ids) const;
+    size_t windowAlreadyVRAMBytes(const std::vector<TensorId>& ids) const;
+    size_t windowNVMeBytes(const std::vector<TensorId>& ids) const;
+    size_t windowMissingCount(const std::vector<TensorId>& ids) const;
+    size_t windowPinnedCount(const std::vector<TensorId>& ids) const;
+    size_t windowDirtyCount(const std::vector<TensorId>& ids) const;
+    size_t windowStorageBackedCount(const std::vector<TensorId>& ids) const;
+    std::vector<TensorId> windowMissingIds(const std::vector<TensorId>& ids) const;
+    std::vector<TensorId> windowMaterializationIds(const std::vector<TensorId>& ids, Backend backend) const;
+    bool windowAllPresent(const std::vector<TensorId>& ids) const;
+    bool windowAllStorageValid(const std::vector<TensorId>& ids) const;
+    bool windowAdmissionConsistent(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t windowReclaimRequired(const std::vector<TensorId>& ids, Backend backend) const;
 
 private:
     struct TensorEntry {
