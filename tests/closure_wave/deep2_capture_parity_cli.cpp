@@ -15,7 +15,8 @@
 using namespace RawrXD::Deep2::Parity;
 
 static int CompareFiles(const std::filesystem::path& a,
-                        const std::filesystem::path& b) {
+                        const std::filesystem::path& b,
+                        SequenceResult* diagnostics = nullptr) {
     CaptureReader reference(a), candidate(b);
     if (!reference.Ready() || !candidate.Ready()) {
         std::cerr << "DEEP2_CAPTURE_PARITY=INVALID_CAPTURE\n";
@@ -26,6 +27,7 @@ static int CompareFiles(const std::filesystem::path& a,
                                 static_cast<std::size_t>(reference.Vocabulary()));
     threshold.minTopKMatches = threshold.topK;
     const SequenceResult result = CompareCaptures(reference, candidate, threshold);
+    if (diagnostics) *diagnostics = result;
     std::cout << std::setprecision(17)
               << "DEEP2_CAPTURE_PARITY=" << (result.valid && result.passed ? "PASS" : "FAIL")
               << " positions=" << result.positions
@@ -72,7 +74,14 @@ static int SelfTest() {
             left.Append(0, 1, logits) && left.Append(1, 2, logits) && left.Finish() &&
             right.Append(0, 1, logits) && right.Append(1, 2, logits) && right.Finish() &&
             wrong.Append(0, 1, logits) && wrong.Append(1, 2, drift) && wrong.Finish();
-        if (created && CompareFiles(a, b) == 0 && CompareFiles(a, c) == 1)
+        SequenceResult equal{}, divergent{};
+        const bool equalPass = created && CompareFiles(a, b, &equal) == 0;
+        const bool driftFails = created && CompareFiles(a, c, &divergent) == 1;
+        if (equalPass && driftFails && equal.valid && equal.passed &&
+            equal.positions == 2 && divergent.valid && !divergent.passed &&
+            divergent.positions == 2 && divergent.firstFailure == 1 &&
+            divergent.firstFailureToken == 0 && divergent.worstPosition == 1 &&
+            divergent.worstToken == 0 && divergent.worstAbs == 0.5)
             status = 0;
     }
     fs::remove_all(root, ec);
