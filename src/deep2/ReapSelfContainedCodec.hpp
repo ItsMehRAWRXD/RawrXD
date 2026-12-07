@@ -2341,7 +2341,7 @@ public:
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
         if (!file_) { drtTrace("reader_not_open"); return false; }
-        // A device-range success always implies at least one owned lease.
+        // Acquiring zero bytes cannot establish ownership of a device span.
         if (bytes == 0) { drtTrace("empty_device_range"); return false; }
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
@@ -2400,36 +2400,31 @@ public:
                              (unsigned long long)item.record.decodedBytes);
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
-        // A decoder may accidentally return the same device allocation ID
-        // for multiple records. Retire each distinct allocation exactly once,
-        // without allocating more memory after the GPU has handed out leases.
-        auto releaseAcquired = [&]() noexcept {
-            if (gpuLeaseRelease_) {
-                for (size_t i = 0; i < out.size(); ++i) {
-                    const int lease = out[i].lease;
-                    if (lease < 0) continue;
-                    bool seen = false;
-                    for (size_t j = 0; j < i; ++j)
-                        if (out[j].lease == lease) { seen = true; break; }
-                    if (!seen) {
-                        try { gpuLeaseRelease_(lease); }
-                        catch (...) { /* retire other independent leases */ }
-                    }
-                }
+        // A device lease ID represents one allocation. A broken backend may
+        // return duplicates; never free or publish the same allocation twice.
+        auto releaseAcquired = [&]() {
+            if (!gpuLeaseRelease_) return;
+            for (size_t i = 0; i < out.size(); ++i) {
+                const int lease = out[i].lease;
+                if (lease < 0) continue;
+                bool seen = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (out[j].lease == lease) { seen = true; break; }
+                if (!seen) { try { gpuLeaseRelease_(lease); } catch (...) {} }
             }
             out.clear();
         };
-        auto releaseUnpublished = [&](int lease) noexcept {
+        auto releaseUnpublished = [&](int lease) {
             if (lease < 0 || !gpuLeaseRelease_) return;
-            for (const auto& span : out)
-                if (span.lease == lease) return; // owned by releaseAcquired
+            for (const auto& existing : out)
+                if (existing.lease == lease) return;
             try { gpuLeaseRelease_(lease); } catch (...) {}
         };
-        auto acceptOwned = [&](int lease, uint64_t logical, uint32_t n) {
-            if (lease < 0 || !n) return false;
-            for (const auto& span : out)
-                if (span.lease == lease) return false;
-            out.push_back({lease, logical, n});
+        auto acceptOwned = [&](int lease, uint64_t logical, uint32_t count) {
+            if (lease < 0 || count == 0) return false;
+            for (const auto& existing : out)
+                if (existing.lease == lease) return false;
+            out.push_back({lease, logical, count});
             return true;
         };
         try {
@@ -2457,7 +2452,7 @@ public:
                 const Item& item=items[k];
                 if (useEntropy[k]) {
                     int lease = -1;
-                    if (!decodeIntoDevice(item.index, lease) || lease < 0 ||
+                    if (!decodeIntoDevice(item.index, lease) ||
                         !acceptOwned(lease, item.record.logicalOffset,
                                      item.record.decodedBytes)) {
                         releaseUnpublished(lease);
@@ -2514,9 +2509,8 @@ public:
                 if (!gpuDecoderAsync_) return false;
                 for (const Item& item : items) {
                     int lease = -1;
-                    if (!decodeIntoDevice(item.index, lease) || lease < 0 ||
-                        !acceptOwned(lease, item.record.logicalOffset,
-                                     item.record.decodedBytes)) {
+                    if (!decodeIntoDevice(item.index, lease) ||
+                        !acceptOwned(lease, item.record.logicalOffset, item.record.decodedBytes)) {
                         releaseUnpublished(lease);
                         releaseAcquired();
                         return false;
@@ -2542,23 +2536,20 @@ public:
             }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
             bool complete = leases.size() == items.size();
-            // Use an allocation-free scan, including malformed surplus leases:
-            // an extra lease must be retired once, duplicates cannot be
-            // published, and failed batches must unwind all accepted leases.
+            // Resolve duplicate IDs without allocating after GPU allocation.
             for (size_t k = 0; k < leases.size(); ++k) {
                 const int lease = leases[k];
                 if (lease < 0) { complete = false; continue; }
                 bool duplicate = false;
-                for (size_t prev = 0; prev < k; ++prev)
-                    if (leases[prev] == lease) { duplicate = true; break; }
+                for (size_t j = 0; j < k; ++j)
+                    if (leases[j] == lease) { duplicate = true; break; }
                 if (duplicate) { complete = false; continue; }
                 if (k < items.size()) {
                     if (!acceptOwned(lease, items[k].record.logicalOffset,
                                      items[k].record.decodedBytes))
                         complete = false;
                 } else {
-                    try { gpuLeaseRelease_(lease); }
-                    catch (...) { complete = false; }
+                    try { gpuLeaseRelease_(lease); } catch (...) { complete = false; }
                 }
             }
             if (!complete) releaseAcquired();
@@ -2567,9 +2558,8 @@ public:
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
-            if (!decodeIntoDevice(item.index, lease) || lease < 0 ||
-                !acceptOwned(lease, item.record.logicalOffset,
-                             item.record.decodedBytes)) {
+            if (!decodeIntoDevice(item.index, lease) ||
+                !acceptOwned(lease, item.record.logicalOffset, item.record.decodedBytes)) {
                 releaseUnpublished(lease);
                 releaseAcquired();
                 drtTrace("decode_into_device_fail"); return false;
@@ -2604,58 +2594,63 @@ public:
         if (spans.empty()) {
             if (s_asmTrace) std::fprintf(stderr,
                 "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",
-                (unsigned long long)offset,(unsigned long long)bytes);
+                (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
         auto releaseUnique = [&]() noexcept {
             for (size_t i = 0; i < spans.size(); ++i) {
-                const int lease = spans[i].lease;
-                if (lease < 0) continue;
+                if (spans[i].lease < 0) continue;
                 bool seen = false;
                 for (size_t j = 0; j < i; ++j)
-                    if (spans[j].lease == lease) { seen = true; break; }
-                if (!seen) {
-                    try { gpuLeaseRelease_(lease); }
-                    catch (...) { /* finish retiring other independent spans */ }
-                }
+                    if (spans[j].lease == spans[i].lease) { seen = true; break; }
+                if (!seen) releaseDeviceLease(spans[i].lease);
             }
         };
-        // A successful range decode is not an assembly certificate. Prove
-        // exact, ordered, non-overlapping range coverage and unique ownership.
+        // Do not hand a stale, duplicated, or discontinuous device span to
+        // the assembler. Verify exact coverage before invoking its callback.
         uint64_t cursor = offset;
-        for (const auto& span : spans) {
-            if (span.lease < 0 || span.decodedBytes == 0 ||
+        bool valid = true;
+        for (size_t i = 0; i < spans.size(); ++i) {
+            const auto& span = spans[i];
+            if (span.lease < 0 || !span.decodedBytes ||
                 span.logicalOffset > UINT64_MAX - span.decodedBytes) {
-                releaseUnique(); return false;
+                valid = false; break;
             }
+            for (size_t j = 0; j < i; ++j)
+                if (spans[j].lease == span.lease) valid = false;
+            if (!valid) break;
             const uint64_t begin = (std::max)(offset, span.logicalOffset);
             const uint64_t end = (std::min)(offset + bytes,
                                            span.logicalOffset + span.decodedBytes);
-            if (begin != cursor || end <= begin) {
-                releaseUnique(); return false;
-            }
+            if (begin != cursor || end <= begin) { valid = false; break; }
             cursor = end;
         }
-        if (cursor != offset + bytes) { releaseUnique(); return false; }
-        int assembled = -1;
-        // On failure, reader still owns all input leases.
-        // On success the assembler callback assumes ownership of inputs.
-        try { assembled = fn(bytes,offset,spans); } catch (...) { assembled = -1; }
-        if (assembled < 0) { releaseUnique(); return false; }
-        // Multi-span output cannot alias a source allocation: the assembler
-        // must construct a distinct contiguous output lease.
+        if (!valid || cursor != offset + bytes) {
+            releaseUnique();
+            return false;
+        }
+        int assembled=-1;
+        // On failed assembly the input leases remain reader-owned.
+        // Successful callbacks retain their existing ownership-transfer contract.
+        try { assembled=fn(bytes,offset,spans); } catch (...) { assembled=-1; }
+        if (assembled < 0) {
+            releaseUnique();
+            return false;
+        }
+        // One fragment may be returned as-is for zero-copy. Combining
+        // multiple fragments must never alias a source fragment's lease.
         if (spans.size() > 1) {
             for (const auto& span : spans) {
                 if (span.lease == assembled) {
-                    releaseUnique(); return false;
+                    releaseUnique();
+                    return false;
                 }
             }
         }
-        leaseOut = assembled;
-        if (s_asmTrace) std::fprintf(stderr,
-            "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
-            (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
-        return true;
+        leaseOut=assembled;
+        if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
+                                     (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
+        return leaseOut >= 0;
     }
     class ScratchLease {
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
@@ -2822,18 +2817,18 @@ public:
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes))
                             return false;
                         if (std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
-                            // Record only first differing byte plus a bounded
-                            // fingerprint, never dump proprietary model weights.
-                            size_t first=0;
-                            while (first<r.decodedBytes && ref[first]==out[first]) ++first;
-                            uint64_t encodedFnv=14695981039346656037ull;
+                            // One bounded forensic point identifies the first CPU/GPU
+                            // byte divergence without exposing original model weights.
+                            size_t first = 0;
+                            while (first < r.decodedBytes && ref[first] == out[first]) ++first;
+                            uint64_t inputFnv = 14695981039346656037ull;
                             for (uint8_t byte : encoded) {
-                                encodedFnv ^= byte;
-                                encodedFnv *= 1099511628211ull;
+                                inputFnv ^= byte;
+                                inputFnv *= 1099511628211ull;
                             }
                             std::fprintf(stderr,
                                 "[ENTROPY_PARITY_FAIL] rec=%llu input_fnv64=%016llx enc=%u dec=%u first_diff=%zu cpu=%02x gpu=%02x\n",
-                                (unsigned long long)i, (unsigned long long)encodedFnv,
+                                (unsigned long long)i, (unsigned long long)inputFnv,
                                 r.encodedBytes, r.decodedBytes, first,
                                 static_cast<unsigned>(ref[first]),
                                 static_cast<unsigned>(out[first]));

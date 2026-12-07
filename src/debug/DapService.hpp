@@ -11,7 +11,6 @@
 #include <utility>
 #include <vector>
 #include <windows.h>
-#include "PendingSourceBreakpoints.hpp"
 
 namespace RawrXD {
 namespace Debug {
@@ -136,7 +135,7 @@ private:
     bool eventPaused_ = false;
     bool eventResume_ = false;
     uint32_t eventThreadId_ = 0;
-    PendingSourceBreakpoints breakpoints_;
+    std::map<std::string, uint32_t> breakpoints_;
     uint32_t attachedProcessId_ = 0;
     std::string lastError_;
 };

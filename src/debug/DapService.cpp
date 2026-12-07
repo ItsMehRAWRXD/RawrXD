@@ -253,7 +253,7 @@ void DapService::setBreakpoint(const std::string& file, uint32_t line) {
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return;
     }
-    breakpoints_.insert(file, line);
+    breakpoints_[file] = line;
     // File/line is pending until symbols resolve and an actual trap is installed.
     if (callbacks_.onOutput)
         callbacks_.onOutput(OutputChannel::Console,
