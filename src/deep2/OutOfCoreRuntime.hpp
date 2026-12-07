@@ -517,6 +517,21 @@ public:
     bool prepareAdaptiveLookahead(const std::vector<TensorId>& order, size_t position, size_t requested, Backend backend);
     size_t advanceSequentialWindow(const std::vector<TensorId>& order, size_t position, size_t requested, Backend backend, Residency retireTarget);
     bool certifyLookahead(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
+    bool invariantNoDirtyNVMe() const;
+    bool invariantDeviceResidency() const;
+    bool invariantStorageRanges() const;
+    bool invariantPinnedTensorsPresent() const;
+    bool invariantBudgets() const;
+    bool invariantAccounting() const;
+    bool invariantPatchTargets() const;
+    size_t invalidStorageRangeCount() const;
+    size_t dirtyNVMeCount() const;
+    size_t orphanDeviceBufferCount() const;
+    size_t invalidPatchTargetCount() const;
+    size_t overBudgetBytes() const;
+    bool runtimeCoherent() const;
+    bool runtimeDurable() const;
+    bool certifyRuntimeState() const;
 
 private:
     struct TensorEntry {
