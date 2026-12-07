@@ -291,6 +291,9 @@ InferenceResult BackendRouter::ChatSync(
     const json& tools,
     FailoverInfo* failover_info) {
 
+    // Failed initialization must not retain a prior request's failover receipt.
+    if (failover_info) *failover_info = FailoverInfo{};
+
     if (!m_initialized.load()) {
         return InferenceResult::Error("BackendRouter not initialized");
     }
@@ -329,6 +332,9 @@ bool BackendRouter::ChatStream(
     DoneCallback      on_done,
     ErrorCallback     on_error,
     FailoverInfo*     failover_info) {
+
+    // Failed initialization must not retain a prior request's failover receipt.
+    if (failover_info) *failover_info = FailoverInfo{};
 
     if (!m_initialized.load()) {
         if (on_error) on_error("BackendRouter not initialized");
@@ -372,6 +378,9 @@ InferenceResult BackendRouter::FIMSync(
     const std::string& filename,
     FailoverInfo* failover_info) {
 
+    // Failed initialization must not retain a prior request's failover receipt.
+    if (failover_info) *failover_info = FailoverInfo{};
+
     if (!m_initialized.load()) {
         return InferenceResult::Error("BackendRouter not initialized");
     }
@@ -404,6 +413,9 @@ bool BackendRouter::FIMStream(
     DoneCallback   on_done,
     ErrorCallback  on_error,
     FailoverInfo*  failover_info) {
+
+    // Failed initialization must not retain a prior request's failover receipt.
+    if (failover_info) *failover_info = FailoverInfo{};
 
     if (!m_initialized.load()) {
         if (on_error) on_error("BackendRouter not initialized");
