@@ -32,6 +32,7 @@ public:
         try {
             pending_.emplace_back([callback, args...] { callback(args...); });
         } catch (...) {
+            ResidencyCounters::OnResidencyError();
             fprintf(stderr, "[ResidencyManager] observer capture failed\n");
         }
     }
@@ -39,6 +40,7 @@ public:
         for (auto& callback : pending_) {
             try { callback(); }
             catch (...) {
+                ResidencyCounters::OnResidencyError();
                 fprintf(stderr, "[ResidencyManager] observer notification failed\n");
             }
         }
@@ -111,6 +113,7 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
         prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch] {
             try {
                 auto lease = AcquireLeaseForEpoch(name, epoch);
+                if (!lease.valid()) ResidencyCounters::OnResidencyError();
             } catch (...) {
                 ResidencyCounters::OnResidencyError();
                 fprintf(stderr, "[ResidencyManager] prefetch worker failed\n");
