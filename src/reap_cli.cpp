@@ -2524,6 +2524,7 @@ static int selfContained(int argc, char** argv) {
     // Validate the complete tensor directory before creating any package output.
     // Duplicate names would make the package unreadable and ambiguous to callers.
     std::unordered_set<std::string> tensorNames;
+    std::map<std::string, std::pair<uint64_t, uint64_t>> tensorSourceRanges;
     std::vector<std::pair<uint64_t, uint64_t>> tensorRanges;
     tensorRanges.reserve(manifest["tensors"].size());
     for (const auto& tensor : manifest["tensors"]) {
@@ -2542,6 +2543,7 @@ static int selfContained(int argc, char** argv) {
             return 4;
         }
         tensorRanges.emplace_back(offset, offset + bytes);
+        tensorSourceRanges.emplace(name, std::make_pair(offset, bytes));
     }
     std::sort(tensorRanges.begin(), tensorRanges.end());
     for (size_t i = 1; i < tensorRanges.size(); ++i) {
@@ -2761,16 +2763,14 @@ static int selfContained(int argc, char** argv) {
     std::array<uint8_t, 64 * 1024> sourceWindow{};
     for (const auto& t : index) {
         if (!exact) break;
-        const auto manifestIt = std::find_if(
-            manifest["tensors"].begin(), manifest["tensors"].end(),
-            [&](const json& item) { return item.value("name", std::string{}) == t.name; });
-        if (manifestIt == manifest["tensors"].end()) {
+        const auto manifestIt = tensorSourceRanges.find(t.name);
+        if (manifestIt == tensorSourceRanges.end()) {
             std::cerr << "[RC04_FAIL] reason=TENSOR_METADATA_MISSING tensor=" << t.name << "\\n";
             exact = false;
             break;
         }
-        const uint64_t tensorOffset = manifestIt->value("offset", uint64_t{0});
-        const uint64_t tensorBytes = manifestIt->value("bytes", uint64_t{0});
+        const uint64_t tensorOffset = manifestIt->second.first;
+        const uint64_t tensorBytes = manifestIt->second.second;
         uint64_t compared = 0;
         while (compared < tensorBytes) {
             const size_t take = static_cast<size_t>((std::min)(
