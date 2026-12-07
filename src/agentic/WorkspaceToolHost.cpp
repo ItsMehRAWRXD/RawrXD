@@ -24,10 +24,6 @@ static inline int   x_pclose(FILE* f) { return pclose(f); }
 
 namespace fs = std::filesystem;
 
-namespace {
-
-} // namespace
-
 namespace RawrXD {
 namespace Agent {
 
@@ -50,7 +46,7 @@ fs::path WorkspaceToolHost::ResolveInWorkspace(const std::string& path,
     const fs::path candidate(effective);
     const bool hasSpace = effective.find(' ') != std::string::npos;
     const bool hasSeparator = effective.find('/') != std::string::npos ||
-                              effective.find('\\\\') != std::string::npos;
+                              effective.find('\\') != std::string::npos;
     if (hasSpace && !hasSeparator && !candidate.is_absolute()) {
         error = "Path '" + effective + "' looks like a phrase, not a path. " +
                 "Use search_text with query instead.";
