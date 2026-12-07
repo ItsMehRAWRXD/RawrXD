@@ -596,6 +596,11 @@ PatchResult GGUFServerHotpatch::writeModelMemory(size_t offset, const QByteArray
             if (offset < regionEnd && region.first < writeEnd)
                 return PatchResult::error(8019, "Write intersects a locked model memory region");
         }
+        for (const auto& region : m_temporaryRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (offset < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8021, "Write intersects an active temporary patch");
+        }
         std::memcpy(m_modelData.data() + offset, data.constData(), length);
     }
     m_stats.bytesPatched += static_cast<qint64>(length);
