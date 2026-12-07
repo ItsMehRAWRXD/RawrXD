@@ -118,7 +118,15 @@ inline void NoteRecurrentStateComplete() { W().recurrentComplete = 1; }
 // buffer of length n on the production decode path (no unsafe/fallback path).
 inline void NoteAttentionComplete(const float* out, std::size_t n) {
     auto& w = W();
-    // Only the real production forward entrypoint may record forwardEntered.
+    // An attention-complete hook issued before a production forward entry
+    // cannot be promoted to proof later by calling NoteForwardEntered.
+    if (!w.forwardEntered.load(std::memory_order_acquire)) {
+        w.attentionComplete = 0;
+        w.outputFinite = 0;
+        w.outputShapeValid = 0;
+        w.productionDecodePath = 0;
+        return;
+    }
     w.attentionComplete = 1;
     int finite = 1;
     if (out && n) {
