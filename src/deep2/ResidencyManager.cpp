@@ -163,6 +163,8 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
 
 void ResidencyManager::Shutdown()
 {
+    // Destroy external source owners only after the manager mutex is released.
+    decltype(sources_) removedSources;
     DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
@@ -195,7 +197,7 @@ void ResidencyManager::Shutdown()
         }
     }
     residents_.clear();
-    sources_.clear();
+    removedSources.swap(sources_);
     backingFiles_.clear();
     registeredBytes_ = 0;
     currentResidentBytes_ = 0;
