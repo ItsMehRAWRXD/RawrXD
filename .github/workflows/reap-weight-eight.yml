@@ -1,0 +1,24 @@
+name: REAP W+EIGHT native regression
+on:
+  push:
+    branches: [codex/reap-standalone-completion]
+    paths:
+      - 'src/asm/reap_weight_eight_*.asm'
+      - 'tests/reap_weight_eight/**'
+      - 'tests/reap_weight_eight_regression.cpp'
+      - '.github/workflows/reap-weight-eight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure standalone native fixture
+        run: cmake -S tests/reap_weight_eight -B build-weight-eight -A x64
+      - name: Build native MASM and fixture
+        run: cmake --build build-weight-eight --config Release
+      - name: Execute reconstruction and parity tests
+        run: ctest --test-dir build-weight-eight -C Release --output-on-failure --verbose

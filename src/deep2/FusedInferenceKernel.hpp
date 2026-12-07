@@ -12,6 +12,11 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <vector>
+#include <string>
+#include <cstdio>
+#include <stdexcept>
+#include <limits>
 #include <immintrin.h>
 
 #ifdef _WIN32
@@ -34,10 +39,10 @@ struct GpuDevice {
 
 struct GpuTopology {
     static constexpr uint32_t MAX_GPUS = 2;
-    std::array<GpuDevice, MAX_GPUS> devices;
+    std::array<GpuDevice, MAX_GPUS> devices{};
     uint32_t count = 0;
 
-    __forceinline bool HasMultiGpu() const noexcept { return count > 1; }
+    inline bool HasMultiGpu() const noexcept { return count > 1; }
 
     // Hotpatch: rebalance VRAM across GPUs based on layer weights
     bool HotpatchVram(const std::array<uint64_t, MAX_GPUS>& layer_bytes);
@@ -55,15 +60,36 @@ struct RoPEConfig {
 
 class FusedRoPE {
 public:
-    void Initialize(const RoPEConfig& cfg);
+    void Initialize(const RoPEConfig& cfg) {
+        if (!cfg.max_seq_len || !cfg.head_dim || (cfg.head_dim & 1u) ||
+            !std::isfinite(cfg.theta) || cfg.theta <= 0 ||
+            !std::isfinite(cfg.scaling_factor) || cfg.scaling_factor <= 0)
+            throw std::invalid_argument("Invalid RoPE configuration");
+        if (cfg.max_seq_len > std::vector<float>().max_size() / cfg.head_dim)
+            throw std::length_error("RoPE table overflow");
+        std::vector<float> table(static_cast<size_t>(cfg.max_seq_len) * cfg.head_dim);
+        for (uint32_t pos=0; pos<cfg.max_seq_len; ++pos) {
+            for (uint32_t d=0; d<cfg.head_dim; d+=2) {
+                const double phase = (double(pos)/cfg.scaling_factor) *
+                    std::pow(double(cfg.theta), -double(d)/cfg.head_dim);
+                const size_t i=static_cast<size_t>(pos)*cfg.head_dim+d;
+                table[i]=static_cast<float>(std::cos(phase));
+                table[i+1]=static_cast<float>(std::sin(phase));
+            }
+        }
+        sincos_table_.swap(table);
+        max_seq_len_=cfg.max_seq_len;
+        head_dim_=cfg.head_dim;
+    }
 
     // In-place rotate Q/K by position — no extra buffer, fused into attention
     // qk: [num_heads, head_dim] — modified in place
     // seq_pos: absolute position in sequence
-    __forceinline void RotateInPlace(float* qk, uint32_t head_dim,
+    inline void RotateInPlace(float* qk, uint32_t head_dim,
                                         uint32_t seq_pos) const noexcept {
         // Precomputed sin/cos pairs for each position
-        const float* sincos = sincos_table_.data() + (seq_pos % max_seq_len_) * head_dim;
+        if (!qk || !max_seq_len_ || head_dim != head_dim_ || seq_pos >= max_seq_len_) return;
+        const float* sincos = sincos_table_.data() + static_cast<size_t>(seq_pos) * head_dim;
 
         for (uint32_t d = 0; d < head_dim; d += 2) {
             float x0 = qk[d];
@@ -109,11 +135,11 @@ public:
                         uint32_t* accepted_tokens) noexcept;
 
     // Advance position counter after accept/reject
-    __forceinline void AdvancePos(uint32_t accepted) noexcept {
+    inline void AdvancePos(uint32_t accepted) noexcept {
         current_pos_ += accepted;
     }
 
-    __forceinline uint32_t CurrentPos() const noexcept { return current_pos_; }
+    inline uint32_t CurrentPos() const noexcept { return current_pos_; }
 
 private:
     uint32_t num_heads_ = 0;
@@ -145,6 +171,34 @@ struct LayerConfig {
 
 class FusedLayerKernel {
 public:
+    // Validated weight descriptor (Batch 212.3a). FP32, row-major.
+    struct FusedLayerWeightView {
+        const float* data = nullptr;
+        uint64_t     elements = 0;   // rows*cols (3D: r0*r1*r2)
+        uint32_t     rows = 0;
+        uint32_t     cols = 0;
+        uint32_t     depth = 0;      // 0 = 2D, >0 = 3D (rows*cols*depth)
+    };
+    struct FusedLayerWeightsView {
+        FusedLayerWeightView qkv;        // [hidden, qkv_dim]
+        FusedLayerWeightView attn_out;   // [hidden, hidden]
+        FusedLayerWeightView ffn_gate;   // [hidden, intermediate]
+        FusedLayerWeightView ffn_up;     // [hidden, intermediate]
+        FusedLayerWeightView ffn_down;   // [intermediate, hidden]
+        FusedLayerWeightView router;     // [hidden, num_experts]
+        FusedLayerWeightView experts;    // [num_experts, hidden, intermediate]
+        FusedLayerWeightView lm_head;    // [vocab, hidden] (optional)
+        FusedLayerWeightView embed;      // [vocab, hidden] input token embeddings
+        uint64_t model_identity = 0;
+    };
+
+    // Transactional weight loading with full validation (212.3a).
+    bool LoadWeights(const FusedLayerWeightsView& weights);
+    bool HasValidWeights() const noexcept;
+    void ReleaseWeights() noexcept;
+    // Read-only view over owned weights (no mutable state exposed). For 212.7.1.
+    bool GetWeightsView(FusedLayerWeightsView& out) const noexcept;
+
     bool Initialize(const LayerConfig& cfg, const GpuTopology& topology);
 
     // Single forward step: embed -> RoPE -> attention -> FFN/MoE -> logits
@@ -213,6 +267,7 @@ private:
     std::vector<float> w_router_;    // [hidden_dim][num_experts]
     std::vector<float> w_experts_;   // [num_experts][hidden_dim][intermediate_dim]
     std::vector<float> w_lm_head_;   // [vocab_size][hidden_dim], lazily built
+    std::vector<float> w_embed_;     // [vocab_size][hidden_dim] input embeddings
 
     // KV cache: [seq][kv_head][head_dim]
     std::vector<float> k_cache_;
@@ -252,6 +307,7 @@ struct MeowHeader {
     uint64_t weights_size_bytes;
     uint64_t metadata_offset;
     uint64_t metadata_size_bytes;
+    uint64_t tensor_elements[9];  // qkv,attn_out,gate,up,down,router,experts,lm_head,embed
     float    max_tps_recorded;
     char     arch_name[32];
 };

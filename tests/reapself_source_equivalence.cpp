@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -76,6 +77,8 @@ int main(int argc, char** argv) {
         if (static_cast<uint32_t>(tensor->type) != loc.type ||
             tensor->sizeBytes != loc.bytes || tensor->shape != loc.dims)
             return fail("descriptor_mismatch") ? 1 : 1;
+        if (loc.offset > UINT64_MAX - loc.bytes)
+            return fail("logical_range_overflow") ? 1 : 1;
         ++matchedTensors;
 
         Digest sourceDigest, packageDigest;

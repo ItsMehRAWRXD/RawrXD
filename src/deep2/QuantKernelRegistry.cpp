@@ -152,7 +152,7 @@ void QuantKernelRegistry::ProbeCPU() {
 
     // Require silicon feature AND OS-enabled state. A mismatch demotes the
     // feature instead of crashing the process on an unauthorized instruction.
-    if (!osxsave || !osYmm) {
+    if (!cpuidAvx || !osxsave || !osYmm) {
         cpu_.avx2 = false;
         cpu_.avx512f = cpu_.avx512dq = cpu_.avx512bw = false;
         cpu_.avx512vl = cpu_.avx512vnni = false;
@@ -161,7 +161,7 @@ void QuantKernelRegistry::ProbeCPU() {
         cpu_.avx512f = cpu_.avx512dq = cpu_.avx512bw = false;
         cpu_.avx512vl = cpu_.avx512vnni = false;
     }
-    (void)cpuidAvx;
+
 }
 
 // ===========================================================================
@@ -1066,15 +1066,34 @@ static void gemv_q8_k_scalar(
 // ===========================================================================
 // AVX-512 KERNELS (selected when cpu_.avx512f && cpu_.avx512bw)
 // ===========================================================================
-#if defined(__AVX512F__) || (defined(_MSC_VER) && defined(__AVX2__))
-#define DEEP2_HAS_AVX512 1
+// Compile ISA-specific functions with per-function targets on Clang/GCC.
+// MSVC lacks function-level target attributes: omit unsupported kernels rather
+// than emitting AVX-512 instructions into an AVX2 or baseline translation unit.
+#if defined(__clang__) || defined(__GNUC__)
+# define DEEP2_HAS_AVX512 1
+# define DEEP2_HAS_AVX2 1
+# define DEEP2_AVX512_FN __attribute__((target("avx512f,avx512bw,avx512dq,avx512vl,fma,f16c")))
+# define DEEP2_AVX2_FN __attribute__((target("avx2,fma")))
+# define DEEP2_AVX2_F16_FN __attribute__((target("avx2,fma,f16c")))
 #else
-// Runtime detection: we still compile the code, guarded by cpu flags
-#define DEEP2_HAS_AVX512 0
+# if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512DQ__) && defined(__AVX512VL__)
+#  define DEEP2_HAS_AVX512 1
+# else
+#  define DEEP2_HAS_AVX512 0
+# endif
+# if defined(__AVX2__)
+#  define DEEP2_HAS_AVX2 1
+# else
+#  define DEEP2_HAS_AVX2 0
+# endif
+# define DEEP2_AVX512_FN
+# define DEEP2_AVX2_FN
+# define DEEP2_AVX2_F16_FN
 #endif
 
+#if DEEP2_HAS_AVX512
 // --- F32 GEMV (AVX-512) ---
-DEEP2_TARGET_AVX512 static void gemv_f32_avx512(
+DEEP2_AVX512_FN static void gemv_f32_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1102,7 +1121,7 @@ DEEP2_TARGET_AVX512 static void gemv_f32_avx512(
 }
 
 // --- F16 GEMV (AVX-512 with F16C) ---
-DEEP2_TARGET_AVX512 static void gemv_f16_avx512(
+DEEP2_AVX512_FN static void gemv_f16_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1130,7 +1149,7 @@ DEEP2_TARGET_AVX512 static void gemv_f16_avx512(
 
 // --- Q4_K GEMV (AVX-512) ---
 // Delegate to scalar until a ggml-layout SIMD kernel is re-validated.
-DEEP2_TARGET_AVX512 static void gemv_q4_k_avx512(
+DEEP2_AVX512_FN static void gemv_q4_k_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1140,7 +1159,7 @@ DEEP2_TARGET_AVX512 static void gemv_q4_k_avx512(
 }
 
 // --- Q8_0 GEMV (AVX-512) ---
-DEEP2_TARGET_AVX512 static void gemv_q8_0_avx512(
+DEEP2_AVX512_FN static void gemv_q8_0_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1151,7 +1170,7 @@ DEEP2_TARGET_AVX512 static void gemv_q8_0_avx512(
 }
 
 // --- Q8_K GEMV (AVX-512) ---
-DEEP2_TARGET_AVX512 static void gemv_q8_k_avx512(
+DEEP2_AVX512_FN static void gemv_q8_k_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1191,11 +1210,14 @@ DEEP2_TARGET_AVX512 static void gemv_q8_k_avx512(
     }
 }
 
+#endif // DEEP2_HAS_AVX512
+
 // ===========================================================================
 // AVX2 FALLBACK KERNELS
 // ===========================================================================
+#if DEEP2_HAS_AVX2
 
-DEEP2_TARGET_AVX2 static void gemv_f32_avx2(
+DEEP2_AVX2_FN static void gemv_f32_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1223,7 +1245,7 @@ DEEP2_TARGET_AVX2 static void gemv_f32_avx2(
 }
 
 // --- F16 GEMV (AVX2 with F16C) ---
-DEEP2_TARGET_AVX2 static void gemv_f16_avx2(
+DEEP2_AVX2_F16_FN static void gemv_f16_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1257,7 +1279,7 @@ DEEP2_TARGET_AVX2 static void gemv_f16_avx2(
 // --- Q8_0 GEMV (AVX2) ---
 // block_q8_0: 32 int8 weights + 1 float scale (34 bytes total)
 // Layout: float d; int8_t qs[32];
-DEEP2_TARGET_AVX2 static void gemv_q8_0_avx2(
+DEEP2_AVX2_FN static void gemv_q8_0_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1301,7 +1323,7 @@ DEEP2_TARGET_AVX2 static void gemv_q8_0_avx2(
 // --- Q4_K GEMV (AVX2) ---
 // Delegate to scalar reference (ggml-compatible nibble layout). SIMD path
 // previously used the wrong 16-byte/same-scale packing and is not trusted.
-DEEP2_TARGET_AVX2 static void gemv_q4_k_avx2(
+DEEP2_AVX2_FN static void gemv_q4_k_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1309,6 +1331,8 @@ DEEP2_TARGET_AVX2 static void gemv_q4_k_avx2(
 ) {
     gemv_q4_k_scalar(w, x, y, rows, cols);
 }
+
+#endif // DEEP2_HAS_AVX2
 
 // ===========================================================================
 // DEQUANT-ONLY KERNELS (for embeddings, norms, etc.)
@@ -2161,15 +2185,21 @@ void QuantKernelRegistry::RegisterGeometry(int quantType, const BlockGeometry& g
 }
 
 void QuantKernelRegistry::RegisterBuiltins() {
-    const bool hasAVX512 = cpu_.avx512f && cpu_.avx512bw;
-    const bool hasAVX2   = cpu_.avx2 && cpu_.fma;
+    const bool hasAVX512 = DEEP2_HAS_AVX512 && cpu_.avx512f &&
+        cpu_.avx512bw && cpu_.avx512dq && cpu_.avx512vl &&
+        cpu_.fma && cpu_.f16c;
+    const bool hasAVX2 = DEEP2_HAS_AVX2 && cpu_.avx2 && cpu_.fma;
 
     // --- F32 ---
     RegisterGeometry((int)GGMLType::GGML_TYPE_F32, GetBlockGeometryForType((int)GGMLType::GGML_TYPE_F32));
     RegisterDequant((int)GGMLType::GGML_TYPE_F32, dequant_f32);
-    if (hasAVX512)      RegisterGEMV((int)GGMLType::GGML_TYPE_F32, gemv_f32_avx512);
-    else if (hasAVX2)   RegisterGEMV((int)GGMLType::GGML_TYPE_F32, gemv_f32_avx2);
-    else                RegisterGEMV((int)GGMLType::GGML_TYPE_F32, gemv_f32_scalar);
+    RegisterGEMV((int)GGMLType::GGML_TYPE_F32, gemv_f32_scalar);
+#if DEEP2_HAS_AVX2
+    if (hasAVX2) RegisterGEMV((int)GGMLType::GGML_TYPE_F32, gemv_f32_avx2);
+#endif
+#if DEEP2_HAS_AVX512
+    if (hasAVX512) RegisterGEMV((int)GGMLType::GGML_TYPE_F32, gemv_f32_avx512);
+#endif
 
     // --- F16 ---
     RegisterGeometry((int)GGMLType::GGML_TYPE_F16, GetBlockGeometryForType((int)GGMLType::GGML_TYPE_F16));
@@ -2185,8 +2215,11 @@ void QuantKernelRegistry::RegisterBuiltins() {
     // --- Q8_0 ---
     RegisterGeometry((int)GGMLType::GGML_TYPE_Q8_0, GetBlockGeometryForType((int)GGMLType::GGML_TYPE_Q8_0));
     RegisterDequant((int)GGMLType::GGML_TYPE_Q8_0, dequant_q8_0);
-    // AVX2 kernel registered directly (implementation at line 1285)
-    RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_0, gemv_q8_0_avx2);
+    // Do not dispatch AVX2 on a CPU/OS lacking AVX2 and FMA state.
+    RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_0, gemv_q8_0_scalar);
+#if DEEP2_HAS_AVX2
+    if (hasAVX2) RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_0, gemv_q8_0_avx2);
+#endif
 
     // --- Q4_K ---
     RegisterGeometry((int)GGMLType::GGML_TYPE_Q4_K, GetBlockGeometryForType((int)GGMLType::GGML_TYPE_Q4_K));
@@ -2254,8 +2287,10 @@ void QuantKernelRegistry::RegisterBuiltins() {
     // --- Q8_K ---
     RegisterGeometry((int)GGMLType::GGML_TYPE_Q8_K, GetBlockGeometryForType((int)GGMLType::GGML_TYPE_Q8_K));
     RegisterDequant((int)GGMLType::GGML_TYPE_Q8_K, dequant_q8_k);
-    if (hasAVX512)      RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_K, gemv_q8_k_avx512);
-    else                RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_K, gemv_q8_k_scalar);
+    RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_K, gemv_q8_k_scalar);
+#if DEEP2_HAS_AVX512
+    if (hasAVX512) RegisterGEMV((int)GGMLType::GGML_TYPE_Q8_K, gemv_q8_k_avx512);
+#endif
 
     // --- NVFP4 ---
     // NVFP4: 64 elements per block, 36 bytes (32 packed E2M1 + 4 E4M3 scales)

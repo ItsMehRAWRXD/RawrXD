@@ -32,6 +32,39 @@ struct BlockIdHash {
     }
 };
 
+// Move-only admission token (merged from codex/reap-deep2-beaconism-closure
+// 5223c448/deaef81b). Each successful admitLease() owns one unique lease id
+// bound to the residency generation returned by admit(); release and
+// completion are authenticated by (leaseId, BlockId, generation), so a
+// duplicate, stale or cross-incarnation token cannot consume another
+// consumer's reference or retire another dispatch's GPU ticket.
+struct Reservation {
+    BlockId id{};
+    uint64_t leaseId = 0;
+    uint64_t generation = 0;
+    int device = -2;
+    Reservation() = default;
+    Reservation(BlockId block, uint64_t token, uint64_t gen, int slot) noexcept
+        : id(block), leaseId(token), generation(gen), device(slot) {}
+    Reservation(const Reservation&) = delete;
+    Reservation& operator=(const Reservation&) = delete;
+    Reservation(Reservation&& other) noexcept
+        : id(other.id), leaseId(other.leaseId), generation(other.generation),
+          device(other.device) {
+        other.invalidate();
+    }
+    Reservation& operator=(Reservation&& other) noexcept {
+        if (this != &other) {
+            id = other.id; leaseId = other.leaseId;
+            generation = other.generation; device = other.device;
+            other.invalidate();
+        }
+        return *this;
+    }
+    bool valid() const noexcept { return leaseId != 0 && device != -2; }
+    void invalidate() noexcept { id = {}; leaseId = 0; generation = 0; device = -2; }
+};
+
 struct DeviceBudget {
     std::string name;
     size_t vramBytes = 0;     // total VRAM
@@ -53,6 +86,7 @@ struct ResidentEntry {
     int device = -1;          // -1 = host RAM, >=0 = VRAM device index
     std::list<BlockId>::iterator lru;
     uint64_t generation = 0;
+    uint64_t pendingCount = 0; // in-flight GPU submissions; pending == (pendingCount != 0)
 };
 
 class ResidencyScheduler {
@@ -251,6 +285,7 @@ public:
         if (it == resident_.end() || !generation || it->second.generation != generation ||
             !it->second.refcount || it->second.pending) return false;
         if (it->second.device >= 0 && devices_[it->second.device].quarantined) return false;
+        it->second.pendingCount = 1;
         it->second.pending = true;
         return true;
     }
@@ -259,10 +294,115 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         auto it = resident_.find(id);
         if (it == resident_.end() || !generation || it->second.generation != generation ||
-            !it->second.pending) return false;
-        it->second.pending = false;
+            !it->second.pending || !it->second.pendingCount) return false;
+        // Retires exactly one submission; other in-flight tickets keep pinning.
+        --it->second.pendingCount;
+        it->second.pending = it->second.pendingCount != 0;
+        if (!it->second.pending) enforceBudgetsLocked();
+        return true;
+    }
+
+    // ---- Tokenized admission (merged from codex/reap-deep2-beaconism-closure) ----
+    // Admission identical to admit(); the returned token carries the residency
+    // generation so completion stays generation-authenticated (fail closed).
+    Reservation admitLease(const BlockId& id, size_t bytes, int preferredDevice) {
+        uint64_t gen = 0;
+        const int dev = admit(id, bytes, preferredDevice, &gen);
+        if (dev == -2) return {};
+        std::lock_guard<std::mutex> lk(mu_);
+        auto undo = [&]() {
+            auto it = resident_.find(id);
+            if (it != resident_.end() && it->second.generation == gen && it->second.refcount)
+                --it->second.refcount;
+            enforceBudgetsLocked();
+        };
+        auto it = resident_.find(id);
+        if (!gen || nextLeaseId_ == 0 || it == resident_.end() || it->second.generation != gen) {
+            undo(); return {};
+        }
+        const uint64_t token = nextLeaseId_;
+        nextLeaseId_ = token == UINT64_MAX ? 0 : token + 1;   // never reuse a token
+        try {
+            if (!activeLeases_.emplace(token, LeaseRecord{id, gen, 0}).second) { undo(); return {}; }
+        } catch (...) { undo(); return {}; }
+        return Reservation{id, token, gen, dev};
+    }
+
+    // Releases exactly the reference owned by this token. Idempotent: the
+    // token is invalidated whether or not it was still active. A token with
+    // outstanding completion tickets is refused (the GPU may still read it).
+    bool releaseLease(Reservation& reservation) {
+        if (!reservation.valid()) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        const auto lease = activeLeases_.find(reservation.leaseId);
+        if (lease == activeLeases_.end() || !(lease->second.id == reservation.id) ||
+            lease->second.generation != reservation.generation) {
+            reservation.invalidate();
+            return false;
+        }
+        if (lease->second.pendingTickets) return false;  // keep token: fail safe
+        activeLeases_.erase(lease);
+        auto it = resident_.find(reservation.id);
+        if (it == resident_.end() || it->second.generation != reservation.generation ||
+            it->second.refcount == 0) {
+            reservation.invalidate();
+            return false;
+        }
+        --it->second.refcount;
+        reservation.invalidate();
         enforceBudgetsLocked();
         return true;
+    }
+
+    // One completion ticket per GPU submission referencing the leased block.
+    bool beginPending(const Reservation& reservation) {
+        if (!reservation.valid()) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        const auto lease = activeLeases_.find(reservation.leaseId);
+        if (lease == activeLeases_.end() || !(lease->second.id == reservation.id) ||
+            lease->second.generation != reservation.generation ||
+            lease->second.pendingTickets == UINT64_MAX) return false;
+        auto it = resident_.find(reservation.id);
+        if (it == resident_.end() || it->second.generation != reservation.generation ||
+            !it->second.refcount || it->second.pendingCount == UINT64_MAX) return false;
+        if (it->second.device >= 0 && devices_[it->second.device].quarantined) return false;
+        ++lease->second.pendingTickets;
+        ++it->second.pendingCount;
+        it->second.pending = true;
+        return true;
+    }
+
+    // Retires one ticket previously begun with this token.
+    bool completePending(const Reservation& reservation) {
+        if (!reservation.valid()) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        const auto lease = activeLeases_.find(reservation.leaseId);
+        if (lease == activeLeases_.end() || !(lease->second.id == reservation.id) ||
+            lease->second.generation != reservation.generation ||
+            !lease->second.pendingTickets) return false;
+        auto it = resident_.find(reservation.id);
+        if (it == resident_.end() || it->second.generation != reservation.generation ||
+            !it->second.pendingCount) return false;
+        --lease->second.pendingTickets;
+        --it->second.pendingCount;
+        it->second.pending = it->second.pendingCount != 0;
+        if (!it->second.pending) enforceBudgetsLocked();
+        return true;
+    }
+
+    size_t activeLeaseCount() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return activeLeases_.size();
+    }
+
+    bool contains(const BlockId& id) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return resident_.find(id) != resident_.end();
+    }
+    // Number of packages with a retained package-local access trace (bounded).
+    size_t historyPackageCount() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return packageTrace_.size();
     }
 
     // Temporary host reservations must not survive the decoded block's owner.
@@ -792,6 +932,9 @@ private:
     mutable std::mutex mu_;
     std::vector<DeviceBudget> devices_;
     std::unordered_map<uint64_t, ExternalReservation> externalReservations_;
+    struct LeaseRecord { BlockId id; uint64_t generation = 0; uint64_t pendingTickets = 0; };
+    std::unordered_map<uint64_t, LeaseRecord> activeLeases_;
+    uint64_t nextLeaseId_ = 1;
     uint64_t externalGeneration_ = 0;
     DeviceBudget hostBudget_{"host", 0, 0};
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;

@@ -8,6 +8,10 @@
 #include <deque>
 #include <vector>
 #include <map>
+#include <cctype>
+#include <ctime>
+#include <sstream>
+#include <fstream>
 
 // ============================================================================
 // TOKEN COUNTER
@@ -27,7 +31,7 @@ public:
         bool inWord = false;
 
         for (char c : text) {
-            if (std::isspace(c)) {
+            if (std::isspace(static_cast<unsigned char>(c))) {
                 inWord = false;
             } else if (!inWord) {
                 wordCount++;
@@ -97,13 +101,18 @@ public:
 
         // Add timestamp
         time_t now = time(nullptr);
-        struct tm timeinfo;
-        localtime_s(&timeinfo, &now);
-        char buf[32];
-        strftime(buf, sizeof(buf), "%H:%M:%S", &timeinfo);
+        struct tm timeinfo{};
+        char buf[32]{};
+#ifdef _WIN32
+        if (localtime_s(&timeinfo, &now) == 0)
+#else
+        if (localtime_r(&now, &timeinfo))
+#endif
+            strftime(buf, sizeof(buf), "%H:%M:%S", &timeinfo);
         msg.timestamp = std::string(buf);
 
         m_messages.push_back(msg);
+        ++m_messageIndex;
         m_currentTokens += msg.tokens;
 
         // Prune old messages if needed
@@ -119,7 +128,7 @@ public:
     // Get compression ratio (0.0 = empty, 1.0 = full)
     double getCompressionRatio() const
     {
-        return static_cast<double>(m_currentTokens) / static_cast<double>(m_maxTokens);
+        return m_maxTokens ? static_cast<double>(m_currentTokens) / static_cast<double>(m_maxTokens) : 0.0;
     }
 
     // Get remaining tokens
@@ -203,6 +212,7 @@ public:
         m_messages.clear();
         m_currentTokens = 0;
         m_prunedMessages = 0;
+        m_messageIndex = 0;
     }
 
     // Set compression mode (aggressive pruning)
@@ -228,7 +238,6 @@ private:
                 m_currentTokens -= oldest.tokens;
                 m_messages.pop_front();
                 m_prunedMessages++;
-                m_messageIndex++;
             }
         }
     }
@@ -244,7 +253,6 @@ private:
             m_currentTokens -= msg.tokens;
             m_messages.pop_front();
             m_prunedMessages++;
-            m_messageIndex++;
         }
     }
 

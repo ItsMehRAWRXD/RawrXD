@@ -20,6 +20,7 @@
 #include <cpuid.h>
 #endif
 
+// The registry's gated view.
 
 static uint64_t ReadXcr0() {
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -82,8 +83,8 @@ int main() {
     const bool xcr0Avx512 = ((xcr0 >> 5) & 1u) && ((xcr0 >> 6) & 1u) &&
                            ((xcr0 >> 7) & 1u);
 
-    const bool expectAvx2 = cpuidOsxsave && xcr0Ymm && cpuidAvx2;
-    const bool expectAvx512 = cpuidOsxsave && xcr0Ymm && xcr0Avx512 &&
+    const bool expectAvx2 = cpuidOsxsave && cpuidAvx && xcr0Ymm && cpuidAvx2;
+    const bool expectAvx512 = cpuidOsxsave && cpuidAvx && xcr0Ymm && xcr0Avx512 &&
                               cpuidAvx512f && cpuidAvx512bw;
 
     std::printf("[CPU_STATE_PROBE]\n");

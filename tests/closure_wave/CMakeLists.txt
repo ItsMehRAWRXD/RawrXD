@@ -30,6 +30,9 @@ endforeach()
 
 find_package(Threads REQUIRED)
 target_link_libraries(reap_selfcontained_codec_test PRIVATE Threads::Threads)
+# REAPSELF range reads take a std::stop_token (reap-standalone-completion K2),
+# so every target that includes ReapSelfContainedCodec.hpp needs C++20.
+set_target_properties(reap_selfcontained_codec_test PROPERTIES CXX_STANDARD 20)
 
 add_executable(arch_witness_regression
     arch_witness_regression.cpp
@@ -158,6 +161,7 @@ add_executable(reap_package_beaconism_scope_regression
 target_include_directories(reap_package_beaconism_scope_regression
     PRIVATE "${RAWRXD_REPO_ROOT}/src")
 target_link_libraries(reap_package_beaconism_scope_regression PRIVATE Threads::Threads)
+set_target_properties(reap_package_beaconism_scope_regression PROPERTIES CXX_STANDARD 20)
 add_test(NAME reap_package_beaconism_scope_regression
     COMMAND reap_package_beaconism_scope_regression)
 set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)

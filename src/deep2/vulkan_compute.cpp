@@ -5752,7 +5752,9 @@ bool VulkanCompute::TrimUnpinnedWeightCache(uint32_t completedBlock) {
     // buffers and quant slices are RETAINED across the block boundary instead of
     // destroyed and reconstructed. Reclamation is never bypassed without an
     // enforced budget (avoids unbounded resident growth / OOM).
-    const bool retention = ::RawrXD::Deep2::QuantDot::WeightCacheRetention();
+    const char* memoryless = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
+    const bool transientOnly = memoryless && memoryless[0] == '1' && memoryless[1] == '\0';
+    const bool retention = !transientOnly && ::RawrXD::Deep2::QuantDot::WeightCacheRetention();
     const bool budgetEnforced = weightBudgetBytes_ > 0;
     const bool keepResident = retention && budgetEnforced;
     const size_t beforeBytes = weightCacheBytes_;
@@ -5872,9 +5874,10 @@ bool VulkanCompute::ensureWeightF32(
     }
     if (!weights || !bytes || bytes % sizeof(float) != 0 ||
         bytes > std::numeric_limits<size_t>::max() - 3u) return false;
-    if (weightBudgetBytes_ && bytes > weightBudgetBytes_) return false;
-    if (!evictWeightCacheUntil(bytes)) return false;
-    if (!checkLiveHeapAdmission(bytes)) {
+    const size_t padded = (bytes+3u)&~size_t(3u);
+    if (weightBudgetBytes_ && padded > weightBudgetBytes_) return false;
+    if (!evictWeightCacheUntil(padded)) return false;
+    if (!checkLiveHeapAdmission(padded)) {
         fprintf(stderr, "[WEIGHT_BUDGET_BLOCK] key=%llu live_headroom_insufficient need=%zu\n",
                 static_cast<unsigned long long>(key), bytes);
         return false;
@@ -5884,10 +5887,9 @@ bool VulkanCompute::ensureWeightF32(
     // of the allocation. Released automatically on every exit path (rollback on
     // failure; on success the bytes are committed to weightCacheBytes_ first, so
     // the reservation release does not double-count).
-    AllocReservation reservation(allocReservedBytes_, bytes);
+    AllocReservation reservation(allocReservedBytes_, padded);
 
     WeightCacheEntry e{};
-    size_t padded = (bytes+3u)&~size_t(3u);
     if (!createBuffer(padded,
                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                       VK_BUFFER_USAGE_TRANSFER_DST_BIT |
@@ -5898,7 +5900,9 @@ bool VulkanCompute::ensureWeightF32(
         destroyBuffer(e.buffer);
         return false;
     }
-    e.bytes=bytes; e.type=0; e.lastUse=weightUseClock_++;
+    // e.bytes must equal the committed charge (padded) so eviction subtracts
+    // exactly what weightCacheBytes_ was charged.
+    e.bytes=padded; e.type=0; e.lastUse=weightUseClock_++;
     decltype(weightCache_)::iterator ins;
     try {
         auto result = weightCache_.try_emplace(key);
@@ -5916,7 +5920,7 @@ bool VulkanCompute::ensureWeightF32(
     // (both under apiMu_). Release the reservation immediately before the commit
     // so there is no transient A+W double count.
     reservation.release();
-    weightCacheBytes_ += bytes;
+    weightCacheBytes_ += padded;
     ++weightUploads_;
     out=&ins->second.buffer;
     return true;
@@ -6012,7 +6016,7 @@ bool VulkanCompute::ensureWeightQuant(
 
     // P0-A: reserve `bytes` against the strict physical budget for the duration
     // of the quantized allocation (mirrors ensureWeightF32). Released on every
-    // exit path (rollback on failure); on success weightCacheBytes_ += bytes
+    // exit path (rollback on failure); on success weightCacheBytes_ += padded
     // commits before the guard releases, so no transient A+W double count.
     AllocReservation reservation(allocReservedBytes_, padded);
 

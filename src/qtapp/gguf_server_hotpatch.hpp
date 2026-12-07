@@ -10,6 +10,8 @@
 #include <QMutex>
 #include <QHash>
 #include <QDateTime>
+#include <QVector>
+#include <QPair>
 #include <functional>
 #include "model_memory_hotpatch.hpp"
 
@@ -164,12 +166,16 @@ private:
     QByteArray m_modelData;         // Model data for direct memory operations
     QString m_modelPath;            // Current model path
     QHash<QString, size_t> m_tensorOffsets;  // Tensor name -> offset mapping
+    QHash<QString, size_t> m_tensorSizes;    // Tensor name -> exact byte extent
     QHash<QString, QStringList> m_tensorDependencies;  // Tensor name -> list of dependencies
+    QVector<QPair<size_t, size_t>> m_lockedRegions;    // Protected [offset, length] model ranges
+    QVector<QPair<size_t, size_t>> m_temporaryRegions; // Active temporary patch ranges
     
     Stats m_stats;
     bool m_enabled = true;
     bool m_cachingEnabled = false;
     int m_currentChunkIndex = 0;
+    quint64 m_modelGeneration = 0;  // Changes on attach/detach to invalidate delayed patches
     
     QDateTime m_lastProcessTime;
 };
