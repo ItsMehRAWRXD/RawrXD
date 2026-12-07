@@ -643,10 +643,25 @@ PatchResult GGUFServerHotpatch::modifyWeightsBatch(const QHash<QString, QHash<si
         }
     }
 
-    for (const auto& write : writes)
-        if (!write.data.isEmpty()) std::memcpy(m_modelData.data() + write.absolute, write.data.constData(), static_cast<size_t>(write.data.size()));
+    std::sort(writes.begin(), writes.end(), [](const PendingWrite& a, const PendingWrite& b) {
+        return a.absolute < b.absolute;
+    });
+    for (int i = 1; i < writes.size(); ++i) {
+        const size_t previousLength = static_cast<size_t>(writes[i - 1].data.size());
+        const size_t previousEnd = writes[i - 1].absolute + previousLength;
+        if (previousLength != 0 && !writes[i].data.isEmpty() && writes[i].absolute < previousEnd)
+            return PatchResult::error(8015, "Batch weight writes overlap");
+    }
+
+    quint64 appliedCount = 0;
+    for (const auto& write : writes) {
+        if (!write.data.isEmpty()) {
+            std::memcpy(m_modelData.data() + write.absolute, write.data.constData(), static_cast<size_t>(write.data.size()));
+            ++appliedCount;
+        }
+    }
     m_stats.bytesPatched += static_cast<qint64>(totalBytes);
-    m_stats.patchesApplied += writes.size();
+    m_stats.patchesApplied += appliedCount;
     qInfo() << "[GGUFServerHotpatch] Applied batch modifications:" << writes.size();
     return PatchResult::ok("Batch weight modifications completed", static_cast<qint64>(totalBytes));
 }
