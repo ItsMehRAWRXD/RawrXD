@@ -2495,6 +2495,18 @@ static int selfContained(int argc, char** argv) {
     if (sourceSize < 0) { std::cerr << "REAP_ROM_SOURCE_SIZE_FAILED\n"; return 4; }
     src.clear();
     const std::string tempOutput = output + ".partial-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    // Remove incomplete artifacts on every exit path, including validation and
+    // I/O failures before the explicit publication step.
+    struct TempOutputCleanup {
+        fs::path path;
+        bool published = false;
+        ~TempOutputCleanup() {
+            if (!published) {
+                std::error_code ec;
+                fs::remove(path, ec);
+            }
+        }
+    } tempCleanup{fs::path(tempOutput)};
     std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
 
@@ -2682,6 +2694,8 @@ static int selfContained(int argc, char** argv) {
         if (publishError) {
             std::cerr << "REAP_SELFCONTAINED_PUBLISH_FAILED: " << publishError.message() << "\\n";
             exact = false;
+        } else {
+            tempCleanup.published = true;
         }
     }
     if (!exact) {
