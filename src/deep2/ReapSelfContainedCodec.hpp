@@ -857,7 +857,14 @@ struct StreamingDecoder {
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
+    uint64_t blockBudgetBytes = 64ull << 20;
     bool ok = true;
+
+    bool setBlockBudgetBytes(uint64_t bytes) noexcept {
+        if (idx || bin || !bytes || bytes > UINT32_MAX) return false;
+        blockBudgetBytes = bytes;
+        return true;
+    }
 
     bool open(const std::string& base) {
         close();
@@ -929,7 +936,8 @@ struct StreamingDecoder {
     bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
         if(depth<0 || depth>64) return false;
         uint64_t lo=0,po=0; uint32_t dec=0,eb=0,ref=0; Enc e{};
-        if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec) return false;
+        if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec ||
+           dec > blockBudgetBytes || eb > blockBudgetBytes) return false;
         const uint32_t requestedBytes=dec;
         // Follow strictly decreasing record IDs without recursive allocation.
         while(e==Enc::Dictionary) {
