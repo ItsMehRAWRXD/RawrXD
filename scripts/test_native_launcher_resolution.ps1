@@ -21,7 +21,7 @@ try {
     Assert-Resolve 'native' ide Release 'bin/RawrXD-Win32IDE-Native.exe'
     Assert-Resolve 'win32' ide Release 'bin/RawrXD-Win32IDE.exe'
     Assert-Resolve 'chromatic' ide Release 'bin/RawrXD-Chromatic.exe'
-    Assert-Resolve 'legacy' ide Release 'rawrxd.exe'
+    Assert-Resolve 'legacy' ide Release 'RawrXD.exe'
     Assert-Resolve 'msvc-debug' ide Debug 'bin-msvc/Debug/RawrXD-Win32IDE-Native.exe'
     Assert-Resolve 'msvc-flat' ide Release 'bin-msvc/RawrXD-Win32IDE-Native.exe'
     Assert-Resolve 'clang-debug' ide Debug 'bin-clang/Debug/RawrXD-Win32IDE-Native-Ext.exe'
@@ -34,7 +34,7 @@ try {
     $missing = Join-Path $root 'missing'
     New-Item -ItemType Directory -Path $missing | Out-Null
     $null = & $hostExe -NoProfile -File (Join-Path $repo 'STARTUP.ps1') -BuildDir $missing -ResolveOnly
-    if ($LASTEXITCODE -ne 1) { throw 'missing executable did not fail' }
+    if ($LASTEXITCODE -ne 2) { throw 'missing executable did not fail with launcher exit 2' }
     $count++
     Write-Host "LAUNCHER_RESOLUTION_ASSERTIONS=$count"
     if ($count -ne 15) { throw 'wrong test count' }
