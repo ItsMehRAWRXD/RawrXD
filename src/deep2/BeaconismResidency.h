@@ -11,6 +11,7 @@
 #include <list>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -377,15 +378,24 @@ public:
     struct RetiredFragment { BlockId id; uint64_t generation; };
     bool collapseRetired(const std::vector<RetiredFragment>& fragments) {
         std::lock_guard<std::mutex> lk(mu_);
+        if (fragments.empty()) return false;
+        std::unordered_set<BlockId, BlockIdHash> seen;
+        // Validate the entire batch before retiring anything. Duplicate
+        // identities and inconsistent accounting are errors, not no-ops.
         for (const auto& f : fragments) {
+            if (!seen.insert(f.id).second) return false;
             auto it = resident_.find(f.id);
             if (it == resident_.end() || !f.generation ||
                 it->second.generation != f.generation ||
                 it->second.refcount || it->second.pending) return false;
+            const auto& entry = it->second;
+            const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
+            if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
+                return false;
         }
         for (const auto& f : fragments) {
             auto it = resident_.find(f.id);
-            if (it == resident_.end()) continue; // duplicate acknowledgement
+            // First-pass validation guarantees one live identity per fragment.
             const auto& e = it->second;
             auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
             if (e.device == -1) slot.ramUsed -= e.bytes;
