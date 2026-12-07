@@ -61,6 +61,40 @@ struct BlockRec {
     Enc enc = Enc::Raw;
 };
 
+inline bool ValidUtf8Text(const char* data, size_t bytes) noexcept {
+    if (!data && bytes) return false;
+    size_t i = 0;
+    while (i < bytes) {
+        const uint8_t c = static_cast<uint8_t>(data[i]);
+        if (c == 0) return false;
+        if (c <= 0x7fu) { ++i; continue; }
+        uint32_t cp = 0;
+        size_t width = 0;
+        if (c >= 0xc2u && c <= 0xdfu) { cp = c & 0x1fu; width = 2; }
+        else if (c >= 0xe0u && c <= 0xefu) { cp = c & 0x0fu; width = 3; }
+        else if (c >= 0xf0u && c <= 0xf4u) { cp = c & 0x07u; width = 4; }
+        else return false;
+        if (width > bytes - i) return false;
+        for (size_t j = 1; j < width; ++j) {
+            const uint8_t next = static_cast<uint8_t>(data[i + j]);
+            if ((next & 0xc0u) != 0x80u) return false;
+            if (j == 1) {
+                if (c == 0xe0u && next < 0xa0u) return false;
+                if (c == 0xedu && next >= 0xa0u) return false;
+                if (c == 0xf0u && next < 0x90u) return false;
+                if (c == 0xf4u && next > 0x8fu) return false;
+            }
+            cp = (cp << 6) | (next & 0x3fu);
+        }
+        if ((width == 2 && cp < 0x80u) ||
+            (width == 3 && cp < 0x800u) ||
+            (width == 4 && cp < 0x10000u) ||
+            cp > 0x10ffffu || (cp >= 0xd800u && cp <= 0xdfffu)) return false;
+        i += width;
+    }
+    return true;
+}
+
 inline uint64_t BlockHash(const uint8_t* p, size_t n) noexcept {
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < n; ++i) { h ^= p[i]; h *= 1099511628211ull; }
@@ -1039,6 +1073,9 @@ public:
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
             error = "REAPSELF metadata truncated"; close(); return false;
         }
+        if (!ValidUtf8Text(metadata_.data(), metadata_.size())) {
+            error = "REAPSELF metadata is not valid UTF-8 text"; close(); return false;
+        }
         if (!read32(file_, tensorCount) || tensorCount > (1u << 20)) {
             error = "REAPSELF tensor directory invalid"; close(); return false;
         }
@@ -1074,7 +1111,7 @@ public:
             catch (...) { error="REAPSELF tensor-name allocation failed";close();return false; }
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
-            if(t.name.empty()){error="REAPSELF duplicate or empty tensor name";close();return false;}
+            if(t.name.empty()||!ValidUtf8Text(t.name.data(),t.name.size())){error="REAPSELF tensor name is empty or invalid UTF-8";close();return false;}
             try {
                 if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
                 t.blockStart = blockStart; t.blockCount = blockCount;
