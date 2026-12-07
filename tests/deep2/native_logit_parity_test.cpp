@@ -65,6 +65,20 @@ int main() {
     CaptureReader truncated(badPath);
     Check(!truncated.Ready(), "truncated capture is rejected");
 
+    {
+        const auto widePath=root/"wide.rxl";
+        std::vector<float> wide(32000);
+        for(size_t i=0;i<wide.size();++i)wide[i]=static_cast<float>(static_cast<int>(i%251)-125)/16.0f;
+        CaptureWriter w(widePath,static_cast<uint32_t>(wide.size()),2);
+        auto invalid=wide;invalid[1024]=std::numeric_limits<float>::quiet_NaN();
+        Check(!w.Append(0,0,invalid),"reject nonfinite before writing frame");
+        Check(w.Append(0,0,wide)&&w.Append(1,31999,wide)&&w.Finish(),"large vocabulary multi-frame write");
+        CaptureWriter rejected(widePath,0,1);
+        Check(!rejected.Finish(),"invalid geometry does not open capture");
+        CaptureReader rd(widePath);LogitFrame f;
+        Check(rd.Ready()&&rd.Next(f)&&f.values==wide&&f.position==0,"large vocabulary frame zero exact");
+        Check(rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999&&!rd.Next(f),"large vocabulary tail and EOF exact");
+    }
     std::filesystem::remove_all(root, ec);
     if (failures != 0) return 1;
     std::cout << "NATIVE_LOGIT_PARITY_TEST=PASS\n";
