@@ -1209,6 +1209,7 @@ public:
     // eviction.  uniqueDecodes() below is intentionally distinct: it counts
     // package block identities decoded at least once.
     uint64_t decodeEvents() const noexcept { return decodeEvents_.load(std::memory_order_relaxed); }
+    // In memoryless mode unique identity history is intentionally not retained.
     uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_.load(std::memory_order_relaxed); }
     uint64_t decodedBytes() const noexcept { return decodedBytes_.load(std::memory_order_relaxed); }
     bool isMemoryless() const noexcept { return memoryless_; }
@@ -1593,6 +1594,20 @@ private:
                     auto accounting = liveBlockBytes_;
                     const uint64_t bytes = r.decodedBytes;
                     auto total = totalTransientBytes_;
+                    // Cached blocks count against the same transient ceiling.
+                    // Reclaim only cache-owned blocks; active consumers retain their charge.
+                    {
+                        std::lock_guard<std::mutex> lock(cacheMutex_);
+                        for(auto it=cacheLru_.begin();it!=cacheLru_.end();){
+                            const auto usedNow=total->load();
+                            if(usedNow<=scratchBudget_&&bytes<=scratchBudget_-usedNow)break;
+                            auto victim=blockCache_.find(*it);
+                            if(victim==blockCache_.end()){it=cacheLru_.erase(it);continue;}
+                            if(victim->second.block.use_count()!=1){++it;continue;}
+                            cacheBytes_-=victim->second.block->size();
+                            blockCache_.erase(victim);it=cacheLru_.erase(it);
+                        }
+                    }
                     auto used = total->load();
                     bool admitted = false;
                     while (used <= scratchBudget_ && bytes <= scratchBudget_ - used) {
