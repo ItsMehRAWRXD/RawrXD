@@ -90,6 +90,8 @@ inline ArchClass Classify(const std::string& architecture) {
 struct Witness {
     std::atomic<int> forwardEntered{0};
     std::atomic<int> attentionComplete{0};
+    // Hybrid architectures require an independent recurrent-state forward witness.
+    std::atomic<int> recurrentStateComplete{0};
     std::atomic<int> outputFinite{0};
     std::atomic<int> outputShapeValid{0};
     std::atomic<int> productionDecodePath{0};
@@ -104,6 +106,7 @@ inline void Reset() {
     auto& w = W();
     w.forwardEntered = 0;
     w.attentionComplete = 0;
+    w.recurrentStateComplete = 0;
     w.outputFinite = 0;
     w.outputShapeValid = 0;
     w.productionDecodePath = 0;
@@ -135,6 +138,19 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
         w.unsafeUsed.load() == 0 && w.fallbackUsed.load() == 0) ? 1 : 0;
 }
 
+// Only the actual recurrent-state kernel path may call this after producing
+// its output. Attention-only execution cannot certify a hybrid model.
+inline bool NoteRecurrentStateComplete(const float* state, std::size_t n) {
+    bool valid = state != nullptr && n > 0;
+    if (valid) {
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!std::isfinite(state[i])) { valid = false; break; }
+        }
+    }
+    W().recurrentStateComplete = valid ? 1 : 0;
+    return valid;
+}
+
 // Architecture-aware product seal. Never returns true for UNSUPPORTED, and
 // never treats NOT_APPLICABLE as PASS.
 inline bool ProductSealPass(ArchClass cls) {
@@ -144,6 +160,7 @@ inline bool ProductSealPass(ArchClass cls) {
         return false;  // fail closed
     auto& w = W();
     return w.forwardEntered.load() && w.attentionComplete.load() &&
+           (cls != ArchClass::HYBRID || w.recurrentStateComplete.load()) &&
            w.outputFinite.load() && w.outputShapeValid.load() &&
            w.productionDecodePath.load() && !w.unsafeUsed.load() &&
            !w.fallbackUsed.load();
