@@ -131,7 +131,8 @@ inline bool DecodeRle(const uint8_t* encoded, uint32_t encodedBytes,
 // state, and caps matches at 130 bytes so decode work remains predictable.
 inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& encoded) {
     encoded.clear();
-    if (!data || n < 8) return false;
+    // The last-position table stores signed 32-bit offsets.
+    if (!data || n < 8 || n > static_cast<uint32_t>(INT32_MAX)) return false;
     std::vector<int32_t> last(65536, -1);
     auto keyAt = [&](uint32_t p) -> uint32_t {
         uint32_t v = uint32_t(data[p]) | (uint32_t(data[p + 1]) << 8) |
@@ -189,7 +190,8 @@ inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
             in += count; at += count;
         } else {
             const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
-            if (in + 2 > encodedBytes) return false;
+            // Subtraction avoids uint32 wrap when the input ends on a match token.
+            if (encodedBytes - in < 2u) return false;
             const uint32_t distance = uint32_t(encoded[in]) | (uint32_t(encoded[in + 1]) << 8);
             in += 2;
             if (distance == 0 || distance > at || count > decodedBytes - at) return false;
