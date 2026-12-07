@@ -28,6 +28,12 @@ def paths(repo, old, new):
 
 def inspect(repo, base, head, peers, expected=None):
     expected = expected or {}
+    if len(peers) != len(set(peers)):
+        raise ValueError('Duplicate peer ref would distort overlap analysis')
+    if any(peer in ('base', 'head') for peer in peers):
+        raise ValueError('Peer ref collides with reserved base/head lease alias')
+    if base == head or base in peers or head in peers:
+        raise ValueError('Base, head and peer refs must be distinct')
 
     base_sha = git(repo, 'rev-parse', '--verify', base + '^{commit}')
     head_sha = git(repo, 'rev-parse', '--verify', head + '^{commit}')
@@ -68,6 +74,7 @@ def inspect(repo, base, head, peers, expected=None):
     return {'base': base_sha, 'head': head_sha, 'merge_base': merge_base,
             'head_is_up_to_date': merge_base == base_sha,
             'head_already_upstream': head_already_upstream,
+            'peer_refs_are_distinct': True,
             'proposed_file_count': len(proposed),
             'base_overlap': sorted(proposed & concurrent_base_changes),
             'peers': details,
