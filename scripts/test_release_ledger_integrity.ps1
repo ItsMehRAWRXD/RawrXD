@@ -83,8 +83,46 @@ try {
     [IO.File]::WriteAllBytes($fixture,[byte[]](0))
     Assert-Exit $portable $pArgs 1 'changed artifact length'
     [IO.File]::WriteAllBytes($fixture,$original)
+    # Kicker B09: 15 release-manifest identity and canonical-size controls.
+    function Fresh-Manifest {
+        $newEntries = @($entries | ForEach-Object {
+            @{path=[string]$_.path;size_bytes=[string]$_.size_bytes;sha256=[string]$_.sha256}
+        })
+        return @{schema_version=1;files=$newEntries;ide_sha256=[string]$entries[0].sha256}
+    }
+    $p = Fresh-Manifest; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 0 'fresh valid package'
+    $p = Fresh-Manifest; $p.schema_version=2; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'unsupported schema'
+    $p = Fresh-Manifest; $p.Remove('schema_version'); Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'missing schema'
+    $p = Fresh-Manifest; $p.files=@(); Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'empty inventory'
+    $p = Fresh-Manifest; $p.files=@($p.files | Where-Object { $_.path -ne 'README.md' }); Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'required README omitted'
+    $p = Fresh-Manifest; $p.ide_sha256='0'*64; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'IDE identity mismatch'
+    $p = Fresh-Manifest; $p.files[0].size_bytes='-1'; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'negative artifact size'
+    $p = Fresh-Manifest; $p.files[0].size_bytes='0'+[string]$p.files[0].size_bytes; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'noncanonical leading zero length'
+    $p = Fresh-Manifest; $p.files[0].size_bytes='1.0'; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'fractional artifact size'
+    $p = Fresh-Manifest; $p.files[0].size_bytes=[string]([uint64]$p.files[0].size_bytes+1); Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'incorrect artifact size'
+    $p = Fresh-Manifest; $p.files[0].sha256='bad'; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'malformed artifact digest'
+    $p = Fresh-Manifest; $p.files[0].sha256='0'*64; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'false artifact digest'
+    $p = Fresh-Manifest; $p.files[0].path='../escape.exe'; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'path traversal rejected'
+    $p = Fresh-Manifest; $p.files[0].path='C:\\outside.exe'; Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'absolute path rejected'
+    $p = Fresh-Manifest; $duplicate=@{} + $p.files[0]; $duplicate.path='./'+$duplicate.path
+    $p.files=@($p.files)+@($duplicate); Write-Json $packageManifest $p
+    Assert-Exit $portable $pArgs 1 'canonical path alias duplicate'
     Write-Host "RELEASE_LEDGER_ASSERTIONS=$count"
-    if ($count -ne 18) { throw 'wrong test count' }
+    if ($count -ne 33) { throw 'wrong test count' }
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
