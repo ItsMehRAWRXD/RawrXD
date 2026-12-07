@@ -1,0 +1,120 @@
+#include "deep2/ReapSelfContainedCodec.hpp"
+
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+void put32(std::ostream& out, uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) out.put(static_cast<char>(value >> (8 * i)));
+}
+void put64(std::ostream& out, uint64_t value) {
+    for (unsigned i = 0; i < 8; ++i) out.put(static_cast<char>(value >> (8 * i)));
+}
+struct Tensor { std::string name; uint64_t first; uint64_t count; };
+struct Record { uint64_t logical; uint64_t payload; uint32_t decoded; uint32_t encoded; uint32_t ref; uint8_t kind; };
+
+bool writePackage(const std::filesystem::path& path,
+                  const std::vector<Tensor>& tensors,
+                  const std::vector<uint8_t>& payload,
+                  const std::vector<Record>& records) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write("REAPSC", 6);
+    put32(out, 2);
+    put64(out, 2);
+    out.write("{}", 2);
+    put32(out, static_cast<uint32_t>(tensors.size()));
+    for (const auto& tensor : tensors) {
+        put32(out, static_cast<uint32_t>(tensor.name.size()));
+        out.write(tensor.name.data(), static_cast<std::streamsize>(tensor.name.size()));
+        put64(out, tensor.first);
+        put64(out, tensor.count);
+    }
+    if (!payload.empty())
+        out.write(reinterpret_cast<const char*>(payload.data()),
+                  static_cast<std::streamsize>(payload.size()));
+    put32(out, static_cast<uint32_t>(records.size()));
+    for (const auto& record : records) {
+        put64(out, record.logical);
+        put64(out, record.payload);
+        put32(out, record.decoded);
+        put32(out, record.encoded);
+        put32(out, record.ref);
+        out.put(static_cast<char>(record.kind));
+    }
+    put32(out, static_cast<uint32_t>(records.size()));
+    out.flush();
+    return static_cast<bool>(out);
+}
+bool opens(const std::filesystem::path& path, bool expected) {
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    const bool actual = reader.open(path.string(), error);
+    reader.close();
+    return actual == expected;
+}
+}
+
+int main() {
+    const auto root = std::filesystem::temp_directory_path();
+    const auto stem = "rawrxd-reapself-directory-" +
+        std::to_string(static_cast<unsigned long long>(
+            std::filesystem::file_time_type::clock::now().time_since_epoch().count()));
+    const auto path = root / (stem + ".reapsc");
+    const auto cleanup = [&] { std::error_code ec; std::filesystem::remove(path, ec); };
+    const std::vector<uint8_t> oneByte{0x5a};
+    const std::vector<Record> oneRecord{{0, 0, 1, 1, 0, 0}};
+    int failures = 0;
+    auto check = [&](const char* name, bool ok) {
+        if (!ok) { std::fprintf(stderr, "FAIL %s\n", name); ++failures; }
+    };
+
+    check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
+    check("valid-package-opens", opens(path, true));
+
+    check("write-orphan", writePackage(path, {}, oneByte, oneRecord));
+    check("orphan-record-rejected", opens(path, false));
+
+    check("write-overlap", writePackage(path,
+        {{"a", 0, 1}, {"b", 1, 1}}, oneByte,
+        {{0, 0, 1, 1, 0, 0}, {1, 0, 1, 1, 0, 0}}));
+    check("overlapping-payload-rejected", opens(path, false));
+
+    check("write-payload-gap", writePackage(path, {{"tensor", 0, 1}},
+        {0x11, 0x22}, {{0, 1, 1, 1, 0, 0}}));
+    check("unowned-payload-rejected", opens(path, false));
+
+    check("write-logical-overlap", writePackage(path,
+        {{"a", 0, 1}, {"b", 1, 1}}, {0x11, 0x22},
+        {{0, 0, 1, 1, 0, 0}, {0, 1, 1, 1, 0, 0}}));
+    check("overlapping-logical-records-rejected", opens(path, false));
+
+    check("write-budget", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
+    {
+        Deep2::ReapSelf::PackageReader reader;
+        std::string error;
+        check("directory-budget-configures", reader.setReconstructionLimits(2, 1024));
+        check("directory-budget-rejects", !reader.open(path.string(), error));
+    }
+    {
+        Deep2::ReapSelf::PackageReader reader;
+        std::string error;
+        check("scratch-budget-configures", reader.setScratchBudgetBytes(1));
+        check("scratch-budget-opens", reader.open(path.string(), error));
+        std::array<uint8_t, 1> out{};
+        check("scratch-budget-rejects-range", !reader.readLogicalRange(0, 1, out.data(), error));
+    }
+
+    cleanup();
+    if (failures) {
+        std::fprintf(stderr, "REAPSELF_DIRECTORY_REGRESSION_FAIL failures=%d\n", failures);
+        return 1;
+    }
+    std::puts("REAPSELF_DIRECTORY_REGRESSION_PASS");
+    return 0;
+}
