@@ -15,8 +15,11 @@ int main() {
     check(!d.tryAdvance(7), "reject advance before begin");
     d.advance(8);
     check(d.currentToken() == 0 && d.currentPosition() == 0, "void advance before begin inert");
+    check(!d.tryBegin(4,-1)&&!d.initialized,"negative initial token rejected");
     d.begin(4, 100);
     check(d.initialized && d.currentToken() == 100 && d.currentPosition() == 4, "begin");
+    check(!d.tryAdvance(-1)&&d.currentPosition()==4&&d.currentToken()==100,"negative generated token leaves state unchanged");
+    check(!d.tryBegin(6,-1)&&d.currentPosition()==4&&d.currentToken()==100,"invalid restart leaves state unchanged");
     check(d.tryAdvance(101), "valid advance");
     check(d.currentToken() == 101 && d.currentPosition() == 5, "increment exactly once");
     const auto limit = (std::numeric_limits<std::size_t>::max)();
