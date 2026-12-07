@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -45,9 +46,10 @@ class CaptureWriter final {
 public:
     CaptureWriter(const std::filesystem::path& path, std::uint32_t vocabulary,
                   std::uint32_t positions)
-        : stream_(path, std::ios::binary), vocabulary_(vocabulary), positions_(positions) {
-        ready_ = vocabulary > 0 && vocabulary <= 1048576 && positions > 0 &&
-                 static_cast<bool>(stream_) && WriteU32(stream_, CaptureMagic) &&
+        : vocabulary_(vocabulary), positions_(positions) {
+        if (vocabulary == 0 || vocabulary > 1048576 || positions == 0) return;
+        stream_.open(path, std::ios::binary | std::ios::trunc);
+        ready_ = static_cast<bool>(stream_) && WriteU32(stream_, CaptureMagic) &&
                  WriteU32(stream_, CaptureVersion) && WriteU32(stream_, vocabulary_) &&
                  WriteU32(stream_, positions_);
     }
@@ -112,7 +114,9 @@ public:
             (8ull + 4ull * std::uint64_t(vocabulary_));
         stream_.seekg(0, std::ios::end);
         const auto bytes = stream_.tellg();
-        if (bytes < 0 || std::uint64_t(bytes) != expected) return;
+        if (bytes < std::streampos(0) ||
+            expected > static_cast<std::uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
+            static_cast<std::uint64_t>(static_cast<std::streamoff>(bytes)) != expected) return;
         stream_.seekg(16, std::ios::beg);
         ready_ = static_cast<bool>(stream_);
     }
