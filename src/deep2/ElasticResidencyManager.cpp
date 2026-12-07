@@ -828,7 +828,14 @@ void ElasticResidencyManager::UnbindFromGpuCompute(const std::string& name) {
     if (it == tensors_.end()) return;
     auto& t = *it->second;
 
-    // Only evict if currently Hot (in VRAM); other states need no GPU unbinding.
+    // GPU compute borrows gpuData until the corresponding lease retires.
+    // Never reclaim its backing during a live lease or in-flight DMA.
+    if (t.policyPinned ||
+        t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) {
+        telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     ResidencyState expected = ResidencyState::Hot;
     if (!t.state.compare_exchange_strong(expected, ResidencyState::WarmCompressed)) {
         // Not Hot or transition blocked (e.g., in-flight op) — nothing to unbind.
@@ -1125,14 +1132,31 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
 }
 
 void ElasticResidencyManager::EvictAllHot() {
-    std::lock_guard<std::mutex> lock(tensorsMutex_);
-    for (auto& kv : tensors_) {
-        auto& t = *kv.second;
-        if (t.state.load() == ResidencyState::Hot) {
-            if (TryTransition(t.name, ResidencyState::Hot, ResidencyState::Evicting)) {
-                EnqueueRequest(TransferRequest::Type::VramToRam, t.name, 100);
+    // Snapshot victims under the tensor lock. TryTransition() re-enters the
+    // same mutex, and EnqueueRequest() acquires queueMutex_: neither may be
+    // invoked while this lock is held.
+    std::vector<std::string> victims;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        if (!initialized_.load(std::memory_order_acquire) ||
+            shutdownRequested_.load(std::memory_order_acquire)) return;
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            if (t.state.load(std::memory_order_acquire) != ResidencyState::Hot)
+                continue;
+            if (t.policyPinned ||
+                t.leaseCount.load(std::memory_order_acquire) != 0 ||
+                t.inFlightOps.load(std::memory_order_acquire) != 0) {
+                telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+                continue;
             }
+            if (TryTransitionLocked(t, ResidencyState::Hot, ResidencyState::Evicting))
+                victims.push_back(t.name);
         }
+    }
+    for (const auto& name : victims) {
+        if (shutdownRequested_.load(std::memory_order_acquire)) break;
+        EnqueueRequest(TransferRequest::Type::VramToRam, name, 100);
     }
 }
 
