@@ -2148,7 +2148,7 @@ public:
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
-            constexpr uint64_t perItem=sizeof(std::vector<uint8_t>)+sizeof(size_t);
+            constexpr uint64_t perItem=sizeof(std::vector<uint8_t>)+sizeof(size_t)+sizeof(int);
             if(items.size()>(UINT64_MAX-stagingBytes)/perItem) return false;
             stagingBytes+=uint64_t(items.size())*perItem;
             ScratchLease staging(*this,stagingBytes);
