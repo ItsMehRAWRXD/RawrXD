@@ -106,6 +106,8 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
                                        const void* data, size_t size) {
     std::lock_guard<std::mutex> lock(mutex_);
 
+    auto tit = tensors_.find(tensor);
+    if (tit == tensors_.end() || (!data && size) || offset > tit->second.descriptor.size || size > tit->second.descriptor.size - offset) return 0;
     PatchEntry entry;
     entry.id = nextPatchId_++;
     entry.tensor = tensor;
@@ -118,17 +120,11 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
     entry.enabled = true;
     patches_[entry.id] = std::move(entry);
 
-    // Apply patch to tensor data if present
-    auto tit = tensors_.find(tensor);
-    if (tit != tensors_.end()) {
-        auto& tdata = tit->second.data;
-        if (offset + size > tdata.size()) {
-            tdata.resize(offset + size);
-        }
-        if (data && size > 0) {
-            std::memcpy(tdata.data() + offset, data, size);
-        }
-    }
+    // Apply only within the registered tensor extent; never resize model tensors.
+    auto& tdata = tit->second.data;
+    if (data && size > 0) std::memcpy(tdata.data() + offset, data, size);
+    tit->second.dirty = true;
+    tit->second.lastTouch = touchClock_++;
 
     return entry.id;
 }
@@ -155,14 +151,18 @@ bool OutOfCoreRuntime::reapplyPatches(TensorId id) {
         return false;
     }
     auto& tdata = tit->second.data;
-    std::fill(tdata.begin(), tdata.end(), uint8_t(0));
+    if (tit->second.descriptor.hasStorageBacking && storage_ && storage_->valid()) {
+        if (!storage_->read(tit->second.descriptor.storageOffset, tdata.data(), tdata.size())) return false;
+    } else {
+        return false;
+    }
     for (const auto& [pid, pent] : patches_) {
         if (!pent.enabled || pent.tensor != id) continue;
-        if (pent.offset + pent.data.size() > tdata.size()) {
-            tdata.resize(pent.offset + pent.data.size());
-        }
+        if (pent.offset > tdata.size() || pent.data.size() > tdata.size() - pent.offset) return false;
         std::memcpy(tdata.data() + pent.offset, pent.data.data(), pent.data.size());
     }
+    tit->second.dirty = true;
+    tit->second.lastTouch = touchClock_++;
     return true;
 }
 
