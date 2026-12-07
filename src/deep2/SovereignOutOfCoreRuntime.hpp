@@ -146,6 +146,21 @@ public:
     bool validateTensor(TensorId id) const;
     bool validateStorageRange(TensorId id) const;
     RuntimeStats recomputeStats() const;
+    bool reloadStorageBacked(TensorId id);
+    std::size_t reloadStorageBacked(const std::vector<TensorId>& ids);
+    bool downloadDevice(TensorId id);
+    bool uploadDevice(TensorId id);
+    bool hasDeviceBuffer(TensorId id) const;
+    std::size_t deviceBufferSize(TensorId id) const;
+    bool flushDevice(TensorId id);
+    bool loadTensor(TensorId id);
+    bool releaseDevice(TensorId id);
+    std::size_t evictUntilRamPressure(double threshold);
+    std::size_t evictUntilVramPressure(double threshold);
+    TensorId leastRecentlyUsed(Residency tier) const;
+    bool evictLeastRecentlyUsed(Residency tier);
+    std::vector<TensorId> lruOrder(Residency tier) const;
+    std::uint64_t touchClock() const;
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
