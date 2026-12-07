@@ -4,11 +4,12 @@
 #include <cmath>
 #include <algorithm>
 #include <atomic>
-#include <string>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -49,43 +50,37 @@ class CaptureWriter final {
 public:
     CaptureWriter(const std::filesystem::path& path, std::uint32_t vocabulary,
                   std::uint32_t positions)
-        : vocabulary_(vocabulary), positions_(positions) {
-        if (vocabulary == 0 || vocabulary > 1048576 || positions == 0 || path.empty()) return;
-        // An existing accepted capture is immutable evidence. Opening it with
-        // truncation before a replacement is complete would destroy the proof.
-        path_ = path;
-        std::error_code ec;
-        if (std::filesystem::exists(path_, ec) || ec) return;
-        // create_directory is exclusive across threads/processes. A private
-        // same-filesystem staging directory prevents partial target exposure.
-        static std::atomic<std::uint64_t> nextStage{0};
-        for (unsigned attempt = 0; attempt < 64; ++attempt) {
-            const auto serial = nextStage.fetch_add(1, std::memory_order_relaxed) + 1;
-            auto dir = path_;
-            dir += ".stage-" + std::to_string(serial);
-            ec.clear();
-            if (std::filesystem::create_directory(dir, ec)) {
-                stageDirectory_ = std::move(dir);
-                stagedPath_ = stageDirectory_ / "capture.rxl";
-                break;
-            }
-            if (ec) return;
+        : path_(path), vocabulary_(vocabulary), positions_(positions) {
+        if (path.empty() || vocabulary == 0 || vocabulary > 1048576 || positions == 0) return;
+        // A published capture is immutable release evidence. Never truncate it
+        // while attempting a new capture, or publish an incomplete frame stream.
+        std::error_code error;
+        if (std::filesystem::exists(path_, error) || error) return;
+        static std::atomic<std::uint64_t> serial{0};
+        const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+        for (unsigned attempt = 0; attempt < 8; ++attempt) {
+            pendingPath_ = path_;
+            pendingPath_ += ".pending-" + std::to_string(tick) + "-" +
+                            std::to_string(serial.fetch_add(1, std::memory_order_relaxed));
+            error.clear();
+            if (std::filesystem::exists(pendingPath_, error)) continue;
+            if (error) return;
+            stream_.open(pendingPath_, std::ios::binary | std::ios::trunc);
+            if (stream_.is_open()) { ownsFile_ = true; break; }
+            stream_.clear();
         }
-        if (stagedPath_.empty()) return;
-        stream_.open(stagedPath_, std::ios::binary | std::ios::trunc);
-        ready_ = static_cast<bool>(stream_) && WriteU32(stream_, CaptureMagic) &&
+        ready_ = ownsFile_ && WriteU32(stream_, CaptureMagic) &&
                  WriteU32(stream_, CaptureVersion) && WriteU32(stream_, vocabulary_) &&
                  WriteU32(stream_, positions_);
     }
 
-    // No final file is created before Finish; remove only our private staging
-    // artifacts, never a previously published target.
+    // Pending files are never valid evidence, even when Finish() fails.
     ~CaptureWriter() {
         if (stream_.is_open()) stream_.close();
-        std::error_code ec;
-        if (!stagedPath_.empty()) std::filesystem::remove(stagedPath_, ec);
-        ec.clear();
-        if (!stageDirectory_.empty()) std::filesystem::remove(stageDirectory_, ec);
+        if (ownsFile_) {
+            std::error_code ec;
+            std::filesystem::remove(pendingPath_, ec);
+        }
     }
 
     bool Append(std::uint32_t position, std::uint32_t inputToken,
@@ -123,20 +118,22 @@ public:
         stream_.close();
         const bool closed = !stream_.fail();
         ready_ = false;
-        if (!flushed || !closed || stagedPath_.empty()) return false;
-        // Exclusive hard-link publication: a second writer cannot replace or
-        // remove a completed capture, including during a concurrent race.
-        // Unsupported filesystems fail closed, without a false PASS receipt.
+        if (!flushed || !closed) return false;
+        // Same-directory hard-link publication is atomic and never replaces
+        // an existing filename, even if another writer raced our constructor.
+        // Fail closed on filesystems that do not support this guarantee.
         std::error_code ec;
-        std::filesystem::create_hard_link(stagedPath_, path_, ec);
-        published_ = !ec;
-        return published_;
+        std::filesystem::create_hard_link(pendingPath_, path_, ec);
+        if (ec) return false;
+        published_ = true;
+        std::filesystem::remove(pendingPath_, ec);
+        return true;
     }
 
 private:
     std::filesystem::path path_;
-    std::filesystem::path stageDirectory_;
-    std::filesystem::path stagedPath_;
+    std::filesystem::path pendingPath_;
+    bool ownsFile_ = false;
     bool published_ = false;
     std::ofstream stream_;
     std::uint32_t vocabulary_ = 0;

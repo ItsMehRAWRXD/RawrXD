@@ -220,12 +220,35 @@ public:
         enforceBudgetsLocked();
     }
 
+    // In memoryless inference, do not persist per-token speculative
+    // access history across calls. Resident allocations and live leases are
+    // intentionally unaffected by this metadata-only switch.
+    void setMemorylessAccessTracking(bool enabled) {
+        std::lock_guard<std::mutex> lk(mu_);
+        memorylessAccessTracking_ = enabled;
+        if (enabled) {
+            history_.clear();
+            packageTrace_.clear();
+        }
+    }
+
+    bool memorylessAccessTracking() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return memorylessAccessTracking_;
+    }
+
+    size_t speculativeHistoryEntries() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return history_.size() + packageTrace_.size();
+    }
+
     // G08: per-package speculative next-block prediction. The earlier
     // implementation always returned id.recordIndex (the block just read),
     // making predictive prefetch ineffective. No prediction reserves memory.
     // Zero means "no prediction"; positive strides up to 16 are bounded.
     uint64_t recordAccess(const BlockId& id) {
         std::lock_guard<std::mutex> lk(mu_);
+        if (memorylessAccessTracking_) return 0;
         if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)
             history_.erase(history_.begin());
         auto& hist = history_[id];
@@ -291,7 +314,7 @@ public:
         if (e.refcount || e.pending || elapsedEpochs < e.hits) return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
         if (e.bytes > (e.device == -1 ? slot.ramUsed : slot.vramUsed))
-            return false; // fail closed on under-accounted physical allocations
+            return false; // never underflow host/device accounting
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
@@ -352,7 +375,7 @@ public:
             return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
         if (e.bytes > (e.device == -1 ? slot.ramUsed : slot.vramUsed))
-            return false; // fail closed on under-accounted physical allocations
+            return false; // never underflow host/device accounting
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
@@ -410,8 +433,7 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         if (fragments.empty()) return false;
         std::unordered_set<BlockId, BlockIdHash> seen;
-        // index 0 is host RAM; index (device + 1) is device VRAM.
-        // Validate combined charges before making *any* retirement irreversible.
+        // index 0 is host RAM; index (device + 1) is VRAM.
         std::vector<size_t> charges(devices_.size() + 1, 0);
         // Validate the entire batch before retiring anything. Duplicate
         // identities and inconsistent accounting are errors, not no-ops.
@@ -428,10 +450,10 @@ public:
             const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
             if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
                 return false;
-            const size_t slotIndex = entry.device == -1 ? 0 : static_cast<size_t>(entry.device) + 1;
-            if (entry.bytes > (std::numeric_limits<size_t>::max)() - charges[slotIndex])
+            const size_t idx = entry.device == -1 ? 0 : static_cast<size_t>(entry.device) + 1;
+            if (entry.bytes > (std::numeric_limits<size_t>::max)() - charges[idx])
                 return false;
-            charges[slotIndex] += entry.bytes;
+            charges[idx] += entry.bytes;
         }
         if (charges[0] > hostBudget_.ramUsed) return false;
         for (size_t i = 0; i < devices_.size(); ++i)
@@ -662,6 +684,7 @@ private:
     static constexpr size_t MaxHistoryEntries = 4096;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
     std::unordered_map<uint64_t, std::list<uint64_t>> packageTrace_;
+    bool memorylessAccessTracking_ = false;
     uint64_t generation_ = 0;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;

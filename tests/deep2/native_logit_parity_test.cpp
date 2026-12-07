@@ -87,8 +87,11 @@ int main() {
 
     const auto goodPath = root / "good.rxl";
     CaptureWriter writer(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
+    Check(!std::filesystem::exists(goodPath), "unfinished capture is not published");
     Check(writer.Append(0, 4, reference), "capture append");
+    Check(!std::filesystem::exists(goodPath), "appended frame is still private");
     Check(writer.Finish(), "capture finish");
+    Check(std::filesystem::exists(goodPath), "finished capture published");
     CaptureReader reader(goodPath);
     Check(reader.Ready() && reader.Vocabulary() == reference.size() && reader.Positions() == 1,
           "capture reader geometry");
@@ -96,6 +99,22 @@ int main() {
     Check(reader.Next(frame) && frame.position == 0 && frame.inputToken == 4 &&
               frame.values == reference,
           "capture round trip");
+
+    // Existing immutable reference evidence cannot be truncated or replaced,
+    // even by a writer that happens to choose exactly the same final path.
+    const auto goodBytes = std::filesystem::file_size(goodPath);
+    {
+        CaptureWriter collision(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
+        Check(!collision.Append(0, 4, reference) && !collision.Finish(),
+              "existing capture cannot be replaced");
+    }
+    Check(std::filesystem::file_size(goodPath) == goodBytes,
+          "existing capture survives attempted overwrite");
+    CaptureReader retainedGood(goodPath);
+    LogitFrame retainedGoodFrame;
+    Check(retainedGood.Ready() && retainedGood.Next(retainedGoodFrame) &&
+              retainedGoodFrame.values == reference,
+          "existing capture stays readable and exact");
 
     {
         CaptureReader a(goodPath),b(goodPath);
@@ -167,15 +186,16 @@ int main() {
     const auto abandoned=root/"abandoned.rxl";
     {
         CaptureWriter w(abandoned,static_cast<uint32_t>(reference.size()),2);
-        Check(!std::filesystem::exists(abandoned),"incomplete capture hidden from final path");
+        Check(!std::filesystem::exists(abandoned),"incomplete capture not published");
         Check(w.Append(0,0,reference),"incomplete first frame");
-        Check(!std::filesystem::exists(abandoned),"partial frame never published");
+        Check(!std::filesystem::exists(abandoned),"incomplete first frame remains private");
     }
     Check(!std::filesystem::exists(abandoned),"incomplete capture deleted at scope exit");
     const auto partial=root/"partial.rxl";
     {
         CaptureWriter w(partial,static_cast<uint32_t>(reference.size()),2);
         Check(w.Append(0,0,reference),"partial first append");
+        Check(!std::filesystem::exists(partial),"partial evidence is never visible");
         Check(!w.Finish(),"partial finish refused");
     }
     Check(!std::filesystem::exists(partial),"partial finish artifact removed");
@@ -192,31 +212,28 @@ int main() {
         Check(!w.Append(0,0,bad),"nonfinite frame rejected before writing");
     }
     Check(!std::filesystem::exists(faulty),"unfinalized nonfinite artifact removed");
+
+    // Two active writers cannot both certify the same final filename.
+    const auto competing=root/"competing.rxl";
+    {
+        CaptureWriter a(competing, static_cast<uint32_t>(reference.size()), 1);
+        CaptureWriter b(competing, static_cast<uint32_t>(reference.size()), 1);
+        Check(a.Append(0,0,reference)&&b.Append(0,0,reference),
+              "competing writers can stage independently");
+        Check(!std::filesystem::exists(competing),"concurrent staging is private");
+        Check(a.Finish(),"first competing capture atomically publishes");
+        Check(!b.Finish(),"second competing capture fails without replacement");
+    }
+    CaptureReader competingReader(competing); LogitFrame competingFrame;
+    Check(competingReader.Ready() && competingReader.Next(competingFrame) &&
+          competingFrame.values==reference,"winning capture remains exact");
+
     const auto retained=root/"retained.rxl";
     {
         CaptureWriter w(retained,static_cast<uint32_t>(reference.size()),1);
         Check(w.Append(0,0,reference)&&w.Finish(),"complete capture publishes");
     }
     Check(std::filesystem::exists(retained),"published capture survives destruction");
-    {
-        CaptureWriter duplicate(retained,static_cast<uint32_t>(reference.size()),1);
-        Check(!duplicate.Append(0,0,reference) && !duplicate.Finish(),
-              "existing immutable capture refuses replacement");
-    }
-    Check(std::filesystem::exists(retained),"rejected replacement preserves prior capture");
-    const auto competing=root/"competing.rxl";
-    {
-        CaptureWriter first(competing,static_cast<uint32_t>(reference.size()),1);
-        CaptureWriter second(competing,static_cast<uint32_t>(reference.size()),1);
-        Check(first.Append(0,0,reference)&&second.Append(0,0,reference),
-              "two staged writers can prepare independently");
-        Check(first.Finish(),"first writer publishes completed capture");
-        Check(!second.Finish(),"competing publisher cannot overwrite existing capture");
-    }
-    CaptureReader competitor(competing);LogitFrame winner;
-    Check(competitor.Ready()&&competitor.Next(winner)&&winner.values==reference,
-          "concurrent publication retains first complete writer");
-    Check(competitor.Complete(),"published concurrent capture is complete");
     CaptureReader retainedReader(retained);LogitFrame retainedFrame;
     Check(retainedReader.Ready(),"published capture readable");
     Check(retainedReader.Next(retainedFrame)&&retainedFrame.values==reference,
