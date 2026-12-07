@@ -531,6 +531,21 @@ public:
     bool runtimeCoherent() const;
     bool runtimeDurable() const;
     bool certifyRuntimeState() const;
+    size_t dirtyBytes(Residency tier) const;
+    size_t pinnedCount(Residency tier) const;
+    size_t storageBackedCount(Residency tier) const;
+    size_t storageBackedBytes(Residency tier) const;
+    size_t invalidTensorCount() const;
+    std::vector<TensorId> invalidTensorIds() const;
+    std::vector<TensorId> nonExecutableTensorIds(Backend backend) const;
+    std::vector<TensorId> incoherentTensorIds() const;
+    std::vector<TensorId> unbackedDirtyTensorIds() const;
+    std::vector<TensorId> backedDirtyTensorIds() const;
+    std::vector<TensorId> orphanDeviceBufferIds() const;
+    std::vector<PatchId> orphanPatchIds() const;
+    size_t patchBytes() const;
+    size_t dirtyStorageBackedBytes() const;
+    size_t dirtyUnbackedBytes() const;
 
 private:
     struct TensorEntry {
