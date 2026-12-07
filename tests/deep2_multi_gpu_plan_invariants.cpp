@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string>
 int main() {
     using namespace Deep2;
     auto check = [](bool v, const char* message) {
@@ -47,6 +48,37 @@ int main() {
     for (unsigned i = 0; i < 4; ++i) snap.devices[i].dedicatedVram = 4096;
     ok &= check(!Deep2MultiGpu_BuildContiguousPlan(snap, 25, 4096, rejected),
                 "over-budget slot rejected rather than falsely marked active");
+    // A layer with corrupt ownership must not increment execution evidence.
+    MultiGpuLayerPlan corrupt = plan;
+    corrupt.layerDevice[0] = 7;
+    Deep2MultiGpu_MarkLayerExecuted(corrupt, 0);
+    ok &= check(corrupt.layersExecuted == 0,
+                "unowned layer never enters execution witness");
+
+    // A CPU forwardLayer hit is not proof of a submitted/completed Vulkan
+    // operation. Inspect the exact receipt string rather than inferring from
+    // plan.layersExecuted > 0.
+    MultiGpuLayerPlan cpu = big;
+    ok &= check(Deep2MultiGpu_AttachPlannedCpu(cpu, 1),
+                "attach a planned CPU slot for hybrid witness regression");
+    const unsigned cpuSlot = cpu.plannedCount - 1;
+    Deep2MultiGpu_MarkLayerExecuted(cpu, cpu.rangeLo[cpuSlot]);
+    FILE* receipt = std::tmpfile();
+    ok &= check(receipt != nullptr, "create local witness capture file");
+    if (receipt) {
+        Deep2MultiGpu_EmitPlanWitnesses(receipt, cpu);
+        std::rewind(receipt);
+        char bytes[16384]{};
+        const size_t n = std::fread(bytes, 1, sizeof(bytes)-1, receipt);
+        const std::string witness(bytes, n);
+        ok &= check(witness.find("DEEP2_REAL_GPU_LAYER_EXEC=0") != std::string::npos,
+                    "CPU-only completed layer cannot claim GPU execution");
+        ok &= check(witness.find("DEEP2_REAL_GPU_LAYER_COVERAGE=0") != std::string::npos,
+                    "hybrid CPU work cannot claim full GPU coverage");
+        ok &= check(witness.find("DEEP2_CPU_LAYER_EXEC=1") != std::string::npos,
+                    "CPU completion reported separately");
+        std::fclose(receipt);
+    }
     if (ok) std::puts("DEEP2_MULTI_GPU_PLAN_INVARIANTS=PASS");
     return ok ? 0 : 1;
 }
