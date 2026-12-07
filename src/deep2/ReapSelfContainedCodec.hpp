@@ -865,7 +865,8 @@ struct StreamingEncoder {
         logical += n; ++recordCount;
     }
     bool finalize() {
-        if (!ok || !idx || !bin) { close(); return false; }
+        // Model packages must contain at least one persisted reconstruction block.
+        if (!ok || !idx || !bin || recordCount == 0) { close(); return false; }
         const bool payloadFlushed = std::fflush(bin)==0;
         const bool footerWritten = payloadFlushed && WU64(idx,recordCount) &&
             WU64(idx,payloadBytes) && WU64(idx,payloadBytes);

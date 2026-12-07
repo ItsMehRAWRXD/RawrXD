@@ -17,7 +17,8 @@ inline bool ShardPaths(const std::filesystem::path& first,
         paths.push_back(first);return true;
     }
     const auto marker=name.size()-20;
-    auto extension=name.substr(name.size()-5);
+    const auto originalExtension=name.substr(name.size()-5);
+    auto extension=originalExtension;
     for(char& c:extension)if(c>='A'&&c<='Z')c=static_cast<char>(c-'A'+'a');
     if(extension!=".gguf"||name.substr(marker,7)!="-00001-")return false;
     const auto countText=name.substr(marker+10,5);
@@ -27,7 +28,7 @@ inline bool ShardPaths(const std::filesystem::path& first,
     paths.push_back(first);
     for(unsigned i=2;i<=count;++i){
         std::ostringstream n;n.imbue(std::locale::classic());
-        n<<name.substr(0,marker)<<'-'<<std::setw(5)<<std::setfill('0')<<i<<"-of-"<<countText<<".gguf";
+        n<<name.substr(0,marker)<<'-'<<std::setw(5)<<std::setfill('0')<<i<<"-of-"<<countText<<originalExtension;
         paths.push_back(first.parent_path()/n.str());
     }
     return true;

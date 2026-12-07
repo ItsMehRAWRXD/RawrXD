@@ -45,6 +45,12 @@ inline AdapterMatch matchAdapter(uint64_t dxgiLuid,
                                  uint32_t deviceId,
                                  const std::vector<AdapterRef>& vk) {
     AdapterMatch m{};
+    // Uninitialized PCI identity fields cannot be trusted for exact GPU
+    // matching even if the LUID byte pattern happens to coincide.
+    if (vendorId == 0 || deviceId == 0) {
+        m.ambiguous = true;
+        return m;
+    }
     if (dxgiLuid) {
         const AdapterRef* matching = nullptr;
         for (const auto& v : vk) {

@@ -25,6 +25,11 @@ try {
         [IO.Path]::GetFullPath(($actual -join '').Trim()) -ne [IO.Path]::GetFullPath($cli)) {
         throw 'default search did not recover historical CLI'
     }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir (Join-Path $fixtureRoot 'build_native')
+    if ($LASTEXITCODE -ne 2) { throw 'explicit default directory unexpectedly searched historical IDE' }
+    New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'build_native') -Force | Out-Null
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir (Join-Path $fixtureRoot 'build_native')
+    if ($LASTEXITCODE -ne 2) { throw 'explicit existing default directory unexpectedly searched historical CLI' }
     $explicit = Join-Path $fixtureRoot 'explicit'
     New-Item -ItemType Directory -Path $explicit | Out-Null
     $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -BuildDir $explicit -Mode ide

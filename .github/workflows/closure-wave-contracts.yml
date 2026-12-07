@@ -23,6 +23,7 @@ on:
       - 'tools/release/Verify-PortableRelease.ps1'
       - 'scripts/test_native_launcher_resolution.ps1'
       - 'scripts/test_startup_default_fallback.ps1'
+      - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -47,6 +48,7 @@ on:
       - 'tools/release/Verify-PortableRelease.ps1'
       - 'scripts/test_native_launcher_resolution.ps1'
       - 'scripts/test_startup_default_fallback.ps1'
+      - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -77,6 +79,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test_startup_default_fallback.ps1
+      - name: Exercise canonical CMD launcher native-first and fallback resolution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test_canonical_launcher.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
@@ -98,5 +104,5 @@ jobs:
       - name: Verify certification remains held without receipts
         shell: pwsh
         run: |
-          & ./scripts/verify_deep2_release_evidence.ps1 -EvidenceDir ./nonexistent-cert-receipts
+          & ./scripts/verify_deep2_release_evidence.ps1 -EvidenceDir ./nonexistent-cert-receipts -ExpectedCommitSha $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 3) { throw "missing certification evidence did not fail closed" }
