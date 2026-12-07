@@ -24,7 +24,7 @@ function Fresh-Manifest {
     $rows = @()
     foreach ($name in $names) {
         Write-Receipt $name $sha 'PASS' $artifactHash
-        $rows += @{name=$name; commit_sha=$sha;
+        $rows += @{path=$name;
             sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $name) -Algorithm SHA256).Hash}
     }
     return @{ commit_sha=$sha; certified=0;
@@ -74,17 +74,17 @@ try {
     $m=Fresh-Manifest; $m.receipts=@()
     Save-Manifest $m; Expect 'missing receipt inventory' 3
 
-    $m=Fresh-Manifest; $m.receipts=@($m.receipts | Where-Object {$_.name -ne $names[2]})
+    $m=Fresh-Manifest; $m.receipts=@($m.receipts | Where-Object {$_.path -ne $names[2]})
     Save-Manifest $m; Expect 'missing mandatory integration receipt' 3
 
-    $m=Fresh-Manifest; $m.receipts[0].name='../unsafe.txt'
+    $m=Fresh-Manifest; $m.receipts[0].path='../unsafe.txt'
     Save-Manifest $m; Expect 'receipt traversal' 3
 
     $m=Fresh-Manifest; $m.receipts += $m.receipts[0]
     Save-Manifest $m; Expect 'duplicate receipt entry' 3
 
-    $m=Fresh-Manifest; $m.receipts[0].commit_sha='2222222222222222222222222222222222222222'
-    Save-Manifest $m; Expect 'manifest receipt stale source' 3
+    $m=Fresh-Manifest; $m.receipts[0].path='missing-receipt.txt'
+    Save-Manifest $m; Expect 'missing receipt file despite an inventory entry' 3
 
     $m=Fresh-Manifest
     Write-Receipt $names[0] '2222222222222222222222222222222222222222' 'PASS' $artifactHash
