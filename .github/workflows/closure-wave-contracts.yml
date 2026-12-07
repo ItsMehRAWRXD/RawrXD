@@ -123,6 +123,27 @@ jobs:
       - name: Exercise IDE encoding negative controls
         shell: pwsh
         run: ./scripts/test_ide_source_encoding.ps1
+      - name: Parse critical release and launcher PowerShell scripts
+        shell: pwsh
+        run: |
+          foreach ($script in @(
+            './scripts/verify_deep2_release_evidence.ps1',
+            './scripts/release_integrity.ps1',
+            './scripts/test_deep2_release_evidence.ps1',
+            './scripts/test_startup_launcher.ps1',
+            './scripts/test_canonical_launcher.ps1',
+            './STARTUP.ps1'
+          )) {
+            $tokens = $null
+            $parseErrors = $null
+            $file = (Resolve-Path -LiteralPath $script).ProviderPath
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $file, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if (@($parseErrors).Count -gt 0) {
+              throw ("PowerShell parse failure in " + $script + ": " +
+                ($parseErrors | ForEach-Object { $_.Message } | Out-String))
+            }
+          }
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
