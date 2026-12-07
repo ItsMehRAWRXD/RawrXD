@@ -8168,3 +8168,17 @@ if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)
              COMMAND elastic_device_range_ownership_test)
     set_tests_properties(elastic_device_range_ownership_test PROPERTIES TIMEOUT 30)
 endif()
+
+# Deep2 placement invariants: no GPU hardware required; compiler/linker proof
+# for the exact production partitioner, including sparse two-layer plans.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(deep2_multi_gpu_plan_invariants
+        tests/deep2_multi_gpu_plan_invariants.cpp
+        src/deep2/Deep2MultiGpuLayerPlan.cpp)
+    target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(deep2_multi_gpu_plan_invariants PRIVATE cxx_std_17)
+    add_test(NAME deep2_multi_gpu_plan_invariants
+             COMMAND deep2_multi_gpu_plan_invariants)
+    set_tests_properties(deep2_multi_gpu_plan_invariants PROPERTIES TIMEOUT 30)
+endif()
