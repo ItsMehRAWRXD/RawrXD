@@ -45,3 +45,12 @@ add_executable(gqa_geometry_regression gqa_geometry_regression.cpp)
 target_include_directories(gqa_geometry_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 target_compile_features(gqa_geometry_regression PRIVATE cxx_std_20)
 add_test(NAME gqa_geometry_regression COMMAND gqa_geometry_regression)
+
+# Exercise real storage-backed patch replay and streamed logit capture.
+add_executable(outofcore_restore_regression outofcore_restore_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/OutOfCoreRuntime.cpp")
+target_include_directories(outofcore_restore_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME outofcore_restore_regression COMMAND outofcore_restore_regression)
+add_executable(native_logit_parity_test "${RAWRXD_REPO_ROOT}/tests/deep2/native_logit_parity_test.cpp")
+target_include_directories(native_logit_parity_test PRIVATE "${RAWRXD_REPO_ROOT}/src/deep2")
+add_test(NAME native_logit_parity_test COMMAND native_logit_parity_test)
