@@ -1157,9 +1157,9 @@ public:
             cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);
             trimCacheLocked();
         }
-        if (bytes == 0) {
+        {
             std::lock_guard<std::mutex> lock(recordCacheMu_);
-            recordCacheBudgetBytes_ = 0;
+            recordCacheBudgetBytes_ = static_cast<size_t>((std::min)(bytes, uint64_t(256) << 20));
             recordCacheTrimLocked();
         }
     }
@@ -1740,7 +1740,7 @@ public:
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
-        if (!recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
+        if (!cacheBudgetBytes_.load(std::memory_order_relaxed) || !recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
             outBytes>recordDiskBudgetBytes_-32) return false;
         if(outBytes>uint64_t(INT64_MAX)-32) return false;
         const auto dir=recordDiskDir();
@@ -1776,7 +1776,7 @@ public:
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         namespace fs = std::filesystem;
         std::error_code ec;
-        if (!recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
+        if (!cacheBudgetBytes_.load(std::memory_order_relaxed) || !recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
         if(bytes>uint64_t(INT64_MAX)-32) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
@@ -1807,7 +1807,7 @@ public:
         struct Entry { fs::file_time_type time; fs::path path; uintmax_t bytes; };
         std::vector<Entry> files;
         uintmax_t total=0;
-        if(!recordDiskCacheEnabled_) return;
+        if(!cacheBudgetBytes_.load(std::memory_order_relaxed) || !recordDiskCacheEnabled_) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
         fs::directory_iterator it(fs::path(dir),ec), end;
