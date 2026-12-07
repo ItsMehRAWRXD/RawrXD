@@ -21,6 +21,15 @@ class PlacementContract(unittest.TestCase):
         end = data.index('// ============================================================================', start)
         cls.getter = data[start:end]
         cls.native = NATIVE.read_text(encoding='utf-8')
+        readiness_start = data.index('bool ElasticResidencyManager::IsTensorReadyForCompute(')
+        readiness_end = data.index('// ============================================================================', readiness_start)
+        cls.readiness = data[readiness_start:readiness_end]
+        hot_start = data.index('bool ElasticResidencyManager::WaitHotReady(')
+        hot_end = data.index('// ============================================================================', hot_start)
+        cls.hotwait = data[hot_start:hot_end]
+        shutdown_start = data.index('void ElasticResidencyManager::Shutdown()')
+        shutdown_end = data.index('if (schedulerThread_.joinable())', shutdown_start)
+        cls.shutdown = data[shutdown_start:shutdown_end]
 
     def test_setter_checks_slot_before_mutation(self):
         self.assertIn('if (plannedGpu < -2 || plannedGpu >= 8) return false;', self.setter)
@@ -57,6 +66,33 @@ class PlacementContract(unittest.TestCase):
         self.assertIn('reject placement after shutdown', self.native)
         self.assertIn('no stale placement after shutdown', self.native)
 
+
+    def test_readiness_rejects_missing_backing_and_shutdown(self):
+        for phrase in ('lock(tensorsMutex_)', 'shutdownRequested_.load',
+                       't.gpuData && t.gpuBytes != 0',
+                       't.stagedData && t.stagedAllocated != 0',
+                       't.compressedData && t.compressedAllocated != 0'):
+            self.assertIn(phrase, self.readiness)
+
+    def test_hot_wait_predicate_stops_on_failure_and_shutdown(self):
+        for phrase in ('stateCv_.wait_until(lock, deadline, terminal)',
+                       'ResidencyState::Failed', 'shutdownRequested_.load',
+                       'initialized_.load', 't->gpuData != nullptr',
+                       't->gpuBytes != 0'):
+            self.assertIn(phrase, self.hotwait)
+
+    def test_shutdown_wakes_hot_waiters(self):
+        self.assertIn('queueCv_.notify_all();', self.shutdown)
+        self.assertIn('stateCv_.notify_all();', self.shutdown)
+
+    def test_native_readiness_regression_covers_cold_warm_shutdown(self):
+        for phrase in ('cold tensor cannot claim compute backing',
+                       'zero-timeout cold GPU wait is not a success',
+                       'warm tensor has real CPU backing',
+                       'warm CPU tensor must not falsely claim Hot GPU residency',
+                       'shutdown invalidates compute-readiness',
+                       'shutdown rejects Hot-ready wait'):
+            self.assertIn(phrase, self.native)
 
 if __name__ == '__main__':
     unittest.main()
