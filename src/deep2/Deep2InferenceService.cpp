@@ -31,7 +31,8 @@ bool Deep2InferenceService::initialize(const Deep2::EngineConfig& config) {
 }
 
 bool Deep2InferenceService::loadModel(const std::string& ggufPath) {
-    std::lock_guard<std::mutex> lock(initMutex_);
+    // Engine loads/unloads cannot race generation or another lifecycle call.
+    std::scoped_lock lock(initMutex_, generationMutex_);
 
     if (!engineInitialized_) {
         std::cerr << "[Deep2InferenceService] Engine not initialized" << std::endl;
@@ -83,15 +84,22 @@ std::string Deep2InferenceService::generateText(const std::string& prompt, size_
 
     clearCancellation();
     generationActive_ = true;
+    // Restore the activity receipt even for unknown exception types. Never
+    // leave shutdown diagnostics stuck in the active state after an exception.
+    struct ActiveGuard {
+        std::atomic<bool>& active;
+        ~ActiveGuard() { active.store(false); }
+    } activeGuard{generationActive_};
 
     std::string result;
     try {
         result = engine_.generateText(prompt, maxTokens);
     } catch (const std::exception& e) {
         std::cerr << "[Deep2InferenceService] Generation error: " << e.what() << std::endl;
+    } catch (...) {
+        std::cerr << "[Deep2InferenceService] Unknown generation error" << std::endl;
+        return "";
     }
-
-    generationActive_ = false;
 
     if (cancellationRequested()) {
         std::cerr << "[Deep2InferenceService] Generation was cancelled" << std::endl;
@@ -119,6 +127,9 @@ void Deep2InferenceService::clearCancellation() {
 }
 
 void Deep2InferenceService::configureGeneration(const Deep2::GenerationOptions& options) {
+    // Configuration changes the shared inference engine and must not race a
+    // request, model switch, or shutdown.
+    std::scoped_lock lock(initMutex_, generationMutex_);
     if (!engineInitialized_.load()) {
         std::cerr << "[Deep2InferenceService] Engine not initialized" << std::endl;
         return;
@@ -128,12 +139,9 @@ void Deep2InferenceService::configureGeneration(const Deep2::GenerationOptions& 
 }
 
 void Deep2InferenceService::shutdown() {
-    std::lock_guard<std::mutex> lock(initMutex_);
-
-    // Wait for any in-progress generation to complete before unloading
-    while (generationActive_.load()) {
-        std::this_thread::yield();
-    }
+    // Taking the same generation lock as generateText prevents new requests
+    // entering during unload. Spin-waiting on generationActive_ does not.
+    std::scoped_lock lock(initMutex_, generationMutex_);
 
     if (modelLoaded_.load()) {
         engine_.unloadModel();
