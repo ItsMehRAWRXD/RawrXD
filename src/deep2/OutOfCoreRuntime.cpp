@@ -26,8 +26,7 @@ void OutOfCoreRuntime::setBackend(std::shared_ptr<ExecutionBackend> backend) {
 
 void OutOfCoreRuntime::registerTensor(const TensorDescriptor& descriptor) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!descriptor.size || descriptor.name.empty() || ramUsed_ > ramBudgetBytes_ ||
-        descriptor.size > ramBudgetBytes_ - ramUsed_ || nextTensorId_ == 0) return;
+    if (!descriptor.size || descriptor.name.empty() || !fitsRamLocked(descriptor.size) || nextTensorId_ == 0) return;
     TensorId id = nextTensorId_++;
     TensorEntry entry;
     entry.descriptor = descriptor;
@@ -88,13 +87,7 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
     // A partial write cannot initialize unknown tensor bytes.
     if (target->second.data.size() != target->second.descriptor.size &&
         (offset != 0 || size != target->second.descriptor.size)) return 0;
-    if(ramUsed_>ramBudgetBytes_||size>ramBudgetBytes_-ramUsed_)return 0;
-    size_t patchBytes=0;
-    for(const auto& kv:patches_){
-        if(kv.second.data.size()>ramBudgetBytes_-ramUsed_-patchBytes)return 0;
-        patchBytes+=kv.second.data.size();
-    }
-    if(size>ramBudgetBytes_-ramUsed_-patchBytes)return 0;
+    if(!fitsRamLocked(size))return 0;
     PatchEntry entry;
     entry.id = nextPatchId_;
     entry.tensor = tensor;
@@ -131,9 +124,11 @@ bool OutOfCoreRuntime::removePatch(PatchId id) {
     auto t=tensors_.find(it->second.tensor);
     if(t==tensors_.end()||!t->second.fileBacked)return patches_.erase(id)>0;
     const auto tensor=it->second.tensor;
-    auto removed=patches_.extract(it);
-    try { if(restoreFileTensorLocked(tensor))return true; } catch (...) {}
-    patches_.insert(std::move(removed));return false;
+    const bool previous=it->second.enabled;
+    it->second.enabled=false;
+    // Keep the patch allocation charged until replay has succeeded.
+    try { if(restoreFileTensorLocked(tensor)){patches_.erase(it);return true;} } catch (...) {}
+    it->second.enabled=previous;return false;
 }
 
 bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
