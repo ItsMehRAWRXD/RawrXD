@@ -553,12 +553,16 @@ void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Requ
     const int variablesReference = req.arguments.value("variablesReference", 0);
     const int start = std::max(0, req.arguments.value("start", 0));
     const int count = req.arguments.value("count", 0);
-    json variables = json::array();
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, {}, "No active debug session");
+        return;
+    }
     if (variablesReference != 1) {
         sendResponse(client, req.seq, false, {}, "Unknown variablesReference");
         return;
     }
-    if (m_parentIDE && m_parentIDE->isDebugActive()) {
+    json variables = json::array();
+    {
         const auto vars = m_parentIDE->getDebugVariables();
         const size_t begin = std::min(static_cast<size_t>(start), vars.size());
         const size_t end = count > 0 ? std::min(vars.size(), begin + static_cast<size_t>(count)) : vars.size();
@@ -570,10 +574,6 @@ void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Requ
         }
     }
     json body; body["variables"] = variables;
-    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
-        sendResponse(client, req.seq, false, body, "No active debug session");
-        return;
-    }
     sendResponse(client, req.seq, true, body);
 }
 
