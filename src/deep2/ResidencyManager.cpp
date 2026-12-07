@@ -229,18 +229,15 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
     sources_.emplace(name, std::move(src));
     registeredBytes_ += tensorBytes;
 
-    size_t zeroOffsetCount = 0;
-    for (const auto& kv : sources_)
-    {
-        if (kv.second.fileOffset == 0)
-            ++zeroOffsetCount;
-    }
-
     const bool isFirst = (sources_.size() == 1);
     const bool isMilestone = (sources_.size() % 100 == 0) || (sources_.size() > 500 && sources_.size() < 510);
 
     if (isFirst || isMilestone)
     {
+        size_t zeroOffsetCount = 0;
+        for (const auto& kv : sources_)
+            if (kv.second.fileOffset == 0)
+                ++zeroOffsetCount;
         printf("[ResidencyManager] this=%p  Registered '%s': shard=%u offset=%zu bytes=%zu  |  "
                "registry_size=%zu  registeredBytes=%zu  zeroOffset=%zu  maxResidentBytes=%zu\n",
                (void*)this, name.c_str(), shardId, fileOffset, tensorBytes, sources_.size(), registeredBytes_,
@@ -378,31 +375,33 @@ bool ResidencyManager::AcquireTensorImpl(const std::string& name, void*& outData
         }
     }
 
+    ResidentTensor* committed = nullptr;
     try {
         // Allocate the registry node before transferring ownership of the view.
         auto it = residents_.try_emplace(name).first;
         it->second = std::move(entry);
+        committed = &it->second;
     } catch (...) {
         UnmapTensor(name, entry);
         throw;
     }
-    currentResidentBytes_ += entry.mappedBytes;
+    currentResidentBytes_ += committed->mappedBytes;
     totalAcquires_++;
     totalRemaps_++;
     UpdatePeakBytes();
 
-    observers.add(cbOnAcquire_, entry.mappedBytes);
-    observers.add(cbOnMap_, entry.mappedBytes);
-    ResidencyCounters::OnAcquire(entry.mappedBytes);
-    ResidencyCounters::OnMap(entry.mappedBytes);
-    ResidencyCounters::OnRemap(entry.mappedBytes);
+    observers.add(cbOnAcquire_, committed->mappedBytes);
+    observers.add(cbOnMap_, committed->mappedBytes);
+    ResidencyCounters::OnAcquire(committed->mappedBytes);
+    ResidencyCounters::OnMap(committed->mappedBytes);
+    ResidencyCounters::OnRemap(committed->mappedBytes);
 
-    outData = entry.data;
-    outBytes = entry.tensorBytes;
-    outGeneration = entry.generation;
+    outData = committed->data;
+    outBytes = committed->tensorBytes;
+    outGeneration = committed->generation;
 
-    printf("[ResidencyManager] Acquired '%s': data=%p bytes=%zu gen=%llu\n", name.c_str(), entry.data,
-           entry.tensorBytes, (unsigned long long)entry.generation);
+    printf("[ResidencyManager] Acquired '%s': data=%p bytes=%zu gen=%llu\n", name.c_str(), committed->data,
+           committed->tensorBytes, (unsigned long long)committed->generation);
     return true;
 }
 
