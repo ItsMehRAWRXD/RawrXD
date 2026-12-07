@@ -1657,29 +1657,53 @@ void ElasticResidencyManager::ExecuteDequantStage(ElasticResidentTensor& t) {
         return;
     }
 
-    // Host path: stage opaque copy of compressed for DMA (not FP32 undigest).
-    size_t stagedBytes = t.compressedBytes;
-    size_t allocSize = (stagedBytes + config_.pageAlignment - 1) & ~(config_.pageAlignment - 1);
+    // Host staging is an opaque compressed-byte copy for DMA, NOT a verified
+    // FP32 dequantization. Validate geometry before reserving or mapping RAM.
+    const size_t page = config_.pageAlignment;
+    const size_t stagedBytes = t.compressedBytes;
+    if (!t.compressedData || !stagedBytes ||
+        page < alignof(void*) || (page & (page - 1)) != 0 ||
+        stagedBytes > std::numeric_limits<size_t>::max() - (page - 1)) {
+        t.state.store(t.compressedData ? ResidencyState::WarmCompressed
+                                       : ResidencyState::Failed,
+                      std::memory_order_release);
+        t.inFlightOps.fetch_sub(1);
+        return;
+    }
+    const size_t allocSize = (stagedBytes + page - 1) & ~(page - 1);
     if (!ReserveWarmStaged(allocSize)) {
         EvictLeastRecentlyUsed(allocSize);
         if (!ReserveWarmStaged(allocSize)) {
             fprintf(stderr, "[ElasticResidencyManager] FATAL: cannot stage %zu bytes for '%s'\n",
                     allocSize, t.name.c_str());
-            t.state.store(ResidencyState::WarmCompressed);
+            t.state.store(ResidencyState::WarmCompressed, std::memory_order_release);
             t.inFlightOps.fetch_sub(1);
             return;
         }
     }
 #ifdef _WIN32
-    t.stagedData = VirtualAlloc(nullptr, allocSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    void* staged = VirtualAlloc(nullptr, allocSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 #else
-    t.stagedData = aligned_alloc(config_.pageAlignment, allocSize);
+    void* staged = aligned_alloc(page, allocSize);
 #endif
+    if (!staged) {
+        // The reservation belongs to this failed allocation. Never publish
+        // WarmStaged or strand its bytes in warmStagedUsed_.
+        ReleaseWarmStaged(allocSize);
+        t.stagedData = nullptr;
+        t.stagedBytes = 0;
+        t.stagedAllocated = 0;
+        t.stagedFormat = TensorFormat::Unknown;
+        t.state.store(ResidencyState::WarmCompressed, std::memory_order_release);
+        t.inFlightOps.fetch_sub(1);
+        return;
+    }
+    std::memcpy(staged, t.compressedData, stagedBytes);
+    t.stagedData = staged;
     t.stagedBytes = stagedBytes;
     t.stagedAllocated = allocSize;
     t.stagedFormat = t.nativeFormat;
-    if (t.stagedData && t.compressedData)
-        memcpy(t.stagedData, t.compressedData, stagedBytes);
+    t.state.store(ResidencyState::WarmStaged, std::memory_order_release);
     t.inFlightOps.fetch_sub(1);
 }
 
