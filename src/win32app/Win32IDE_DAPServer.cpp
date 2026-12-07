@@ -553,17 +553,18 @@ void Win32IDE_DAPServer::handleConfigurationDone(DAPClientState& client, const D
 
 void Win32IDE_DAPServer::handleSetExceptionBreakpoints(DAPClientState& client, const DAP::Request& req)
 {
-    auto filters = req.arguments.value("filters", std::vector<std::string>());
-    // Exception breakpoints stored for when debugger engine is wired
+    const auto filters = req.arguments.value("filters", std::vector<std::string>());
     json body;
     body["breakpoints"] = json::array();
     for (const auto& filter : filters) {
         json bp;
-        bp["verified"] = true;
+        bp["verified"] = false;
         bp["filter"] = filter;
+        bp["message"] = "Native exception-filter breakpoints are not implemented";
         body["breakpoints"].push_back(bp);
     }
-    sendResponse(client, req.seq, true, body);
+    sendResponse(client, req.seq, filters.empty(), body,
+                 filters.empty() ? "" : "Exception breakpoint filters are unsupported");
 }
 
 void Win32IDE_DAPServer::handleThreads(DAPClientState& client, const DAP::Request& req)
