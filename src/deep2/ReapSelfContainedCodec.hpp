@@ -1203,6 +1203,9 @@ public:
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
+        // This reader's scheduler uses record keys scoped to its own package.
+        // Retire the prior package's speculation before another file is opened.
+        beaconism_.forgetPackagePrediction(0);
         if (fileGeneration_) {
             auto& slot=threadPackageSlot();
             if (slot.generation.lock()==fileGeneration_) slot.reset();
