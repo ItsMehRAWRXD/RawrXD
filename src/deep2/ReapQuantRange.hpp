@@ -8,7 +8,11 @@ struct RangeStats {
     uint64_t blocks=0;
     double squared=0,signal=0,maxAbs=0;
     double RelativeRmse() const noexcept {
-        return signal>0?std::sqrt(squared/signal):squared==0?0:std::numeric_limits<double>::infinity();
+        if (!std::isfinite(squared) || !std::isfinite(signal) || squared < 0 || signal < 0)
+            return std::numeric_limits<double>::infinity();
+        if (signal == 0) return squared == 0 ? 0 : std::numeric_limits<double>::infinity();
+        // Avoid intermediate overflow or underflow in squared/signal.
+        return std::sqrt(squared) / std::sqrt(signal);
     }
 };
 // Streams whole Q4_K blocks into Q2_K. Caller owns the staging output and
