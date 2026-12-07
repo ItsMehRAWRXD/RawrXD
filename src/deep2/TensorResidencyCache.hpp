@@ -164,6 +164,7 @@ public:
         uint64_t stale_lru_entries = 0;
         uint64_t accounting_errors = 0;
         uint64_t unmaps = 0;
+        uint64_t clear_rejections = 0;
     };
 
     TensorResidencyCache() : TensorResidencyCache(Config{}) {}
@@ -189,7 +190,10 @@ public:
 #endif
     }
 
-    ~TensorResidencyCache() { clear(); }
+    ~TensorResidencyCache() {
+        std::lock_guard<std::mutex> lk(m_);
+        clear_unchecked_locked();
+    }
 
     // Register a shard path. Must be called before any acquire on that shard.
     bool register_shard(uint32_t idx, const std::string& path) {
@@ -351,18 +355,23 @@ public:
         --it->second.refcount;
     }
 
-    // Force unmap everything.
-    void clear() {
+    // Explicit cache clearing must preserve the lifetime of borrowed tensor
+    // pointers. A pinned mapping cannot be invalidated while its refcount is
+    // nonzero. The caller may release its leases and retry.
+    bool try_clear() {
         std::lock_guard<std::mutex> lk(m_);
-        for (auto& kv : map_) {
-            unmap(kv.second);
+        for (const auto& kv : map_) {
+            if (kv.second.refcount != 0) {
+                ++diagnostics_.clear_rejections;
+                return false;
+            }
         }
-        map_.clear();
-        lru_.clear();
-        ++generation_;
-        if (generation_ == 0) generation_ = 1;
-        tick_ = 0;
+        clear_unchecked_locked();
+        return true;
     }
+
+    // Backward-compatible convenience method: never force-unmap pinned data.
+    void clear() { (void)try_clear(); }
 
     size_t resident_count() const {
         std::lock_guard<std::mutex> lk(m_);
@@ -462,6 +471,19 @@ private:
     };
 
     std::unordered_map<MappingKey, Mapping, PairHash> map_;
+
+    // Only the owning cache destructor may force teardown. Like any owner of
+    // raw borrowed pointers, it must outlive every user of those pointers;
+    // explicit clear() is intentionally stricter and refuses active leases.
+    void clear_unchecked_locked() {
+        for (auto& kv : map_) unmap(kv.second);
+        map_.clear();
+        lru_.clear();
+        ++generation_;
+        if (generation_ == 0) generation_ = 1;
+        tick_ = 0;
+    }
+
     void unmap(Mapping& m) {
         if (!m.base) return;
  #if defined(_WIN32)
