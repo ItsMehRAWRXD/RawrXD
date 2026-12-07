@@ -889,7 +889,15 @@ struct StreamingDecoder {
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
-    bool ok = true;
+    bool ok = false;
+
+    // Bound the combined live encoded and decoded allocation per resolution.
+    // Configure while closed; the default permits all uint32-sized records.
+    bool setBlockWorkspaceLimit(uint64_t bytes) noexcept {
+        if (idx || bin || !bytes) return false;
+        workspaceLimit_ = bytes;
+        return true;
+    }
 
     bool open(const std::string& base) {
         close();
@@ -936,6 +944,7 @@ struct StreamingDecoder {
                 expectedPayload>payloadBytes || eb>payloadBytes-expectedPayload)
                 return fail();
             if (!ValidBlockEncoding(enc,dec,eb,ref)) return fail();
+            if (uint64_t(dec)+eb > workspaceLimit_) return fail();
             if (enc==Enc::Dictionary) {
                 if (eb!=0 || ref>=i) return fail();
                 uint64_t baseLo=0, basePo=0;
@@ -978,7 +987,9 @@ struct StreamingDecoder {
         }
         // Delegate to the canonical verified block decoder (single source of truth).
         if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
-        std::vector<uint8_t> payload(eb);
+        if (!ValidBlockEncoding(e,dec,eb,ref) || uint64_t(dec)+eb > workspaceLimit_) return false;
+        std::vector<uint8_t> payload;
+        try { payload.resize(eb); } catch (...) { return false; }
         if (eb) {
 #ifdef _WIN32
             if (_fseeki64(bin, static_cast<int64_t>(po), SEEK_SET)!=0) return false;
@@ -991,11 +1002,14 @@ struct StreamingDecoder {
         std::vector<BlockRec> recs; recs.push_back(r);
         Decoder d(payload, recs);
         std::vector<uint8_t> decoded;
-        if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        try { if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false; }
+        catch (...) { return false; }
         out.swap(decoded);
         return true;
     }
     void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
+private:
+    uint64_t workspaceLimit_ = uint64_t(UINT32_MAX)*2;
 };
 
 // REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
