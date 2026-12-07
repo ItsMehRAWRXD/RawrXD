@@ -422,11 +422,11 @@ public:
                 it->second.generation != f.generation ||
                 it->second.refcount || it->second.pending) return false;
             const auto& entry = it->second;
-            const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
-            if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
-                return false;
             if (entry.device < -1 ||
                 (entry.device >= 0 && static_cast<size_t>(entry.device) >= devices_.size()))
+                return false;
+            const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
+            if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
                 return false;
             const size_t slotIndex = entry.device == -1 ? 0 : static_cast<size_t>(entry.device) + 1;
             if (entry.bytes > (std::numeric_limits<size_t>::max)() - charges[slotIndex])
