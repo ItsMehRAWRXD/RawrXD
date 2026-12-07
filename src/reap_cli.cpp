@@ -2619,7 +2619,18 @@ static int selfContained(int argc, char** argv) {
             records.push_back(ro);
         }
         const std::streampos payloadEndPos = out.tellp();
-        payloadBytes = static_cast<uint64_t>(payloadEndPos - payloadStart);
+        if (payloadEndPos == std::streampos(-1) || payloadEndPos < payloadStart) {
+            std::cerr << "REAP_SELFCONTAINED_PAYLOAD_POSITION_FAILED\n";
+            return 5;
+        }
+        const auto payloadDelta = payloadEndPos - payloadStart;
+        if (payloadDelta < 0 ||
+            static_cast<uint64_t>(payloadDelta) >
+                static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
+            std::cerr << "REAP_SELFCONTAINED_PAYLOAD_OFFSET_LIMIT\n";
+            return 5;
+        }
+        payloadBytes = static_cast<uint64_t>(payloadDelta);
         if (enc.records.size() > UINT32_MAX || records.size() > UINT32_MAX - enc.records.size()) { std::cerr << "REAP_RECORD_COUNT_OVERFLOW\\n"; return 4; }
         t.blockCount = static_cast<uint32_t>(enc.records.size());
         index.push_back(t);
