@@ -12,7 +12,7 @@ function Assert-Resolve([string]$Name,[string]$Mode,[string]$Config,[string]$Rel
     $argsList = @('-NoProfile','-File',(Join-Path $repo $Script),'-BuildDir',$dir,'-Configuration',$Config,'-ResolveOnly')
     if ($Script -eq 'STARTUP.ps1') { $argsList += @('-Mode',$Mode) }
     $actual = & $hostExe @argsList
-    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $path) { throw "Resolution failed: $Name ($actual)" }
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne [IO.Path]::GetFullPath($path)) { throw "Resolution failed: $Name ($actual)" }
     $script:count++
 }
 try {
