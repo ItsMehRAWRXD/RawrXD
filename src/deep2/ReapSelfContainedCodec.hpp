@@ -2618,8 +2618,26 @@ public:
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes))
                             return false;
                         if (std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
-                            std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
-                                         (unsigned long long)i, r.encodedBytes, r.decodedBytes);
+                            // One bounded forensic record pinpoints the FIRST
+                            // CPU/GPU byte difference. Hash the exact encoded
+                            // input so separate runs can correlate failures
+                            // without dumping proprietary model weights.
+                            size_t first = 0;
+                            while (first < r.decodedBytes && ref[first] == out[first])
+                                ++first;
+                            uint64_t inputHash = 14695981039346656037ull;
+                            for (uint8_t v : encoded) {
+                                inputHash ^= v;
+                                inputHash *= 1099511628211ull;
+                            }
+                            std::fprintf(stderr,
+                                "[ENTROPY_PARITY_FAIL] rec=%llu input_fnv64=%016llx "
+                                "enc=%u dec=%u first_diff=%zu cpu=%02x gpu=%02x\n",
+                                (unsigned long long)i,
+                                (unsigned long long)inputHash,
+                                r.encodedBytes, r.decodedBytes, first,
+                                static_cast<unsigned>(ref[first]),
+                                static_cast<unsigned>(out[first]));
                             entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
                             // GPU bytes are wrong: fall back to CPU for correctness.
                             entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
