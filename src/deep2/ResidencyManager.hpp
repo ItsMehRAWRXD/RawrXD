@@ -145,7 +145,8 @@ public:
     // Initialize with configuration
     bool Initialize(const ResidencyConfig& config);
 
-    // Shutdown: release all mappings, assert clean state
+    // Shutdown: joins asynchronous workers before releasing mappings.
+    // Outstanding caller-owned leases block the operation without invalidation.
     void Shutdown();
 
     // Reset for new sequence (keeps config)

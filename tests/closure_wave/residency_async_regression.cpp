@@ -28,8 +28,17 @@ int main() {
     la.release();
     lb.release();
     check(m.GetActiveLeaseCount()==0,"both leases released");
+    check(m.PrefetchAsync("x"),"schedule prefetch before shutdown");
     m.Shutdown();
+    check(m.GetPendingAsyncCount()==0,"shutdown drains manager-owned workers");
     check(m.GetRegisteredTensorCount()==0,"shutdown clears descriptors");
+    check(m.Initialize(cfg),"reinitialize after drained shutdown");
+    check(m.RegisterTensor("x",0,bytes.size(),bytes.data()),"register after reinitialization");
+    auto resumed=m.AcquireAsync("x").get();
+    check(resumed.valid(),"async acquisition reopens after reinitialization");
+    resumed.release();
+    m.Shutdown();
+    check(m.GetPendingAsyncCount()==0,"second shutdown drains all workers");
     std::future<ResidencyLease> escaped;
     {
         ResidencyManager owner;

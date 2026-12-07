@@ -213,6 +213,11 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
         config.maxResidentBytes == 0)
         return false;
     config_ = config;
+    // Reopen asynchronous admissions only after a validated new initialization.
+    {
+        std::lock_guard<std::mutex> prefetchLock(prefetchMutex_);
+        prefetchClosing_ = false;
+    }
     // A new initialization starts a fresh accounting session.
     currentResidentBytes_ = 0;
     peakResidentBytes_ = 0;
@@ -229,6 +234,9 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
 
 void ResidencyManager::Shutdown()
 {
+    // Join manager-owned work before unmapping storage; do not hold mutex_
+    // while futures wait for workers that require it.
+    StopPrefetch();
     // Destroy external source owners only after the manager mutex is released.
     decltype(sources_) removedSources;
     DeferredResidencyCallbacks observers;
@@ -244,6 +252,11 @@ void ResidencyManager::Shutdown()
     }
     if (activeLeases > 0)
     {
+        // A blocked explicit shutdown must leave the manager usable.
+        {
+            std::lock_guard<std::mutex> prefetchLock(prefetchMutex_);
+            prefetchClosing_ = false;
+        }
         fprintf(stderr, "[ResidencyManager] SHUTDOWN_BLOCKED: %zu active leases\n", activeLeases);
         return;
     }
