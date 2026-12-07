@@ -1,0 +1,41 @@
+name: REAPSELF standalone regression
+
+on:
+  push:
+    branches:
+      - codex/reap-standalone-completion
+    paths:
+      - 'src/deep2/ReapSelfContainedCodec.hpp'
+      - 'tests/reapself_package_directory_regression.cpp'
+      - '.github/workflows/reapself-standalone-regression.yml'
+  pull_request:
+    paths:
+      - 'src/deep2/ReapSelfContainedCodec.hpp'
+      - 'tests/reapself_package_directory_regression.cpp'
+      - '.github/workflows/reapself-standalone-regression.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-regression:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - name: Check out source without optional submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Compile REAPSELF package regression
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          mkdir -p build/reapself-regression
+          "${CXX}" -std=c++20 -O2 -pthread -Isrc \
+            tests/reapself_package_directory_regression.cpp \
+            -o build/reapself-regression/package-directory-regression
+      - name: Run REAPSELF package regression
+        run: build/reapself-regression/package-directory-regression
