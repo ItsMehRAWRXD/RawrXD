@@ -1251,24 +1251,9 @@ void Win32IDE::saveIdeSession() {
     std::string serialized;
     try {
         serialized = root.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-    } catch (const nlohmann::json::type_error&) {
-        LOG_ERROR("saveIdeSession: type_error.316; writing sanitized stub");
-        try {
-            serialized = nlohmann::json{
-                {"active", m_activeDocument},
-                {"chat_mode", m_chatMode ? 1 : 0},
-                {"documents", nlohmann::json::array()},
-                {"chat", {
-                    {"active", m_activeChatSession},
-                    {"next_id", m_nextChatSessionId},
-                    {"sessions", nlohmann::json::array()}
-                }},
-                {"flush_error", "type_error_utf8_sanitized_fallback"}
-            }.dump();
-        } catch (...) {
-            LOG_ERROR("saveIdeSession: sanitize stub failed; skip persist");
-            return;
-        }
+    } catch (const nlohmann::json::type_error& ex) {
+        LOG_ERROR(std::string("saveIdeSession: preserving previous recovery snapshot: ") + ex.what());
+        return;
     } catch (const nlohmann::json::exception& ex) {
         LOG_ERROR(std::string("saveIdeSession: json serialize failed: ") + ex.what());
         return;
