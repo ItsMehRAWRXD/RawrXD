@@ -8,8 +8,8 @@
 # Usage:
 #   pwsh -File scripts/gui_acceptance.ps1 -Exe <path-to-RawrXD-Win32IDE-Native.exe>
 #
-# Exit 0 only if every executed assertion passes (NOT_IMPLEMENTED is not a pass
-# but does not fail the run; it is reported for the interactive campaign).
+# Exit 0 only when all required assertions pass and none are NOT_IMPLEMENTED.
+# Incomplete interactive coverage is held (exit 3), never promoted.
 
 [CmdletBinding()]
 param(
@@ -59,25 +59,36 @@ public class GA {
 }
 "@
 
-function Launch { param($exe) $p=Start-Process -FilePath $exe -PassThru; Start-Sleep -Seconds 8; $p.Refresh(); return $p }
-
 # ---- GUI-EDIT: startup + gutter 5501 present & visible ----
-$p = Launch $Exe
-if ($p.HasExited) { Rec "GUI-EDIT" "startup" "FAIL" "exited early code=$($p.ExitCode)" }
-elseif ($p.MainWindowHandle -eq [IntPtr]::Zero) {
-  Rec "GUI-EDIT" "startup" "FAIL" "process alive but no top-level GUI window"
-  Stop-Process -Id $p.Id -Force
-}
-else {
-  Rec "GUI-EDIT" "startup" "PASS" "title=$($p.MainWindowTitle)"
-  $kids = [GA]::Children($p.MainWindowHandle)
-  $gutter = $kids | Where-Object { $_ -match '^5501\|' }
-  if ($gutter -and $gutter -match '\|True$') { Rec "GUI-EDIT" "gutter_5501_visible" "PASS" "$gutter" }
-  else { Rec "GUI-EDIT" "gutter_5501_visible" "FAIL" "gutter missing/not visible" }
-  # Rendering correctness (actual numbers) and scroll/edit need pixel/Doc access.
-  Rec "GUI-EDIT" "gutter_rendering_numbers" "NOT_IMPLEMENTED" "requires pixel sampling / document open via UI"
-  Rec "GUI-EDIT" "scroll_resize_edit" "NOT_IMPLEMENTED" "requires interactive message injection + content compare"
-  Stop-Process -Id $p.Id -Force
+$p = $null
+try {
+  $p = Start-Process -FilePath $Exe -WorkingDirectory $root -PassThru -ErrorAction Stop
+  Start-Sleep -Seconds 8
+  $p.Refresh()
+  if ($p.HasExited) { Rec "GUI-EDIT" "startup" "FAIL" "exited early code=$($p.ExitCode)" }
+  elseif ($p.MainWindowHandle -eq [IntPtr]::Zero) {
+    Rec "GUI-EDIT" "startup" "FAIL" "process alive but no top-level GUI window"
+  }
+  else {
+    Rec "GUI-EDIT" "startup" "PASS" "title=$($p.MainWindowTitle)"
+    $kids = [GA]::Children($p.MainWindowHandle)
+    $gutter = $kids | Where-Object { $_ -match '^5501\|' }
+    if ($gutter -and $gutter -match '\|True$') { Rec "GUI-EDIT" "gutter_5501_visible" "PASS" "$gutter" }
+    else { Rec "GUI-EDIT" "gutter_5501_visible" "FAIL" "gutter missing/not visible" }
+    Rec "GUI-EDIT" "gutter_rendering_numbers" "NOT_IMPLEMENTED" "requires pixel sampling / document open via UI"
+    Rec "GUI-EDIT" "scroll_resize_edit" "NOT_IMPLEMENTED" "requires interactive message injection + content compare"
+  }
+} finally {
+  if ($null -ne $p) {
+    try {
+      $p.Refresh()
+      if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction Stop }
+    } catch {
+      Rec "GUI-EDIT" "process_cleanup" "FAIL" "unable to terminate process $($p.Id): $_"
+    } finally {
+      $p.Dispose()
+    }
+  }
 }
 
 # ---- GUI-RUN / GUI-DBG / GUI-VT: require fixtures + command injection ----

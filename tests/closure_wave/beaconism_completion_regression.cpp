@@ -194,5 +194,28 @@ int main() {
     check(legacyDecay.retireDecayedGeneration(idLegacy,successor,UINT64_MAX,true)&&
           legacyDecay.hostResidentBytes()==0,
           "generation-specific callback retires its own allocation");
+    // Cross-tier batch retirement remains atomic if any device receipt is stale.
+    ResidencyScheduler crossTier;
+    crossTier.addDevice("cross-tier fixture GPU",256,0);
+    check(crossTier.configureHostBudget(256),"cross-tier configure host");
+    const BlockId hostOne{61,1},hostTwo{61,2},gpuOne{61,3};
+    uint64_t h1=0,h2=0,d1=0;
+    check(crossTier.admit(hostOne,64,-1,&h1,true)==-1&&h1!=0,"cross-tier host 1");
+    check(crossTier.admit(hostTwo,96,-1,&h2,true)==-1&&h2!=0,"cross-tier host 2");
+    check(crossTier.admit(gpuOne,128,0,&d1)==0&&d1!=0,"cross-tier GPU");
+    check(crossTier.releaseGeneration(hostOne,h1)&&
+          crossTier.releaseGeneration(hostTwo,h2)&&
+          crossTier.releaseGeneration(gpuOne,d1),"cross-tier releases");
+    check(!crossTier.collapseRetired({{hostOne,h1},{hostTwo,h2},{gpuOne,d1+1}}),
+          "stale device generation fails entire batch");
+    const auto unchanged=crossTier.accountingSnapshot();
+    check(unchanged.reconciled&&unchanged.blocks==3&&unchanged.hostBytes==160&&
+          unchanged.deviceBytes.size()==1&&unchanged.deviceBytes[0]==128,
+          "failed cross-tier retirement preserves all charges");
+    check(crossTier.collapseRetired({{hostOne,h1},{hostTwo,h2},{gpuOne,d1}}),
+          "valid cross-tier retirement");
+    const auto settled=crossTier.accountingSnapshot();
+    check(settled.reconciled&&settled.blocks==0&&settled.hostBytes==0&&
+          settled.deviceBytes[0]==0,"cross-tier final accounting reconciles");
     return failures?1:0;
 }
