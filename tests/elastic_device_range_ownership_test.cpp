@@ -1,6 +1,7 @@
 #include "deep2/ElasticResidencyManager.hpp"
 
 #include <cstdint>
+#include <chrono>
 #include <atomic>
 #include <functional>
 #include <thread>
@@ -292,6 +293,13 @@ int main() {
     ok &= check(invalidManager.GetTensorState("budget.invalid") ==
                     Deep2::ResidencyState::Failed,
                 "invalid alignment never advertises warm tensor state");
+    const auto terminalWaitStart = std::chrono::steady_clock::now();
+    ok &= check(!invalidManager.WaitHotReady("budget.invalid", 3000),
+                "terminal Failed residency never reports Hot");
+    const auto terminalWaitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - terminalWaitStart).count();
+    ok &= check(terminalWaitMs < 1000,
+                "failed Hot waiter returns promptly instead of waiting full timeout");
     invalidManager.Shutdown();
 
     // Staging admission must never advertise WarmStaged without valid data.
@@ -393,17 +401,52 @@ int main() {
     ok &= check(secondHot.gpuPtr != nullptr &&
                     secondHot.gpuPtr == hotHandle.gpuPtr,
                 "two Hot leases reference one stable resident allocation");
-    if (secondHot.ready)
-        ok &= check(hotManager.ReleaseTensorLease(
-                        "hot.short", secondHot.generation),
-                    "second Hot lease retires independently");
-    if (hotHandle.ready)
-        ok &= check(hotManager.ReleaseTensorLease(
-                        "hot.short", hotHandle.generation),
-                    "retire Hot lease before teardown");
+    ok &= check(hotManager.IsLeasePinned("hot.short") &&
+                hotManager.ValidateLease("hot.short", hotHandle.generation),
+                "Hot generation with two outstanding pins validates");
+    hotManager.UnbindFromGpuCompute("hot.short");
+    hotManager.EvictAllHot();
+    ok &= check(hotManager.GetTensorState("hot.short") ==
+                    Deep2::ResidencyState::Hot &&
+                *static_cast<const uint8_t*>(hotHandle.gpuPtr) == 0x5a,
+                "active lease prevents both explicit unbind and bulk eviction");
+
+    bool releaseFirst = false;
+    bool releaseSecond = false;
+    std::thread releaseThreadA([&]() {
+        releaseFirst = hotManager.ReleaseTensorLease(
+            "hot.short", hotHandle.generation);
+    });
+    std::thread releaseThreadB([&]() {
+        releaseSecond = hotManager.ReleaseTensorLease(
+            "hot.short", secondHot.generation);
+    });
+    releaseThreadA.join();
+    releaseThreadB.join();
+    ok &= check(releaseFirst && releaseSecond &&
+                !hotManager.IsLeasePinned("hot.short"),
+                "concurrent Hot lease releases retire exactly two pins");
+    ok &= check(!hotManager.ValidateLease("hot.short", hotHandle.generation),
+                "retired generation cannot be validated without an active pin");
     ok &= check(!hotManager.ReleaseTensorLease(
                     "hot.short", hotHandle.generation),
                 "double release never decrements the Hot pin below zero");
+
+    ok &= check(hotManager.SetPlannedPlacement("hot.short", 0, true),
+                "apply policy pin for Hot resident tensor");
+    hotManager.EvictAllHot();
+    hotManager.UnbindFromGpuCompute("hot.short");
+    ok &= check(hotManager.GetTensorState("hot.short") ==
+                    Deep2::ResidencyState::Hot,
+                "policy-pinned Hot mapping survives both eviction entrypoints");
+    ok &= check(hotManager.SetPlannedPlacement("hot.short", 0, false),
+                "remove policy pin before explicit unbind");
+    hotManager.UnbindFromGpuCompute("hot.short");
+    ok &= check(hotManager.GetTensorState("hot.short") ==
+                    Deep2::ResidencyState::WarmCompressed,
+                "unleased and unpinned Hot tensor can safely unbind");
+    ok &= check(!hotManager.WaitHotReady("hot.short", 0),
+                "non-Hot resident tensor cannot pass Hot readiness");
     hotManager.Shutdown();
 
     // An urgent GPU request must not silently return a CPU-only Ready lease.
