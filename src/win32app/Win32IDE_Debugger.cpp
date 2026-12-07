@@ -1231,3 +1231,16 @@ void Win32IDE::toggleDebugger()
         attachDebugger();
     }
 }
+
+std::vector<std::pair<uint32_t, std::string>> Win32IDE::getDebugThreads() const
+{
+    std::vector<std::pair<uint32_t, std::string>> out;
+    if (!m_nativeDebug || !m_nativeDebug->isActive()) return out;
+    const auto snap = m_nativeDebug->snapshot();
+    out.reserve(snap.threads.size());
+    for (const auto& t : snap.threads) {
+        if (!t.alive) continue;
+        out.emplace_back(static_cast<uint32_t>(t.tid), std::string("Thread ") + std::to_string(t.tid));
+    }
+    return out;
+}

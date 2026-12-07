@@ -717,7 +717,10 @@ public:
     const IDESettings& getSettings() const { return m_settings; }
     IDESettings& getSettingsMut() { return m_settings; }
     bool isDebugActive() const { return m_debuggingActive; }
-    const std::string& getDebugCurrentFile() const { return m_debuggerCurrentFile; }
+    const std::string& getDebugCurrentFile() const { return m_debuggerCurrentFile; }
+    std::vector<StackFrame> getDebugCallStack() const { return m_callStack; }
+    std::vector<Variable> getDebugVariables() const { return m_localVariables; }
+    std::vector<std::pair<uint32_t, std::string>> getDebugThreads() const;
     // Public trampolines for non-member command lambdas in vscode_extension_api.cpp
     void HandleCopilotStreamUpdatePublic(const char* token, size_t length = 0) {
         HandleCopilotStreamUpdate(token, length);
