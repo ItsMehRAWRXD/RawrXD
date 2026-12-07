@@ -15454,12 +15454,16 @@ void Deep2Engine::CompleteBeaconismBids()
         }
         pendingTileLeaseFrees_.clear();
     }
-    if (!beaconism_ || pendingBeaconismBids_.empty()) return;
-    for (const auto& b : pendingBeaconismBids_) {
-        beaconism_->complete(b);   // GPU fence signalled: clear pending
-        beaconism_->release(b);    // drop this request's reference (cache stays)
+    std::vector<Deep2::Beaconism::Reservation> completedReservations;
+    {
+        std::lock_guard<std::mutex> lock(pendingBeaconismMutex_);
+        completedReservations.swap(pendingBeaconismReservations_);
     }
-    pendingBeaconismBids_.clear();
+    if (!beaconism_) return;
+    for (auto& reservation : completedReservations) {
+        beaconism_->complete(reservation.id); // retire this dispatch's GPU ticket
+        beaconism_->releaseLease(reservation); // release this exact admission token
+    }
 }
 
 void Deep2Engine::refreshElasticDynamicBudget()

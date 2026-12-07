@@ -1184,6 +1184,7 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
         return false;
     }
 
+    if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
     // Three storage buffers: packed weights (0), Q8 activations (1), output (2).
     VkDescriptorSetLayoutBinding binds[3] = {};
     for (uint32_t i = 0; i < 3; ++i) {
@@ -1197,7 +1198,7 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     dsl.bindingCount = 3;
     dsl.pBindings = binds;
-    if (vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
+    if (!quant_descriptor_set_layout_ && vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
         std::cerr << "Failed to create quant-dot descriptor set layout" << std::endl;
         return false;
     }
@@ -1225,13 +1226,14 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     quant_pool_max_sets_ = dp.maxSets;
     dp.poolSizeCount = 1;
     dp.pPoolSizes = &pool_size;
-    if (vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
+    if (!quant_descriptor_pool_ && vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
         ++gpu_counters_.descriptor_alloc_failures;
         std::cerr << "Failed to create quant-dot descriptor pool" << std::endl;
         return false;
     }
     ++gpu_counters_.descriptor_pool_creates;
 
+    }
     // pos, n_rot-style scalars: n_out, n_in, n_blocks, kind.
     VkPushConstantRange pc{};
     pc.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -1287,11 +1289,54 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     // Lazily create it here so direct argmax callers cannot fail merely because
     // they are the first Vulkan operation in a fresh device instance.
     if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
-        if (!EnsureQuantDotPipeline(kQuantDotShaderPath) ||
-            !quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
-            std::cerr << "argmax: unable to initialize shared quant descriptor system\n";
-            return false;
-        }
+    // Three storage buffers: packed weights (0), Q8 activations (1), output (2).
+    VkDescriptorSetLayoutBinding binds[3] = {};
+    for (uint32_t i = 0; i < 3; ++i) {
+        binds[i].binding = i;
+        binds[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        binds[i].descriptorCount = 1;
+        binds[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+
+    VkDescriptorSetLayoutCreateInfo dsl{};
+    dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    dsl.bindingCount = 3;
+    dsl.pBindings = binds;
+    if (!quant_descriptor_set_layout_ && vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
+        std::cerr << "Failed to create quant-dot descriptor set layout" << std::endl;
+        return false;
+    }
+
+    // Pool capacity is derived from the shader's descriptor-set layout: 3
+    // storage-buffer bindings per set. 256 sets is ample for the recycled ring
+    // plus any future callers; an exhausted pool must surface as a counted
+    // failure, never a silent CPU fallback.
+    VkDescriptorPoolSize pool_size{};
+    pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    pool_size.descriptorCount = 3u * kQuantPoolSets;
+
+    VkDescriptorPoolCreateInfo dp{};
+    dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    // ExecuteQuantDot allocates one set per dispatch and recycles it with
+    // vkFreeDescriptorSets once the GPU work has completed. Without
+    // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT that free is invalid
+    // and returns an error, so no set was ever reclaimed and the fixed-size
+    // pool was exhausted after ~64 dispatches. Every subsequent quant-dot then
+    // failed with "Quant-dot descriptor allocation failed", which silently
+    // pushed the model onto CPU and broke the GPU-only certificate. The flag
+    // makes the recycle path actually reclaim sets.
+    dp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    dp.maxSets = kQuantPoolSets;
+    quant_pool_max_sets_ = dp.maxSets;
+    dp.poolSizeCount = 1;
+    dp.pPoolSizes = &pool_size;
+    if (!quant_descriptor_pool_ && vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
+        ++gpu_counters_.descriptor_alloc_failures;
+        std::cerr << "Failed to create quant-dot descriptor pool" << std::endl;
+        return false;
+    }
+    ++gpu_counters_.descriptor_pool_creates;
+
     }
     const char* path = (spirv_path && *spirv_path)
         ? spirv_path : "src/deep2/shaders/deep2_argmax.spv";
@@ -1322,6 +1367,7 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     pl.pushConstantRangeCount = 1;
     pl.pPushConstantRanges = &pc;
     if (vkCreatePipelineLayout(device_, &pl, nullptr, &cs.layout) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, cs.module, nullptr);
         std::cerr << "Failed to create argmax pipeline layout" << std::endl;
         return false;
     }
@@ -1335,6 +1381,8 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     cp.stage = stage;
     cp.layout = cs.layout;
     if (vkCreateComputePipelines(device_, nullptr, 1, &cp, nullptr, &cs.pipeline) != VK_SUCCESS) {
+        vkDestroyPipelineLayout(device_, cs.layout, nullptr);
+        vkDestroyShaderModule(device_, cs.module, nullptr);
         std::cerr << "Failed to create argmax compute pipeline" << std::endl;
         return false;
     }
@@ -1345,8 +1393,12 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
 bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer outputIndex,
                                  VkBuffer outputValue, uint32_t rows, uint32_t batch,
                                  VkDescriptorSet* outSet) {
+    if (!outSet) return false;
+    *outSet = VK_NULL_HANDLE;
     if (!cmd || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
         return false;
+    if (batch > device_info_.properties.limits.maxComputeWorkGroupCount[0] ||
+        uint64_t(rows) * batch > UINT32_MAX) return false;
     if (!EnsureArgmaxPipeline(nullptr)) return false;
     // D03-E: allocate from the canonical quant-dot descriptor pool (created with
     // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT) instead of the
@@ -1401,10 +1453,14 @@ bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer o
     vkCmdPushConstants(cmd, shaders_["argmax"].layout, VK_SHADER_STAGE_COMPUTE_BIT,
                        0, sizeof(pc), &pc);
     vkCmdDispatch(cmd, batch, 1, 1);
-    if (outSet) { *outSet = set; return true; }
-    // outSet == nullptr: the caller records and submits the command itself and is
-    // responsible for freeing `set` after completion. Do NOT free it here — the
-    // command buffer references it and has not been submitted yet.
+    VkMemoryBarrier visibility{};
+    visibility.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    visibility.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    visibility.dstAccessMask = VK_ACCESS_HOST_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0, 1, &visibility, 0, nullptr, 0, nullptr);
+    *outSet = set;
     return true;
 }
 
@@ -1413,23 +1469,33 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     if (!device_ || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
         return false;
     std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    if (!Deep2::Submit::MayReuseQuant(quant_submission_in_flight_, quant_submission_failed_, cleanup_quarantined_)) return false;
+    if (!command_pool_ || !compute_queue_) return false;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VkCommandBufferAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     ai.commandPool = command_pool_;
     ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     ai.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(device_, &ai, &cmd) != VK_SUCCESS) return false;
+    const VkResult allocResult = vkAllocateCommandBuffers(device_, &ai, &cmd);
+    if (allocResult != VK_SUCCESS) {
+        std::cerr << "argmax: command allocation failed res=" << static_cast<int>(allocResult) << std::endl;
+        return false;
+    }
     VkCommandBufferBeginInfo bi{};
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+    const VkResult beginResult = vkBeginCommandBuffer(cmd, &bi);
+    if (beginResult != VK_SUCCESS) {
+        std::cerr << "argmax: command begin failed res=" << static_cast<int>(beginResult) << std::endl;
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
         return false;
     }
     VkDescriptorSet set = VK_NULL_HANDLE;
-    if (!RecordArgmax(cmd, input, outputIndex, outputValue, rows, batch, &set) ||
-        vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+    const bool recorded = RecordArgmax(cmd, input, outputIndex, outputValue, rows, batch, &set);
+    const VkResult endResult = recorded ? vkEndCommandBuffer(cmd) : VK_ERROR_INITIALIZATION_FAILED;
+    if (!recorded || endResult != VK_SUCCESS) {
+        std::cerr << "argmax: recorded=" << recorded << " command end res=" << static_cast<int>(endResult) << std::endl;
         if (set) vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set);
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
         return false;
@@ -1441,14 +1507,33 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         gpu_counters_.descriptor_sets_peak = gpu_counters_.descriptor_sets_in_flight;
     VkFence fence = VK_NULL_HANDLE;
     VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    const bool haveFence = (vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS);
+    const VkResult fenceResult = vkCreateFence(device_, &fi, nullptr, &fence);
+    const bool haveFence = fenceResult == VK_SUCCESS;
+    if (!haveFence) {
+        std::cerr << "argmax: fence creation failed res=" << static_cast<int>(fenceResult) << std::endl;
+        if (vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set) == VK_SUCCESS)
+            --gpu_counters_.descriptor_sets_in_flight;
+        vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
+        return false;
+    }
     VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
     const VkResult sr = vkQueueSubmit(compute_queue_, 1, &si, fence);
     if (sr != VK_SUCCESS)
         std::cerr << "argmax: vkQueueSubmit failed: " << static_cast<int>(sr) << std::endl;
-    if (sr == VK_SUCCESS && haveFence)
-        vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
+    const VkResult completion = sr == VK_SUCCESS
+        ? vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) : sr;
+    if (completion != VK_SUCCESS)
+        std::cerr << "argmax: completion failed res=" << static_cast<int>(completion) << std::endl;
+    if (sr == VK_SUCCESS && completion != VK_SUCCESS) {
+        const VkResult idle = vkDeviceWaitIdle(device_);
+        if (idle != VK_SUCCESS) {
+            cleanup_quarantined_ = true;
+            quant_submission_failed_ = true;
+            std::cerr << "argmax: completion unknown; resource reclamation quarantined" << std::endl;
+            return false;
+        }
+    }
     if (haveFence) vkDestroyFence(device_, fence, nullptr);
     if (set) {
         // D03-R01: decrement the in-flight count only after a confirmed
@@ -1463,33 +1548,52 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         }
     }
     vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
-    return sr == VK_SUCCESS;
+    return sr == VK_SUCCESS && completion == VK_SUCCESS;
 }
 
 bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& outToken,
                                  float& outValue) {
-    if (!hostIn || vocab == 0) return false;
+    if (!device_ || !hostIn || vocab == 0 || uint64_t(vocab) * sizeof(float) > SIZE_MAX) return false;
     std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    if (!Deep2::Submit::MayReuseQuant(quant_submission_in_flight_, quant_submission_failed_, cleanup_quarantined_)) return false;
     VkBuffer inBuf = VK_NULL_HANDLE, idxBuf = VK_NULL_HANDLE, valBuf = VK_NULL_HANDLE;
     VkDeviceMemory inMem = VK_NULL_HANDLE, idxMem = VK_NULL_HANDLE, valMem = VK_NULL_HANDLE;
     void* inMap = nullptr; void* idxMap = nullptr; void* valMap = nullptr;
     size_t inSz = 0, idxSz = 0, valSz = 0;
     const size_t inBytes = (size_t)vocab * sizeof(float);
+    if (inBytes > device_info_.properties.limits.maxStorageBufferRange) return false;
     if (!EnsureHostVisible(inBytes, inBuf, inMem, inSz, inMap) ||
         !EnsureHostVisible(sizeof(uint32_t), idxBuf, idxMem, idxSz, idxMap) ||
         !EnsureHostVisible(sizeof(float), valBuf, valMem, valSz, valMap)) {
-        if (inBuf) { vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr); }
-        if (idxBuf) { vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr); }
-        if (valBuf) { vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr); }
+        std::cerr << "argmax: host-visible allocation failed vocab=" << vocab << std::endl;
+        if (inBuf) { if (inMap) vkUnmapMemory(device_, inMem); vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr); }
+        if (idxBuf) { if (idxMap) vkUnmapMemory(device_, idxMem); vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr); }
+        if (valBuf) { if (valMap) vkUnmapMemory(device_, valMem); vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr); }
         return false;
     }
     std::memcpy(inMap, hostIn, inBytes);
+    const uint32_t unwritten = UINT32_MAX;
+    std::memcpy(idxMap, &unwritten, sizeof(unwritten));
+    const float unwrittenValue = 0.0f;
+    std::memcpy(valMap, &unwrittenValue, sizeof(unwrittenValue));
     const bool ok = DispatchArgmax(inBuf, vocab, idxBuf, valBuf, 1);
-    if (ok) { outToken = *static_cast<uint32_t*>(idxMap); outValue = *static_cast<float*>(valMap); }
+    if (cleanup_quarantined_) return false;
+    uint32_t token = UINT32_MAX;
+    float value = 0.0f;
+    if (ok) {
+        std::memcpy(&token, idxMap, sizeof(token));
+        std::memcpy(&value, valMap, sizeof(value));
+    }
+    const bool valid = ok && token < vocab && value == hostIn[token];
+    if (ok && !valid) std::cerr << "argmax: invalid readback token=" << token << " value=" << value << " vocab=" << vocab << std::endl;
+    if (valid) { outToken = token; outValue = value; }
+    if (inMap) vkUnmapMemory(device_, inMem);
     vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr);
+    if (idxMap) vkUnmapMemory(device_, idxMem);
     vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr);
+    if (valMap) vkUnmapMemory(device_, valMem);
     vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr);
-    return ok;
+    return valid;
 }
 
 // RAWRXD_GATE7_TPS_001: a two-timestamp pool used to measure TRUE device-side
@@ -3372,6 +3476,7 @@ bool VulkanCompute::DispatchGemvQ4KBatch(
 bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
                                       VkDeviceMemory& mem, size_t& size,
                                       void*& mapped) {
+    if (!bytes) return false;
     if (buf && size < bytes && (&buf == &upload_staging_ || &buf == &readback_buffer_)) {
         auto plans = g_quant_command_plans.find(this);
         if (plans != g_quant_command_plans.end()) {
@@ -3408,8 +3513,18 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
     VkMemoryAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    const VkMemoryPropertyFlags required = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    uint32_t memoryType = 0;
+    for (; memoryType < device_info_.memory_props.memoryTypeCount; ++memoryType) {
+        if ((req.memoryTypeBits & (uint32_t(1) << memoryType)) &&
+            (device_info_.memory_props.memoryTypes[memoryType].propertyFlags & required) == required) break;
+    }
+    if (memoryType == device_info_.memory_props.memoryTypeCount) {
+        vkDestroyBuffer(device_, buf, nullptr);
+        buf = VK_NULL_HANDLE;
+        return false;
+    }
+    ai.memoryTypeIndex = memoryType;
     if (vkAllocateMemory(device_, &ai, nullptr, &mem) != VK_SUCCESS) {
         vkDestroyBuffer(device_, buf, nullptr);
         buf = nullptr;
@@ -3417,8 +3532,8 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
     }
     if (vkBindBufferMemory(device_, buf, mem, 0) != VK_SUCCESS ||
         vkMapMemory(device_, mem, 0, req.size, 0, &mapped) != VK_SUCCESS) {
-        vkFreeMemory(device_, mem, nullptr);
         vkDestroyBuffer(device_, buf, nullptr);
+        vkFreeMemory(device_, mem, nullptr);
         buf = nullptr; mem = nullptr;
         return false;
     }
@@ -4551,13 +4666,16 @@ bool VulkanCompute::ExecuteDequantize(const uint8_t* quantized, float* output,
 }
 
 bool VulkanCompute::LoadSPIRVCode(const std::string& path, std::vector<uint32_t>& code) {
+    code.clear();
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         std::cerr << "Failed to open SPIR-V file: " << path << std::endl;
         return false;
     }
 
-    size_t file_size = file.tellg();
+    const auto end = file.tellg();
+    if (end < std::streamoff(5 * sizeof(uint32_t))) return false;
+    const auto file_size = static_cast<size_t>(end);
     if (file_size % sizeof(uint32_t) != 0) {
         std::cerr << "Invalid SPIR-V file size: " << path << std::endl;
         return false;
@@ -4565,8 +4683,11 @@ bool VulkanCompute::LoadSPIRVCode(const std::string& path, std::vector<uint32_t>
 
     file.seekg(0);
     code.resize(file_size / sizeof(uint32_t));
-    file.read(reinterpret_cast<char*>(code.data()), file_size);
-
+    if (!file.read(reinterpret_cast<char*>(code.data()), file_size) || code[0] != 0x07230203u) {
+        code.clear();
+        std::cerr << "Invalid or truncated SPIR-V: " << path << std::endl;
+        return false;
+    }
     return true;
 }
 

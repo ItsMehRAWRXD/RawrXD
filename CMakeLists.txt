@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(RawrXD-ModelLoader VERSION 1.0.13)
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RawrCompilerContract.cmake")
+rawr_validate_compiler_flags()
+
+
 # DEEP2_GPU_CODE31_RESET_001 — inject VK lost / Win32 code 31; assert reset seq.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_code31_reset_smoke.cpp" AND
    EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
@@ -371,8 +375,8 @@ endif()
 # Build options
 option(RAWRXD_BUILD_WIN32IDE "Build the native (Qt-free) Win32 IDE target" ON)
 option(RAWRXD_NATIVE_IDE_EXT "Build separate tip_ext full-feature ExtensionHost Native target (does not alter slim Native)" OFF)
-option(RAWRXD_BUILD_BENCHMARKS "Build benchmark executables" OFF)
-option(RAWRXD_BUILD_TESTS "Build unit-test harnesses" OFF)
+option(RAWRXD_BUILD_BENCHMARKS "Build benchmark executables" ON)
+option(RAWRXD_BUILD_TESTS "Build unit-test harnesses" ON)
 option(ENABLE_COPILOT "Enable Copilot streaming integration for Win32 IDE" OFF)
 option(ENABLE_VULKAN "Enable Vulkan GPU acceleration" ON)
 option(RAWRXD_BUILD_SECURITY_LIB "Build the rawrxd_security hardening library" ON)
@@ -1865,6 +1869,8 @@ if(TARGET deep2_argmax_fixtures)
     else()
         message(FATAL_ERROR "Argmax fixtures require glslc or an existing deep2_argmax.spv")
     endif()
+    target_compile_definitions(deep2_argmax_fixtures PRIVATE
+        DEEP2_SHADER_DIR="${CMAKE_BINARY_DIR}/src/deep2/shaders")
     set_tests_properties(deep2_argmax_fixtures PROPERTIES
         WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 endif()
@@ -5374,9 +5380,22 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
     endif()
 endif()
 
-# Terminal transport verification is implemented by the active computer_use_ide_verify
-# acceptance target. The historical test_terminal source is absent, so no dead
-# target is declared here.
+# Terminal test executable (MSVC only, placed in bin-msvc)
+if(WIN32 AND MSVC AND RAWRXD_BUILD_TESTS)
+    add_executable(test_terminal
+        src/win32app/test_terminal.cpp
+        src/win32app/Win32TerminalManager.cpp
+        src/win32app/Win32TerminalManager.h
+    )
+    target_compile_features(test_terminal PRIVATE cxx_std_17)
+    target_compile_options(test_terminal PRIVATE /EHsc)
+    enable_testing()
+    add_test(NAME native_terminal_manager_regression COMMAND test_terminal)
+    set_tests_properties(native_terminal_manager_regression PROPERTIES TIMEOUT 35 LABELS "IDE;native;terminal")
+    set_target_properties(test_terminal PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc"
+    )
+endif()
 
 # Historical standalone RawrXD-Chat sources are absent. Chat is owned by the
 # active RawrXD-Win32IDE-Native / Ext targets above; keep one production owner
@@ -5512,6 +5531,18 @@ endif()
 # Historical RawrXD-TestRunner aggregate retired. Active CTest acceptance targets
 # exercise the maintained native IDE and avoid compiling a second ownership graph.
 
+# Keep ISA compilation confined to explicit AVX2 benchmark targets.
+# The compiler supplies __AVX2__; never spoof the feature macro.
+function(rawrxd_configure_avx2_bench target_name)
+    if(MSVC OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        target_compile_options(${target_name} PRIVATE /arch:AVX2 /O2)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+        target_compile_options(${target_name} PRIVATE -mavx2 -mfma -mf16c -O2)
+    else()
+        message(FATAL_ERROR "AVX2 benchmark compiler is unsupported: ${CMAKE_CXX_COMPILER_ID}")
+    endif()
+endfunction()
+
 # Q8_0 AVX2 end-to-end bench
 if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_q8_0_end2end.cpp")
     add_executable(bench_q8_0_end2end
@@ -5520,11 +5551,7 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_q8_0_end2
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_q8_0_end2end PRIVATE ${CMAKE_SOURCE_DIR})
-    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
-        target_compile_options(bench_q8_0_end2end PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-    else()
-        target_compile_options(bench_q8_0_end2end PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
-    endif()
+    rawrxd_configure_avx2_bench(bench_q8_0_end2end)
     set_target_properties(bench_q8_0_end2end PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -5538,11 +5565,7 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_att
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_flash_attn PRIVATE ${CMAKE_SOURCE_DIR})
-    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
-        target_compile_options(bench_flash_attn PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-    else()
-        target_compile_options(bench_flash_attn PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
-    endif()
+    rawrxd_configure_avx2_bench(bench_flash_attn)
     set_target_properties(bench_flash_attn PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -5555,11 +5578,7 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_all
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_flash_all_quant PRIVATE ${CMAKE_SOURCE_DIR})
-    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
-        target_compile_options(bench_flash_all_quant PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-    else()
-        target_compile_options(bench_flash_all_quant PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
-    endif()
+    rawrxd_configure_avx2_bench(bench_flash_all_quant)
     set_target_properties(bench_flash_all_quant PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -5587,11 +5606,7 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_asm
         add_dependencies(bench_flash_asm_puppeteer flash_attn_asm_obj)
         target_sources(bench_flash_asm_puppeteer PRIVATE ${FLASH_ASM_OBJ})
         target_include_directories(bench_flash_asm_puppeteer PRIVATE ${CMAKE_SOURCE_DIR})
-        if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
-            target_compile_options(bench_flash_asm_puppeteer PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-        else()
-            target_compile_options(bench_flash_asm_puppeteer PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
-        endif()
+        rawrxd_configure_avx2_bench(bench_flash_asm_puppeteer)
         set_target_properties(bench_flash_asm_puppeteer PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
         )
@@ -6977,6 +6992,20 @@ endif()
 enable_testing()
 add_test(NAME deep2_residency_manager_regression COMMAND deep2_residency_manager_regression)
 set_tests_properties(deep2_residency_manager_regression PROPERTIES TIMEOUT 30)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/beaconism_residency_scheduler_test.cpp")
+    add_executable(beaconism_residency_scheduler_test
+        tests/beaconism_residency_scheduler_test.cpp)
+    target_include_directories(beaconism_residency_scheduler_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(beaconism_residency_scheduler_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(beaconism_residency_scheduler_test PRIVATE /EHsc /W4 /std:c++17)
+    else()
+        target_compile_options(beaconism_residency_scheduler_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME beaconism_residency_scheduler
+        COMMAND beaconism_residency_scheduler_test)
+endif()
 
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
@@ -7018,6 +7047,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/rawr-reap-link-$<CONFIG>.txt"
         CONTENT "REAP=$<TARGET_PROPERTY:rawr-reap,LINK_LIBRARIES>\n")
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+    add_custom_command(TARGET rawr-reap POST_BUILD
+        COMMAND "${CMAKE_COMMAND}"
+            "-DREAP_EXECUTABLE=$<TARGET_FILE:rawr-reap>"
+            "-DREAP_REPO_ROOT=${CMAKE_SOURCE_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/RawrReapProvenance.cmake"
+        VERBATIM)
+
 endif()
 
 # REAP calibration is a source-backed prerequisite for any physical export.
@@ -7957,7 +7993,16 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/strata_chat_smoke.cpp")
         "${CMAKE_SOURCE_DIR}/src/deep2/modelgenie" "${CMAKE_SOURCE_DIR}/include")
     target_link_libraries(strata_chat_smoke PRIVATE deep2_engine_lib)
     target_compile_features(strata_chat_smoke PRIVATE cxx_std_17)
-    add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
+    set(RAWRXD_STRATA_SMOKE_MODEL "" CACHE FILEPATH "GGUF model for the Strata chat smoke test")
+    if(RAWRXD_STRATA_SMOKE_MODEL)
+        if(NOT EXISTS "${RAWRXD_STRATA_SMOKE_MODEL}")
+            message(FATAL_ERROR "RAWRXD_STRATA_SMOKE_MODEL does not exist")
+        endif()
+        add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke "${RAWRXD_STRATA_SMOKE_MODEL}")
+    else()
+        add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
+        set_tests_properties(strata_chat_smoke PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
@@ -8085,6 +8130,27 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
     add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
 endif()
 
+# REAPSELF package-directory integrity and bounded-admission regression.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reapself_package_directory_regression.cpp")
+    add_executable(reapself_package_directory_regression
+        tests/reapself_package_directory_regression.cpp)
+    target_include_directories(reapself_package_directory_regression PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reapself_package_directory_regression PRIVATE cxx_std_20)
+    find_package(Threads REQUIRED)
+    target_link_libraries(reapself_package_directory_regression PRIVATE Threads::Threads)
+    if(MSVC)
+        target_compile_options(reapself_package_directory_regression PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(reapself_package_directory_regression PRIVATE -fexceptions)
+    endif()
+    add_test(NAME reapself_package_directory_regression
+        COMMAND reapself_package_directory_regression)
+    set_tests_properties(reapself_package_directory_regression PROPERTIES
+        LABELS "REAP;REAPSELF;memoryless"
+        TIMEOUT 60)
+endif()
+
 # Canonical REAP streaming/provider regression (no ggml dependency).
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_streaming_budget_regression.cpp")
     add_executable(reap_streaming_budget_regression tests/reap_streaming_budget_regression.cpp)
@@ -8207,6 +8273,21 @@ if(RAWRXD_BUILD_TESTS)
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
 
+# W+EIGHT: one canonical MASM owner, with native roundtrip and GEMV fixture.
+# Production routing remains explicit; test registration is not certification.
+if(WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND RAWRXD_BUILD_TESTS)
+    add_subdirectory(tests/reap_weight_eight)
+endif()
+
+# Standalone FusedRoPE regression: validates initialization, position-zero identity,
+# invalid geometry rejection, and no-op behavior for mismatched runtime dimensions.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/fused_rope_standalone_test.cpp")
+    add_executable(fused_rope_standalone_test tests/fused_rope_standalone_test.cpp)
+    target_include_directories(fused_rope_standalone_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(fused_rope_standalone_test PRIVATE cxx_std_20)
+    add_test(NAME fused_rope_standalone_test COMMAND fused_rope_standalone_test)
+    set_tests_properties(fused_rope_standalone_test PROPERTIES LABELS "Deep2;RoPE;standalone" TIMEOUT 30)
+endif()
 # Wave 15 — real ElasticResidencyManager placement and live-generation leases.
 # Link the actual engine; a synthetic header-only smoke is not sufficient.
 if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)

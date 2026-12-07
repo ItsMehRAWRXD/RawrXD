@@ -864,9 +864,11 @@ inline bool RU64(FILE* f, uint64_t& v) { v=0; for (int i=0;i<8;++i){ uint8_t b; 
 
 struct StreamingEncoder {
     StreamingEncoder() = default;
+    ~StreamingEncoder() { close(); }
     StreamingEncoder(const StreamingEncoder&) = delete;
     StreamingEncoder& operator=(const StreamingEncoder&) = delete;
-    ~StreamingEncoder() { close(); }
+    StreamingEncoder(StreamingEncoder&&) = delete;
+    StreamingEncoder& operator=(StreamingEncoder&&) = delete;
 
     FILE* idx = nullptr;
     FILE* bin = nullptr;
@@ -966,13 +968,16 @@ struct StreamingEncoder {
 
 struct StreamingDecoder {
     StreamingDecoder() = default;
+    ~StreamingDecoder() { close(); }
     StreamingDecoder(const StreamingDecoder&) = delete;
     StreamingDecoder& operator=(const StreamingDecoder&) = delete;
-    ~StreamingDecoder() { close(); }
+    StreamingDecoder(StreamingDecoder&&) = delete;
+    StreamingDecoder& operator=(StreamingDecoder&&) = delete;
 
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
+    uint64_t blockBudgetBytes = 64ull << 20;   // per-record decoded/encoded bound (beaconism-closure)
     bool ok = false;
 
     // Bound the combined live encoded and decoded allocation per resolution.
@@ -981,6 +986,12 @@ struct StreamingDecoder {
         std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if (idx || bin || !bytes) return false;
         workspaceLimit_ = bytes;
+        return true;
+    }
+
+    bool setBlockBudgetBytes(uint64_t bytes) noexcept {
+        if (idx || bin || !bytes || bytes > UINT32_MAX) return false;
+        blockBudgetBytes = bytes;
         return true;
     }
 
@@ -1075,7 +1086,8 @@ struct StreamingDecoder {
         std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if(depth<0 || depth>64) return false;
         uint64_t lo=0,po=0; uint32_t dec=0,eb=0,ref=0; Enc e{};
-        if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec) return false;
+        if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec ||
+           dec > blockBudgetBytes || eb > blockBudgetBytes) return false;
         const uint32_t requestedBytes=dec;
         // Follow strictly decreasing record IDs without recursive allocation.
         while(e==Enc::Dictionary) {
@@ -1123,7 +1135,8 @@ class PackageReader {
 public:
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
-        if(isOpen()||!bytes||totalTransientBytes_->load()>bytes)return false;
+        if(isOpen()||!bytes||bytes>static_cast<uint64_t>(SIZE_MAX)||
+           totalTransientBytes_->load()>bytes)return false;
         scratchBudget_=bytes;return true;
     }
     uint64_t peakScratchBytes() const noexcept {return scratchPeak_.load();}
@@ -1134,7 +1147,9 @@ public:
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
     bool setReconstructionLimits(uint64_t directoryBytes,uint64_t blockBytes) {
-        if(isOpen()||!directoryBytes||!blockBytes)return false;
+        if(isOpen()||!directoryBytes||!blockBytes||
+           directoryBytes>static_cast<uint64_t>(SIZE_MAX)||
+           blockBytes>static_cast<uint64_t>(UINT32_MAX))return false;
         directoryBudget_=directoryBytes;blockBudget_=blockBytes;return true;
     }
 
@@ -1155,7 +1170,8 @@ public:
         if(metadataBytes>directoryBudget_||metadataBytes>packageBytes||
            metadataBytes>SIZE_MAX){error="REAPSELF metadata budget exceeded";close();return false;}
         uint64_t directoryUsed=metadataBytes;
-        metadata_.resize(static_cast<size_t>(metadataBytes));
+        try { metadata_.resize(static_cast<size_t>(metadataBytes)); }
+        catch (...) { error="REAPSELF metadata allocation failed";close();return false; }
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
             error = "REAPSELF metadata truncated"; close(); return false;
         }
@@ -1164,20 +1180,42 @@ public:
         }
         tensors_.clear();
         const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
-        if(tensorStorage>directoryBudget_-directoryUsed){error="REAPSELF tensor directory budget exceeded";close();return false;}
-        directoryUsed+=tensorStorage;
-        tensors_.reserve(tensorCount);
+        // Duplicate-name detection owns a second string per tensor plus hash
+        // nodes and buckets. Reserve and charge that auxiliary directory before
+        // allocating it; charging only Tensor objects understated peak memory.
+        constexpr uint64_t kNameHashNodeOverhead =
+            sizeof(std::string) + 5ull * sizeof(void*);
+        const uint64_t hashStorage=uint64_t(tensorCount)*kNameHashNodeOverhead;
+        if(directoryUsed>directoryBudget_ ||
+           tensorStorage>directoryBudget_-directoryUsed ||
+           hashStorage>directoryBudget_-directoryUsed-tensorStorage){
+            error="REAPSELF tensor directory budget exceeded";close();return false;
+        }
+        directoryUsed+=tensorStorage+hashStorage;
         std::unordered_set<std::string> tensorNames;
+        try {
+            tensors_.reserve(tensorCount);
+            tensorNames.reserve(tensorCount);
+        } catch (...) { error="REAPSELF tensor directory allocation failed";close();return false; }
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
-            if(nameBytes>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
-            directoryUsed+=nameBytes;
-            Tensor t; t.name.resize(nameBytes);
+            const uint64_t nameStorage=uint64_t(nameBytes)*2u;
+            if(directoryUsed>directoryBudget_ || nameStorage>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
+            // One copy belongs to Tensor::name and one to the duplicate-name
+            // set. The hash-node and string-object overhead was reserved above.
+            directoryUsed+=nameStorage;
+            Tensor t;
+            try { t.name.resize(nameBytes); }
+            catch (...) { error="REAPSELF tensor-name allocation failed";close();return false; }
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
-            if(t.name.empty()||!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
-            t.blockStart = blockStart; t.blockCount = blockCount; tensors_.push_back(std::move(t));
+            if(t.name.empty()){error="REAPSELF duplicate or empty tensor name";close();return false;}
+            try {
+                if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
+                t.blockStart = blockStart; t.blockCount = blockCount;
+                tensors_.push_back(std::move(t));
+            } catch (...) { error="REAPSELF tensor directory growth failed";close();return false; }
         }
         payloadStart_ = tell();
         const uint64_t end = fileSize();
@@ -1189,7 +1227,16 @@ public:
         }
         recordCount_ = recordCount32;
         recordStart_ = end - 4 - recordCount_ * 29ull;
-        if (recordStart_ < payloadStart_) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        if (recordStart_ < payloadStart_ + 4u) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        // The writer stores a count prefix immediately before the fixed-width
+        // records and repeats it in the footer. Validate both copies; exclude
+        // the prefix from the encoded payload extent.
+        uint32_t directoryCount = 0;
+        if (!seek(recordStart_ - 4) || !read32(file_, directoryCount) ||
+            directoryCount != recordCount32) {
+            error = "REAPSELF record directory count mismatch"; close(); return false;
+        }
+        payloadBytes_ = recordStart_ - 4u - payloadStart_;
         // Keep the compact record directory resident.  Range reads are issued
         // once per quantized tile; seeking through the on-disk directory for
         // every candidate record turns package-only inference into metadata-I/O
@@ -1197,10 +1244,13 @@ public:
         // count and contains no decoded payload bytes.
         records_.clear();
         const uint64_t recordStorage=recordCount_*(sizeof(Record)+sizeof(uint64_t));
-        if(recordStorage>directoryBudget_-directoryUsed||recordStorage>SIZE_MAX){
+        if(directoryUsed>directoryBudget_ ||
+           recordStorage>directoryBudget_-directoryUsed || recordStorage>SIZE_MAX){
             error="REAPSELF record directory budget exceeded";close();return false;
         }
-        records_.resize(static_cast<size_t>(recordCount_));
+        directoryUsed += recordStorage;
+        try { records_.resize(static_cast<size_t>(recordCount_)); }
+        catch (...) { error="REAPSELF record directory allocation failed";close();return false; }
         if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
             Record& r = records_[static_cast<size_t>(i)];
@@ -1218,7 +1268,7 @@ public:
                 return false;
             }
             r.enc = static_cast<Enc>(e);
-            const uint64_t payloadBytes=recordStart_-payloadStart_;
+            const uint64_t payloadBytes=payloadBytes_;
             bool valid=r.decodedBytes!=0 && r.logicalOffset<=UINT64_MAX-r.decodedBytes &&
                 r.payloadOffset<=payloadBytes && r.encodedBytes<=payloadBytes-r.payloadOffset;
             switch(r.enc){
@@ -1227,6 +1277,8 @@ public:
             case Enc::Constant: valid=valid&&r.encodedBytes==1;break;
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
             case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
+                records_[r.ref].enc==Enc::Raw&&
+                records_[r.ref].encodedBytes==records_[r.ref].decodedBytes&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
             case Enc::Delta: case Enc::Bitpack: {
                 const bool delta=r.enc==Enc::Delta;
@@ -1242,12 +1294,40 @@ public:
                 error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
             }
         }
+        const uint64_t tensorRangeScratchBytes =
+            uint64_t(tensors_.size()) * sizeof(std::pair<uint64_t,uint64_t>);
+        if (directoryUsed > directoryBudget_ ||
+            tensorRangeScratchBytes > directoryBudget_ - directoryUsed) {
+            error = "REAPSELF tensor-range validation budget exceeded"; close(); return false;
+        }
+        directoryUsed += tensorRangeScratchBytes;
+        std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
+        try { tensorBlockRanges.reserve(tensors_.size()); }
+        catch (...) { error="REAPSELF tensor-range allocation failed";close();return false; }
         for(const auto& t:tensors_){
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
                 error="REAPSELF tensor block range invalid";close();return false;
             }
+            if(t.blockCount) tensorBlockRanges.emplace_back(t.blockStart,t.blockStart+t.blockCount);
         }
-        recordOrder_.resize(static_cast<size_t>(recordCount_));
+        std::sort(tensorBlockRanges.begin(),tensorBlockRanges.end());
+        uint64_t nextOwnedBlock=0;
+        for(const auto& range:tensorBlockRanges){
+            if(range.first<nextOwnedBlock){
+                error="REAPSELF overlapping tensor block ownership";close();return false;
+            }
+            if(range.first!=nextOwnedBlock){
+                error="REAPSELF unowned record directory entry";close();return false;
+            }
+            nextOwnedBlock=range.second;
+        }
+        if(nextOwnedBlock!=recordCount_){
+            error="REAPSELF unowned record directory entry";close();return false;
+        }
+        // recordStorage above reserves both Record objects and the uint64_t
+        // logical-order index, so do not charge the index a second time.
+        try { recordOrder_.resize(static_cast<size_t>(recordCount_)); }
+        catch (...) { error="REAPSELF logical-order allocation failed";close();return false; }
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
@@ -1266,6 +1346,34 @@ public:
         if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(scratchBudget_, static_cast<uint64_t>(SIZE_MAX))))) {
             error="REAPSELF host reservation budget unavailable";close();return false;
         }
+        // Payload extents are independently owned. Zero-byte dictionary records
+        // carry references only and are excluded from overlap accounting.
+        std::sort(recordOrder_.begin(), recordOrder_.end(),
+                  [&](uint64_t a, uint64_t b) {
+                      return records_[static_cast<size_t>(a)].payloadOffset <
+                             records_[static_cast<size_t>(b)].payloadOffset;
+                  });
+        uint64_t previousPayloadEnd=0;
+        for(auto idx:recordOrder_){
+            const auto& r=records_[static_cast<size_t>(idx)];
+            if(!r.encodedBytes) continue;
+            if(r.payloadOffset<previousPayloadEnd){
+                error="REAPSELF overlapping encoded payload records";close();return false;
+            }
+            if(r.payloadOffset!=previousPayloadEnd){
+                error="REAPSELF unowned encoded payload bytes";close();return false;
+            }
+            previousPayloadEnd=r.payloadOffset+r.encodedBytes;
+        }
+        const uint64_t payloadBytes=payloadBytes_;
+        if(previousPayloadEnd!=payloadBytes){
+            error="REAPSELF unowned encoded payload bytes";close();return false;
+        }
+        std::sort(recordOrder_.begin(), recordOrder_.end(),
+                  [&](uint64_t a, uint64_t b) {
+                      return records_[static_cast<size_t>(a)].logicalOffset <
+                             records_[static_cast<size_t>(b)].logicalOffset;
+                  });
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
@@ -1324,7 +1432,7 @@ public:
             std::lock_guard<std::mutex> lk(recordDiskMu_);
             packageIdCache_.clear();
         }
-        payloadStart_ = recordStart_ = recordCount_ = 0;
+        payloadStart_ = recordStart_ = recordCount_ = payloadBytes_ = 0;
         std::lock_guard<std::mutex> lock(cacheMutex_);
         blockCache_.clear();
         cacheLru_.clear();
@@ -1390,14 +1498,43 @@ public:
         error.clear();
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
+        if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
+        if(bytes>scratchBudget_){scratchRejected_.fetch_add(1,std::memory_order_relaxed);error="REAPSELF logical range exceeds scratch budget";return false;}
         uint8_t* out = static_cast<uint8_t*>(dst);
         // Collect overlapping blocks first, then reconstruct them concurrently
         // on the persistent worker pool. Dictionary dependencies recurse inside
         // a single worker (no task submission), so the pool cannot starve.
         struct Item { uint64_t idx; Record r; };
+        constexpr uint64_t kPerItemAdmissionBytes =
+            sizeof(Item)+sizeof(std::shared_ptr<const Block>)+sizeof(std::string);
+        // std::vector growth may reserve up to roughly twice its live size;
+        // retain that headroom so the item directory cannot consume the full
+        // scratch budget before block leases and result arrays are admitted.
+        // Reserve half the per-reader scratch budget for range metadata and
+        // result directories; the other half remains available to concurrent
+        // block decoders. The reservation is shared across concurrent reads.
+        const uint64_t maxItems=scratchBudget_/(4u*kPerItemAdmissionBytes);
+        ScratchLease rangeScratch(*this, 0);
+        if (!rangeScratch) {
+            error="REAPSELF range scratch admission failed";
+            return false;
+        }
         std::vector<Item> items;
-        items.reserve(16);
-        if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
+        const uint64_t initialCapacity=(std::min)(uint64_t{16},maxItems);
+        if (initialCapacity) {
+            const uint64_t initialCharge=initialCapacity*2u*kPerItemAdmissionBytes;
+            if (!rangeScratch.growTo(initialCharge)) {
+                error="REAPSELF range directory exceeds shared scratch budget";
+                return false;
+            }
+            try { items.reserve(static_cast<size_t>(initialCapacity)); }
+            catch (...) { error="REAPSELF range directory allocation failed";return false; }
+            if (items.capacity()>initialCapacity &&
+                !rangeScratch.growTo(uint64_t(items.capacity())*2u*kPerItemAdmissionBytes)) {
+                error="REAPSELF range directory capacity exceeds shared scratch budget";
+                return false;
+            }
+        }
         const uint64_t rangeEnd = offset + bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
@@ -1440,7 +1577,10 @@ public:
             const uint64_t i = *it;
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
-            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) { error = "REAPSELF record range overflow"; return false; }
+            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) {
+                error = "REAPSELF record logical range overflow at " + std::to_string(i);
+                return false;
+            }
             const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
@@ -1451,10 +1591,40 @@ public:
             blockRequests_.fetch_add(1, std::memory_order_relaxed);
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
-                if (!seenBlocks_.insert(i).second)
+                // Telemetry identity tracking is deliberately bounded: these
+                // sets must never grow with the lifetime or size of a model.
+                constexpr size_t kMaxTrackedBlockIdentities = 65536;
+                if (seenBlocks_.find(i) != seenBlocks_.end()) {
                     repeatedBlockRequests_.fetch_add(1, std::memory_order_relaxed);
+                } else if (seenBlocks_.size() < kMaxTrackedBlockIdentities) {
+                    try { seenBlocks_.insert(i); } catch (...) { /* telemetry is non-critical */ }
+                }
             }
-            items.push_back({i, r});
+            if(items.size()>=maxItems){
+                scratchRejected_.fetch_add(1,std::memory_order_relaxed);
+                error="REAPSELF range block directory exceeds scratch budget";return false;
+            }
+            if (items.size()==items.capacity()) {
+                const uint64_t oldCapacity=items.capacity();
+                const uint64_t grown=oldCapacity
+                    ? (oldCapacity>maxItems/2 ? maxItems : oldCapacity*2)
+                    : 1;
+                const uint64_t nextCapacity=(std::min)(maxItems,grown);
+                if (!nextCapacity ||
+                    !rangeScratch.growTo(nextCapacity*2u*kPerItemAdmissionBytes)) {
+                    error="REAPSELF range directory growth exceeds shared scratch budget";
+                    return false;
+                }
+                try { items.reserve(static_cast<size_t>(nextCapacity)); }
+                catch (...) { error="REAPSELF range directory allocation failed";return false; }
+                if (items.capacity()>nextCapacity &&
+                    !rangeScratch.growTo(uint64_t(items.capacity())*2u*kPerItemAdmissionBytes)) {
+                    error="REAPSELF range directory capacity exceeds shared scratch budget";
+                    return false;
+                }
+            }
+            try { items.push_back({i, r}); }
+            catch (...) { error="REAPSELF range directory allocation failed";return false; }
         }
         uint64_t covered=offset;
         for(const auto& item:items){
@@ -1465,8 +1635,12 @@ public:
         }
         if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
         // D10-C: acquire shared immutable blocks (no per-item payload buffers).
-        std::vector<std::shared_ptr<const Block>> blocks(items.size());
-        std::vector<std::string> errs(items.size());
+        std::vector<std::shared_ptr<const Block>> blocks;
+        std::vector<std::string> errs;
+        try {
+            blocks.resize(items.size());
+            errs.resize(items.size());
+        } catch (...) { error="REAPSELF range result allocation failed";return false; }
         parallelFor(items.size(), [&](size_t k) {
             blocks[k] = acquireBlock(items[k].idx, errs[k]);
         });
@@ -1811,8 +1985,17 @@ private:
                     } catch (...) { /* decoded block remains usable */ }
                 }
                 if (ok && !memoryless_) {
-                    try { decodedThisIdentity = decodedBlocks_.insert(i).second; }
-                    catch (...) { /* optional telemetry */ }
+                    // Keep the diagnostic uniqueness set bounded independently
+                    // of the package record count. The decode event counter
+                    // remains exact; this set only backs the unique-identity
+                    // diagnostic and is intentionally a bounded lower bound.
+                    constexpr size_t kMaxTrackedDecodedIdentities = 65536;
+                    if (decodedBlocks_.find(i) != decodedBlocks_.end()) {
+                        decodedThisIdentity = false;
+                    } else if (decodedBlocks_.size() < kMaxTrackedDecodedIdentities) {
+                        try { decodedThisIdentity = decodedBlocks_.insert(i).second; }
+                        catch (...) { decodedThisIdentity = false; }
+                    }
                 }
             }
             {
@@ -2307,8 +2490,8 @@ public:
             return true;
         }
         if (!gpuDecoderAsync_ || r.encodedBytes<5 || !r.decodedBytes ||
-            recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
-            r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
+            r.payloadOffset>payloadBytes_ ||
+            r.encodedBytes>payloadBytes_-r.payloadOffset) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
@@ -2496,8 +2679,8 @@ public:
             for(const auto& item:items){
                 const auto& r=item.record;
                 if(r.encodedBytes<5 || !r.decodedBytes || recordStart_<payloadStart_ ||
-                   r.payloadOffset>recordStart_-payloadStart_ ||
-                   r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) { releaseAcquired(); return false; }
+                   r.payloadOffset>payloadBytes_ ||
+                   r.encodedBytes>payloadBytes_-r.payloadOffset) { releaseAcquired(); return false; }
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
@@ -2656,23 +2839,35 @@ public:
     }
     class ScratchLease {
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
+        void updatePeak(uint64_t used) noexcept {
+            auto peak=p_.scratchPeak_.load(std::memory_order_relaxed);
+            while(peak<used&&!p_.scratchPeak_.compare_exchange_weak(
+                      peak,used,std::memory_order_relaxed)) {}
+        }
     public:
-        ScratchLease(PackageReader& p,uint64_t n):p_(p){
+        // Charges the reader-shared transient ceiling (ours) and supports
+        // incremental growth for bounded range reads (beaconism-closure).
+        ScratchLease(PackageReader& p,uint64_t n):p_(p),ok_(true){
+            if(!growTo(n)) ok_=false;
+        }
+        bool growTo(uint64_t target) noexcept {
+            if(!ok_||target<=bytes_) return ok_;
+            const uint64_t extra=target-bytes_;
             auto used=p_.totalTransientBytes_->load();
             for(;;){
-                if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
-                    p_.scratchRejected_.fetch_add(1);return;
+                if(used>p_.scratchBudget_||extra>p_.scratchBudget_-used){
+                    p_.scratchRejected_.fetch_add(1);return false;
                 }
-                if(p_.totalTransientBytes_->compare_exchange_weak(used,used+n))break;
+                if(p_.totalTransientBytes_->compare_exchange_weak(used,used+extra))break;
             }
-            p_.scratchUsed_.fetch_add(n);
-            bytes_=n;ok_=true;
-            auto peak=p_.scratchPeak_.load();
-            while(peak<used+n&&!p_.scratchPeak_.compare_exchange_weak(peak,used+n)){}
+            p_.scratchUsed_.fetch_add(extra);
+            bytes_=target;
+            updatePeak(used+extra);
+            return true;
         }
         ScratchLease(const ScratchLease&)=delete;
         ScratchLease& operator=(const ScratchLease&)=delete;
-        ~ScratchLease(){if(ok_){p_.scratchUsed_.fetch_sub(bytes_);p_.totalTransientBytes_->fetch_sub(bytes_);}}
+        ~ScratchLease(){if(ok_&&bytes_){p_.scratchUsed_.fetch_sub(bytes_);p_.totalTransientBytes_->fetch_sub(bytes_);}}
         explicit operator bool() const noexcept{return ok_;}
     };
     // Decode token streams directly from the bounded payload into final output.
@@ -2750,8 +2945,8 @@ public:
             ++depth;
             if(!readRecord(i,r) || r.decodedBytes!=outBytes) return false;
         }
-        if(recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
-           r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
+        if(r.payloadOffset>payloadBytes_ ||
+           r.encodedBytes>payloadBytes_-r.payloadOffset) return false;
         // Raw, zero, constant and repeat decode directly into caller storage.
         if(r.enc==Enc::Entropy && (r.encodedBytes<5 || !r.decodedBytes)) return false;
         uint64_t scratch=0;
@@ -2881,7 +3076,7 @@ public:
     std::vector<Record> records_;
     std::vector<uint64_t> recordOrder_;
     bool recordDiskCacheEnabled_ = false;
-    uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0;
+    uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0, payloadBytes_ = 0;
     mutable std::mutex cacheMutex_;
     std::unordered_map<uint64_t, CacheEntry> blockCache_;
     std::list<uint64_t> cacheLru_;
