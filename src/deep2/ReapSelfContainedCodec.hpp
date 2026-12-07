@@ -2139,7 +2139,7 @@ public:
             const char* v = std::getenv("RAWRXD_REAPSELF_GPU_ENTROPY_BATCH");
             return !(v && v[0] == '0' && v[1] == '\0');
         }();
-        if (gpuDecoderBatch_ && batchEntropyEnabled) {
+        if (gpuDecoderBatch_ && (batchEntropyEnabled || !gpuDecoderAsync_)) {
             uint64_t stagingBytes=0;
             for(const auto& item:items){
                 const auto& r=item.record;
