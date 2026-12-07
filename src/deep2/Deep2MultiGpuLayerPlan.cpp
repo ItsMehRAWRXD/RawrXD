@@ -25,7 +25,14 @@ bool Deep2MultiGpu_BuildContiguousPlan(
     for (unsigned i = 0; i < snap.plan.openCount && i < 8 &&
                          n < requestedSlots; ++i) {
         const int idx = snap.plan.openIndexes[i];
-        if (idx < 0 || idx >= (int)snap.deviceCount) continue;
+        if (idx < 0 || idx >= 8 || idx >= static_cast<int>(snap.deviceCount))
+            continue;
+        // A malformed/duplicated device plan must not claim two independent
+        // GPUs when both slots refer to the same physical adapter.
+        bool alreadyPlanned = false;
+        for (unsigned previous = 0; previous < n; ++previous)
+            if (out.openIndexes[previous] == idx) { alreadyPlanned = true; break; }
+        if (alreadyPlanned) continue;
         const DeviceIdentity& d = snap.devices[idx];
         if (!d.healthy || d.problemCode != 0 || d.score < 10) continue;
         out.openIndexes[n] = idx;
