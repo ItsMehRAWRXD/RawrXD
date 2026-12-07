@@ -180,7 +180,7 @@ public:
     TensorId registerFileTensor(const TensorDescriptor& descriptor,uint64_t offset) {
         std::lock_guard<std::mutex> lock(mutex_);
         if(!storage_||!storage_->valid()||descriptor.name.empty()||!descriptor.size||
-           ramUsed_>ramBudgetBytes_||descriptor.size>ramBudgetBytes_-ramUsed_||
+           !fitsRamLocked(descriptor.size)||
            descriptor.size>UINT64_MAX-offset||!nextTensorId_)return 0;
         TensorEntry entry;entry.descriptor=descriptor;entry.descriptor.id=nextTensorId_;
         entry.residency=Residency::RAM;entry.descriptor.residency=Residency::RAM;
@@ -214,11 +214,20 @@ public:
     size_t vramUsed() const;
 
 private:
+    bool fitsRamLocked(size_t extra) const {
+        if(ramUsed_>ramBudgetBytes_)return false;
+        size_t remaining=ramBudgetBytes_-ramUsed_;
+        for(const auto& kv:patches_) {
+            if(kv.second.data.size()>remaining)return false;
+            remaining-=kv.second.data.size();
+        }
+        return extra<=remaining;
+    }
     bool restoreFileTensorLocked(TensorId id) {
         auto it=tensors_.find(id);
         if(it==tensors_.end()||!it->second.fileBacked||!storage_||!storage_->valid())return false;
         auto& t=it->second;const auto size=t.descriptor.size;
-        if(ramUsed_>ramBudgetBytes_||size>ramBudgetBytes_-ramUsed_)return false;
+        if(!fitsRamLocked(size))return false;
         std::vector<uint8_t> pending(size);
         if(!storage_->read(t.sourceOffset,pending.data(),size))return false;
         for(const auto& kv:patches_){const auto& p=kv.second;
