@@ -442,6 +442,21 @@ public:
     bool windowAllStorageValid(const std::vector<TensorId>& ids) const;
     bool windowAdmissionConsistent(const std::vector<TensorId>& ids, Backend backend) const;
     size_t windowReclaimRequired(const std::vector<TensorId>& ids, Backend backend) const;
+    std::vector<std::vector<TensorId>> planWindowBatches(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t plannedBatchCount(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t plannedLargestBatchBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t plannedSmallestBatchBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    bool plannedBatchesCoverAll(const std::vector<TensorId>& ids, Backend backend) const;
+    bool plannedBatchesFit(const std::vector<TensorId>& ids, Backend backend) const;
+    std::vector<TensorId> plannedBatch(const std::vector<TensorId>& ids, Backend backend, size_t index) const;
+    bool preparePlannedBatch(const std::vector<TensorId>& ids, Backend backend, size_t index);
+    bool executePlannedBatch(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget, size_t index);
+    size_t executePlannedBatches(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    size_t plannedMaterializationBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t plannedResidentReuseBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    double plannedReuseRatio(const std::vector<TensorId>& ids, Backend backend) const;
+    bool planRequiresReclaim(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t planReclaimBytes(const std::vector<TensorId>& ids, Backend backend) const;
 
 private:
     struct TensorEntry {
