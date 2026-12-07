@@ -17,6 +17,8 @@
 #include <limits>
 #include <algorithm>
 #include <vector>
+#include <string>
+#include <cstdio>
 
 namespace Deep2 {
 
@@ -177,8 +179,8 @@ void FusedLayerKernel::ReleaseWeights() noexcept {
     g_loaded_identity.store(0);
 }
 
-bool FusedLayerKernel::LoadWeights(const FusedLayerWeightsView& w) {
-    auto dims_ok = [](const FusedLayerWeightView& v) -> bool {
+bool FusedLayerKernel::LoadWeights(const FusedLayerKernel::FusedLayerWeightsView& w) {
+    auto dims_ok = [](const FusedLayerKernel::FusedLayerWeightView& v) -> bool {
         if (!v.data || v.rows == 0 || v.cols == 0) return false;
         const uint64_t exp = static_cast<uint64_t>(v.rows) * v.cols *
                              (v.depth ? static_cast<uint64_t>(v.depth) : 1ull);
@@ -191,7 +193,7 @@ bool FusedLayerKernel::LoadWeights(const FusedLayerWeightsView& w) {
     if (cfg_.use_moe && !dims_ok(w.experts)) return false;
 
     // Copy each into a TEMP buffer with finite validation; commit only on full success.
-    auto copy = [](const FusedLayerWeightView& v, std::vector<float>& dst) -> bool {
+    auto copy = [](const FusedLayerKernel::FusedLayerWeightView& v, std::vector<float>& dst) -> bool {
         if (!v.data) { dst.clear(); return true; }  // optional tensor absent
         for (uint64_t i = 0; i < v.elements; ++i)
             if (!std::isfinite(v.data[i])) return false;  // reject non-finite
@@ -406,13 +408,13 @@ bool FusedLayerKernel::SlingShotForward(const uint32_t* token_ids,
 }
 
 // Read-only view over owned weights (212.7.1) — no mutable state exposed.
-bool FusedLayerKernel::GetWeightsView(FusedLayerWeightsView& o) const noexcept {
+bool FusedLayerKernel::GetWeightsView(FusedLayerKernel::FusedLayerWeightsView& o) const noexcept {
     if (!HasValidWeights()) return false;
-    o = FusedLayerWeightsView{};
+    o = FusedLayerKernel::FusedLayerWeightsView{};
     const uint32_t H = cfg_.hidden_dim;
     const uint32_t qdim = cfg_.num_heads * cfg_.head_dim;
     const uint32_t qkv_dim = qdim + 2u * cfg_.num_kv_heads * cfg_.head_dim;
-    auto set = [H](FusedLayerWeightView& v, const std::vector<float>& w,
+    auto set = [H](FusedLayerKernel::FusedLayerWeightView& v, const std::vector<float>& w,
                    uint32_t cols, uint32_t depth = 0) {
         v.data = w.data(); v.elements = w.size();
         v.rows = w.empty() ? 0 : H; v.cols = cols; v.depth = depth;
@@ -461,6 +463,8 @@ bool MeowExporter::WriteHeader(FILE* fp, const MeowHeader& hdr) {
         hdr.metadata_offset, hdr.metadata_size_bytes};
     for (uint64_t o : offs)
         if (std::fwrite(&o, sizeof(o), 1, fp) != 1) return false;
+    for (uint64_t te : hdr.tensor_elements)
+        if (std::fwrite(&te, sizeof(te), 1, fp) != 1) return false;
     if (std::fwrite(&hdr.max_tps_recorded, sizeof(float), 1, fp) != 1) return false;
     if (std::fwrite(hdr.arch_name, 1, 32, fp) != 32) return false;
     return std::fflush(fp) == 0;
@@ -479,9 +483,70 @@ bool MeowExporter::ReadHeader(FILE* fp, MeowHeader& hdr) {
     uint64_t* o[] = {&hdr.weights_offset, &hdr.weights_size_bytes,
         &hdr.metadata_offset, &hdr.metadata_size_bytes};
     for (uint64_t* p : o) if (std::fread(p, sizeof(uint64_t), 1, fp) != 1) return false;
+    for (uint64_t& te : hdr.tensor_elements)
+        if (std::fread(&te, sizeof(te), 1, fp) != 1) return false;
     if (std::fread(&hdr.max_tps_recorded, sizeof(float), 1, fp) != 1) return false;
     if (std::fread(hdr.arch_name, 1, 32, fp) != 32) return false;
     return true;
+}
+
+bool MeowExporter::Export(const std::string& path, const FusedLayerKernel* kernel,
+                          const GpuTopology* topology) {
+    if (!kernel || !topology) return false;
+    FusedLayerKernel::FusedLayerWeightsView v;
+    if (!kernel->GetWeightsView(v)) return false;
+    FILE* fp = std::fopen(path.c_str(), "wb");
+    if (!fp) return false;
+    const FusedLayerKernel::FusedLayerWeightView* all[9] = {&v.qkv, &v.attn_out, &v.ffn_gate, &v.ffn_up,
+        &v.ffn_down, &v.router, &v.experts, &v.lm_head, &v.embed};
+    MeowHeader hdr{};
+    hdr.num_layers = 1;
+    hdr.hidden_dim = v.qkv.rows;
+    hdr.vocab_size = v.lm_head.rows ? v.lm_head.rows : v.embed.rows;
+    uint64_t total = 0;
+    for (int i = 0; i < 9; ++i) { hdr.tensor_elements[i] = all[i]->elements; total += all[i]->elements; }
+    hdr.weights_size_bytes = total * 4;
+    std::memcpy(hdr.arch_name, "fused", 6);
+    bool ok = WriteHeader(fp, hdr);
+    for (int i = 0; i < 9 && ok; ++i) {
+        const FusedLayerKernel::FusedLayerWeightView* a = all[i];
+        if (a->data && a->elements)
+            ok = std::fwrite(a->data, 1, static_cast<size_t>(a->elements), fp) == static_cast<size_t>(a->elements);
+    }
+    if (std::fclose(fp) != 0) ok = false;
+    return ok;
+}
+
+bool MeowExporter::Import(const std::string& path, FusedLayerKernel* kernel,
+                          GpuTopology* topology) {
+    if (!kernel || !topology) return false;
+    FILE* fp = std::fopen(path.c_str(), "rb");
+    if (!fp) return false;
+    MeowHeader hdr;
+    if (!ReadHeader(fp, hdr)) { std::fclose(fp); return false; }
+    const uint32_t H = hdr.hidden_dim;
+    std::vector<std::vector<float>> bufs(9);
+    for (int i = 0; i < 9; ++i) {
+        const uint64_t elems = hdr.tensor_elements[i];
+        if (elems > static_cast<uint64_t>(SIZE_MAX)) { std::fclose(fp); return false; }
+        try { bufs[i].resize(static_cast<size_t>(elems)); }
+        catch (...) { std::fclose(fp); return false; }
+        if (elems != 0 && std::fread(bufs[i].data(), 1, static_cast<size_t>(elems), fp) != static_cast<size_t>(elems)) {
+            std::fclose(fp); return false;
+        }
+    }
+    std::fclose(fp);
+    FusedLayerKernel::FusedLayerWeightsView v;
+    FusedLayerKernel::FusedLayerWeightView* dst[9] = {&v.qkv, &v.attn_out, &v.ffn_gate, &v.ffn_up,
+        &v.ffn_down, &v.router, &v.experts, &v.lm_head, &v.embed};
+    for (int i = 0; i < 9; ++i) {
+        dst[i]->data = bufs[i].data();
+        dst[i]->elements = bufs[i].size();
+        dst[i]->rows = bufs[i].empty() ? 0 : H;
+        dst[i]->cols = (H && !bufs[i].empty()) ? static_cast<uint32_t>(bufs[i].size() / H) : 0;
+        dst[i]->depth = 0;
+    }
+    return kernel->LoadWeights(v);  // transactional
 }
 
 } // namespace Deep2

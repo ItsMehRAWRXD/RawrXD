@@ -281,6 +281,7 @@ struct MeowHeader {
     uint64_t weights_size_bytes;
     uint64_t metadata_offset;
     uint64_t metadata_size_bytes;
+    uint64_t tensor_elements[9];  // qkv,attn_out,gate,up,down,router,experts,lm_head,embed
     float    max_tps_recorded;
     char     arch_name[32];
 };
