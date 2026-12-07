@@ -303,6 +303,22 @@ bool SovereignOutOfCoreRuntime::evictLeastRecentlyUsed(Residency r){std::lock_gu
 std::vector<TensorId> SovereignOutOfCoreRuntime::lruOrder(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->lruOrder(r);}
 std::uint64_t SovereignOutOfCoreRuntime::touchClock()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->touchClock();}
 
+bool SovereignOutOfCoreRuntime::setRamBudget(std::size_t b){std::lock_guard<std::mutex>l(mutex_);return runtime_->setRamBudget(b);}
+bool SovereignOutOfCoreRuntime::setVramBudget(std::size_t b){std::lock_guard<std::mutex>l(mutex_);return runtime_->setVramBudget(b);}
+std::size_t SovereignOutOfCoreRuntime::ramBudget()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->ramBudget();}
+std::size_t SovereignOutOfCoreRuntime::vramBudget()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->vramBudget();}
+bool SovereignOutOfCoreRuntime::canFitRAM(std::size_t b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->canFitRAM(b);}
+bool SovereignOutOfCoreRuntime::canFitVRAM(std::size_t b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->canFitVRAM(b);}
+bool SovereignOutOfCoreRuntime::reserveRAM(std::size_t b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->reserveRAM(b);}
+bool SovereignOutOfCoreRuntime::reserveVRAM(std::size_t b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->reserveVRAM(b);}
+bool SovereignOutOfCoreRuntime::admitWindow(const std::vector<TensorId>&ids,Backend b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->admitWindow(ids,b);}
+std::size_t SovereignOutOfCoreRuntime::windowBytes(const std::vector<TensorId>&ids)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->windowBytes(ids);}
+std::size_t SovereignOutOfCoreRuntime::spillCleanToNVMe(std::size_t b){std::lock_guard<std::mutex>l(mutex_);return runtime_->spillCleanToNVMe(b);}
+std::size_t SovereignOutOfCoreRuntime::demoteGPUToRAM(std::size_t b){std::lock_guard<std::mutex>l(mutex_);return runtime_->demoteGPUToRAM(b);}
+std::size_t SovereignOutOfCoreRuntime::restoreAllFromNVMe(){std::lock_guard<std::mutex>l(mutex_);return runtime_->restoreAllFromNVMe();}
+std::size_t SovereignOutOfCoreRuntime::promoteManyToGPU(const std::vector<TensorId>&ids){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->promoteManyToGPU(ids);}
+std::size_t SovereignOutOfCoreRuntime::demoteManyToRAM(const std::vector<TensorId>&ids){std::lock_guard<std::mutex>l(mutex_);return runtime_->demoteManyToRAM(ids);}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
