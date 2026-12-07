@@ -188,8 +188,10 @@ bool Win32IDE_DAPServer::startServer(uint16_t port)
         return false;
 
     m_serverSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (m_serverSocket == INVALID_SOCKET)
+    if (m_serverSocket == INVALID_SOCKET) {
+        WSACleanup();
         return false;
+    }
 
     sockaddr_in serverAddr{};
     serverAddr.sin_family = AF_INET;
@@ -199,12 +201,16 @@ bool Win32IDE_DAPServer::startServer(uint16_t port)
     if (bind(m_serverSocket, (sockaddr*)&serverAddr, sizeof(serverAddr)) == SOCKET_ERROR)
     {
         closesocket(m_serverSocket);
+        m_serverSocket = INVALID_SOCKET;
+        WSACleanup();
         return false;
     }
 
     if (listen(m_serverSocket, 1) == SOCKET_ERROR)
     {
         closesocket(m_serverSocket);
+        m_serverSocket = INVALID_SOCKET;
+        WSACleanup();
         return false;
     }
 
