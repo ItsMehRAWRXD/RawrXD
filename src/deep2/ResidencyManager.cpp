@@ -105,6 +105,24 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
     return true; // accepted for execution, not a completion receipt
 }
 
+bool ResidencyManager::CancelQueuedAsync()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
+    ++lifecycleEpoch_;
+    return true;
+}
+
+size_t ResidencyManager::GetPendingAsyncCount()
+{
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    size_t pending = 0;
+    for (auto& task : prefetchFutures_)
+        if (task.valid() && task.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            ++pending;
+    return pending;
+}
+
 bool ResidencyManager::Initialize(const ResidencyConfig& config)
 {
     std::lock_guard<std::mutex> lock(mutex_);

@@ -178,6 +178,10 @@ public:
 
     // Prefetch a tensor into residency without acquiring a lease.
     bool PrefetchAsync(const std::string& name);
+    // Cancel queued (not already admitted) work without resetting live mappings.
+    bool CancelQueuedAsync();
+    // Snapshot of workers that have not finished executing.
+    size_t GetPendingAsyncCount();
 
     // ── Release ──────────────────────────────────────────────────────
     // Release one lease on a tensor.
