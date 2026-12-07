@@ -230,4 +230,20 @@ bool OutOfCoreRuntime::loadTensor(TensorId id){std::lock_guard<std::mutex>l(mute
 bool OutOfCoreRuntime::releaseDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.deviceBuffer&&backend_){backend_->release(i->second.deviceBuffer);vramUsed_-=std::min(vramUsed_,i->second.descriptor.size);}i->second.deviceBuffer.reset();i->second.residency=Residency::RAM;return true;}
 bool OutOfCoreRuntime::validateAccounting()const{std::lock_guard<std::mutex>l(mutex_);size_t r=0,v=0;for(auto&kv:tensors_){if(kv.second.residency==Residency::RAM)r+=kv.second.descriptor.size;if(kv.second.residency==Residency::VRAM)v+=kv.second.descriptor.size;}return r==ramUsed_&&v==vramUsed_;}
 
+bool OutOfCoreRuntime::touch(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.lastTouch=touchClock_++;return true;}
+uint64_t OutOfCoreRuntime::lastTouch(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i==tensors_.end()?0:i->second.lastTouch;}
+bool OutOfCoreRuntime::isDirty(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.dirty;}
+bool OutOfCoreRuntime::markClean(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.dirty=false;return true;}
+bool OutOfCoreRuntime::isStorageBacked(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.descriptor.hasStorageBacking;}
+uint64_t OutOfCoreRuntime::storageOffset(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i==tensors_.end()?0:i->second.descriptor.storageOffset;}
+bool OutOfCoreRuntime::setStorageBacking(TensorId id,uint64_t off){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.descriptor.storageOffset=off;i->second.descriptor.hasStorageBacking=true;return true;}
+TensorId OutOfCoreRuntime::leastRecentlyUsed(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);TensorId id=0;uint64_t best=UINT64_MAX;for(auto&kv:tensors_)if(kv.second.residency==tier&&kv.second.lastTouch<best){best=kv.second.lastTouch;id=kv.first;}return id;}
+bool OutOfCoreRuntime::evictLeastRecentlyUsed(Residency tier){TensorId id=leastRecentlyUsed(tier);return id?evict(id):false;}
+double OutOfCoreRuntime::ramPressure()const{std::lock_guard<std::mutex>l(mutex_);return ramBudgetBytes_?double(ramUsed_)/double(ramBudgetBytes_):0.0;}
+double OutOfCoreRuntime::vramPressure()const{std::lock_guard<std::mutex>l(mutex_);return vramBudgetBytes_?double(vramUsed_)/double(vramBudgetBytes_):0.0;}
+bool OutOfCoreRuntime::aboveRamPressure(double t)const{return ramPressure()>t;}
+bool OutOfCoreRuntime::aboveVramPressure(double t)const{return vramPressure()>t;}
+size_t OutOfCoreRuntime::evictUntilRamPressure(double t){size_t n=0;while(aboveRamPressure(t)){if(!evictLeastRecentlyUsed(Residency::RAM))break;++n;}return n;}
+size_t OutOfCoreRuntime::evictUntilVramPressure(double t){size_t n=0;while(aboveVramPressure(t)){TensorId id=leastRecentlyUsed(Residency::VRAM);if(!id||!demoteToRAM(id))break;++n;}return n;}
+
 } // namespace rawrxd
