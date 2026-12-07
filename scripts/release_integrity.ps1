@@ -1,79 +1,156 @@
-# release_integrity.ps1 — authoritative, fail-closed release enforcement (item 15).
-# Validates artifact hashes + mandatory receipts; exits non-zero (fail-closed) if
-# anything is missing, stale, or failed. Does NOT promote; CERTIFIED stays 0.
-#
-# Usage: pwsh scripts/release_integrity.ps1 [-Manifest <json>] [-ArtifactsDir <dir>]
+#requires -Version 5.1
+# Release evidence verifier. Valid hashes bind evidence to this source revision,
+# but do NOT themselves certify GPU runtime, GUI operation or a deployment.
+[CmdletBinding()]
 param(
-  [string]$Manifest = (Join-Path $PSScriptRoot "..\evidence\release_manifest.json"),
-  [string]$ArtifactsDir = (Join-Path $PSScriptRoot "..\build\bin\Release"),
-  [string]$ReceiptsDir = (Join-Path $PSScriptRoot "..\evidence\RECEIPTS_2026-11-25"),
-  [string]$ExpectedCommitSha = $env:GITHUB_SHA
+    [string]$Manifest = (Join-Path $PSScriptRoot '../evidence/release_manifest.json'),
+    [string]$ArtifactsDir = (Join-Path $PSScriptRoot '../build/bin/Release'),
+    [string]$ReceiptsDir = (Join-Path $PSScriptRoot '../evidence/RECEIPTS_2026-11-25'),
+    [string]$ExpectedCommitSha = $env:GITHUB_SHA
 )
 $ErrorActionPreference = 'Stop'
-$fail = @()
-if ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or $ExpectedCommitSha -match '^0+$') {
-  $fail += 'Missing or invalid source revision binding'
-}
-foreach ($root in @($ArtifactsDir, $ReceiptsDir)) {
-  if (!(Test-Path -LiteralPath $root -PathType Container)) { $fail += "MISSING directory: $root"; continue }
-  if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { $fail += "REDIRECTED directory: $root" }
-}
+$failures = New-Object 'System.Collections.Generic.List[string]'
+$requiredReceipts = @('RECEIPT_001.txt','RECEIPT_002_crash_filter.txt','INTEGRATION_RECEIPT.txt')
 
-# 1) Hash verification.
-if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
-  $manifestItem = Get-Item -LiteralPath $Manifest
-  if ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected release manifest' }
-  if ($manifestItem.Length -le 0 -or $manifestItem.Length -gt 16777216) { throw 'Invalid release manifest size' }
-  $m = Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json
-  $revision = [string]$m.commit_sha
-  if ($revision -cnotmatch '^[0-9a-fA-F]{40}$' -or $revision -ine $ExpectedCommitSha) {
-    $fail += 'RELEASE manifest revision does not match expected commit'
-  }
-  if ($null -eq $m.artifacts -or @($m.artifacts).Count -eq 0) { $fail += 'EMPTY artifact inventory' }
-  $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-  foreach ($a in $m.artifacts) {
-    $name = [string]$a.name
-    $digest = [string]$a.sha256
-    if ([string]::IsNullOrWhiteSpace($name) -or $name -match '[/\\:]' -or $name -in @('.', '..') -or $name.EndsWith('.') -or $name.EndsWith(' ') -or $name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or $digest -notmatch '^[0-9a-fA-F]{64}$' -or !$seen.Add($name)) {
-      $fail += "INVALID or duplicate artifact record: $name"; continue
+function Add-Failure([string]$reason) {
+    [void]$script:failures.Add($reason)
+}
+function Test-Digest([string]$value, [int]$length) {
+    return (-not [string]::IsNullOrWhiteSpace($value) -and
+        $value.Length -eq $length -and $value -cmatch '^[0-9a-fA-F]+$' -and
+        $value -notmatch '^0+$')
+}
+function Test-LeafName([string]$name) {
+    if ([string]::IsNullOrWhiteSpace($name) -or $name.Length -gt 255 -or
+        $name -match '[/\\:\x00-\x1f\x7f]' -or $name -in @('.','..') -or
+        $name.EndsWith('.') -or $name.EndsWith(' ') -or
+        $name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+        $name -match '^(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$') {
+        return $false
     }
-    $p = Join-Path $ArtifactsDir $name
-    if (!(Test-Path -LiteralPath $p -PathType Leaf)) { $fail += "MISSING artifact: $name"; continue }
-    $item = Get-Item -LiteralPath $p
-    if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-      $fail += "EMPTY or redirected artifact: $name"; continue
+    return $true
+}
+function Get-SafeFile([string]$directory, [string]$name) {
+    if (-not (Test-LeafName $name)) { throw "unsafe basename: $name" }
+    $root = [IO.Path]::GetFullPath($directory)
+    $path = [IO.Path]::GetFullPath((Join-Path $root $name))
+    if (-not [IO.Path]::GetDirectoryName($path).Equals(
+        $root,[StringComparison]::OrdinalIgnoreCase)) {
+        throw "file escapes release root: $name"
     }
-    $beforeLength = $item.Length
-    $beforeWrite = $item.LastWriteTimeUtc
-    $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash
-    $after = Get-Item -LiteralPath $p
-    if ($after.Length -ne $beforeLength -or $after.LastWriteTimeUtc -ne $beforeWrite -or ($after.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $fail += "ARTIFACT CHANGED: $name" }
-    if ($h -ne $digest) { $fail += "HASH MISMATCH: $name" }
-  }
-} else { $fail += "MISSING manifest: $Manifest" }
-
-# 2) Mandatory receipts must exist and not be empty.
-$receipts = @(
-  (Join-Path $ReceiptsDir 'RECEIPT_001.txt'),
-  (Join-Path $ReceiptsDir 'RECEIPT_002_crash_filter.txt'),
-  (Join-Path $ReceiptsDir 'INTEGRATION_RECEIPT.txt')
-)
-foreach ($r in $receipts) {
-  if (!(Test-Path -LiteralPath $r -PathType Leaf)) { $fail += "MISSING receipt: $r"; continue }
-  $item = Get-Item -LiteralPath $r
-  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -eq 0 -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $r -Raw))) {
-    $fail += "EMPTY or redirected receipt: $r"
-  }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "missing file: $name"
+    }
+    $item = Get-Item -LiteralPath $path -Force
+    if ($item.Length -le 0 -or $item.Length -gt 10737418240 -or
+        (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw "invalid or redirected file: $name"
+    }
+    return $item
+}
+function Assert-FileHash([IO.FileInfo]$item, [string]$expected) {
+    if (-not (Test-Digest $expected 64)) { throw "invalid expected SHA-256" }
+    $length = $item.Length
+    $lastWrite = $item.LastWriteTimeUtc
+    $actual = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
+    $after = Get-Item -LiteralPath $item.FullName -Force
+    if ($after.Length -ne $length -or $after.LastWriteTimeUtc -ne $lastWrite -or
+        (($after.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw "file changed during verification: $($item.Name)"
+    }
+    if (-not $actual.Equals($expected,[StringComparison]::OrdinalIgnoreCase)) {
+        throw "SHA-256 mismatch: $($item.Name)"
+    }
 }
 
-# 3) Fail-closed promotion gate: CERTIFIED must remain 0 until all gates pass.
-$certified = 0   # authoritative: no gate promoted
-if ($certified -ne 0) { $fail += "CERTIFIED != 0 without evidence" }
+try {
+    if (-not (Test-Digest $ExpectedCommitSha 40)) {
+        throw 'Missing or invalid expected source revision binding'
+    }
+    foreach ($root in @($ArtifactsDir,$ReceiptsDir)) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+            throw "missing release root: $root"
+        }
+        $item = Get-Item -LiteralPath $root -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "redirected release root: $root"
+        }
+    }
+    $manifestItem = Get-SafeFile (Split-Path -Parent ([IO.Path]::GetFullPath($Manifest))) (
+        [IO.Path]::GetFileName($Manifest))
+    if ($manifestItem.Length -gt 16777216) { throw 'oversized release manifest' }
+    $m = Get-Content -LiteralPath $manifestItem.FullName -Raw | ConvertFrom-Json
+    if (-not (Test-Digest ([string]$m.commit_sha) 40) -or
+        -not ([string]$m.commit_sha).Equals($ExpectedCommitSha,
+             [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'release manifest source commit mismatch'
+    }
+    if ([string]$m.certified -notin @('','0','False')) {
+        throw 'unverified release certificate promotion requested'
+    }
+    if ($null -eq $m.artifacts -or @($m.artifacts).Count -eq 0) {
+        throw 'missing artifact inventory'
+    }
+    if ($null -eq $m.receipts -or @($m.receipts).Count -eq 0) {
+        throw 'missing SHA-pinned receipt inventory'
+    }
 
-# 4) Result.
-if ($fail.Count -eq 0) { Write-Host "RELEASE_INTEGRITY: EVIDENCE_VALID_CERTIFICATION_HELD (CERTIFIED=0)"; exit 0 }
-else {
-  Write-Host "RELEASE_INTEGRITY: FAIL (fail-closed)"
-  $fail | ForEach-Object { Write-Host "  - $_" }
-  exit 3
+    $artifactNames = [System.Collections.Generic.HashSet[string]]::new(
+        [StringComparer]::OrdinalIgnoreCase)
+    $artifactHashes = [System.Collections.Generic.HashSet[string]]::new(
+        [StringComparer]::OrdinalIgnoreCase)
+    foreach ($artifact in @($m.artifacts)) {
+        $name = [string]$artifact.name
+        if (-not (Test-LeafName $name) -or -not $artifactNames.Add($name)) {
+            throw "invalid or duplicate artifact record: $name"
+        }
+        $hash = [string]$artifact.sha256
+        $file = Get-SafeFile $ArtifactsDir $name
+        Assert-FileHash $file $hash
+        [void]$artifactHashes.Add($hash)
+    }
+    $receiptNames = [System.Collections.Generic.HashSet[string]]::new(
+        [StringComparer]::OrdinalIgnoreCase)
+    foreach ($receipt in @($m.receipts)) {
+        $name = [string]$receipt.name
+        if (-not (Test-LeafName $name) -or -not $receiptNames.Add($name)) {
+            throw "invalid or duplicate receipt record: $name"
+        }
+        if (-not ([string]$receipt.commit_sha).Equals(
+                $ExpectedCommitSha,[StringComparison]::OrdinalIgnoreCase)) {
+            throw "receipt manifest source mismatch: $name"
+        }
+        $file = Get-SafeFile $ReceiptsDir $name
+        Assert-FileHash $file ([string]$receipt.sha256)
+        if ($file.Length -gt 1048576) { throw "receipt too large: $name" }
+        $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+        if (-not ([string]$data.commit_sha).Equals(
+                $ExpectedCommitSha,[StringComparison]::OrdinalIgnoreCase)) {
+            throw "receipt content source mismatch: $name"
+        }
+        if ([string]$data.status -cne 'PASS' -or
+            [string]::IsNullOrWhiteSpace([string]$data.test) -or
+            [string]$data.test -match '[\x00-\x1f\x7f]') {
+            throw "receipt does not carry a valid successful named test: $name"
+        }
+        if (-not $artifactHashes.Contains([string]$data.artifact_sha256)) {
+            throw "receipt artifact hash is not part of this release: $name"
+        }
+    }
+    foreach ($required in $requiredReceipts) {
+        if (-not $receiptNames.Contains($required)) {
+            throw "missing mandatory receipt inventory entry: $required"
+        }
+    }
+} catch {
+    Add-Failure $_.Exception.Message
 }
+
+if ($failures.Count) {
+    Write-Host 'RELEASE_INTEGRITY=FAIL'
+    foreach ($reason in $failures) { Write-Host " - $reason" }
+    exit 3
+}
+Write-Host 'RELEASE_INTEGRITY=EVIDENCE_VALID_CERTIFICATION_HELD'
+Write-Host 'CERTIFIED=0 (physical model, AMD GPU, Win32 GUI, deployment and signing gates outstanding)'
+exit 0
