@@ -149,6 +149,45 @@ int main() {
         Check(exhausted.Next(kept)&&exhausted.Next(kept),"read both frames with reused scratch");
         Check(!exhausted.Next(kept)&&kept.values==wide&&kept.position==1,"reused scratch preserves output");
     }
+    // Kicker B03: 15 incomplete-capture lifecycle and publication checks.
+    const auto abandoned=root/"abandoned.rxl";
+    {
+        CaptureWriter w(abandoned,static_cast<uint32_t>(reference.size()),2);
+        Check(std::filesystem::exists(abandoned),"incomplete capture opened");
+        Check(w.Append(0,0,reference),"incomplete first frame");
+        Check(std::filesystem::file_size(abandoned)>16,"incomplete contains first frame");
+    }
+    Check(!std::filesystem::exists(abandoned),"incomplete capture deleted at scope exit");
+    const auto partial=root/"partial.rxl";
+    {
+        CaptureWriter w(partial,static_cast<uint32_t>(reference.size()),2);
+        Check(w.Append(0,0,reference),"partial first append");
+        Check(!w.Finish(),"partial finish refused");
+    }
+    Check(!std::filesystem::exists(partial),"partial finish artifact removed");
+    const auto invalidPath=root/"invalid-constructor.rxl";
+    {
+        CaptureWriter w(invalidPath,0,2);
+        Check(!w.Finish(),"invalid constructor refuses finish");
+    }
+    Check(!std::filesystem::exists(invalidPath),"invalid constructor creates no file");
+    const auto faulty=root/"nonfinite.rxl";
+    {
+        CaptureWriter w(faulty,static_cast<uint32_t>(reference.size()),1);
+        auto bad=reference;bad[0]=std::numeric_limits<float>::quiet_NaN();
+        Check(!w.Append(0,0,bad),"nonfinite frame rejected before writing");
+    }
+    Check(!std::filesystem::exists(faulty),"unfinalized nonfinite artifact removed");
+    const auto retained=root/"retained.rxl";
+    {
+        CaptureWriter w(retained,static_cast<uint32_t>(reference.size()),1);
+        Check(w.Append(0,0,reference)&&w.Finish(),"complete capture publishes");
+    }
+    Check(std::filesystem::exists(retained),"published capture survives destruction");
+    CaptureReader retainedReader(retained);LogitFrame retainedFrame;
+    Check(retainedReader.Ready(),"published capture readable");
+    Check(retainedReader.Next(retainedFrame)&&retainedFrame.values==reference,
+          "published capture byte-exact");
     std::filesystem::remove_all(root, ec);
     if (failures != 0) return 1;
     std::cout << "NATIVE_LOGIT_PARITY_TEST=PASS\n";
