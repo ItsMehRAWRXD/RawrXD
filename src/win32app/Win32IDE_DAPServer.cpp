@@ -604,6 +604,10 @@ void Win32IDE_DAPServer::handleThreads(DAPClientState& client, const DAP::Reques
         }
     }
     json body; body["threads"] = threads;
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, body, "No active debug session");
+        return;
+    }
     sendResponse(client, req.seq, true, body);
 }
 
@@ -617,6 +621,10 @@ void Win32IDE_DAPServer::handleScopes(DAPClientState& client, const DAP::Request
         // path exposes a real register snapshot; never publish an empty fake scope.
     }
     json body; body["scopes"] = scopes;
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, body, "No active debug session");
+        return;
+    }
     sendResponse(client, req.seq, true, body);
 }
 
