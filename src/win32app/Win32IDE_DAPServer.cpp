@@ -166,6 +166,15 @@ class Win32IDE_DAPServer
     std::string formatMessage(const json& msg);
 };
 
+static bool dapThreadExists(Win32IDE* ide, int threadId)
+{
+    if (!ide || !ide->isDebugActive()) return false;
+    if (threadId <= 0) return true;
+    const auto threads = ide->getDebugThreads();
+    return std::any_of(threads.begin(), threads.end(),
+        [&](const auto& t) { return static_cast<int>(t.first) == threadId; });
+}
+
 // ============================================================================
 // DAP SERVER IMPLEMENTATION
 // ============================================================================
@@ -550,6 +559,11 @@ void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Requ
 
 void Win32IDE_DAPServer::handleContinue(DAPClientState& client, const DAP::Request& req)
 {
+    const int threadId = req.arguments.value("threadId", 0);
+    if (!dapThreadExists(m_parentIDE, threadId)) {
+        sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+        return;
+    }
     json body;
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->continueExecution();
@@ -564,6 +578,11 @@ void Win32IDE_DAPServer::handleContinue(DAPClientState& client, const DAP::Reque
 
 void Win32IDE_DAPServer::handleNext(DAPClientState& client, const DAP::Request& req)
 {
+    const int threadId = req.arguments.value("threadId", 0);
+    if (!dapThreadExists(m_parentIDE, threadId)) {
+        sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepOver();
         sendResponse(client, req.seq, true, {});
@@ -574,6 +593,11 @@ void Win32IDE_DAPServer::handleNext(DAPClientState& client, const DAP::Request& 
 
 void Win32IDE_DAPServer::handleStepIn(DAPClientState& client, const DAP::Request& req)
 {
+    const int threadId = req.arguments.value("threadId", 0);
+    if (!dapThreadExists(m_parentIDE, threadId)) {
+        sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepInto();
         sendResponse(client, req.seq, true, {});
@@ -584,6 +608,11 @@ void Win32IDE_DAPServer::handleStepIn(DAPClientState& client, const DAP::Request
 
 void Win32IDE_DAPServer::handleStepOut(DAPClientState& client, const DAP::Request& req)
 {
+    const int threadId = req.arguments.value("threadId", 0);
+    if (!dapThreadExists(m_parentIDE, threadId)) {
+        sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepOut();
         sendResponse(client, req.seq, true, {});
