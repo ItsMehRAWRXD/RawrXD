@@ -297,6 +297,30 @@ public:
         return true;
     }
 
+    // A physical owner must identify the exact residency generation it retired.
+    // The legacy decay method lacks this proof and must not be used by new
+    // package/GPU owners: a delayed acknowledgement could target a new block.
+    bool retireDecayedGeneration(const BlockId& id, uint64_t generation,
+                                 uint64_t elapsedEpochs, bool physicalRetired) {
+        if (!physicalRetired || generation == 0) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return false;
+        const auto& e = it->second;
+        if (e.generation != generation || e.refcount || e.pending ||
+            elapsedEpochs < e.hits) return false;
+        auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if ((e.device == -1 && slot.ramUsed < e.bytes) ||
+            (e.device != -1 && slot.vramUsed < e.bytes)) return false;
+        if (e.device == -1) slot.ramUsed -= e.bytes;
+        else slot.vramUsed -= e.bytes;
+        lru_.erase(e.lru);
+        resident_.erase(it);
+        history_.erase(id);
+        if (evictions_ != UINT64_MAX) ++evictions_;
+        return true;
+    }
+
     // ESP lookup is an observation, not a retained physical lease.
     // Absent identities are resolved by the existing package reader.
     struct Presence {
