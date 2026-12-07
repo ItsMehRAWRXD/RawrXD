@@ -522,10 +522,14 @@ void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Requ
 {
     const int variablesReference = req.arguments.value("variablesReference", 0);
     json variables = json::array();
-    if (m_parentIDE && m_parentIDE->isDebugActive() && (variablesReference == 1 || variablesReference == 0)) {
+    if (variablesReference != 1) {
+        sendResponse(client, req.seq, false, {}, "Unknown variablesReference");
+        return;
+    }
+    if (m_parentIDE && m_parentIDE->isDebugActive()) {
         for (const auto& v : m_parentIDE->getDebugVariables()) {
             json item; item["name"] = v.name; item["value"] = v.value; item["type"] = v.type;
-            item["variablesReference"] = v.children.empty() ? 0 : 1;
+            item["variablesReference"] = 0;
             variables.push_back(item);
         }
     }
