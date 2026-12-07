@@ -97,6 +97,22 @@ int main() {
     ok &= check(manager.RegisterTensor("device.range", 0, ~0u, 0, 4096,
                                        Deep2::TensorFormat::Q4_0, nullptr, 0),
                 "register device-backed tensor");
+    ok &= check(manager.RegisterTensor("device.range", 0, ~0u, 0, 4096,
+                                       Deep2::TensorFormat::Q4_0, nullptr, 0),
+                "identical registration is idempotent");
+    ok &= check(!manager.RegisterTensor("device.range", 0, ~0u, 1, 4096,
+                                        Deep2::TensorFormat::Q4_0, nullptr, 0),
+                "conflicting registered offset rejected");
+    ok &= check(!manager.RegisterTensor("device.range", 0, ~0u, 0, 4096,
+                                        Deep2::TensorFormat::Q6_K, nullptr, 0),
+                "conflicting registered quantization format rejected");
+    ok &= check(!manager.RegisterTensor("", 0, ~0u, 0, 4096,
+                                        Deep2::TensorFormat::Q4_0, nullptr, 0),
+                "empty tensor identity rejected");
+    ok &= check(!manager.RegisterTensor("overflow.range", 0, ~0u,
+                                        std::numeric_limits<size_t>::max(), 2,
+                                        Deep2::TensorFormat::Q4_0, nullptr, 0),
+                "overflowing file-backed tensor registration rejected");
     ok &= check(!manager.TickDrivenWarmupAccepted(),
                 "warmup latch begins closed");
     // ReleaseFromCpu previously acquired tensorsMutex_ and then called
@@ -370,10 +386,24 @@ int main() {
     if (hotHandle.gpuPtr)
         ok &= check(*static_cast<const uint8_t*>(hotHandle.gpuPtr) == 0x5a,
                     "Hot host staging preserves original tensor bytes");
+    Deep2::ElasticResidencyManager::ResidencyHandle secondHot{};
+    ok &= check(hotManager.AcquireTensor("hot.short", 0, 1, secondHot) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Ready,
+                "second Hot lease can pin the same ready mapping");
+    ok &= check(secondHot.gpuPtr != nullptr &&
+                    secondHot.gpuPtr == hotHandle.gpuPtr,
+                "two Hot leases reference one stable resident allocation");
+    if (secondHot.ready)
+        ok &= check(hotManager.ReleaseTensorLease(
+                        "hot.short", secondHot.generation),
+                    "second Hot lease retires independently");
     if (hotHandle.ready)
         ok &= check(hotManager.ReleaseTensorLease(
                         "hot.short", hotHandle.generation),
                     "retire Hot lease before teardown");
+    ok &= check(!hotManager.ReleaseTensorLease(
+                    "hot.short", hotHandle.generation),
+                "double release never decrements the Hot pin below zero");
     hotManager.Shutdown();
 
     // An urgent GPU request must not silently return a CPU-only Ready lease.
@@ -399,6 +429,30 @@ int main() {
                     Deep2::ResidencyState::WarmCompressed,
                 "failed Hot promotion retains valid compressed source");
     deniedHotManager.Shutdown();
+
+    // In passive mode there is no scheduler. This provides a deterministic
+    // witness for stale work: pending speculative transfers must not survive
+    // shutdown, and a late producer must not enqueue on the closed manager.
+    Deep2::ElasticResidencyConfig passiveConfig = config;
+    passiveConfig.suppressHostVramMoves = true;
+    Deep2::ElasticResidencyManager passiveManager;
+    ok &= check(passiveManager.Initialize(passiveConfig),
+                "initialize passive queue-drain fixture");
+    passiveManager.EnqueueUnifiedAsyncMove("stale.old", 0);
+    passiveManager.EnqueueUnifiedAsyncMove("stale.other", 1);
+    ok &= check(passiveManager.PendingTransferCount() == 2,
+                "passive manager records two pending requests");
+    passiveManager.Shutdown();
+    ok &= check(passiveManager.PendingTransferCount() == 0,
+                "shutdown drains every unprocessed transfer request");
+    passiveManager.EnqueueUnifiedAsyncMove("late.after.shutdown", 0);
+    ok &= check(passiveManager.PendingTransferCount() == 0,
+                "closed manager rejects late speculative enqueues");
+    ok &= check(passiveManager.Initialize(passiveConfig),
+                "passive manager can reinitialize after queue drain");
+    ok &= check(passiveManager.PendingTransferCount() == 0,
+                "reinitialized manager starts without stale queue entries");
+    passiveManager.Shutdown();
 
     if (ok) std::cout << "ELASTIC_DEVICE_RANGE_OWNERSHIP_GATE=PASS\n";
     return ok ? 0 : 1;
