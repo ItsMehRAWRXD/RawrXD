@@ -89,6 +89,16 @@ bool opens(const std::filesystem::path& path, bool expected) {
     reader.close();
     return actual == expected;
 }
+bool rejectsRange(const std::filesystem::path& path, uint64_t offset, uint64_t bytes) {
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.open(path.string(), error)) return false;
+    std::vector<uint8_t> actual(static_cast<size_t>(bytes));
+    const bool readOk = reader.readLogicalRange(offset, bytes, actual.data(), error);
+    reader.close();
+    return !readOk;
+}
+
 bool readsExact(const std::filesystem::path& path, uint64_t offset,
                 const std::vector<uint8_t>& expected) {
     Deep2::ReapSelf::PackageReader reader;
@@ -268,6 +278,25 @@ int main() {
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
     check("raw-range-byte-exact", readsExact(path, 0, oneByte));
+
+    check("write-boundary-package", writePackage(path, {{"tensor", 0, 2}},
+        {0x31, 0x72}, {{0, 0, 1, 1, 0, 0}, {1, 1, 1, 1, 0, 0}}));
+    check("exact-last-byte-boundary-read", readsExact(path, 1, {0x72}));
+    check("exact-first-byte-boundary-read", readsExact(path, 0, {0x31}));
+
+    check("write-logical-gap-package", writePackage(path, {{"gap", 0, 2}},
+        {0x31, 0x72}, {{0, 0, 1, 1, 0, 0}, {2, 1, 1, 1, 0, 0}}));
+    check("logical-gap-range-fails-closed", rejectsRange(path, 0, 3));
+
+    check("write-truncated-footer-source", writePackage(path,
+        {{"tensor", 0, 1}}, oneByte, oneRecord));
+    {
+        std::error_code ec;
+        const auto size = std::filesystem::file_size(path, ec);
+        if (!ec && size > 2) std::filesystem::resize_file(path, size - 2, ec);
+        check("truncated-footer-fixture-created", !ec);
+    }
+    check("truncated-footer-rejected", opens(path, false));
     check("concurrent-identical-reads-byte-exact", concurrentReadsExact(path, oneByte));
     check("cache-disabled-rereads-remain-exact", rereadsWithoutCache(path, oneByte));
     const auto rangePath = root / (stem + "-cross-range.reapsc");
