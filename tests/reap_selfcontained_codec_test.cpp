@@ -213,6 +213,37 @@ int main() {
         }
     }
 
+    // Encoder-supplied directory corruption must never become a serialized
+    // container, even if it has not yet reached the reader's parse gate.
+    {
+        Encoder source;
+        const uint8_t sample[] = {1,2,3,4,5,6,7,8};
+        source.encodeBlock(sample,8);
+        Container good;
+        Chk(good.tryBuild(source) && good.parse(),"valid encoder geometry published");
+        Encoder bad=source;
+        bad.records[0].payloadOffset=1;
+        Container rejected;
+        Chk(!rejected.tryBuild(bad) && rejected.bytes.empty() &&
+            rejected.records.empty() && rejected.payload.empty(),
+            "stale payload offset never published");
+        bad=source; bad.records[0].logicalOffset=1;
+        Chk(!rejected.tryBuild(bad) && rejected.bytes.empty(),
+            "noncontiguous logical range never published");
+        bad=source; bad.logical=9;
+        Chk(!rejected.tryBuild(bad) && rejected.bytes.empty(),
+            "mismatched declared logical size never published");
+        bad=source; bad.records[0].enc=Enc::Dictionary;
+        bad.records[0].encodedBytes=0; bad.records[0].ref=0;
+        bad.payload.clear();
+        Chk(!rejected.tryBuild(bad) && rejected.bytes.empty(),
+            "self-referential dictionary never published");
+        bad=source; bad.payload.push_back(99);
+        Chk(!rejected.tryBuild(bad) && rejected.bytes.empty(),
+            "unreferenced trailing payload cannot enter container");
+        Chk(good.tryBuild(source) && good.parse(),
+            "rejected directory cannot poison subsequent valid build");
+    }
     Encoder enc;
     for (const auto& b : blocks) enc.encodeBlock(b.data(), (uint32_t)b.size());
 

@@ -191,17 +191,13 @@ public:
             const auto id=nextTensorId_;
             if(!tensors_.emplace(id,std::move(entry)).second)return 0;
             ++nextTensorId_;ramUsed_+=descriptor.size;return id;
-        } catch (...) {
-            // Allocation or source-read exceptions must not publish a tensor.
-            return 0;
-        }
+        } catch (...) { return 0; }
     }
     // Reconstruct from immutable storage, not the already modified tensor.
     // Charge the staging buffer against the same RAM ceiling during replay.
     bool restoreFileTensor(TensorId id) {
         std::lock_guard<std::mutex> lock(mutex_);
-        try { return restoreFileTensorLocked(id); }
-        catch (...) { return false; }
+        try { return restoreFileTensorLocked(id); } catch (...) { return false; }
     }
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);

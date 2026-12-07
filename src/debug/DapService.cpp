@@ -1,5 +1,6 @@
 #include "DapService.hpp"
 #include "DebugExceptionPolicy.hpp"
+#include "DapBreakpointValidation.hpp"
 #include "Win32CommandLine.hpp"
 
 #include <atomic>
@@ -247,7 +248,16 @@ void DapService::pause() {
 }
 
 void DapService::setBreakpoint(const std::string& file, uint32_t line) {
-    breakpoints_[file] = line;
+    if (!ValidSourceBreakpoint(file, line)) {
+        lastError_ = "invalid source breakpoint location";
+        if (callbacks_.onError) callbacks_.onError(lastError_, false);
+        return;
+    }
+    breakpoints_.insert(file, line);
+    // File/line is pending until symbols resolve and an actual trap is installed.
+    if (callbacks_.onOutput)
+        callbacks_.onOutput(OutputChannel::Console,
+                            "source breakpoint pending native address resolution");
 }
 
 void DapService::stop() {

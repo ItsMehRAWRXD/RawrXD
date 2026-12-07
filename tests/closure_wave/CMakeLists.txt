@@ -36,6 +36,8 @@ add_executable(arch_witness_regression
     "${RAWRXD_REPO_ROOT}/src/deep2/MlaCertAuthority.cpp")
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
+# Per-worker architecture/MLA isolation regression uses real C++ threads.
+target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
 
 foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression beaconism_prediction_regression)
     add_executable(${test_name} "${CMAKE_CURRENT_LIST_DIR}/${test_name}.cpp")
@@ -50,6 +52,15 @@ target_compile_features(gqa_geometry_regression PRIVATE cxx_std_20)
 add_test(NAME gqa_geometry_regression COMMAND gqa_geometry_regression)
 
 # Exercise real storage-backed patch replay and streamed logit capture.
+# CPU-only planner invariants: no phantom GPU coverage, no overlapping ranges,
+# no over-VRAM recuts, and truthful CPU/GPU slot ownership.
+add_executable(deep2_multi_gpu_plan_invariants
+    "${RAWRXD_REPO_ROOT}/tests/deep2_multi_gpu_plan_invariants.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpuLayerPlan.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpu_CostCut.cpp")
+target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_multi_gpu_plan_invariants COMMAND deep2_multi_gpu_plan_invariants)
+
 add_executable(outofcore_restore_regression outofcore_restore_regression.cpp
     "${RAWRXD_REPO_ROOT}/src/deep2/OutOfCoreRuntime.cpp")
 target_include_directories(outofcore_restore_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
@@ -103,6 +114,14 @@ add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME win32_command_line_regression COMMAND win32_command_line_regression)
 
+add_executable(pending_source_breakpoints_regression pending_source_breakpoints_regression.cpp)
+target_include_directories(pending_source_breakpoints_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME pending_source_breakpoints_regression COMMAND pending_source_breakpoints_regression)
+
+add_executable(dap_breakpoint_validation_regression dap_breakpoint_validation_regression.cpp)
+target_include_directories(dap_breakpoint_validation_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME dap_breakpoint_validation_regression COMMAND dap_breakpoint_validation_regression)
+
 add_executable(debug_exception_policy_regression debug_exception_policy_regression.cpp)
 target_include_directories(debug_exception_policy_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME debug_exception_policy_regression COMMAND debug_exception_policy_regression)
@@ -129,3 +148,9 @@ target_link_libraries(reap_package_beaconism_scope_regression PRIVATE Threads::T
 add_test(NAME reap_package_beaconism_scope_regression
     COMMAND reap_package_beaconism_scope_regression)
 set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)
+
+# Tokenizer audit must compare all bytes, not accept nonempty/prefix matches.
+add_executable(deep2_tokenizer_audit_regression
+    "${RAWRXD_REPO_ROOT}/tests/deep2_tokenizer_audit_regression.cpp")
+target_include_directories(deep2_tokenizer_audit_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_tokenizer_audit_regression COMMAND deep2_tokenizer_audit_regression)

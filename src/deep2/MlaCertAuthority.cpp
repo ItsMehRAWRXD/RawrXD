@@ -1,5 +1,5 @@
 // ============================================================================
-// MlaCertAuthority.cpp — Single Witness instance for MLA certification.
+// MlaCertAuthority.cpp — independent MLA witness for each execution thread.
 // ============================================================================
 
 #include "MlaCertAuthority.hpp"
@@ -8,7 +8,8 @@ namespace Deep2 {
 namespace MlaCertAuthority {
 
 Witness& W() {
-    static Witness w;
+    // MLA completion from one request cannot certify another concurrent worker.
+    static thread_local Witness w;
     return w;
 }
 

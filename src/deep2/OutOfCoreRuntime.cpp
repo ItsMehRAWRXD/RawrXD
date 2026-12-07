@@ -128,8 +128,6 @@ bool OutOfCoreRuntime::removePatch(PatchId id) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=patches_.find(id);if(it==patches_.end())return false;
     auto t=tensors_.find(it->second.tensor);
-    // Without immutable source bytes, removing an applied patch would leave
-    // modified tensor data behind while falsely reporting a successful undo.
     if(t==tensors_.end()||!t->second.fileBacked)return false;
     const auto tensor=it->second.tensor;
     const bool previous=it->second.enabled;
@@ -147,6 +145,8 @@ bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
     }
     if(it->second.enabled==enabled)return true;
     const auto tensor=tensors_.find(it->second.tensor);
+    // The legacy in-memory tensor has no immutable base snapshot.
+    // Toggling a patch cannot truthfully restore those original bytes.
     if(tensor==tensors_.end()||!tensor->second.fileBacked)return false;
     const bool previous=it->second.enabled;
     it->second.enabled=enabled;

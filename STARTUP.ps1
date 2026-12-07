@@ -82,10 +82,33 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
             $stream=[IO.File]::Open($candidate,[IO.FileMode]::Open,
                                     [IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
             try {
-                $magic=[byte[]]::new(2)
-                if ($stream.Read($magic,0,2) -ne 2 -or
-                    $magic[0] -ne 0x4d -or $magic[1] -ne 0x5a) {
+                $dos=[byte[]]::new(64)
+                if ($stream.Read($dos,0,64) -ne 64 -or
+                    $dos[0] -ne 0x4d -or $dos[1] -ne 0x5a) {
                     throw 'invalid DOS executable signature'
+                }
+                $peOffset=[BitConverter]::ToInt32($dos,0x3c)
+                if ($peOffset -lt 64 -or
+                    $peOffset -gt $stream.Length - 26) {
+                    throw 'invalid PE header offset'
+                }
+                [void]$stream.Seek($peOffset,[IO.SeekOrigin]::Begin)
+                $pe=[byte[]]::new(26)
+                if ($stream.Read($pe,0,26) -ne 26 -or
+                    $pe[0] -ne 0x50 -or $pe[1] -ne 0x45 -or
+                    $pe[2] -ne 0 -or $pe[3] -ne 0) {
+                    throw 'missing PE executable signature'
+                }
+                $machine=[BitConverter]::ToUInt16($pe,4)
+                $kind=[BitConverter]::ToUInt16($pe,24)
+                $characteristics=[BitConverter]::ToUInt16($pe,22)
+                if (($machine -ne 0x8664 -or $kind -ne 0x20b) -and
+                    ($machine -ne 0x014c -or $kind -ne 0x10b)) {
+                    throw 'unrecognized or inconsistent PE architecture'
+                }
+                if (($characteristics -band 0x0002) -eq 0 -or
+                    ($characteristics -band 0x2000) -ne 0) {
+                    throw 'selected executable is not an executable PE image'
                 }
             } finally {
                 $stream.Dispose()
