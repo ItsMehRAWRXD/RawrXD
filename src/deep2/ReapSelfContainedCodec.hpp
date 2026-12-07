@@ -2366,7 +2366,9 @@ public:
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
                 entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
-                if (gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes)) {
+                bool gpuOk=false;
+                try { gpuOk=gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes); } catch (...) { gpuOk=false; }
+                if (gpuOk) {
                     entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
                     entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
                     // D10-G: optional byte-exact validation vs CPU reference.
