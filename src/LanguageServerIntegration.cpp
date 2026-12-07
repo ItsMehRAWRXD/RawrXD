@@ -230,10 +230,15 @@ std::vector<TextEdit> LanguageServerIntegration::rename(
     
     // Extract old token at cursor position
     std::string oldToken = extractTokenAtPosition(content, line, column);
-    if (oldToken.empty() || oldToken == newName) {
-        return edits;
+    if (oldToken.empty() || oldToken == newName || newName.empty()) return edits;
+
+    const unsigned char first = static_cast<unsigned char>(newName.front());
+    if (!(std::isalpha(first) || newName.front() == '_')) return edits;
+    for (char ch : newName) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (!(std::isalnum(c) || ch == '_')) return edits;
     }
-    
+
     // Search for all whole-word occurrences of oldToken
     std::regex re("\\b" + oldToken + "\\b");
     std::sregex_iterator it(content.begin(), content.end(), re);
