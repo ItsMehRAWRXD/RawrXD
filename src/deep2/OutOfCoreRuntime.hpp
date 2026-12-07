@@ -561,6 +561,21 @@ public:
     size_t reclaimVRAMCandidates(size_t requestedBytes, bool cleanFirst);
     bool pressurePolicyCanSatisfyTargets() const;
     size_t pressurePolicyBlockedBytes() const;
+    size_t windowInvalidStorageCount(const std::vector<TensorId>& ids) const;
+    size_t windowOrphanDeviceCount(const std::vector<TensorId>& ids) const;
+    size_t windowUnbackedDirtyCount(const std::vector<TensorId>& ids) const;
+    size_t windowBackedDirtyCount(const std::vector<TensorId>& ids) const;
+    size_t windowInvalidPatchCount(const std::vector<TensorId>& ids) const;
+    bool windowCanRetire(const std::vector<TensorId>& ids, Residency target) const;
+    size_t windowRetirementBlockedCount(const std::vector<TensorId>& ids, Residency target) const;
+    size_t windowRetirementPersistBytes(const std::vector<TensorId>& ids, Residency target) const;
+    bool windowCanAbortSafely(const std::vector<TensorId>& ids) const;
+    bool windowCanExecuteSafely(const std::vector<TensorId>& ids, Backend backend) const;
+    bool windowCanPersistSafely(const std::vector<TensorId>& ids) const;
+    bool windowCanReclaimSafely(const std::vector<TensorId>& ids) const;
+    bool validateRuntimeBeforeExecution(const std::vector<TensorId>& ids, Backend backend) const;
+    bool validateRuntimeAfterExecution(const std::vector<TensorId>& ids, Residency target) const;
+    bool validateRuntimeForShutdown() const;
 
 private:
     struct TensorEntry {
