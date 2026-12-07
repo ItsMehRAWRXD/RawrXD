@@ -134,6 +134,10 @@ int main() {
     Chk(ValidBlockEncoding(Enc::Constant, 4096, 1, 0), "metadata constant valid");
     Chk(!ValidBlockEncoding(Enc::Constant, 4096, 0, 0), "metadata constant requires byte");
     Chk(ValidBlockEncoding(Enc::Repeat, 4096, 8, 8), "metadata repeat valid");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 8, 8, 8), "repeat full-length period rejected");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 7, 3, 3), "repeat non-divisor period rejected");
+    Chk(ValidBlockEncoding(Enc::Repeat, 9, 3, 3), "repeat exact divisor permitted");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 9, 4, 3), "repeat payload-period mismatch rejected");
     Chk(!ValidBlockEncoding(Enc::Repeat, 4096, 0, 0), "metadata repeat zero period");
     Chk(!ValidBlockEncoding(Enc::Repeat, 4, 8, 8), "metadata repeat period over block");
     Chk(ValidBlockEncoding(Enc::Raw, 8, 8, 0), "metadata raw valid");
