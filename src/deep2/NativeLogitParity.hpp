@@ -198,8 +198,8 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
     for (std::size_t i = 0; i < reference.size(); ++i) {
         const auto r = Compare(reference[i], candidate[i], limits);
         ++result.positions;
-        if (result.worstPosition == (std::numeric_limits<std::size_t>::max)() ||
-            r.maxAbs > result.worstAbs) {
+        if (r.valid && (result.worstPosition == (std::numeric_limits<std::size_t>::max)() ||
+            r.maxAbs > result.worstAbs)) {
             result.worstAbs = r.maxAbs;
             result.worstPosition = i;
             result.worstToken = r.worstToken;
@@ -232,8 +232,8 @@ inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& ca
             return result;
         }
         const auto r=Compare(a.values,b.values,limits);++result.positions;
-        if(result.worstPosition==(std::numeric_limits<std::size_t>::max)() ||
-           r.maxAbs>result.worstAbs) {
+        if(r.valid && (result.worstPosition==(std::numeric_limits<std::size_t>::max)() ||
+           r.maxAbs>result.worstAbs)) {
             result.worstAbs=r.maxAbs;
             result.worstPosition=i;
             result.worstToken=r.worstToken;
