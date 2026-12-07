@@ -319,21 +319,12 @@ public:
     }
 
     // Explicit owner acknowledgement: do not retire a reservation solely on prediction.
+    // Compatibility entry point intentionally fails closed: a physical-retired
+    // boolean is not sufficient evidence that a delayed owner retired this epoch.
+    // Call retireDecayedGeneration with the acquired generation instead.
     bool retireDecayed(const BlockId& id, uint64_t elapsedEpochs, bool physicalRetired) {
-        if (!physicalRetired) return false;
-        std::lock_guard<std::mutex> lk(mu_);
-        auto it = resident_.find(id);
-        if (it == resident_.end()) { history_.erase(id); return true; }
-        const auto& e = it->second;
-        if (e.refcount || e.pending || elapsedEpochs < e.hits) return false;
-        auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
-        if (e.device == -1) slot.ramUsed -= e.bytes;
-        else slot.vramUsed -= e.bytes;
-        lru_.erase(e.lru);
-        resident_.erase(it);
-        history_.erase(id);
-        ++evictions_;
-        return true;
+        (void)id; (void)elapsedEpochs; (void)physicalRetired;
+        return false;
     }
 
     // A physical owner must identify the exact residency generation it retired.
