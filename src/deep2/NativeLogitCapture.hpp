@@ -3,10 +3,13 @@
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -47,21 +50,36 @@ class CaptureWriter final {
 public:
     CaptureWriter(const std::filesystem::path& path, std::uint32_t vocabulary,
                   std::uint32_t positions)
-        : vocabulary_(vocabulary), positions_(positions) {
-        if (vocabulary == 0 || vocabulary > 1048576 || positions == 0) return;
-        stream_.open(path, std::ios::binary | std::ios::trunc);
-        if (stream_.is_open()) { path_ = path; ownsFile_ = true; }
-        ready_ = static_cast<bool>(stream_) && WriteU32(stream_, CaptureMagic) &&
+        : path_(path), vocabulary_(vocabulary), positions_(positions) {
+        if (path.empty() || vocabulary == 0 || vocabulary > 1048576 || positions == 0) return;
+        // A published capture is immutable release evidence. Never truncate it
+        // while attempting a new capture, or publish an incomplete frame stream.
+        std::error_code error;
+        if (std::filesystem::exists(path_, error) || error) return;
+        static std::atomic<std::uint64_t> serial{0};
+        const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+        for (unsigned attempt = 0; attempt < 8; ++attempt) {
+            pendingPath_ = path_;
+            pendingPath_ += ".pending-" + std::to_string(tick) + "-" +
+                            std::to_string(serial.fetch_add(1, std::memory_order_relaxed));
+            error.clear();
+            if (std::filesystem::exists(pendingPath_, error)) continue;
+            if (error) return;
+            stream_.open(pendingPath_, std::ios::binary | std::ios::trunc);
+            if (stream_.is_open()) { ownsFile_ = true; break; }
+            stream_.clear();
+        }
+        ready_ = ownsFile_ && WriteU32(stream_, CaptureMagic) &&
                  WriteU32(stream_, CaptureVersion) && WriteU32(stream_, vocabulary_) &&
                  WriteU32(stream_, positions_);
     }
 
-    // Never leave an incomplete frame capture mistaken for release evidence.
+    // Pending files are never valid evidence, even when Finish() fails.
     ~CaptureWriter() {
         if (stream_.is_open()) stream_.close();
-        if (ownsFile_ && !published_) {
+        if (ownsFile_) {
             std::error_code ec;
-            std::filesystem::remove(path_, ec);
+            std::filesystem::remove(pendingPath_, ec);
         }
     }
 
@@ -100,12 +118,21 @@ public:
         stream_.close();
         const bool closed = !stream_.fail();
         ready_ = false;
-        published_ = flushed && closed;
-        return published_;
+        if (!flushed || !closed) return false;
+        // Same-directory hard-link publication is atomic and never replaces
+        // an existing filename, even if another writer raced our constructor.
+        // Fail closed on filesystems that do not support this guarantee.
+        std::error_code ec;
+        std::filesystem::create_hard_link(pendingPath_, path_, ec);
+        if (ec) return false;
+        published_ = true;
+        std::filesystem::remove(pendingPath_, ec);
+        return true;
     }
 
 private:
     std::filesystem::path path_;
+    std::filesystem::path pendingPath_;
     bool ownsFile_ = false;
     bool published_ = false;
     std::ofstream stream_;
