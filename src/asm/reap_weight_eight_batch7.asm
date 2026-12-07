@@ -401,11 +401,12 @@ reap_weight_q4k_block_auto PROC FRAME PUBLIC
     call reap_weight_avx2_supported
     mov rcx,QWORD PTR [rsp+32]
     mov rdx,QWORD PTR [rsp+40]
-    add rsp,56
     test eax,eax
     jz auto_block_scalar
+    add rsp,56
     jmp reap_weight_q4k_block_avx2
 auto_block_scalar:
+    add rsp,56
     jmp reap_weight_q4k_block_scalar
 reap_weight_q4k_block_auto ENDP
 ; RCX block, RDX activation vector, R8 output. AVX2 required.
@@ -491,4 +492,24 @@ vec_dot_exit:
     pop rbx
     ret
 reap_weight_q4k_dot_avx2 ENDP
+; RCX block, RDX activations, R8 output.
+reap_weight_q4k_dot_auto PROC FRAME PUBLIC
+    sub rsp,56
+    .allocstack 56
+    .endprolog
+    mov QWORD PTR [rsp+32],rcx
+    mov QWORD PTR [rsp+40],rdx
+    mov QWORD PTR [rsp+48],r8
+    call reap_weight_avx2_supported
+    mov rcx,QWORD PTR [rsp+32]
+    mov rdx,QWORD PTR [rsp+40]
+    mov r8,QWORD PTR [rsp+48]
+    test eax,eax
+    jz auto_dot_scalar
+    add rsp,56
+    jmp reap_weight_q4k_dot_avx2
+auto_dot_scalar:
+    add rsp,56
+    jmp reap_weight_q4k_dot_scalar
+reap_weight_q4k_dot_auto ENDP
 END
