@@ -405,4 +405,59 @@ bool FusedLayerKernel::SlingShotForward(const uint32_t* token_ids,
     return true;
 }
 
+// ---- MeowExporter: self-contained header + CRC32 (212.7) ------------------
+uint32_t MeowExporter::Crc32(const uint8_t* data, size_t len) {
+    static uint32_t table[256];
+    static bool init = false;
+    if (!init) {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            table[i] = c;
+        }
+        init = true;
+    }
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i)
+        crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
+    return crc ^ 0xFFFFFFFFu;
+}
+
+bool MeowExporter::WriteHeader(FILE* fp, const MeowHeader& hdr) {
+    if (!fp) return false;
+    if (std::memcmp(hdr.magic, "MEOW", 4) != 0) return false;
+    if (hdr.version != MEOW_VERSION) return false;
+    // Field-by-field write (deterministic, no struct padding).
+    const uint32_t fields[] = {hdr.version, hdr.num_layers, hdr.hidden_dim,
+        hdr.num_heads, hdr.vocab_size, hdr.max_seq_len};
+    for (uint32_t f : fields)
+        if (std::fwrite(&f, sizeof(f), 1, fp) != 1) return false;
+    const uint64_t offs[] = {hdr.weights_offset, hdr.weights_size_bytes,
+        hdr.metadata_offset, hdr.metadata_size_bytes};
+    for (uint64_t o : offs)
+        if (std::fwrite(&o, sizeof(o), 1, fp) != 1) return false;
+    if (std::fwrite(&hdr.max_tps_recorded, sizeof(float), 1, fp) != 1) return false;
+    if (std::fwrite(hdr.arch_name, 1, 32, fp) != 32) return false;
+    return std::fflush(fp) == 0;
+}
+
+bool MeowExporter::ReadHeader(FILE* fp, MeowHeader& hdr) {
+    if (!fp) return false;
+    char magic[4];
+    if (std::fread(magic, 1, 4, fp) != 4) return false;
+    if (std::memcmp(magic, "MEOW", 4) != 0) return false;
+    hdr.magic[0]='M'; hdr.magic[1]='E'; hdr.magic[2]='O'; hdr.magic[3]='W';
+    uint32_t* v[] = {&hdr.version, &hdr.num_layers, &hdr.hidden_dim,
+        &hdr.num_heads, &hdr.vocab_size, &hdr.max_seq_len};
+    for (uint32_t* p : v) if (std::fread(p, sizeof(uint32_t), 1, fp) != 1) return false;
+    if (hdr.version != MEOW_VERSION) return false;
+    uint64_t* o[] = {&hdr.weights_offset, &hdr.weights_size_bytes,
+        &hdr.metadata_offset, &hdr.metadata_size_bytes};
+    for (uint64_t* p : o) if (std::fread(p, sizeof(uint64_t), 1, fp) != 1) return false;
+    if (std::fread(&hdr.max_tps_recorded, sizeof(float), 1, fp) != 1) return false;
+    if (std::fread(hdr.arch_name, 1, 32, fp) != 32) return false;
+    return true;
+}
+
 } // namespace Deep2
