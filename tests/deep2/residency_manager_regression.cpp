@@ -1,5 +1,6 @@
 #include "deep2/ResidencyManager.hpp"
 #include "deep2/ResidencyCounters.hpp"
+#include "deep2/ResidencyCounters.hpp"
 #include <thread>
 #include <vector>
 #include <array>
@@ -278,6 +279,40 @@ static void concurrent_telemetry() {
           "TELEM reset timing");
 }
 
+static void telemetry_counters() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyCounters::Reset();
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    check(m.Initialize(cfg), "K7 initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "K7 register a");
+    check(m.RegisterTensor("b", 4096, src.size(), src.data()), "K7 register b");
+    check(ResidencyCounters::remapCount.load() == 0, "K7 initially no remaps");
+    auto a = m.AcquireLease("a");
+    check(a.valid(), "K7 acquire a");
+    check(ResidencyCounters::remapCount.load() == 1, "K7 first remap");
+    check(ResidencyCounters::remapBytes.load() == 4096, "K7 first remap bytes");
+    check(ResidencyCounters::mapCount.load() == 1, "K7 first map");
+    auto same = m.AcquireLease("a");
+    check(same.valid(), "K7 reuse");
+    check(ResidencyCounters::remapCount.load() == 1, "K7 reuse does not remap");
+    check(ResidencyCounters::acquireCount.load() == 2, "K7 reuse does acquire");
+    same.release();
+    a.release();
+    check(ResidencyCounters::releaseCount.load() == 2, "K7 releases");
+    auto b = m.AcquireLease("b");
+    check(b.valid(), "K7 acquire b");
+    check(ResidencyCounters::remapCount.load() == 2, "K7 second remap");
+    check(ResidencyCounters::remapBytes.load() == 8192, "K7 cumulative remap bytes");
+    check(ResidencyCounters::evictedBytes.load() == 4096, "K7 evicted bytes");
+    check(ResidencyCounters::unmappedBytes.load() == 4096, "K7 unmap bytes separate");
+    check(ResidencyCounters::mapCount.load() == 2, "K7 second mapping");
+    b.release();
+    m.Shutdown();
+    ResidencyCounters::Reset();
+}
+
 int main() {
     budget();
     generations();
@@ -286,6 +321,7 @@ int main() {
     observers();
     checked_release();
     prefetch_lifetime();
+    telemetry_counters();
     concurrent_telemetry();
     return failures ? 1 : 0;
 }
