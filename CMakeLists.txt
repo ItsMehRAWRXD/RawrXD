@@ -8321,3 +8321,9 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+# W+EIGHT: one canonical MASM owner, with native roundtrip and GEMV fixture.
+# Production routing remains explicit; test registration is not certification.
+if(WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND RAWRXD_BUILD_TESTS)
+    add_subdirectory(tests/reap_weight_eight)
+endif()
