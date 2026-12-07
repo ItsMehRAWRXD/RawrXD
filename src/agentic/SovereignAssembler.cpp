@@ -6,7 +6,8 @@
 #include "agentic/SovereignAssembler.h"
 #include <cstdio>
 #include <cstring>
-#include <map>\n#include <cstdlib>
+#include <map>
+#include <cstdlib>
 #include <cctype>
 
 namespace SovereignAssembler {
@@ -30,6 +31,64 @@ void PrintKernelStatus() {
         (unsigned long long)g_stats.totalBytesScanned,
         (unsigned long long)g_stats.cacheHits,
         (unsigned long long)g_stats.cacheMisses);
+}
+
+
+namespace {
+const char* FindDelimiterScalar(const char* start, const char* end) {
+    if (!start || !end || start > end) return nullptr;
+    ++g_stats.callCount;
+    g_stats.totalBytesScanned += static_cast<uint64_t>(end - start);
+    for (const char* p = start; p < end; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        if (c <= 0x20 || c == ',' || c == ';' || c == ':' || c == '(' || c == ')' ||
+            c == '[' || c == ']' || c == '{' || c == '}') return p;
+    }
+    return end;
+}
+#ifdef _WIN32
+HMODULE g_kernelModule = nullptr;
+#endif
+}
+
+bool ActivateKernel(const char* kernelName, std::string& errorMsg) {
+    errorMsg.clear();
+    if (!kernelName || !*kernelName) { errorMsg = "kernel name is empty"; return false; }
+    if (std::strcmp(kernelName, "scalar") == 0) {
+        g_findNextDelimiter = &FindDelimiterScalar; g_active_name = "scalar"; return true;
+    }
+    if ((std::strcmp(kernelName, "avx2") == 0 || std::strcmp(kernelName, "external") == 0) &&
+        g_findNextDelimiter && g_findNextDelimiter != &FindDelimiterScalar) {
+        g_active_name = (std::strcmp(kernelName, "avx2") == 0) ? "avx2" : "external"; return true;
+    }
+    errorMsg = "requested kernel is not loaded: "; errorMsg += kernelName; return false;
+}
+
+bool LoadOptimizedKernel(const wchar_t* dllPath, std::string& errorMsg) {
+    errorMsg.clear();
+#ifdef _WIN32
+    if (!dllPath || !*dllPath) { errorMsg = "DLL path is empty"; return false; }
+    HMODULE module = LoadLibraryW(dllPath);
+    if (!module) { errorMsg = "LoadLibraryW failed"; return false; }
+    auto fn = reinterpret_cast<FindDelimiterFn>(GetProcAddress(module, "FindNextDelimiter"));
+    if (!fn) fn = reinterpret_cast<FindDelimiterFn>(GetProcAddress(module, "findNextDelimiter"));
+    if (!fn) { FreeLibrary(module); errorMsg = "delimiter export not found"; return false; }
+    if (g_kernelModule) FreeLibrary(g_kernelModule);
+    g_kernelModule = module; g_findNextDelimiter = fn; g_active_name = "external"; return true;
+#else
+    (void)dllPath; errorMsg = "optimized DLL kernels require Windows"; return false;
+#endif
+}
+
+bool HotPatchTokenizer(const wchar_t* dllPath) {
+    std::string error; return LoadOptimizedKernel(dllPath, error);
+}
+
+bool AutoSelectOptimalKernel(std::string& report) {
+    if (!g_findNextDelimiter) g_findNextDelimiter = &FindDelimiterScalar;
+    report = "Scalar delimiter kernel selected; optimized DLL kernels may be loaded explicitly";
+    g_active_name = (g_findNextDelimiter == &FindDelimiterScalar) ? "scalar" : "external";
+    return true;
 }
 
 // PE optional-header CheckSum verification (same algorithm as the Windows loader).
