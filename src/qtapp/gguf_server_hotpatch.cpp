@@ -603,8 +603,17 @@ PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteAr
 QByteArray GGUFServerHotpatch::extractTensorWeights(const QString& tensorName, size_t offset, size_t size) const
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Extracted weights from tensor:" << tensorName;
-    return QByteArray();
+    if (m_modelData.isEmpty() || !m_tensorOffsets.contains(tensorName)) return {};
+    const size_t base = m_tensorOffsets.value(tensorName);
+    if (base > static_cast<size_t>(m_modelData.size()) ||
+        offset > static_cast<size_t>(m_modelData.size()) - base) return {};
+    const size_t absolute = base + offset;
+    const size_t available = static_cast<size_t>(m_modelData.size()) - absolute;
+    const size_t readSize = std::min(size, available);
+    if (readSize > static_cast<size_t>(std::numeric_limits<int>::max())) return {};
+    qInfo() << "[GGUFServerHotpatch] Extracted weights from tensor:" << tensorName
+            << "offset:" << offset << "bytes:" << readSize;
+    return QByteArray(m_modelData.constData() + absolute, static_cast<int>(readSize));
 }
 
 PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName, 
