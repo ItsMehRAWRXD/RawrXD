@@ -309,21 +309,11 @@ bool VulkanCompute::DispatchGEMVQ6kPacked(const void* packed, size_t bytes,
     if (packed == nullptr || input == nullptr || output == nullptr) return false;
     if (rows == 0 || cols == 0 || bytes == 0) return false;
 
-    Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
-    if (in.size < static_cast<size_t>(cols) * sizeof(float)) {
-        if (backend_->ForwardArenaInitialized()) return false;
-        if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1)) return false;
-    }
+    if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
+                             static_cast<size_t>(rows) * sizeof(float))) return false;
+    auto& in = backend_->ArenaNormed();
+    auto& out = backend_->ArenaResidual();
     if (!backend_->UploadVector(in, input, cols)) return false;
-
-    // The contract's signature is host-pointer based; stage the result back out
-    // through the arena, which is what keeps the output off the host while the
-    // kernel runs.
-    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
-    if (out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        if (backend_->ForwardArenaInitialized()) return false;
-        if (!backend_->EnsureForwardArena(rows, rows, 1, 1, 1, 1, 1)) return false;
-    }
     if (!backend_->DispatchGemvQuant(GGML_TYPE_Q6_K, packed, bytes, in, out, rows, cols)) {
         return false;
     }
