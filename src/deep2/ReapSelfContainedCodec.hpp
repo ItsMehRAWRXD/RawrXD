@@ -964,7 +964,9 @@ public:
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
     bool setReconstructionLimits(uint64_t directoryBytes,uint64_t blockBytes) {
-        if(isOpen()||!directoryBytes||!blockBytes)return false;
+        if(isOpen()||!directoryBytes||!blockBytes||
+           directoryBytes>static_cast<uint64_t>(SIZE_MAX)||
+           blockBytes>static_cast<uint64_t>(UINT32_MAX))return false;
         directoryBudget_=directoryBytes;blockBudget_=blockBytes;return true;
     }
 
