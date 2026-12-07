@@ -175,6 +175,21 @@ public:
 
     // Tensor management
     void registerTensor(const TensorDescriptor& descriptor);
+    // Register an immutable source extent and return its actual runtime ID.
+    // A failed read publishes neither a tensor nor an accounting charge.
+    TensorId registerFileTensor(const TensorDescriptor& descriptor,uint64_t offset) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!storage_||!storage_->valid()||descriptor.name.empty()||!descriptor.size||
+           ramUsed_>ramBudgetBytes_||descriptor.size>ramBudgetBytes_-ramUsed_||
+           descriptor.size>UINT64_MAX-offset||!nextTensorId_)return 0;
+        TensorEntry entry;entry.descriptor=descriptor;entry.descriptor.id=nextTensorId_;
+        entry.residency=Residency::RAM;entry.descriptor.residency=Residency::RAM;
+        entry.data.resize(descriptor.size);
+        if(!storage_->read(offset,entry.data.data(),entry.data.size()))return 0;
+        const auto id=nextTensorId_;
+        if(!tensors_.emplace(id,std::move(entry)).second)return 0;
+        ++nextTensorId_;ramUsed_+=descriptor.size;return id;
+    }
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);
     bool execute(TensorId id);
