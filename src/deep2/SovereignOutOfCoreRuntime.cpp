@@ -239,6 +239,22 @@ bool SovereignOutOfCoreRuntime::promoteToGPU(TensorId id){std::lock_guard<std::m
 bool SovereignOutOfCoreRuntime::demoteToRAM(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->demoteToRAM(id);}
 bool SovereignOutOfCoreRuntime::validateAccounting()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->validateAccounting();}
 
+double SovereignOutOfCoreRuntime::ramPressure()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->ramPressure();}
+double SovereignOutOfCoreRuntime::vramPressure()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->vramPressure();}
+bool SovereignOutOfCoreRuntime::applyPressurePolicy(double r,double v){std::lock_guard<std::mutex>l(mutex_);return runtime_->applyPressurePolicy(r,v);}
+bool SovereignOutOfCoreRuntime::beginStep(TensorId id,Backend b,std::size_t n){std::lock_guard<std::mutex>l(mutex_);if(b==Backend::GPU&&gpuBackend_)runtime_->setBackend(gpuBackend_);else if(cpuBackend_)runtime_->setBackend(cpuBackend_);return runtime_->beginStep(id,b,n);}
+bool SovereignOutOfCoreRuntime::endStep(TensorId id,Residency r){std::lock_guard<std::mutex>l(mutex_);return runtime_->endStep(id,r);}
+std::size_t SovereignOutOfCoreRuntime::runSequential(const std::vector<TensorId>&ids,Backend b,std::size_t n,Residency r){std::lock_guard<std::mutex>l(mutex_);if(b==Backend::GPU&&gpuBackend_)runtime_->setBackend(gpuBackend_);else if(cpuBackend_)runtime_->setBackend(cpuBackend_);return runtime_->runSequential(ids,b,n,r);}
+bool SovereignOutOfCoreRuntime::pin(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->pin(id);}
+bool SovereignOutOfCoreRuntime::unpin(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->unpin(id);}
+bool SovereignOutOfCoreRuntime::isPinned(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->isPinned(id);}
+std::size_t SovereignOutOfCoreRuntime::pinnedCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->pinnedCount();}
+std::size_t SovereignOutOfCoreRuntime::pinnedBytes()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->pinnedBytes();}
+bool SovereignOutOfCoreRuntime::setPressureTargets(double r,double v){std::lock_guard<std::mutex>l(mutex_);return runtime_->setPressureTargets(r,v);}
+std::size_t SovereignOutOfCoreRuntime::enforcePressureTargets(){std::lock_guard<std::mutex>l(mutex_);return runtime_->enforcePressureTargets();}
+bool SovereignOutOfCoreRuntime::automaticEviction()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->automaticEviction();}
+void SovereignOutOfCoreRuntime::setAutomaticEviction(bool e){std::lock_guard<std::mutex>l(mutex_);runtime_->setAutomaticEviction(e);}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
