@@ -2467,7 +2467,9 @@ static int selfContained(int argc, char** argv) {
     if (argc < 3) { usage(); return 2; }
     const std::string manifestPath = argv[2];
     std::string output;
-    uint64_t blockBytes = 1ull << 20;
+    // A 4 MiB default amortizes codec and directory I/O overhead while
+    // keeping the encoder's transient working set strictly block-bounded.
+    uint64_t blockBytes = 4ull << 20;
     for (int i = 3; i < argc; ++i) {
         const std::string option = argv[i];
         if (option == "--output" && i + 1 < argc) output = argv[++i];
