@@ -16,7 +16,10 @@ $required = @(
     "RAWRXD_GUI_ACCEPTANCE=FAIL",
     "RAWRXD_GUI_ACCEPTANCE=PASS",
     "source commit SHA",
-    "process alive but no top-level GUI window"
+    "process alive but no top-level GUI window",
+    'GUI acceptance source commit SHA does not match checked-out HEAD',
+    'finally {',
+    'Stop-Process -Id $p.Id -Force -ErrorAction Stop'
 )
 foreach ($contract in $required) {
     if (-not $text.Contains($contract)) {
