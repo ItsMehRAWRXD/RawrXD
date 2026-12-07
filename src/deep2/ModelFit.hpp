@@ -31,6 +31,7 @@
 #include "HostHardwareProbe.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <limits>
@@ -375,37 +376,61 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
     return Estimate(model, hw, ctx, requestedContext, Config{});
 }
 
+// Model/hardware metadata is untrusted until admission. Saturate instead of
+// wrapping byte counts into small plausible allocations. A saturated geometry
+// must subsequently be rejected by Estimate(), not used as an allocation size.
+inline uint64_t FitSatAdd(uint64_t a, uint64_t b) noexcept {
+    constexpr uint64_t cap = (std::numeric_limits<uint64_t>::max)();
+    return b > cap - a ? cap : a + b;
+}
+inline uint64_t FitSatMul(uint64_t a, uint64_t b) noexcept {
+    constexpr uint64_t cap = (std::numeric_limits<uint64_t>::max)();
+    return a && b > cap / a ? cap : a * b;
+}
+inline bool FitFitsBudget(uint64_t weight, uint64_t kv, uint64_t arena,
+                          uint64_t budget) noexcept {
+    if (!budget || weight > budget) return false;
+    budget -= weight;
+    if (kv > budget) return false;
+    return arena <= budget - kv;
+}
+inline uint64_t FitKvVectorBytes(uint64_t elements, KVQuantType q) noexcept {
+    if (!elements) return 0;
+    if (q == KVQuantType::KV_F32) return FitSatMul(elements, 4);
+    // Q8_0/Q4_0 store 32-element blocks, including their scale/header bytes.
+    const uint64_t blocks = elements / 32 + (elements % 32 != 0);
+    if (q == KVQuantType::KV_Q8_0) return FitSatMul(blocks, 36);
+    if (q == KVQuantType::KV_Q4_0) return FitSatMul(blocks, 20);
+    return (std::numeric_limits<uint64_t>::max)(); // unsupported KV encoding
+}
+
 inline uint64_t FitEstimateArenaBytes(const FitModelGeometry& m) {
-    // Largest single activation workspace the forward pass needs:
-    // intermediate FFN buffers dominate at roughly 4*hidden floats each for
-    // gate/up/act plus a hidden-sized residual.  Reserve generously so the
-    // executor never has to fall back for scratch.
     const uint64_t h = m.hiddenDim ? m.hiddenDim : 4096;
-    const uint64_t inter = m.intermediateDim ? m.intermediateDim : (h * 4);
-    // hidden, normed, q, k, v, attn, residual, gate, up, act, down, logits
-    const uint64_t perToken =
-        (h * 6 + inter * 3 + m.vocabSize * 2) * sizeof(float);
-    const uint64_t perTokenScaled = perToken ? perToken : (1u << 20);
-    // A batch of 8 rows keeps headroom for speculative windows.
-    return perTokenScaled * 8;
+    const uint64_t inter = m.intermediateDim ? m.intermediateDim : FitSatMul(h, 4);
+    // hidden/norm/query/key/value/attention, FFN intermediates, logits.
+    const uint64_t scalars = FitSatAdd(
+        FitSatAdd(FitSatMul(h, 6), FitSatMul(inter, 3)),
+        FitSatMul(static_cast<uint64_t>(m.vocabSize), 2));
+    const uint64_t perToken = FitSatMul(scalars, sizeof(float));
+    // A batch of 8 rows includes speculative scratch headroom.
+    return FitSatMul(perToken ? perToken : (1u << 20), 8);
 }
 
 inline uint64_t FitKvBytesPerToken(const FitModelGeometry& m, KVQuantType q) {
-    // MLA (DeepSeek-K2 style) stores a single low-rank latent per token rather
-    // than numKVHeads * headDim entries, so its KV budget is driven by
-    // kvLoraRank (plus the decoupled RoPE component) instead.
-    const double perElem = KVBytesPerElement(q);
+    if (!m.layerCount) return 0;
+    // MLA persists one combined low-rank latent + RoPE vector per layer.
+    // Other attention persists *both* K and V for every KV head.
     if (m.hasMLA && m.kvLoraRank) {
-        const double perLayer =
-            static_cast<double>(m.kvLoraRank + (m.headDim ? m.headDim : 0));
-        const double total = perLayer * static_cast<double>(m.layerCount);
-        return static_cast<uint64_t>(total + 0.5);
+        const uint64_t width = FitSatAdd(static_cast<uint64_t>(m.kvLoraRank),
+                                         static_cast<uint64_t>(m.headDim));
+        return FitSatMul(FitKvVectorBytes(width, q),
+                         static_cast<uint64_t>(m.layerCount));
     }
-    if (!m.layerCount || !m.numKVHeads || !m.headDim) return 0;
-    const double perLayer = static_cast<double>(m.numKVHeads) *
-                            static_cast<double>(m.headDim) * perElem;
-    const double total = perLayer * static_cast<double>(m.layerCount);
-    return static_cast<uint64_t>(total + 0.5);
+    if (!m.numKVHeads || !m.headDim) return 0; // recurrent-only architecture
+    const uint64_t headBytes = FitKvVectorBytes(static_cast<uint64_t>(m.headDim), q);
+    return FitSatMul(FitSatMul(FitSatMul(headBytes,
+                         static_cast<uint64_t>(m.numKVHeads)),
+                         static_cast<uint64_t>(m.layerCount)), 2);
 }
 
 inline ModelFitPlan ModelFitEstimator::Estimate(
@@ -421,6 +446,11 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
     p.weightsBytes = model.totalWeightBytes;
     p.kvQuant = ctx.kvQuant;
     p.requestedContext = requestedContext;
+    if (!std::isfinite(cfg.gpuWeightFraction) ||
+        cfg.gpuWeightFraction <= 0.0 || cfg.gpuWeightFraction > 1.0) {
+        p.rejectReason = "invalid GPU weight fraction";
+        return p;
+    }
 
     // --------------------------------------------------------------- budgets
     p.ramTotalBytes = hw.totalSystemRamBytes;
@@ -439,6 +469,13 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
     // ---------------------------------------------------------------- arena
     p.arenaBytes = std::max<uint64_t>(FitEstimateArenaBytes(model),
                                       cfg.minArenaBytes);
+    // Saturated sizes describe impossible metadata, not a valid MAX-byte
+    // reservation. Reject before any placement arithmetic or float casts.
+    if (p.arenaBytes == (std::numeric_limits<uint64_t>::max)() ||
+        p.kvBytesPerToken == (std::numeric_limits<uint64_t>::max)()) {
+        p.rejectReason = "overflowing model activation/KV geometry";
+        return p;
+    }
 
     // ===============================================================
     // Case 1: no Vulkan compute device at all -> CPU-only lane.
@@ -450,8 +487,8 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
     if (!anyGpu) {
         p.lane = FitExecutionLane::CPU_ONLY;
         // Host must hold weights + KV + arena.
-        const uint64_t need = model.totalWeightBytes + cfg.minKvBytes + p.arenaBytes;
-        if (p.hostBudgetBytes && need <= p.hostBudgetBytes) {
+        if (FitFitsBudget(model.totalWeightBytes, cfg.minKvBytes,
+                          p.arenaBytes, p.hostBudgetBytes)) {
             p.accepted = true;
             p.weightsBytes = model.totalWeightBytes;
             p.hostWeightBytes = model.totalWeightBytes;
@@ -489,10 +526,11 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
     // configuration forces cross-device synchronization on every token and
     // collapses throughput, even when both devices are discrete.
     // ===============================================================
-    const uint64_t kvBytesForCtx = p.kvBytesPerToken *
+    const uint64_t kvBytesForCtx = FitSatMul(p.kvBytesPerToken,
         std::min<uint64_t>(requestedContext,
-            model.modelContextLength ? model.modelContextLength : (1ull << 22));
-    const uint64_t modelFootprint = model.totalWeightBytes + kvBytesForCtx + p.arenaBytes;
+            model.modelContextLength ? model.modelContextLength : (1ull << 22)));
+    const uint64_t modelFootprint = FitSatAdd(FitSatAdd(
+        model.totalWeightBytes, kvBytesForCtx), p.arenaBytes);
     const uint64_t gpu0WeightBudget = gpus.empty() ? 0 :
         static_cast<uint64_t>(static_cast<double>(gpus[0].budgetBytes(cfg.gpuResidentFraction)) * cfg.gpuWeightFraction);
     const bool singleGpuBypass = !gpus.empty() &&
@@ -672,7 +710,7 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
             cpuWeight += layerBytes[i];
         p.hostWeightBytes = cpuWeight;
         if (p.hostBudgetBytes &&
-            (cpuWeight + p.kvBytesPerToken + p.arenaBytes) > p.hostBudgetBytes) {
+            !FitFitsBudget(cpuWeight, p.kvBytesPerToken, p.arenaBytes, p.hostBudgetBytes)) {
             p.accepted = false;
             p.rejectReason = "host RAM budget insufficient for CPU tail layers";
             p.storageWorkingSetBytes = model.totalWeightBytes;
@@ -709,8 +747,16 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
         if (model.modelContextLength)
             p.maxContextEstimated = static_cast<size_t>(
                 std::min<uint64_t>(p.maxContextEstimated, model.modelContextLength));
-        p.maxContextEstimated -= p.arenaBytes /
+        const auto arenaTokens = p.arenaBytes /
             std::max<uint64_t>(1, p.kvBytesPerToken);
+        p.maxContextEstimated = arenaTokens >= p.maxContextEstimated
+            ? 0 : p.maxContextEstimated - arenaTokens;
+        if (!p.maxContextEstimated) {
+            p.accepted = false;
+            p.lane = FitExecutionLane::REJECTED;
+            p.rejectReason = "KV budget cannot hold one token after scratch reservation";
+            return p;
+        }
     }
 
     // ---------------------------------------------------------- acceptance
@@ -739,9 +785,12 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
         : 0;
 
     // Streaming requirement: any weight byte that could not be placed.
-    if (p.hostBudgetBytes &&
-        (p.hostWeightBytes + p.kvBytesPerToken + p.arenaBytes) > p.hostBudgetBytes)
-        p.storageWorkingSetBytes = p.hostWeightBytes + p.kvBytesPerToken + p.arenaBytes - p.hostBudgetBytes;
+    if (p.hostBudgetBytes) {
+        const uint64_t hostDemand = FitSatAdd(FitSatAdd(
+            p.hostWeightBytes, p.kvBytesPerToken), p.arenaBytes);
+        if (hostDemand > p.hostBudgetBytes)
+            p.storageWorkingSetBytes = hostDemand - p.hostBudgetBytes;
+    }
 
     return p;
 }
