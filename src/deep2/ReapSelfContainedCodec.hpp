@@ -21,6 +21,7 @@
 #include <unordered_set>
 #include <mutex>
 #include <condition_variable>
+#include <stop_token>
 #include <memory>
 #include <queue>
 #include <functional>
@@ -1383,7 +1384,13 @@ public:
     }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
+        return readLogicalRange(offset, bytes, dst, error, std::stop_token{});
+    }
+
+    bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst,
+                          std::string& error, std::stop_token stop) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
+        if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
         if (bytes == 0) return true;
         if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
         if(bytes>scratchBudget_){scratchRejected_.fetch_add(1,std::memory_order_relaxed);error="REAPSELF logical range exceeds scratch budget";return false;}
@@ -1510,9 +1517,11 @@ public:
         }
         uint64_t copied = 0;
         for (size_t k = 0; k < items.size(); ++k) {
+            if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
             const Record& r = items[k].r;
             std::string blockError;
             auto block = acquireBlock(items[k].idx, blockError);
+            if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
             if (!block && r.decodedBytes > 0) {
                 error = blockError.empty() ? "REAPSELF block decode failed" : blockError;
                 return false;
