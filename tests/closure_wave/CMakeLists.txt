@@ -166,17 +166,8 @@ set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 
 add_executable(model_provenance_regression model_provenance_regression.cpp)
 target_include_directories(model_provenance_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME model_provenance_regression COMMAND model_provenance_regression)
-# Tokenizer audit must compare all bytes, not accept nonempty/prefix matches.
-add_executable(deep2_tokenizer_audit_regression
-    "${RAWRXD_REPO_ROOT}/tests/deep2_tokenizer_audit_regression.cpp")
-target_include_directories(deep2_tokenizer_audit_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
-add_test(NAME deep2_tokenizer_audit_regression COMMAND deep2_tokenizer_audit_regression)
+# Tokenizer audit (all bytes, no nonempty/prefix acceptance) is registered by
+# the foreach() list at the top of this file; one owner per target.
 
-# Isolated Wave 13 extraction from the conflicted six-ledger PR #151.
-# The portable test must compile the actual planner/cost-cut translation units.
-add_executable(deep2_multi_gpu_plan_invariants
-    "${RAWRXD_REPO_ROOT}/tests/deep2_multi_gpu_plan_invariants.cpp"
-    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpuLayerPlan.cpp"
-    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpu_CostCut.cpp")
-target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE "${RAWRXD_REPO_ROOT}/src")
-add_test(NAME deep2_multi_gpu_plan_invariants COMMAND deep2_multi_gpu_plan_invariants)
+# Wave 13 planner/cost-cut invariants (PR #151 extraction) are registered once,
+# above, compiling the actual planner translation units.
