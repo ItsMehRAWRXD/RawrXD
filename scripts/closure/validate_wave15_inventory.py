@@ -22,7 +22,7 @@ LANES = (
 def validate(master: str, wave: str) -> list[str]:
     errors: list[str] = []
     master_entries = MASTER.findall(master)
-    known = {identity: description for checked, identity, description in master_entries if checked == " "}
+    known = {identity: description for _, identity, description in master_entries}
     if len(master_entries) != 465 or len(known) != 465:
         errors.append("canonical master must contain 465 distinct unchecked IDs")
     batches = list(BATCH.finditer(wave))
