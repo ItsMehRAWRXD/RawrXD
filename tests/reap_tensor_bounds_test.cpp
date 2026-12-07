@@ -12,9 +12,15 @@ int main(){
     check(!ByteSize({UINT64_MAX},1,4,n),"row overflow rejected");
     check(!ByteSize({256,UINT64_MAX},256,144,n),"outer dimension overflow rejected");
     check(!ByteSize({256},0,144,n)&&!ByteSize({256},256,0,n),"unknown block geometry rejected");
+    n=4096;
+    check(!ByteSize({255,2},256,144,n)&&n==0,"rejected packed row clears stale byte count");
+    n=4096;
+    check(!ByteSize({UINT64_MAX},1,4,n)&&n==0,"overflow clears stale byte count");
     check(SliceStride({256,2,8},256,144,2304,n)&&n==288,"whole expert slice");
     check(SliceStride({384},1,4,1536,n)&&n==4,"scalar expert bias stride");
     check(!SliceStride({256},256,144,144,n),"packed bias cannot be split into scalar experts");
+    n=4096;
+    check(!SliceStride({256,8},256,144,4096,n)&&n==0,"rejected slice clears stale stride");
     check(!SliceStride({256,8},256,144,1151,n),"incorrect source byte count rejected");
     check(LayerIndex("blk.59.ffn_gate_exps.weight",layer)&&layer==59,"valid layer index");
     check(!LayerIndex("blk.0..attn_q",layer),
@@ -29,6 +35,8 @@ int main(){
     check(!LayerIndex("blk.-1.ffn_up_exps.weight",layer),"negative layer rejected");
     check(!LayerIndex("blk.4294967296.ffn_down_exps.weight",layer),"wrapped layer rejected");
     check(!LayerIndex("blk.4294967295.x",layer)&&!LayerIndex("blk..x",layer)&&!LayerIndex("blk.1.",layer),"invalid layer sentinels rejected");
+    layer=123;
+    check(!LayerIndex("blk.invalid.attn_q.weight",layer)&&layer==0,"invalid layer clears stale routing index");
     check(!ValidRanges({}, 4096, 32), "empty tensor directory fails closed");
     check(ValidRanges({{0,1}}, 1, 1), "single byte tensor boundary accepted");
     check(!ValidRanges({{1,1}}, 1, 1), "past-end tensor rejected");
