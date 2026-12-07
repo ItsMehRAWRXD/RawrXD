@@ -1,5 +1,6 @@
 """Regression tests for strict closure ledger and receipt admission."""
 import importlib.util
+import ast
 import json
 import unittest
 from pathlib import Path
@@ -158,6 +159,28 @@ class ClosureEvidenceTest(unittest.TestCase):
         record = self.record_for(3)
         self.assertEqual(validator.check_evidence(validator.inventory(checked),
             {'source_sha': SHA, 'targets': {'03.01': record}}, SHA), ['03.01'])
+
+
+    def test_validator_source_parses_as_one_module(self):
+        source = MODULE.read_text(encoding='utf-8')
+        parsed = ast.parse(source, filename=str(MODULE))
+        names = [node for node in parsed.body
+                 if isinstance(node, ast.FunctionDef) and node.name == 'check_evidence']
+        self.assertEqual(len(names), 1)
+        self.assertEqual(source.count("if __name__ == '__main__':"), 1)
+        self.assertEqual(source.count("SHA_RE = re.compile"), 1)
+
+    def test_unhashable_required_gate_is_rejected_cleanly(self):
+        record = self.record_for(1)
+        record['required_gates'] = [['unhashable'], 'ci']
+        with self.assertRaisesRegex(ValueError, 'invalid gate identifier'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'01.01': record}}, SHA)
+
+    def test_malformed_sha_regex_rejected(self):
+        self.assertIsNone(validator.SHA_RE.fullmatch('a' * 39))
+        self.assertIsNone(validator.SHA_RE.fullmatch('a' * 41))
+        self.assertIsNotNone(validator.SHA_RE.fullmatch('a' * 40))
 
 if __name__ == '__main__':
     unittest.main()
