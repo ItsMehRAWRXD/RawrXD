@@ -82,6 +82,18 @@ if(NOT TARGET out_of_core_runtime_reclaim_test AND EXISTS "${CMAKE_CURRENT_SOURC
     message(STATUS "  ✓ Added out_of_core_runtime_reclaim_test")
 endif()
 
+
+# GPU demotion and durable NVMe spill regression
+if(NOT TARGET out_of_core_runtime_vram_reclaim_test AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/out_of_core_runtime_vram_reclaim_test.cpp")
+    add_executable(out_of_core_runtime_vram_reclaim_test
+        out_of_core_runtime_vram_reclaim_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/deep2/OutOfCoreRuntime.cpp)
+    target_include_directories(out_of_core_runtime_vram_reclaim_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(out_of_core_runtime_vram_reclaim_test PRIVATE cxx_std_17)
+    add_test(NAME out_of_core_runtime_vram_reclaim_test COMMAND out_of_core_runtime_vram_reclaim_test)
+    message(STATUS "  ✓ Added out_of_core_runtime_vram_reclaim_test")
+endif()
+
 # ============================================================
 # NEW TESTS - Only add tests not in parent CMakeLists.txt
 # ============================================================
