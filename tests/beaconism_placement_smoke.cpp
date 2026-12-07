@@ -42,10 +42,19 @@ int main() {
     check(status == ElasticResidencyManager::AcquireStatus::Ready && h.ready,
           "real warm tensor produces a generation-pinned handle");
     if (h.ready) {
+        check(m.ValidateLease("placement.source", h.generation),
+              "issued lease has current generation, backing and a pin");
         check(!m.SetPlannedPlacement("placement.source", 1, false),
               "live generation lease rejects placement mutation");
+        m.EvictAllHot(); // explicit bulk path must not deadlock or revoke pin
+        check(m.ValidateLease("placement.source", h.generation),
+              "bulk eviction cannot revoke an outstanding generation lease");
         check(m.ReleaseTensorLease("placement.source", h.generation),
               "live lease retired");
+        check(!m.ValidateLease("placement.source", h.generation),
+              "no lease validates after the last pin is released");
+        check(!m.ReleaseTensorLease("placement.source", h.generation),
+              "double release cannot revive a pin");
     }
     check(m.SetPlannedPlacement("placement.source", -1, false),
           "unborrowed mapping accepts host placement");
