@@ -263,6 +263,19 @@ int main() {
         oneByte, {{0, 0, 1, 1, 0, 0xff}}));
     check("invalid-record-encoding-rejected", opens(path, false));
 
+    check("write-raw-with-nonzero-reference", writePackage(path, {{"tensor", 0, 1}},
+        oneByte, {{0, 0, 1, 1, 1, 0}}));
+    check("raw-codec-rejects-unused-reference", opens(path, false));
+
+    check("write-entropy-with-nonzero-reference", writePackage(path, {{"tensor", 0, 1}},
+        oneByte, {{0, 0, 1, 1, 1, 7}}));
+    check("entropy-codec-rejects-unused-reference", opens(path, false));
+
+    check("write-dictionary-with-noncanonical-payload-offset", writePackage(path,
+        {{"tensor", 0, 2}}, oneByte,
+        {{0, 0, 1, 1, 0, 0}, {1, 1, 1, 0, 0, 4}}));
+    check("dictionary-rejects-noncanonical-payload-offset", opens(path, false));
+
     check("write-zero-codec", writePackage(path, {{"zero", 0, 1}}, {},
         {{0, 0, 4, 0, 0, 1}}));
     check("zero-codec-package-opens", opens(path, true));
