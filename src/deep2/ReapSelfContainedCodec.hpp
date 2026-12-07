@@ -2222,9 +2222,19 @@ public:
             return false;
         }
         if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
+        // Assembly borrows input spans on failure; the reader reclaims them.
+        const auto releaseFailedAssembly = [&]() noexcept {
+            for (const auto& span : spans) {
+                if (span.lease >= 0) {
+                    try { gpuLeaseRelease_(span.lease); } catch (...) {}
+                }
+            }
+            spans.clear();
+        };
         int assembled=-1;
-        try { assembled=fn(bytes,offset,spans); } catch (...) { return false; }
-        if(assembled<0) return false;
+        try { assembled=fn(bytes,offset,spans); }
+        catch (...) { releaseFailedAssembly(); return false; }
+        if(assembled<0) { releaseFailedAssembly(); return false; }
         leaseOut=assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
                                      (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
