@@ -376,6 +376,30 @@ int main() {
                     "retire Hot lease before teardown");
     hotManager.Shutdown();
 
+    // An urgent GPU request must not silently return a CPU-only Ready lease.
+    // The budget here is smaller than one host-backed Hot allocation page.
+    hotConfig.maxHotBytes = 32;
+    Deep2::ElasticResidencyManager deniedHotManager;
+    ok &= check(deniedHotManager.Initialize(hotConfig),
+                "initialize capped Hot allocation refusal manager");
+    ok &= check(deniedHotManager.RegisterTensor(
+                    "hot.denied", 0, ~0u, 0, small.size(),
+                    Deep2::TensorFormat::Q4_0, small.data(), 0),
+                "register Hot allocation refusal tensor");
+    ok &= check(deniedHotManager.AcquireForCpu(
+                    "hot.denied", Deep2::TensorFormat::Q4_0) != nullptr,
+                "CPU compressed source survives tight Hot budget");
+    Deep2::ElasticResidencyManager::ResidencyHandle deniedHandle{};
+    ok &= check(deniedHotManager.AcquireTensor("hot.denied", 0, 1, deniedHandle) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "Hot-only request fails closed if aligned Hot budget is too small");
+    ok &= check(!deniedHandle.ready,
+                "failed Hot acquisition never hands out a CPU-only Ready lease");
+    ok &= check(deniedHotManager.GetTensorState("hot.denied") ==
+                    Deep2::ResidencyState::WarmCompressed,
+                "failed Hot promotion retains valid compressed source");
+    deniedHotManager.Shutdown();
+
     if (ok) std::cout << "ELASTIC_DEVICE_RANGE_OWNERSHIP_GATE=PASS\n";
     return ok ? 0 : 1;
 }
