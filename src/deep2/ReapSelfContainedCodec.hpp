@@ -2374,8 +2374,8 @@ public:
                     entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
                     entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
                     // D10-G: optional byte-exact validation vs CPU reference.
-                    static const bool validate = std::getenv("RAWRXD_ENTROPY_VALIDATE") != nullptr;
-                    if (validate) {
+                    // Until native entropy parity is established, never trust unverified GPU bytes.
+                    {
                         std::vector<uint8_t> ref;
                         try { ref.resize(r.decodedBytes); } catch (...) {
                             entropyFallbacks_.fetch_add(1,std::memory_order_relaxed);
