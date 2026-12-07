@@ -2492,6 +2492,16 @@ static int selfContained(int argc, char** argv) {
     if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
     const std::string tempOutput = output + ".partial-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    struct PartialPackageCleanup {
+        std::string path;
+        bool published = false;
+        ~PartialPackageCleanup() {
+            if (!published) {
+                std::error_code ec;
+                fs::remove(fs::path(path), ec);
+            }
+        }
+    } partialCleanup{tempOutput};
     std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\\n"; return 5; }
 
@@ -2703,6 +2713,8 @@ static int selfContained(int argc, char** argv) {
         if (publishError) {
             std::cerr << "REAP_SELFCONTAINED_ATOMIC_PUBLISH_FAILED: " << publishError.message() << "\\n";
             exact = false;
+        } else {
+            partialCleanup.published = true;
         }
     }
     if (!exact) {
