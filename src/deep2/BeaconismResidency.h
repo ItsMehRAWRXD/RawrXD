@@ -355,6 +355,26 @@ public:
         return out;
     }
 
+    // Discover idle retirement candidates without changing physical ownership.
+    // The owner must validate its own leases before acknowledging retirement.
+    std::vector<RetiredFragment> retirementCandidates(uint64_t packageId,
+            uint64_t first, uint64_t count, uint64_t elapsedEpochs,
+            size_t limit) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        std::vector<RetiredFragment> out;
+        if (!limit || !count) return out;
+        for (auto i = lru_.rbegin(); i != lru_.rend() && out.size() < limit; ++i) {
+            if (i->packageId != packageId || i->recordIndex < first ||
+                i->recordIndex - first >= count) continue;
+            auto it = resident_.find(*i);
+            if (it == resident_.end()) continue;
+            const auto& e = it->second;
+            if (!e.refcount && !e.pending && elapsedEpochs >= e.hits)
+                out.push_back({e.id, e.generation});
+        }
+        return out;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
