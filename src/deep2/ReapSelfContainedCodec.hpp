@@ -1232,6 +1232,7 @@ public:
     }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
+        error.clear();
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
         uint8_t* out = static_cast<uint8_t*>(dst);
@@ -1336,6 +1337,8 @@ public:
                 }
                 const uint64_t ud = uniqueDecodes_.load(std::memory_order_relaxed);
                 const uint64_t de = decodeEvents_.load(std::memory_order_relaxed);
+                uint64_t cachedBytes=0;
+                { std::lock_guard<std::mutex> lock(cacheMutex_); cachedBytes=cacheBytes_; }
                 std::fprintf(stderr,
                     "[REAPSELF_STATS] block_requests=%llu repeated=%llu cache_hits=%llu "
                     "unique_decodes=%llu decode_events=%llu redecode=%llu amp=%.2fx decoded_bytes=%llu "
@@ -1352,9 +1355,15 @@ public:
                     (unsigned long long)entropyAttempts_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyCompletions_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyFallbacks_.load(std::memory_order_relaxed),
-                    (unsigned long long)cacheBytes_,
+                    (unsigned long long)cachedBytes,
                     (unsigned long long)cacheBudgetBytes_.load(std::memory_order_relaxed));
                 std::fflush(stderr);
+            }
+        }
+        // Validate all worker results before modifying the caller's range.
+        for(size_t k=0;k<items.size();++k) {
+            if(!blocks[k]||blocks[k]->size()!=items[k].r.decodedBytes) {
+                error=errs[k].empty()?"REAPSELF invalid decoded block":errs[k];return false;
             }
         }
         uint64_t copied = 0;
