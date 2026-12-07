@@ -554,4 +554,20 @@ bool OutOfCoreRuntime::abortWindowChecked(const std::vector<TensorId>&v){if(!can
 bool OutOfCoreRuntime::executeWindowDurable(const std::vector<TensorId>&v,Backend b,Residency r){if(!prepareWindowChecked(v,b))return false;for(auto id:v)if(!executePrepared(id)){abortWindow(v);return false;}return retireWindowChecked(v,r);}
 bool OutOfCoreRuntime::certifyRetirement(const std::vector<TensorId>&v,Residency r)const{return windowRetiredTo(v,r)&&windowInvalidTensorIds(v).empty()&&validateAccounting()&&validateBudgets();}
 
+size_t OutOfCoreRuntime::prefetchMaterializationWindow(const std::vector<TensorId>&v,Backend b){auto x=windowMaterializationIds(v,b);return b==Backend::GPU?prefetchGPU(x):prefetchCPU(x);}
+size_t OutOfCoreRuntime::prefetchReuseWindow(const std::vector<TensorId>&v,Backend b){size_t n=0;for(auto id:v)if(additionalBytes(id,b)==0)n+=touch(id)?1:0;return n;}
+bool OutOfCoreRuntime::prefetchWindowChecked(const std::vector<TensorId>&v,Backend b){if(!windowAllPresent(v)||!ensureWindowBudget(v,b))return false;const auto need=windowMaterializationIds(v,b);return (b==Backend::GPU?prefetchGPU(need):prefetchCPU(need))==need.size();}
+std::vector<TensorId> OutOfCoreRuntime::nextWindow(const std::vector<TensorId>&v,size_t p,size_t n)const{if(p>=v.size())return {};const auto e=std::min(v.size(),p+n);return std::vector<TensorId>(v.begin()+p,v.begin()+e);}
+std::vector<TensorId> OutOfCoreRuntime::lookaheadWindow(const std::vector<TensorId>&v,size_t p,size_t n)const{return nextWindow(v,p+std::min<size_t>(1,v.size()-std::min(p,v.size())),n);}
+bool OutOfCoreRuntime::prepareLookahead(const std::vector<TensorId>&v,size_t p,size_t n,Backend b){auto x=lookaheadWindow(v,p,n);return x.empty()||prefetchWindowChecked(x,b);}
+size_t OutOfCoreRuntime::materializedLookaheadBytes(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{return windowAdditionalBytes(lookaheadWindow(v,p,n),b);}
+size_t OutOfCoreRuntime::reusableLookaheadBytes(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{auto x=lookaheadWindow(v,p,n),t=windowBytes(x),a=windowAdditionalBytes(x,b);return a<=t?t-a:0;}
+double OutOfCoreRuntime::lookaheadReuseRatio(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{auto x=lookaheadWindow(v,p,n),t=windowBytes(x);return t?double(reusableLookaheadBytes(v,p,n,b))/double(t):1.0;}
+bool OutOfCoreRuntime::lookaheadFits(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{return admitWindow(lookaheadWindow(v,p,n),b);}
+size_t OutOfCoreRuntime::lookaheadReclaimBytes(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{return windowReclaimRequired(lookaheadWindow(v,p,n),b);}
+size_t OutOfCoreRuntime::adaptiveLookahead(const std::vector<TensorId>&v,size_t p,size_t requested,Backend b)const{for(size_t n=requested;n>0;--n)if(lookaheadFits(v,p,n,b))return n;return 0;}
+bool OutOfCoreRuntime::prepareAdaptiveLookahead(const std::vector<TensorId>&v,size_t p,size_t requested,Backend b){auto n=adaptiveLookahead(v,p,requested,b);return n==0||prepareLookahead(v,p,n,b);}
+size_t OutOfCoreRuntime::advanceSequentialWindow(const std::vector<TensorId>&v,size_t p,size_t requested,Backend b,Residency r){auto x=nextWindow(v,p,requested);if(x.empty())return 0;size_t done=0;for(auto id:x){if(!prepareForExecution(id,b)||!executePrepared(id)||!retireAfterExecution(id,r))break;++done;}return done;}
+bool OutOfCoreRuntime::certifyLookahead(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{auto x=lookaheadWindow(v,p,n);return x.empty()||(!windowHasDuplicates(x)&&windowAllPresent(x)&&windowAdmissionConsistent(x,b));}
+
 } // namespace rawrxd
