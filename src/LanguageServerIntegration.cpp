@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <cctype>
+#include <regex>
 
 namespace RawrXD {
 namespace IDE {
@@ -189,9 +191,24 @@ PrepareRenameResult LanguageServerIntegration::prepareRename(
     const std::string& language) {
     
     PrepareRenameResult result;
+    result.canRename = false;
+
+    std::ifstream file(filePath);
+    if (!file.is_open()) return result;
+    const std::string content((std::istreambuf_iterator<char>(file)),
+                              std::istreambuf_iterator<char>());
+    const std::string token = extractTokenAtPosition(content, line, column);
+    if (token.empty()) return result;
+
+    const unsigned char first = static_cast<unsigned char>(token.front());
+    if (!(std::isalpha(first) || token.front() == '_')) return result;
+    for (char ch : token) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (!(std::isalnum(c) || ch == '_')) return result;
+    }
+
     result.canRename = true;
-    result.placeholder = extractTokenAtPosition("", line, column);
-    
+    result.placeholder = token;
     return result;
 }
 
