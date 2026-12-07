@@ -52,10 +52,18 @@ def verify_pe(path):
         return machine
 
 
-def check_receipt(checkout, receipt_path, source_sha):
+def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None):
     checkout = Path(checkout).resolve(strict=True)
     if not checkout.is_dir():
         raise ValueError('Checkout is not a directory')
+    # An explicitly selected out-of-tree build (e.g. E:\\reap_build) can be
+    # verified, but an untrusted receipt may not authorize its own location.
+    admitted_roots = [checkout]
+    if allowed_build_root is not None:
+        build_root = Path(allowed_build_root).resolve(strict=True)
+        if not build_root.is_dir() or build_root == build_root.parent:
+            raise ValueError('External build root must be a real specific directory')
+        admitted_roots.append(build_root)
     if not SHA40.fullmatch(source_sha):
         raise ValueError('Expected source SHA must be 40 lowercase hex digits')
     # The receipt must be tied to the *checked out* source, not an arbitrary SHA.
@@ -90,8 +98,8 @@ def check_receipt(checkout, receipt_path, source_sha):
     if exe_literal.is_symlink():
         raise ValueError('Symlinked native IDE executable is not accepted')
     exe = exe_literal.resolve(strict=True)
-    if not exe.is_file() or not exe.is_relative_to(checkout):
-        raise ValueError('Executable escapes the selected checkout')
+    if not exe.is_file() or not any(exe.is_relative_to(root) for root in admitted_roots):
+        raise ValueError('Executable escapes the selected checkout and authorized build root')
     size = exe.stat().st_size
     positive_integer(raw['executable_bytes'], 'executable_bytes')
     if raw['executable_bytes'] != size:
@@ -128,9 +136,10 @@ def main(argv=None):
     p.add_argument('--checkout', required=True)
     p.add_argument('--receipt', required=True)
     p.add_argument('--source-sha', required=True)
+    p.add_argument('--build-root', help='Explicitly authorize an out-of-checkout native build tree')
     a = p.parse_args(argv)
     try:
-        print(json.dumps(check_receipt(a.checkout, a.receipt, a.source_sha), sort_keys=True))
+        print(json.dumps(check_receipt(a.checkout, a.receipt, a.source_sha, a.build_root), sort_keys=True))
         return 0
     except (OSError, ValueError, TypeError, subprocess.CalledProcessError) as exc:
         print('GUI_RECEIPT_REJECTED: ' + str(exc), file=sys.stderr)
