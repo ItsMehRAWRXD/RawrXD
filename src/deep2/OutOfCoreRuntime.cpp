@@ -251,7 +251,7 @@ bool OutOfCoreRuntime::flushDevice(TensorId id){std::lock_guard<std::mutex>l(mut
 bool OutOfCoreRuntime::promoteToGPU(TensorId id){return acquire(id,Backend::GPU).valid();}
 bool OutOfCoreRuntime::demoteToRAM(TensorId id){return flushDevice(id);}
 bool OutOfCoreRuntime::loadTensor(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!i->second.descriptor.hasStorageBacking||!storage_||!storage_->valid())return false;return storage_->read(i->second.descriptor.storageOffset,i->second.data.data(),i->second.data.size());}
-bool OutOfCoreRuntime::releaseDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.deviceBuffer&&backend_){backend_->release(i->second.deviceBuffer);vramUsed_-=std::min(vramUsed_,i->second.descriptor.size);}i->second.deviceBuffer.reset();i->second.residency=Residency::RAM;return true;}
+bool OutOfCoreRuntime::releaseDevice(TensorId id){return flushDevice(id);}
 bool OutOfCoreRuntime::validateAccounting()const{std::lock_guard<std::mutex>l(mutex_);size_t r=0,v=0;for(auto&kv:tensors_){if(kv.second.residency==Residency::RAM)r+=kv.second.descriptor.size;if(kv.second.residency==Residency::VRAM)v+=kv.second.descriptor.size;}return r==ramUsed_&&v==vramUsed_;}
 
 bool OutOfCoreRuntime::touch(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.lastTouch=touchClock_++;return true;}
@@ -687,7 +687,7 @@ bool OutOfCoreRuntime::executionWindowPostflight(const std::vector<TensorId>&v,B
 bool OutOfCoreRuntime::executionWindowCommit(const std::vector<TensorId>&v,Backend b,Residency r){if(!executionWindowPreflight(v,b))return false;return executeWindowDurable(v,b,r);}
 size_t OutOfCoreRuntime::executeWindowCompletedCount(const std::vector<TensorId>&v,Backend b){size_t n=0;for(auto id:v)n+=hasTensor(id)&&canExecute(id,b)?1:0;return n;}
 size_t OutOfCoreRuntime::executeWindowFailedCount(const std::vector<TensorId>&v,Backend b){const auto ready=executeWindowCompletedCount(v,b);return v.size()>=ready?v.size()-ready:0;}
-std::vector<TensorId> OutOfCoreRuntime::executionWindowBlockedIds(const std::vector<TensorId>&v,Backend b)const{return nonExecutableTensorIds(b);}
+std::vector<TensorId> OutOfCoreRuntime::executionWindowBlockedIds(const std::vector<TensorId>&v,Backend b)const{std::vector<TensorId>o;for(auto id:v)if(!hasTensor(id)||!canExecute(id,b))o.push_back(id);return o;}
 std::vector<TensorId> OutOfCoreRuntime::executionWindowIncoherentIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(!hasTensor(id)||!coherent(id))o.push_back(id);return o;}
 std::vector<TensorId> OutOfCoreRuntime::executionWindowUnpersistableIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(hasTensor(id)&&isDirty(id)&&!canPersist(id))o.push_back(id);return o;}
 bool OutOfCoreRuntime::executionWindowAllResident(const std::vector<TensorId>&v,Backend b)const{const auto want=preferredResidency(b);for(auto id:v)if(!hasTensor(id)||residency(id)!=want)return false;return !v.empty();}
