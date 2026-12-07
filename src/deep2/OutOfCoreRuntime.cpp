@@ -294,4 +294,20 @@ size_t OutOfCoreRuntime::largestTensorBytes()const{std::lock_guard<std::mutex>l(
 TensorId OutOfCoreRuntime::largestTensor()const{std::lock_guard<std::mutex>l(mutex_);TensorId id=0;size_t n=0;for(auto&kv:tensors_)if(kv.second.descriptor.size>n){n=kv.second.descriptor.size;id=kv.first;}return id;}
 RuntimeStats OutOfCoreRuntime::recomputeStats()const{std::lock_guard<std::mutex>l(mutex_);RuntimeStats s{};s.tensorCount=tensors_.size();for(auto&kv:tensors_){if(kv.second.residency==Residency::RAM)s.ramUsed+=kv.second.descriptor.size;if(kv.second.residency==Residency::VRAM)s.vramUsed+=kv.second.descriptor.size;}return s;}
 
+std::vector<TensorId> OutOfCoreRuntime::orderedTensorIds()const{return tensorIds();}
+TensorId OutOfCoreRuntime::nextTensor(TensorId cur)const{auto v=orderedTensorIds();auto i=std::find(v.begin(),v.end(),cur);return i!=v.end()&&++i!=v.end()?*i:0;}
+TensorId OutOfCoreRuntime::previousTensor(TensorId cur)const{auto v=orderedTensorIds();auto i=std::find(v.begin(),v.end(),cur);return i!=v.end()&&i!=v.begin()?*--i:0;}
+Residency OutOfCoreRuntime::preferredResidency(Backend b)const{return b==Backend::GPU?Residency::VRAM:Residency::RAM;}
+bool OutOfCoreRuntime::ensureRAM(TensorId id){Residency r=residency(id);if(r==Residency::RAM)return true;if(r==Residency::NVMe)return restoreFromNVMe(id);return demoteToRAM(id);}
+bool OutOfCoreRuntime::ensureVRAM(TensorId id){if(residency(id)==Residency::NVMe&&!restoreFromNVMe(id))return false;return promoteToGPU(id);}
+bool OutOfCoreRuntime::ensureNVMe(TensorId id){return residency(id)==Residency::NVMe||markNVMe(id);}
+bool OutOfCoreRuntime::prepareForExecution(TensorId id,Backend b){return b==Backend::GPU?ensureVRAM(id):ensureRAM(id);}
+bool OutOfCoreRuntime::executePrepared(TensorId id){return execute(id);}
+bool OutOfCoreRuntime::retireAfterExecution(TensorId id,Residency target){return setResidency(id,target);}
+size_t OutOfCoreRuntime::retireBefore(TensorId id,Residency target){auto v=orderedTensorIds();size_t n=0;for(auto x:v){if(x==id)break;n+=setResidency(x,target)?1:0;}return n;}
+bool OutOfCoreRuntime::prefetchNext(TensorId cur,Backend b){TensorId n=nextTensor(cur);return n&&prepareForExecution(n,b);}
+size_t OutOfCoreRuntime::prefetchWindow(TensorId first,size_t count,Backend b){auto v=orderedTensorIds();auto i=std::find(v.begin(),v.end(),first);size_t n=0;for(;i!=v.end()&&count--;++i)n+=prepareForExecution(*i,b)?1:0;return n;}
+size_t OutOfCoreRuntime::prefetchAfter(TensorId id,size_t count,Backend b){TensorId n=nextTensor(id);return n?prefetchWindow(n,count,b):0;}
+bool OutOfCoreRuntime::canExecute(TensorId id,Backend b)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!backend_)return false;if(b==Backend::GPU)return backend_->type()==Backend::GPU&&(i->second.residency==Residency::VRAM||(!vramBudgetBytes_||i->second.descriptor.size<=vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_)));return i->second.residency!=Residency::NVMe||(!ramBudgetBytes_||i->second.descriptor.size<=ramBudgetBytes_-std::min(ramUsed_,ramBudgetBytes_));}
+
 } // namespace rawrxd
