@@ -82,6 +82,8 @@ def main(argv=None):
     p.add_argument('--head', required=True)
     p.add_argument('--peer', action='append', default=[])
     p.add_argument('--fail-on-overlap', action='store_true')
+    p.add_argument('--require-clean-worktree', action='store_true',
+                   help='Fail if uncommitted or untracked local files could contaminate reconciliation')
     p.add_argument('--fail-on-integrated', action='store_true',
                    help='Return 3 for a head already incorporated by the base')
     p.add_argument('--fail-on-stale', action='store_true',
@@ -100,6 +102,10 @@ def main(argv=None):
             if ref in expected:
                 raise ValueError('Duplicate expected ref lease: ' + ref)
             expected[ref] = sha
+        if args.require_clean_worktree:
+            status = git(args.repo, 'status', '--porcelain', '--untracked-files=all')
+            if status:
+                raise ValueError('Working tree is not clean; refusing reconciliation')
         report = inspect(args.repo, args.base, args.head, args.peer, expected)
         print(json.dumps(report, indent=2, ensure_ascii=True))
         if args.fail_on_integrated and report['head_already_upstream']:
