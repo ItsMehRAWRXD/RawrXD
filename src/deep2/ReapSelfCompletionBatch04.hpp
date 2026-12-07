@@ -31,7 +31,7 @@ bool validateCatalog(std::span<const TensorView> tensors,uint64_t logicalBytes,
     for(const auto& t:tensors) {
         uint64_t expected=0;
         if(t.name.empty()||!seen.emplace(t.name,true).second||
-           t.shape.empty()||!t.bytes||
+           t.shape.empty()||std::find(t.shape.begin(),t.shape.end(),uint64_t{0})!=t.shape.end()||!t.bytes||
            !within(t.logicalOffset,t.bytes,logicalBytes)||
            !packedSize(t.type,t.shape,expected)||expected!=t.bytes)return false;
     }
@@ -88,11 +88,13 @@ CompareReceipt compareTensor(uint64_t bytes,std::span<std::byte> source,
     CompareReceipt r;
     const size_t cap=std::min(source.size(),decoded.size());
     if(!bytes||!cap)return r;
+    const auto x=reinterpret_cast<uintptr_t>(source.data()), y=reinterpret_cast<uintptr_t>(decoded.data());
+    if ((x<=y ? y-x : x-y)<cap) return r;
     while(r.compared<bytes) {
         if(stop.stop_requested())return r;
         size_t n=static_cast<size_t>(std::min<uint64_t>(cap,bytes-r.compared));
         auto a=source.first(n),b=decoded.first(n);
-        if(!readSource(r.compared,a)||!readPackage(r.compared,b))return r;
+        if(!readSource(r.compared,a)||stop.stop_requested()||!readPackage(r.compared,b)||stop.stop_requested())return r;
         for(size_t i=0;i<n;++i)if(a[i]!=b[i]) {
             if(!r.mismatches)r.firstMismatch=r.compared+i;
             ++r.mismatches;
