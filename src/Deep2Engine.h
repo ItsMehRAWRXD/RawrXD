@@ -80,6 +80,7 @@
 #include <filesystem>
 #include <unordered_map>
 #include <atomic>
+#include <mutex>
 
 namespace Deep2
 {
@@ -1281,6 +1282,7 @@ namespace Deep2
         // G12: reservations whose GPU transfer/dispatch is still in flight.
         // Completed (and reclaimed if unreferenced) only after the layer/token
         // fence signals — never freed under the GPU.
+        std::mutex pendingBeaconismMutex_;
         std::vector<Deep2::Beaconism::BlockId> pendingBeaconismBids_;
         void CompleteBeaconismBids();
         // G-stream: tile leases whose dispatch failed (timeout/device loss) and

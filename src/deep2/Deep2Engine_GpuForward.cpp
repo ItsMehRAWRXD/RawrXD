@@ -1123,19 +1123,18 @@ bool Deep2Engine::forwardLayerGpuResident(
                     }
                     auto markPending = [&]() {
                         if (!beaconism_) return;
-                        // One successful dispatch owns one completion ticket.
-                        // If bookkeeping cannot be recorded, intentionally keep
-                        // the admission reference pinned rather than risk freeing
-                        // a block still referenced by submitted GPU work.
+                        // Each successful dispatch owns one completion ticket.
+                        if (!beaconism_->beginPending(bid)) {
+                            gpuForwardTrace("stage=beaconism_completion_ticket_rejected");
+                            return; // keep the admission reference pinned: fail safe
+                        }
                         try {
+                            std::lock_guard<std::mutex> lock(pendingBeaconismMutex_);
                             pendingBeaconismBids_.push_back(bid);
                         } catch (...) {
+                            // Keep both pending and admission references pinned;
+                            // leaking a reservation is safer than early eviction.
                             gpuForwardTrace("stage=beaconism_completion_ticket_allocation_failed");
-                            return;
-                        }
-                        if (!beaconism_->beginPending(bid)) {
-                            pendingBeaconismBids_.pop_back();
-                            gpuForwardTrace("stage=beaconism_completion_ticket_rejected");
                         }
                     };
                     // Universal tiled streaming (opt-in): reconstruct + dispatch
