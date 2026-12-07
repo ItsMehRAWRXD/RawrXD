@@ -15,6 +15,8 @@ try {
     if (-not (Test-Path -LiteralPath $Manifest -PathType Leaf)) {
         throw "missing production manifest: $Manifest"
     }
+    $manifestItem=Get-Item -LiteralPath $Manifest
+    if ($manifestItem.Length -le 0 -or $manifestItem.Length -gt 16777216 -or ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'invalid production manifest file' }
     $config = Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json
     $required = @($config.certification.tests)
     if ($required.Count -eq 0 -or [int]$config.certification.required_pass -ne $required.Count) {
@@ -26,6 +28,7 @@ try {
     if (-not (Test-Path -LiteralPath $EvidenceDir -PathType Container)) {
         throw "missing evidence directory: $EvidenceDir"
     }
+    if ((Get-Item -LiteralPath $EvidenceDir).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'redirected evidence directory' }
     $sourceRevision = $null
     foreach ($name in $required) {
         if ($name -cnotmatch '^[a-zA-Z0-9_-]+$') {
@@ -56,7 +59,7 @@ try {
                 throw 'mixed source revisions in certification receipts'
             }
             $expectedHash = [string]$receipt.artifact_sha256
-            if ($expectedHash -cnotmatch '^[0-9a-fA-F]{64}$') {
+            if ($expectedHash -cnotmatch '^[0-9a-fA-F]{64}$' -or $expectedHash -match '^0+$') {
                 throw 'invalid artifact SHA-256'
             }
             $artifact = [string]$receipt.artifact
