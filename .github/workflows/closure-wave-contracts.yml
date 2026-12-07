@@ -37,6 +37,8 @@ on:
       - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_launcher_compatibility.ps1'
+      - 'scripts/gui_acceptance.ps1'
+      - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -77,6 +79,8 @@ on:
       - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_launcher_compatibility.ps1'
+      - 'scripts/gui_acceptance.ps1'
+      - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -130,6 +134,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test_launcher_compatibility.ps1
+      - name: Verify interactive GUI acceptance cannot falsely certify skipped tests
+        shell: pwsh
+        run: ./scripts/test_gui_acceptance_gate.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
