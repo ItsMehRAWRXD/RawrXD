@@ -1812,6 +1812,8 @@ if(TARGET deep2_argmax_fixtures)
     else()
         message(FATAL_ERROR "Argmax fixtures require glslc or an existing deep2_argmax.spv")
     endif()
+    target_compile_definitions(deep2_argmax_fixtures PRIVATE
+        DEEP2_SHADER_DIR="${CMAKE_BINARY_DIR}/src/deep2/shaders")
     set_tests_properties(deep2_argmax_fixtures PROPERTIES
         WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 endif()
