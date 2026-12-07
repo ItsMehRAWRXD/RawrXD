@@ -171,6 +171,7 @@ private:
     bool m_enabled = true;
     bool m_cachingEnabled = false;
     int m_currentChunkIndex = 0;
+    quint64 m_modelGeneration = 0;  // Changes on attach/detach to invalidate delayed patches
     
     QDateTime m_lastProcessTime;
 };
