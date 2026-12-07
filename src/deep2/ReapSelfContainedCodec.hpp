@@ -1083,6 +1083,7 @@ public:
             tensorRangeScratchBytes > directoryBudget_ - directoryUsed) {
             error = "REAPSELF tensor-range validation budget exceeded"; close(); return false;
         }
+        directoryUsed += tensorRangeScratchBytes;
         std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
         tensorBlockRanges.reserve(tensors_.size());
         for(const auto& t:tensors_){
