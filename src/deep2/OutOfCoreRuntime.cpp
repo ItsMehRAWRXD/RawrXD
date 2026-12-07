@@ -666,4 +666,20 @@ bool OutOfCoreRuntime::windowAllRetired(const std::vector<TensorId>&v,Residency 
 bool OutOfCoreRuntime::windowRetirementAtomicPreconditions(const std::vector<TensorId>&v,Residency r)const{return retireWindowPreflight(v,r)&&validateAccounting()&&validateBudgets();}
 bool OutOfCoreRuntime::certifyWindowRetirement(const std::vector<TensorId>&v,Residency r)const{return windowAllRetired(v,r)&&windowAllUnpinned(v)&&windowInvalidTensorCount(v)==0&&validateAccounting()&&validateBudgets();}
 
+std::vector<TensorId> OutOfCoreRuntime::reclaimPlan(Residency r,size_t target,bool cleanFirst)const{auto v=reclaimCandidates(r,cleanFirst);if(r==Residency::VRAM){v=lruOrder(r);std::stable_partition(v.begin(),v.end(),[&](TensorId id){return cleanFirst?!isDirty(id):isDirty(id);});v.erase(std::remove_if(v.begin(),v.end(),[&](TensorId id){return isPinned(id);}),v.end());}std::vector<TensorId>o;size_t n=0;for(auto id:v){if(n>=target)break;auto z=tensorSize(id);if(z>SIZE_MAX-n)break;o.push_back(id);n+=z;}return o;}
+size_t OutOfCoreRuntime::reclaimPlanBytes(Residency r,size_t t,bool c)const{size_t n=0;for(auto id:reclaimPlan(r,t,c)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+bool OutOfCoreRuntime::reclaimPlanSatisfies(Residency r,size_t t,bool c)const{return reclaimPlanBytes(r,t,c)>=t;}
+bool OutOfCoreRuntime::validateReclaimPlan(const std::vector<TensorId>&v,Residency r)const{if(v.empty()||windowHasDuplicates(v))return false;for(auto id:v)if(!hasTensor(id)||residency(id)!=r||isPinned(id)||(r==Residency::RAM&&!canEvictSafely(id)))return false;return true;}
+size_t OutOfCoreRuntime::reclaimPlanPinnedCount(const std::vector<TensorId>&v)const{return windowPinnedCountExact(v);}
+size_t OutOfCoreRuntime::reclaimPlanDirtyCount(const std::vector<TensorId>&v)const{return windowDirtyCount(v);}
+size_t OutOfCoreRuntime::reclaimPlanUnpersistableCount(const std::vector<TensorId>&v)const{return windowDirtyUnpersistableCount(v);}
+size_t OutOfCoreRuntime::reclaimPlanStorageBytes(const std::vector<TensorId>&v)const{return windowStorageBackedBytes(v);}
+bool OutOfCoreRuntime::executeRAMReclaimPlan(const std::vector<TensorId>&v){if(!validateReclaimPlan(v,Residency::RAM))return false;for(auto id:v)if(!safeEvict(id))return false;return true;}
+bool OutOfCoreRuntime::executeVRAMReclaimPlan(const std::vector<TensorId>&v){if(!validateReclaimPlan(v,Residency::VRAM))return false;for(auto id:v)if(!demoteToRAM(id))return false;return true;}
+size_t OutOfCoreRuntime::reclaimRAMPlan(size_t t,bool c){auto v=reclaimPlan(Residency::RAM,t,c);return executeRAMReclaimPlan(v)?reclaimPlanBytes(Residency::RAM,0,c)+([&](){size_t n=0;for(auto id:v)n+=tensorSize(id);return n;})():0;}
+size_t OutOfCoreRuntime::reclaimVRAMPlan(size_t t,bool c){auto v=reclaimPlan(Residency::VRAM,t,c);size_t n=0;for(auto id:v){auto z=tensorSize(id);if(!demoteToRAM(id))break;n+=z;}return n;}
+size_t OutOfCoreRuntime::reclaimPlanActualBytes(const std::vector<TensorId>&v,Residency r)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&residency(id)!=r){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+bool OutOfCoreRuntime::pressureTargetsCanBeReached()const{return pressurePolicyCanSatisfyTargets();}
+bool OutOfCoreRuntime::certifyPressureTargets()const{return pressureTargetsSatisfied()&&validateAccounting()&&validateBudgets();}
+
 } // namespace rawrxd
