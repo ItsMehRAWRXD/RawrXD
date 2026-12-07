@@ -63,6 +63,7 @@ bool DapService::attach(uint32_t processId) {
     if (!DebugActiveProcess(processId)) { lastError_ = "DebugActiveProcess failed"; return false; }
     hProcess_ = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | SYNCHRONIZE, FALSE, processId);
     if (!hProcess_) { DebugActiveProcessStop(processId); return false; }
+    attachedProcessId_ = processId;
     initialized_ = true;
     running_ = true;
     setState(DapState::Running);
@@ -116,6 +117,7 @@ void DapService::stop() {
     running_ = false;
     if (hProcess_) TerminateProcess(hProcess_, 0);
     if (dbgThread_.joinable()) dbgThread_.join();
+    if (attachedProcessId_) { DebugActiveProcessStop(attachedProcessId_); attachedProcessId_ = 0; }
     if (hThread_) CloseHandle(hThread_);
     if (hProcess_) CloseHandle(hProcess_);
     hProcess_ = nullptr;

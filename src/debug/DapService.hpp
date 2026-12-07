@@ -128,6 +128,7 @@ private:
     std::thread dbgThread_;
     std::atomic<bool> running_{false};
     std::map<std::string, uint32_t> breakpoints_;
+    uint32_t attachedProcessId_ = 0;
     std::string lastError_;
 };
 
