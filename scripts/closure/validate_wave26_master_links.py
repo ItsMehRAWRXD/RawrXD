@@ -5,9 +5,9 @@ import pathlib
 import re
 import sys
 
-MASTER = re.compile(r"^- \\[ \\] \\*\\*(\\d{2}\\.\\d{2})\\*\\* (.+)$", re.M)
-HEADER = re.compile(r"^## (Primary|Kicker) B(\\d{3})$", re.M)
-ITEM = re.compile(r"^- \\[([ xX])\\] \\*\\*B(\\d{3})\\.(\\d{2})\\*\\* (\\d{2}\\.\\d{2}) (.+?) \\| proof: (.+)$", re.M)
+MASTER = re.compile(r"^- \[ \] \*\*(\d{2}\.\d{2})\*\* (.+)$", re.M)
+HEADER = re.compile(r"^## (Primary|Kicker) B(\d{3})$", re.M)
+ITEM = re.compile(r"^- \[([ xX])\] \*\*B(\d{3})\.(\d{2})\*\* (\d{2}\.\d{2}) (.+?) \| proof: (.+)$", re.M)
 
 def validate(master, wave):
     original = MASTER.findall(master)
