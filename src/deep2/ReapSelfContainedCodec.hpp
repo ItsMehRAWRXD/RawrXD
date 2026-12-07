@@ -1343,6 +1343,10 @@ public:
     bool isOpen() const noexcept { return file_ != nullptr; }
     const std::string& metadataJson() const noexcept { return metadata_; }
     uint64_t recordCount() const noexcept { return recordCount_; }
+    size_t tensorCount() const noexcept { return tensors_.size(); }
+    const std::string* tensorName(size_t index) const noexcept {
+        return index < tensors_.size() ? &tensors_[index].name : nullptr;
+    }
 
     void setCacheBudgetBytes(uint64_t bytes) {
         std::lock_guard<std::mutex> lock(cacheMutex_);
@@ -2758,12 +2762,18 @@ public:
             return false;
         }
 
+        std::vector<PackageTensorEntry> canonicalTensors;
         try {
+            canonicalTensors = tensors;
+            std::sort(canonicalTensors.begin(), canonicalTensors.end(),
+                [](const PackageTensorEntry& a, const PackageTensorEntry& b) {
+                    return a.name < b.name;
+                });
             std::unordered_set<std::string> names;
-            names.reserve(tensors.size());
+            names.reserve(canonicalTensors.size());
             std::vector<std::pair<uint64_t,uint64_t>> owned;
-            owned.reserve(tensors.size());
-            for (const auto& tensor : tensors) {
+            owned.reserve(canonicalTensors.size());
+            for (const auto& tensor : canonicalTensors) {
                 if (tensor.name.empty() || tensor.name.size() > (1u << 20) ||
                     !ValidUtf8Text(tensor.name.data(), tensor.name.size()) ||
                     !names.insert(tensor.name).second ||
@@ -2866,8 +2876,8 @@ public:
                   writeU64(out, static_cast<uint64_t>(metadataJson.size())) &&
                   (metadataJson.empty() ||
                    std::fwrite(metadataJson.data(), 1, metadataJson.size(), out) == metadataJson.size()) &&
-                  writeU32(out, static_cast<uint32_t>(tensors.size()));
-        for (const auto& tensor : tensors) {
+                  writeU32(out, static_cast<uint32_t>(canonicalTensors.size()));
+        for (const auto& tensor : canonicalTensors) {
             if (!ok) break;
             ok = writeU32(out, static_cast<uint32_t>(tensor.name.size())) &&
                  std::fwrite(tensor.name.data(), 1, tensor.name.size(), out) == tensor.name.size() &&
