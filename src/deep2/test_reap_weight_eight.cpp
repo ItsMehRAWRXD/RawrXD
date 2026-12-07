@@ -3,7 +3,33 @@
 extern "C" float ReapWeightEight(const uint8_t*, const float*, float, float, unsigned, float);
 extern "C" uint32_t ReapWeightScaleMin(const uint8_t*, unsigned);
 extern "C" float ReapWeightBlock(const uint8_t*, const uint8_t*, const float*, const float*);
+extern "C" float ReapWeightHalf(uint32_t);
+extern "C" float ReapWeightRow(const uint8_t*, const float*, unsigned);
+extern "C" void ReapWeightProjection(const uint8_t*, const float*, float*, unsigned, unsigned);
 int main() {
+    if(ReapWeightHalf(0x3c00)!=1.0f || ReapWeightHalf(1)!=0x1p-24f ||
+       ReapWeightHalf(0xc000)!=-2.0f) return 5;
+    uint8_t rows[2*22*144]={};
+    float activation[5632], output[2]={};
+    for(auto& v:activation) v=1.0f;
+    for(unsigned j=0;j<44;++j) {
+        auto* p=rows+j*144;
+        p[1]=0x3c;
+        for(unsigned i=0;i<12;++i) p[4+i]=0x11;
+        for(unsigned i=0;i<128;++i) p[16+i]=j<22?0x11:0x22;
+    }
+    float expected[2]={};
+    for(unsigned r=0;r<2;++r) {
+        for(unsigned k=0;k<22;++k) {
+            const auto* p=rows+(r*22+k)*144;
+            float f[3]={1.0f,0.0f,expected[r]};
+            expected[r]=ReapWeightBlock(p+4,p+16,activation+k*256,f);
+        }
+        if(ReapWeightRow(rows+r*22*144,activation,22)!=expected[r]) return 6;
+    }
+    ReapWeightProjection(rows,activation,output,22,2);
+    if(output[0]!=expected[0] || output[1]!=expected[1]) return 7;
+
     for(unsigned seed=0;seed<256;++seed) {
         uint8_t s[12], p[128];
         float x[256], f[3]={0.125f,0.0625f,0.5f};
