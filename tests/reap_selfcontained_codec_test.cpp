@@ -7,6 +7,8 @@
 #include <cstring>
 #include <vector>
 #include <random>
+#include <chrono>
+#include <string>
 
 using namespace Deep2::ReapSelf;
 
@@ -51,7 +53,9 @@ int main() {
                 raw, c2.payload.size(), c2.records.size(), g_fail);
 
     // ---- Streaming (disk-backed) round-trip: source unavailable after encode ----
-    const std::string base = (std::getenv("TEMP") ? std::getenv("TEMP") : ".") + std::string("\\reap_stream_test");
+    const std::string base = std::string(std::getenv("TEMP") ? std::getenv("TEMP") : ".") +
+        "/reap_stream_test_" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     std::remove((base + ".idx").c_str()); std::remove((base + ".bin").c_str());
     {
         StreamingEncoder se;
@@ -76,17 +80,26 @@ int main() {
         Chk(sd.open(base), "stream decoder open");
         bool exact = true;
         std::vector<uint8_t> out;
+        std::mt19937 rng2(99);
         for (size_t i = 0; i < 2000; ++i) {
-            // regenerate expected deterministically
-            std::vector<uint8_t> b(4096); int kind=(int)(i%5);
-            std::mt19937 rng2(99);
-            // advance rng2 to i-th random draw is complex; instead just check decode succeeds + zero/const/repeat exact
-            if(!sd.resolve((uint64_t)i,out)) { exact=false; break; }
-            if (kind==0) { for(auto v:out) if(v) {exact=false;break;} }
-            else if (kind==1) { for(auto v:out) if(v!=0x5A){exact=false;break;} }
-            else if (kind==2) { for(size_t k=0;k<out.size();++k) if(out[k]!=(uint8_t)(k%32)){exact=false;break;} }
+            // Regenerate ALL source blocks in order. Incompressible random
+            // records and dictionary aliases must be byte-for-byte identical
+            // too; successfully decoding only the easy codecs is not parity.
+            std::vector<uint8_t> expected(4096);
+            const int kind = static_cast<int>(i % 5);
+            if (kind == 1) std::memset(expected.data(), 0x5A, expected.size());
+            else if (kind == 2) {
+                for (size_t k = 0; k < expected.size(); ++k)
+                    expected[k] = static_cast<uint8_t>(k % 32);
+            } else if (kind == 3 || kind == 4) {
+                for (auto& x : expected) x = static_cast<uint8_t>(rng2());
+            }
+            if (!sd.resolve(static_cast<uint64_t>(i), out) || out != expected) {
+                exact = false;
+                break;
+            }
         }
-        Chk(exact, "stream byte-exact (zero/const/repeat)");
+        Chk(exact, "stream byte-exact (all 2000 raw/entropy/dictionary records)");
         Chk(sd.recordCount==2000, "stream record count");
         sd.close();
     }
