@@ -384,7 +384,15 @@ void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& clie
         handleSetVariable(client, req);
     else if (req.command == "source")
         handleSource(client, req);
-    else if (req.command == "disconnect" || req.command == "terminate")
+    else if (req.command == "disconnect") {
+        const bool terminateDebuggee = req.arguments.value("terminateDebuggee", true);
+        if (!terminateDebuggee) {
+            sendResponse(client, req.seq, false, {}, "Native debugger cannot detach without terminating the owned debuggee");
+        } else {
+            handleTerminate(client, req);
+        }
+    }
+    else if (req.command == "terminate")
         handleTerminate(client, req);
     else
     {
