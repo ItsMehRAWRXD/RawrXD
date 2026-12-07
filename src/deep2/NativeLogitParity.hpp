@@ -162,4 +162,33 @@ inline Result Compare(const std::vector<float>& reference,
     return result;
 }
 
+struct SequenceResult {
+    bool valid = false;
+    bool passed = false;
+    std::size_t positions = 0;
+    std::size_t firstFailure = (std::numeric_limits<std::size_t>::max)();
+    double worstAbs = 0.0;
+};
+
+inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& reference,
+                                      const std::vector<std::vector<float>>& candidate,
+                                      const Thresholds& limits = {}) {
+    SequenceResult result;
+    if (reference.empty() || reference.size() != candidate.size()) return result;
+    const auto vocabulary = reference.front().size();
+    result.valid = true;
+    result.passed = true;
+    for (std::size_t i = 0; i < reference.size(); ++i) {
+        const auto r = Compare(reference[i], candidate[i], limits);
+        ++result.positions;
+        result.worstAbs = (std::max)(result.worstAbs, r.maxAbs);
+        if (!r.valid || reference[i].size() != vocabulary) result.valid = false;
+        if (!r.passed || !r.valid || reference[i].size() != vocabulary) {
+            result.passed = false;
+            if (result.firstFailure == (std::numeric_limits<std::size_t>::max)()) result.firstFailure = i;
+        }
+    }
+    return result;
+}
+
 } // namespace RawrXD::Deep2::Parity
