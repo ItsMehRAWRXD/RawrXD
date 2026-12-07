@@ -1461,8 +1461,22 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
         return;
     }
 
-    // Allocate aligned RAM for compressed data
-    size_t allocSize = (t.compressedBytes + config_.pageAlignment - 1) & ~(config_.pageAlignment - 1);
+    // Allocate aligned RAM for compressed data. The previous expression
+    // wrapped for large tensor lengths and silently accepted non-power-of-two
+    // page alignments, admitting a smaller allocation than the memcpy uses.
+    const size_t page = config_.pageAlignment;
+    if (page < alignof(void*) || (page & (page - 1)) != 0 ||
+        t.compressedBytes == 0 ||
+        t.compressedBytes > std::numeric_limits<size_t>::max() - (page - 1)) {
+        fprintf(stderr,
+                "[ElasticResidencyManager] ERROR: invalid compressed allocation geometry for '%s'\\n",
+                t.name.c_str());
+        t.state.store(ResidencyState::Failed);
+        t.inFlightOps.fetch_sub(1);
+        return;
+    }
+    const size_t allocSize =
+        (t.compressedBytes + page - 1) & ~(page - 1);
     if (!ReserveWarmCompressed(allocSize)) {
         EvictLeastRecentlyUsed(allocSize);
         if (!ReserveWarmCompressed(allocSize)) {
