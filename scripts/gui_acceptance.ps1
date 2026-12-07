@@ -20,12 +20,20 @@ $ErrorActionPreference = "Stop"
 
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
 if ($env:OS -ne 'Windows_NT') { throw 'Native GUI acceptance requires interactive Windows' }
-if (-not $PSBoundParameters.ContainsKey('Commit')) {
-    $Commit = (& git -C $root rev-parse --verify HEAD 2>$null)
+# An operator-provided commit label must never certify a different tree.
+# Git HEAD describes the checkout used for the smoke, not proof of executable provenance.
+$checkoutCommit = (& git -C $root rev-parse --verify HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or ([string]$checkoutCommit).Trim() -cnotmatch '^[0-9a-fA-F]{40}$') {
+    throw 'GUI acceptance cannot identify the checkout source commit SHA'
 }
-$Commit = ([string]$Commit).Trim()
-if ($Commit -cnotmatch '^[0-9a-fA-F]{40}$') {
+$checkoutCommit = ([string]$checkoutCommit).Trim().ToLowerInvariant()
+if (-not $PSBoundParameters.ContainsKey('Commit')) { $Commit = $checkoutCommit }
+$Commit = ([string]$Commit).Trim().ToLowerInvariant()
+if ($Commit -cnotmatch '^[0-9a-f]{40}$') {
     throw 'GUI acceptance requires a full source commit SHA'
+}
+if ($Commit -cne $checkoutCommit) {
+    throw 'GUI acceptance source commit does not match checkout HEAD'
 }
 if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "exe not found: $Exe" }
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Exe).Hash
