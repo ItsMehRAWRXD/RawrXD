@@ -334,11 +334,20 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
 bool ElasticResidencyManager::SetPlannedPlacement(const std::string& name,
                                                   int plannedGpu,
                                                   bool pinned) {
+    // -2 = unset; -1 = host; the configured native placement slots are 0..7.
+    // Changing policy while a compute lease or transfer owns this mapping
+    // would silently change the backend selected for a live tensor.
+    if (plannedGpu < -2 || plannedGpu >= 8) return false;
     std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
     auto it = tensors_.find(name);
     if (it == tensors_.end() || !it->second) return false;
-    it->second->plannedGpu = plannedGpu;
-    it->second->policyPinned = pinned;
+    auto& t = *it->second;
+    if (t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) return false;
+    t.plannedGpu = plannedGpu;
+    t.policyPinned = pinned;
     return true;
 }
 
@@ -352,9 +361,13 @@ std::vector<std::string> ElasticResidencyManager::ListTensorNames() const {
 }
 
 int ElasticResidencyManager::GetPlannedGpu(const std::string& name) const {
-    auto t = FindTensor(name);
-    if (!t) return -2;
-    return t->plannedGpu;
+    // plannedGpu is not atomic; keep reads under the writer's eviction lock.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return -2;
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return -2;
+    return it->second->plannedGpu;
 }
 
 // ============================================================================
