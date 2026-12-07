@@ -34,7 +34,7 @@ add_executable(arch_witness_regression
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
 
-foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression)
+foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression beaconism_prediction_regression)
     add_executable(${test_name} "${CMAKE_CURRENT_LIST_DIR}/${test_name}.cpp")
     target_include_directories(${test_name} PRIVATE "${RAWRXD_REPO_ROOT}/src")
     add_test(NAME ${test_name} COMMAND ${test_name})
