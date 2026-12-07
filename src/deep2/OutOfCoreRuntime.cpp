@@ -618,4 +618,20 @@ size_t OutOfCoreRuntime::patchBytes()const{size_t n=0;for(auto id:patchIds()){au
 size_t OutOfCoreRuntime::dirtyStorageBackedBytes()const{return windowBackedDirtyBytes(dirtyTensorIds());}
 size_t OutOfCoreRuntime::dirtyUnbackedBytes()const{return windowUnbackedDirtyBytes(dirtyTensorIds());}
 
+std::vector<TensorId> OutOfCoreRuntime::reclaimCandidates(Residency r,bool cleanFirst)const{auto v=lruOrder(r);std::stable_partition(v.begin(),v.end(),[&](TensorId id){return cleanFirst?!isDirty(id):isDirty(id);});v.erase(std::remove_if(v.begin(),v.end(),[&](TensorId id){return !canEvictSafely(id);}),v.end());return v;}
+std::vector<TensorId> OutOfCoreRuntime::dirtyReclaimCandidates(Residency r)const{auto v=reclaimCandidates(r,false);v.erase(std::remove_if(v.begin(),v.end(),[&](TensorId id){return !isDirty(id);}),v.end());return v;}
+std::vector<TensorId> OutOfCoreRuntime::cleanReclaimCandidates(Residency r)const{auto v=reclaimCandidates(r,true);v.erase(std::remove_if(v.begin(),v.end(),[&](TensorId id){return isDirty(id);}),v.end());return v;}
+size_t OutOfCoreRuntime::reclaimCandidateBytes(Residency r,bool c)const{size_t n=0;for(auto id:reclaimCandidates(r,c)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::reclaimCandidateCount(Residency r,bool c)const{return reclaimCandidates(r,c).size();}
+size_t OutOfCoreRuntime::reclaimableRAMBytes(bool c)const{return reclaimCandidateBytes(Residency::RAM,c);}
+size_t OutOfCoreRuntime::reclaimableVRAMBytes(bool c)const{return reclaimCandidateBytes(Residency::VRAM,c);}
+size_t OutOfCoreRuntime::requiredRAMReclaim(size_t n)const{return n>freeRAMBytes()?n-freeRAMBytes():0;}
+size_t OutOfCoreRuntime::requiredVRAMReclaim(size_t n)const{return n>freeVRAMBytes()?n-freeVRAMBytes():0;}
+bool OutOfCoreRuntime::canReclaimRAM(size_t n)const{return reclaimableRAMBytes(true)>=requiredRAMReclaim(n);}
+bool OutOfCoreRuntime::canReclaimVRAM(size_t n)const{return reclaimableVRAMBytes(true)>=requiredVRAMReclaim(n);}
+size_t OutOfCoreRuntime::reclaimRAMCandidates(size_t n,bool c){size_t freed=0;for(auto id:reclaimCandidates(Residency::RAM,c)){if(freed>=n)break;auto z=tensorSize(id);if(safeEvict(id))freed+=z;}return freed;}
+size_t OutOfCoreRuntime::reclaimVRAMCandidates(size_t n,bool c){size_t freed=0;for(auto id:reclaimCandidates(Residency::VRAM,c)){if(freed>=n)break;auto z=tensorSize(id);if(persistAndDemote(id,Residency::RAM))freed+=z;}return freed;}
+bool OutOfCoreRuntime::pressurePolicyCanSatisfyTargets()const{return reclaimableRAMBytes(true)>=ramOverTargetBytes()&&reclaimableVRAMBytes(true)>=vramOverTargetBytes();}
+size_t OutOfCoreRuntime::pressurePolicyBlockedBytes()const{const auto rr=ramOverTargetBytes(),vr=vramOverTargetBytes(),rc=reclaimableRAMBytes(true),vc=reclaimableVRAMBytes(true);return (rr>rc?rr-rc:0)+(vr>vc?vr-vc:0);}
+
 } // namespace rawrxd
