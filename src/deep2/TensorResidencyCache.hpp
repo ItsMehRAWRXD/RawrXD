@@ -234,17 +234,12 @@ public:
             return resident > cfg_.max_resident_bytes ||
                    map_len > cfg_.max_resident_bytes - resident;
         };
-        if (cfg_.max_resident_bytes != 0 &&
-            over_budget()) {
-            size_t attempts = map_.size();
-            while (attempts-- > 0 &&
-                   (map_.size() >= cfg_.max_active ||
-                    over_budget())) {
-                evict_lru();
-            }
-        } else {
-            size_t attempts = map_.size();
-            while (attempts-- > 0 && map_.size() >= cfg_.max_active) evict_lru();
+        if (cfg_.max_active == 0 ||
+            (cfg_.max_resident_bytes != 0 &&
+             (external_resident_bytes_ > cfg_.max_resident_bytes ||
+              map_len > cfg_.max_resident_bytes - external_resident_bytes_))) return nullptr;
+        while (map_.size() >= cfg_.max_active || over_budget()) {
+            if (!evict_lru()) break;
         }
         if (map_.size() >= cfg_.max_active ||
             (cfg_.max_resident_bytes != 0 &&
@@ -449,20 +444,19 @@ private:
     // Evict the least recently used mapping. Returns true if an entry was
     // evicted, false if no entry could be evicted (all pinned or empty).
     bool evict_lru() {
-        if (lru_.empty()) return false;
-        auto key = lru_.back();
-        auto it = map_.find(key);
-        if (it == map_.end()) { lru_.pop_back(); return true; }
-        if (it->second.refcount > 0) {
-            // Can't evict: in use. Move to front (MRU) — stays resident.
-            lru_.splice(lru_.begin(), lru_, --lru_.end());
-            return false;
+        // Scan from oldest to newest without changing the recency of pinned views.
+        for (auto pos = lru_.end(); pos != lru_.begin();) {
+            --pos;
+            auto it = map_.find(*pos);
+            if (it == map_.end()) { lru_.erase(pos); return true; }
+            if (it->second.refcount != 0) continue;
+            unmap(it->second);
+            ++diagnostics_.evictions;
+            map_.erase(it);
+            lru_.erase(pos);
+            return true;
         }
-        unmap(it->second);
-        ++diagnostics_.evictions;
-        map_.erase(it);
-        lru_.pop_back();
-        return true;
+        return false;
     }
 };
 
