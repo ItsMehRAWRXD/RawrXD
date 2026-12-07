@@ -20,6 +20,7 @@ try {
     if (@($required | Select-Object -Unique).Count -ne $required.Count) {
         throw 'duplicate certification test names'
     }
+    $sourceRevision = $null
     foreach ($name in $required) {
         if ($name -notmatch '^[a-zA-Z0-9_-]+$') {
             $errors.Add("unsafe certification test name: $name")
@@ -38,6 +39,9 @@ try {
             if ($receipt.commit_sha -notmatch '^[0-9a-fA-F]{40}$') {
                 throw 'missing full source revision'
             }
+            $revision = ([string]$receipt.commit_sha).ToLowerInvariant()
+            if ($null -eq $sourceRevision) { $sourceRevision = $revision }
+            elseif ($sourceRevision -cne $revision) { throw 'mixed source revisions in certification receipts' }
             if ($receipt.artifact_sha256 -notmatch '^[0-9a-fA-F]{64}$') {
                 throw 'invalid binary SHA-256'
             }
