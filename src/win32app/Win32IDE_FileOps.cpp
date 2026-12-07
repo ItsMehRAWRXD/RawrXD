@@ -867,13 +867,22 @@ void Win32IDE::loadRecentFiles() {
 }
 
 void Win32IDE::saveRecentFiles() {
-    std::ofstream file(getRecentFilesPath());
-    if (file) {
-        for (const auto& path : m_recentFiles) {
-            file << path << "\n";
-        }
-        file.close();
+    const std::string target = getRecentFilesPath();
+    if (target.empty()) return;
+    std::string serialized;
+    // Keep a small bounded profile file. Do not permit an oversized path or
+    // embedded line break to corrupt the next startup's recent-file menu.
+    for (const auto& path : m_recentFiles) {
+        if (path.empty() || path.find('\n') != std::string::npos ||
+            path.find('\r') != std::string::npos ||
+            path.size() > 32768 || serialized.size() > (1u << 20) - path.size() - 1)
+            continue;
+        serialized.append(path);
+        serialized.push_back('\n');
     }
+    std::string error;
+    if (!writeBinaryFileAtomically(target, serialized, error))
+        LOG_WARNING("[FILE_SAFETY] recent-file profile publication failed");
 }
 
 void Win32IDE::clearRecentFiles() {
