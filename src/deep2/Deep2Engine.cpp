@@ -2443,6 +2443,8 @@ bool Deep2Engine::allocateBuffers()
     ssmX = alignedAlloc(hiddenSize);
     ssmY = alignedAlloc(hiddenSize);
     ssmTemp = alignedAlloc(hiddenSize);
+    ssmYCapacity = ssmY ? hiddenSize : 0;
+    ssmTempCapacity = ssmTemp ? hiddenSize : 0;
     if (ssmState)
     {
         memset(ssmState, 0, config.numLayers * ssmStateDim * sizeof(float));
@@ -2552,6 +2554,7 @@ void Deep2Engine::deallocateBuffers()
     logits = qProj = kProj = vProj = gateBuf = upBuf = layerTemp = nullptr;
     mlaQ_a = mlaKV_a = mlaQ_b = mlaK_b = mlaV_b = mlaK_pe = nullptr;
     ssmState = ssmConvState = ssmX = ssmY = ssmTemp = nullptr;
+    ssmYCapacity = ssmTempCapacity = 0;
     ssmMambaState = ssmMambaConvState = ssmMambaProj = nullptr;
     ssmMambaDInner = 0;
     ssmMambaDState = 0;
@@ -4693,8 +4696,12 @@ const bool romBacked =
             alignedFree(ssmTemp);
             ssmY = alignedAlloc(ssmScratchSize);
             ssmTemp = alignedAlloc(ssmScratchSize);
-            if (ssmY) memset(ssmY, 0, ssmScratchSize * sizeof(float));
-            if (ssmTemp) memset(ssmTemp, 0, ssmScratchSize * sizeof(float));
+            ssmYCapacity = ssmY ? ssmScratchSize : 0;
+            ssmTempCapacity = ssmTemp ? ssmScratchSize : 0;
+            if (!ssmY || !ssmTemp)
+                throw std::runtime_error("Mamba-2 scratch allocation failed");
+            memset(ssmY, 0, ssmScratchSize * sizeof(float));
+            memset(ssmTemp, 0, ssmScratchSize * sizeof(float));
         }
     }
 
@@ -13065,23 +13072,26 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     //   ssmTemp holds yInner[d_inner] → needs dInner floats
     // The constructor pre-allocates with hiddenSize (4096), which is too small
     // for layers with dConvDim=10240 / dInner=8192. Track capacity and reallocate.
-    static size_t ssmYCapacity = 0;
-    static size_t ssmTempCapacity = 0;
 
     const size_t ssmYNeeded = dInner + 2 * groups * groupState;
     if (!ssmY || ssmYCapacity < std::max(dConvDim, ssmYNeeded))
     {
+        const size_t needed = std::max(dConvDim, ssmYNeeded);
+        float* replacement = alignedAlloc(needed);
+        if (!replacement) throw std::runtime_error("Mamba-2 convolution scratch allocation failed");
+        memset(replacement, 0, needed * sizeof(float));
         if (ssmY) alignedFree(ssmY);
-        ssmY = alignedAlloc(std::max(dConvDim, ssmYNeeded));
-        ssmYCapacity = std::max(dConvDim, ssmYNeeded);
-        if (ssmY) memset(ssmY, 0, ssmYCapacity * sizeof(float));
+        ssmY = replacement;
+        ssmYCapacity = needed;
     }
     if (!ssmTemp || ssmTempCapacity < dInner)
     {
+        float* replacement = alignedAlloc(dInner);
+        if (!replacement) throw std::runtime_error("Mamba-2 scan scratch allocation failed");
+        memset(replacement, 0, dInner * sizeof(float));
         if (ssmTemp) alignedFree(ssmTemp);
-        ssmTemp = alignedAlloc(dInner);
+        ssmTemp = replacement;
         ssmTempCapacity = dInner;
-        if (ssmTemp) memset(ssmTemp, 0, ssmTempCapacity * sizeof(float));
     }
     if (!ssmMambaState)
     {
