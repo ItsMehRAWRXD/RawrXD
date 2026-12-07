@@ -148,6 +148,18 @@ struct GQAConfig {
                 "GQA config contains zero dimension");
         }
 
+        // Check multiplication before comparing dimensions: wrapped products
+        // can falsely satisfy geometry or under-allocate the KV cache.
+        const auto limit = (std::numeric_limits<std::size_t>::max)();
+        if (numHeads > limit / headDim ||
+            numKVHeads > limit / headDim) {
+            throw std::runtime_error("GQA head geometry overflows size_t");
+        }
+        const std::size_t cacheWidth = numKVHeads * headDim;
+        if (maxSeqLen > limit / cacheWidth) {
+            throw std::runtime_error("GQA KV cache shape overflows size_t");
+        }
+
         if (numHeads * headDim != hiddenDim) {
             throw std::runtime_error(
                 "GQA invariant failed: numHeads*headDim != hiddenDim");
