@@ -20,7 +20,6 @@
 namespace Deep2
 {
 
-namespace {
 // Capture observers while the manager lock is held; notify after the lock
 // has been destroyed. An observer failure must not strand a live lease.
 class DeferredResidencyCallbacks {
@@ -44,7 +43,6 @@ public:
         }
     }
 };
-}
 
 // ============================================================================
 // Lifecycle
@@ -261,7 +259,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     if (nextGeneration_ == (std::numeric_limits<uint64_t>::max)()) return false;
 
     // Need to map — check capacity and evict if necessary
-    if (!EvictToMakeRoomLocked(AlignedSize(needBytes)))
+    if (!EvictToMakeRoomLocked(AlignedSize(needBytes), observers))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: cannot make room for '%s' (%zu bytes)\n", name.c_str(), needBytes);
         observers.add(cbOnResidencyError_);
@@ -444,11 +442,12 @@ bool ResidencyManager::EvictTensor(const std::string& name)
 
 bool ResidencyManager::EvictToMakeRoom(size_t needBytes)
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
-    return EvictToMakeRoomLocked(needBytes);
+    return EvictToMakeRoomLocked(needBytes, observers);
 }
 
-bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes)
+bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers)
 {
     // Assumes mutex is already held by caller.
     if (!initialized_ || needBytes == 0) return false;
@@ -503,10 +502,8 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes)
         freed += entryBytes;
         totalEvictions_++;
 
-        if (cbOnEvict_)
-            cbOnEvict_(entryBytes);
-        if (cbOnUnmap_)
-            cbOnUnmap_(entryBytes);
+        observers.add(cbOnEvict_, entryBytes);
+        observers.add(cbOnUnmap_, entryBytes);
         ResidencyCounters::OnEvict(entryBytes);
         ResidencyCounters::OnUnmap(entryBytes);
 
@@ -704,7 +701,6 @@ void ResidencyManager::SetCounterCallbacks(std::function<void(size_t)> onAcquire
                                            std::function<void(size_t)> onEvict, std::function<void()> onStaleLease,
                                            std::function<void()> onResidencyError)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
     std::lock_guard<std::mutex> lock(mutex_);
     cbOnAcquire_ = onAcquire;
     cbOnRelease_ = onRelease;

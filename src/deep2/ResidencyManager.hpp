@@ -22,6 +22,7 @@ namespace Deep2 {
 
 // Forward declarations
 class ResidencyManager;
+class DeferredResidencyCallbacks;
 
 // ============================================================================
 // ResidencyLease — RAII wrapper for tensor residency
@@ -246,7 +247,7 @@ private:
     std::function<void()> cbOnResidencyError_;
 
     // Internal helpers (mutex_ held by caller)
-    bool EvictToMakeRoomLocked(size_t needBytes);
+    bool EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers);
     bool MapTensor(const std::string& name, ResidentTensor& entry);
     bool UnmapTensor(const std::string& name, ResidentTensor& entry);
     bool RemapTensor(const std::string& name, ResidentTensor& entry);
