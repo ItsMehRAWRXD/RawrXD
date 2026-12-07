@@ -748,6 +748,7 @@ bool DotBlocked(int kind,
         // 4096-element buffer and returns garbage. When no Q8 buffer was
         // supplied there is no correct CPU path, so fail closed.
         if (!q8_interleaved) {
+            if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
             g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer";
             return false;
         }
@@ -866,7 +867,10 @@ bool DotBlockedOn(int32_t device, int kind,
     }
 
     if (g_force_cpu || force_cpu) {
-        if (!q8_interleaved) { g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer"; return false; }
+        if (!q8_interleaved) {
+            if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
+            g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer"; return false;
+        }
         for (size_t j = 0; j < n_out; ++j) {
             const uint8_t* row = static_cast<const uint8_t*>(wBytes) + j * row_bytes;
             y[j] = cpu(row, q8_interleaved, j);
