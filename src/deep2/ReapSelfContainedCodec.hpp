@@ -2233,38 +2233,38 @@ public:
     bool decodeInto(uint64_t i, uint8_t* out, size_t outBytes, uint32_t depth) {
         if (depth > 64 || !out || !outBytes) return false;
         Record r{}; if (!readRecord(i,r)) return false;
-        if (r.decodedBytes != outBytes) return false;
-        // Memoryless requests do not accumulate persistent access history.
-        if (!memoryless_)
-            beaconism_.recordAccess(Deep2::Beaconism::BlockId{activePackageScope_, i});
-        // G10: in-memory + persistent (disk) reconstructed-record caches.
-        // Strict validation bypasses caches, but must still obey residency admission.
-        const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
-        if (allowCache && recordCacheGet(i, out, outBytes)) return true;
-        bool diskHit=false;
-        if(allowCache && recordDiskCacheEnabled_) {
-            try { diskHit=recordDiskGet(i,out,outBytes); } catch (...) { diskHit=false; }
-        }
-        if (diskHit) {
-            try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
-            return true;
-        }
-        // G12: Beaconism enforced memory admission for the reconstructed block.
-        // Caller owns the output allocation; memoryless reconstruction uses
-        // the existing bounded scratch leases, not a second residency reservation.
-        // A zero package identity is unbound and must never reach admission.
-        if (activePackageScope_ == 0) return false;
+        if (r.decodedBytes != outBytes || activePackageScope_ == 0) return false;
+        // Cached and uncached requests must obey the *same* physical host
+        // admission gate. A cache hit must never bypass backpressure after
+        // a configured memory budget is reduced or a package is closing.
         const Deep2::Beaconism::BlockId id{activePackageScope_,i};
         uint64_t reservation=0;
-        if(beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1)return false;
-        bool ok=false;
-        try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
-        catch (...) { ok=false; }
-        if(!beaconism_.releaseTemporaryHost(id,reservation))return false;
+        if (beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1) return false;
+        if (!memoryless_) beaconism_.recordAccess(id);
+        const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
+        bool fromRam=false, fromDisk=false, ok=false;
+        try {
+            if (allowCache) fromRam=recordCacheGet(i,out,outBytes);
+            if (!fromRam && allowCache && recordDiskCacheEnabled_) {
+                try { fromDisk=recordDiskGet(i,out,outBytes); }
+                catch (...) { fromDisk=false; }
+            }
+            ok = (fromRam || fromDisk) ||
+                 decodeIntoUncached(i,r,out,outBytes,depth);
+        } catch (...) {
+            ok=false;
+        }
+        // Always retire the retained host reservation, including failed
+        // reconstruction and optional cache-read failures.
+        if (!beaconism_.releaseTemporaryHost(id,reservation)) return false;
         if (ok && allowCache) {
-            try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
-            if (recordDiskCacheEnabled_) {
-                try { recordDiskPut(i,out,outBytes); } catch (...) { /* optional cache publication failed */ }
+            if (fromDisk || !fromRam) {
+                try { recordCachePut(i,out,outBytes); }
+                catch (...) { /* optional RAM cache */ }
+            }
+            if (!fromRam && !fromDisk && recordDiskCacheEnabled_) {
+                try { recordDiskPut(i,out,outBytes); }
+                catch (...) { /* optional disk cache */ }
             }
         }
         return ok;
