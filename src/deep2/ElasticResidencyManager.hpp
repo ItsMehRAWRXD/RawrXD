@@ -150,6 +150,8 @@ struct ResidencyTelemetry {
         ghostHits = 0; ghostMisses = 0;
         staleLeaseRejected = 0; leasePinsIssued = 0; evictionLeaseSkips = 0;
         evictionsDeferred = 0;
+        prefetchRequests = 0;
+        prefetchDeferredBeforeWarmup = 0;
     }
 
     void Initialize(int /*numLayers*/, int /*numExperts*/) {
