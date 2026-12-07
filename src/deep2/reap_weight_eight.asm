@@ -27,4 +27,39 @@ low_nibble:
     jb eight_loop
     ret
 ReapWeightEight ENDP
+; uint32_t ReapWeightScaleMin(const uint8_t* scales, unsigned group)
+; Result: scale in low byte, minimum in next byte; invalid group = -1.
+PUBLIC ReapWeightScaleMin
+ReapWeightScaleMin PROC
+    cmp edx, 8
+    jae invalid_group
+    cmp edx, 4
+    jae upper_group
+    movzx eax, BYTE PTR [rcx+rdx]
+    and eax, 63
+    movzx r8d, BYTE PTR [rcx+rdx+4]
+    and r8d, 63
+    shl r8d, 8
+    or eax, r8d
+    ret
+upper_group:
+    movzx eax, BYTE PTR [rcx+rdx+4]
+    mov r8d, eax
+    and eax, 15
+    shr r8d, 4
+    movzx r9d, BYTE PTR [rcx+rdx-4]
+    shr r9d, 6
+    shl r9d, 4
+    or eax, r9d
+    movzx r9d, BYTE PTR [rcx+rdx]
+    shr r9d, 6
+    shl r9d, 4
+    or r8d, r9d
+    shl r8d, 8
+    or eax, r8d
+    ret
+invalid_group:
+    mov eax, -1
+    ret
+ReapWeightScaleMin ENDP
 END
