@@ -372,4 +372,20 @@ bool OutOfCoreRuntime::flushDirtyWindow(const std::vector<TensorId>& ids){for(au
 size_t OutOfCoreRuntime::flushDirtyResidency(Residency r){auto ids=residentTensorIds(r);size_t n=0;for(auto id:ids)if(isDirty(id)&&flushDirty(id))++n;return n;}
 bool OutOfCoreRuntime::persistAndDemote(TensorId id,Residency target){if(isDirty(id)&&!flushDirty(id))return false;if(target==Residency::RAM)return demoteToRAM(id);if(target==Residency::NVMe){if(!isStorageBacked(id))return false;if(hasDeviceBuffer(id)&&!releaseDevice(id))return false;return markNVMe(id);}return target==Residency::VRAM?promoteToGPU(id):false;}
 
+bool OutOfCoreRuntime::patchReplace(PatchId id,const void*d,size_t n){if(!d&&n)return false;std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);if(p==patches_.end())return false;auto t=tensors_.find(p->second.tensor);if(t==tensors_.end()||p->second.offset>t->second.data.size()||n>t->second.data.size()-p->second.offset)return false;p->second.data.assign((const uint8_t*)d,(const uint8_t*)d+n);return true;}
+bool OutOfCoreRuntime::patchResize(PatchId id,size_t n,uint8_t fill){std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);if(p==patches_.end())return false;auto t=tensors_.find(p->second.tensor);if(t==tensors_.end()||p->second.offset>t->second.data.size()||n>t->second.data.size()-p->second.offset)return false;p->second.data.resize(n,fill);return true;}
+bool OutOfCoreRuntime::patchMove(PatchId id,uint64_t off){std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);if(p==patches_.end())return false;auto t=tensors_.find(p->second.tensor);if(t==tensors_.end()||off>t->second.data.size()||p->second.data.size()>t->second.data.size()-off)return false;p->second.offset=off;return true;}
+bool OutOfCoreRuntime::patchRetarget(PatchId id,TensorId tid){std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);auto t=tensors_.find(tid);if(p==patches_.end()||t==tensors_.end()||p->second.offset>t->second.data.size()||p->second.data.size()>t->second.data.size()-p->second.offset)return false;p->second.tensor=tid;return true;}
+bool OutOfCoreRuntime::patchSetKind(PatchId id,PatchKind k){std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);if(p==patches_.end())return false;p->second.kind=k;return true;}
+PatchKind OutOfCoreRuntime::patchKind(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);return p==patches_.end()?PatchKind::Replace:p->second.kind;}
+uint64_t OutOfCoreRuntime::patchOffset(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);auto p=patches_.find(id);return p==patches_.end()?0:p->second.offset;}
+std::vector<PatchId> OutOfCoreRuntime::patchIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<PatchId>v;for(auto&x:patches_)v.push_back(x.first);return v;}
+std::vector<PatchId> OutOfCoreRuntime::tensorPatchIds(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);std::vector<PatchId>v;for(auto&x:patches_)if(x.second.tensor==id)v.push_back(x.first);return v;}
+size_t OutOfCoreRuntime::enabledPatchCount()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&x:patches_)n+=x.second.enabled;return n;}
+size_t OutOfCoreRuntime::disabledPatchCount()const{return patchCount()-enabledPatchCount();}
+size_t OutOfCoreRuntime::tensorPatchCount(TensorId id)const{return tensorPatchIds(id).size();}
+bool OutOfCoreRuntime::enableTensorPatches(TensorId id){auto v=tensorPatchIds(id);for(auto p:v)if(!setPatchEnabled(p,true))return false;return true;}
+bool OutOfCoreRuntime::disableTensorPatches(TensorId id){auto v=tensorPatchIds(id);for(auto p:v)if(!setPatchEnabled(p,false))return false;return true;}
+bool OutOfCoreRuntime::removeTensorPatches(TensorId id){auto v=tensorPatchIds(id);for(auto p:v)if(!removePatch(p))return false;return true;}
+
 } // namespace rawrxd
