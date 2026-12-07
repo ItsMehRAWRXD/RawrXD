@@ -301,5 +301,32 @@ int main() {
           afterRecovery.deviceBytes.size()==2 &&
           afterRecovery.deviceBytes[0]==0 && afterRecovery.deviceBytes[1]==0,
           "QUARANTINE both device budgets fully reconciled");
+    // A preferred GPU is a hint. An exact GPU is a hard placement contract:
+    // do not return a resident allocation owned by a different adapter.
+    ResidencyScheduler strictPlacement;
+    strictPlacement.addDevice("physical0",128,0);
+    strictPlacement.addDevice("physical1",128,0);
+    const BlockId placed{9001,1}, different{9001,2}, overflow{9001,3};
+    uint64_t firstGen=0, secondGen=0, rejectedGen=999;
+    check(strictPlacement.admitExactDevice(placed,64,0,&firstGen)==0 && firstGen,
+          "EXACT_GPU admission reserves chosen physical GPU");
+    check(strictPlacement.admitExactDevice(placed,64,1,&rejectedGen)==-2 &&
+          rejectedGen==0, "EXACT_GPU refuses wrong-GPU duplicate ownership");
+    check(strictPlacement.admitExactDevice(different,64,1,&secondGen)==1 && secondGen,
+          "EXACT_GPU independent second GPU admission");
+    strictPlacement.quarantine(1);
+    check(strictPlacement.admitExactDevice(overflow,32,1,&rejectedGen)==-2 &&
+          rejectedGen==0, "EXACT_GPU no silent fallback when quarantined");
+    check(strictPlacement.admit(overflow,32,1,&rejectedGen)==0 && rejectedGen,
+          "EXACT_GPU legacy preferred fallback still supported");
+    check(strictPlacement.releaseGeneration(placed,firstGen) &&
+          strictPlacement.releaseGeneration(different,secondGen) &&
+          strictPlacement.releaseGeneration(overflow,rejectedGen),
+          "EXACT_GPU all retained owners released");
+    check(strictPlacement.retireGeneration(placed,firstGen) &&
+          strictPlacement.retireGeneration(different,secondGen) &&
+          strictPlacement.retireGeneration(overflow,rejectedGen) &&
+          strictPlacement.accountingSnapshot().reconciled,
+          "EXACT_GPU all physical charges reconcile");
     return failures?1:0;
 }

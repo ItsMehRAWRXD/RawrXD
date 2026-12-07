@@ -33,7 +33,12 @@ $mandatory = @(
 foreach ($required in $mandatory) {
     if (-not $code.Contains($required)) { throw "Missing launcher evidence contract: $required" }
 }
-if ($code.Contains("cmd.exe") -or $code.Contains("ComSpec") -or
+# Do not reject comments mentioning cmd.exe; inspect executable-launch
+# syntax instead. A comment is not a process invocation.
+$tokensReal = @($tokens | Where-Object { $_.Kind -ne 'Comment' })
+$withoutComments = ($tokensReal | ForEach-Object { $_.Text }) -join ' '
+if ($withoutComments -match '(?i)(?:Start-Process|&|Invoke-Expression)\s+(?:-FilePath\s+)?(?:''|")?cmd\.exe\b' -or
+    $withoutComments -match '(?i)\b(?:ComSpec|COMSPEC)\b' -or
     $code.Contains("certification='production'") -or
     $code.Contains('Start-Process -FilePath $exe')) {
     throw 'Mock executable or bypass of canonical launcher detected'
@@ -47,4 +52,30 @@ if ($code.IndexOf('if ($powerShell.ExitCode -ne $nativeCode)') -gt
     $code.IndexOf('RAWRXD_ORIGINAL_LAUNCHER_GUI=PASS')) {
     throw 'PASS emitted before native exit-code propagation proof'
 }
+# Regression: explanatory comments must not trigger executable-launch rejection.
+$commentFixture = '# We intentionally never launch cmd.exe as a stand-in.'
+$probeTokens = $null
+$probeErrors = $null
+[void][Management.Automation.Language.Parser]::ParseInput(
+    $commentFixture,[ref]$probeTokens,[ref]$probeErrors)
+if ($probeErrors.Count -ne 0) { throw 'Comment fixture failed to parse' }
+$commentExecutable = (@($probeTokens | Where-Object { $_.Kind -ne 'Comment' }) |
+    ForEach-Object { $_.Text }) -join ' '
+if ($commentExecutable -match '(?i)\bcmd\.exe\b') {
+    throw 'Comment-only cmd.exe mention falsely rejected'
+}
+# Regression: an actual executable substitution must still be rejected.
+$mockCommand = 'Start-Process -FilePath cmd.exe -PassThru'
+if ($mockCommand -notmatch '(?i)(?:Start-Process|&|Invoke-Expression)\s+(?:-FilePath\s+)?(?:''|")?cmd\.exe\b') {
+    throw 'Actual cmd.exe process substitution escaped static gate'
+}
+# Exercise all regex alternatives and reject harmless similarly named files.
+$commandPattern = '(?i)(?:Start-Process|&|Invoke-Expression)\s+(?:-FilePath\s+)?(?:''|")?cmd\.exe\b'
+foreach ($fixture in @('Start-Process -FilePath cmd.exe -PassThru', '& "CMD.EXE"', "Invoke-Expression 'cmd.exe'")) {
+    if ($fixture -notmatch $commandPattern) { throw "Missed substitution fixture: $fixture" }
+}
+foreach ($fixture in @('Start-Process -FilePath RawrXD.exe', 'Start-Process -FilePath cmdhelper.exe')) {
+    if ($fixture -match $commandPattern) { throw "False substitution fixture: $fixture" }
+}
+if ('$env:ComSpec' -notmatch '(?i)\bComSpec\b') { throw 'ComSpec negative control failed' }
 Write-Output 'ORIGINAL_LAUNCHER_GUI_STATIC_CONTRACT=PASS'
