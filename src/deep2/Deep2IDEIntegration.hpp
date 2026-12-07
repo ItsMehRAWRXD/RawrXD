@@ -143,11 +143,11 @@ public:
                         uint32_t maxTokens = 256);
 
     void Cancel();
-    bool IsReady() const { return m_ready; }
+    bool IsReady() const { return m_ready.load(std::memory_order_acquire); }
     ::Deep2::Deep2Engine* Engine() { return m_engine.get(); }
 
 private:
-    bool m_ready = false;
+    std::atomic<bool> m_ready{false};
     SessionConfig m_config;
     std::atomic<bool> m_cancelled{false};
     std::unique_ptr<::Deep2::Deep2Engine> m_engine;
