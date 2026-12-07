@@ -73,22 +73,31 @@ int main() {
         { std::ofstream file(empty, std::ios::binary | std::ios::trunc); }
         check(!h.open(""), "K1_EMPTY_PATH");
         check(h.size == 0, "K1_EMPTY_PATH_SIZE");
+        check(h.path.empty(), "K1_EMPTY_PATH_IDENTITY");
         check(!h.open(empty), "K1_EMPTY_FILE");
         check(h.size == 0, "K1_EMPTY_FILE_SIZE");
+        check(h.path.empty(), "K1_EMPTY_FILE_IDENTITY");
         check(!h.open(fs::temp_directory_path().string()), "K1_DIRECTORY");
         check(h.size == 0, "K1_DIRECTORY_SIZE");
+        check(h.path.empty(), "K1_DIRECTORY_IDENTITY");
         check(h.open(path.string()), "K1_OPEN_VALID");
         check(h.size == 256 * 1024, "K1_VALID_SIZE");
+        check(h.path == path.string(), "K1_VALID_IDENTITY");
         check(!h.open(path.string()), "K1_DOUBLE_OPEN");
         check(h.size == 256 * 1024, "K1_DOUBLE_OPEN_PRESERVES_SIZE");
+        check(h.path == path.string(), "K1_DOUBLE_OPEN_PRESERVES_IDENTITY");
         ShardHandle moved(std::move(h));
         check(h.size == 0, "K1_MOVED_FROM_SIZE");
+        check(h.path.empty(), "K1_MOVED_FROM_IDENTITY");
         check(moved.size == 256 * 1024, "K1_MOVED_TO_SIZE");
+        check(moved.path == path.string(), "K1_MOVED_TO_IDENTITY");
         moved.close();
         check(moved.size == 0, "K1_CLOSE_RESETS_SIZE");
+        check(moved.path.empty(), "K1_CLOSE_RESETS_IDENTITY");
         check(moved.open(path.string()), "K1_REOPEN");
         moved.close();
         check(moved.size == 0, "K1_RECLOSE");
+        check(moved.path.empty(), "K1_RECLOSE_IDENTITY");
         fs::remove(empty);
     }
 
