@@ -47,6 +47,39 @@ int main() {
     kv.reset();
     check(kv.position == 0 && kv.keyCount == 0,
           "KV cache unload clears stale key count");
+    DecodeState paired{};
+    KVCachePosition pairedKV{};
+    check(rawrxd::deep2::BeginDecodeWithKV(paired, pairedKV, 8, 123),
+          "paired generation begins with matching cache");
+    check(paired.position == 8 && pairedKV.keyCount == 9,
+          "paired begin synchronizes key count");
+    check(rawrxd::deep2::AdvanceDecodeWithKV(paired, pairedKV, 124),
+          "paired generation advances");
+    check(paired.position == 9 && pairedKV.position == 9 &&
+          pairedKV.keyCount == 10 && paired.nextToken == 124,
+          "paired advance synchronizes token and KV metadata");
+    pairedKV.set(1);
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired, pairedKV, 125),
+          "mismatched stale KV position rejected");
+    check(paired.position == 9 && paired.nextToken == 124 &&
+          pairedKV.position == 1, "failed paired advance leaves state unchanged");
+    pairedKV.set(9);
+    check(!rawrxd::deep2::BeginDecodeWithKV(paired, pairedKV, limit, 126),
+          "impossible paired begin rejected");
+    check(paired.position == 9 && paired.nextToken == 124 &&
+          pairedKV.position == 9, "failed paired begin leaves state unchanged");
+    check(rawrxd::deep2::BeginDecodeWithKV(paired, pairedKV, limit - 1, 127),
+          "last possible paired begin");
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired, pairedKV, 128),
+          "paired advance refuses unrepresentable KV boundary");
+    check(paired.position == limit - 1 && pairedKV.keyCount == limit,
+          "paired boundary rejection leaves synchronized state");
+    rawrxd::deep2::RetireDecodeWithKV(paired, pairedKV);
+    check(!paired.initialized && paired.position == 0 && pairedKV.position == 0 &&
+          pairedKV.keyCount == 0, "paired retirement clears token and KV history");
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired, pairedKV, 1),
+          "retired generation cannot be resumed without begin");
+
     std::printf("DEEP2_GENERATION_STATE_FAIL=%d\n", fail);
     return fail ? 1 : 0;
 }
