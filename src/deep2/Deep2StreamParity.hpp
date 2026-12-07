@@ -3,6 +3,7 @@
  * STREAMER_FINAL = LOCAL_ONLY + callback + finalize. ≤99 lines. */
 #include "Deep2Engine.h"
 #include "RawrRunSession.hpp"
+#include "Deep2StreamCompletion.hpp"
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -109,7 +110,7 @@ inline bool Deep2GenerateStream(const char* model_path, const char* prompt,
                    std::chrono::steady_clock::now() - t0)
             .count();
     };
-    eng.generateStream(prompt ? prompt : "", opts,
+    const GenerationResult generation = eng.generateStream(prompt ? prompt : "", opts,
                        [&](int32_t id, const std::string& piece) -> bool {
                            o.streamCallback = 1;
                            ++o.tokensEmitted;
@@ -130,18 +131,28 @@ inline bool Deep2GenerateStream(const char* model_path, const char* prompt,
                        });
     o.wallMs = ms();
     o.finalTextNonempty = o.finalText.empty() ? 0 : 1;
-    o.finalizeStream = 1;
+    // A partial/cancelled engine result must never emit a successful terminal
+    // event just because some tokens already reached the callback.
+    const bool terminalSuccess = StreamCompletionPass(
+        generation.completed, generation.cancelled,
+        generation.generatedTokens, o.tokensEmitted);
+    o.finalizeStream = terminalSuccess ? 1 : 0;
+    if (!terminalSuccess) {
+        o.error = 1;
+        o.err = generation.cancelled ? "generation cancelled" :
+                "generation incomplete or token accounting mismatch";
+    }
     if (cb) {
         Deep2StreamEvent ev{};
-        ev.kind = Deep2StreamEvent::Complete;
-        ev.text = o.finalText.c_str();
+        ev.kind = terminalSuccess ? Deep2StreamEvent::Complete : Deep2StreamEvent::Error;
+        ev.text = terminalSuccess ? o.finalText.c_str() : o.err.c_str();
         ev.token_id = o.tokensEmitted;
         ev.t_ms = o.wallMs;
         cb(&ev, user);
     }
     eng.unloadModel();
     if (obsOut) *obsOut = o;
-    return o.tokensEmitted > 0 && o.error == 0;
+    return terminalSuccess;
 }
 
 } // namespace stream_parity
