@@ -518,7 +518,10 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="xor: missing ','";return false;}
             int a1=regId(rest.substr(0,cm)), b1=regId(rest.substr(cm+1));
             if(a1<0||b1<0){errorMsg="xor: bad reg";return false;}
-            emit8(0x48); emit8(0x31); emit8(0xC0|((a1&7)<<3)|(b1&7)); continue;
+            const uint8_t rex = static_cast<uint8_t>(0x48 |
+                (a1 >= 8 ? 0x04 : 0x00) | (b1 >= 8 ? 0x01 : 0x00));
+            emit8(rex); emit8(0x31);
+            emit8(static_cast<uint8_t>(0xC0|((a1&7)<<3)|(b1&7))); continue;
         }
         errorMsg="unknown mnemonic: "+mnem; return false;
     }
