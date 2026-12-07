@@ -167,9 +167,9 @@ int main() {
     const auto abandoned=root/"abandoned.rxl";
     {
         CaptureWriter w(abandoned,static_cast<uint32_t>(reference.size()),2);
-        Check(std::filesystem::exists(abandoned),"incomplete capture opened");
+        Check(!std::filesystem::exists(abandoned),"incomplete capture hidden from final path");
         Check(w.Append(0,0,reference),"incomplete first frame");
-        Check(std::filesystem::file_size(abandoned)>16,"incomplete contains first frame");
+        Check(!std::filesystem::exists(abandoned),"partial frame never published");
     }
     Check(!std::filesystem::exists(abandoned),"incomplete capture deleted at scope exit");
     const auto partial=root/"partial.rxl";
@@ -198,6 +198,25 @@ int main() {
         Check(w.Append(0,0,reference)&&w.Finish(),"complete capture publishes");
     }
     Check(std::filesystem::exists(retained),"published capture survives destruction");
+    {
+        CaptureWriter duplicate(retained,static_cast<uint32_t>(reference.size()),1);
+        Check(!duplicate.Append(0,0,reference) && !duplicate.Finish(),
+              "existing immutable capture refuses replacement");
+    }
+    Check(std::filesystem::exists(retained),"rejected replacement preserves prior capture");
+    const auto competing=root/"competing.rxl";
+    {
+        CaptureWriter first(competing,static_cast<uint32_t>(reference.size()),1);
+        CaptureWriter second(competing,static_cast<uint32_t>(reference.size()),1);
+        Check(first.Append(0,0,reference)&&second.Append(0,0,reference),
+              "two staged writers can prepare independently");
+        Check(first.Finish(),"first writer publishes completed capture");
+        Check(!second.Finish(),"competing publisher cannot overwrite existing capture");
+    }
+    CaptureReader competitor(competing);LogitFrame winner;
+    Check(competitor.Ready()&&competitor.Next(winner)&&winner.values==reference,
+          "concurrent publication retains first complete writer");
+    Check(competitor.Complete(),"published concurrent capture is complete");
     CaptureReader retainedReader(retained);LogitFrame retainedFrame;
     Check(retainedReader.Ready(),"published capture readable");
     Check(retainedReader.Next(retainedFrame)&&retainedFrame.values==reference,
