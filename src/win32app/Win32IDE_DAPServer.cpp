@@ -414,6 +414,7 @@ void Win32IDE_DAPServer::handleInitialize(DAPClientState& client, const DAP::Req
     responseBody["supportsVariablePaging"] = caps.supportsVariablePaging;
 
     sendResponse(client, req.seq, true, responseBody);
+    sendEvent(client, "initialized", {});
     broadcastOutput("DAP debugger initialized - press F5 to launch", "console");
 }
 
