@@ -101,6 +101,16 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else { throw "Required native smoke binary missing: $smoke" }
 
+      - name: Run REAP, residency budget and debugger regressions
+        if: matrix.config == 'Release' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
+          foreach ($test in @('reap_quant_range_test','rawr_tensor_residency_budget','DapService_test')) {
+            ctest --test-dir $BuildDir -C Release --output-on-failure --no-tests=error -R ('^' + $test + '$')
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Run residency regression
         if: matrix.config == 'Release' && matrix.arch == 'x64'
         shell: pwsh
