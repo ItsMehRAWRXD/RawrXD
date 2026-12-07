@@ -6764,6 +6764,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
              -EvidenceDir "${CMAKE_BINARY_DIR}/gate2_manifest_evidence")
     set_tests_properties(gate2_manifest_consistency PROPERTIES
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    add_custom_target(gate2_verify
+        COMMAND "${CMAKE_CTEST_COMMAND}" -C "$<CONFIG>" --output-on-failure
+            -R "^gate2_manifest_consistency$"
+        DEPENDS RawrXD-CLI-V2 quant_parity_cert kquant_dot_parity
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" USES_TERMINAL VERBATIM)
     message(STATUS "q8k parity harness: Q8_K byte-level verification targets enabled")
 endif()
 
