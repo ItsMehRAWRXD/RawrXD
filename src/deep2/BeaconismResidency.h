@@ -190,11 +190,11 @@ public:
 
     // Temporary host reservations must not survive the decoded block's owner.
     // Perform decrement and final retirement under one lock.
-    bool releaseTemporaryHost(const BlockId& id, uint64_t generation=0) {
+    bool releaseTemporaryHost(const BlockId& id, uint64_t generation) {
         std::lock_guard<std::mutex> lk(mu_);
         auto it=resident_.find(id);
         if(it==resident_.end()||it->second.device!=-1||!it->second.refcount||
-           (generation&&generation!=it->second.generation)||it->second.pending)return false;
+           (!generation||generation!=it->second.generation)||it->second.pending)return false;
         auto& e=it->second;
         if(e.refcount==1){
             if(e.bytes>hostBudget_.ramUsed)return false;
