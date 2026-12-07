@@ -161,6 +161,21 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         std::string mnem = (sp == std::string::npos) ? line : line.substr(0, sp);
         std::string rest = (sp == std::string::npos) ? "" : line.substr(sp + 1);
         if (mnem == "ret") { emit8(0xC3); continue; }
+        if (mnem == "nop") { emit8(0x90); continue; }
+        if (mnem == "int3") { emit8(0xCC); continue; }
+        if (mnem == "clc") { emit8(0xF8); continue; }
+        if (mnem == "stc") { emit8(0xF9); continue; }
+        if (mnem == "cld") { emit8(0xFC); continue; }
+        if (mnem == "std") { emit8(0xFD); continue; }
+        if (mnem == "cli") { emit8(0xFA); continue; }
+        if (mnem == "sti") { emit8(0xFB); continue; }
+        if (mnem == "hlt") { emit8(0xF4); continue; }
+        if (mnem == "leave") { emit8(0xC9); continue; }
+        if (mnem == "pushfq") { emit8(0x9C); continue; }
+        if (mnem == "popfq") { emit8(0x9D); continue; }
+        if (mnem == "syscall") { emit8(0x0F); emit8(0x05); continue; }
+        if (mnem == "ud2") { emit8(0x0F); emit8(0x0B); continue; }
+        if (mnem == "pause") { emit8(0xF3); emit8(0x90); continue; }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -237,7 +252,22 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         size_t sp = line.find_first_of(" \t");
         std::string mnem = (sp==std::string::npos)?line:line.substr(0,sp);
         std::string rest = (sp==std::string::npos)?"":line.substr(sp+1);
-        if (mnem=="ret") { emit8(0xC3); continue; }
+        if (mnem=="ret"){ emit8(0xC3); continue;}
+        if (mnem=="nop"){ emit8(0x90); continue;}
+        if (mnem=="int3"){ emit8(0xCC); continue;}
+        if (mnem=="clc"){ emit8(0xF8); continue;}
+        if (mnem=="stc"){ emit8(0xF9); continue;}
+        if (mnem=="cld"){ emit8(0xFC); continue;}
+        if (mnem=="std"){ emit8(0xFD); continue;}
+        if (mnem=="cli"){ emit8(0xFA); continue;}
+        if (mnem=="sti"){ emit8(0xFB); continue;}
+        if (mnem=="hlt"){ emit8(0xF4); continue;}
+        if (mnem=="leave"){ emit8(0xC9); continue;}
+        if (mnem=="pushfq"){ emit8(0x9C); continue;}
+        if (mnem=="popfq"){ emit8(0x9D); continue;}
+        if (mnem=="syscall"){ emit8(0x0F); emit8(0x05); continue;}
+        if (mnem=="ud2"){ emit8(0x0F); emit8(0x0B); continue;}
+        if (mnem=="pause"){ emit8(0xF3); emit8(0x90); continue;}
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
