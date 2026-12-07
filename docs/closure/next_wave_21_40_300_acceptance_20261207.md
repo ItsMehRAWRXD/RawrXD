@@ -22,6 +22,18 @@
 | Expanded IDE | NW26-11 observe real native window | NW28-14 AI edit execution | NW28-15 AI → edit → compile → debug E2E |
 | Production release | NW30-03 source SHA required | NW30-14 immutable manifest | NW40-15 production release authority |
 
+## Current open-PR overlap audit (GitHub snapshot, 2026-12-07)
+
+This is a **read-only changed-path intersection inventory**, not an assertion that the patches can merge or pass CI. Paths were inspected from open pull-request file lists. It must be recomputed when the target branch moves.
+
+- **#151 ↔ #155:** `src/deep2/ReapSelfContainedCodec.hpp` — preserve the newer decoder and selectively transplant only missing changes.
+- **#151 ↔ #172:** `src/deep2/ArchCertAuthority.hpp` — reconcile architecture witnesses before applying older source.
+- **#160 ↔ #172:** `src/deep2/ReapTensorBounds.hpp`, `tests/reap_tensor_bounds_test.cpp` — rebase or drop duplicate bounds fixes.
+- **#166 ↔ #177:** `scripts/gui_acceptance.ps1`, `scripts/test_gui_acceptance_gate.ps1`, `src/deep2/BeaconismResidency.h`, `tests/closure_wave/beaconism_completion_regression.cpp` — integrated descendant must win only after diff-level audit.
+- **#179:** no direct changed-path intersections with the examined PRs #151/#155/#160/#164/#165/#166/#169/#172/#173/#175/#177. This **does not** establish CI success, runtime independence or safety from new incoming commits.
+
+**Required merge protocol:** freeze each PR's head SHA, fetch the live integration base, compare the merge base and all changed paths, distinguish upstream-equivalent changes from unique work, merge/rebase without force-pushing, then rerun acceptance on the final integrated SHA.
+
 ## Primary 10 batches — 150 targets
 
 ### Batch 21 — Merge serialization (primary, 15)
