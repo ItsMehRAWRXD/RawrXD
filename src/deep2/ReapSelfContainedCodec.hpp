@@ -1350,9 +1350,13 @@ public:
     bool isOpen() const noexcept { return file_ != nullptr; }
     const std::string& metadataJson() const noexcept { return metadata_; }
     uint64_t recordCount() const noexcept { return recordCount_; }
-    size_t tensorCount() const noexcept { return tensors_.size(); }
-    const std::string* tensorName(size_t index) const noexcept {
-        return index < tensors_.size() ? &tensors_[index].name : nullptr;
+    size_t tensorCount() const {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        return tensors_.size();
+    }
+    std::string tensorName(size_t index) const {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        return index < tensors_.size() ? tensors_[index].name : std::string{};
     }
 
     void setCacheBudgetBytes(uint64_t bytes) {
