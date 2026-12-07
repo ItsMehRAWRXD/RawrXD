@@ -170,7 +170,18 @@ public:
 #endif
     }
 
-    ~TensorResidencyCache() { clear(); }
+    // During normal operation, clear() must reject pinned mappings. At object
+    // destruction no lease may outlive the cache, so reclaim every OS view
+    // even if a caller violated that lifetime contract. This prevents
+    // process-long mapping leaks when clear() correctly fails closed.
+    ~TensorResidencyCache() {
+        if (!clear()) {
+            std::lock_guard<std::mutex> lk(m_);
+            for (auto& kv : map_) unmap(kv.second);
+            map_.clear();
+            lru_.clear();
+        }
+    }
 
     // Register a shard path. Must be called before any acquire on that shard.
     bool register_shard(uint32_t idx, const std::string& path) {
