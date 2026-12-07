@@ -199,7 +199,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     const size_t needBytes = srcIt->second.tensorBytes;
 
     // Check oversize policy
-    if (needBytes > config_.maxResidentBytes && config_.oversizePolicy == ResidencyConfig::OversizePolicy::Fail)
+    if (AlignedSize(needBytes) > config_.maxResidentBytes && config_.oversizePolicy == ResidencyConfig::OversizePolicy::Fail)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: tensor '%s' (%zu bytes) exceeds maxResidentBytes (%zu)\n",
                 name.c_str(), needBytes, config_.maxResidentBytes);
@@ -218,6 +218,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
             entry.state == TensorResidencyState::EvictPending)
         {
             // Reuse existing mapping
+            if (entry.leaseCount == (std::numeric_limits<size_t>::max)()) return false;
             entry.leaseCount++;
             entry.state = TensorResidencyState::Computing;
             entry.lastUseSequence = ++useSequence_;
@@ -280,7 +281,14 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
         }
     }
 
-    residents_[name] = entry;
+    try {
+        // Allocate the registry node before transferring ownership of the view.
+        auto it = residents_.try_emplace(name).first;
+        it->second = std::move(entry);
+    } catch (...) {
+        UnmapTensor(name, entry);
+        throw;
+    }
     currentResidentBytes_ += entry.mappedBytes;
     totalAcquires_++;
     totalRemaps_++;
@@ -468,7 +476,7 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes)
         if (resIt == residents_.end())
             continue;
         ResidentTensor& entry = resIt->second;
-        if (entry.state != TensorResidencyState::EvictPending)
+        if (entry.state != TensorResidencyState::EvictPending || entry.leaseCount != 0)
             continue;
 
         size_t entryBytes = entry.mappedBytes;
@@ -618,69 +626,15 @@ bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
     if (!src.sourceData) return false;
 
 #ifdef _WIN32
-    // Windows: Use MapViewOfFile for true memory-mapped I/O
-    if (src.sourceData)
-    {
-        // Source data is in memory — allocate aligned buffer and copy
-        entry.data = _aligned_malloc(entry.mappedBytes, config_.pageAlignment);
-        if (!entry.data)
-        {
-            fprintf(stderr, "[ResidencyManager] ERROR: _aligned_malloc failed for '%s' (%zu bytes)\n", name.c_str(),
-                    entry.mappedBytes);
-            return false;
-        }
-        memcpy(entry.data, src.sourceData, entry.tensorBytes);
-        if (entry.mappedBytes > entry.tensorBytes)
-        {
-            memset(static_cast<uint8_t*>(entry.data) + entry.tensorBytes, 0, entry.mappedBytes - entry.tensorBytes);
-        }
-    }
-    else
-    {
-        // File-backed mapping
-        HANDLE hFile = INVALID_HANDLE_VALUE;
-        HANDLE hMapping = nullptr;
-
-        // Open the file (assumes file path is stored in config or source)
-        // For now, fall back to aligned heap allocation
-        entry.data = _aligned_malloc(entry.mappedBytes, config_.pageAlignment);
-        if (!entry.data)
-        {
-            fprintf(stderr, "[ResidencyManager] ERROR: _aligned_malloc failed for '%s' (%zu bytes)\n", name.c_str(),
-                    entry.mappedBytes);
-            return false;
-        }
-        memset(entry.data, 0, entry.mappedBytes);
-    }
+    entry.data = _aligned_malloc(entry.mappedBytes, config_.pageAlignment);
 #else
-    // Linux/macOS: Use mmap for true memory-mapped I/O
-    if (src.sourceData)
-    {
-        entry.data = aligned_alloc(config_.pageAlignment, entry.mappedBytes);
-        if (!entry.data)
-        {
-            fprintf(stderr, "[ResidencyManager] ERROR: aligned_alloc failed for '%s' (%zu bytes)\n", name.c_str(),
-                    entry.mappedBytes);
-            return false;
-        }
-        memcpy(entry.data, src.sourceData, entry.tensorBytes);
-        if (entry.mappedBytes > entry.tensorBytes)
-        {
-            memset(static_cast<uint8_t*>(entry.data) + entry.tensorBytes, 0, entry.mappedBytes - entry.tensorBytes);
-        }
-    }
-    else
-    {
-        entry.data = aligned_alloc(config_.pageAlignment, entry.mappedBytes);
-        if (!entry.data)
-        {
-            fprintf(stderr, "[ResidencyManager] ERROR: aligned_alloc failed for '%s' (%zu bytes)\n", name.c_str(),
-                    entry.mappedBytes);
-            return false;
-        }
-        memset(entry.data, 0, entry.mappedBytes);
-    }
+    entry.data = aligned_alloc(config_.pageAlignment, entry.mappedBytes);
 #endif
+    if (!entry.data) return false;
+    memcpy(entry.data, src.sourceData, entry.tensorBytes);
+    if (entry.mappedBytes > entry.tensorBytes)
+        memset(static_cast<uint8_t*>(entry.data) + entry.tensorBytes, 0,
+               entry.mappedBytes - entry.tensorBytes);
 
     return true;
 }
