@@ -702,9 +702,29 @@ PatchResult GGUFServerHotpatch::cloneTensor(const QString& sourceTensor, const Q
 PatchResult GGUFServerHotpatch::swapTensors(const QString& tensor1, const QString& tensor2)
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(tensor1) || !m_tensorOffsets.contains(tensor2) ||
+        !m_tensorSizes.contains(tensor1) || !m_tensorSizes.contains(tensor2))
+        return PatchResult::error(8005, "Unknown tensor in swap");
+    const size_t size1 = m_tensorSizes.value(tensor1);
+    const size_t size2 = m_tensorSizes.value(tensor2);
+    if (size1 != size2) return PatchResult::error(8011, "Tensor swap requires equal byte extents");
+    if (size1 > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return PatchResult::error(8012, "Tensor extent exceeds QByteArray addressability");
+    const size_t off1 = m_tensorOffsets.value(tensor1);
+    const size_t off2 = m_tensorOffsets.value(tensor2);
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (off1 > modelSize || size1 > modelSize - off1 || off2 > modelSize || size2 > modelSize - off2)
+        return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+    if (off1 == off2 || size1 == 0) return PatchResult::ok("Tensors already share identical storage");
+    const QByteArray first(m_modelData.constData() + off1, static_cast<int>(size1));
+    const QByteArray second(m_modelData.constData() + off2, static_cast<int>(size2));
+    std::memcpy(m_modelData.data() + off1, second.constData(), size1);
+    std::memcpy(m_modelData.data() + off2, first.constData(), size1);
+    m_stats.bytesPatched += static_cast<qint64>(size1) * 2;
+    m_stats.patchesApplied += 2;
     qInfo() << "[GGUFServerHotpatch] Swapped tensors:" << tensor1 << "and" << tensor2;
-    m_stats.patchesApplied++;
-    return PatchResult::ok("Tensors swapped successfully");
+    return PatchResult::ok("Tensors swapped successfully", static_cast<qint64>(size1) * 2);
 }
 
 PatchResult GGUFServerHotpatch::applyMemoryPatch(const QHash<size_t, QByteArray>& patches)
