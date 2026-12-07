@@ -326,4 +326,20 @@ size_t OutOfCoreRuntime::spillCleanToNVMe(size_t target){size_t n=0;for(auto id:
 size_t OutOfCoreRuntime::demoteGPUToRAM(size_t target){size_t n=0;for(auto id:lruOrder(Residency::VRAM)){if(n>=target)break;size_t b=tensorSize(id);if(demoteToRAM(id))n+=b;}return n;}
 bool OutOfCoreRuntime::applyPressurePolicy(double rh,double vh){if(vramBudgetBytes_&&vramPressure()>vh)demoteGPUToRAM(vramUsed_-size_t(vramBudgetBytes_*vh));if(ramBudgetBytes_&&ramPressure()>rh)spillCleanToNVMe(ramUsed_-size_t(ramBudgetBytes_*rh));return ramPressure()<=rh&&vramPressure()<=vh;}
 
+bool OutOfCoreRuntime::pin(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.pinned=true;return true;}
+bool OutOfCoreRuntime::unpin(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.pinned=false;return true;}
+bool OutOfCoreRuntime::isPinned(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.pinned;}
+size_t OutOfCoreRuntime::pinnedCount()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)n+=kv.second.pinned?1:0;return n;}
+size_t OutOfCoreRuntime::pinnedBytes()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)if(kv.second.pinned)n+=kv.second.descriptor.size;return n;}
+bool OutOfCoreRuntime::setPressureTargets(double r,double v){if(r<=0||r>1||v<=0||v>1)return false;std::lock_guard<std::mutex>l(mutex_);ramPressureTarget_=r;vramPressureTarget_=v;return true;}
+double OutOfCoreRuntime::ramPressureTarget()const{std::lock_guard<std::mutex>l(mutex_);return ramPressureTarget_;}
+double OutOfCoreRuntime::vramPressureTarget()const{std::lock_guard<std::mutex>l(mutex_);return vramPressureTarget_;}
+size_t OutOfCoreRuntime::enforcePressureTargets(){size_t before=ramUsed()+vramUsed();applyPressurePolicy(ramPressureTarget(),vramPressureTarget());size_t after=ramUsed()+vramUsed();return before>after?before-after:0;}
+bool OutOfCoreRuntime::automaticEviction()const{std::lock_guard<std::mutex>l(mutex_);return automaticEviction_;}
+void OutOfCoreRuntime::setAutomaticEviction(bool e){std::lock_guard<std::mutex>l(mutex_);automaticEviction_=e;}
+uint64_t OutOfCoreRuntime::touchClock()const{std::lock_guard<std::mutex>l(mutex_);return touchClock_;}
+bool OutOfCoreRuntime::beginStep(TensorId id,Backend b,size_t lookahead){if(automaticEviction())enforcePressureTargets();if(!prepareForExecution(id,b))return false;prefetchAfter(id,lookahead,b);return true;}
+bool OutOfCoreRuntime::endStep(TensorId id,Residency target){touch(id);return retireAfterExecution(id,target);}
+size_t OutOfCoreRuntime::runSequential(const std::vector<TensorId>&ids,Backend b,size_t lookahead,Residency target){size_t n=0;for(auto id:ids){if(!beginStep(id,b,lookahead)||!executePrepared(id))break;++n;if(!isPinned(id))endStep(id,target);}return n;}
+
 } // namespace rawrxd
