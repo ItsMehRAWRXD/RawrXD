@@ -188,6 +188,30 @@ bool packageWriterRoundTrip(const std::filesystem::path& path) {
         encoder.payload, encoder.records, error);
 }
 
+bool packageWriterCanonicalCatalog(const std::filesystem::path& path) {
+    const uint8_t first = 0x12, second = 0x34;
+    Deep2::ReapSelf::Encoder encoder;
+    encoder.encodeBlock(&first, 1);
+    encoder.encodeBlock(&second, 1);
+    const std::vector<Deep2::ReapSelf::PackageTensorEntry> tensors{
+        {"zeta", 1, 1}, {"alpha", 0, 1}
+    };
+    std::string error;
+    if (!Deep2::ReapSelf::PackageWriter::write(path.string(), R"({"tensors":[]})",
+            tensors, encoder.payload, encoder.records, error)) return false;
+    Deep2::ReapSelf::PackageReader reader;
+    if (!reader.open(path.string(), error)) return false;
+    const auto* firstName = reader.tensorName(0);
+    const auto* secondName = reader.tensorName(1);
+    std::array<uint8_t, 2> decoded{};
+    const bool ok = reader.tensorCount() == 2 && firstName && secondName &&
+        *firstName == "alpha" && *secondName == "zeta" &&
+        reader.readLogicalRange(0, decoded.size(), decoded.data(), error) &&
+        decoded[0] == first && decoded[1] == second;
+    reader.close();
+    return ok;
+}
+
 bool crossBlockRangeWithinScratchBudget(const std::filesystem::path& path) {
     constexpr uint32_t blockBytes = 32768;
     constexpr uint64_t rangeOffset = blockBytes - 1;
@@ -328,6 +352,10 @@ int main() {
     const auto writerPath = root / (stem + "-writer.reapsc");
     check("production-package-writer-reader-roundtrip", packageWriterRoundTrip(writerPath));
     { std::error_code ec; std::filesystem::remove(writerPath, ec); }
+    const auto canonicalWriterPath = root / (stem + "-canonical-writer.reapsc");
+    check("writer-canonicalizes-tensor-directory-order",
+          packageWriterCanonicalCatalog(canonicalWriterPath));
+    { std::error_code ec; std::filesystem::remove(canonicalWriterPath, ec); }
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
