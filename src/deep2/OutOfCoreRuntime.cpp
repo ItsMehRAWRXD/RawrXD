@@ -650,4 +650,20 @@ bool OutOfCoreRuntime::validateRuntimeBeforeExecution(const std::vector<TensorId
 bool OutOfCoreRuntime::validateRuntimeAfterExecution(const std::vector<TensorId>&v,Residency r)const{return certifyRetirement(v,r)&&runtimeCoherent();}
 bool OutOfCoreRuntime::validateRuntimeForShutdown()const{return certifyRuntimeState()&&dirtyCount()==0&&pinnedCount()==0;}
 
+bool OutOfCoreRuntime::retireWindowPreflight(const std::vector<TensorId>&v,Residency r)const{return !v.empty()&&!windowHasDuplicates(v)&&windowAllPresent(v)&&canRetireWindow(v,r)&&windowAllDirtyPersistable(v);}
+bool OutOfCoreRuntime::retireWindowCommit(const std::vector<TensorId>&v,Residency r){if(!retireWindowPreflight(v,r))return false;return retireWindow(v,r);}
+bool OutOfCoreRuntime::windowAllUnpinned(const std::vector<TensorId>&v)const{for(auto id:v)if(!hasTensor(id)||isPinned(id))return false;return true;}
+bool OutOfCoreRuntime::windowAllPinned(const std::vector<TensorId>&v)const{if(v.empty())return false;for(auto id:v)if(!hasTensor(id)||!isPinned(id))return false;return true;}
+size_t OutOfCoreRuntime::windowPinnedCountExact(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=hasTensor(id)&&isPinned(id)?1:0;return n;}
+size_t OutOfCoreRuntime::windowUnpinnedCountExact(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=hasTensor(id)&&!isPinned(id)?1:0;return n;}
+size_t OutOfCoreRuntime::windowDirtyStorageBytes(const std::vector<TensorId>&v)const{return windowBackedDirtyBytes(v);}
+size_t OutOfCoreRuntime::windowDirtyUnbackedBytes(const std::vector<TensorId>&v)const{return windowUnbackedDirtyBytes(v);}
+size_t OutOfCoreRuntime::windowDirtyPersistableCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=hasTensor(id)&&isDirty(id)&&canPersist(id)?1:0;return n;}
+size_t OutOfCoreRuntime::windowDirtyUnpersistableCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=hasTensor(id)&&isDirty(id)&&!canPersist(id)?1:0;return n;}
+bool OutOfCoreRuntime::windowAllDirtyPersistable(const std::vector<TensorId>&v)const{for(auto id:v)if(!hasTensor(id)||(isDirty(id)&&!canPersist(id)))return false;return true;}
+bool OutOfCoreRuntime::windowAllStorageRangesValid(const std::vector<TensorId>&v)const{return windowAllStorageValid(v);}
+bool OutOfCoreRuntime::windowAllRetired(const std::vector<TensorId>&v,Residency r)const{return windowRetiredTo(v,r);}
+bool OutOfCoreRuntime::windowRetirementAtomicPreconditions(const std::vector<TensorId>&v,Residency r)const{return retireWindowPreflight(v,r)&&validateAccounting()&&validateBudgets();}
+bool OutOfCoreRuntime::certifyWindowRetirement(const std::vector<TensorId>&v,Residency r)const{return windowAllRetired(v,r)&&windowAllUnpinned(v)&&windowInvalidTensorCount(v)==0&&validateAccounting()&&validateBudgets();}
+
 } // namespace rawrxd
