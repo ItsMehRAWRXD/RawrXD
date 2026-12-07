@@ -16,6 +16,7 @@
 #include <cstring>
 #include <algorithm>
 #include <stdexcept>
+#include <limits>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -254,7 +255,22 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         request.byteLength > tensor->compressedBytes - request.byteOffset)
         return tensor ? AcquireStatus::Failed : AcquireStatus::NotFound;
 
+    // Validate the complete logical address before either host allocation or
+    // native device reconstruction. Both the physical offset addition and
+    // round-up to the allocation granularity can otherwise wrap.
+    if (request.byteLength > static_cast<uint64_t>(std::numeric_limits<size_t>::max()) ||
+        static_cast<uint64_t>(tensor->fileOffset) >
+            std::numeric_limits<uint64_t>::max() - request.byteOffset)
+        return AcquireStatus::Failed;
+    const uint64_t absoluteOffset =
+        static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset;
     const size_t alignment = request.alignment;
+    if ((alignment & (alignment - 1)) != 0)
+        return AcquireStatus::Failed;
+    const size_t requestedBytes = static_cast<size_t>(request.byteLength);
+    if (requestedBytes > std::numeric_limits<size_t>::max() - (alignment - 1))
+        return AcquireStatus::Failed;
+
     // BOT12 ER11/ER13: device-native acquisition BEFORE host allocation. A
     // device request never allocates host memory or reads back; it publishes a
     // device-backed handle from ReadDeviceSpans. Strict-native fails closed when
@@ -263,11 +279,15 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         if (!physicalBackend_ || !physicalBackend_->HasNativeDeviceAcquisition())
             return AcquireStatus::Failed;
         std::vector<vwa::IPhysicalBackend::DeviceSpan> spans;
-        if (!physicalBackend_->ReadDeviceSpans(
-                tensor->shardId,
-                static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset,
-                request.byteLength, spans) || spans.empty())
+        const bool acquired = physicalBackend_->ReadDeviceSpans(
+            tensor->shardId, absoluteOffset, request.byteLength, spans);
+        if (!acquired || spans.empty()) {
+            // Backends may have produced a partial owned span set before
+            // reporting failure. Release anything already acquired.
+            for (const auto& span : spans)
+                if (span.lease >= 0) physicalBackend_->ReleaseDeviceLease(span.lease);
             return AcquireStatus::Failed;
+        }
         const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
         RangeLease owned;
         owned.bytes = static_cast<size_t>(request.byteLength);
@@ -304,7 +324,7 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         out.ready = true;
         return AcquireStatus::Ready;
     }
-    const size_t reserved = (static_cast<size_t>(request.byteLength) + alignment - 1) /
+    const size_t reserved = (requestedBytes + alignment - 1) /
                             alignment * alignment;
     if (reserved == 0 || !ReserveWarmCompressed(reserved)) {
         EvictLeastRecentlyUsed(reserved);
@@ -324,7 +344,7 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         ok = true;
     } else if (physicalBackend_) {
         ok = physicalBackend_->Read(tensor->shardId,
-                                    static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset,
+                                    absoluteOffset,
                                     request.byteLength, data);
     }
     if (!ok) {
