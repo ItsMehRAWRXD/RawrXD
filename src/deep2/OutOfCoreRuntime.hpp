@@ -248,6 +248,21 @@ public:
     size_t largestTensorBytes() const;
     TensorId largestTensor() const;
     RuntimeStats recomputeStats() const;
+    bool prefetchNext(TensorId current, Backend backend);
+    size_t prefetchWindow(TensorId first, size_t count, Backend backend);
+    std::vector<TensorId> orderedTensorIds() const;
+    TensorId nextTensor(TensorId current) const;
+    TensorId previousTensor(TensorId current) const;
+    bool ensureRAM(TensorId id);
+    bool ensureVRAM(TensorId id);
+    bool ensureNVMe(TensorId id);
+    bool prepareForExecution(TensorId id, Backend backend);
+    bool executePrepared(TensorId id);
+    bool retireAfterExecution(TensorId id, Residency target);
+    size_t retireBefore(TensorId id, Residency target);
+    size_t prefetchAfter(TensorId id, size_t count, Backend backend);
+    bool canExecute(TensorId id, Backend backend) const;
+    Residency preferredResidency(Backend backend) const;
 
 private:
     struct TensorEntry {
