@@ -3,6 +3,7 @@ param(
     [ValidateSet('ide','cli')][string]$Mode = 'ide',
     [string]$BuildDir = (Join-Path $PSScriptRoot 'build_native'),
     [ValidateSet('Debug','Release','RelWithDebInfo','MinSizeRel')][string]$Configuration = 'Release',
+    [switch]$ResolveOnly,
     [Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments
 )
 $ErrorActionPreference = 'Stop'
@@ -14,6 +15,7 @@ foreach ($dir in $dirs) {
         $candidate = Join-Path $dir $name
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $candidate = (Resolve-Path -LiteralPath $candidate).ProviderPath
+            if ($ResolveOnly) { Write-Output $candidate; exit 0 }
             $LASTEXITCODE = 0
             Push-Location $PSScriptRoot
             try {
