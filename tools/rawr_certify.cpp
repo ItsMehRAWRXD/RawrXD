@@ -39,7 +39,9 @@ static bool Sha256File(const std::string& path, std::string& hexOut) {
     std::vector<unsigned char> buf(1 << 20);
     DWORD n = 0;
     bool ok = true;
-    while (ReadFile(h, buf.data(), (DWORD)buf.size(), &n, nullptr) && n > 0) {
+    for (;;) {
+        if (!ReadFile(h, buf.data(), (DWORD)buf.size(), &n, nullptr)) { ok = false; break; }
+        if (n == 0) break;
         if (BCryptHashData(hash, buf.data(), n, 0) != 0) { ok = false; break; }
     }
     if (ok) {
@@ -140,20 +142,24 @@ struct GateResult {
 
 static bool RunTest(const std::string& exe, GateResult& g) {
     g.sha256.clear();
-    Sha256File(exe, g.sha256);                          // C04
+    if (!Sha256File(exe, g.sha256)) return false;       // C04
     g.imports = PeImports(exe);                         // C06
 
     STARTUPINFOA si = { sizeof(si) };
     PROCESS_INFORMATION pi = {};
     HANDLE hOutR = nullptr, hOutW = nullptr;
-    CreatePipe(&hOutR, &hOutW, nullptr, 0);
+    SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    if (!CreatePipe(&hOutR, &hOutW, &sa, 0)) return false;
+    if (!SetHandleInformation(hOutR, HANDLE_FLAG_INHERIT, 0)) {
+        CloseHandle(hOutR); CloseHandle(hOutW); return false;
+    }
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdOutput = hOutW;
     si.hStdError = hOutW;
     std::vector<char> cmd(exe.begin(), exe.end());
     cmd.push_back('\0');
     std::string dir = exe.substr(0, exe.find_last_of("\\/"));
-    if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, TRUE,
+    if (!CreateProcessA(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
                         CREATE_NO_WINDOW, nullptr,
                         dir.empty() ? nullptr : dir.c_str(), &si, &pi)) {
         CloseHandle(hOutR); CloseHandle(hOutW);
@@ -303,7 +309,7 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--manifest" && i + 1 < argc) manifestPath = argv[++i];
         else args.emplace_back(argv[i]);
     }
-    if (args.empty()) {
+    if (args.size() < 2) {
         std::printf("usage: rawr_certify [--manifest out.json] <shipping.exe> <test1.exe> ...\n");
         return 2;
     }
@@ -327,7 +333,7 @@ int main(int argc, char** argv) {
                     g.sha256.empty() ? "-" : g.sha256.substr(0, 12).c_str());
     }
 
-    bool allPass = haveSha;
+    bool allPass = haveSha && !gates.empty() && gitSha.size() == 40 && !dirty;
     for (const auto& g : gates) if (!g.passed) allPass = false;
 
     FILE* f = std::fopen(manifestPath.c_str(), "w");
