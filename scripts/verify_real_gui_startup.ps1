@@ -1,0 +1,99 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+Launch the actual RawrXD native GUI and verify it presents a top-level window.
+.DESCRIPTION
+Interactive Windows workstation acceptance tool. Never substitutes cmd.exe for
+the IDE; never runs automatically in headless CI. This is a smoke receipt only,
+not an end-to-end IDE/Deep2 or GPU certification.
+#>
+[CmdletBinding()]
+param(
+    [string]$BuildDir,
+    [ValidateSet('Debug','Release','RelWithDebInfo','MinSizeRel')][string]$Configuration = 'Release',
+    [ValidateRange(5,120)][int]$TimeoutSeconds = 30,
+    [switch]$LeaveRunning,
+    [string]$ReceiptPath
+)
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Native GUI smoke requires interactive Windows.' }
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$launcher = Join-Path $root 'STARTUP.ps1'
+if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Canonical STARTUP.ps1 missing' }
+$argsForLauncher = @('-Mode','ide','-Configuration',$Configuration,'-ResolveOnly')
+if ($PSBoundParameters.ContainsKey('BuildDir')) {
+    if ([string]::IsNullOrWhiteSpace($BuildDir)) { throw 'BuildDir cannot be empty' }
+    $argsForLauncher += @('-BuildDir',$BuildDir)
+}
+$exeOutput = @(& $launcher @argsForLauncher)
+if ($LASTEXITCODE -ne 0 -or $exeOutput.Count -ne 1) {
+    throw "Native IDE executable resolution failed (exit=$LASTEXITCODE)"
+}
+$exePath = [IO.Path]::GetFullPath(([string]$exeOutput[0]).Trim())
+if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw "IDE binary missing: $exePath" }
+if ([IO.Path]::GetExtension($exePath) -ine '.exe') { throw 'Resolved candidate is not a Windows executable' }
+if ([IO.Path]::GetFileName($exePath) -notmatch '^RawrXD(-Win32IDE(-Native(-Ext)?)?|-Chromatic)?\.exe$') {
+    throw "Resolved candidate has unexpected IDE executable name: $exePath"
+}
+if ($ReceiptPath -and (Test-Path -LiteralPath $ReceiptPath)) { throw 'Refusing to overwrite an existing GUI receipt' }
+$sourceSha = (& git -C $root rev-parse --verify HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-fA-F]{40}$') {
+    throw 'Cannot bind GUI smoke receipt to a source commit'
+}
+$process = $null
+$elapsed = [Diagnostics.Stopwatch]::StartNew()
+$observed = $false
+try {
+    $process = Start-Process -FilePath $exePath -WorkingDirectory $root -PassThru -ErrorAction Stop
+    while ($elapsed.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        Start-Sleep -Milliseconds 250
+        $process.Refresh()
+        if ($process.HasExited) { throw "Native IDE exited before opening a window (exit=$($process.ExitCode))" }
+        if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+            $observed = $true
+            break
+        }
+    }
+    if (-not $observed) { throw "No top-level IDE window observed within $TimeoutSeconds seconds" }
+    $digest = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $record = [ordered]@{
+        kind = 'native_win32_gui_smoke'
+        source_sha = ([string]$sourceSha).Trim().ToLowerInvariant()
+        executable = $exePath
+        executable_sha256 = $digest
+        executable_bytes = (Get-Item -LiteralPath $exePath).Length
+        process_id = $process.Id
+        main_window_handle = $process.MainWindowHandle.ToInt64()
+        elapsed_ms = [math]::Round($elapsed.Elapsed.TotalMilliseconds,1)
+        observed_utc = [DateTime]::UtcNow.ToString('o')
+        result = 'GUI_WINDOW_OBSERVED'
+        certification = 'smoke_only'
+    }
+    if ($ReceiptPath) {
+        $destination = [IO.Path]::GetFullPath($ReceiptPath)
+        $directory = Split-Path -Parent $destination
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) { throw 'GUI receipt directory does not exist' }
+        $temporary = $destination + '.tmp-' + [guid]::NewGuid().ToString('N')
+        try {
+            [IO.File]::WriteAllText($temporary, ($record | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+            Move-Item -LiteralPath $temporary -Destination $destination -ErrorAction Stop
+        } finally {
+            if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+        }
+    }
+    Write-Output ('RAWRXD_NATIVE_GUI_SMOKE=PASS source_sha=' + $record.source_sha +
+                  ' exe_sha256=' + $record.executable_sha256 +
+                  ' window=' + $record.main_window_handle)
+} finally {
+    if ($process -and -not $LeaveRunning) {
+        try {
+            if (-not $process.HasExited) {
+                if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+                    [void]$process.CloseMainWindow()
+                    if (-not $process.WaitForExit(4000)) { $process.Kill() }
+                } else { $process.Kill() }
+            }
+        } catch { Write-Warning "Unable to close smoke-test process $($process.Id): $_" }
+        $process.Dispose()
+    }
+}
