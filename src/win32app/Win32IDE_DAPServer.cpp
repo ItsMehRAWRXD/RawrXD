@@ -261,41 +261,43 @@ void Win32IDE_DAPServer::serverLoop()
         m_client.nextSeq = 1;
         m_client.initialized = false;
 
-        // Read-process-respond loop
+        // DAP is a byte stream: one recv may contain a partial frame or many frames.
         char buffer[4096];
+        std::string pending;
         while (m_running && m_client.socket != INVALID_SOCKET)
         {
-            int recvLen = recv(m_client.socket, buffer, sizeof(buffer) - 1, 0);
-            if (recvLen <= 0)
-                break;
+            const int recvLen = recv(m_client.socket, buffer, sizeof(buffer), 0);
+            if (recvLen <= 0) break;
+            pending.append(buffer, static_cast<size_t>(recvLen));
 
-            buffer[recvLen] = '\0';
-            std::string rawMessage(buffer);
-
-            // Parse DAP message (Content-Length header + JSON body)
-            size_t headerEnd = rawMessage.find("\r\n\r\n");
-            if (headerEnd == std::string::npos)
-                continue;
-
-            size_t jsonStart = headerEnd + 4;
-            std::string jsonStr = rawMessage.substr(jsonStart);
-
-            try
-            {
-                DAP::Request req;
-                json msgJson = json::parse(jsonStr);
-                
-                req.seq = msgJson.value("seq", 0);
-                req.type = msgJson.value("type", "request");
-                req.command = msgJson.value("command", "");
-                req.arguments = msgJson.value("arguments", json());
-
-                onRequest(req, m_client);
-            }
-            catch (const std::exception& ex)
-            {
-                m_parentIDE->appendToOutput("[DAP] Parse error: " + std::string(ex.what()), "General",
-                                           Win32IDE::OutputSeverity::Error);
+            for (;;) {
+                const size_t headerEnd = pending.find("\r\n\r\n");
+                if (headerEnd == std::string::npos) break;
+                const std::string header = pending.substr(0, headerEnd);
+                const std::string key = "Content-Length:";
+                const size_t pos = header.find(key);
+                if (pos == std::string::npos) { pending.erase(0, headerEnd + 4); continue; }
+                size_t valueStart = pos + key.size();
+                while (valueStart < header.size() && header[valueStart] == ' ') ++valueStart;
+                size_t valueEnd = header.find("\r\n", valueStart);
+                if (valueEnd == std::string::npos) valueEnd = header.size();
+                size_t contentLength = 0;
+                try { contentLength = static_cast<size_t>(std::stoull(header.substr(valueStart, valueEnd-valueStart))); }
+                catch (...) { pending.erase(0, headerEnd + 4); continue; }
+                if (contentLength > 16u * 1024u * 1024u) { pending.clear(); break; }
+                const size_t bodyStart = headerEnd + 4;
+                if (pending.size() < bodyStart + contentLength) break;
+                const std::string jsonStr = pending.substr(bodyStart, contentLength);
+                pending.erase(0, bodyStart + contentLength);
+                try {
+                    DAP::Request req;
+                    const json msgJson = json::parse(jsonStr);
+                    req.seq = msgJson.value("seq", 0); req.type = msgJson.value("type", "request");
+                    req.command = msgJson.value("command", ""); req.arguments = msgJson.value("arguments", json());
+                    onRequest(req, m_client);
+                } catch (const std::exception& ex) {
+                    if (m_parentIDE) m_parentIDE->appendToOutput("[DAP] Parse error: " + std::string(ex.what()), "General", Win32IDE::OutputSeverity::Error);
+                }
             }
         }
 
