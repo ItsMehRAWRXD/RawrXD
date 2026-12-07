@@ -244,6 +244,8 @@ VkBuffer VulkanCompute::GemvHostOutBuffer() {
 bool VulkanCompute::GemvHostWriteIn(const float* src, size_t bytes) {
     if (backend_ == nullptr || src == nullptr) return false;
     if (bytes == 0 || (bytes % sizeof(float)) != 0) return false;
+    if (bytes / sizeof(float) > UINT32_MAX) return false;
+    if (backend_->ArenaNormed().size < bytes) { gemv_reuse_in_next_ = false; return false; }
     if (gemv_reuse_in_next_) {
         gemv_reuse_in_next_ = false;
         if (backend_->ArenaNormed().size < bytes) return false;
@@ -256,6 +258,8 @@ bool VulkanCompute::GemvHostWriteIn(const float* src, size_t bytes) {
 bool VulkanCompute::GemvHostReadOut(float* dst, size_t bytes) {
     if (backend_ == nullptr || dst == nullptr) return false;
     if (bytes == 0 || (bytes % sizeof(float)) != 0) return false;
+    if (bytes / sizeof(float) > UINT32_MAX) return false;
+    if (backend_->ArenaResidual().size < bytes) return false;
     return backend_->DownloadVector(backend_->ArenaResidual(), dst, bytes / sizeof(float));
 }
 
@@ -279,7 +283,8 @@ bool VulkanCompute::DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
         if (backend_->ForwardArenaInitialized()) return false;
-        if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1)) return false;
+        const uint32_t width = (std::max)(rows, cols);
+        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
     }
     if (!backend_->UploadVector(in, input, cols)) return false;
     if (!backend_->DispatchGemvQ4KBatch(packed, bytes, in, out, rows, cols, 1)) {
