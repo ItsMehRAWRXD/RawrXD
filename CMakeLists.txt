@@ -8196,3 +8196,15 @@ if(RAWRXD_BUILD_TESTS)
     add_test(NAME arch_cert_authority_gate_test COMMAND arch_cert_authority_gate_test)
     set_tests_properties(arch_cert_authority_gate_test PROPERTIES TIMEOUT 30)
 endif()
+
+# Production release integrity gate tests are portable PowerShell fixtures.
+# Register only when a PowerShell host is available (Windows or pwsh).
+if(RAWRXD_BUILD_TESTS)
+    find_program(RAWRXD_POWERSHELL_EXECUTABLE NAMES pwsh powershell powershell.exe)
+    if(RAWRXD_POWERSHELL_EXECUTABLE)
+        add_test(NAME release_integrity_fixture_test
+            COMMAND "${RAWRXD_POWERSHELL_EXECUTABLE}" -NoProfile -NonInteractive
+                    -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/release_integrity_fixture_test.ps1")
+        set_tests_properties(release_integrity_fixture_test PROPERTIES TIMEOUT 60)
+    endif()
+endif()
