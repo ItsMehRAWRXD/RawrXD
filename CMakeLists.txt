@@ -5309,17 +5309,9 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
     endif()
 endif()
 
-# Terminal test executable (MSVC only, placed in bin-msvc)
-if(FALSE AND MSVC AND EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/test_terminal.cpp") # Disabled until headers exist
-    add_executable(test_terminal
-        src/win32app/test_terminal.cpp
-        src/win32app/Win32TerminalManager.cpp
-        src/win32app/Win32TerminalManager.h
-    )
-    set_target_properties(test_terminal PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc"
-    )
-endif()
+# Terminal transport verification is implemented by the active computer_use_ide_verify
+# acceptance target. The historical test_terminal source is absent, so no dead
+# target is declared here.
 
 # Chat application (MSVC only, taskbar integration)
 if(FALSE AND MSVC AND ENABLE_COPILOT AND EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/main_chat.cpp") # Disabled until headers exist
