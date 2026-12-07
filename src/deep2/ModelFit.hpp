@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <limits>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -244,8 +245,14 @@ struct ModelFitPlan {
         if (fallbackReasons.size() < 32) fallbackReasons.emplace_back(reason);
     }
 
-    void recordActualGpuDispatch(uint64_t n) { actualGpuDispatches += n; }
-    void recordActualCpuOp(uint64_t n) { actualCpuOperations += n; }
+    void recordActualGpuDispatch(uint64_t n) noexcept {
+        const auto max = (std::numeric_limits<uint64_t>::max)();
+        actualGpuDispatches = n > max - actualGpuDispatches ? max : actualGpuDispatches + n;
+    }
+    void recordActualCpuOp(uint64_t n) noexcept {
+        const auto max = (std::numeric_limits<uint64_t>::max)();
+        actualCpuOperations = n > max - actualCpuOperations ? max : actualCpuOperations + n;
+    }
 
     // One authoritative block.  ESP / SNAP / flight recorder read these keys.
     void emit(FILE* f = stderr) const {
