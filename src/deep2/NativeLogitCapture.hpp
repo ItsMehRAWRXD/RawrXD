@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cmath>
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -67,13 +68,16 @@ public:
             ready_ = false;
             return false;
         }
-        for (float value : logits) {
-            std::uint32_t bits = 0;
-            std::memcpy(&bits, &value, sizeof(bits));
-            if (!WriteU32(stream_, bits)) {
-                ready_ = false;
-                return false;
+        unsigned char bytes[4096];
+        for (std::size_t offset=0; offset<logits.size();) {
+            const auto count=(std::min)(std::size_t{1024},logits.size()-offset);
+            for(std::size_t i=0;i<count;++i) {
+                std::uint32_t bits=0; std::memcpy(&bits,&logits[offset+i],4);
+                for(unsigned j=0;j<4;++j) bytes[i*4+j]=static_cast<unsigned char>(bits>>(8*j));
             }
+            stream_.write(reinterpret_cast<const char*>(bytes),static_cast<std::streamsize>(count*4));
+            if(!stream_) { ready_=false; return false; }
+            offset+=count;
         }
         ++written_;
         return true;
@@ -134,17 +138,18 @@ public:
             return false;
         }
         pending.values.resize(vocabulary_);
-        for (float& value : pending.values) {
-            std::uint32_t bits = 0;
-            if (!ReadU32(stream_, bits)) {
-                ready_ = false;
-                return false;
+        unsigned char bytes[4096];
+        for(std::size_t offset=0;offset<pending.values.size();) {
+            const auto count=(std::min)(std::size_t{1024},pending.values.size()-offset);
+            stream_.read(reinterpret_cast<char*>(bytes),static_cast<std::streamsize>(count*4));
+            if(!stream_) { ready_=false; return false; }
+            for(std::size_t i=0;i<count;++i) {
+                std::uint32_t bits=0;
+                for(unsigned j=0;j<4;++j) bits|=std::uint32_t(bytes[i*4+j])<<(8*j);
+                auto& value=pending.values[offset+i]; std::memcpy(&value,&bits,4);
+                if(!std::isfinite(value)) { ready_=false; return false; }
             }
-            std::memcpy(&value, &bits, sizeof(value));
-            if (!std::isfinite(value)) {
-                ready_ = false;
-                return false;
-            }
+            offset+=count;
         }
         ++read_;
         output = std::move(pending);
