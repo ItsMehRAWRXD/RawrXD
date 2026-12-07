@@ -337,6 +337,22 @@ bool SovereignOutOfCoreRuntime::isStorageBacked(TensorId id)const{std::lock_guar
 std::uint64_t SovereignOutOfCoreRuntime::storageOffset(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->storageOffset(id);}
 bool SovereignOutOfCoreRuntime::markClean(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->markClean(id);}
 
+bool SovereignOutOfCoreRuntime::flushDirty(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->flushDirty(id);}
+std::size_t SovereignOutOfCoreRuntime::flushAllDirty(){std::lock_guard<std::mutex>l(mutex_);return runtime_->flushAllDirty();}
+bool SovereignOutOfCoreRuntime::isDirty(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->isDirty(id);}
+std::uint64_t SovereignOutOfCoreRuntime::lastTouch(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->lastTouch(id);}
+bool SovereignOutOfCoreRuntime::touch(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->touch(id);}
+bool SovereignOutOfCoreRuntime::inspect(TensorId id,std::vector<std::uint8_t>&o)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->inspect(id,o);}
+bool SovereignOutOfCoreRuntime::inspectRange(TensorId id,std::uint64_t off,std::size_t n,std::vector<std::uint8_t>&o)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->inspectRange(id,off,n,o);}
+bool SovereignOutOfCoreRuntime::overwrite(TensorId id,std::uint64_t off,const void*d,std::size_t n){std::lock_guard<std::mutex>l(mutex_);return runtime_->overwrite(id,off,d,n);}
+bool SovereignOutOfCoreRuntime::reapplyPatches(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->reapplyPatches(id);}
+bool SovereignOutOfCoreRuntime::setPatchEnabled(PatchId id,bool e){std::lock_guard<std::mutex>l(mutex_);return runtime_->setPatchEnabled(id,e);}
+bool SovereignOutOfCoreRuntime::removePatch(PatchId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->removePatch(id);}
+PatchId SovereignOutOfCoreRuntime::installPatch(const PatchRequest&r){std::lock_guard<std::mutex>l(mutex_);return runtime_->installPatch(r);}
+Residency SovereignOutOfCoreRuntime::residency(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->residency(id);}
+std::size_t SovereignOutOfCoreRuntime::ramUsed()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->ramUsed();}
+std::size_t SovereignOutOfCoreRuntime::vramUsed()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->vramUsed();}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
