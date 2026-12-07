@@ -211,6 +211,39 @@ int main() {
         owned.reset();
     }
 
+    // K5: successful-release accounting must exclude duplicate/invalid releases.
+    {
+        using Cache = gguf_shard_cache::TensorResidencyCache;
+        Cache::Config cfg;
+        cfg.max_active = 2;
+        cfg.max_resident_bytes = 128 * 1024;
+        Cache c(cfg);
+        check(c.register_shard(0, path.string()), "K5_REGISTER");
+        const auto baseline = c.diagnostics();
+        check(baseline.releases == 0, "K5_ZERO_RELEASES");
+        check(baseline.underflow_releases == 0, "K5_ZERO_UNDERFLOWS");
+        c.release(nullptr);
+        check(c.diagnostics().releases == 0, "K5_NULL_NOT_RELEASED");
+        auto* first = c.acquire(0, 0, 4096);
+        check(first != nullptr, "K5_ACQUIRE_FIRST");
+        if (first) {
+            check(c.diagnostics().acquisitions == 1, "K5_ACQUIRE_ACCOUNTED");
+            c.release(first);
+            check(c.diagnostics().releases == 1, "K5_VALID_RELEASE_COUNTED");
+            c.release(first);
+            check(c.diagnostics().releases == 1, "K5_DOUBLE_RELEASE_NOT_SUCCESS");
+            check(c.diagnostics().underflow_releases == 1, "K5_DOUBLE_RELEASE_DIAGNOSED");
+            auto* second = c.acquire(0, 0, 4096);
+            check(second == first, "K5_REACQUIRE_REUSES_VIEW");
+            check(c.diagnostics().acquisitions == 2, "K5_REACQUIRE_ACCOUNTED");
+            c.release(second);
+            check(c.diagnostics().releases == 2, "K5_SECOND_VALID_RELEASE");
+            check(c.diagnostics().underflow_releases == 1, "K5_NO_SPURIOUS_UNDERFLOW");
+        }
+        check(c.clear(), "K5_FINAL_CLEAR");
+        check(c.resident_bytes() == 0, "K5_FINAL_BYTES_ZERO");
+    }
+
     cache.reset();
     fs::remove(path);
     if (failures != 0) return 7;
