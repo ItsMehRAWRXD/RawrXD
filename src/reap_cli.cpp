@@ -2883,23 +2883,27 @@ static int selfContainedReadRange(int argc, char** argv) {
     try {
         const std::string offsetText = argv[3], bytesText = argv[4];
         size_t offsetUsed = 0, bytesUsed = 0;
-        if (offsetText.empty() || bytesText.empty() || offsetText.front() == '-' || bytesText.front() == '-')
+        if (offsetText.empty() || bytesText.empty() ||
+            offsetText.front() == '-' || bytesText.front() == '-')
             throw std::invalid_argument("negative or empty range");
         offset = std::stoull(offsetText, &offsetUsed, 10);
         bytes = std::stoull(bytesText, &bytesUsed, 10);
         if (offsetUsed != offsetText.size() || bytesUsed != bytesText.size())
             throw std::invalid_argument("trailing range characters");
     } catch (const std::exception&) {
-        std::cerr << "REAPSELF_RANGE_ARGUMENT_INVALID\\n";
+        std::cerr << "REAPSELF_RANGE_ARGUMENT_INVALID\n";
         return 2;
     }
     if (bytes > (1ull << 30) || offset > UINT64_MAX - bytes) {
-        std::cerr << "REAPSELF_RANGE_TOO_LARGE_OR_OVERFLOW\\n";
+        std::cerr << "REAPSELF_RANGE_TOO_LARGE_OR_OVERFLOW\n";
         return 2;
     }
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
-    if (!reader.open(package, error)) { std::cerr << "REAPSELF_OPEN_FAILED: " << error << "\\n"; return 4; }
+    if (!reader.open(package, error)) {
+        std::cerr << "REAPSELF_OPEN_FAILED: " << error << "\n";
+        return 4;
+    }
     std::array<uint8_t, 64 * 1024> window{};
     uint64_t hash = 1469598103934665603ull;
     uint64_t completed = 0;
@@ -2907,7 +2911,8 @@ static int selfContainedReadRange(int argc, char** argv) {
         const size_t take = static_cast<size_t>((std::min)(
             uint64_t(window.size()), bytes - completed));
         if (!reader.readLogicalRange(offset + completed, take, window.data(), error)) {
-            std::cerr << "REAPSELF_RANGE_FAILED: " << error << "\\n"; return 4;
+            std::cerr << "REAPSELF_RANGE_FAILED: " << error << "\n";
+            return 4;
         }
         for (size_t i = 0; i < take; ++i) {
             hash ^= window[i];
@@ -2915,11 +2920,11 @@ static int selfContainedReadRange(int argc, char** argv) {
         }
         completed += take;
     }
-    std::cout << "{\\"status\\":\\"REAPSELF_RANGE_OK\\",\\"package\\":"
-              << json_quote(package) << ",\\"offset\\":" << offset
-              << ",\\"bytes\\":" << bytes << ",\\"records\\":"
-              << reader.recordCount() << ",\\"metadata_bytes\\":"
-              << reader.metadataJson().size() << ",\\"hash\\":" << hash << "}\\n";
+    std::cout << "{\"status\":\"REAPSELF_RANGE_OK\",\"package\":"
+              << json_quote(package) << ",\"offset\":" << offset
+              << ",\"bytes\":" << bytes << ",\"records\":"
+              << reader.recordCount() << ",\"metadata_bytes\":"
+              << reader.metadataJson().size() << ",\"hash\":" << hash << "}\n";
     return 0;
 }
 
