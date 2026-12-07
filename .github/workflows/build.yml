@@ -107,8 +107,9 @@ jobs:
         run: |
           $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
           $failed = @()
+          if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
           foreach ($test in @('reap_quant_range_test','rawr_tensor_residency_budget','DapService_test','native_logit_parity_test')) {
-            ctest --test-dir $BuildDir -C Release --output-on-failure --no-tests=error -R ('^' + $test + '$')
+            ctest --test-dir $BuildDir -C Release --output-on-failure --no-tests=error -R ('^' + $test + '$') --output-junit (Join-Path (Resolve-Path $BuildDir).Path ('Testing/Temporary/' + $test + '.xml'))
             if ($LASTEXITCODE -ne 0) { $failed += $test }
           }
           if ($failed.Count -ne 0) { throw "Failed regressions: $($failed -join ', ')" }
@@ -118,6 +119,7 @@ jobs:
         shell: pwsh
         run: |
           $failed = @()
+          if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
           foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
             pwsh -NoProfile -File $script
             if ($LASTEXITCODE -ne 0) { $failed += $script }
