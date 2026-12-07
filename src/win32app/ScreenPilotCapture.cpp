@@ -87,6 +87,9 @@ CaptureResult CaptureIdeWindow() {
 
 bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     result = CaptureResult{};
+    if (path.empty() || path.find('\0') != std::string::npos) {
+        result.error = "invalid output path"; return false;
+    }
     // Single capture: validate the window, grab pixels once, compute the
     // non-blank metric from that buffer, then WIC-encode to PNG. The previous
     // implementation called CaptureIdeWindow() (a full BitBlt+GetDIBits) and
@@ -162,10 +165,10 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     // Convert the UTF-8 path to a proper wide string (the previous
     // std::wstring(begin,end) cast corrupted any non-ASCII path).
     std::wstring wpath;
-    const int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    const int wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, nullptr, 0);
     if (wlen > 0) {
         wpath.resize(static_cast<size_t>(wlen));
-        if (!MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen)) { result.error = "invalid path"; return false; }
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, wpath.data(), wlen)) { result.error = "invalid path"; return false; }
         wpath.pop_back();
     }
 
@@ -177,6 +180,7 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 __uuidof(IWICImagingFactory),
                                 reinterpret_cast<void**>(&factory))) || !factory) {
+        result.error = "WIC factory creation failed";
         return false;
     }
     IWICStream* stream = nullptr;
