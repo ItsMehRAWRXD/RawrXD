@@ -1438,15 +1438,6 @@ void Win32IDE::loadIdeSession() {
         }
         m_activeDocument = -1;
         updateDocumentTabs();
-        // Restore editor cursor/scroll (incremental session restoration, item 7).
-        if (m_hwndEditor && root.contains("editor_state") && root["editor_state"].is_object()) {
-            const auto& es = root["editor_state"];
-            const int s0 = es.value("selStart", 0);
-            const int s1 = es.value("selEnd", 0);
-            SendMessageA(m_hwndEditor, EM_SETSEL, (WPARAM)s0, (LPARAM)s1);
-            POINT sp{es.value("scrollX", 0), es.value("scrollY", 0)};
-            SendMessageA(m_hwndEditor, EM_SETSCROLLPOS, 0, (LPARAM)&sp);
-        }
         // Restore active theme (item 7).
         if (root.contains("theme") && root["theme"].is_string()) {
             m_appearance.themeName = root["theme"].get<std::string>();
@@ -1565,6 +1556,16 @@ void Win32IDE::loadIdeSession() {
         if (m_hwndEditor) {
             m_pendingSessionEditorMaterialize = false;
             switchDocumentTab(active);
+            // Restore editor cursor/scroll (incremental session restoration, item 7).
+            if (m_hwndEditor && root.contains("editor_state") && root["editor_state"].is_object()) {
+                const auto& es = root["editor_state"];
+                const int length = GetWindowTextLengthW(m_hwndEditor);
+                const int s0 = (std::max)(0, (std::min)(length, es.value("selStart", 0)));
+                const int s1 = (std::max)(0, (std::min)(length, es.value("selEnd", 0)));
+                SendMessageA(m_hwndEditor, EM_SETSEL, (WPARAM)s0, (LPARAM)s1);
+                POINT sp{es.value("scrollX", 0), es.value("scrollY", 0)};
+                SendMessageA(m_hwndEditor, EM_SETSCROLLPOS, 0, (LPARAM)&sp);
+            }
         } else {
             m_activeDocument = active;
             m_pendingSessionEditorMaterialize = true;
