@@ -113,7 +113,9 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
         prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch] {
             try {
                 auto lease = AcquireLeaseForEpoch(name, epoch);
-                if (!lease.valid()) ResidencyCounters::OnResidencyError();
+                // Acquisition may already have reported a residency error; avoid double-counting.
+                if (!lease.valid())
+                    fprintf(stderr, "[ResidencyManager] prefetch did not acquire a lease\n");
             } catch (...) {
                 ResidencyCounters::OnResidencyError();
                 fprintf(stderr, "[ResidencyManager] prefetch worker failed\n");
