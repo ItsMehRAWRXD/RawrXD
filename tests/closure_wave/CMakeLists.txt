@@ -110,3 +110,11 @@ add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regressio
 add_test(NAME residency_one_definition
     COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
         -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")
+
+# Closure wave: exact tokenizer round trips and deterministic model-shard identity.
+add_executable(tokenizer_roundtrip_regression tokenizer_roundtrip_regression.cpp)
+target_include_directories(tokenizer_roundtrip_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regression)
+add_executable(model_provenance_regression model_provenance_regression.cpp)
+target_include_directories(model_provenance_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME model_provenance_regression COMMAND model_provenance_regression)
