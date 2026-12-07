@@ -43,6 +43,12 @@ int main() {
         ok &= check(cache.acquire(99, 0, 1) == nullptr, "unregistered shard acquisition rejected");
         ok &= check(!cache.register_shard(0, path.string() + ".other"),
                     "open shard cannot be silently replaced");
+        ok &= check(cache.diagnostics().shard_registrations == 1,
+                    "shard registration counted once");
+        ok &= check(cache.diagnostics().shard_registration_idempotent == 1,
+                    "same-path shard registration counted as idempotent");
+        ok &= check(cache.diagnostics().shard_replacement_rejections == 1,
+                    "replacement attempt counted as rejection");
 
         auto* pinned = cache.acquire(0, 0, 32);
         auto* releasable = cache.acquire(0, 65536, 32);
@@ -68,9 +74,13 @@ int main() {
                             "new mapping contents");
                 cache.release(third);
             }
+            ok &= check(!cache.unregister_shard(0),
+                        "pinned mapping blocks shard unregister");
             cache.release(pinned);
         }
 
+        ok &= check(cache.diagnostics().shard_unregister_rejections == 1,
+                    "pinned unregister rejection counted");
         ok &= check(cache.diagnostics().evictions == 1,
                     "exactly one unpinned mapping evicted");
 
@@ -113,6 +123,32 @@ int main() {
                     "diagnostics count exact external releases");
         ok &= check(diag.accounting_errors == 0,
                     "resident accounting remains exact");
+
+        {
+            auto lease = cache.acquire_lease(0, 0, 32);
+            ok &= check(static_cast<bool>(lease), "RAII mapping lease acquires mapping");
+            ok &= check(*static_cast<const char*>(lease->data) == 'A',
+                        "RAII mapping lease exposes mapped bytes");
+        }
+
+        {
+            auto external = cache.reserve_external_lease(32);
+            ok &= check(static_cast<bool>(external), "RAII external reservation acquires budget");
+            ok &= check(external.bytes() == 32, "RAII external reservation reports owned bytes");
+            ok &= check(cache.external_resident_bytes() == 32,
+                        "RAII external reservation charges budget");
+        }
+        ok &= check(cache.external_resident_bytes() == 0,
+                    "RAII external reservation releases on scope exit");
+
+        ok &= check(cache.unregister_shard(0),
+                    "unpinned shard unregister releases mappings and descriptor");
+        ok &= check(cache.diagnostics().shard_unregistrations == 1,
+                    "shard unregister counted");
+        ok &= check(cache.acquire(0, 0, 1) == nullptr,
+                    "unregistered shard cannot be acquired");
+        ok &= check(cache.register_shard(0, path.string()),
+                    "shard can be reopened after unregister");
 
         cache.clear();
         ok &= check(cache.resident_count() == 0, "clear releases unpinned mappings");
