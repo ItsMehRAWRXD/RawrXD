@@ -7,13 +7,16 @@
 #include <filesystem>
 #include <fstream>
 #include <chrono>
+#include <stdexcept>
 
 using namespace rawrxd;
 class FixtureStorage final : public Storage {
 public:
     bool fail=false;
+    bool throwRead=false;
     bool valid() const override {return true;}
     bool read(uint64_t offset,uint8_t* out,size_t bytes) override {
+        if(throwRead)throw std::runtime_error("fixture read failure");
         if(fail||!out||offset>source.size()||bytes>source.size()-offset)return false;
         std::copy_n(source.data()+offset,bytes,out);return true;
     }
@@ -44,9 +47,31 @@ int main(){
     source->fail=true;
     check(!rt.removePatch(p)&&rt.execute(id)&&backend->observed==std::vector<uint8_t>{3,99,5,6},"failed removal rolls back");
     source->fail=false;
+    source->throwRead=true;
+    const auto before=rt.stats();
+    check(rt.registerFileTensor(d,0)==0,"throwing registration fails closed");
+    check(rt.stats().tensorCount==before.tensorCount&&rt.ramUsed()==before.ramUsed,"throwing registration preserves accounting");
+    check(!rt.restoreFileTensor(id),"throwing restore fails closed");
+    check(!rt.reapplyPatches(id),"throwing reapply fails closed");
+    check(!rt.setPatchEnabled(p,false),"throwing disable rolls back");
+    check(!rt.removePatch(p),"throwing removal rolls back");
+    check(rt.execute(id)&&backend->observed==std::vector<uint8_t>{3,99,5,6},"throwing operations preserve bytes");
+    source->throwRead=false;
     check(rt.removePatch(p)&&rt.execute(id)&&backend->observed==std::vector<uint8_t>{3,4,5,6},"removed restores base");
     check(!rt.installPatch(id,PatchKind::Replace,4,&replacement,1),"reject out-of-range patch");
     check(rt.evict(id)&&rt.ramUsed()==0,"eviction charge retired");
+    // Legacy registered tensors have no immutable source. A full patch can
+    // initialize one, but undo cannot claim success without original bytes.
+    OutOfCoreRuntime legacy(source,64,0);legacy.setBackend(backend);
+    legacy.registerTensor(d);
+    const std::array<uint8_t,4> full{{7,8,9,10}};
+    const auto lp=legacy.installPatch(1,PatchKind::Replace,0,full.data(),full.size());
+    check(lp!=0&&legacy.execute(1)&&backend->observed==std::vector<uint8_t>{7,8,9,10},"legacy full patch initialized");
+    check(legacy.setPatchEnabled(lp,true),"legacy unchanged enable is idempotent");
+    check(!legacy.setPatchEnabled(lp,false),"legacy disable cannot claim restoration");
+    check(!legacy.removePatch(lp),"legacy removal cannot claim restoration");
+    check(legacy.reapplyPatches(1)&&legacy.execute(1)&&backend->observed==std::vector<uint8_t>{7,8,9,10},"legacy rejected undo preserves patch and bytes");
+    check(legacy.evict(1)&&legacy.ramUsed()==0,"legacy eviction retires tensor and patches");
     OutOfCoreRuntime tight(source,8,0);tight.setBackend(backend);
     const auto tid=tight.registerFileTensor(d,2);
     check(tid!=0,"tight tensor registration");
