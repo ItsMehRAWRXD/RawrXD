@@ -8175,6 +8175,16 @@ enable_testing()
 add_test(NAME rawr-reap-scalar-fp16-test COMMAND rawr-reap-scalar-fp16-test)
 
  
+# Native elastic residency behavioral regression, not a GPU acceptance test.
+if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)
+    add_executable(elastic_placement_lease_regression tests/closure_wave/elastic_placement_lease_regression.cpp)
+    target_include_directories(elastic_placement_lease_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(elastic_placement_lease_regression PRIVATE cxx_std_20)
+    target_link_libraries(elastic_placement_lease_regression PRIVATE deep2_engine_lib)
+    add_test(NAME elastic_placement_lease_regression COMMAND elastic_placement_lease_regression)
+    set_tests_properties(elastic_placement_lease_regression PROPERTIES TIMEOUT 40 ENVIRONMENT "FREETOKEN_MICROZONE=0")
+endif()
+
 # Deep2 direct-source linkage closure. Apply after all root-directory targets
 # have been declared so every executable compiling vulkan_compute.cpp is audited.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")
