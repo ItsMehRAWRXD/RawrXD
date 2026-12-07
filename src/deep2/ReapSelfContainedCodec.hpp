@@ -2150,8 +2150,8 @@ public:
             return true;
         }
         if (!gpuDecoderAsync_ || r.encodedBytes<5 || !r.decodedBytes ||
-            recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
-            r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
+            r.payloadOffset>payloadBytes_ ||
+            r.encodedBytes>payloadBytes_-r.payloadOffset) return false;
         FILE* f = threadFile();
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         ScratchLease staging(*this,r.encodedBytes);
@@ -2312,8 +2312,8 @@ public:
             for(const auto& item:items){
                 const auto& r=item.record;
                 if(r.encodedBytes<5 || !r.decodedBytes || recordStart_<payloadStart_ ||
-                   r.payloadOffset>recordStart_-payloadStart_ ||
-                   r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) { releaseAcquired(); return false; }
+                   r.payloadOffset>payloadBytes_ ||
+                   r.encodedBytes>payloadBytes_-r.payloadOffset) { releaseAcquired(); return false; }
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
@@ -2494,8 +2494,8 @@ public:
             ++depth;
             if(!readRecord(i,r) || r.decodedBytes!=outBytes) return false;
         }
-        if(recordStart_<payloadStart_ || r.payloadOffset>recordStart_-payloadStart_ ||
-           r.encodedBytes>recordStart_-payloadStart_-r.payloadOffset) return false;
+        if(r.payloadOffset>payloadBytes_ ||
+           r.encodedBytes>payloadBytes_-r.payloadOffset) return false;
         // Raw, zero, constant and repeat decode directly into caller storage.
         if(r.enc==Enc::Entropy && (r.encodedBytes<5 || !r.decodedBytes)) return false;
         uint64_t scratch=0;
