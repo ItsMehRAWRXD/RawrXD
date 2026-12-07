@@ -194,12 +194,17 @@ QByteArray GGUFServerHotpatch::processStreamChunk(const QByteArray& chunk, int c
         }
         
         // Apply custom transform if provided
+        bool applied = false;
         if (patch.customTransform) {
+            const QByteArray before = modified;
             modified = patch.customTransform(modified);
+            applied = (modified != before);
         }
         
-        m_stats.patchesApplied++;
-        emit hotpatchApplied(patch.name, HotpatchPoint::StreamChunk);
+        if (applied) {
+            m_stats.patchesApplied++;
+            emit hotpatchApplied(patch.name, HotpatchPoint::StreamChunk);
+        }
     }
     
     m_stats.chunksProcessed++;
