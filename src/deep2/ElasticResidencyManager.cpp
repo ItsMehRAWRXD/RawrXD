@@ -1557,8 +1557,9 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
         fprintf(stderr,
                 "[ElasticResidencyManager] ERROR: invalid compressed allocation geometry for '%s'\\n",
                 t.name.c_str());
-        t.state.store(ResidencyState::Failed);
+        t.state.store(ResidencyState::Failed, std::memory_order_release);
         t.inFlightOps.fetch_sub(1);
+        stateCv_.notify_all();  // wake a concurrent Hot readiness waiter
         return;
     }
     const size_t allocSize =
@@ -1590,8 +1591,9 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
         t.compressedData = nullptr;
         t.compressedAllocated = 0;
         ReleaseWarmCompressed(allocSize);
-        t.state.store(ResidencyState::Failed);
+        t.state.store(ResidencyState::Failed, std::memory_order_release);
         t.inFlightOps.fetch_sub(1);
+        stateCv_.notify_all();
     };
 
     // A failed allocation is never an admissible WarmCompressed resident.
@@ -1847,8 +1849,9 @@ void ElasticResidencyManager::ExecuteRamToVram(ElasticResidentTensor& t) {
     t.gpuData = gpuStaging;
     t.gpuBytes = reserved;  // host staging allocation charge, not tensor length
     g_vwaHostStagingHot.fetch_add(1, std::memory_order_relaxed);
-    t.state.store(ResidencyState::Hot);
+    t.state.store(ResidencyState::Hot, std::memory_order_release);
     t.inFlightOps.fetch_sub(1);
+    stateCv_.notify_all();
 }
 
 void ElasticResidencyManager::ExecuteVramToRam(ElasticResidentTensor& t) {
