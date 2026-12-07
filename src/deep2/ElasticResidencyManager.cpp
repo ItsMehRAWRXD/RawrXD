@@ -375,13 +375,13 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
 }
 
 bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
-    RangeLease lease;
-    {
-        std::lock_guard<std::mutex> lock(tensorsMutex_);
-        auto it = rangeLeases_.find(leaseId);
-        if (it == rangeLeases_.end()) return false;
-        lease = it->second;
-    }
+    // Serialize range retirement under the registry mutex. Previously two
+    // concurrent callers copied the same device lease list before either
+    // erased it, enabling double-release of a native GPU lease.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    auto it = rangeLeases_.find(leaseId);
+    if (it == rangeLeases_.end()) return false;
+    RangeLease& lease = it->second;
 
     if (lease.storageDomain == StorageDomain::Device) {
         if (!lease.backend || lease.deviceLeases.empty()) return false;
@@ -391,31 +391,25 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
             if (!lease.backend->ReleaseDeviceLease(deviceLease))
                 failed.push_back(deviceLease);
         }
-        std::lock_guard<std::mutex> lock(tensorsMutex_);
-        auto it = rangeLeases_.find(leaseId);
-        if (it == rangeLeases_.end()) return failed.empty();
         if (!failed.empty()) {
-            // Preserve unreleased ownership so a caller can retry and shutdown
-            // continues to fail closed instead of forgetting leaked VRAM.
-            it->second.deviceLeases = std::move(failed);
+            // Only failed handles remain owned; no caller can concurrently
+            // retry while this list is being updated.
+            lease.deviceLeases = std::move(failed);
             return false;
         }
         rangeLeases_.erase(it);
         return true;
     }
 
-    {
-        std::lock_guard<std::mutex> lock(tensorsMutex_);
-        auto it = rangeLeases_.find(leaseId);
-        if (it == rangeLeases_.end()) return false;
-        rangeLeases_.erase(it);
-    }
+    const void* data = lease.data;
+    const size_t reserved = lease.reserved;
+    rangeLeases_.erase(it);
 #ifdef _WIN32
-    VirtualFree(lease.data, 0, MEM_RELEASE);
+    VirtualFree(const_cast<void*>(data), 0, MEM_RELEASE);
 #else
-    free(lease.data);
+    free(const_cast<void*>(data));
 #endif
-    ReleaseWarmCompressed(lease.reserved);
+    ReleaseWarmCompressed(reserved);
     telemetry_.cpuReleaseCount.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
