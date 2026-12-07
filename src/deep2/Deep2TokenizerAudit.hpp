@@ -1,5 +1,6 @@
 #pragma once
 #include "Deep2Engine.h"
+#include "Deep2TokenizerRoundTrip.hpp"
 #include <string>
 namespace Deep2 {
 struct TokenizerAudit {
@@ -15,10 +16,7 @@ inline TokenizerAudit AuditTokenizer(Deep2Engine& e, const std::string& s) {
     a.nTokens = ids.size();
     std::string back = e.detokenize(ids);
     a.decodeOk = !back.empty() ? 1 : 0;
-    a.roundTripOk = (back.find(s.substr(0, (std::min)(s.size(), size_t(8)))) !=
-                     std::string::npos)
-                        ? 1
-                        : (a.encodeOk && a.decodeOk);
+    a.roundTripOk = ExactTokenizerRoundTrip(s, back, ids.size()) ? 1 : 0;
     return a;
 }
 } // namespace Deep2
