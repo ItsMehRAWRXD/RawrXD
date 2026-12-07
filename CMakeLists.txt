@@ -5313,32 +5313,9 @@ endif()
 # acceptance target. The historical test_terminal source is absent, so no dead
 # target is declared here.
 
-# Chat application (MSVC only, taskbar integration)
-if(FALSE AND MSVC AND ENABLE_COPILOT AND EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/main_chat.cpp") # Disabled until headers exist
-    add_executable(RawrXD-Chat
-        src/win32app/main_chat.cpp
-        src/win32app/Win32ChatApp.cpp
-        src/win32app/Win32ChatApp.h
-        src/win32app/ContextManager.h
-    )
-
-    target_link_libraries(RawrXD-Chat PRIVATE
-        comctl32
-        shell32
-        winhttp
-    )
-
-    target_include_directories(RawrXD-Chat PRIVATE
-        ${CMAKE_SOURCE_DIR}/include
-    )
-
-    target_compile_options(RawrXD-Chat PRIVATE /EHsc)
-
-    set_target_properties(RawrXD-Chat PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc"
-        WIN32_EXECUTABLE TRUE
-    )
-endif()
+# Historical standalone RawrXD-Chat sources are absent. Chat is owned by the
+# active RawrXD-Win32IDE-Native / Ext targets above; keep one production owner
+# instead of a permanently disabled duplicate target.
 
 # Vulkan SDK (optional now; can be disabled if not installed)
 option(BUILD_TESTS "Build unit tests (disables Vulkan requirement)" OFF)
