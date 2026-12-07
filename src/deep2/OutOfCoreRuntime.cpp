@@ -426,7 +426,7 @@ size_t OutOfCoreRuntime::executableCount(Backend b)const{size_t n=0;for(auto id:
 size_t OutOfCoreRuntime::admittedCount(Backend b)const{size_t n=0;for(auto id:tensorIds())n+=admit(id,b)?1:0;return n;}
 bool OutOfCoreRuntime::validateAllTensors()const{for(auto id:tensorIds())if(!validateTensor(id)||!validateStorageRange(id))return false;return validateAccounting()&&validateBudgets();}
 
-bool OutOfCoreRuntime::retireWindow(const std::vector<TensorId>&v,Residency r){bool ok=true;for(auto id:v)if(!retireAfterExecution(id,r))ok=false;const bool unpinned=unpinWindow(v);return ok&&unpinned;}
+bool OutOfCoreRuntime::retireWindow(const std::vector<TensorId>&v,Residency r){if(v.empty()||windowHasDuplicates(v)||!windowAllPresent(v))return false;if(r==Residency::NVMe){if(!canRetireWindow(v,r)||!persistWindowForRetirement(v,r))return false;if(!unpinWindow(v))return false;for(auto id:v)if(!markNVMe(id)){for(auto x:v)if(hasTensor(x))pin(x);return false;}return true;}bool ok=true;for(auto id:v)if(!retireAfterExecution(id,r))ok=false;const bool unpinned=unpinWindow(v);return ok&&unpinned;}
 bool OutOfCoreRuntime::executeWindow(const std::vector<TensorId>&v,Backend b,Residency r){if(!prepareWindow(v,b))return false;for(auto id:v)if(!executePrepared(id)){unpinWindow(v);return false;}return retireWindow(v,r);}
 bool OutOfCoreRuntime::touchWindow(const std::vector<TensorId>&v){for(auto id:v)if(!touch(id))return false;return true;}
 bool OutOfCoreRuntime::validateWindow(const std::vector<TensorId>&v)const{for(auto id:v)if(!validateTensor(id))return false;return true;}
