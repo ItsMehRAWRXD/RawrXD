@@ -157,6 +157,9 @@ public:
         uint64_t budget_rejections = 0;
         uint64_t external_reservations = 0;
         uint64_t external_releases = 0;
+        uint64_t external_token_release_rejections = 0;
+        uint64_t resets = 0;
+        uint64_t reset_rejections = 0;
         uint64_t external_reservations_active = 0;
         uint64_t external_reservations_high_water = 0;
         uint64_t resident_high_water_bytes = 0;
@@ -288,35 +291,41 @@ public:
     class ExternalReservationLease {
     public:
         ExternalReservationLease() = default;
-        ExternalReservationLease(TensorResidencyCache* owner, uint64_t bytes)
-            : owner_(owner), bytes_(bytes) {}
+        ExternalReservationLease(TensorResidencyCache* owner, uint64_t token, uint64_t bytes)
+            : owner_(owner), token_(token), bytes_(bytes) {}
         ~ExternalReservationLease() { reset(); }
         ExternalReservationLease(const ExternalReservationLease&) = delete;
         ExternalReservationLease& operator=(const ExternalReservationLease&) = delete;
         ExternalReservationLease(ExternalReservationLease&& other) noexcept
-            : owner_(other.owner_), bytes_(other.bytes_) {
+            : owner_(other.owner_), token_(other.token_), bytes_(other.bytes_) {
             other.owner_ = nullptr;
+            other.token_ = 0;
             other.bytes_ = 0;
         }
         ExternalReservationLease& operator=(ExternalReservationLease&& other) noexcept {
             if (this != &other) {
                 reset();
                 owner_ = other.owner_;
+                token_ = other.token_;
                 bytes_ = other.bytes_;
                 other.owner_ = nullptr;
+                other.token_ = 0;
                 other.bytes_ = 0;
             }
             return *this;
         }
         uint64_t bytes() const noexcept { return bytes_; }
         explicit operator bool() const noexcept { return owner_ != nullptr && bytes_ != 0; }
+        uint64_t token() const noexcept { return token_; }
         void reset() {
-            if (owner_ && bytes_) owner_->release_external(bytes_);
+            if (owner_ && token_ && bytes_) owner_->release_external_token(token_);
             owner_ = nullptr;
+            token_ = 0;
             bytes_ = 0;
         }
     private:
         TensorResidencyCache* owner_ = nullptr;
+        uint64_t token_ = 0;
         uint64_t bytes_ = 0;
     };
 
@@ -544,7 +553,46 @@ public:
 
     ExternalReservationLease reserve_external_lease(uint64_t bytes) {
         if (!reserve_external(bytes)) return ExternalReservationLease{};
-        return ExternalReservationLease(this, bytes);
+        std::lock_guard<std::mutex> lk(m_);
+        if (next_external_token_ == (std::numeric_limits<uint64_t>::max)()) {
+            external_resident_bytes_ -= bytes;
+            --diagnostics_.external_reservations_active;
+            ++diagnostics_.accounting_errors;
+            return ExternalReservationLease{};
+        }
+        const uint64_t token = ++next_external_token_;
+        try {
+            external_tokens_.emplace(token, bytes);
+        } catch (...) {
+            external_resident_bytes_ -= bytes;
+            --diagnostics_.external_reservations_active;
+            ++diagnostics_.accounting_errors;
+            return ExternalReservationLease{};
+        }
+        return ExternalReservationLease(this, token, bytes);
+    }
+
+    bool release_external_token(uint64_t token) {
+        if (!token) return false;
+        std::lock_guard<std::mutex> lk(m_);
+        auto it = external_tokens_.find(token);
+        if (it == external_tokens_.end()) {
+            ++diagnostics_.external_token_release_rejections;
+            return false;
+        }
+        const uint64_t bytes = it->second;
+        if (bytes > external_resident_bytes_) {
+            ++diagnostics_.accounting_errors;
+            return false;
+        }
+        external_resident_bytes_ -= bytes;
+        external_tokens_.erase(it);
+        ++diagnostics_.external_releases;
+        if (diagnostics_.external_reservations_active != 0)
+            --diagnostics_.external_reservations_active;
+        else
+            ++diagnostics_.accounting_errors;
+        return true;
     }
 
     bool release_external(uint64_t bytes) {
@@ -586,6 +634,43 @@ public:
             static_cast<double>(diagnostics_.cache_hits) / static_cast<double>(total);
     }
 
+    uint64_t generation() const {
+        std::lock_guard<std::mutex> lk(m_);
+        return generation_;
+    }
+
+    size_t pinned_count() const {
+        std::lock_guard<std::mutex> lk(m_);
+        return static_cast<size_t>(std::count_if(
+            map_.begin(), map_.end(),
+            [](const auto& entry) { return entry.second.refcount != 0; }));
+    }
+
+    bool reset_if_idle() {
+        std::lock_guard<std::mutex> lk(m_);
+        if (external_resident_bytes_ != 0 || !external_tokens_.empty()) {
+            ++diagnostics_.reset_rejections;
+            return false;
+        }
+        for (const auto& entry : map_) {
+            if (entry.second.refcount != 0) {
+                ++diagnostics_.reset_rejections;
+                return false;
+            }
+        }
+        for (auto& kv : map_) unmap(kv.second);
+        map_.clear();
+        lru_.clear();
+        for (auto& shard : shards_) shard.close();
+        shards_.clear();
+        resident_bytes_ = 0;
+        tick_ = 0;
+        ++generation_;
+        if (generation_ == 0) generation_ = 1;
+        ++diagnostics_.resets;
+        return true;
+    }
+
     Diagnostics diagnostics() const {
         std::lock_guard<std::mutex> lk(m_);
         return diagnostics_;
@@ -600,7 +685,9 @@ private:
     uint64_t resident_bytes_ = 0;
     uint64_t external_resident_bytes_ = 0;
     uint64_t next_allocation_id_ = 0;
+    uint64_t next_external_token_ = 0;
     uint64_t generation_ = 1;
+    std::unordered_map<uint64_t, uint64_t> external_tokens_;
     Diagnostics diagnostics_{};
 
     uint64_t total_resident_bytes_locked() const {
