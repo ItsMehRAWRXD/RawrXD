@@ -85,6 +85,7 @@ public:
     // device index (>=0) or -1 for host RAM, or -2 on admission failure.
     int admit(const BlockId& id, size_t bytes, int preferredDevice) {
         std::lock_guard<std::mutex> lk(mu_);
+        if (!bytes) return -2;
         auto it = resident_.find(id);
         if (it != resident_.end()) {
             if (it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
@@ -377,7 +378,9 @@ public:
 
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
-        size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
+        size_t b = 0;
+        for (const auto& kv : resident_) b += (std::min)(kv.second.bytes, (std::numeric_limits<size_t>::max)() - b);
+        return b;
     }
     uint64_t evictions() const { std::lock_guard<std::mutex> lk(mu_); return evictions_; }
     size_t deviceCount() const { std::lock_guard<std::mutex> lk(mu_); return devices_.size(); }
@@ -394,6 +397,10 @@ private:
         if (preferred >= 0 && preferred < (int)devices_.size() && fits(preferred)) return preferred;
         for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
         if (fits(-1)) return -1;
+        // Do not retire existing blocks for an intrinsically impossible request.
+        bool possible = bytes <= hostBudget_.ramBytes;
+        for (const auto& d : devices_) possible = possible || (!d.quarantined && bytes <= d.vramBytes);
+        if (!possible) return -2;
         // Evict cold VRAM/RAM then retry.
         evictLocked(bytes);
         for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
