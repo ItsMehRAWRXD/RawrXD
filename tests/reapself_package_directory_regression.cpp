@@ -163,6 +163,27 @@ int main() {
     auto check = [&](const char* name, bool ok) {
         if (!ok) { std::fprintf(stderr, "FAIL %s\n", name); ++failures; }
     };
+    std::atomic<uint64_t> snapshotBucket{0};
+    bool earlySnapshots = false;
+    for (uint64_t request = 1; request < 20; ++request)
+        earlySnapshots = earlySnapshots || Deep2::ReapSelf::claimStatsSnapshot(snapshotBucket, request);
+    check("stats-snapshot-waits-for-20-requests", !earlySnapshots);
+    check("stats-snapshot-claims-request-20", Deep2::ReapSelf::claimStatsSnapshot(snapshotBucket, 20));
+    check("stats-snapshot-does-not-repeat-in-bucket", !Deep2::ReapSelf::claimStatsSnapshot(snapshotBucket, 39));
+    check("stats-snapshot-claims-next-bucket", Deep2::ReapSelf::claimStatsSnapshot(snapshotBucket, 40));
+
+    std::atomic<uint64_t> concurrentBucket{0};
+    std::atomic<unsigned> concurrentClaims{0};
+    std::vector<std::thread> claimers;
+    for (unsigned i = 0; i < 16; ++i) {
+        claimers.emplace_back([&] {
+            if (Deep2::ReapSelf::claimStatsSnapshot(concurrentBucket, 60))
+                concurrentClaims.fetch_add(1, std::memory_order_relaxed);
+        });
+    }
+    for (auto& thread : claimers) thread.join();
+    check("stats-snapshot-single-claim-under-concurrency", concurrentClaims.load() == 1);
+
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
