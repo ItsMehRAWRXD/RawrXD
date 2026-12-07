@@ -1,5 +1,5 @@
 // ============================================================================
-// OutOfCoreRuntime.hpp — Stub header for OutOfCoreRuntime base class
+// OutOfCoreRuntime.hpp — Production out-of-core tensor residency runtime
 // ============================================================================
 
 #pragma once
@@ -26,7 +26,7 @@ struct ThermalState;
 // Ensure telemetry namespace exists for Deep2Telemetry.hpp
 namespace telemetry {}
 
-// Minimal stub types
+// Runtime types
 using TensorId = uint64_t;
 
 enum class Residency : uint8_t {
@@ -119,12 +119,21 @@ public:
 class Storage {
 public:
     virtual ~Storage() = default;
-    virtual bool valid() const { return true; }
+    virtual bool valid() const = 0;
+    virtual bool read(uint64_t offset, void* destination, size_t bytes) = 0;
+    virtual uint64_t size() const = 0;
 };
 
 class FileStorage : public Storage {
 public:
-    explicit FileStorage(const std::string& /*path*/) {}
+    explicit FileStorage(const std::string& path);
+    bool valid() const override;
+    bool read(uint64_t offset, void* destination, size_t bytes) override;
+    uint64_t size() const override;
+private:
+    std::string path_;
+    uint64_t size_ = 0;
+    bool valid_ = false;
 };
 
 class CPUBackend : public ExecutionBackend {
@@ -145,6 +154,9 @@ public:
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);
     bool execute(TensorId id);
+    bool inspect(TensorId id, std::vector<uint8_t>& output) const;
+    bool inspectRange(TensorId id, uint64_t offset, size_t size, std::vector<uint8_t>& output) const;
+    bool overwrite(TensorId id, uint64_t offset, const void* data, size_t size);
     PatchId installPatch(const PatchRequest& request);
     PatchId installPatch(TensorId tensor, PatchKind kind, uint64_t offset,
                          const void* data, size_t size);
@@ -162,6 +174,7 @@ private:
     struct TensorEntry {
         TensorDescriptor descriptor;
         std::vector<uint8_t> data;
+        std::shared_ptr<ExecutionBuffer> deviceBuffer;
         Residency residency = Residency::None;
         bool patchEnabled = true;
     };
