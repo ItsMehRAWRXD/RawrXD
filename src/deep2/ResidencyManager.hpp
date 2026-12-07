@@ -7,6 +7,7 @@
 #define RESIDENCY_MANAGER_HPP
 
 #include <cstdint>
+#include <cstdio>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -422,12 +423,20 @@ inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::str
         epoch = lifecycleEpoch_;
     }
     std::lock_guard<std::mutex> lock(prefetchMutex_);
+    if (prefetchClosing_) {
+        promise->set_value(ResidencyLease{});
+        return result;
+    }
     prefetchFutures_.erase(
         std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
             [](std::future<void>& task) {
-                return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+                if (!task.valid()) return true;
+                if (task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+                try { task.get(); }
+                catch (...) { std::fputs("[ResidencyManager] async acquisition worker failed\n", stderr); }
+                return true;
             }), prefetchFutures_.end());
-    if (prefetchClosing_ || prefetchFutures_.size() >= MaxPrefetchTasks) {
+    if (prefetchFutures_.size() >= MaxPrefetchTasks) {
         promise->set_value(ResidencyLease{});
         return result;
     }
