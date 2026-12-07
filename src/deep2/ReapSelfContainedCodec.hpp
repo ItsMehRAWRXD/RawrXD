@@ -501,7 +501,9 @@ struct Encoder {
         // RAW fallback (incompressible) + register in dictionary.
         r.enc = Enc::Raw; r.payloadOffset = payload.size();
         payload.insert(payload.end(), data, data + n); r.encodedBytes = n;
-        dict.emplace(h, static_cast<uint32_t>(records.size()));
+        // A hash collision must never cause incorrect reuse, but the most recent
+        // byte-verified RAW record must remain discoverable for later identical blocks.
+        dict[h] = static_cast<uint32_t>(records.size());
         records.push_back(r); logical += n;
     }
 };
