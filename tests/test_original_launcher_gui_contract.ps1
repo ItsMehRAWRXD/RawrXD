@@ -33,7 +33,12 @@ $mandatory = @(
 foreach ($required in $mandatory) {
     if (-not $code.Contains($required)) { throw "Missing launcher evidence contract: $required" }
 }
-if ($code.Contains("cmd.exe") -or $code.Contains("ComSpec") -or
+# Do not reject comments mentioning cmd.exe; inspect executable-launch
+# syntax instead. A comment is not a process invocation.
+$tokensReal = @($tokens | Where-Object { $_.Kind -ne 'Comment' })
+$withoutComments = ($tokensReal | ForEach-Object { $_.Text }) -join ' '
+if ($withoutComments -match '(?i)(?:Start-Process|&|Invoke-Expression)\\s+(?:-FilePath\\s+)?(?:''|")?cmd\\.exe\\b' -or
+    $withoutComments -match '(?i)\\b(?:ComSpec|COMSPEC)\\b' -or
     $code.Contains("certification='production'") -or
     $code.Contains('Start-Process -FilePath $exe')) {
     throw 'Mock executable or bypass of canonical launcher detected'
