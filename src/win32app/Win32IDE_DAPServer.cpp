@@ -485,11 +485,22 @@ void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP:
 
 void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Request& req)
 {
-    (void)req.arguments.value("threadId", 0);
+    const int threadId = req.arguments.value("threadId", 0);
+    const int startFrame = std::max(0, req.arguments.value("startFrame", 0));
+    const int levels = req.arguments.value("levels", 0);
     json stackFrames = json::array();
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
+        const auto threads = m_parentIDE->getDebugThreads();
+        const bool knownThread = threadId == 0 || std::any_of(threads.begin(), threads.end(),
+            [&](const auto& t) { return static_cast<int>(t.first) == threadId; });
+        if (!knownThread) {
+            sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+            return;
+        }
         const auto frames = m_parentIDE->getDebugCallStack();
-        for (size_t i = 0; i < frames.size(); ++i) {
+        const size_t begin = std::min(static_cast<size_t>(startFrame), frames.size());
+        const size_t end = levels > 0 ? std::min(frames.size(), begin + static_cast<size_t>(levels)) : frames.size();
+        for (size_t i = begin; i < end; ++i) {
             json frame;
             frame["id"] = static_cast<int>(i);
             frame["name"] = frames[i].function.empty() ? "<unknown>" : frames[i].function;
@@ -499,7 +510,7 @@ void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Req
             stackFrames.push_back(frame);
         }
     }
-    json body; body["stackFrames"] = stackFrames; body["totalFrames"] = stackFrames.size();
+    json body; body["stackFrames"] = stackFrames; body["totalFrames"] = m_parentIDE && m_parentIDE->isDebugActive() ? m_parentIDE->getDebugCallStack().size() : 0;
     if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
         sendResponse(client, req.seq, false, body, "No active debug session");
         return;
