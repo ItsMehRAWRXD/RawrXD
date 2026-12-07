@@ -345,7 +345,7 @@ void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& clie
         return;
     }
     if ((req.command == "continue" || req.command == "next" || req.command == "stepIn" ||
-         req.command == "stepOut" || req.command == "stackTrace" || req.command == "variables" ||
+         req.command == "stepOut" || req.command == "pause" || req.command == "stackTrace" || req.command == "variables" ||
          req.command == "scopes" || req.command == "threads" || req.command == "evaluate") &&
         !client.configurationDone) {
         sendResponse(client, req.seq, false, {}, "DAP configurationDone required before execution requests");
