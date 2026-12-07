@@ -8182,3 +8182,17 @@ if(RAWRXD_BUILD_TESTS)
              COMMAND deep2_multi_gpu_plan_invariants)
     set_tests_properties(deep2_multi_gpu_plan_invariants PROPERTIES TIMEOUT 30)
 endif()
+
+# Architecture authority cannot be certified from an unrelated model family
+# or an attention-only witness on a hybrid/recurrent model.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(arch_cert_authority_gate_test
+        tests/arch_cert_authority_gate_test.cpp
+        src/deep2/ArchCertAuthority.cpp
+        src/deep2/MlaCertAuthority.cpp)
+    target_include_directories(arch_cert_authority_gate_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(arch_cert_authority_gate_test PRIVATE cxx_std_17)
+    add_test(NAME arch_cert_authority_gate_test COMMAND arch_cert_authority_gate_test)
+    set_tests_properties(arch_cert_authority_gate_test PROPERTIES TIMEOUT 30)
+endif()
