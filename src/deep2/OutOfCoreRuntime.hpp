@@ -278,6 +278,21 @@ public:
     std::vector<TensorId> cleanTensorIds() const;
     size_t cleanResidentBytes(Residency tier) const;
     size_t dirtyResidentBytes(Residency tier) const;
+    bool beginStep(TensorId id, Backend backend, size_t lookahead);
+    bool endStep(TensorId id, Residency retireTarget);
+    size_t runSequential(const std::vector<TensorId>& ids, Backend backend, size_t lookahead, Residency retireTarget);
+    bool pin(TensorId id);
+    bool unpin(TensorId id);
+    bool isPinned(TensorId id) const;
+    size_t pinnedCount() const;
+    size_t pinnedBytes() const;
+    bool setPressureTargets(double ramTarget, double vramTarget);
+    double ramPressureTarget() const;
+    double vramPressureTarget() const;
+    size_t enforcePressureTargets();
+    bool automaticEviction() const;
+    void setAutomaticEviction(bool enabled);
+    uint64_t touchClock() const;
 
 private:
     struct TensorEntry {
@@ -286,6 +301,7 @@ private:
         std::shared_ptr<ExecutionBuffer> deviceBuffer;
         Residency residency = Residency::None;
         bool dirty = false;
+        bool pinned = false;
         uint64_t lastTouch = 0;
         bool patchEnabled = true;
     };
@@ -312,6 +328,9 @@ private:
     PatchId nextPatchId_ = 1;
     TensorId nextTensorId_ = 1;
     uint64_t touchClock_ = 1;
+    double ramPressureTarget_ = 0.85;
+    double vramPressureTarget_ = 0.85;
+    bool automaticEviction_ = true;
 };
 
 } // namespace rawrxd
