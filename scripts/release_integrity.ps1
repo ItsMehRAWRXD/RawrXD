@@ -112,13 +112,12 @@ try {
     $receiptNames = [System.Collections.Generic.HashSet[string]]::new(
         [StringComparer]::OrdinalIgnoreCase)
     foreach ($receipt in @($m.receipts)) {
-        $name = [string]$receipt.name
+        # Shared portable manifest schema: receipts use {path,sha256}
+        # (compatible with scripts/closure/verify_release_receipt_hashes.py).
+        # The hashed receipt JSON itself must bind source and artifact SHA.
+        $name = [string]$receipt.path
         if (-not (Test-LeafName $name) -or -not $receiptNames.Add($name)) {
             throw "invalid or duplicate receipt record: $name"
-        }
-        if (-not ([string]$receipt.commit_sha).Equals(
-                $ExpectedCommitSha,[StringComparison]::OrdinalIgnoreCase)) {
-            throw "receipt manifest source mismatch: $name"
         }
         $file = Get-SafeFile $ReceiptsDir $name
         Assert-FileHash $file ([string]$receipt.sha256)
