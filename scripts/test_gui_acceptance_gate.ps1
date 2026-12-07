@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'gui_acceptance.ps1')).ProviderPath
 $tokens = $null
 $errors = $null
-[void][Management.Automation.Language.Parser]::ParseFile(
+[void][System.Management.Automation.Language.Parser]::ParseFile(
     $source, [ref]$tokens, [ref]$errors)
 if ($errors.Count -gt 0) {
     throw "GUI acceptance script cannot be parsed: $($errors[0].Message)"
