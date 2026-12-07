@@ -1293,7 +1293,10 @@ public:
         struct Item { uint64_t idx; Record r; };
         constexpr uint64_t kPerItemAdmissionBytes =
             sizeof(Item)+sizeof(std::shared_ptr<const Block>)+sizeof(std::string);
-        const uint64_t maxItems=scratchBudget_/kPerItemAdmissionBytes;
+        // std::vector growth may reserve up to roughly twice its live size;
+        // retain that headroom so the item directory cannot consume the full
+        // scratch budget before block leases and result arrays are admitted.
+        const uint64_t maxItems=scratchBudget_/(2u*kPerItemAdmissionBytes);
         std::vector<Item> items;
         try { items.reserve(static_cast<size_t>((std::min)(uint64_t{16},maxItems))); }
         catch (...) { error="REAPSELF range directory allocation failed";return false; }
