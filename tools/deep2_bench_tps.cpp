@@ -33,8 +33,13 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <fstream>
+using SIZE_T = std::size_t;
+#endif
 
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
@@ -59,6 +64,18 @@ double MsSince(std::chrono::steady_clock::time_point t0) {
 }
 
 void RamCounters(SIZE_T& peak_ws, SIZE_T& cur_ws) {
+#ifndef _WIN32
+    // Linux: peak / current resident set from /proc/self/status (kB).
+    peak_ws = cur_ws = 0;
+    std::ifstream status("/proc/self/status");
+    std::string key;
+    while (status >> key) {
+        unsigned long long kb = 0;
+        if (key == "VmHWM:" && (status >> kb)) peak_ws = static_cast<SIZE_T>(kb) * 1024u;
+        else if (key == "VmRSS:" && (status >> kb)) cur_ws = static_cast<SIZE_T>(kb) * 1024u;
+        status.ignore(4096, '\n');
+    }
+#else
     PROCESS_MEMORY_COUNTERS_EX pmc{};
     pmc.cb = sizeof(pmc);
     if (GetProcessMemoryInfo(GetCurrentProcess(),
@@ -69,6 +86,7 @@ void RamCounters(SIZE_T& peak_ws, SIZE_T& cur_ws) {
     } else {
         peak_ws = cur_ws = 0;
     }
+#endif
 }
 
 uint32_t ArgmaxOf(const std::vector<float>& lg) {

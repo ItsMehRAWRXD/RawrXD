@@ -22,6 +22,7 @@
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "include/vulkan_compute.h"   // canonical path; quoted includes search this file's own directory (src/deep2/) first, where a DIFFERENT Deep2::VulkanCompute class lives in vulkan_compute.h and would silently shadow this one
 
