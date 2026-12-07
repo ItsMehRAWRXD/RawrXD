@@ -2473,7 +2473,12 @@ static int selfContained(int argc, char** argv) {
         else if (option == "--block" && i + 1 < argc) blockBytes = std::stoull(argv[++i]) << 20;
         else { std::cerr << "REAP_SELFCONTAINED_UNKNOWN_OPTION: " << option << "\n"; return 2; }
     }
-    if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\n"; return 2; }
+    if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\\n"; return 2; }
+    if (blockBytes == 0 || blockBytes > (64ull << 20) ||
+        blockBytes > static_cast<uint64_t>(UINT32_MAX)) {
+        std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
+        return 2;
+    }
     std::ifstream in(manifestPath, std::ios::binary);
     if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
     json manifest;
@@ -2619,7 +2624,7 @@ static int selfContained(int argc, char** argv) {
     std::map<std::string, uint64_t> sourceOffsets;
     for (const auto& t : manifest["tensors"])
         sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
-    std::ifstream pkg(output, std::ios::binary);
+    std::ifstream pkg(tempOutput, std::ios::binary);
     uint64_t verifiedBytes = 0;
     bool exact = true;
     for (const auto& t : index) {
