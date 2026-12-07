@@ -368,4 +368,8 @@ size_t OutOfCoreRuntime::reloadAndPatchAll(){auto ids=tensorIds();size_t n=0;for
 bool OutOfCoreRuntime::coherent(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.residency==Residency::VRAM)return bool(i->second.deviceBuffer);if(i->second.residency==Residency::NVMe)return i->second.descriptor.hasStorageBacking&&!i->second.dirty;return i->second.data.size()==i->second.descriptor.size;}
 size_t OutOfCoreRuntime::coherentCount()const{auto ids=tensorIds();size_t n=0;for(auto id:ids)n+=coherent(id)?1:0;return n;}
 
+bool OutOfCoreRuntime::flushDirtyWindow(const std::vector<TensorId>& ids){for(auto id:ids)if(isDirty(id)&&!flushDirty(id))return false;return true;}
+size_t OutOfCoreRuntime::flushDirtyResidency(Residency r){auto ids=residentTensorIds(r);size_t n=0;for(auto id:ids)if(isDirty(id)&&flushDirty(id))++n;return n;}
+bool OutOfCoreRuntime::persistAndDemote(TensorId id,Residency target){if(isDirty(id)&&!flushDirty(id))return false;if(target==Residency::RAM)return demoteToRAM(id);if(target==Residency::NVMe){if(!isStorageBacked(id))return false;if(hasDeviceBuffer(id)&&!releaseDevice(id))return false;return markNVMe(id);}return target==Residency::VRAM?promoteToGPU(id):false;}
+
 } // namespace rawrxd
