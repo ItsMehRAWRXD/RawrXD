@@ -38,7 +38,16 @@ try {
     Remove-Item -LiteralPath (Join-Path $historical 'RawrXD-Win32IDE.exe')
     & $batch /c exit 37
     if ($LASTEXITCODE -ne 37) { throw 'native batch launcher resolution failed' }
-    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=3'
+    $original = Join-Path $batchRoot 'STARTUP.bat'
+    Copy-Item -LiteralPath (Join-Path $root 'STARTUP.bat') -Destination $original
+    & $original
+    if ($LASTEXITCODE -ne 2) { throw 'STARTUP.bat missing script did not return 2' }
+    Copy-Item -LiteralPath $launcher -Destination (Join-Path $batchRoot 'STARTUP.ps1')
+    & $original -Mode ide -BuildDir (Join-Path $batchRoot 'build_native') -ResolveOnly
+    if ($LASTEXITCODE -ne 0) { throw 'STARTUP.bat resolution failed' }
+    & $original -Mode ide -BuildDir (Join-Path $batchRoot 'build_native') /c exit 41
+    if ($LASTEXITCODE -ne 41) { throw "STARTUP.bat exit propagation failed: $LASTEXITCODE" }
+    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=6'
     Write-Host 'RAWRXD_STARTUP_LAUNCHER=PASS'
     exit 0
 } finally {
