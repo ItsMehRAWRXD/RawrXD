@@ -103,6 +103,10 @@ add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME win32_command_line_regression COMMAND win32_command_line_regression)
 
+add_executable(dap_breakpoint_validation_regression dap_breakpoint_validation_regression.cpp)
+target_include_directories(dap_breakpoint_validation_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME dap_breakpoint_validation_regression COMMAND dap_breakpoint_validation_regression)
+
 add_executable(debug_exception_policy_regression debug_exception_policy_regression.cpp)
 target_include_directories(debug_exception_policy_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME debug_exception_policy_regression COMMAND debug_exception_policy_regression)
