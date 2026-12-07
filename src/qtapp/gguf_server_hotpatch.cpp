@@ -702,6 +702,12 @@ PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteAr
     if (offset > modelSize || length > modelSize - offset)
         return PatchResult::error(8003, "Temporary patch range is out of bounds");
     if (data.isEmpty()) return PatchResult::ok("Temporary patch contains no data");
+    const size_t patchEnd = offset + length;
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if (offset < regionEnd && region.first < patchEnd)
+            return PatchResult::error(8019, "Temporary patch intersects a locked model memory region");
+    }
     const QByteArray original(m_modelData.constData() + offset, data.size());
     const quint64 generation = m_modelGeneration;
     std::memcpy(m_modelData.data() + offset, data.constData(), length);
