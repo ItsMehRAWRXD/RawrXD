@@ -1,5 +1,6 @@
 #include "deep2_sha256.hpp"
 #include <array>
+#include <algorithm>
 #include <cstring>
 #include <iostream>
 #include <string>
@@ -23,6 +24,24 @@ int main() {
     if (deep2::hex32(streamed.finish()) != deep2::hex32(value)) {
         std::cerr << "SHA256 streaming equivalence failed\n";
         return 3;
+    }
+    const char altered[] = "abd";
+    const auto alteredValue = deep2::sha256_bytes(altered, 3);
+    if (deep2::hex32(alteredValue) == deep2::hex32(value)) {
+        std::cerr << "SHA256 single-byte corruption was not detected\\n";
+        return 4;
+    }
+    deep2::Sha256 chunked;
+    const std::string multi = "REAPSELF streaming digest regression across chunk boundaries";
+    for (size_t offset = 0; offset < multi.size();) {
+        const size_t take = (std::min)(size_t(7), multi.size() - offset);
+        chunked.update(multi.data() + offset, take);
+        offset += take;
+    }
+    const auto oneShot = deep2::sha256_bytes(multi.data(), multi.size());
+    if (deep2::hex32(chunked.finish()) != deep2::hex32(oneShot)) {
+        std::cerr << "SHA256 multi-chunk digest mismatch\\n";
+        return 5;
     }
     std::cout << "REAPSELF_SHA256_KAT_PASS\n";
     return 0;
