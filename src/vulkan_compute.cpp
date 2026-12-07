@@ -1321,6 +1321,7 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     pl.pushConstantRangeCount = 1;
     pl.pPushConstantRanges = &pc;
     if (vkCreatePipelineLayout(device_, &pl, nullptr, &cs.layout) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, cs.module, nullptr);
         std::cerr << "Failed to create argmax pipeline layout" << std::endl;
         return false;
     }
@@ -1334,6 +1335,8 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     cp.stage = stage;
     cp.layout = cs.layout;
     if (vkCreateComputePipelines(device_, nullptr, 1, &cp, nullptr, &cs.pipeline) != VK_SUCCESS) {
+        vkDestroyPipelineLayout(device_, cs.layout, nullptr);
+        vkDestroyShaderModule(device_, cs.module, nullptr);
         std::cerr << "Failed to create argmax compute pipeline" << std::endl;
         return false;
     }
@@ -1344,6 +1347,8 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
 bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer outputIndex,
                                  VkBuffer outputValue, uint32_t rows, uint32_t batch,
                                  VkDescriptorSet* outSet) {
+    if (!outSet) return false;
+    *outSet = VK_NULL_HANDLE;
     if (!cmd || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
         return false;
     if (!EnsureArgmaxPipeline(nullptr)) return false;
@@ -1400,10 +1405,7 @@ bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer o
     vkCmdPushConstants(cmd, shaders_["argmax"].layout, VK_SHADER_STAGE_COMPUTE_BIT,
                        0, sizeof(pc), &pc);
     vkCmdDispatch(cmd, batch, 1, 1);
-    if (outSet) { *outSet = set; return true; }
-    // outSet == nullptr: the caller records and submits the command itself and is
-    // responsible for freeing `set` after completion. Do NOT free it here — the
-    // command buffer references it and has not been submitted yet.
+    *outSet = set;
     return true;
 }
 
@@ -1483,16 +1485,19 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
     if (!EnsureHostVisible(inBytes, inBuf, inMem, inSz, inMap) ||
         !EnsureHostVisible(sizeof(uint32_t), idxBuf, idxMem, idxSz, idxMap) ||
         !EnsureHostVisible(sizeof(float), valBuf, valMem, valSz, valMap)) {
-        if (inBuf) { vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr); }
-        if (idxBuf) { vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr); }
-        if (valBuf) { vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr); }
+        if (inBuf) { if (inMap) vkUnmapMemory(device_, inMem); vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr); }
+        if (idxBuf) { if (idxMap) vkUnmapMemory(device_, idxMem); vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr); }
+        if (valBuf) { if (valMap) vkUnmapMemory(device_, valMem); vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr); }
         return false;
     }
     std::memcpy(inMap, hostIn, inBytes);
     const bool ok = DispatchArgmax(inBuf, vocab, idxBuf, valBuf, 1);
     if (ok) { outToken = *static_cast<uint32_t*>(idxMap); outValue = *static_cast<float*>(valMap); }
+    if (inMap) vkUnmapMemory(device_, inMem);
     vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr);
+    if (idxMap) vkUnmapMemory(device_, idxMem);
     vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr);
+    if (valMap) vkUnmapMemory(device_, valMem);
     vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr);
     return ok;
 }
