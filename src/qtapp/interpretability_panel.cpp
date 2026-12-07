@@ -11,6 +11,9 @@
 #include <QDebug>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QImage>
+#include <algorithm>
+#include <cmath>
 
 InterpretabilityPanel::InterpretabilityPanel(QWidget* parent)
     : QWidget(parent),
@@ -80,10 +83,14 @@ void InterpretabilityPanel::updateFeatureImportance(const std::vector<FeatureImp
 
 std::vector<InterpretabilityPanel::FeatureImportance> InterpretabilityPanel::getTopFeatures(int k) const
 {
-    std::vector<FeatureImportance> result;
-    for (size_t i = 0; i < m_featureImportances.size() && i < static_cast<size_t>(k); ++i) {
-        result.push_back(m_featureImportances[i]);
-    }
+    if (k <= 0) return {};
+    std::vector<FeatureImportance> result = m_featureImportances;
+    std::stable_sort(result.begin(), result.end(),
+        [](const FeatureImportance& a, const FeatureImportance& b) {
+            if (a.importance != b.importance) return a.importance > b.importance;
+            return a.featureId < b.featureId;
+        });
+    if (result.size() > static_cast<size_t>(k)) result.resize(static_cast<size_t>(k));
     return result;
 }
 
@@ -137,7 +144,16 @@ void InterpretabilityPanel::updateLayerAttribution(const std::vector<LayerAttrib
 
 std::vector<InterpretabilityPanel::LayerAttribution> InterpretabilityPanel::getCriticalLayers() const
 {
-    return m_layerAttributions;
+    std::vector<LayerAttribution> result = m_layerAttributions;
+    std::stable_sort(result.begin(), result.end(),
+        [](const LayerAttribution& a, const LayerAttribution& b) {
+            if (a.relativeImportance != b.relativeImportance)
+                return a.relativeImportance > b.relativeImportance;
+            if (a.attributionScore != b.attributionScore)
+                return a.attributionScore > b.attributionScore;
+            return a.layerIndex < b.layerIndex;
+        });
+    return result;
 }
 
 void InterpretabilityPanel::updateIntegratedGradients(const QString& inputName, const std::vector<float>& attributions)
