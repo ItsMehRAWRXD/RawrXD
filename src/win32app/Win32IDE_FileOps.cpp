@@ -240,29 +240,32 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
     // `\uN?` ANSI fallback materializes U+003F ('?') at equal length. Drop RTF.
     // Load path = UTF-8→UTF-16 then Unicode SETTEXTEX (1200) / SetWindowTextW.
     auto appendTrace = [](const char* tag, const std::wstring& sample) {
-        std::ofstream tr(
-            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\RCA\\T07_UNICODE\\boundary_trace.txt",
-            std::ios::app);
-        if (!tr) return;
-        tr << tag << " len=" << sample.size() << " has_4F60="
-           << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
-           << " has_003F="
-           << (sample.find(wchar_t(0x003F)) != std::wstring::npos ? 1 : 0)
-           << " cps=";
-        for (size_t i = 0; i < sample.size() && i < 24; ++i) {
-            char buf[8];
-            sprintf_s(buf, "%04X ", static_cast<unsigned>(sample[i]));
-            tr << buf;
-        }
-        tr << '\n';
-        std::ofstream legacy(
-            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\EDITOR\\t07_wide_trace.txt",
-            std::ios::app);
-        if (legacy) {
-            legacy << tag << " has_4F60="
-                   << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
-                   << " len=" << sample.size() << '\n';
-        }
+        // Debug tracing is opt-in, profile-scoped and never touches a fixed
+        // developer drive. It is disabled by default on customer machines.
+        char enabled[2] = {};
+        if (GetEnvironmentVariableA("RAWRXD_EDITOR_UNICODE_TRACE", enabled,
+                                    sizeof(enabled)) != 1 || enabled[0] != '1')
+            return;
+        try {
+            const auto root = RawrXD::NativeProfile::directory() / "traces";
+            std::error_code ec;
+            std::filesystem::create_directories(root, ec);
+            if (ec) return;
+            std::ofstream trace(root / "editor_unicode.log", std::ios::app);
+            if (!trace) return;
+            trace << tag << " len=" << sample.size()
+                  << " has_4F60="
+                  << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
+                  << " has_003F="
+                  << (sample.find(wchar_t(0x003F)) != std::wstring::npos ? 1 : 0)
+                  << " cps=";
+            for (size_t i = 0; i < sample.size() && i < 24; ++i) {
+                char buf[8];
+                sprintf_s(buf, "%04X ", static_cast<unsigned>(sample[i]));
+                trace << buf;
+            }
+            trace << '\n';
+        } catch (...) { /* tracing cannot break editor load */ }
     };
     auto readEditorWide = [this]() -> std::wstring {
         const int len = GetWindowTextLengthW(m_hwndEditor);
