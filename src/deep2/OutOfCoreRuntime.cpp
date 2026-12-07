@@ -19,10 +19,18 @@ FileStorage::FileStorage(const std::string& path) : path_(path) {
 bool FileStorage::valid() const { return valid_; }
 uint64_t FileStorage::size() const { return size_; }
 bool FileStorage::read(uint64_t offset, void* destination, size_t bytes) {
-    if(!valid_||!destination||offset>size_||bytes>size_-offset) return false;
+    if(!valid_||(!destination&&bytes)||offset>size_||bytes>size_-offset) return false;
+    if(!bytes) return true;
     std::ifstream in(path_,std::ios::binary); if(!in) return false;
-    in.seekg(static_cast<std::streamoff>(offset)); in.read(static_cast<char*>(destination),static_cast<std::streamsize>(bytes)); return in.good()||in.eof();
+    in.seekg(static_cast<std::streamoff>(offset)); in.read(static_cast<char*>(destination),static_cast<std::streamsize>(bytes)); return static_cast<size_t>(in.gcount())==bytes;
 }
+bool FileStorage::write(uint64_t offset,const void* source,size_t bytes){
+    if(!valid_||(!source&&bytes)||offset>size_||bytes>size_-offset)return false;
+    if(!bytes)return true;
+    std::fstream io(path_,std::ios::binary|std::ios::in|std::ios::out);if(!io)return false;
+    io.seekp(static_cast<std::streamoff>(offset));io.write(static_cast<const char*>(source),static_cast<std::streamsize>(bytes));io.flush();return io.good();
+}
+bool FileStorage::flush(){std::fstream io(path_,std::ios::binary|std::ios::in|std::ios::out);if(!io)return false;io.flush();return io.good();}
 
 OutOfCoreRuntime::OutOfCoreRuntime(std::shared_ptr<Storage> storage,
                                    size_t ramBudgetBytes,
@@ -250,6 +258,8 @@ bool OutOfCoreRuntime::touch(TensorId id){std::lock_guard<std::mutex>l(mutex_);a
 uint64_t OutOfCoreRuntime::lastTouch(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i==tensors_.end()?0:i->second.lastTouch;}
 bool OutOfCoreRuntime::isDirty(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.dirty;}
 bool OutOfCoreRuntime::markClean(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.dirty=false;return true;}
+bool OutOfCoreRuntime::flushDirty(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!i->second.dirty||!i->second.descriptor.hasStorageBacking||!storage_||!storage_->valid())return false;if(i->second.deviceBuffer&&backend_&&!backend_->download(i->second.deviceBuffer,i->second.data.data(),i->second.data.size()))return false;if(!storage_->write(i->second.descriptor.storageOffset,i->second.data.data(),i->second.data.size())||!storage_->flush())return false;i->second.dirty=false;return true;}
+size_t OutOfCoreRuntime::flushAllDirty(){auto ids=dirtyTensorIds();size_t n=0;for(auto id:ids)n+=flushDirty(id)?1:0;return n;}
 bool OutOfCoreRuntime::isStorageBacked(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.descriptor.hasStorageBacking;}
 uint64_t OutOfCoreRuntime::storageOffset(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i==tensors_.end()?0:i->second.descriptor.storageOffset;}
 bool OutOfCoreRuntime::setStorageBacking(TensorId id,uint64_t off){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.descriptor.storageOffset=off;i->second.descriptor.hasStorageBacking=true;return true;}
