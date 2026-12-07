@@ -155,6 +155,10 @@ public:
                         size_t tensorBytes,
                         const void* sourceData,
                         uint32_t shardId = 0);
+    // Retain a caller-owned immutable byte range across asynchronous remaps.
+    bool RegisterOwnedTensor(const std::string& name, size_t fileOffset,
+                             size_t tensorBytes, std::shared_ptr<const void> source,
+                             uint32_t shardId = 0);
 
     // Register a file-backed tensor. The open read-only stream is retained
     // until shutdown; the caller must not modify its backing file.
@@ -242,6 +246,7 @@ private:
         size_t fileOffset = 0;
         size_t tensorBytes = 0;
         const void* sourceData = nullptr;
+        std::shared_ptr<const void> sourceOwner;
         uint32_t shardId = 0;
         std::shared_ptr<std::ifstream> backingFile;
     };
@@ -278,6 +283,9 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
+    bool RegisterTensorImpl(const std::string& name, size_t fileOffset, size_t tensorBytes,
+                            const void* sourceData, uint32_t shardId,
+                            std::shared_ptr<const void> sourceOwner);
     bool AcquireTensorImpl(const std::string& name, void*& outData, size_t& outBytes,
                            uint64_t& outGeneration, std::optional<uint64_t> epoch);
     ResidencyLease AcquireLeaseForEpoch(const std::string& name, uint64_t epoch);

@@ -242,6 +242,21 @@ void ResidencyManager::Reset()
 bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset, size_t tensorBytes,
                                       const void* sourceData, uint32_t shardId)
 {
+    return RegisterTensorImpl(name, fileOffset, tensorBytes, sourceData, shardId, {});
+}
+
+bool ResidencyManager::RegisterOwnedTensor(const std::string& name, size_t fileOffset, size_t tensorBytes,
+                                           std::shared_ptr<const void> source, uint32_t shardId)
+{
+    const void* data = source.get();
+    if (!data || source.use_count() == 0) return false;
+    return RegisterTensorImpl(name, fileOffset, tensorBytes, data, shardId, std::move(source));
+}
+
+bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOffset, size_t tensorBytes,
+                                           const void* sourceData, uint32_t shardId,
+                                           std::shared_ptr<const void> sourceOwner)
+{
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
     {
@@ -260,6 +275,7 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
     src.fileOffset = fileOffset;
     src.tensorBytes = tensorBytes;
     src.sourceData = sourceData;
+    src.sourceOwner = std::move(sourceOwner);
     src.shardId = shardId;
     if (sources_.find(name) != sources_.end() ||
         src.tensorBytes > (std::numeric_limits<size_t>::max)() - registeredBytes_)
