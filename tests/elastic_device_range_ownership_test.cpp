@@ -408,6 +408,7 @@ int main() {
     hotManager.EvictAllHot();
     ok &= check(hotManager.GetTensorState("hot.short") ==
                     Deep2::ResidencyState::Hot &&
+                hotHandle.gpuPtr != nullptr &&
                 *static_cast<const uint8_t*>(hotHandle.gpuPtr) == 0x5a,
                 "active lease prevents both explicit unbind and bulk eviction");
 
