@@ -22,6 +22,16 @@ int main(){
     std::ostringstream closed;closed.setstate(std::ios::badbit);check(!ConvertRange(input,closed,Q4Bytes,stats)&&stats.blocks==saved.blocks,"write failure retains prior stats");
     StoreHalf(source.data(),0x7c00);std::string invalid(reinterpret_cast<const char*>(source.data()),source.size());
     std::istringstream nonfinite(invalid);check(!ConvertRange(nonfinite,bad,Q4Bytes,stats)&&stats.blocks==saved.blocks,"invalid block rejected");
+    for (int field=0; field<3; ++field) {
+        RangeStats invalidStats{};
+        if(field==0) invalidStats.squared=-1;
+        if(field==1) invalidStats.signal=std::numeric_limits<double>::infinity();
+        if(field==2) invalidStats.maxAbs=std::numeric_limits<double>::quiet_NaN();
+        std::istringstream clean(raw);
+        std::ostringstream rejected;
+        check(!ConvertRange(clean,rejected,Q4Bytes,invalidStats)&&rejected.str().empty()&&clean.tellg()==std::streampos(0),
+              field==0?"negative squared error rejected":field==1?"infinite signal rejected":"NaN maximum rejected");
+    }
     check(RangeStats{}.RelativeRmse()==0,"zero signal zero error");
     std::printf("PASS_COUNT=%d FAIL_COUNT=%d\n",pass,fail);return fail?1:0;
 }
