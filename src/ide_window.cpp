@@ -1587,13 +1587,15 @@ int IDEWindow::GetCurrentTabId()
 
 void IDEWindow::OnCloseTab(int tabIndex)
 {
-    if (tabIndex < 0) return;
+    if (tabIndex < 0 || !hTabControl_ || tabIndex>=TabCtrl_GetItemCount(hTabControl_)) return;
+    SaveCurrentTab();
     
     // Get tab ID
     TCITEMW tci = {};
     tci.mask = TCIF_PARAM;
-    TabCtrl_GetItem(hTabControl_, tabIndex, &tci);
+    if(!TabCtrl_GetItem(hTabControl_, tabIndex, &tci))return;
     int tabId = (int)tci.lParam;
+    if(openTabs_.find(tabId)==openTabs_.end())return;
     
     // Check if modified and ask to save
     if (openTabs_[tabId].modified) {
@@ -1605,8 +1607,10 @@ void IDEWindow::OnCloseTab(int tabIndex)
         if (result == IDCANCEL) {
             return;
         } else if (result == IDYES) {
-            SaveCurrentTab();
+            if(tabId!=activeTabId_){TabCtrl_SetCurSel(hTabControl_,tabIndex);OnSwitchTab(tabIndex);}
+            if(activeTabId_!=tabId)return;
             OnSaveFile();
+            if(isModified_||openTabs_[tabId].modified)return;
         }
     }
     
