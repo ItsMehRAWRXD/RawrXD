@@ -589,16 +589,17 @@ PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t i
 {
     QMutexLocker locker(&m_mutex);
     if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
-    if (!m_tensorOffsets.contains(tensorName))
+    if (!m_tensorOffsets.contains(tensorName) || !m_tensorSizes.contains(tensorName))
         return PatchResult::error(8005, "Unknown tensor: " + tensorName);
     const size_t base = m_tensorOffsets.value(tensorName);
-    if (base > static_cast<size_t>(m_modelData.size()) ||
-        indexOffset > static_cast<size_t>(m_modelData.size()) - base)
-        return PatchResult::error(8006, "Tensor offset is out of bounds");
-    const size_t absolute = base + indexOffset;
+    const size_t extent = m_tensorSizes.value(tensorName);
     const size_t length = static_cast<size_t>(newValue.size());
-    if (length > static_cast<size_t>(m_modelData.size()) - absolute)
-        return PatchResult::error(8007, "Weight write exceeds model bounds");
+    if (indexOffset > extent || length > extent - indexOffset)
+        return PatchResult::error(8006, "Weight write exceeds tensor bounds");
+    if (base > static_cast<size_t>(m_modelData.size()) ||
+        extent > static_cast<size_t>(m_modelData.size()) - base)
+        return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+    const size_t absolute = base + indexOffset;
     if (!newValue.isEmpty()) std::memcpy(m_modelData.data() + absolute, newValue.constData(), length);
     m_stats.bytesPatched += static_cast<qint64>(length);
     if (!newValue.isEmpty()) m_stats.patchesApplied++;
@@ -631,13 +632,13 @@ PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteAr
 QByteArray GGUFServerHotpatch::extractTensorWeights(const QString& tensorName, size_t offset, size_t size) const
 {
     QMutexLocker locker(&m_mutex);
-    if (m_modelData.isEmpty() || !m_tensorOffsets.contains(tensorName)) return {};
+    if (m_modelData.isEmpty() || !m_tensorOffsets.contains(tensorName) || !m_tensorSizes.contains(tensorName)) return {};
     const size_t base = m_tensorOffsets.value(tensorName);
+    const size_t extent = m_tensorSizes.value(tensorName);
     if (base > static_cast<size_t>(m_modelData.size()) ||
-        offset > static_cast<size_t>(m_modelData.size()) - base) return {};
+        extent > static_cast<size_t>(m_modelData.size()) - base || offset > extent) return {};
     const size_t absolute = base + offset;
-    const size_t available = static_cast<size_t>(m_modelData.size()) - absolute;
-    const size_t readSize = std::min(size, available);
+    const size_t readSize = std::min(size, extent - offset);
     if (readSize > static_cast<size_t>(std::numeric_limits<int>::max())) return {};
     qInfo() << "[GGUFServerHotpatch] Extracted weights from tensor:" << tensorName
             << "offset:" << offset << "bytes:" << readSize;
