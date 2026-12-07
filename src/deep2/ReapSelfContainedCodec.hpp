@@ -2168,6 +2168,16 @@ public:
                 if (span.lease == lease) return; // releaseAcquired owns it
             try { gpuLeaseRelease_(lease); } catch (...) {}
         };
+        // Duplicate success IDs are just as dangerous as duplicate failures:
+        // an owning consumer could otherwise release the same GPU allocation
+        // once per span. Fail the entire acquisition and retire ownership once.
+        auto acceptOwned = [&](int lease, uint64_t logicalOffset, uint32_t n) {
+            if (lease < 0 || n == 0) return false;
+            for (const auto& owned : out)
+                if (owned.lease == lease) return false;
+            out.push_back({lease, logicalOffset, n});
+            return true;
+        };
         try {
         if (mixedCodec) {
             // MC02/MC04: per-record codec dispatch. Entropy records use the GPU
@@ -2198,8 +2208,12 @@ public:
                         releaseAcquired();
                         drtTrace("mixed_entropy_gpu_fail"); return false;
                     }
-                    out.push_back({lease, item.record.logicalOffset,
-                                   item.record.decodedBytes});
+                    if (!acceptOwned(lease, item.record.logicalOffset,
+                                     item.record.decodedBytes)) {
+                        releaseUnpublished(lease);
+                        releaseAcquired();
+                        return false;
+                    }
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch) { releaseAcquired(); return false; }
@@ -2212,7 +2226,11 @@ public:
                     const size_t len = static_cast<size_t>(item.end - item.begin);
                     const int lease = gpuUpload_(decoded.data()+srcOff, len);
                     if (lease < 0) { releaseAcquired(); return false; }
-                    out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
+                    if (!acceptOwned(lease, item.begin, static_cast<uint32_t>(len))) {
+                        releaseUnpublished(lease);
+                        releaseAcquired();
+                        return false;
+                    }
                 }
             }
             drtTrace("ok_mixed_perrecord");
@@ -2252,7 +2270,11 @@ public:
                         releaseAcquired();
                         return false;
                     }
-                    out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
+                    if (!acceptOwned(lease, item.record.logicalOffset, item.record.decodedBytes)) {
+                        releaseUnpublished(lease);
+                        releaseAcquired();
+                        return false;
+                    }
                 }
                 return true;
             }
@@ -2299,7 +2321,11 @@ public:
         for (const Item& item : items) {
             int lease = -1;
             if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseUnpublished(lease); releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
-            out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
+            if (!acceptOwned(lease, item.record.logicalOffset, item.record.decodedBytes)) {
+                releaseUnpublished(lease);
+                releaseAcquired();
+                return false;
+            }
         }
         drtTrace("ok");
         return true;
