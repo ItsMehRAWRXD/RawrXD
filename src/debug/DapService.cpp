@@ -77,7 +77,9 @@ bool DapService::launch() {
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
-    return result.get();
+    const bool started = result.get();
+    if (!started && dbgThread_.joinable()) dbgThread_.join();
+    return started;
 }
 
 bool DapService::attach(uint32_t processId) {
@@ -114,13 +116,19 @@ bool DapService::attach(uint32_t processId) {
             setState(DapState::Running);
             ready.set_value(true);
             runDebugLoop();  // Same OS thread that attached to the debuggee.
+            if (attachedProcessId_ == processId) {
+                DebugActiveProcessStop(processId);
+                attachedProcessId_ = 0;
+            }
         });
     } catch (...) {
         lastError_ = "failed to start native debugger attachment thread";
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
-    return result.get();
+    const bool started = result.get();
+    if (!started && dbgThread_.joinable()) dbgThread_.join();
+    return started;
 }
 
 void DapService::runDebugLoop() {
