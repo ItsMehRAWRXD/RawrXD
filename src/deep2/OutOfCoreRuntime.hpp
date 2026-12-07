@@ -182,20 +182,22 @@ public:
         if(!storage_||!storage_->valid()||descriptor.name.empty()||!descriptor.size||
            !fitsRamLocked(descriptor.size)||
            descriptor.size>UINT64_MAX-offset||!nextTensorId_)return 0;
-        TensorEntry entry;entry.descriptor=descriptor;entry.descriptor.id=nextTensorId_;
-        entry.residency=Residency::RAM;entry.descriptor.residency=Residency::RAM;
-        entry.fileBacked=true;entry.sourceOffset=offset;
-        entry.data.resize(descriptor.size);
-        if(!storage_->read(offset,entry.data.data(),entry.data.size()))return 0;
-        const auto id=nextTensorId_;
-        if(!tensors_.emplace(id,std::move(entry)).second)return 0;
-        ++nextTensorId_;ramUsed_+=descriptor.size;return id;
+        try {
+            TensorEntry entry;entry.descriptor=descriptor;entry.descriptor.id=nextTensorId_;
+            entry.residency=Residency::RAM;entry.descriptor.residency=Residency::RAM;
+            entry.fileBacked=true;entry.sourceOffset=offset;
+            entry.data.resize(descriptor.size);
+            if(!storage_->read(offset,entry.data.data(),entry.data.size()))return 0;
+            const auto id=nextTensorId_;
+            if(!tensors_.emplace(id,std::move(entry)).second)return 0;
+            ++nextTensorId_;ramUsed_+=descriptor.size;return id;
+        } catch (...) { return 0; }
     }
     // Reconstruct from immutable storage, not the already modified tensor.
     // Charge the staging buffer against the same RAM ceiling during replay.
     bool restoreFileTensor(TensorId id) {
         std::lock_guard<std::mutex> lock(mutex_);
-        return restoreFileTensorLocked(id);
+        try { return restoreFileTensorLocked(id); } catch (...) { return false; }
     }
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);
