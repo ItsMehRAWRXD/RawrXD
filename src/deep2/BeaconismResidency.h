@@ -305,6 +305,26 @@ public:
         return true;
     }
 
+    // Aggregate demand across consumers without allocating per-agent heartbeat
+    // records. Mandatory references dominate speculative retention.
+    struct Resonance {
+        uint64_t consumers = 0;
+        uint64_t strength = 0;
+        bool pending = false;
+        bool quarantined = false;
+    };
+    Resonance resonance(const BlockId& id, uint64_t elapsedEpochs) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return {};
+        const auto& e = it->second;
+        const bool q = e.device >= 0 && devices_[e.device].quarantined;
+        const uint64_t strength = e.refcount || e.pending
+            ? std::numeric_limits<uint64_t>::max()
+            : (elapsedEpochs >= e.hits ? 0 : e.hits - elapsedEpochs);
+        return {e.refcount, strength, e.pending, q};
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
