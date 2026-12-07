@@ -133,7 +133,9 @@ bool concurrentReadsExact(const std::filesystem::path& path,
                           const std::vector<uint8_t>& expected) {
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
-    if (!reader.open(path.string(), error)) return false;
+    constexpr uint64_t budget = 1ull << 20;
+    if (!reader.setScratchBudgetBytes(budget) || !reader.open(path.string(), error))
+        return false;
     std::atomic<bool> ok{true};
     std::vector<std::thread> workers;
     for (unsigned i = 0; i < 8; ++i) {
@@ -145,8 +147,10 @@ bool concurrentReadsExact(const std::filesystem::path& path,
         });
     }
     for (auto& worker : workers) worker.join();
+    const bool scratchBounded = reader.peakScratchBytes() > 0 &&
+        reader.peakScratchBytes() <= budget && reader.activeScratchBytes() == 0;
     reader.close();
-    return ok.load(std::memory_order_relaxed);
+    return ok.load(std::memory_order_relaxed) && scratchBounded;
 }
 }
 

@@ -7081,6 +7081,21 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/tensor_residency_budget_test.cpp")
              COMMAND rawr-tensor-residency-budget-test)
 endif()
 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/beaconism_residency_scheduler_test.cpp")
+    add_executable(beaconism_residency_scheduler_test
+        tests/beaconism_residency_scheduler_test.cpp)
+    target_include_directories(beaconism_residency_scheduler_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(beaconism_residency_scheduler_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(beaconism_residency_scheduler_test PRIVATE /EHsc /W4 /std:c++17)
+    else()
+        target_compile_options(beaconism_residency_scheduler_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME beaconism_residency_scheduler
+        COMMAND beaconism_residency_scheduler_test)
+endif()
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.

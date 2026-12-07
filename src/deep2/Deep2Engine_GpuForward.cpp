@@ -1090,8 +1090,11 @@ bool Deep2Engine::forwardLayerGpuResident(
                 // admit() returns a retained reservation (refcount>=1); the
                 // request drops it in CompleteBeaconismBids() after the fence.
                 Deep2::Beaconism::BlockId bid{0, wt.fileOffset};
+                Deep2::Beaconism::Reservation beaconReservation;
                 const int adm = beaconism_
-                    ? beaconism_->admit(bid, wt.sizeBytes, static_cast<int>(slot))
+                    ? (beaconReservation = beaconism_->admitLease(
+                           bid, wt.sizeBytes, static_cast<int>(slot)),
+                       beaconReservation.valid() ? beaconReservation.device : -2)
                     : 0;
                 if (gpuForwardTraceEnabled()) {
                     char stage[96];
@@ -1122,9 +1125,18 @@ bool Deep2Engine::forwardLayerGpuResident(
                                                    : "stage=deferred_prefetch_failed");
                     }
                     auto markPending = [&]() {
-                        if (beaconism_) {
-                            beaconism_->setPending(bid, true);
-                            pendingBeaconismBids_.push_back(bid);
+                        if (!beaconism_ || !beaconReservation.valid()) return;
+                        if (!beaconism_->beginPending(bid)) {
+                            gpuForwardTrace("stage=beaconism_completion_ticket_rejected");
+                            return; // token remains outstanding: fail safe
+                        }
+                        try {
+                            std::lock_guard<std::mutex> lock(pendingBeaconismMutex_);
+                            pendingBeaconismReservations_.push_back(std::move(beaconReservation));
+                        } catch (...) {
+                            // Keep the pending token and its admission alive rather
+                            // than risk releasing storage before the GPU completion.
+                            gpuForwardTrace("stage=beaconism_completion_ticket_allocation_failed");
                         }
                     };
                     // Universal tiled streaming (opt-in): reconstruct + dispatch
@@ -1254,7 +1266,8 @@ bool Deep2Engine::forwardLayerGpuResident(
                         }
                     }
                     // No device path succeeded: drop the unused reservation.
-                    if (beaconism_) beaconism_->release(bid);
+                    if (beaconism_ && beaconReservation.valid())
+                        beaconism_->releaseLease(beaconReservation);
                 }
             }
         }
