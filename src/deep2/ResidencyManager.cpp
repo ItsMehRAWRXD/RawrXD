@@ -105,12 +105,15 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
                 catch (...) { ResidencyCounters::OnResidencyError(); }
                 return true;
             }), prefetchFutures_.end());
+    const auto key = std::make_pair(name, epoch);
+    if (pendingPrefetchKeys_.count(key)) return true; // coalesced, not a new worker
     if (prefetchFutures_.size() >= MaxPrefetchTasks) return false;
     try {
+        pendingPrefetchKeys_.insert(key);
         // Reserve before starting the worker: vector growth must not wait for
         // an untracked worker while holding prefetchMutex_.
         prefetchFutures_.reserve(prefetchFutures_.size() + 1);
-        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch] {
+        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch, key] {
             try {
                 auto lease = AcquireLeaseForEpoch(name, epoch);
                 // Acquisition may already have reported a residency error; avoid double-counting.
@@ -120,8 +123,11 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
                 ResidencyCounters::OnResidencyError();
                 fprintf(stderr, "[ResidencyManager] prefetch worker failed\n");
             }
+            std::lock_guard<std::mutex> done(prefetchMutex_);
+            pendingPrefetchKeys_.erase(key);
         }));
     } catch (...) {
+        pendingPrefetchKeys_.erase(key);
         ResidencyCounters::OnResidencyError();
         fprintf(stderr, "[ResidencyManager] prefetch scheduling failed\n");
         return false;
