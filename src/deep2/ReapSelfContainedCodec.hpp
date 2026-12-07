@@ -2432,10 +2432,23 @@ public:
             releaseUnique();
             return false;
         }
-        leaseOut=assembled;
+        // When several independent source leases contribute bytes, the
+        // result cannot alias one of those fragment leases. Such an alias
+        // would make input retirement race a borrowed assembled output.
+        if (spans.size() > 1) {
+            for (const auto& span : spans) {
+                if (span.lease == assembled) {
+                    releaseUnique();
+                    return false;
+                }
+            }
+        }
+        // A single already-contiguous span may be returned directly as a
+        // valid zero-copy result; ownership transfers to the caller.
+        leaseOut = assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
                                      (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
-        return leaseOut >= 0;
+        return true;
     }
     class ScratchLease {
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
