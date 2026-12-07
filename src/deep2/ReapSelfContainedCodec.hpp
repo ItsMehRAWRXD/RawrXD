@@ -1066,7 +1066,16 @@ public:
         }
         recordCount_ = recordCount32;
         recordStart_ = end - 4 - recordCount_ * 29ull;
-        if (recordStart_ < payloadStart_) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        if (recordStart_ < payloadStart_ + 4u) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        // The writer stores a count prefix immediately before the fixed-width
+        // records and repeats it in the footer. Validate both copies; exclude
+        // the prefix from the encoded payload extent.
+        uint32_t directoryCount = 0;
+        if (!seek(recordStart_ - 4) || !read32(file_, directoryCount) ||
+            directoryCount != recordCount32) {
+            error = "REAPSELF record directory count mismatch"; close(); return false;
+        }
+        payloadBytes_ = recordStart_ - 4u - payloadStart_;
         // Keep the compact record directory resident.  Range reads are issued
         // once per quantized tile; seeking through the on-disk directory for
         // every candidate record turns package-only inference into metadata-I/O
@@ -1098,7 +1107,7 @@ public:
                 return false;
             }
             r.enc = static_cast<Enc>(e);
-            const uint64_t payloadBytes=recordStart_-payloadStart_;
+            const uint64_t payloadBytes=payloadBytes_;
             bool valid=r.decodedBytes!=0 && r.logicalOffset<=UINT64_MAX-r.decodedBytes &&
                 r.payloadOffset<=payloadBytes && r.encodedBytes<=payloadBytes-r.payloadOffset;
             switch(r.enc){
@@ -1190,7 +1199,7 @@ public:
             }
             previousPayloadEnd=r.payloadOffset+r.encodedBytes;
         }
-        const uint64_t payloadBytes=recordStart_-payloadStart_;
+        const uint64_t payloadBytes=payloadBytes_;
         if(previousPayloadEnd!=payloadBytes){
             error="REAPSELF unowned encoded payload bytes";close();return false;
         }
@@ -1238,7 +1247,7 @@ public:
             std::lock_guard<std::mutex> lk(recordDiskMu_);
             packageIdCache_.clear();
         }
-        payloadStart_ = recordStart_ = recordCount_ = 0;
+        payloadStart_ = recordStart_ = recordCount_ = payloadBytes_ = 0;
         std::lock_guard<std::mutex> lock(cacheMutex_);
         blockCache_.clear();
         cacheLru_.clear();
@@ -2592,7 +2601,7 @@ public:
     std::vector<Record> records_;
     std::vector<uint64_t> recordOrder_;
     bool recordDiskCacheEnabled_ = false;
-    uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0;
+    uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0, payloadBytes_ = 0;
     mutable std::mutex cacheMutex_;
     std::unordered_map<uint64_t, CacheEntry> blockCache_;
     std::list<uint64_t> cacheLru_;
