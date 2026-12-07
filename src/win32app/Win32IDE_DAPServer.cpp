@@ -71,20 +71,20 @@ namespace DAP
     struct Capabilities
     {
         bool supportsConfigurationDoneRequest = true;
-        bool supportsFunctionBreakpoints = true;
+        bool supportsFunctionBreakpoints = false;
         bool supportsConditionalBreakpoints = true;
         bool supportsEvaluateForHovers = true;
         bool supportsStepBack = false;
-        bool supportsSetVariable = true;
+        bool supportsSetVariable = false;
         bool supportsRestartFrame = false;
         bool supportsGotoTargetsRequest = false;
         bool supportsSteppingGranularity = true;
         bool supportsStepInTargetsRequest = false;
         bool supportsClipboardContext = false;
         bool supportsLaunchUnequalDebugee = false;
-        bool supportsVariablePaging = true;
+        bool supportsVariablePaging = false;
         bool supportsTerminateDebuggee = true;
-        bool supportsDelayedStackTraceLoading = true;
+        bool supportsDelayedStackTraceLoading = false;
         bool supportsLoadedSourcesRequest = false;
     };
 }
