@@ -12,11 +12,20 @@ struct DecodeState {
     int32_t nextToken = 0;
     bool initialized = false;
 
-    void begin(std::size_t promptLength, int32_t firstToken) noexcept
+    bool tryBegin(std::size_t promptLength, int32_t firstToken) noexcept
     {
+        // Reject an initial position that cannot hold even one decode step.
+        if (promptLength == std::numeric_limits<std::size_t>::max())
+            return false;
         position = promptLength;
         nextToken = firstToken;
         initialized = true;
+        return true;
+    }
+
+    void begin(std::size_t promptLength, int32_t firstToken) noexcept
+    {
+        (void)tryBegin(promptLength, firstToken);
     }
 
     std::size_t currentPosition() const noexcept
