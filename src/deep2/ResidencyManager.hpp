@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <optional>
 #include <atomic>
+#include <deque>
 
 namespace Deep2 {
 
@@ -318,9 +319,15 @@ private:
     std::mutex prefetchMutex_;
     std::vector<std::future<void>> prefetchFutures_;
     std::set<std::pair<std::string, uint64_t>> pendingPrefetchKeys_; // prefetchMutex_ held
+
+    // Instance-owned async acquire futures. Teardown drains these before
+    // releasing mappings so in-flight acquisitions cannot publish to a destroyed manager.
+    std::deque<std::shared_future<ResidencyLease>> pendingAcquires_;
     bool prefetchClosing_ = false;
     static constexpr size_t MaxPrefetchTasks = 64;
-    void StopPrefetch() noexcept;
+
+    // Teardown flag: set during Shutdown/Reset to reject new acquisitions.
+    std::atomic<bool> shuttingDown_{false};
 
     // Counter callbacks (optional, for ResidencyCounters integration)
     std::function<void(size_t)> cbOnAcquire_;
@@ -331,6 +338,7 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
+    // Internal helpers (mutex_ held by caller)
     bool RegisterTensorImpl(const std::string& name, size_t fileOffset, size_t tensorBytes,
                             const void* sourceData, uint32_t shardId,
                             std::shared_ptr<const void> sourceOwner);
@@ -338,8 +346,6 @@ private:
                            uint64_t& outGeneration, std::optional<uint64_t> epoch);
     ResidencyLease AcquireLeaseForEpoch(const std::string& name, uint64_t epoch);
     bool ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation);
-
-    // Internal helpers (mutex_ held by caller)
     bool EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers);
     bool MapTensor(const std::string& name, ResidentTensor& entry);
     bool UnmapTensor(const std::string& name, ResidentTensor& entry);
@@ -348,6 +354,12 @@ private:
     size_t AlignedOffset(size_t offset) const;
     void UpdatePeakBytes();
     void InvokeCounterCallbacks();
+
+    // Drain all pending async prefetch/acquire futures. Called during teardown.
+    void DrainPendingPrefetches();
+
+    // Stop and wait for all prefetch workers.
+    void StopPrefetch() noexcept;
 };
 
 // ============================================================================
