@@ -2508,6 +2508,21 @@ static int selfContained(int argc, char** argv) {
     const std::streamoff sourceSize = src.tellg();
     if (sourceSize < 0) { std::cerr << "REAP_ROM_SOURCE_SIZE_FAILED\n"; return 4; }
     src.clear();
+    // Validate the complete tensor directory before creating any package output.
+    // Duplicate names would make the package unreadable and ambiguous to callers.
+    std::unordered_set<std::string> tensorNames;
+    for (const auto& tensor : manifest["tensors"]) {
+        const std::string name = tensor.value("name", std::string{});
+        const uint64_t offset = tensor.value("offset", uint64_t{0});
+        const uint64_t bytes = tensor.value("bytes", uint64_t{0});
+        if (name.empty() || name.size() > UINT32_MAX ||
+            !tensorNames.insert(name).second || bytes == 0 ||
+            offset > UINT64_MAX - bytes ||
+            offset + bytes > static_cast<uint64_t>(sourceSize)) {
+            std::cerr << "REAP_SELFCONTAINED_TENSOR_DIRECTORY_INVALID: " << name << "\n";
+            return 4;
+        }
+    }
     std::error_code aliasError;
     if (fs::equivalent(fs::path(source), fs::path(output), aliasError) && !aliasError) {
         std::cerr << "REAP_SELFCONTAINED_OUTPUT_ALIASES_SOURCE\n";
