@@ -1792,6 +1792,30 @@ endif()
 
 find_program(GLSLC_EXECUTABLE NAMES glslc
     HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+# Generate the argmax fixture's actual runtime shader before linking the test.
+if(TARGET deep2_argmax_fixtures)
+    set(_deep2_argmax_source "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax.comp")
+    set(_deep2_argmax_output "${CMAKE_BINARY_DIR}/src/deep2/shaders/deep2_argmax.spv")
+    if(GLSLC_EXECUTABLE AND EXISTS "${_deep2_argmax_source}")
+        add_custom_command(OUTPUT "${_deep2_argmax_output}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/src/deep2/shaders"
+            COMMAND "${GLSLC_EXECUTABLE}" -O --target-env=vulkan1.2
+                "${_deep2_argmax_source}" -o "${_deep2_argmax_output}"
+            DEPENDS "${_deep2_argmax_source}"
+            VERBATIM)
+        add_custom_target(deep2_argmax_shader DEPENDS "${_deep2_argmax_output}")
+        add_dependencies(deep2_argmax_fixtures deep2_argmax_shader)
+    elseif(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax.spv")
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/src/deep2/shaders")
+        configure_file("${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax.spv"
+            "${_deep2_argmax_output}" COPYONLY)
+    else()
+        message(FATAL_ERROR "Argmax fixtures require glslc or an existing deep2_argmax.spv")
+    endif()
+    set_tests_properties(deep2_argmax_fixtures PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qwen4exp_gdn.comp" AND GLSLC_EXECUTABLE)
     add_custom_command(
         OUTPUT "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_qwen4exp_gdn.spv"
