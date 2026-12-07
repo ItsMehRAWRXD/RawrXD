@@ -1,11 +1,14 @@
 // gguf_server_hotpatch.cpp - Implementation of server-side hotpatcher
 #include "gguf_server_hotpatch.hpp"
+#include "StreamingGGUFLoader.hpp"
 #include <QJsonDocument>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QDebug>
 #include <QFile>
+#include <QTimer>
 #include <algorithm>
+#include <limits>
 
 GGUFServerHotpatch::GGUFServerHotpatch(QObject* parent)
     : QObject(parent)
@@ -191,16 +194,29 @@ QByteArray GGUFServerHotpatch::processStreamChunk(const QByteArray& chunk, int c
         }
         
         // Apply custom transform if provided
+        bool applied = false;
         if (patch.customTransform) {
+            const QByteArray before = modified;
             modified = patch.customTransform(modified);
+            applied = (modified != before);
         }
         
-        m_stats.patchesApplied++;
-        emit hotpatchApplied(patch.name, HotpatchPoint::StreamChunk);
+        if (applied) {
+            m_stats.patchesApplied++;
+            emit hotpatchApplied(patch.name, HotpatchPoint::StreamChunk);
+        }
     }
     
     m_stats.chunksProcessed++;
-    m_stats.bytesPatched += modified.size();
+    if (modified != chunk) {
+        const qsizetype common = std::min(modified.size(), chunk.size());
+        quint64 changed = static_cast<quint64>(modified.size() > chunk.size()
+            ? modified.size() - chunk.size()
+            : chunk.size() - modified.size());
+        for (qsizetype i = 0; i < common; ++i)
+            if (modified.at(i) != chunk.at(i)) ++changed;
+        m_stats.bytesPatched += changed;
+    }
     
     return modified;
 }
@@ -228,8 +244,6 @@ QByteArray GGUFServerHotpatch::patchRequestBytes(const QByteArray& requestData)
         }
     }
     
-    m_stats.bytesPatched += modified.size();
-    
     return modified;
 }
 
@@ -255,8 +269,6 @@ QByteArray GGUFServerHotpatch::patchResponseBytes(const QByteArray& responseData
             modified = bytePatchInPlace(modified, patternBytes, replacement);
         }
     }
-    
-    m_stats.bytesPatched += modified.size();
     
     return modified;
 }
@@ -366,9 +378,9 @@ bool GGUFServerHotpatch::isEnabled() const
 
 QByteArray GGUFServerHotpatch::bytePatchInPlace(const QByteArray& data, const QByteArray& pattern, const QByteArray& replacement)
 {
+    // In-place patches must preserve offsets; unequal replacements are rejected.
     if (pattern.isEmpty() || pattern.size() != replacement.size()) {
-        QByteArray result = data;
-        return result.replace(pattern, replacement);
+        return data;
     }
     
     QByteArray result = data;
@@ -490,26 +502,69 @@ QJsonObject GGUFServerHotpatch::filterResponse(const QJsonObject& response, cons
 void* GGUFServerHotpatch::attachToModelMemory(const QString& modelPath)
 {
     QMutexLocker locker(&m_mutex);
-    
     QFile modelFile(modelPath);
-    if (!modelFile.open(QIODevice::ReadWrite)) {
-        qWarning() << "[GGUFServerHotpatch] Failed to attach to model:" << modelPath;
+    if (!modelFile.open(QIODevice::ReadOnly)) {
         emit errorOccurred("Cannot attach to model memory: " + modelPath);
         return nullptr;
     }
-    
-    // Map model file to memory
-    void* ptr = new char[modelFile.size()];
-    modelFile.read((char*)ptr, modelFile.size());
-    modelFile.close();
-    
-    qInfo() << "[GGUFServerHotpatch] Attached to model memory:" << modelPath << "(" << modelFile.size() << "bytes)";
-    return ptr;
+    const qint64 size = modelFile.size();
+    if (size <= 0 || size > std::numeric_limits<int>::max()) {
+        emit errorOccurred("Model is empty or exceeds QByteArray addressability: " + modelPath);
+        return nullptr;
+    }
+    const QByteArray data = modelFile.readAll();
+    if (data.size() != size) {
+        emit errorOccurred("Short read while attaching model: " + modelPath);
+        return nullptr;
+    }
+
+    StreamingGGUFLoader indexer;
+    if (!indexer.Open(modelPath) || !indexer.BuildTensorIndex()) {
+        emit errorOccurred("Cannot attach model: GGUF tensor index validation failed");
+        return nullptr;
+    }
+    const auto tensorIndex = indexer.GetTensorIndex();
+    QHash<QString, size_t> offsets;
+    QHash<QString, size_t> sizes;
+    offsets.reserve(tensorIndex.size());
+    sizes.reserve(tensorIndex.size());
+    for (auto it = tensorIndex.constBegin(); it != tensorIndex.constEnd(); ++it) {
+        if (it.value().absolute_offset > static_cast<quint64>(std::numeric_limits<size_t>::max())) {
+            emit errorOccurred("Tensor offset exceeds host addressability: " + it.key());
+            return nullptr;
+        }
+        if (it.value().size_bytes > static_cast<quint64>(std::numeric_limits<size_t>::max())) {
+            emit errorOccurred("Tensor size exceeds host addressability: " + it.key());
+            return nullptr;
+        }
+        offsets.insert(it.key(), static_cast<size_t>(it.value().absolute_offset));
+        sizes.insert(it.key(), static_cast<size_t>(it.value().size_bytes));
+    }
+
+    m_modelData = data;
+    m_modelPath = modelPath;
+    m_tensorOffsets = offsets;
+    m_tensorSizes = sizes;
+    ++m_modelGeneration;
+    qInfo() << "[GGUFServerHotpatch] Attached model buffer:" << modelPath << "(" << size
+            << "bytes," << m_tensorOffsets.size() << "indexed tensors)";
+    return m_modelData.data();
 }
 
 PatchResult GGUFServerHotpatch::detachFromModelMemory()
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty() && m_modelPath.isEmpty())
+        return PatchResult::error(8000, "No model is attached");
+    m_modelData.clear();
+    m_modelData.squeeze();
+    m_modelPath.clear();
+    m_tensorOffsets.clear();
+    m_tensorSizes.clear();
+    m_tensorDependencies.clear();
+    m_lockedRegions.clear();
+    m_temporaryRegions.clear();
+    ++m_modelGeneration;
     qInfo() << "[GGUFServerHotpatch] Detached from model memory";
     return PatchResult::ok("Detached successfully");
 }
@@ -529,91 +584,345 @@ QByteArray GGUFServerHotpatch::readModelMemory(size_t offset, size_t size) const
 PatchResult GGUFServerHotpatch::writeModelMemory(size_t offset, const QByteArray& data)
 {
     QMutexLocker locker(&m_mutex);
-    if (m_modelData.isEmpty() || offset + data.size() > (size_t)m_modelData.size()) {
+    const size_t length = static_cast<size_t>(data.size());
+    if (m_modelData.isEmpty() || offset > static_cast<size_t>(m_modelData.size()) ||
+        length > static_cast<size_t>(m_modelData.size()) - offset) {
         return PatchResult::error(8001, "Write out of bounds");
     }
-    
-    std::memcpy(m_modelData.data() + offset, data.constData(), data.size());
-    m_stats.bytesPatched += data.size();
-    return PatchResult::ok("Model memory write completed", data.size());
+    if (length != 0) {
+        const size_t writeEnd = offset + length;
+        for (const auto& region : m_lockedRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (offset < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8019, "Write intersects a locked model memory region");
+        }
+        for (const auto& region : m_temporaryRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (offset < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8021, "Write intersects an active temporary patch");
+        }
+        std::memcpy(m_modelData.data() + offset, data.constData(), length);
+    }
+    m_stats.bytesPatched += static_cast<qint64>(length);
+    if (!data.isEmpty()) m_stats.patchesApplied++;
+    return PatchResult::ok("Model memory write completed", static_cast<qint64>(length));
 }
 
 PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t indexOffset, const QByteArray& newValue)
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(tensorName) || !m_tensorSizes.contains(tensorName))
+        return PatchResult::error(8005, "Unknown tensor: " + tensorName);
+    const size_t base = m_tensorOffsets.value(tensorName);
+    const size_t extent = m_tensorSizes.value(tensorName);
+    const size_t length = static_cast<size_t>(newValue.size());
+    if (indexOffset > extent || length > extent - indexOffset)
+        return PatchResult::error(8006, "Weight write exceeds tensor bounds");
+    if (base > static_cast<size_t>(m_modelData.size()) ||
+        extent > static_cast<size_t>(m_modelData.size()) - base)
+        return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+    const size_t absolute = base + indexOffset;
+    if (length != 0) {
+        const size_t writeEnd = absolute + length;
+        for (const auto& region : m_lockedRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (absolute < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8019, "Weight write intersects a locked model memory region");
+        }
+        for (const auto& region : m_temporaryRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (absolute < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8021, "Weight write intersects an active temporary patch");
+        }
+        std::memcpy(m_modelData.data() + absolute, newValue.constData(), length);
+    }
+    m_stats.bytesPatched += static_cast<qint64>(length);
+    if (!newValue.isEmpty()) m_stats.patchesApplied++;
     qInfo() << "[GGUFServerHotpatch] Modified weight for tensor:" << tensorName << "at offset:" << indexOffset;
-    m_stats.patchesApplied++;
-    return PatchResult::ok("Weight modification completed");
+    return PatchResult::ok("Weight modification completed", static_cast<qint64>(length));
 }
 
 PatchResult GGUFServerHotpatch::modifyWeightsBatch(const QHash<QString, QHash<size_t, QByteArray>>& modifications)
 {
     QMutexLocker locker(&m_mutex);
-    
-    int totalModifications = 0;
-    for (auto it = modifications.constBegin(); it != modifications.constEnd(); ++it) {
-        totalModifications += it.value().size();
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+
+    struct PendingWrite { size_t absolute; QByteArray data; };
+    QVector<PendingWrite> writes;
+    quint64 totalBytes = 0;
+    for (auto tensorIt = modifications.constBegin(); tensorIt != modifications.constEnd(); ++tensorIt) {
+        if (!m_tensorOffsets.contains(tensorIt.key()) || !m_tensorSizes.contains(tensorIt.key()))
+            return PatchResult::error(8005, "Unknown tensor: " + tensorIt.key());
+        const size_t base = m_tensorOffsets.value(tensorIt.key());
+        const size_t extent = m_tensorSizes.value(tensorIt.key());
+        if (base > static_cast<size_t>(m_modelData.size()) ||
+            extent > static_cast<size_t>(m_modelData.size()) - base)
+            return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+        for (auto writeIt = tensorIt.value().constBegin(); writeIt != tensorIt.value().constEnd(); ++writeIt) {
+            const size_t offset = writeIt.key();
+            const size_t length = static_cast<size_t>(writeIt.value().size());
+            if (offset > extent || length > extent - offset)
+                return PatchResult::error(8006, "Batch weight write exceeds tensor bounds");
+            if (totalBytes > std::numeric_limits<quint64>::max() - length)
+                return PatchResult::error(8004, "Batch weight byte count overflow");
+            totalBytes += length;
+            const size_t absolute = base + offset;
+            if (length != 0) {
+                const size_t writeEnd = absolute + length;
+                for (const auto& region : m_lockedRegions) {
+                    const size_t regionEnd = region.first + region.second;
+                    if (absolute < regionEnd && region.first < writeEnd)
+                        return PatchResult::error(8019, "Batch weight write intersects a locked model memory region");
+                }
+            }
+            writes.push_back({absolute, writeIt.value()});
+        }
     }
-    
-    qInfo() << "[GGUFServerHotpatch] Applied batch modifications:" << totalModifications;
-    m_stats.patchesApplied += totalModifications;
-    return PatchResult::ok("Batch weight modifications completed", totalModifications);
+
+    std::sort(writes.begin(), writes.end(), [](const PendingWrite& a, const PendingWrite& b) {
+        return a.absolute < b.absolute;
+    });
+    for (int i = 1; i < writes.size(); ++i) {
+        const size_t previousLength = static_cast<size_t>(writes[i - 1].data.size());
+        const size_t previousEnd = writes[i - 1].absolute + previousLength;
+        if (previousLength != 0 && !writes[i].data.isEmpty() && writes[i].absolute < previousEnd)
+            return PatchResult::error(8015, "Batch weight writes overlap");
+    }
+
+    quint64 appliedCount = 0;
+    for (const auto& write : writes) {
+        if (!write.data.isEmpty()) {
+            std::memcpy(m_modelData.data() + write.absolute, write.data.constData(), static_cast<size_t>(write.data.size()));
+            ++appliedCount;
+        }
+    }
+    m_stats.bytesPatched += static_cast<qint64>(totalBytes);
+    m_stats.patchesApplied += appliedCount;
+    qInfo() << "[GGUFServerHotpatch] Applied batch modifications:" << writes.size();
+    return PatchResult::ok("Batch weight modifications completed", static_cast<qint64>(totalBytes));
 }
 
 PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteArray& data, int durationMs)
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (durationMs <= 0) return PatchResult::error(8013, "Temporary patch duration must be positive");
+    const size_t length = static_cast<size_t>(data.size());
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (offset > modelSize || length > modelSize - offset)
+        return PatchResult::error(8003, "Temporary patch range is out of bounds");
+    if (data.isEmpty()) return PatchResult::ok("Temporary patch contains no data");
+    const size_t patchEnd = offset + length;
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if (offset < regionEnd && region.first < patchEnd)
+            return PatchResult::error(8019, "Temporary patch intersects a locked model memory region");
+    }
+    for (const auto& region : m_temporaryRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if (offset < regionEnd && region.first < patchEnd)
+            return PatchResult::error(8020, "Temporary patch overlaps an active temporary patch");
+    }
+    const QByteArray original(m_modelData.constData() + offset, data.size());
+    const quint64 generation = m_modelGeneration;
+    m_temporaryRegions.push_back(qMakePair(offset, length));
+    std::memcpy(m_modelData.data() + offset, data.constData(), length);
+    m_stats.bytesPatched += static_cast<qint64>(length);
+    m_stats.patchesApplied++;
+    QTimer::singleShot(durationMs, this, [this, offset, original, generation]() {
+        QMutexLocker rollbackLocker(&m_mutex);
+        if (generation != m_modelGeneration) return;
+        const size_t rollbackSize = static_cast<size_t>(original.size());
+        const size_t modelSizeNow = static_cast<size_t>(m_modelData.size());
+        if (offset <= modelSizeNow && rollbackSize <= modelSizeNow - offset)
+            std::memcpy(m_modelData.data() + offset, original.constData(), rollbackSize);
+        for (int i = 0; i < m_temporaryRegions.size(); ++i) {
+            if (m_temporaryRegions[i].first == offset && m_temporaryRegions[i].second == rollbackSize) {
+                m_temporaryRegions.removeAt(i);
+                break;
+            }
+        }
+    });
     qInfo() << "[GGUFServerHotpatch] Injected temporary data at offset:" << offset << "duration:" << durationMs << "ms";
-    m_stats.bytesPatched += data.size();
-    return PatchResult::ok("Temporary data injection completed");
+    return PatchResult::ok("Temporary data injection completed", static_cast<qint64>(length));
 }
 
 QByteArray GGUFServerHotpatch::extractTensorWeights(const QString& tensorName, size_t offset, size_t size) const
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Extracted weights from tensor:" << tensorName;
-    return QByteArray();
+    if (m_modelData.isEmpty() || !m_tensorOffsets.contains(tensorName) || !m_tensorSizes.contains(tensorName)) return {};
+    const size_t base = m_tensorOffsets.value(tensorName);
+    const size_t extent = m_tensorSizes.value(tensorName);
+    if (base > static_cast<size_t>(m_modelData.size()) ||
+        extent > static_cast<size_t>(m_modelData.size()) - base || offset > extent) return {};
+    const size_t absolute = base + offset;
+    const size_t readSize = std::min(size, extent - offset);
+    if (readSize > static_cast<size_t>(std::numeric_limits<int>::max())) return {};
+    qInfo() << "[GGUFServerHotpatch] Extracted weights from tensor:" << tensorName
+            << "offset:" << offset << "bytes:" << readSize;
+    return QByteArray(m_modelData.constData() + absolute, static_cast<int>(readSize));
 }
 
-PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName, 
+PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName,
                                                        std::function<QByteArray(const QByteArray&)> transform)
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Transformed tensor weights:" << tensorName;
+    if (!transform) return PatchResult::error(8008, "Tensor transform is empty");
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(tensorName) || !m_tensorSizes.contains(tensorName))
+        return PatchResult::error(8005, "Unknown tensor: " + tensorName);
+    const size_t base = m_tensorOffsets.value(tensorName);
+    const size_t extent = m_tensorSizes.value(tensorName);
+    if (base > static_cast<size_t>(m_modelData.size()) || extent > static_cast<size_t>(m_modelData.size()) - base ||
+        extent > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return PatchResult::error(8007, "Indexed tensor range exceeds addressable model bounds");
+    if (extent != 0) {
+        const size_t tensorEnd = base + extent;
+        for (const auto& region : m_lockedRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (base < regionEnd && region.first < tensorEnd)
+                return PatchResult::error(8019, "Tensor transform intersects a locked model memory region");
+        }
+    }
+    const QByteArray original(m_modelData.constData() + base, static_cast<int>(extent));
+    const QByteArray transformed = transform(original);
+    if (static_cast<size_t>(transformed.size()) != extent)
+        return PatchResult::error(8009, "Tensor transform must preserve byte extent");
+    quint64 changedBytes = 0;
+    for (size_t i = 0; i < extent; ++i)
+        if (original.at(static_cast<int>(i)) != transformed.at(static_cast<int>(i))) ++changedBytes;
+    if (changedBytes == 0)
+        return PatchResult::ok("Tensor transformation produced no changes");
+
+    std::memcpy(m_modelData.data() + base, transformed.constData(), extent);
+    m_stats.bytesPatched += changedBytes;
     m_stats.patchesApplied++;
-    return PatchResult::ok("Tensor transformation completed");
+    qInfo() << "[GGUFServerHotpatch] Transformed tensor weights:" << tensorName
+            << "changed bytes:" << changedBytes;
+    return PatchResult::ok("Tensor transformation completed", static_cast<qint64>(changedBytes));
 }
 
 PatchResult GGUFServerHotpatch::cloneTensor(const QString& sourceTensor, const QString& destTensor)
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Cloned tensor from" << sourceTensor << "to" << destTensor;
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(sourceTensor) || !m_tensorOffsets.contains(destTensor) ||
+        !m_tensorSizes.contains(sourceTensor) || !m_tensorSizes.contains(destTensor))
+        return PatchResult::error(8005, "Unknown source or destination tensor");
+    const size_t sourceSize = m_tensorSizes.value(sourceTensor);
+    const size_t destSize = m_tensorSizes.value(destTensor);
+    if (sourceSize != destSize) return PatchResult::error(8011, "Tensor clone requires equal byte extents");
+    if (sourceSize > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return PatchResult::error(8012, "Tensor extent exceeds QByteArray addressability");
+    const size_t sourceOffset = m_tensorOffsets.value(sourceTensor);
+    const size_t destOffset = m_tensorOffsets.value(destTensor);
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (sourceOffset > modelSize || sourceSize > modelSize - sourceOffset ||
+        destOffset > modelSize || destSize > modelSize - destOffset)
+        return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+    if (sourceOffset == destOffset || sourceSize == 0) return PatchResult::ok("Tensor destination already matches source storage");
+    const size_t destEnd = destOffset + destSize;
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if (destOffset < regionEnd && region.first < destEnd)
+            return PatchResult::error(8019, "Tensor clone destination intersects a locked model memory region");
+    }
+    const QByteArray source(m_modelData.constData() + sourceOffset, static_cast<int>(sourceSize));
+    std::memcpy(m_modelData.data() + destOffset, source.constData(), sourceSize);
+    m_stats.bytesPatched += static_cast<qint64>(sourceSize);
     m_stats.patchesApplied++;
-    return PatchResult::ok("Tensor cloned successfully");
+    qInfo() << "[GGUFServerHotpatch] Cloned tensor from" << sourceTensor << "to" << destTensor;
+    return PatchResult::ok("Tensor cloned successfully", static_cast<qint64>(sourceSize));
 }
 
 PatchResult GGUFServerHotpatch::swapTensors(const QString& tensor1, const QString& tensor2)
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(tensor1) || !m_tensorOffsets.contains(tensor2) ||
+        !m_tensorSizes.contains(tensor1) || !m_tensorSizes.contains(tensor2))
+        return PatchResult::error(8005, "Unknown tensor in swap");
+    const size_t size1 = m_tensorSizes.value(tensor1);
+    const size_t size2 = m_tensorSizes.value(tensor2);
+    if (size1 != size2) return PatchResult::error(8011, "Tensor swap requires equal byte extents");
+    if (size1 > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return PatchResult::error(8012, "Tensor extent exceeds QByteArray addressability");
+    const size_t off1 = m_tensorOffsets.value(tensor1);
+    const size_t off2 = m_tensorOffsets.value(tensor2);
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (off1 > modelSize || size1 > modelSize - off1 || off2 > modelSize || size2 > modelSize - off2)
+        return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+    if (off1 == off2 || size1 == 0) return PatchResult::ok("Tensors already share identical storage");
+    const size_t end1 = off1 + size1;
+    const size_t end2 = off2 + size2;
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if ((off1 < regionEnd && region.first < end1) ||
+            (off2 < regionEnd && region.first < end2))
+            return PatchResult::error(8019, "Tensor swap intersects a locked model memory region");
+    }
+    const QByteArray first(m_modelData.constData() + off1, static_cast<int>(size1));
+    const QByteArray second(m_modelData.constData() + off2, static_cast<int>(size2));
+    std::memcpy(m_modelData.data() + off1, second.constData(), size1);
+    std::memcpy(m_modelData.data() + off2, first.constData(), size1);
+    m_stats.bytesPatched += static_cast<qint64>(size1) * 2;
+    m_stats.patchesApplied += 2;
     qInfo() << "[GGUFServerHotpatch] Swapped tensors:" << tensor1 << "and" << tensor2;
-    m_stats.patchesApplied++;
-    return PatchResult::ok("Tensors swapped successfully");
+    return PatchResult::ok("Tensors swapped successfully", static_cast<qint64>(size1) * 2);
 }
 
 PatchResult GGUFServerHotpatch::applyMemoryPatch(const QHash<size_t, QByteArray>& patches)
 {
     QMutexLocker locker(&m_mutex);
-    
-    int totalBytes = 0;
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+
+    quint64 totalBytes = 0;
+    QVector<QPair<size_t, size_t>> ranges;
+    ranges.reserve(patches.size());
     for (auto it = patches.constBegin(); it != patches.constEnd(); ++it) {
-        totalBytes += it.value().size();
+        const size_t offset = it.key();
+        const size_t length = static_cast<size_t>(it.value().size());
+        if (offset > static_cast<size_t>(m_modelData.size()) ||
+            length > static_cast<size_t>(m_modelData.size()) - offset)
+            return PatchResult::error(8003, "Memory patch range is out of bounds");
+        if (totalBytes > std::numeric_limits<quint64>::max() - length)
+            return PatchResult::error(8004, "Memory patch byte count overflow");
+        totalBytes += length;
+        if (length != 0) {
+            const size_t patchEnd = offset + length;
+            for (const auto& region : m_lockedRegions) {
+                const size_t regionEnd = region.first + region.second;
+                if (offset < regionEnd && region.first < patchEnd)
+                    return PatchResult::error(8019, "Memory patch intersects a locked model memory region");
+            }
+            for (const auto& region : m_temporaryRegions) {
+                const size_t regionEnd = region.first + region.second;
+                if (offset < regionEnd && region.first < patchEnd)
+                    return PatchResult::error(8021, "Memory patch intersects an active temporary patch");
+            }
+            ranges.push_back(qMakePair(offset, length));
+        }
     }
-    
-    m_stats.bytesPatched += totalBytes;
-    m_stats.patchesApplied += patches.size();
-    
-    qInfo() << "[GGUFServerHotpatch] Applied memory patches:" << patches.size() << "(" << totalBytes << "bytes)";
-    return PatchResult::ok("Memory patches applied successfully", totalBytes);
+
+    std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (int i = 1; i < ranges.size(); ++i) {
+        const size_t previousEnd = ranges[i - 1].first + ranges[i - 1].second;
+        if (ranges[i].first < previousEnd)
+            return PatchResult::error(8015, "Memory patch ranges overlap");
+    }
+
+    quint64 appliedCount = 0;
+    for (auto it = patches.constBegin(); it != patches.constEnd(); ++it) {
+        if (!it.value().isEmpty()) {
+            std::memcpy(m_modelData.data() + it.key(), it.value().constData(), static_cast<size_t>(it.value().size()));
+            ++appliedCount;
+        }
+    }
+    m_stats.bytesPatched += static_cast<qint64>(totalBytes);
+    m_stats.patchesApplied += appliedCount;
+    qInfo() << "[GGUFServerHotpatch] Applied memory patches:" << appliedCount << "(" << totalBytes << "bytes)";
+    return PatchResult::ok("Memory patches applied successfully", static_cast<qint64>(totalBytes));
 }
 
 qint64 GGUFServerHotpatch::searchModelMemory(size_t startOffset, const QByteArray& pattern) const
@@ -645,15 +954,31 @@ void* GGUFServerHotpatch::getModelMemoryPointer(size_t offset)
 PatchResult GGUFServerHotpatch::lockMemoryRegion(size_t offset, size_t size)
 {
     QMutexLocker locker(&m_mutex);
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (m_modelData.isEmpty() || size == 0 || offset > modelSize || size > modelSize - offset)
+        return PatchResult::error(8016, "Memory lock range is invalid");
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        const size_t requestedEnd = offset + size;
+        if (offset < regionEnd && region.first < requestedEnd)
+            return PatchResult::error(8017, "Memory lock overlaps an existing protected region");
+    }
+    m_lockedRegions.push_back(qMakePair(offset, size));
     qInfo() << "[GGUFServerHotpatch] Locked memory region at offset:" << offset << "size:" << size;
-    return PatchResult::ok("Memory region locked");
+    return PatchResult::ok("Memory region locked", static_cast<qint64>(size));
 }
 
 PatchResult GGUFServerHotpatch::unlockMemoryRegion(size_t offset, size_t size)
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Unlocked memory region at offset:" << offset << "size:" << size;
-    return PatchResult::ok("Memory region unlocked");
+    for (int i = 0; i < m_lockedRegions.size(); ++i) {
+        if (m_lockedRegions[i].first == offset && m_lockedRegions[i].second == size) {
+            m_lockedRegions.removeAt(i);
+            qInfo() << "[GGUFServerHotpatch] Unlocked memory region at offset:" << offset << "size:" << size;
+            return PatchResult::ok("Memory region unlocked", static_cast<qint64>(size));
+        }
+    }
+    return PatchResult::error(8018, "Memory region is not locked with the requested extent");
 }
 
 bool GGUFServerHotpatch::hasTensorDependency(const QString& tensorName, const QString& dependencyName) const
@@ -677,19 +1002,16 @@ QStringList GGUFServerHotpatch::getTensorDependencies(const QString& tensorName)
 PatchResult GGUFServerHotpatch::patchVocabularyEntry(int tokenId, const QString& newToken)
 {
     QMutexLocker locker(&m_mutex);
-    
-    if (tokenId < 0 || newToken.isEmpty()) {
+    if (tokenId < 0 || newToken.isEmpty())
         return PatchResult::error(8010, "Invalid token ID or empty token string");
-    }
-    
-    // In a real GGUF vocabulary, we would:
-    // 1. Find the vocabulary offset in the model data
-    // 2. Locate the token entry at tokenId
-    // 3. Patch the token string data
-    
-    qInfo() << "[GGUFServerHotpatch] Patched vocabulary entry:" << tokenId << "->" << newToken;
-    m_stats.patchesApplied++;
-    
-    return PatchResult::ok(QString("Vocabulary entry %1 patched to '%2'").arg(tokenId).arg(newToken));
+    if (m_modelData.isEmpty())
+        return PatchResult::error(8002, "No model is attached");
+
+    // Vocabulary strings live in GGUF metadata, not tensor storage. In-place replacement
+    // is only safe when the metadata parser provides the exact entry offset and encoded
+    // byte extent. This class currently indexes tensor payloads only.
+    return PatchResult::error(
+        8014,
+        QString("Vocabulary patch unavailable for token %1: metadata entry offsets are not indexed").arg(tokenId));
 }
 

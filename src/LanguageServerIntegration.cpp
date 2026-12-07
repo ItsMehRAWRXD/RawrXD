@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <cctype>
+#include <regex>
 
 namespace RawrXD {
 namespace IDE {
@@ -189,9 +191,24 @@ PrepareRenameResult LanguageServerIntegration::prepareRename(
     const std::string& language) {
     
     PrepareRenameResult result;
+    result.canRename = false;
+
+    std::ifstream file(filePath);
+    if (!file.is_open()) return result;
+    const std::string content((std::istreambuf_iterator<char>(file)),
+                              std::istreambuf_iterator<char>());
+    const std::string token = extractTokenAtPosition(content, line, column);
+    if (token.empty()) return result;
+
+    const unsigned char first = static_cast<unsigned char>(token.front());
+    if (!(std::isalpha(first) || token.front() == '_')) return result;
+    for (char ch : token) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (!(std::isalnum(c) || ch == '_')) return result;
+    }
+
     result.canRename = true;
-    result.placeholder = extractTokenAtPosition("", line, column);
-    
+    result.placeholder = token;
     return result;
 }
 
@@ -213,10 +230,15 @@ std::vector<TextEdit> LanguageServerIntegration::rename(
     
     // Extract old token at cursor position
     std::string oldToken = extractTokenAtPosition(content, line, column);
-    if (oldToken.empty() || oldToken == newName) {
-        return edits;
+    if (oldToken.empty() || oldToken == newName || newName.empty()) return edits;
+
+    const unsigned char first = static_cast<unsigned char>(newName.front());
+    if (!(std::isalpha(first) || newName.front() == '_')) return edits;
+    for (char ch : newName) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (!(std::isalnum(c) || ch == '_')) return edits;
     }
-    
+
     // Search for all whole-word occurrences of oldToken
     std::regex re("\\b" + oldToken + "\\b");
     std::sregex_iterator it(content.begin(), content.end(), re);
@@ -486,6 +508,15 @@ std::vector<Diagnostic> LanguageServerIntegration::checkSyntax(
         }
     }
     
+    if (braces > 0) {
+        Diagnostic d; d.line = line; d.severity = "error"; d.message = "Unclosed opening brace"; diags.push_back(d);
+    }
+    if (parens > 0) {
+        Diagnostic d; d.line = line; d.severity = "error"; d.message = "Unclosed opening parenthesis"; diags.push_back(d);
+    }
+    if (brackets > 0) {
+        Diagnostic d; d.line = line; d.severity = "error"; d.message = "Unclosed opening bracket"; diags.push_back(d);
+    }
     return diags;
 }
 

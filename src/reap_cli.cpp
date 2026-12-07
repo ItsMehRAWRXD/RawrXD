@@ -48,7 +48,8 @@ static void usage() {
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap reapself <pkg.reapsc>\n"
-                 "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>]\n"
+                 "rawr-reap reapself verify <pkg.reapsc> [--expected-sha256 HEX]\n"
+                 "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>] [--gpu] [--memoryless]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -405,6 +406,7 @@ static int verifyModelShards(const std::string& firstPath,
         totalBytes += record.bytes;
         records.push_back(std::move(record));
     }
+    const size_t recordCount = records.size();
     const bool loaderCountMatches = loader.shardCount() == recordCount;
     allValid = allValid && loaderCountMatches && !records.empty();
 
@@ -2479,12 +2481,12 @@ static int selfContained(int argc, char** argv) {
                 size_t parsed = 0;
                 const uint64_t mib = std::stoull(value, &parsed);
                 if (parsed != value.size() || mib == 0 || mib > 64) {
-                    std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
+                    std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\n";
                     return 2;
                 }
                 blockBytes = mib * (1ull << 20);
             } catch (const std::exception&) {
-                std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
+                std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\n";
                 return 2;
             }
         }
@@ -2497,7 +2499,7 @@ static int selfContained(int argc, char** argv) {
     constexpr uint64_t kManifestInputBudget = 256ull << 20;
     if (manifestSizeError || manifestBytes == 0 || manifestBytes > kManifestInputBudget) {
         std::cerr << "REAP_ROM_MANIFEST_SIZE_INVALID bytes=" << manifestBytes
-                  << " budget=" << kManifestInputBudget << "\\n";
+                  << " budget=" << kManifestInputBudget << "\n";
         return 4;
     }
     std::ifstream in(manifestPath, std::ios::binary);
@@ -2519,7 +2521,7 @@ static int selfContained(int argc, char** argv) {
         if (tensor.is_object() && tensor.contains("name") && tensor["name"].is_string()) {
             const uint64_t nameBytes = tensor["name"].get_ref<const std::string&>().size();
             if (nameBytes > kTensorNameBudget - tensorNameBytes) {
-                std::cerr << "REAP_ROM_TENSOR_NAMES_EXCEED_BUDGET\\n";
+                std::cerr << "REAP_ROM_TENSOR_NAMES_EXCEED_BUDGET\n";
                 return 4;
             }
             tensorNameBytes += nameBytes;
@@ -2552,7 +2554,7 @@ static int selfContained(int argc, char** argv) {
     try {
         tensorRanges.reserve(manifest["tensors"].size());
     } catch (const std::bad_alloc&) {
-        std::cerr << "REAP_SELFCONTAINED_TENSOR_RANGE_ALLOCATION_FAILED\\n";
+        std::cerr << "REAP_SELFCONTAINED_TENSOR_RANGE_ALLOCATION_FAILED\n";
         return 5;
     }
     try {
@@ -2572,12 +2574,12 @@ static int selfContained(int argc, char** argv) {
         }
         tensorRanges.emplace_back(offset, offset + bytes);
         if (!tensorSourceRanges.emplace(name, std::make_pair(offset, bytes)).second) {
-            std::cerr << "REAP_SELFCONTAINED_DUPLICATE_TENSOR_NAME: " << name << "\\n";
+            std::cerr << "REAP_SELFCONTAINED_DUPLICATE_TENSOR_NAME: " << name << "\n";
             return 4;
         }
     }
     } catch (const std::bad_alloc&) {
-        std::cerr << "REAP_SELFCONTAINED_TENSOR_DIRECTORY_ALLOCATION_FAILED\\n";
+        std::cerr << "REAP_SELFCONTAINED_TENSOR_DIRECTORY_ALLOCATION_FAILED\n";
         return 5;
     }
     std::sort(tensorRanges.begin(), tensorRanges.end());
@@ -2596,7 +2598,7 @@ static int selfContained(int argc, char** argv) {
     constexpr uint64_t kEmbeddedMetadataBudget = 256ull << 20;
     if (embeddedMetadata.size() > kEmbeddedMetadataBudget) {
         std::cerr << "REAP_SELFCONTAINED_METADATA_TOO_LARGE bytes="
-                  << embeddedMetadata.size() << " budget=" << kEmbeddedMetadataBudget << "\\n";
+                  << embeddedMetadata.size() << " budget=" << kEmbeddedMetadataBudget << "\n";
         return 4;
     }
     std::error_code aliasError;
@@ -2632,7 +2634,7 @@ static int selfContained(int argc, char** argv) {
         ~SpoolCleanup() { std::error_code ec; fs::remove(path, ec); }
     } spoolCleanup{fs::path(recordSpoolPath)};
     std::ofstream recordSpool(recordSpoolPath, std::ios::binary | std::ios::trunc);
-    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_OPEN_FAILED\\n"; return 5; }
+    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_OPEN_FAILED\n"; return 5; }
     auto spoolPut32 = [&](uint32_t v) {
         for (int i = 0; i < 4; ++i) recordSpool.put(static_cast<char>(v >> (8 * i)));
     };
@@ -2658,11 +2660,51 @@ static int selfContained(int argc, char** argv) {
     // package can describe architecture, tokenizer, tensor geometry and
     // quantization without reopening the source GGUF.
     put32(2);
+    // Hash original tensor bytes in logical order before encoding.
+    std::vector<std::pair<uint64_t, uint64_t>> sourceRanges;
+    for (const auto& tensor : manifest["tensors"]) {
+        const uint64_t offset = tensor.value("offset", uint64_t{0});
+        const uint64_t bytes = tensor.value("bytes", uint64_t{0});
+        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > uint64_t(INT64_MAX) || offset + bytes > static_cast<uint64_t>(sourceSize)) {
+            std::cerr << "REAP_SOURCE_RANGE_INVALID\n"; return 4;
+        }
+        sourceRanges.emplace_back(offset, bytes);
+    }
+    std::sort(sourceRanges.begin(), sourceRanges.end());
+    ::deep2::Sha256 sourceHash;
+    uint64_t previousEnd = 0;
+    for (const auto& range : sourceRanges) {
+        if (range.first < previousEnd) { std::cerr << "REAP_SOURCE_RANGE_OVERLAP\n"; return 4; }
+        previousEnd = range.first + range.second;
+        src.seekg(static_cast<std::streamoff>(range.first));
+        if (!src) return 4;
+        uint64_t left = range.second;
+        while (left) {
+            const size_t n = static_cast<size_t>((std::min)(left, uint64_t(buffer.size())));
+            src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(n));
+            if (!src || src.gcount() != static_cast<std::streamsize>(n)) return 4;
+            sourceHash.update(buffer.data(), n);
+            left -= n;
+        }
+    }
+    manifest["record_stream_sha256"] = ::deep2::hex32(sourceHash.finish());
+    // Re-serialize so the embedded metadata carries the source hash; the
+    // canonical serialization/budget checks above still apply.
+    try { embeddedMetadata = manifest.dump(); }
+    catch (const std::exception& ex) {
+        std::cerr << "REAP_SELFCONTAINED_METADATA_SERIALIZE_FAILED: " << ex.what() << "\n";
+        return 4;
+    }
+    if (embeddedMetadata.size() > kEmbeddedMetadataBudget) {
+        std::cerr << "REAP_SELFCONTAINED_METADATA_TOO_LARGE bytes="
+                  << embeddedMetadata.size() << " budget=" << kEmbeddedMetadataBudget << "\n";
+        return 4;
+    }
     put64(static_cast<uint64_t>(embeddedMetadata.size()));
     out.write(embeddedMetadata.data(), static_cast<std::streamsize>(embeddedMetadata.size()));
     put32(static_cast<uint32_t>(manifest["tensors"].size()));
     const std::streampos indexPos = out.tellp();
-    if (indexPos == std::streampos(-1)) { std::cerr << "REAP_SELFCONTAINED_INDEX_POSITION_FAILED\\n"; return 5; }
+    if (indexPos == std::streampos(-1)) { std::cerr << "REAP_SELFCONTAINED_INDEX_POSITION_FAILED\n"; return 5; }
     std::streamoff indexCursor = 0;
     for (const auto& t : manifest["tensors"]) {
         const std::string n = t.value("name", std::string{});
@@ -2672,7 +2714,7 @@ static int selfContained(int argc, char** argv) {
         if (n.size() > static_cast<size_t>((std::numeric_limits<std::streamoff>::max)()) - 20 ||
             indexCursor > (std::numeric_limits<std::streamoff>::max)() -
                 static_cast<std::streamoff>(20 + n.size())) {
-            std::cerr << "REAP_SELFCONTAINED_INDEX_SIZE_OVERFLOW\\n"; return 4;
+            std::cerr << "REAP_SELFCONTAINED_INDEX_SIZE_OVERFLOW\n"; return 4;
         }
         indexCursor += static_cast<std::streamoff>(20 + n.size());
     }
@@ -2696,7 +2738,7 @@ static int selfContained(int argc, char** argv) {
         if (name.empty() || name.size() > UINT32_MAX) { std::cerr << "REAP_TENSOR_NAME_INVALID\n"; return 4; }
         const uint64_t offset = tensor.value("offset", uint64_t{0});
         const uint64_t bytes = tensor.value("bytes", uint64_t{0});
-        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > static_cast<uint64_t>(sourceSize)) { std::cerr << "REAP_TENSOR_RANGE_INVALID: " << name << "\\n"; return 4; }
+        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > static_cast<uint64_t>(sourceSize)) { std::cerr << "REAP_TENSOR_RANGE_INVALID: " << name << "\n"; return 4; }
         src.seekg(static_cast<std::streamoff>(offset));
         if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
         const std::streampos tensorIndexEntry = indexPos + indexCursor;
@@ -2707,7 +2749,7 @@ static int selfContained(int argc, char** argv) {
             const uint64_t chunk = (std::min)(remaining, static_cast<uint64_t>(buffer.size()));
             src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(chunk));
             if (src.gcount() != static_cast<std::streamsize>(chunk)) {
-                std::cerr << "REAP_ROM_READ_FAILED: " << name << "\\n";
+                std::cerr << "REAP_ROM_READ_FAILED: " << name << "\n";
                 return 4;
             }
             // Encode and publish one bounded block at a time. The previous
@@ -2718,11 +2760,11 @@ static int selfContained(int argc, char** argv) {
                 blockEncoder.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
             } catch (const std::bad_alloc&) {
                 std::cerr << "REAP_SELFCONTAINED_BLOCK_ALLOCATION_FAILED tensor=" << name
-                          << " decoded_bytes=" << chunk << "\\n";
+                          << " decoded_bytes=" << chunk << "\n";
                 return 5;
             } catch (const std::exception& ex) {
                 std::cerr << "REAP_SELFCONTAINED_BLOCK_ENCODING_FAILED tensor=" << name
-                          << " detail=" << ex.what() << "\\n";
+                          << " detail=" << ex.what() << "\n";
                 return 5;
             }
             if (blockEncoder.records.size() != 1 ||
@@ -2730,7 +2772,7 @@ static int selfContained(int argc, char** argv) {
                 blockEncoder.records[0].payloadOffset > blockEncoder.payload.size() ||
                 blockEncoder.records[0].encodedBytes >
                     blockEncoder.payload.size() - blockEncoder.records[0].payloadOffset) {
-                std::cerr << "REAP_SELFCONTAINED_BLOCK_ENCODER_INVARIANT_FAILED tensor=" << name << "\\n";
+                std::cerr << "REAP_SELFCONTAINED_BLOCK_ENCODER_INVARIANT_FAILED tensor=" << name << "\n";
                 return 4;
             }
             const uint64_t maxStreamOffset =
@@ -2742,21 +2784,21 @@ static int selfContained(int argc, char** argv) {
                 blockEncoder.payload.size() > payloadRegionLimit - payloadBytes ||
                 blockEncoder.payload.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)()) ||
                 blockEncoder.payload.size() > UINT64_MAX - payloadBytes) {
-                std::cerr << "REAP_SELFCONTAINED_STREAM_LIMIT_EXCEEDED tensor=" << name << "\\n";
+                std::cerr << "REAP_SELFCONTAINED_STREAM_LIMIT_EXCEEDED tensor=" << name << "\n";
                 return 5;
             }
             if (!blockEncoder.payload.empty()) {
                 out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
-                if (!out) { std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SEEK_FAILED\\n"; return 5; }
+                if (!out) { std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SEEK_FAILED\n"; return 5; }
                 out.write(reinterpret_cast<const char*>(blockEncoder.payload.data()),
                           static_cast<std::streamsize>(blockEncoder.payload.size()));
-                if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\\n"; return 5; }
+                if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\n"; return 5; }
             }
             const auto& r = blockEncoder.records[0];
             if (tensorDecoded > UINT64_MAX - r.logicalOffset ||
                 offset > UINT64_MAX - (tensorDecoded + r.logicalOffset) ||
                 payloadBytes > UINT64_MAX - r.payloadOffset) {
-                std::cerr << "REAP_SELFCONTAINED_RECORD_OFFSET_OVERFLOW tensor=" << name << "\\n";
+                std::cerr << "REAP_SELFCONTAINED_RECORD_OFFSET_OVERFLOW tensor=" << name << "\n";
                 return 4;
             }
             const uint64_t logicalOffset = offset + tensorDecoded + r.logicalOffset;
@@ -2768,7 +2810,7 @@ static int selfContained(int argc, char** argv) {
             spoolPut32(r.ref);
             recordSpool.put(static_cast<char>(r.enc));
             if (!recordSpool) {
-                std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_WRITE_FAILED tensor=" << name << "\\n";
+                std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_WRITE_FAILED tensor=" << name << "\n";
                 return 5;
             }
             ++recordCount;
@@ -2776,14 +2818,14 @@ static int selfContained(int argc, char** argv) {
             remaining -= chunk;
             tensorDecoded += chunk;
             if (totalDecoded > UINT64_MAX - chunk) {
-                std::cerr << "REAP_DECODED_SIZE_OVERFLOW\\n";
+                std::cerr << "REAP_DECODED_SIZE_OVERFLOW\n";
                 return 4;
             }
             totalDecoded += chunk;
         }
         if (tensorDecoded != bytes) {
             std::cerr << "REAP_SELFCONTAINED_TENSOR_BYTE_COUNT_MISMATCH tensor=" << name
-                      << " expected=" << bytes << " actual=" << tensorDecoded << "\\n";
+                      << " expected=" << bytes << " actual=" << tensorDecoded << "\n";
             return 4;
         }
         const std::streampos payloadEndPos = out.tellp();
@@ -2799,7 +2841,7 @@ static int selfContained(int argc, char** argv) {
             return 5;
         }
         if (static_cast<uint64_t>(payloadDelta) != payloadBytes) {
-            std::cerr << "REAP_SELFCONTAINED_STREAM_POSITION_MISMATCH tensor=" << name << "\\n";
+            std::cerr << "REAP_SELFCONTAINED_STREAM_POSITION_MISMATCH tensor=" << name << "\n";
             return 5;
         }
         const uint64_t tensorRecordCount = recordCount - tensorBlockStart;
@@ -2807,14 +2849,14 @@ static int selfContained(int argc, char** argv) {
             name.size() > static_cast<size_t>((std::numeric_limits<std::streamoff>::max)()) - 20 ||
             indexCursor > (std::numeric_limits<std::streamoff>::max)() -
                 static_cast<std::streamoff>(20 + name.size())) {
-            std::cerr << "REAP_RECORD_COUNT_OR_INDEX_OFFSET_OVERFLOW\\n";
+            std::cerr << "REAP_RECORD_COUNT_OR_INDEX_OFFSET_OVERFLOW\n";
             return 4;
         }
         out.seekp(tensorIndexEntry + static_cast<std::streamoff>(4 + name.size()));
-        if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_SEEK_FAILED: " << name << "\\n"; return 5; }
+        if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_SEEK_FAILED: " << name << "\n"; return 5; }
         put64(tensorBlockStart);
         put64(tensorRecordCount);
-        if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_WRITE_FAILED: " << name << "\\n"; return 5; }
+        if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_WRITE_FAILED: " << name << "\n"; return 5; }
         indexCursor += static_cast<std::streamoff>(20 + name.size());
     }
 
@@ -2822,25 +2864,25 @@ static int selfContained(int argc, char** argv) {
     // RAM independent of the number of encoded blocks in the model.
     if (recordCount > UINT32_MAX || recordCount > UINT64_MAX / 29 ||
         payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
-        std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_LIMIT\\n";
+        std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_LIMIT\n";
         return 4;
     }
     recordSpool.flush();
-    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_FLUSH_FAILED\\n"; return 5; }
+    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_FLUSH_FAILED\n"; return 5; }
     recordSpool.close();
-    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_CLOSE_FAILED\\n"; return 5; }
+    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_CLOSE_FAILED\n"; return 5; }
     std::error_code spoolSizeError;
     const uint64_t expectedSpoolBytes = recordCount * 29;
     const uint64_t actualSpoolBytes = fs::file_size(recordSpoolPath, spoolSizeError);
     if (spoolSizeError || actualSpoolBytes != expectedSpoolBytes) {
         std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_SIZE_MISMATCH expected="
-                  << expectedSpoolBytes << " actual=" << actualSpoolBytes << "\\n";
+                  << expectedSpoolBytes << " actual=" << actualSpoolBytes << "\n";
         return 5;
     }
     std::ifstream recordInput(recordSpoolPath, std::ios::binary);
-    if (!recordInput) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_READ_OPEN_FAILED\\n"; return 5; }
+    if (!recordInput) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_READ_OPEN_FAILED\n"; return 5; }
     out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_SEEK_FAILED\\n"; return 5; }
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_SEEK_FAILED\n"; return 5; }
     put32(static_cast<uint32_t>(recordCount));
     std::array<char, 64 * 1024> recordCopyBuffer{};
     uint64_t copiedSpoolBytes = 0;
@@ -2850,31 +2892,36 @@ static int selfContained(int argc, char** argv) {
         recordInput.read(recordCopyBuffer.data(), static_cast<std::streamsize>(take));
         if (!recordInput || recordInput.gcount() != static_cast<std::streamsize>(take)) {
             std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_TRUNCATED offset="
-                      << copiedSpoolBytes << "\\n";
+                      << copiedSpoolBytes << "\n";
             return 5;
         }
         out.write(recordCopyBuffer.data(), static_cast<std::streamsize>(take));
-        if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_WRITE_FAILED\\n"; return 5; }
+        if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_WRITE_FAILED\n"; return 5; }
         copiedSpoolBytes += take;
     }
     char extraRecordByte = 0;
     if (recordInput.get(extraRecordByte)) {
-        std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_TRAILING_DATA\\n";
+        std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_TRAILING_DATA\n";
         return 5;
     }
     put32(static_cast<uint32_t>(recordCount));
     out.flush();
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_FLUSH_FAILED\\n"; return 5; }
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_FLUSH_FAILED\n"; return 5; }
 
     // Verify through the production package reader in bounded logical windows.
     // This exercises the same on-disk index, record directory, and block decoder
     // used by package-only inference; no tensor-sized encoded or decoded buffer
     // is materialized by the verifier.
     out.flush();
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_FLUSH_FAILED\\n"; return 5; }
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_FLUSH_FAILED\n"; return 5; }
     out.close();
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_CLOSE_FAILED\\n"; return 5; }
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_CLOSE_FAILED\n"; return 5; }
 
+    // Independent reconstruction via the canonical production Decoder (all 10 encodings).
+    std::map<std::string, uint64_t> sourceOffsets;
+    for (const auto& t : manifest["tensors"])
+        sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
+    std::ifstream pkg(tempOutput, std::ios::binary);
     uint64_t verifiedBytes = 0;
     bool exact = true;
     Deep2::ReapSelf::PackageReader verifier;
@@ -2885,7 +2932,7 @@ static int selfContained(int argc, char** argv) {
         !verifier.setReconstructionLimits(256ull << 20, recordBudget) ||
         !verifier.open(tempOutput, verifyError)) {
         std::cerr << "[RC04_FAIL] reason=PACKAGE_READER_OPEN_FAILED detail="
-                  << verifyError << "\\n";
+                  << verifyError << "\n";
         exact = false;
     }
     if (exact) verifier.setCacheBudgetBytes(blockBytes);
@@ -2896,7 +2943,7 @@ static int selfContained(int argc, char** argv) {
         const std::string tensorName = tensor.value("name", std::string{});
         const auto manifestIt = tensorSourceRanges.find(tensorName);
         if (manifestIt == tensorSourceRanges.end()) {
-            std::cerr << "[RC04_FAIL] reason=TENSOR_METADATA_MISSING tensor=" << tensorName << "\\n";
+            std::cerr << "[RC04_FAIL] reason=TENSOR_METADATA_MISSING tensor=" << tensorName << "\n";
             exact = false;
             break;
         }
@@ -2908,15 +2955,15 @@ static int selfContained(int argc, char** argv) {
                 uint64_t(decodedWindow.size()), tensorBytes - compared));
             if (tensorOffset > UINT64_MAX - compared ||
                 tensorOffset + compared > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
-                std::cerr << "[RC04_FAIL] reason=SOURCE_RANGE_OVERFLOW tensor=" << t.name << "\\n";
+                std::cerr << "[RC04_FAIL] reason=SOURCE_RANGE_OVERFLOW tensor=" << tensorName << "\n";
                 exact = false;
                 break;
             }
             if (!verifier.readLogicalRange(tensorOffset + compared, take,
                                            decodedWindow.data(), verifyError)) {
-                std::cerr << "[RC04_FAIL] reason=PACKAGE_RANGE_READ_FAILED tensor=" << t.name
+                std::cerr << "[RC04_FAIL] reason=PACKAGE_RANGE_READ_FAILED tensor=" << tensorName
                           << " offset=" << (tensorOffset + compared)
-                          << " bytes=" << take << " detail=" << verifyError << "\\n";
+                          << " bytes=" << take << " detail=" << verifyError << "\n";
                 exact = false;
                 break;
             }
@@ -2924,8 +2971,8 @@ static int selfContained(int argc, char** argv) {
             src.seekg(static_cast<std::streamoff>(tensorOffset + compared));
             if (!src || !src.read(reinterpret_cast<char*>(sourceWindow.data()),
                                   static_cast<std::streamsize>(take))) {
-                std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name
-                          << " offset=" << (tensorOffset + compared) << "\\n";
+                std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << tensorName
+                          << " offset=" << (tensorOffset + compared) << "\n";
                 exact = false;
                 break;
             }
@@ -2933,10 +2980,10 @@ static int selfContained(int argc, char** argv) {
                 size_t firstDiff = 0;
                 while (firstDiff < take && decodedWindow[firstDiff] == sourceWindow[firstDiff])
                     ++firstDiff;
-                std::cerr << "[RC04_FAIL] reason=BYTE_MISMATCH tensor=" << t.name
+                std::cerr << "[RC04_FAIL] reason=BYTE_MISMATCH tensor=" << tensorName
                           << " offset=" << (tensorOffset + compared + firstDiff)
                           << " expected=" << static_cast<unsigned>(sourceWindow[firstDiff])
-                          << " actual=" << static_cast<unsigned>(decodedWindow[firstDiff]) << "\\n";
+                          << " actual=" << static_cast<unsigned>(decodedWindow[firstDiff]) << "\n";
                 exact = false;
                 break;
             }
@@ -2946,7 +2993,7 @@ static int selfContained(int argc, char** argv) {
     }
     if (exact && verifiedBytes != totalDecoded) {
         std::cerr << "[RC04_FAIL] reason=VERIFIED_BYTE_COUNT_MISMATCH expected="
-                  << totalDecoded << " actual=" << verifiedBytes << "\\n";
+                  << totalDecoded << " actual=" << verifiedBytes << "\n";
         exact = false;
     }
     const uint64_t verificationPeakScratch = verifier.peakScratchBytes();
@@ -2956,7 +3003,7 @@ static int selfContained(int argc, char** argv) {
     if (exact && (verificationPeakScratch > scratchBudget || verificationActiveScratch != 0)) {
         std::cerr << "[RC04_FAIL] reason=SCRATCH_BUDGET_INVARIANT peak="
                   << verificationPeakScratch << " budget=" << scratchBudget
-                  << " active=" << verificationActiveScratch << "\\n";
+                  << " active=" << verificationActiveScratch << "\n";
         exact = false;
     }
     verifier.close();
@@ -2967,7 +3014,7 @@ static int selfContained(int argc, char** argv) {
     const uint64_t packageBytes = fs::file_size(tempOutput, packageSizeError);
     if (packageSizeError) {
         std::cerr << "REAP_SELFCONTAINED_PACKAGE_SIZE_QUERY_FAILED: "
-                  << packageSizeError.message() << "\\n";
+                  << packageSizeError.message() << "\n";
         exact = false;
     }
     std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
@@ -2988,6 +3035,10 @@ static int selfContained(int argc, char** argv) {
               << ",\"verification_scratch_rejections\":" << verificationScratchRejections
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
+    out.flush();
+    const bool outputFlushed = static_cast<bool>(out);
+    out.close();
+    if (!outputFlushed || !out) exact = false;
     if (exact) {
         // Windows rename() does not replace an existing destination. Use the
         // native same-volume replacement primitive so publication is atomic
@@ -2997,7 +3048,7 @@ static int selfContained(int argc, char** argv) {
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
         if (!moved) {
             const DWORD winError = ::GetLastError();
-            std::cerr << "REAP_SELFCONTAINED_PUBLISH_FAILED: win32=" << winError << "\\n";
+            std::cerr << "REAP_SELFCONTAINED_PUBLISH_FAILED: win32=" << winError << "\n";
             exact = false;
         } else {
             tempCleanup.published = true;
@@ -3252,7 +3303,7 @@ static int codecSelfTest(int, char**) {
         // DICTIONARY: two-pass, identical incompressible (Raw) block twice.
         Encoder e9; std::vector<uint8_t> same(64); for (size_t i=0;i<64;++i) same[i]=rnd();
         e9.encodeBlock(same.data(), 64); e9.encodeBlock(same.data(), 64);
-        const int dgot = e9.recordCount > 1 ? static_cast<int>(e9.records[1].enc) : -1;
+        const int dgot = e9.records.size() > 1 ? static_cast<int>(e9.records[1].enc) : -1;
         const bool didMatch = dgot == static_cast<int>(Enc::Dictionary);
         Decoder d9(e9.payload, e9.records); std::vector<uint8_t> o9;
         bool d9ok = d9.resolve(1, o9) && o9.size()==64 && std::memcmp(o9.data(), same.data(), 64)==0;
@@ -3275,6 +3326,58 @@ static int codecSelfTest(int, char**) {
 // RS01: native REAPSELF package execution substrate.  Opens a compiled .reapsc
 // package as an IPhysicalBackend and resolves a real tensor range through it,
 // proving on-demand weight supply without a GGUF or external backing.
+static int reapSelfVerify(int argc, char** argv) {
+    if (argc != 4 && argc != 6) { usage(); return 2; }
+    std::string expected;
+    if (argc == 6) {
+        if (std::string(argv[4]) != "--expected-sha256") return 2;
+        expected = argv[5];
+        if (expected.size() != 64 || expected.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) return 2;
+        for (char& ch : expected) if (ch >= 'A' && ch <= 'F') ch = char(ch - 'A' + 'a');
+    }
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    uint64_t verified = 0, decoded = 0;
+    const bool opened = reader.open(argv[3], error);
+    bool metadataValid = true;
+    bool embeddedDigestPresent = false;
+    if (opened) {
+        reader.setCacheBudgetBytes(0);
+        try {
+            const auto meta = nlohmann::json::parse(reader.metadataJson());
+            if (meta.contains("record_stream_sha256")) {
+                embeddedDigestPresent = true;
+                auto embedded = meta.at("record_stream_sha256").get<std::string>();
+                if (embedded.size() != 64 || embedded.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+                    throw std::runtime_error("invalid embedded digest");
+                for (char& ch : embedded) if (ch >= 'A' && ch <= 'F') ch = char(ch - 'A' + 'a');
+                if (!expected.empty() && expected != embedded)
+                    throw std::runtime_error("external and embedded digests disagree");
+                expected = embedded;
+            }
+        } catch (const std::exception& ex) {
+            metadataValid = false;
+            error = ex.what();
+        }
+    }
+    std::string digest;
+    bool ok = opened && metadataValid && reader.verifyAllRecords(verified, decoded, error, &digest);
+    const bool matched = ok && !expected.empty() && expected == digest;
+    if (ok && !expected.empty() && !matched) {
+        error = "REAPSELF reconstructed record SHA256 mismatch";
+        ok = false;
+    }
+    std::cout << "{\"status\":\"" << (ok ? "REAPSELF_VERIFY_OK" : "REAPSELF_VERIFY_FAIL")
+              << "\",\"records_verified\":" << verified
+              << ",\"decoded_bytes\":" << decoded
+              << ",\"record_stream_sha256\":" << json_quote(digest)
+              << ",\"expected_digest_supplied\":" << (expected.empty() ? "false" : "true")
+              << ",\"embedded_digest_present\":" << (embeddedDigestPresent ? "true" : "false")
+              << ",\"digest_matched\":" << (matched ? "true" : "false")
+              << ",\"error\":" << json_quote(error) << "}\n";
+    return ok ? 0 : 4;
+}
+
 static int reapSelfInfo(int argc, char** argv) {
     if (argc < 3) { usage(); return 2; }
     const std::string pkg = argv[2];
@@ -3319,6 +3422,7 @@ static int reapSelfForward(int argc, char** argv) {
     uint32_t maxTokens = 1;
     std::string prompt = "The meaning of life is";
     bool useGpu = false;
+    bool memoryless = false;
     for (int i = 4; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--tokens" && i + 1 < argc) {
@@ -3330,6 +3434,8 @@ static int reapSelfForward(int argc, char** argv) {
             maxTokens = static_cast<uint32_t>(v);
         } else if (arg == "--prompt" && i + 1 < argc) {
             prompt = argv[++i];
+        } else if (arg == "--memoryless") {
+            memoryless = true;
         } else if (arg == "--gpu") {
             useGpu = true;
         } else {
@@ -3349,6 +3455,10 @@ static int reapSelfForward(int argc, char** argv) {
         // (Q4_K Q8_K integer ~7e-7; Q6_K FP32 dequant ~1e-8).
     }
 
+    if (memoryless && _putenv_s("RAWRXD_REAPSELF_MEMORYLESS", "1") != 0) {
+        std::cerr << "REAPSELF_MEMORYLESS_POLICY_FAILED\n"; return 4;
+    }
+
     // Construct engine directly (not via CLI bridge) to control lifecycle.
     Deep2::Deep2Engine engine;
     if (!engine.loadModel(pkg)) {
@@ -3359,7 +3469,9 @@ static int reapSelfForward(int argc, char** argv) {
     // sustained generation does not re-decode the whole model every token. Set
     // directly on the reader (SetEnvironmentVariableA is invisible to the CRT
     // std::getenv used inside open()). Capped at half of physical memory.
-    if (!std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
+    if (memoryless) {
+        engine.setPackageCacheBudgetBytes(0);
+    } else if (!std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
         std::error_code ec;
         const uint64_t pkgSize = std::filesystem::file_size(pkg, ec);
         if (!ec && pkgSize > 0) {
@@ -3380,7 +3492,7 @@ static int reapSelfForward(int argc, char** argv) {
     // Run generation.
     std::string generated = engine.generateText(prompt, maxTokens);
 
-    bool ok = !generated.empty();
+    bool ok = !generated.empty() && engine.lastGeneratedTextTokens() > 0;
 
     // RS04: derive backing/materialization facts from the actual engine state
     // rather than emitting hardcoded booleans. A tensor is "materialized" only
@@ -3437,11 +3549,21 @@ static int reapSelfForward(int argc, char** argv) {
     uint64_t entAttempts = 0, entCompletions = 0, entFallbacks = 0, entBytes = 0;
     engine.getEntropyTelemetry(entAttempts, entCompletions, entFallbacks, entBytes);
 
+    if (memoryless && (fullModelMaterialized || pkgCacheHits != 0)) {
+        std::cerr << "REAPSELF_MEMORYLESS_CONTRACT_FAILED\n";
+        ok = false;
+    }
+    if (useGpu && gpuSubmits == 0) {
+        std::cerr << "REAPSELF_GPU_NO_SUBMISSIONS\n";
+        ok = false;
+    }
     // Print JSON receipt.
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
               << ",\"package\":" << json_quote(pkg)
+              << ",\"memoryless_requested\":" << (memoryless ? "true" : "false")
+              << ",\"gpu_requested\":" << (useGpu ? "true" : "false")
               << ",\"tokens_requested\":" << maxTokens
-              << ",\"tokens_generated\":" << (ok ? engine.lastGeneratedTextTokens() : 0)
+              << ",\"tokens_generated\":" << engine.lastGeneratedTextTokens()
               << ",\"total_tensors\":" << totalTensors
               << ",\"deferred_tensors\":" << deferredTensors
               << ",\"materialized_tensors\":" << materializedTensors
@@ -3549,6 +3671,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "codec-selftest") return codecSelfTest(argc, argv);
     if (argc >= 3 && std::string(argv[1]) == "reapself") {
         if (std::string(argv[2]) == "forward") return reapSelfForward(argc, argv);
+        if (std::string(argv[2]) == "verify") return reapSelfVerify(argc, argv);
         return reapSelfInfo(argc, argv);
     }
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);

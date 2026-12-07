@@ -20,6 +20,7 @@ using namespace Deep2;
 using Deep2::GEMVKernelFn;
 using Deep2::DequantKernelFn;
 
+// FP16 GEMV is supplied by the linked reference kernel translation unit.
 
 static uint16_t f32_to_f16_ref(float f) {
     // Minimal IEEE-754 round-to-nearest-even F32->F16 (enough for a test).

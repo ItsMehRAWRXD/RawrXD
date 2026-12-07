@@ -1107,6 +1107,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         src/utils/input_sanitizer.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
     )
+    target_compile_definitions(deep2_argmax_fixtures PRIVATE
+        DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders")
     target_include_directories(deep2_argmax_fixtures PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
@@ -1137,6 +1139,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
     add_test(NAME deep2_argmax_fixtures COMMAND deep2_argmax_fixtures)
+    # The fixture loads the checked-in SPIR-V by source-relative path. CTest
+    # otherwise launches from the binary tree, where that path does not exist.
+    set_tests_properties(deep2_argmax_fixtures PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     message(STATUS "deep2_argmax_fixtures enabled (D03-E native argmax A01-A18)")
 else()
     message(STATUS "deep2_argmax_fixtures EXCLUDED: fixture source or Vulkan SDK unavailable - "
@@ -1609,8 +1615,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
     # bridge uses, exercised without an interactive desktop.
     add_executable(strata_bridge_acceptance
         tools/strata_bridge_acceptance.cpp
-        src/agentic/BackendModifiers.cpp
         src/cpu_inference_engine_impl.cpp
+        src/agentic/BackendModifiers.cpp
         src/deep2/op_gdn.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/generic_vulkan_matmul.cpp
@@ -3918,6 +3924,8 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
 
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_zero_mla_test.cpp")
         add_executable(reap_zero_mla_test tools/reap_zero_mla_test.cpp)
+        target_sources(reap_zero_mla_test PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp)
         target_link_libraries(reap_zero_mla_test PRIVATE rawrxd_gpu_compute)
         target_include_directories(reap_zero_mla_test PRIVATE
             ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
@@ -4279,6 +4287,7 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2MlaLifecycleAdapter.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/MlaCertAuthority.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/engine_subsystems.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/MedusaDecoder.cpp
             ${_DEEP2_MASM_OBJECTS}
             ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
         )
@@ -6234,6 +6243,29 @@ foreach(_deep2_test IN ITEMS deep2_mla_geometry_test deep2_download_ownership_te
     add_test(NAME ${_deep2_test} COMMAND ${_deep2_test})
 endforeach()
 
+
+# Out-of-core residency/reclaim correctness: registration-preserving RAM spill,
+# GPU demotion, NVMe fallback, and fail-closed storage/pinning regressions.
+foreach(_ooc_test IN ITEMS
+        out_of_core_runtime_reclaim_test
+        out_of_core_runtime_vram_reclaim_test
+        out_of_core_runtime_fail_closed_test)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/tests/${_ooc_test}.cpp")
+        add_executable(${_ooc_test}
+            "tests/${_ooc_test}.cpp"
+            "${CMAKE_SOURCE_DIR}/src/deep2/OutOfCoreRuntime.cpp")
+        target_include_directories(${_ooc_test} PRIVATE "${CMAKE_SOURCE_DIR}/src")
+        target_compile_features(${_ooc_test} PRIVATE cxx_std_17)
+        if(MSVC)
+            target_compile_options(${_ooc_test} PRIVATE /EHsc /W4)
+        else()
+            target_compile_options(${_ooc_test} PRIVATE -Wall -Wextra)
+        endif()
+        enable_testing()
+        add_test(NAME ${_ooc_test} COMMAND ${_ooc_test})
+    endif()
+endforeach()
+
 # CPU-only async ring ownership regression.
 add_executable(deep2_ring_ownership_test tests/deep2/deep2_ring_ownership_test.cpp)
 target_include_directories(deep2_ring_ownership_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
@@ -6378,6 +6410,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_logit_quality.cpp")
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/reap_logit_quality_fixtures"
                 -P "${CMAKE_SOURCE_DIR}/tests/reap/reap_logit_quality_regression.cmake")
     endif()
+endif()
+
+# Build all executable prerequisites before running the six portable REAP regressions.
+if(TARGET reap_logit_quality AND EXISTS "${CMAKE_SOURCE_DIR}/tests/reap/reap_logit_quality_regression.cmake")
+    add_custom_target(reap_portable_regressions
+        COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure -C "$<CONFIG>"
+            -R "^reap_(activation_score_regression|selection_plan_regression|selection_pipeline_regression|budget_selection_regression|logit_quality_regression|tensor_bounds_test)$"
+        DEPENDS reap_activation_score reap_activation_score_fixture
+            reap_selection_plan reap_logit_quality reap_tensor_bounds_test
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+        USES_TERMINAL VERBATIM)
 endif()
 
 # Native CPU capture writer regression; does not link the inference engine or Vulkan.
@@ -6659,8 +6702,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
              "${CMAKE_SOURCE_DIR}/tools/gate2_manifest_consistency.ps1"
              -BuildDir "${CMAKE_BINARY_DIR}"
              -CliExe "$<TARGET_FILE:RawrXD-CLI-V2>"
+             -RegistryExe "$<TARGET_FILE:quant_parity_cert>"
+             -KquantExe "$<TARGET_FILE:kquant_dot_parity>"
              -RepoRoot "${CMAKE_SOURCE_DIR}"
              -EvidenceDir "${CMAKE_BINARY_DIR}/gate2_manifest_evidence")
+    set_tests_properties(gate2_manifest_consistency PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    add_custom_target(gate2_verify
+        COMMAND "${CMAKE_CTEST_COMMAND}" -C "$<CONFIG>" --output-on-failure
+            -R "^gate2_manifest_consistency$"
+        DEPENDS RawrXD-CLI-V2 quant_parity_cert kquant_dot_parity
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" USES_TERMINAL VERBATIM)
     message(STATUS "q8k parity harness: Q8_K byte-level verification targets enabled")
 endif()
 
@@ -6674,6 +6726,13 @@ endif()
 # routing SOURCE_FIXED) when present; otherwise fall back to rawrxd_cli_v2.cpp.
 #
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
+    # Gate2 fix: bake the revision from the ACTIVE source checkout at configure
+    # time (anchored to CMAKE_SOURCE_DIR, never runtime ws.root()=F:\rawrxd).
+    execute_process(
+        COMMAND git -C "${CMAKE_SOURCE_DIR}" rev-parse HEAD
+        OUTPUT_VARIABLE RAWRXD_GIT_REV
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
     add_executable(RawrXD-CLI-V2
         src/rawr_cli.cpp
         src/cli/rawr_cli_lsp.cpp
@@ -6730,6 +6789,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
     # authoritative router to StrataChatSession.
     target_include_directories(RawrXD-CLI-V2 PRIVATE
         ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie)
+    target_compile_definitions(RawrXD-CLI-V2 PRIVATE
+        RAWRXD_GIT_REV="${RAWRXD_GIT_REV}")
     if(TARGET rawrxd_computer_use)
         target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_computer_use)
         target_include_directories(RawrXD-CLI-V2 PRIVATE
@@ -8001,8 +8062,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/strata_chat_smoke.cpp")
         add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke "${RAWRXD_STRATA_SMOKE_MODEL}")
     else()
         add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
-        set_tests_properties(strata_chat_smoke PROPERTIES SKIP_RETURN_CODE 77)
     endif()
+    set_tests_properties(strata_chat_smoke PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
@@ -8313,6 +8374,76 @@ if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)
     add_test(NAME beaconism_placement_smoke COMMAND beaconism_placement_smoke)
     set_tests_properties(beaconism_placement_smoke PROPERTIES TIMEOUT 40)
 endif()
+
+# REAPSELF integrity primitive regression (independent SHA-256 known-answer tests).
+if(BUILD_TESTING OR RAWRXD_BUILD_TESTS)
+    add_executable(reapself_sha256_regression tests/reapself_sha256_regression.cpp)
+    target_include_directories(reapself_sha256_regression PRIVATE "${CMAKE_SOURCE_DIR}/src/deep2")
+    add_test(NAME reapself_sha256_regression COMMAND reapself_sha256_regression)
+endif()
+
+# Explicit build prerequisites for the REAP runtime regression group.
+add_custom_target(reap_runtime_regressions
+    COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure -C "$<CONFIG>"
+        --no-tests=error -R "reap"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" USES_TERMINAL VERBATIM)
+foreach(_reap_runtime_target IN ITEMS
+    reap_general_encoder_test
+    reap_writer_general_convert_test
+    reap_q3k_codec_test
+    reap_mixed_precision_plan_test
+    reap_activation_optimizer_test
+    reap_export_budget_test
+    reap_saliency_accumulator_test
+    reap_calibration_state_test
+    reap_resume_integration_test
+    reap_capture_policy_test
+    reap_bank_contract_test
+    reap_transfer_failure_injection_test
+    reap_moe_routing_core_test
+    reap_moerouter_link_test
+    reap_streaming_budget_regression
+    reap_writer_budget_regression
+    reap_layout_overflow_regression
+    rawr-reap-scalar-q4-layout-test
+    rawr-reap-scalar-rmsnorm-test
+    rawr-reap-scalar-softmax-test
+    rawr-reap-scalar-silu-test
+    rawr-reap-scalar-attention-test
+    rawr-reap-scalar-fp16-test
+    reap_cpu_capture_test
+    reap_visit_schedule_test
+    reap_partial_loop_graph_test
+    reap_canonical_ir_test
+    reap_graph_compile_test
+    rawr-reap-cli-contract-test
+    rawr-reap-expert-layout-test
+    rawr-reap-execution-seal-test
+    rawr-reap-runtime-plan-test
+    rawr-reap-autofit-policy-test
+    rawr-reap-autofit-ir-test
+    hexmag-reap-live-test
+    reap-moe-transform-test
+    reap_gguf_independent_reader_test
+    reap-floor-audit
+    reap_activation_score reap_activation_score_fixture reap_selection_plan
+    reap_logit_quality reap_tensor_bounds_test reap_production_contracts rawr-reap reapself_sha256_regression)
+    if(TARGET ${_reap_runtime_target})
+        add_dependencies(reap_runtime_regressions ${_reap_runtime_target})
+    endif()
+endforeach()
+
+# Include newly registered REAP-named executable targets without maintaining a second list.
+get_property(_reap_root_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_reap_candidate IN LISTS _reap_root_targets)
+    if(_reap_candidate MATCHES "reap")
+        get_target_property(_reap_candidate_type ${_reap_candidate} TYPE)
+        if(_reap_candidate_type STREQUAL "EXECUTABLE" AND
+           _reap_candidate MATCHES "(test|fixture|regression)$")
+            add_dependencies(reap_runtime_regressions ${_reap_candidate})
+        endif()
+    endif()
+endforeach()
 
 # B282: explicit, logged platform isolation (Windows-only sources, unguarded
 # MSVC flags, missing Deep2/Vulkan dependencies). Must run after every target

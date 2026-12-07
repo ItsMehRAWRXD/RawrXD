@@ -36,6 +36,7 @@
 #include <atomic>
 #include <filesystem>
 #include "deep2/BeaconismResidency.h"
+#include "deep2_sha256.hpp"
 #include <atomic>
 #include <chrono>
 
@@ -1545,9 +1546,16 @@ public:
     }
 
     void setCacheBudgetBytes(uint64_t bytes) {
-        std::lock_guard<std::mutex> lock(cacheMutex_);
-        cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);
-        trimCacheLocked();
+        {
+            std::lock_guard<std::mutex> lock(cacheMutex_);
+            cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);
+            trimCacheLocked();
+        }
+        {
+            std::lock_guard<std::mutex> lock(recordCacheMu_);
+            recordCacheBudgetBytes_ = static_cast<size_t>((std::min)(bytes, uint64_t(256) << 20));
+            recordCacheTrimLocked();
+        }
     }
     uint64_t cacheHits() const noexcept { return cacheHits_.load(std::memory_order_relaxed); }
     // Number of successful block reconstructions, including re-decodes after
@@ -1582,6 +1590,32 @@ public:
     // device-resident; this callback may read back for validation.
     void setGpuDecoder(std::function<bool(const uint8_t*, size_t, uint8_t*, size_t)> fn) {
         gpuDecoder_ = std::move(fn);
+    }
+
+    // Decode every package record without retaining a full reconstructed model.
+    bool verifyAllRecords(uint64_t& verified, uint64_t& decoded, std::string& error, std::string* digest = nullptr) {
+        verified = decoded = 0;
+        if (digest) digest->clear();
+        ::deep2::Sha256 hash;
+        if (!file_ || !recordCount_) { error = "REAPSELF empty or closed package"; return false; }
+        try {
+            std::vector<uint8_t> scratch;
+            for (uint64_t i : recordOrder_) {
+                Record r{};
+                if (!readRecord(i, r) || !r.decodedBytes ||
+                    decoded > UINT64_MAX - r.decodedBytes) {
+                    error = "REAPSELF invalid record " + std::to_string(i); return false;
+                }
+                scratch.resize(r.decodedBytes);
+                if (!readLogicalRange(r.logicalOffset, r.decodedBytes, scratch.data(), error))
+                    return false;
+                if (digest) hash.update(scratch.data(), scratch.size());
+                decoded += r.decodedBytes;
+                ++verified;
+            }
+        } catch (...) { error = "REAPSELF verification allocation or decode failed"; return false; }
+        if (digest) *digest = ::deep2::hex32(hash.finish());
+        return true;
     }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
@@ -2342,7 +2376,7 @@ public:
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
         std::lock_guard<std::mutex> lk(recordDiskMu_);
-        if (!recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
+        if (!cacheBudgetBytes_.load(std::memory_order_relaxed) || !recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
             outBytes>recordDiskBudgetBytes_-32) return false;
         if(outBytes>uint64_t(INT64_MAX)-32) return false;
         const auto dir=recordDiskDir();
@@ -2378,7 +2412,7 @@ public:
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         namespace fs = std::filesystem;
         std::error_code ec;
-        if (!recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
+        if (!cacheBudgetBytes_.load(std::memory_order_relaxed) || !recordDiskCacheEnabled_ || !data || !bytes || recordDiskBudgetBytes_<32 || bytes>recordDiskBudgetBytes_-32) return;
         if(bytes>uint64_t(INT64_MAX)-32) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
@@ -2409,7 +2443,7 @@ public:
         struct Entry { fs::file_time_type time; fs::path path; uintmax_t bytes; };
         std::vector<Entry> files;
         uintmax_t total=0;
-        if(!recordDiskCacheEnabled_) return;
+        if(!cacheBudgetBytes_.load(std::memory_order_relaxed) || !recordDiskCacheEnabled_) return;
         const auto dir=recordDiskDir();
         if(dir.empty()) return;
         fs::directory_iterator it(fs::path(dir),ec), end;

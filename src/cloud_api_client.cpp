@@ -156,8 +156,24 @@ std::string CloudApiClient::generate(const std::string& prompt, const ModelConfi
         return "";
     }
 
-    // Parse response using the appropriate parser
-    std::string content = parseOpenAIResponse(response.raw_body);
+    // Parse response using the provider's wire format.
+    std::string content;
+    if (config.backend == ModelBackend::ANTHROPIC) {
+        try {
+            const auto json = nlohmann::json::parse(response.raw_body);
+            if (json.contains("content") && json["content"].is_array()) {
+                for (const auto& part : json["content"]) {
+                    if (part.is_object() && part.value("type", "") == "text" &&
+                        part.contains("text") && part["text"].is_string()) {
+                        content += part["text"].get<std::string>();
+                    }
+                }
+            }
+        } catch (...) {
+        }
+    } else {
+        content = parseOpenAIResponse(response.raw_body);
+    }
 
     // If parser didn't extract content, use raw body
     if (content.empty() && !response.raw_body.empty()) {
@@ -344,7 +360,13 @@ ApiResponse CloudApiClient::executeRequest(const std::string& endpoint,
         return response;
     }
 
-    DWORD flags = WINHTTP_FLAG_SECURE;
+    if (host.empty() || (scheme != L"https" && scheme != L"http")) {
+        WinHttpCloseHandle(hSession);
+        response.error_message = "Invalid endpoint URL";
+        return response;
+    }
+
+    DWORD flags = (scheme == L"https") ? WINHTTP_FLAG_SECURE : 0;
     HINTERNET hRequest = WinHttpOpenRequest(hConnect,
                                             method == "POST" ? L"POST" : L"GET",
                                             path.c_str(),
@@ -374,12 +396,14 @@ ApiResponse CloudApiClient::executeRequest(const std::string& endpoint,
 
     auto t_start = std::chrono::steady_clock::now();
 
+    LPVOID requestData = body.empty() ? WINHTTP_NO_REQUEST_DATA :
+                              const_cast<char*>(body.data());
     BOOL sent = WinHttpSendRequest(hRequest,
                                    all_headers.empty() ? WINHTTP_NO_REQUEST_HEADERS : all_headers.c_str(),
-                                   (DWORD)-1L,  // -1L means headers are null-terminated
-                                   (LPVOID)body.c_str(),
-                                   (DWORD)body.size(),
-                                   (DWORD)body.size(),
+                                   all_headers.empty() ? 0 : (DWORD)-1L,
+                                   requestData,
+                                   static_cast<DWORD>(body.size()),
+                                   static_cast<DWORD>(body.size()),
                                    0);
 
     if (!sent) {

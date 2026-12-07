@@ -36,4 +36,5 @@ target_compile_definitions(rawrxd_computer_use_tools_cli PRIVATE
 enable_testing()
 add_test(NAME computer_use_policy_smoke COMMAND rawrxd_computer_use_tests)
 add_test(NAME computer_use_ide_verify COMMAND rawrxd_computer_use_ide_verify)
-set_tests_properties(computer_use_policy_smoke computer_use_ide_verify PROPERTIES TIMEOUT 20)
+    set_tests_properties(computer_use_policy_smoke computer_use_ide_verify PROPERTIES TIMEOUT 20)
+    set_tests_properties(computer_use_ide_verify PROPERTIES RUN_SERIAL TRUE)

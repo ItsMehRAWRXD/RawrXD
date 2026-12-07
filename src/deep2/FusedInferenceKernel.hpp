@@ -171,6 +171,34 @@ struct LayerConfig {
 
 class FusedLayerKernel {
 public:
+    // Validated weight descriptor (Batch 212.3a). FP32, row-major.
+    struct FusedLayerWeightView {
+        const float* data = nullptr;
+        uint64_t     elements = 0;   // rows*cols (3D: r0*r1*r2)
+        uint32_t     rows = 0;
+        uint32_t     cols = 0;
+        uint32_t     depth = 0;      // 0 = 2D, >0 = 3D (rows*cols*depth)
+    };
+    struct FusedLayerWeightsView {
+        FusedLayerWeightView qkv;        // [hidden, qkv_dim]
+        FusedLayerWeightView attn_out;   // [hidden, hidden]
+        FusedLayerWeightView ffn_gate;   // [hidden, intermediate]
+        FusedLayerWeightView ffn_up;     // [hidden, intermediate]
+        FusedLayerWeightView ffn_down;   // [intermediate, hidden]
+        FusedLayerWeightView router;     // [hidden, num_experts]
+        FusedLayerWeightView experts;    // [num_experts, hidden, intermediate]
+        FusedLayerWeightView lm_head;    // [vocab, hidden] (optional)
+        FusedLayerWeightView embed;      // [vocab, hidden] input token embeddings
+        uint64_t model_identity = 0;
+    };
+
+    // Transactional weight loading with full validation (212.3a).
+    bool LoadWeights(const FusedLayerWeightsView& weights);
+    bool HasValidWeights() const noexcept;
+    void ReleaseWeights() noexcept;
+    // Read-only view over owned weights (no mutable state exposed). For 212.7.1.
+    bool GetWeightsView(FusedLayerWeightsView& out) const noexcept;
+
     bool Initialize(const LayerConfig& cfg, const GpuTopology& topology);
 
     // Single forward step: embed -> RoPE -> attention -> FFN/MoE -> logits
@@ -239,6 +267,7 @@ private:
     std::vector<float> w_router_;    // [hidden_dim][num_experts]
     std::vector<float> w_experts_;   // [num_experts][hidden_dim][intermediate_dim]
     std::vector<float> w_lm_head_;   // [vocab_size][hidden_dim], lazily built
+    std::vector<float> w_embed_;     // [vocab_size][hidden_dim] input embeddings
 
     // KV cache: [seq][kv_head][head_dim]
     std::vector<float> k_cache_;
@@ -278,6 +307,7 @@ struct MeowHeader {
     uint64_t weights_size_bytes;
     uint64_t metadata_offset;
     uint64_t metadata_size_bytes;
+    uint64_t tensor_elements[9];  // qkv,attn_out,gate,up,down,router,experts,lm_head,embed
     float    max_tps_recorded;
     char     arch_name[32];
 };
