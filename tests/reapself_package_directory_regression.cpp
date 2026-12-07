@@ -72,6 +72,30 @@ bool readsExact(const std::filesystem::path& path, uint64_t offset,
     reader.close();
     return ok && actual == expected;
 }
+bool independentReaders(const std::filesystem::path& first,
+                        const std::filesystem::path& second) {
+    Deep2::ReapSelf::PackageReader a, b;
+    std::string errorA, errorB;
+    if (!a.open(first.string(), errorA) || !b.open(second.string(), errorB)) return false;
+    std::atomic<bool> ok{true};
+    std::thread ta([&] {
+        std::array<uint8_t, 1> out{};
+        std::string error;
+        if (!a.readLogicalRange(0, out.size(), out.data(), error) || out[0] != 0x5a)
+            ok.store(false, std::memory_order_relaxed);
+    });
+    std::thread tb([&] {
+        std::array<uint8_t, 1> out{};
+        std::string error;
+        if (!b.readLogicalRange(0, out.size(), out.data(), error) || out[0] != 0xa5)
+            ok.store(false, std::memory_order_relaxed);
+    });
+    ta.join();
+    tb.join();
+    a.close();
+    b.close();
+    return ok.load(std::memory_order_relaxed);
+}
 bool rereadsWithoutCache(const std::filesystem::path& path,
                          const std::vector<uint8_t>& expected) {
     Deep2::ReapSelf::PackageReader reader;
@@ -130,6 +154,12 @@ int main() {
     check("raw-range-byte-exact", readsExact(path, 0, oneByte));
     check("concurrent-identical-reads-byte-exact", concurrentReadsExact(path, oneByte));
     check("cache-disabled-rereads-remain-exact", rereadsWithoutCache(path, oneByte));
+
+    const auto secondPath = root / (stem + "-second.reapsc");
+    check("write-second-package", writePackage(secondPath, {{"tensor", 0, 1}},
+        {0xa5}, {{0, 0, 1, 1, 0, 0}}));
+    check("independent-reader-file-isolation", independentReaders(path, secondPath));
+    { std::error_code ec; std::filesystem::remove(secondPath, ec); }
 
     check("write-count-mismatch", writePackage(path, {{"tensor", 0, 1}},
         oneByte, oneRecord, 0));
