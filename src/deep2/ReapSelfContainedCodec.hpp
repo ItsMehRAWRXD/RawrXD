@@ -847,6 +847,13 @@ struct StreamingEncoder {
 };
 
 struct StreamingDecoder {
+    StreamingDecoder() = default;
+    ~StreamingDecoder() { close(); }
+    StreamingDecoder(const StreamingDecoder&) = delete;
+    StreamingDecoder& operator=(const StreamingDecoder&) = delete;
+    StreamingDecoder(StreamingDecoder&&) = delete;
+    StreamingDecoder& operator=(StreamingDecoder&&) = delete;
+
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
