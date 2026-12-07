@@ -1193,15 +1193,32 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
 }
 
 void ElasticResidencyManager::EvictAllHot() {
-    std::lock_guard<std::mutex> lock(tensorsMutex_);
-    for (auto& kv : tensors_) {
-        auto& t = *kv.second;
-        if (t.state.load() == ResidencyState::Hot) {
-            if (TryTransition(t.name, ResidencyState::Hot, ResidencyState::Evicting)) {
-                EnqueueRequest(TransferRequest::Type::VramToRam, t.name, 100);
+    // A non-recursive tensorsMutex_ is already held. The string-based
+    // TryTransition calls FindTensor and reenters that mutex; use the
+    // lock-aware variant and honor in-flight compute leases before evicting.
+    std::vector<std::string> victims;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            if (t.state.load(std::memory_order_acquire) != ResidencyState::Hot)
+                continue;
+            const bool pinned =
+                t.leaseCount.load(std::memory_order_acquire) != 0 &&
+                t.leasedGeneration.load(std::memory_order_acquire) ==
+                    t.generation.load(std::memory_order_acquire);
+            if (pinned || t.inFlightOps.load(std::memory_order_acquire) != 0) {
+                telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+                continue;
             }
+            if (TryTransitionLocked(t, ResidencyState::Hot, ResidencyState::Evicting))
+                victims.push_back(t.name);
         }
     }
+    // Enqueue transfers outside tensorsMutex_: a completion path may need to
+    // acquire it, and the scheduler's queue mutex has its own lock order.
+    for (const auto& name : victims)
+        EnqueueRequest(TransferRequest::Type::VramToRam, name, 100);
 }
 
 // ============================================================================
