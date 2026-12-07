@@ -65,7 +65,15 @@ ResidencyLease OutOfCoreRuntime::acquire(TensorId id, Backend backend) {
         if(vramBudgetBytes_&&it->second.data.size()>vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_)) return {};
         auto b=backend_->upload(it->second.data.data(),it->second.data.size()); if(!b) return {};
         it->second.deviceBuffer=b; vramUsed_+=b->size(); it->second.residency=Residency::VRAM;
-    } else { if(it->second.residency==Residency::VRAM && it->second.deviceBuffer && backend_) backend_->download(it->second.deviceBuffer,it->second.data.data(),it->second.data.size()); it->second.residency=Residency::RAM; }
+    } else {
+        if(it->second.residency==Residency::VRAM && it->second.deviceBuffer && backend_){
+            if(!backend_->download(it->second.deviceBuffer,it->second.data.data(),it->second.data.size())) return {};
+            backend_->release(it->second.deviceBuffer); it->second.deviceBuffer.reset();
+            vramUsed_-=std::min(vramUsed_,it->second.descriptor.size);
+            ramUsed_+=it->second.descriptor.size;
+        }
+        it->second.residency=Residency::RAM;
+    }
     return ResidencyLease{id};
 }
 
@@ -75,10 +83,13 @@ bool OutOfCoreRuntime::execute(TensorId id) {
     if (it == tensors_.end()) {
         return false;
     }
-    if (backend_) {
-        return backend_->execute(it->second.descriptor, nullptr);
+    if (!backend_) return false;
+    std::shared_ptr<ExecutionBuffer> buffer = it->second.deviceBuffer;
+    if (!buffer) {
+        buffer = backend_->upload(it->second.data.data(), it->second.data.size());
+        if (!buffer) return false;
     }
-    return true;
+    return backend_->execute(it->second.descriptor, buffer);
 }
 
 bool OutOfCoreRuntime::inspect(TensorId id,std::vector<uint8_t>& output) const { std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()) return false; output=it->second.data; return true; }
@@ -181,9 +192,14 @@ RuntimeStats OutOfCoreRuntime::stats() const {
 }
 
 void OutOfCoreRuntime::clearStats() {
+    // Residency byte counters are live accounting, not resettable telemetry.
+    // Recompute them instead of corrupting admission-control state.
     std::lock_guard<std::mutex> lock(mutex_);
-    ramUsed_ = 0;
-    vramUsed_ = 0;
+    ramUsed_ = 0; vramUsed_ = 0;
+    for (const auto& kv : tensors_) {
+        if (kv.second.residency == Residency::RAM) ramUsed_ += kv.second.descriptor.size;
+        if (kv.second.residency == Residency::VRAM) vramUsed_ += kv.second.descriptor.size;
+    }
 }
 
 size_t OutOfCoreRuntime::ramUsed() const {
