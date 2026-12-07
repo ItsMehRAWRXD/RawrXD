@@ -943,7 +943,8 @@ void IDEWindow::OnOpenFile()
 
 void IDEWindow::OnSaveFile()
 {
-    if (currentFilePath_.empty()) {
+    std::wstring destination=currentFilePath_;
+    if (destination.empty()) {
         OPENFILENAMEW ofn = {};
         wchar_t szFile[260] = {0};
         
@@ -959,21 +960,24 @@ void IDEWindow::OnSaveFile()
         if (!GetSaveFileNameW(&ofn)) {
             return;
         }
-        currentFilePath_ = szFile;
+        destination = szFile;
     }
     
     int len = GetWindowTextLengthW(hEditor_);
     std::vector<wchar_t> buffer(len + 1);
     GetWindowTextW(hEditor_, buffer.data(), len + 1);
     
-    std::wofstream file(currentFilePath_);
+    const std::wstring temporary=destination+L".rawrxd-save."+std::to_wstring(GetCurrentProcessId());
+    std::wofstream file(temporary);
     if (file.is_open()) {
         file << buffer.data();
         file.close();
-        if (!file) {
-            SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Save failed: write or close error");
+        if (!file || !MoveFileExW(temporary.c_str(),destination.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+            DeleteFileW(temporary.c_str());
+            SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Save failed: write or replacement error");
             return;
         }
+        currentFilePath_=destination;
         isModified_ = false;
         
         std::wstring msg = L"File saved: " + currentFilePath_;
