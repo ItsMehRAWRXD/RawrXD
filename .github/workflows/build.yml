@@ -23,10 +23,11 @@ on:
           - linux
           - all
 
-# Superseded branch pushes should not queue obsolete expensive validation runs.
+# Keep pinned manual release-build campaigns running even as teammates
+# continue pushing to the closure branch. Only obsolete push/PR runs cancel.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   # ============================================================
