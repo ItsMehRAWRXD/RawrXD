@@ -224,6 +224,21 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (mnem == "repne_cmpsq") { emit8(0xF2); emit8(0x48); emit8(0xA7); continue; }
         if (mnem == "repe_scasb") { emit8(0xF3); emit8(0xAE); continue; }
         if (mnem == "repne_scasb") { emit8(0xF2); emit8(0xAE); continue; }
+        if (mnem == "repe_scasw") { emit8(0xF3); emit8(0x66); emit8(0xAF); continue; }
+        if (mnem == "repe_scasd") { emit8(0xF3); emit8(0xAF); continue; }
+        if (mnem == "repe_scasq") { emit8(0xF3); emit8(0x48); emit8(0xAF); continue; }
+        if (mnem == "repne_scasw") { emit8(0xF2); emit8(0x66); emit8(0xAF); continue; }
+        if (mnem == "repne_scasd") { emit8(0xF2); emit8(0xAF); continue; }
+        if (mnem == "repne_scasq") { emit8(0xF2); emit8(0x48); emit8(0xAF); continue; }
+        if (mnem == "stosw") { emit8(0x66); emit8(0xAB); continue; }
+        if (mnem == "stosd") { emit8(0xAB); continue; }
+        if (mnem == "stosq") { emit8(0x48); emit8(0xAB); continue; }
+        if (mnem == "insb") { emit8(0x6C); continue; }
+        if (mnem == "insw") { emit8(0x66); emit8(0x6D); continue; }
+        if (mnem == "insd") { emit8(0x6D); continue; }
+        if (mnem == "outsb") { emit8(0x6E); continue; }
+        if (mnem == "outsw") { emit8(0x66); emit8(0x6F); continue; }
+        if (mnem == "outsd") { emit8(0x6F); continue; }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -364,6 +379,21 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="repne_cmpsq"){ emit8(0xF2); emit8(0x48); emit8(0xA7); continue;}
         if (mnem=="repe_scasb"){ emit8(0xF3); emit8(0xAE); continue;}
         if (mnem=="repne_scasb"){ emit8(0xF2); emit8(0xAE); continue;}
+        if (mnem=="repe_scasw"){ emit8(0xF3); emit8(0x66); emit8(0xAF); continue;}
+        if (mnem=="repe_scasd"){ emit8(0xF3); emit8(0xAF); continue;}
+        if (mnem=="repe_scasq"){ emit8(0xF3); emit8(0x48); emit8(0xAF); continue;}
+        if (mnem=="repne_scasw"){ emit8(0xF2); emit8(0x66); emit8(0xAF); continue;}
+        if (mnem=="repne_scasd"){ emit8(0xF2); emit8(0xAF); continue;}
+        if (mnem=="repne_scasq"){ emit8(0xF2); emit8(0x48); emit8(0xAF); continue;}
+        if (mnem=="stosw"){ emit8(0x66); emit8(0xAB); continue;}
+        if (mnem=="stosd"){ emit8(0xAB); continue;}
+        if (mnem=="stosq"){ emit8(0x48); emit8(0xAB); continue;}
+        if (mnem=="insb"){ emit8(0x6C); continue;}
+        if (mnem=="insw"){ emit8(0x66); emit8(0x6D); continue;}
+        if (mnem=="insd"){ emit8(0x6D); continue;}
+        if (mnem=="outsb"){ emit8(0x6E); continue;}
+        if (mnem=="outsw"){ emit8(0x66); emit8(0x6F); continue;}
+        if (mnem=="outsd"){ emit8(0x6F); continue;}
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
