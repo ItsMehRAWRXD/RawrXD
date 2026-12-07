@@ -1137,6 +1137,29 @@ public:
             if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
+        // Payload extents are independently owned. Zero-byte dictionary records
+        // carry references only and are excluded from overlap accounting.
+        std::sort(recordOrder_.begin(), recordOrder_.end(),
+                  [&](uint64_t a, uint64_t b) {
+                      return records_[static_cast<size_t>(a)].payloadOffset <
+                             records_[static_cast<size_t>(b)].payloadOffset;
+                  });
+        uint64_t previousPayloadEnd=0;
+        bool firstPayload=true;
+        for(auto idx:recordOrder_){
+            const auto& r=records_[static_cast<size_t>(idx)];
+            if(!r.encodedBytes) continue;
+            if(!firstPayload && r.payloadOffset<previousPayloadEnd){
+                error="REAPSELF overlapping encoded payload records";close();return false;
+            }
+            previousPayloadEnd=r.payloadOffset+r.encodedBytes;
+            firstPayload=false;
+        }
+        std::sort(recordOrder_.begin(), recordOrder_.end(),
+                  [&](uint64_t a, uint64_t b) {
+                      return records_[static_cast<size_t>(a)].logicalOffset <
+                             records_[static_cast<size_t>(b)].logicalOffset;
+                  });
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
