@@ -59,6 +59,14 @@ bool OpLinear(int gguf_type,
             break;
     }
 
+    // When no Q8 activation exists, packed FP32 projection is an exact
+    // weight reconstruction path, not a substitute for the Q8 dot contract.
+    if (!gpu_only && kind == 0 && !q8_interleaved && n_in && n_out &&
+        QuantDot::DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in,
+                                         y, n_out, n_out, n_in, 1)) {
+        SetLast(true, false, gguf_type, "native packed Q4_K CPU projection");
+        return true;
+    }
     bool used_gpu = false;
     if (gguf_type == GGML_TYPE_F16) {
         used_gpu = QuantDot::DotF16(wBytes, wBytesCount, x, n_in, y, n_out, cpu);
