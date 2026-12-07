@@ -506,4 +506,20 @@ bool OutOfCoreRuntime::windowAllStorageValid(const std::vector<TensorId>&v)const
 bool OutOfCoreRuntime::windowAdmissionConsistent(const std::vector<TensorId>&v,Backend b)const{if(!windowAllPresent(v))return false;const auto n=windowAdditionalBytes(v,b);return admitWindow(v,b)==(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
 size_t OutOfCoreRuntime::windowReclaimRequired(const std::vector<TensorId>&v,Backend b)const{auto need=windowAdditionalBytes(v,b),free=b==Backend::GPU?freeVRAMBytes():freeRAMBytes();return need>free?need-free:0;}
 
+std::vector<std::vector<TensorId>> OutOfCoreRuntime::planWindowBatches(const std::vector<TensorId>&v,Backend b)const{std::vector<std::vector<TensorId>>o;size_t p=0;while(p<v.size()){std::vector<TensorId>tail(v.begin()+p,v.end());auto x=fitWindow(tail,b);if(x.empty())break;o.push_back(x);p+=x.size();}return o;}
+size_t OutOfCoreRuntime::plannedBatchCount(const std::vector<TensorId>&v,Backend b)const{return planWindowBatches(v,b).size();}
+size_t OutOfCoreRuntime::plannedLargestBatchBytes(const std::vector<TensorId>&v,Backend b)const{size_t n=0;for(auto&x:planWindowBatches(v,b))n=std::max(n,windowBytes(x));return n;}
+size_t OutOfCoreRuntime::plannedSmallestBatchBytes(const std::vector<TensorId>&v,Backend b)const{auto p=planWindowBatches(v,b);if(p.empty())return 0;size_t n=std::numeric_limits<size_t>::max();for(auto&x:p)n=std::min(n,windowBytes(x));return n;}
+bool OutOfCoreRuntime::plannedBatchesCoverAll(const std::vector<TensorId>&v,Backend b)const{size_t n=0;for(auto&x:planWindowBatches(v,b))n+=x.size();return n==v.size();}
+bool OutOfCoreRuntime::plannedBatchesFit(const std::vector<TensorId>&v,Backend b)const{for(auto&x:planWindowBatches(v,b))if(!windowFits(x,b))return false;return plannedBatchesCoverAll(v,b);}
+std::vector<TensorId> OutOfCoreRuntime::plannedBatch(const std::vector<TensorId>&v,Backend b,size_t i)const{auto p=planWindowBatches(v,b);return i<p.size()?p[i]:std::vector<TensorId>{};}
+bool OutOfCoreRuntime::preparePlannedBatch(const std::vector<TensorId>&v,Backend b,size_t i){auto x=plannedBatch(v,b,i);return !x.empty()&&prepareWindow(x,b);}
+bool OutOfCoreRuntime::executePlannedBatch(const std::vector<TensorId>&v,Backend b,Residency r,size_t i){auto x=plannedBatch(v,b,i);return !x.empty()&&executeWindow(x,b,r);}
+size_t OutOfCoreRuntime::executePlannedBatches(const std::vector<TensorId>&v,Backend b,Residency r){auto p=planWindowBatches(v,b);size_t n=0;for(auto&x:p){if(!executeWindow(x,b,r))break;++n;}return n;}
+size_t OutOfCoreRuntime::plannedMaterializationBytes(const std::vector<TensorId>&v,Backend b)const{return windowAdditionalBytes(v,b);}
+size_t OutOfCoreRuntime::plannedResidentReuseBytes(const std::vector<TensorId>&v,Backend b)const{auto total=windowBytes(v),add=windowAdditionalBytes(v,b);return add<=total?total-add:0;}
+double OutOfCoreRuntime::plannedReuseRatio(const std::vector<TensorId>&v,Backend b)const{auto total=windowBytes(v);return total?double(plannedResidentReuseBytes(v,b))/double(total):1.0;}
+bool OutOfCoreRuntime::planRequiresReclaim(const std::vector<TensorId>&v,Backend b)const{return planReclaimBytes(v,b)>0;}
+size_t OutOfCoreRuntime::planReclaimBytes(const std::vector<TensorId>&v,Backend b)const{return windowReclaimRequired(v,b);}
+
 } // namespace rawrxd
