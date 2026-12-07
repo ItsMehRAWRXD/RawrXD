@@ -13165,8 +13165,15 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         const auto status = elasticResidency_->AcquireRange(req, lease);
         if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !lease.ready || !lease.cpuPtr)
             throw std::runtime_error("SSM ROM range acquisition failed: " + wt.name);
-        storage.resize(wt.sizeBytes);
-        std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        // A failed host staging allocation must never strand a residency
+        // lease.  The range is retained until the exact copy completes.
+        try {
+            storage.resize(wt.sizeBytes);
+            std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        } catch (...) {
+            elasticResidency_->ReleaseRange(lease.leaseId);
+            throw;
+        }
         elasticResidency_->ReleaseRange(lease.leaseId);
         return storage.data();
     };
