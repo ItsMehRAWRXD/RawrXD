@@ -20,7 +20,16 @@ try {
     Assert-Resolve 'cli' $cli
     $actual = & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $root -Configuration Debug -ResolveOnly
     if ($LASTEXITCODE -ne 0 -or [string]$actual -ne $debugIde) { throw "Unexpected Debug resolution: $actual" }
-    Write-Host 'STARTUP_RESOLUTION_ASSERTIONS=3'
+    $missing = Join-Path $root 'missing'
+    $null = & $hostExe -NoProfile -File $launcher -Mode cli -BuildDir $missing -ResolveOnly 2>$null
+    if ($LASTEXITCODE -ne 2) { throw "Expected missing executable exit 2, got $LASTEXITCODE" }
+    $isolated = Join-Path $root 'isolated'
+    New-Item -ItemType Directory -Path $isolated | Out-Null
+    $null = & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $isolated -ResolveOnly 2>$null
+    if ($LASTEXITCODE -ne 2) { throw 'Explicit empty build directory must not use repository fallback' }
+    $batch = Join-Path $repo 'STARTUP.bat'
+    if (-not (Test-Path -LiteralPath $batch -PathType Leaf)) { throw 'Batch launcher missing' }
+    Write-Host 'STARTUP_RESOLUTION_ASSERTIONS=6'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
