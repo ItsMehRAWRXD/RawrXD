@@ -203,6 +203,21 @@ public:
     bool validateAccounting() const;
     bool loadTensor(TensorId id);
     bool releaseDevice(TensorId id);
+    bool touch(TensorId id);
+    uint64_t lastTouch(TensorId id) const;
+    bool isDirty(TensorId id) const;
+    bool markClean(TensorId id);
+    bool isStorageBacked(TensorId id) const;
+    uint64_t storageOffset(TensorId id) const;
+    bool setStorageBacking(TensorId id, uint64_t offset);
+    TensorId leastRecentlyUsed(Residency tier) const;
+    bool evictLeastRecentlyUsed(Residency tier);
+    double ramPressure() const;
+    double vramPressure() const;
+    bool aboveRamPressure(double threshold) const;
+    bool aboveVramPressure(double threshold) const;
+    size_t evictUntilRamPressure(double threshold);
+    size_t evictUntilVramPressure(double threshold);
 
 private:
     struct TensorEntry {
