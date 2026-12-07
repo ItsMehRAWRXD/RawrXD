@@ -602,8 +602,10 @@ bool DotF16(const void* wBytes, size_t wBytesCount,
     }
     if (!g_force_cpu && !force_cpu) {
         std::lock_guard<std::mutex> lk(g_gpu_mutex);
-        VulkanCompute& gpu = (g_active_device >= 0) ? GpuFor(g_active_device) : Gpu();
-        if (gpu.ExecuteF16Dot(wBytes, wBytesCount, x, n_in, y,
+        VulkanCompute* gpu = nullptr;
+        try { gpu = &GpuFor(g_active_device); }
+        catch (const std::exception&) { /* CPU recovery below */ }
+        if (gpu && gpu->ExecuteF16Dot(wBytes, wBytesCount, x, n_in, y,
                                  n_out * sizeof(float), n_out)) {
             g_receipt.used_gpu = true;
             g_receipt.gpu_rows = n_out;
