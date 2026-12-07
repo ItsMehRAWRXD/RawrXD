@@ -4785,9 +4785,9 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/BreakpointPropertiesDialog.cpp
         src/win32app/Win32IDE_CallStackSymbols.cpp
         src/win32app/Win32IDE_DebugWatchFormat.cpp
-        # BATCH17_ISOLATION FAIL_CLOSED: DebuggerIntegration — CallStackIntegration.hpp/CallStackPanel.h/DapService.{hpp,cpp} ABSENT on F tip (G-only); deps not in Native sources
-        # BATCH17_ISOLATION: src/win32app/Win32IDE_DebuggerIntegration.cpp
-        # BATCH17_ISOLATION: src/win32app/Win32IDE_DebuggerIntegration.hpp
+        # Debugger integration dependencies are present in the canonical tree.
+        src/win32app/Win32IDE_DebuggerIntegration.cpp
+        src/win32app/Win32IDE_DebuggerIntegration.hpp
         src/win32app/Win32IDE_DAPServer.cpp
         src/win32app/Win32IDE_DAPServer.h
         src/win32app/Win32IDE_MemoryView.cpp
