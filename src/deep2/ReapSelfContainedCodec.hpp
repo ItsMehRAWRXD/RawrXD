@@ -1779,7 +1779,9 @@ public:
         auto it = recordCache_.find(i);
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
-        ++it->second.hits; it->second.lastTouch = ++recordCacheClock_;
+        if(it->second.hits!=UINT64_MAX)++it->second.hits;
+        if(recordCacheClock_!=UINT64_MAX)++recordCacheClock_;
+        it->second.lastTouch=recordCacheClock_;
         recordLru_.splice(recordLru_.begin(),recordLru_,it->second.lru);
         it->second.lru=recordLru_.begin();
         return true;
