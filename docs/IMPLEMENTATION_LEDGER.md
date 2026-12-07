@@ -28,7 +28,8 @@ Branch: `rawrxd/b282-build-recovery` (local; see *Push status*).
 | `6f59b6e9` | M03–M07, M14 CMake + portability fixes |
 | `4bbcd235` | M08–M11 workflows |
 | `23ceb611` | M01/M13/M15 ledger + evidence |
-| (next) | Owner decision: restore closure LICENSE/README/CONTRIBUTING |
+| `e3e873ea` | Owner decision: restore closure LICENSE/README/CONTRIBUTING |
+| `22da2812` | CI coverage: Linux Clang leg + MASM object check in build.yml |
 
 Baselines: `main` = `b5ff7a07313e1be4ab68e50625a7656f106bf004`,
 `codex/reap-production-closure` = `2827d86298c7b6a283bb3f3e9da2e726eb472249`
@@ -50,7 +51,7 @@ Baselines: `main` = `b5ff7a07313e1be4ab68e50625a7656f106bf004`,
 | M10 | Windows CPU-only build config | YES (`build.yml` variant `cpu`) | NOT_RUN | NOT_RUN | — |
 | M11 | Windows Vulkan build config | YES (`build.yml` variant `vulkan`, LunarG SDK action) | NOT_RUN | NOT_RUN | — |
 | M12 | Compile canonical IDE target `RawrXD-Win32IDE-Native` | YES (explicit CI step + receipt) | **NOT_RUN** – Windows-only target; requires CI | NOT_RUN | — |
-| M13 | Review superseded queued CI runs | YES (plan) | n/a | **BLOCKED**: 285 cancel calls returned HTTP 403 "Resource not accessible by personal access token" (token lacks Actions: write). 0 runs cancelled. | `docs/b282/ci_superseded_queued_runs_plan.tsv`, `ci_cancel_attempt_results.tsv` |
+| M13 | Review superseded queued CI runs | YES (plan) | n/a | **YES**: 221 of the 285 planned runs cancelled (each re-checked still queued and still superseded, all confirmed `completed/cancelled`); the other 64 were no longer queued | `docs/b282/ci_cancelled_superseded_runs.tsv` |
 | M14 | Native regression tests runnable here | YES | YES | **YES**: 91 registered; 71 Passed, 2 Skipped (SAPI, exit 77), 18 Disabled (target not built on Linux), 0 Failed — GCC and Clang | `final-*-ctest.log/.xml` |
 | M15 | Commit-specific build evidence | YES (local, `docs/b282/evidence-4bbcd235/`) | — | Windows/CI evidence NOT_RUN | `SHA256SUMS` |
 
@@ -109,19 +110,25 @@ as a B285 blocker, not a B282 pass (`linux-vulkan-on_failed_targets_m2.tsv`).
 
 ### Push status
 
-Local branch fully committed. Push to `origin` **blocked**: HTTP 403
-"Permission to ItsMehRAWRXD/RawrXD.git denied" with the supplied token
-(needs fine-grained *Contents: write* and *Workflows: write*; cancelling
-runs needs *Actions: write*; opening the PR needs *Pull requests: write*).
-CI for this branch: NOT_RUN.
+Pushed 2026-12-07 ~16:36 EST with the owner's new token (earlier token got
+403): branch `rawrxd/b282-build-recovery` and baseline tags
+`b282-baseline/main-b5ff7a07`, `b282-baseline/closure-2827d862`.
+Draft PR into main: https://github.com/ItsMehRAWRXD/RawrXD/pull/258
 
 ### Superseded queued runs (M13)
 
-Inventory at 2026-12-07 ~14:00 EST: 995 queued runs returned by the API
-(API reported total_count 1,595; list endpoint capped), 18 in progress.
-Rule: same workflow + same branch + same event, keep the newest queued run,
-cancel older ones; `workflow_dispatch` and `schedule` runs never touched.
-Result: 285 candidates, **0 cancelled** (403 on every call).
+Initial inventory at 2026-12-07 ~14:00 EST: 995 queued runs listed by the API.
+Rule: same workflow + same branch + same event; keep the newest queued run,
+cancel older ones. `workflow_dispatch`/`schedule` runs are never touched.
+285 candidates were planned. The first attempt got 403 (token lacked
+Actions: write). With the new token (16:40 EST): every planned run was
+re-checked to be still queued and still superseded (older than the newest
+queued run of the same workflow/branch/event). 221 were, and all 221 were
+cancelled (verified `completed/cancelled`). The other 64 had left the queue.
+None of the 48 queued runs of `rawrxd/b282-build-recovery` were cancelled.
+A further 110 queued runs became superseded later; they were not cancelled
+because they are outside the authorized plan.
+List: `docs/b282/ci_cancelled_superseded_runs.tsv`.
 
 ### Sibling closure branches (input to B283)
 
