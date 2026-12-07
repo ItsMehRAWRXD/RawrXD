@@ -13359,13 +13359,15 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     }
 
     // ── Step 6: Project via ssm_out ──
-    // ssmOut: [hiddenDim, d_inner] @ yInner[d_inner] → output[hiddenDim]
-    memset(output, 0, hiddenDim * sizeof(float));
-    LinearW(lw.ssmOut, yInner, nullptr, output, hiddenDim);
+    // ssmOut: [hiddenDim, d_inner] @ yInner[d_inner] → projected[hiddenDim]
+    // Stage the entire output before touching the caller-visible tensor.
+    // A nonfinite projection must not expose a partially written result.
+    std::vector<float> projected(hiddenDim, 0.0f);
+    LinearW(lw.ssmOut, yInner, nullptr, projected.data(), hiddenDim);
 
     for (size_t oi = 0; oi < hiddenDim; ++oi)
     {
-        if (!std::isfinite(output[oi]))
+        if (!std::isfinite(projected[oi]))
         {
             fprintf(stderr, "[SSM_FATAL] layer=%zu nonfinite output projection index=%zu\n", layer, oi);
             throw std::runtime_error("SSM output projection is nonfinite");
@@ -13378,26 +13380,27 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         size_t oFirstBad = 0;
         for (size_t i = 0; i < hiddenDim; ++i)
         {
-            if (!std::isfinite(output[i]))
+            if (!std::isfinite(projected[i]))
             {
                 if (oBad == 0) oFirstBad = i;
                 ++oBad;
             }
         }
         fprintf(stderr,
-                "[DBG-SSM] layer=%zu ssmOut output[hiddenDim=%zu] bad=%zu/%zu firstBad=%zu\n",
+                "[DBG-SSM] layer=%zu ssmOut projected[hiddenDim=%zu] bad=%zu/%zu firstBad=%zu\n",
                 layer, hiddenDim, oBad, hiddenDim, oFirstBad);
         if (oBad > 0)
         {
             for (size_t i = 0; i < (oBad > 4 ? 4 : oBad); ++i)
-                fprintf(stderr, "[DBG-SSM] output[%zu]=%g\n", i, output[i]);
+                fprintf(stderr, "[DBG-SSM] projected[%zu]=%g\n", i, projected[i]);
             fflush(stderr);
         }
     }
 
     if (layer == 86)
-        traceActivation("L86.residual_out", output, hiddenDim);
+        traceActivation("L86.residual_out", projected.data(), hiddenDim);
     // No state is published until every operation (including validation) passes.
+    std::memcpy(output, projected.data(), hiddenDim * sizeof(float));
     stateTransaction.publish();
 }
 
