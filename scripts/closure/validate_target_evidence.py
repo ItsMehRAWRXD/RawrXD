@@ -7,12 +7,59 @@ import argparse
 import json
 import re
 import sys
+import subprocess
 from pathlib import Path
 
 TARGET_RE = re.compile(r'^- \[([ xX])\] \*\*(\d{2}\.\d{2})\*\*\s+(.+)$', re.M)
 BATCH_RE = re.compile(r'^## Batch (\d{2}) / 31\b', re.M)
 SHA_RE = re.compile(r'^[0-9a-f]{40}$')
 REQUIRED = ('commit_sha', 'test', 'test_result', 'receipt_sha', 'receipt_uri')
+# Minimum independent evidence gates are imposed by the validator, never
+# chosen by the producer of a certification record. These are floors, not
+# substitutes for the detailed per-target acceptance contract in the ledger.
+POLICY = {
+    1: ('ci', 'package_only', 'codec_parity'),
+    2: ('ci', 'native_parity', 'amd_hardware'),
+    3: ('ci', 'concurrency', 'memory_bounds', 'amd_hardware'),
+    4: ('ci', 'native_architecture'),
+    5: ('ci', 'native_gui', 'agent_e2e'),
+    6: ('ci', 'release_artifact', 'native_gui', 'amd_hardware'),
+    7: ('ci', 'quant_parity', 'amd_hardware'),
+    8: ('ci', 'ssm_parity', 'amd_hardware'),
+    9: ('ci', 'moe_parity', 'amd_hardware'),
+    10: ('ci', 'attention_parity', 'amd_hardware'),
+    11: ('ci', 'entropy_parity', 'amd_hardware'),
+    12: ('ci', 'dual_gpu', 'memory_bounds'),
+    13: ('ci', 'reconstruction_parity'),
+    14: ('ci', 'model_parity'),
+    15: ('ci', 'memory_bounds'),
+    16: ('ci', 'api_e2e'),
+    17: ('ci', 'provider_e2e'),
+    18: ('ci', 'agent_e2e'),
+    19: ('ci', 'dap_e2e'),
+    20: ('ci', 'browser_e2e'),
+    21: ('ci', 'terminal_e2e'),
+    22: ('ci', 'native_gui'),
+    23: ('ci', 'sunshine_e2e'),
+    24: ('ci', 'vision_e2e'),
+    25: ('ci', 'native_launcher'),
+    26: ('ci', 'native_gui'),
+    27: ('ci', 'native_build'),
+    28: ('ci', 'release_artifact'),
+    29: ('ci', 'security'),
+    30: ('ci', 'native_build'),
+    31: ('ci', 'native_gui', 'amd_hardware', 'release_artifact'),
+}
+
+
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON evidence key: ' + key)
+        result[key] = value
+    return result
+
 
 
 def inventory(text):
@@ -71,6 +118,10 @@ def check_evidence(targets, evidence, source_sha):
             raise ValueError(name + ': missing/duplicate required gates')
         if any(not isinstance(x, str) or not x.strip() for x in required_gates):
             raise ValueError(name + ': invalid gate identifier')
+        mandated = POLICY[int(name[:2])]
+        if not set(mandated).issubset(set(required_gates)):
+            raise ValueError(name + ': missing policy-mandated gates: ' +
+                             ', '.join(sorted(set(mandated) - set(required_gates))))
         for gate in required_gates:
             proof = gates.get(gate)
             if not isinstance(proof, dict) or proof.get('result') != 'PASS' or proof.get('source_sha') != source_sha:
@@ -91,6 +142,8 @@ def main(argv=None):
     p.add_argument('--ledger', type=Path, required=True)
     p.add_argument('--evidence', type=Path)
     p.add_argument('--source-sha')
+    p.add_argument('--verify-head', action='store_true',
+                   help='Require provided source SHA to equal this checkout git HEAD')
     p.add_argument('--require-certified', action='store_true', help='Fail unless all 465 targets are certified')
     args = p.parse_args(argv)
     try:
@@ -102,12 +155,18 @@ def main(argv=None):
             return 0
         if not args.source_sha:
             raise ValueError('--source-sha is mandatory when evidence is provided')
-        certified = check_evidence(targets, json.loads(args.evidence.read_text(encoding='utf-8')), args.source_sha)
+        if args.verify_head:
+            actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'],
+                                             cwd=args.ledger.parent, text=True).strip()
+            if actual != args.source_sha:
+                raise ValueError('Source SHA does not match git HEAD')
+        certified = check_evidence(targets, json.loads(args.evidence.read_text(encoding='utf-8'),
+                                        object_pairs_hook=reject_duplicate_keys), args.source_sha)
         if args.require_certified and len(certified) != 465:
             raise ValueError(f'Only {len(certified)}/465 independently certified')
         print(f'INVENTORY_VALID=465; CERTIFIED={len(certified)}; PROMOTE={int(len(certified) == 465)}')
         return 0
-    except (ValueError, OSError, UnicodeError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError, UnicodeError, json.JSONDecodeError, subprocess.CalledProcessError) as exc:
         print('CLOSURE_EVIDENCE_REJECTED: ' + str(exc), file=sys.stderr)
         return 3
 
