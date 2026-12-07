@@ -52,12 +52,9 @@ public:
         SaliencyMap                 // Input importance map
     };
     
-    explicit InterpretabilityPanel(QWidget* parent = nullptr);
-    ~InterpretabilityPanel();
-    
     /**
-     * Two-phase initialization - call after QApplication is ready
-     * Creates all Qt widgets and sets up connections
+     * Two-phase initialization - call after QApplication is ready.
+     * The constructor deliberately performs no QWidget child allocation.
      */
     void initialize();
 
