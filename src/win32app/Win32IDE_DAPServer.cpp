@@ -82,7 +82,7 @@ namespace DAP
         bool supportsStepInTargetsRequest = false;
         bool supportsClipboardContext = false;
         bool supportsLaunchUnequalDebugee = false;
-        bool supportsVariablePaging = true;
+        bool supportsVariablePaging = false;
         bool supportsTerminateDebuggee = true;
         bool supportsDelayedStackTraceLoading = false;
         bool supportsLoadedSourcesRequest = false;
