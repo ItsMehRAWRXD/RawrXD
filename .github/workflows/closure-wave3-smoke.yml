@@ -23,6 +23,7 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Isrc \
             tests/deep2_multi_gpu_plan_invariants.cpp \
             src/deep2/Deep2MultiGpuLayerPlan.cpp \
+            src/deep2/Deep2MultiGpu_CostCut.cpp \
             -o /tmp/deep2_multi_gpu_plan_invariants
           /tmp/deep2_multi_gpu_plan_invariants
       - name: Compile and execute architecture seal negative controls
