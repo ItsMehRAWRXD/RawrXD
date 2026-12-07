@@ -588,10 +588,22 @@ ResidencyState ElasticResidencyManager::GetTensorState(const std::string& name) 
 }
 
 bool ElasticResidencyManager::IsTensorReadyForCompute(const std::string& name) const {
-    ResidencyState s = GetTensorState(name);
-    return (s == ResidencyState::Hot ||
-            s == ResidencyState::WarmStaged ||
-            s == ResidencyState::WarmCompressed);
+    // A residency label alone is not an available tensor mapping. Check
+    // actual storage while holding the lease/eviction ownership mutex.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto& t = *it->second;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot: return t.gpuData != nullptr && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged:
+            return t.stagedData != nullptr && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed:
+            return t.compressedData != nullptr && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 // ============================================================================
