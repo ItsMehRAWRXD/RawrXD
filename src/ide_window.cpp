@@ -1656,7 +1656,8 @@ static std::string EscapeJSON(const std::string& in) {
 
 void IDEWindow::SaveSession() {
     SaveCurrentTab();
-    std::ofstream ofs(WideToUTF8(sessionPath_));
+    const std::wstring temporary = sessionPath_ + L".tmp." + std::to_wstring(GetCurrentProcessId());
+    std::ofstream ofs(WideToUTF8(temporary), std::ios::binary | std::ios::trunc);
     if (!ofs.is_open()) return;
     ofs << "{\n";
     ofs << "\"activeTabId\":" << activeTabId_ << ",\n";
@@ -1668,12 +1669,17 @@ void IDEWindow::SaveSession() {
         std::string filePath = WideToUTF8(tab.filePath);
         std::string content = WideToUTF8(tab.content);
         ofs << "  {\"id\":" << kv.first << ",\"filePath\":\"" << EscapeJSON(filePath) << "\",\"modified\":" << (tab.modified?"true":"false");
-        if (tab.filePath.empty()) {
+        if (tab.filePath.empty() || tab.modified) {
             ofs << ",\"content\":\"" << EscapeJSON(content) << "\"";
         }
         ofs << "}";
     }
     ofs << "\n]\n}";
+    ofs.close();
+    if (!ofs || !MoveFileExW(temporary.c_str(), sessionPath_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(temporary.c_str());
+        if (hStatusBar_) SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Session save failed");
+    }
 }
 
 void IDEWindow::LoadSession() {
