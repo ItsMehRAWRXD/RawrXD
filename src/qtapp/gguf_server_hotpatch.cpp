@@ -562,6 +562,7 @@ PatchResult GGUFServerHotpatch::detachFromModelMemory()
     m_tensorOffsets.clear();
     m_tensorSizes.clear();
     m_tensorDependencies.clear();
+    m_lockedRegions.clear();
     ++m_modelGeneration;
     qInfo() << "[GGUFServerHotpatch] Detached from model memory";
     return PatchResult::ok("Detached successfully");
@@ -864,15 +865,31 @@ void* GGUFServerHotpatch::getModelMemoryPointer(size_t offset)
 PatchResult GGUFServerHotpatch::lockMemoryRegion(size_t offset, size_t size)
 {
     QMutexLocker locker(&m_mutex);
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (m_modelData.isEmpty() || size == 0 || offset > modelSize || size > modelSize - offset)
+        return PatchResult::error(8016, "Memory lock range is invalid");
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        const size_t requestedEnd = offset + size;
+        if (offset < regionEnd && region.first < requestedEnd)
+            return PatchResult::error(8017, "Memory lock overlaps an existing protected region");
+    }
+    m_lockedRegions.push_back(qMakePair(offset, size));
     qInfo() << "[GGUFServerHotpatch] Locked memory region at offset:" << offset << "size:" << size;
-    return PatchResult::ok("Memory region locked");
+    return PatchResult::ok("Memory region locked", static_cast<qint64>(size));
 }
 
 PatchResult GGUFServerHotpatch::unlockMemoryRegion(size_t offset, size_t size)
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Unlocked memory region at offset:" << offset << "size:" << size;
-    return PatchResult::ok("Memory region unlocked");
+    for (int i = 0; i < m_lockedRegions.size(); ++i) {
+        if (m_lockedRegions[i].first == offset && m_lockedRegions[i].second == size) {
+            m_lockedRegions.removeAt(i);
+            qInfo() << "[GGUFServerHotpatch] Unlocked memory region at offset:" << offset << "size:" << size;
+            return PatchResult::ok("Memory region unlocked", static_cast<qint64>(size));
+        }
+    }
+    return PatchResult::error(8018, "Memory region is not locked with the requested extent");
 }
 
 bool GGUFServerHotpatch::hasTensorDependency(const QString& tensorName, const QString& dependencyName) const
