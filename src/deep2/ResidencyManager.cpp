@@ -195,7 +195,8 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
         return false;
     }
     if (tensorBytes == 0 || name.empty() || !sourceData ||
-        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1))
+        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
+        fileOffset > (std::numeric_limits<size_t>::max)() - tensorBytes)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: invalid descriptor '%s' bytes=%zu\n", name.c_str(), tensorBytes);
         return false;
