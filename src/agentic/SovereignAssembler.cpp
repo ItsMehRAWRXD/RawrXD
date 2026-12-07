@@ -176,6 +176,21 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (mnem == "syscall") { emit8(0x0F); emit8(0x05); continue; }
         if (mnem == "ud2") { emit8(0x0F); emit8(0x0B); continue; }
         if (mnem == "pause") { emit8(0xF3); emit8(0x90); continue; }
+        if (mnem == "cpuid") { emit8(0x0F); emit8(0xA2); continue; }
+        if (mnem == "rdtsc") { emit8(0x0F); emit8(0x31); continue; }
+        if (mnem == "rdtscp") { emit8(0x0F); emit8(0x01); emit8(0xF9); continue; }
+        if (mnem == "lfence") { emit8(0x0F); emit8(0xAE); emit8(0xE8); continue; }
+        if (mnem == "mfence") { emit8(0x0F); emit8(0xAE); emit8(0xF0); continue; }
+        if (mnem == "sfence") { emit8(0x0F); emit8(0xAE); emit8(0xF8); continue; }
+        if (mnem == "cqo") { emit8(0x48); emit8(0x99); continue; }
+        if (mnem == "cdq") { emit8(0x99); continue; }
+        if (mnem == "lahf") { emit8(0x9F); continue; }
+        if (mnem == "sahf") { emit8(0x9E); continue; }
+        if (mnem == "sysret") { emit8(0x48); emit8(0x0F); emit8(0x07); continue; }
+        if (mnem == "swapgs") { emit8(0x0F); emit8(0x01); emit8(0xF8); continue; }
+        if (mnem == "xlatb") { emit8(0xD7); continue; }
+        if (mnem == "lodsb") { emit8(0xAC); continue; }
+        if (mnem == "stosb") { emit8(0xAA); continue; }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -268,6 +283,21 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="syscall"){ emit8(0x0F); emit8(0x05); continue;}
         if (mnem=="ud2"){ emit8(0x0F); emit8(0x0B); continue;}
         if (mnem=="pause"){ emit8(0xF3); emit8(0x90); continue;}
+        if (mnem=="cpuid"){ emit8(0x0F); emit8(0xA2); continue;}
+        if (mnem=="rdtsc"){ emit8(0x0F); emit8(0x31); continue;}
+        if (mnem=="rdtscp"){ emit8(0x0F); emit8(0x01); emit8(0xF9); continue;}
+        if (mnem=="lfence"){ emit8(0x0F); emit8(0xAE); emit8(0xE8); continue;}
+        if (mnem=="mfence"){ emit8(0x0F); emit8(0xAE); emit8(0xF0); continue;}
+        if (mnem=="sfence"){ emit8(0x0F); emit8(0xAE); emit8(0xF8); continue;}
+        if (mnem=="cqo"){ emit8(0x48); emit8(0x99); continue;}
+        if (mnem=="cdq"){ emit8(0x99); continue;}
+        if (mnem=="lahf"){ emit8(0x9F); continue;}
+        if (mnem=="sahf"){ emit8(0x9E); continue;}
+        if (mnem=="sysret"){ emit8(0x48); emit8(0x0F); emit8(0x07); continue;}
+        if (mnem=="swapgs"){ emit8(0x0F); emit8(0x01); emit8(0xF8); continue;}
+        if (mnem=="xlatb"){ emit8(0xD7); continue;}
+        if (mnem=="lodsb"){ emit8(0xAC); continue;}
+        if (mnem=="stosb"){ emit8(0xAA); continue;}
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
