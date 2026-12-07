@@ -1980,8 +1980,8 @@ public:
         if (depth > 64 || !out || !outBytes) return false;
         Record r{}; if (!readRecord(i,r)) return false;
         if (r.decodedBytes != outBytes) return false;
-        // G08: predictive access-pattern learning (production integration).
-        beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
+        // Memoryless requests do not accumulate persistent access history.
+        if (!memoryless_) beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
         // Strict validation bypasses caches, but must still obey residency admission.
         const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
@@ -1995,15 +1995,17 @@ public:
             return true;
         }
         // G12: Beaconism enforced memory admission for the reconstructed block.
-        const int adm = beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
+        // Caller owns the output allocation; memoryless reconstruction uses
+        // the existing bounded scratch leases, not a second residency reservation.
+        const int adm = memoryless_ ? -1 : beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
         if (adm == -2) return false;
         bool ok=false;
         try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
         catch (...) {
-            beaconism_.release(Deep2::Beaconism::BlockId{0,i});
+            if (!memoryless_) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
             return false;
         }
-        beaconism_.release(Deep2::Beaconism::BlockId{0, i});
+        if (!memoryless_) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
         if (ok && allowCache) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {
