@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <atomic>
+#include <functional>
 #include <thread>
 #include <iostream>
 #include <limits>
