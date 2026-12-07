@@ -1519,8 +1519,18 @@ void IDEWindow::OnSwitchTab(int tabIndex)
     int tabId = (int)tci.lParam;
     if(openTabs_.find(tabId)==openTabs_.end())return;
     
+    if(tabId==activeTabId_)return;
+    const int previous=activeTabId_;
     // LoadTabContent commits the identity only after the editor accepts text.
     LoadTabContent(tabId);
+    if(activeTabId_!=tabId){
+        for(int i=0;i<TabCtrl_GetItemCount(hTabControl_);++i){
+            TCITEMW item={};item.mask=TCIF_PARAM;
+            if(TabCtrl_GetItem(hTabControl_,i,&item)&&static_cast<int>(item.lParam)==previous){
+                TabCtrl_SetCurSel(hTabControl_,i);break;
+            }
+        }
+    }
 }
 
 void IDEWindow::SaveCurrentTab()
@@ -1580,6 +1590,7 @@ void IDEWindow::LoadTabContent(int tabId)
 
 int IDEWindow::GetCurrentTabId()
 {
+    if(!hTabControl_)return -1;
     int tabIndex = TabCtrl_GetCurSel(hTabControl_);
     if (tabIndex < 0) return -1;
     
