@@ -1,0 +1,19 @@
+name: Wave 14 inventory gate
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_61_80_300_acceptance_20261207.md'
+      - 'scripts/closure/validate_wave14_inventory.py'
+      - 'tests/closure_wave/test_wave14_inventory.py'
+      - '.github/workflows/wave14-inventory.yml'
+  workflow_dispatch:
+jobs:
+  wave14-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Wave 14 target structure
+        run: python3 scripts/closure/validate_wave14_inventory.py --ledger docs/closure/batches_61_80_300_acceptance_20261207.md
+      - name: Run fail-closed negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave14_inventory.py -v
