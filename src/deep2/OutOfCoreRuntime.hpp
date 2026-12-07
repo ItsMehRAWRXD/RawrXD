@@ -410,6 +410,21 @@ public:
     double fittedWindowRatio(const std::vector<TensorId>& ids, Backend backend) const;
     bool hasWindowCapacity(Backend backend) const;
     size_t availableWindowBytes(Backend backend) const;
+    bool pinWorkingSet(const std::vector<TensorId>& ids);
+    bool unpinWorkingSet(const std::vector<TensorId>& ids);
+    bool prepareWorkingSet(const std::vector<TensorId>& ids, Backend backend);
+    bool retireWorkingSet(const std::vector<TensorId>& ids, Residency target);
+    bool workingSetResident(const std::vector<TensorId>& ids, Residency tier) const;
+    bool workingSetCoherent(const std::vector<TensorId>& ids) const;
+    size_t workingSetBytes(const std::vector<TensorId>& ids) const;
+    size_t workingSetPinnedBytes(const std::vector<TensorId>& ids) const;
+    size_t workingSetDirtyBytes(const std::vector<TensorId>& ids) const;
+    bool flushWorkingSet(const std::vector<TensorId>& ids);
+    bool patchWorkingSet(const std::vector<TensorId>& ids);
+    bool reloadWorkingSet(const std::vector<TensorId>& ids);
+    bool executeWorkingSet(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    bool canAdmitWorkingSet(const std::vector<TensorId>& ids, Backend backend) const;
+    double workingSetPressure(const std::vector<TensorId>& ids, Backend backend) const;
 
 private:
     struct TensorEntry {
