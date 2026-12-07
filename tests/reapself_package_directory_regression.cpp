@@ -8,6 +8,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <stop_token>
 #include <atomic>
 #include <vector>
 
@@ -360,6 +361,19 @@ int main() {
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
     check("raw-range-byte-exact", readsExact(path, 0, oneByte));
+    {
+        Deep2::ReapSelf::PackageReader reader;
+        std::string error;
+        std::stop_source cancellation;
+        cancellation.request_stop();
+        std::array<uint8_t, 1> untouched{{0xa5}};
+        const bool opened = reader.open(path.string(), error);
+        const bool cancelled = opened && !reader.readLogicalRange(
+            0, untouched.size(), untouched.data(), error, cancellation.get_token());
+        check("pre-cancelled-range-does-not-publish-bytes",
+              cancelled && untouched[0] == 0xa5);
+        reader.close();
+    }
 
     check("write-boundary-package", writePackage(path, {{"tensor", 0, 2}},
         {0x31, 0x72}, {{0, 0, 1, 1, 0, 0}, {1, 1, 1, 1, 0, 0}}));
