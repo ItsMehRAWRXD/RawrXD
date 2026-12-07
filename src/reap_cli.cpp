@@ -2590,7 +2590,14 @@ static int selfContained(int argc, char** argv) {
     struct RecOut { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; uint8_t enc = 0; };
     std::vector<TensorOut> index;
     std::vector<RecOut> records;
-    std::vector<uint8_t> buffer(blockBytes);
+    std::vector<uint8_t> buffer;
+    try {
+        buffer.resize(static_cast<size_t>(blockBytes));
+    } catch (const std::exception& ex) {
+        std::cerr << "REAP_SELFCONTAINED_BLOCK_BUFFER_ALLOCATION_FAILED: "
+                  << ex.what() << "\n";
+        return 5;
+    }
     uint64_t payloadBytes = 0;
     uint64_t totalDecoded = 0;
 
