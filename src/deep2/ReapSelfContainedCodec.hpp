@@ -2817,8 +2817,21 @@ public:
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes))
                             return false;
                         if (std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
-                            std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
-                                         (unsigned long long)i, r.encodedBytes, r.decodedBytes);
+                            // One bounded forensic point identifies the first CPU/GPU
+                            // byte divergence without exposing original model weights.
+                            size_t first = 0;
+                            while (first < r.decodedBytes && ref[first] == out[first]) ++first;
+                            uint64_t inputFnv = 14695981039346656037ull;
+                            for (uint8_t byte : encoded) {
+                                inputFnv ^= byte;
+                                inputFnv *= 1099511628211ull;
+                            }
+                            std::fprintf(stderr,
+                                "[ENTROPY_PARITY_FAIL] rec=%llu input_fnv64=%016llx enc=%u dec=%u first_diff=%zu cpu=%02x gpu=%02x\n",
+                                (unsigned long long)i, (unsigned long long)inputFnv,
+                                r.encodedBytes, r.decodedBytes, first,
+                                static_cast<unsigned>(ref[first]),
+                                static_cast<unsigned>(out[first]));
                             entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
                             // GPU bytes are wrong: fall back to CPU for correctness.
                             entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
