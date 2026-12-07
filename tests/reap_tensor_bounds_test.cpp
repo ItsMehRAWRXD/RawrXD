@@ -17,6 +17,10 @@ int main(){
     check(!SliceStride({256},256,144,144,n),"packed bias cannot be split into scalar experts");
     check(!SliceStride({256,8},256,144,1151,n),"incorrect source byte count rejected");
     check(LayerIndex("blk.59.ffn_gate_exps.weight",layer)&&layer==59,"valid layer index");
+    check(LayerIndex("blk.0.attn_q.weight",layer)&&layer==0,"canonical zero layer");
+    check(!LayerIndex("blk.00.attn_q.weight",layer),"zero-prefixed layer aliases rejected");
+    check(!LayerIndex("blk.059.attn_q.weight",layer),"nonzero layer aliases rejected");
+    check(!LayerIndex("blk.00001.attn_q.weight",layer),"long leading-zero layer rejected");
     check(!LayerIndex("blk.1junk.ffn_up_exps.weight",layer),"numeric prefix rejected");
     check(!LayerIndex("blk.-1.ffn_up_exps.weight",layer),"negative layer rejected");
     check(!LayerIndex("blk.4294967296.ffn_down_exps.weight",layer),"wrapped layer rejected");
