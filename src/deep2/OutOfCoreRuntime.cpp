@@ -540,7 +540,7 @@ size_t OutOfCoreRuntime::windowInvalidTensorCount(const std::vector<TensorId>&v)
 std::vector<TensorId> OutOfCoreRuntime::windowInvalidTensorIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(!hasTensor(id)||!validateTensor(id))o.push_back(id);return o;}
 bool OutOfCoreRuntime::certifyWindowState(const std::vector<TensorId>&v,Backend b)const{return !v.empty()&&!windowHasDuplicates(v)&&windowInvalidTensorIds(v).empty()&&windowAdmissionConsistent(v,b)&&validateAccounting()&&validateBudgets();}
 
-bool OutOfCoreRuntime::canRetire(TensorId id,Residency r)const{if(!hasTensor(id))return false;if(r==Residency::NVMe)return !isDirty(id)||(isStorageBacked(id)&&storageReady()&&validateStorageRange(id));return true;}
+bool OutOfCoreRuntime::canRetire(TensorId id,Residency r)const{if(!hasTensor(id))return false;if(r==Residency::NVMe)return isStorageBacked(id)&&storageReady()&&validateStorageRange(id)&&(!isDirty(id)||canPersist(id));return r==Residency::RAM||r==Residency::VRAM;}
 bool OutOfCoreRuntime::canRetireWindow(const std::vector<TensorId>&v,Residency r)const{for(auto id:v)if(!canRetire(id,r))return false;return true;}
 size_t OutOfCoreRuntime::retirementPersistBytes(const std::vector<TensorId>&v,Residency r)const{if(r!=Residency::NVMe)return 0;size_t n=0;for(auto id:v)if(isDirty(id)&&canRetire(id,r)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 size_t OutOfCoreRuntime::retirementBlockedCount(const std::vector<TensorId>&v,Residency r)const{return retirementBlockedIds(v,r).size();}
