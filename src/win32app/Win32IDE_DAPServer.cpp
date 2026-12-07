@@ -617,8 +617,17 @@ void Win32IDE_DAPServer::handleScopes(DAPClientState& client, const DAP::Request
 
 void Win32IDE_DAPServer::handleSetVariable(DAPClientState& client, const DAP::Request& req)
 {
-    // Variable modification requires full debugger engine integration
-    sendResponse(client, req.seq, false, {}, "Variable modification not yet supported");
+    const std::string name = req.arguments.value("name", "");
+    const std::string value = req.arguments.value("value", "");
+    if (!m_parentIDE || !m_parentIDE->isDebugActive() || name.empty()) {
+        sendResponse(client, req.seq, false, {}, "No active debug session or variable name");
+        return;
+    }
+    m_parentIDE->debuggerSetVariable(name, value);
+    json body;
+    body["value"] = value;
+    body["variablesReference"] = 0;
+    sendResponse(client, req.seq, true, body);
 }
 
 void Win32IDE_DAPServer::handleSource(DAPClientState& client, const DAP::Request& req)
