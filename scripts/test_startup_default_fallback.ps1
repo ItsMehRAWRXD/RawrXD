@@ -79,6 +79,14 @@ try {
         [IO.Path]::GetFullPath(($cliResolved -join '').Trim()) -ne [IO.Path]::GetFullPath($cli)) {
         throw 'IDE/CLI selection isolation failed'
     }
+    # Confirm CLI discovery succeeds only with a real CLI-named executable.
+    $debugCli = Join-Path $spaceRoot 'bin/Debug/RawrXD-CLI-V2.exe'
+    [IO.File]::WriteAllText($debugCli, 'resolution-only')
+    $cliResolved = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir $spaceRoot -Configuration Debug
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($cliResolved -join '').Trim()) -ne [IO.Path]::GetFullPath($debugCli)) {
+        throw 'CLI-specific executable discovery failed in space-containing Debug directory'
+    }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {
