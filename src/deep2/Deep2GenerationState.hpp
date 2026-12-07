@@ -28,6 +28,14 @@ struct DecodeState {
         (void)tryBegin(promptLength, firstToken);
     }
 
+    void reset() noexcept
+    {
+        // Cancelling a request must not leave a reusable token/position active.
+        position = 0;
+        nextToken = 0;
+        initialized = false;
+    }
+
     std::size_t currentPosition() const noexcept
     {
         return position;
