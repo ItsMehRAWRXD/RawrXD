@@ -86,5 +86,72 @@ int main() {
     plan.recordActualGpuDispatch(0);plan.recordActualCpuOp(0);
     check(plan.actualGpuDispatches==max&&plan.actualCpuOperations==max,
           "execution zero updates preserve saturation");
+
+    // Wave 12: byte-accurate K+V capacity is an admission requirement, not a
+    // guessed layer-size hint. Quantized vectors round up to whole 32-element
+    // blocks including their metadata/header bytes.
+    rawrxd::FitModelGeometry geometry;
+    geometry.layerCount=2;geometry.numKVHeads=2;geometry.headDim=8;
+    check(rawrxd::FitKvBytesPerToken(geometry,rawrxd::KVQuantType::KV_F32)==256,
+          "two-layer K and V F32 bytes, both directions");
+    check(rawrxd::FitKvBytesPerToken(geometry,rawrxd::KVQuantType::KV_Q8_0)==288,
+          "Q8 KV quant block scale metadata and K/V counted");
+    check(rawrxd::FitKvBytesPerToken(geometry,rawrxd::KVQuantType::KV_Q4_0)==160,
+          "Q4 KV quant block metadata and K/V counted");
+    geometry.hasMLA=true; geometry.kvLoraRank=4; geometry.headDim=4;
+    check(rawrxd::FitKvBytesPerToken(geometry,rawrxd::KVQuantType::KV_F32)==64,
+          "MLA latent plus RoPE scalar bytes");
+    geometry.layerCount=1;geometry.headDim=(std::numeric_limits<size_t>::max)();
+    check(rawrxd::FitKvBytesPerToken(geometry,rawrxd::KVQuantType::KV_F32)==max,
+          "MLA width overflow saturates, never shrinks to a small capacity");
+    geometry={};
+    geometry.hiddenDim=(std::numeric_limits<size_t>::max)();
+    check(rawrxd::FitEstimateArenaBytes(geometry)==max,
+          "oversized hidden state saturates scratch bytes");
+    check(rawrxd::FitSatAdd(max-1,99)==max && rawrxd::FitSatMul(max/2+1,3)==max,
+          "checked additions/multiplications never wrap");
+    check(rawrxd::FitFitsBudget(60,20,20,100) &&
+          !rawrxd::FitFitsBudget(60,20,21,100) &&
+          !rawrxd::FitFitsBudget(max-1,100,1,max),
+          "budget subtraction cannot wrap into false admission");
+    rawrxd::ModelFitEstimator::Config cfg;
+    cfg.hostReserves={0,0,0};
+    cfg.minArenaBytes=0;
+    cfg.minKvBytes=64;
+    rawrxd::HostHardwareSnapshot hostOnly;
+    hostOnly.totalSystemRamBytes=1ull<<30;
+    hostOnly.availableSystemRamBytes=1ull<<30;
+    geometry={}; geometry.totalWeightBytes=max-4096;
+    auto rejected=rawrxd::ModelFitEstimator::Estimate(geometry,hostOnly,{},128,cfg);
+    check(!rejected.accepted,"CPU-only huge weight sum does not wrap into budget");
+    geometry.hiddenDim=(std::numeric_limits<size_t>::max)();
+    geometry.totalWeightBytes=4096;
+    rejected=rawrxd::ModelFitEstimator::Estimate(geometry,hostOnly,{},128,cfg);
+    check(!rejected.accepted && !rejected.rejectReason.empty(),
+          "overflow geometry denied before planning any backend");
+    cfg.gpuWeightFraction=std::numeric_limits<double>::quiet_NaN();
+    geometry={};
+    rejected=rawrxd::ModelFitEstimator::Estimate(geometry,hostOnly,{},128,cfg);
+    check(!rejected.accepted && rejected.rejectReason=="invalid GPU weight fraction",
+          "nonfinite GPU fraction is not an admission authority");
+    cfg.gpuWeightFraction=0.65;
+    rawrxd::GpuDeviceInfo gpu;
+    gpu.deviceLocalBytes=100ull*1024*1024;
+    gpu.compute=true;
+    hostOnly.gpus={gpu};
+    geometry={};
+    geometry.layerCount=1;geometry.totalWeightBytes=1ull<<20;
+    geometry.hiddenDim=2;geometry.headDim=2;geometry.numKVHeads=1;
+    cfg.minArenaBytes=128ull<<20;
+    rejected=rawrxd::ModelFitEstimator::Estimate(geometry,hostOnly,{},128,cfg);
+    check(!rejected.accepted &&
+          rejected.rejectReason=="KV budget cannot hold one token after scratch reservation",
+          "GPU context budget clamps zero instead of unsigned underflow");
+    geometry={};
+    geometry.layerCount=2;geometry.numKVHeads=1;
+    geometry.headDim=(std::numeric_limits<size_t>::max)();
+    cfg.minArenaBytes=0;
+    rejected=rawrxd::ModelFitEstimator::Estimate(geometry,hostOnly,{},128,cfg);
+    check(!rejected.accepted,"unrepresentable GPU KV geometry fails closed");
     return failures?1:0;
 }

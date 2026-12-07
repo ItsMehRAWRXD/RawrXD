@@ -110,3 +110,14 @@ add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regressio
 add_test(NAME residency_one_definition
     COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
         -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")
+
+# Verify the real REAPSC package reader uses a bound nonzero Beaconism key,
+# including after close/reopen in memoryless reconstruction mode.
+add_executable(reap_package_beaconism_scope_regression
+    reap_package_beaconism_scope_regression.cpp)
+target_include_directories(reap_package_beaconism_scope_regression
+    PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_link_libraries(reap_package_beaconism_scope_regression PRIVATE Threads::Threads)
+add_test(NAME reap_package_beaconism_scope_regression
+    COMMAND reap_package_beaconism_scope_regression)
+set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)
