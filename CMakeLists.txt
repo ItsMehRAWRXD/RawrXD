@@ -4726,6 +4726,8 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/core/static_analysis_engine.cpp
         # Batch 4: Project/Workspace/Git/Terminal/Themes (15 features)
         src/win32app/Win32IDE_Project.cpp
+        # Workspace multi-file search is implemented directly by Win32IDE_SearchPanel.cpp
+        # (regex/literal/case/whole-word/include/exclude/result navigation).
         src/win32app/Win32IDE_SearchPanel.cpp
         src/win32app/Win32IDE_TaskRunner.cpp
         src/win32app/Win32IDE_TerminalTabs.cpp
