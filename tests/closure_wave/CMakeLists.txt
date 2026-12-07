@@ -52,6 +52,15 @@ target_compile_features(gqa_geometry_regression PRIVATE cxx_std_20)
 add_test(NAME gqa_geometry_regression COMMAND gqa_geometry_regression)
 
 # Exercise real storage-backed patch replay and streamed logit capture.
+# CPU-only planner invariants: no phantom GPU coverage, no overlapping ranges,
+# no over-VRAM recuts, and truthful CPU/GPU slot ownership.
+add_executable(deep2_multi_gpu_plan_invariants
+    "${RAWRXD_REPO_ROOT}/tests/deep2_multi_gpu_plan_invariants.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpuLayerPlan.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpu_CostCut.cpp")
+target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_multi_gpu_plan_invariants COMMAND deep2_multi_gpu_plan_invariants)
+
 add_executable(outofcore_restore_regression outofcore_restore_regression.cpp
     "${RAWRXD_REPO_ROOT}/src/deep2/OutOfCoreRuntime.cpp")
 target_include_directories(outofcore_restore_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
@@ -104,6 +113,10 @@ add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regress
 add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME win32_command_line_regression COMMAND win32_command_line_regression)
+
+add_executable(pending_source_breakpoints_regression pending_source_breakpoints_regression.cpp)
+target_include_directories(pending_source_breakpoints_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME pending_source_breakpoints_regression COMMAND pending_source_breakpoints_regression)
 
 add_executable(dap_breakpoint_validation_regression dap_breakpoint_validation_regression.cpp)
 target_include_directories(dap_breakpoint_validation_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")

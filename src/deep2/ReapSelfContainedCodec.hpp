@@ -762,9 +762,27 @@ struct Container {
     std::vector<BlockRec> records;
     std::vector<uint8_t> payload;
 
-    void build(const Encoder& e) {
+    // Never publish a container if the caller's encoder has inconsistent
+    // source geometry or a directory count that would truncate on wire.
+    bool tryBuild(const Encoder& e) {
+        bytes.clear(); records.clear(); payload.clear();
+        if (e.records.empty() || e.records.size() > UINT32_MAX) return false;
+        uint64_t logicalEnd = 0, payloadEnd = 0;
+        for (size_t i = 0; i < e.records.size(); ++i) {
+            const auto& rec = e.records[i];
+            if (rec.logicalOffset != logicalEnd ||
+                rec.payloadOffset != payloadEnd ||
+                !ValidBlockEncoding(rec.enc,rec.decodedBytes,rec.encodedBytes,rec.ref) ||
+                rec.decodedBytes > UINT64_MAX - logicalEnd ||
+                rec.encodedBytes > UINT64_MAX - payloadEnd) return false;
+            if (rec.enc == Enc::Dictionary &&
+                (rec.ref >= i || e.records[rec.ref].decodedBytes != rec.decodedBytes))
+                return false;
+            logicalEnd += rec.decodedBytes;
+            payloadEnd += rec.encodedBytes;
+        }
+        if (payloadEnd != e.payload.size() || logicalEnd != e.logical) return false;
         records = e.records; payload = e.payload;
-        bytes.clear();
         const char magic[8] = { 'R','E','A','P','S','E','L','F' };
         bytes.insert(bytes.end(), magic, magic + 8);
         PutU32(bytes, 2); // version 2: MSB-first BITPACK/DELTA + carry-aware ENTROPY (RC03B)
@@ -779,7 +797,9 @@ struct Container {
             bytes.push_back(static_cast<uint8_t>(r.enc));
         }
         bytes.insert(bytes.end(), payload.begin(), payload.end());
+        return true;
     }
+    void build(const Encoder& e) { (void)tryBuild(e); }
     bool parse() {
         records.clear(); payload.clear();
         const char magic[8] = { 'R','E','A','P','S','E','L','F' };
