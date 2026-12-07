@@ -261,8 +261,10 @@ bool VulkanCompute::GemvHostReadOut(float* dst, size_t bytes) {
     if (backend_ == nullptr || dst == nullptr) return false;
     if (bytes == 0 || (bytes % sizeof(float)) != 0) return false;
     if (bytes / sizeof(float) > UINT32_MAX) return false;
-    if (backend_->ArenaResidual().size < bytes) return false;
-    return backend_->DownloadVector(backend_->ArenaResidual(), dst, bytes / sizeof(float));
+    const auto& residual = backend_->ArenaResidual();
+    if (residual.buffer == VK_NULL_HANDLE || residual.size < bytes) return false;
+    const auto count = static_cast<uint32_t>(bytes / sizeof(float));
+    return backend_->DownloadVector(backend_->ArenaResidual(), dst, count);
 }
 
 // ----------------------------------------------------------------------------
