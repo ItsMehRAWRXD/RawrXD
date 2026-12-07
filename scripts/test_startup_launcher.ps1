@@ -13,6 +13,20 @@ if ($parseErrors.Count -gt 0) {
     throw ("Native GUI smoke script contains syntax errors: " + ($parseErrors -join '; '))
 }
 
+# A failed interactive smoke must clean up its actual child even when
+# -LeaveRunning was explicitly selected for an otherwise successful run.
+$guiSource = [IO.File]::ReadAllText($guiSmoke)
+foreach ($required in @(
+    '$smokeSucceeded = $false',
+    '$smokeSucceeded = $true',
+    'if (-not $LeaveRunning -or -not $smokeSucceeded)',
+    '$process.Dispose()'
+)) {
+    if (-not $guiSource.Contains($required)) {
+        throw "GUI process-lifetime contract missing: $required"
+    }
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('rawrxd-startup-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
@@ -36,23 +50,47 @@ try {
     $batch = Join-Path $batchRoot 'Launch_RawrXD_IDE.bat'
     Copy-Item -LiteralPath (Join-Path $root 'Launch_RawrXD_IDE.bat') -Destination $batch
     & $batch
-    if ($LASTEXITCODE -ne 2) { throw 'batch launcher did not reject missing executable' }
+    if ($LASTEXITCODE -ne 2) { throw 'batch launcher did not reject missing canonical delegate' }
+    # Install the complete original wrapper chain before positive fallback tests.
+    # A historical alias by itself cannot launch; it delegates via the canonical
+    # CMD entrypoint to STARTUP.ps1 in the *same* checkout directory.
+    $canonical = Join-Path $batchRoot 'Launch-RawrXD-Canonical.cmd'
+    $batchStartup = Join-Path $batchRoot 'STARTUP.ps1'
+    Copy-Item -LiteralPath (Join-Path $root 'Launch-RawrXD-Canonical.cmd') -Destination $canonical
+    Copy-Item -LiteralPath $launcher -Destination $batchStartup
     $historical = Join-Path $batchRoot 'build_ide/bin'
     New-Item -ItemType Directory -Path $historical -Force | Out-Null
-    Copy-Item -LiteralPath $cmd -Destination (Join-Path $historical 'RawrXD-Win32IDE.exe')
+    $historicalExe = Join-Path $historical 'RawrXD-Win32IDE.exe'
+    Copy-Item -LiteralPath $cmd -Destination $historicalExe
+    $resolved = @(& $batch -ResolveOnly)
+    if ($LASTEXITCODE -ne 0 -or $resolved.Count -ne 1 -or
+        [IO.Path]::GetFullPath(([string]$resolved[0]).Trim()) -ne
+        [IO.Path]::GetFullPath($historicalExe)) {
+        throw 'historical batch launcher resolved a different native artifact'
+    }
     & $batch /c exit 31
     if ($LASTEXITCODE -ne 31) { throw 'historical batch fallback or exit propagation failed' }
     $native = Join-Path $batchRoot 'build_native/bin/Release'
     New-Item -ItemType Directory -Path $native -Force | Out-Null
-    Copy-Item -LiteralPath $cmd -Destination (Join-Path $native 'RawrXD-Win32IDE-Native.exe')
-    Remove-Item -LiteralPath (Join-Path $historical 'RawrXD-Win32IDE.exe')
+    $nativeExe = Join-Path $native 'RawrXD-Win32IDE-Native.exe'
+    Copy-Item -LiteralPath $cmd -Destination $nativeExe
+    Remove-Item -LiteralPath $historicalExe
+    $resolved = @(& $batch -ResolveOnly)
+    if ($LASTEXITCODE -ne 0 -or $resolved.Count -ne 1 -or
+        [IO.Path]::GetFullPath(([string]$resolved[0]).Trim()) -ne
+        [IO.Path]::GetFullPath($nativeExe)) {
+        throw 'native batch launcher did not prioritize the configured executable'
+    }
     & $batch /c exit 37
     if ($LASTEXITCODE -ne 37) { throw 'native batch launcher resolution failed' }
     $original = Join-Path $batchRoot 'STARTUP.bat'
     Copy-Item -LiteralPath (Join-Path $root 'STARTUP.bat') -Destination $original
+    # A missing-script negative control needs an absent script. Remove only
+    # the disposable checkout copy, then restore it for positive tests.
+    Remove-Item -LiteralPath $batchStartup
     & $original
     if ($LASTEXITCODE -ne 2) { throw 'STARTUP.bat missing script did not return 2' }
-    Copy-Item -LiteralPath $launcher -Destination (Join-Path $batchRoot 'STARTUP.ps1')
+    Copy-Item -LiteralPath $launcher -Destination $batchStartup
     & $original -Mode ide -BuildDir (Join-Path $batchRoot 'build_native') -ResolveOnly
     if ($LASTEXITCODE -ne 0) { throw 'STARTUP.bat resolution failed' }
     & $original -Mode ide -BuildDir (Join-Path $batchRoot 'build_native') /c exit 41
@@ -69,7 +107,7 @@ try {
     Copy-Item -LiteralPath $cmd -Destination (Join-Path $clang 'RawrXD-Win32IDE-Native.exe')
     & $batch /c exit 47
     if ($LASTEXITCODE -ne 47) { throw 'Clang batch launcher resolution failed' }
-    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=8'
+    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=10'
     Write-Host 'RAWRXD_BATCH_CHECKOUT_SPACES=EXERCISED'
     Write-Host 'RAWRXD_STARTUP_LAUNCHER=PASS'
     exit 0
