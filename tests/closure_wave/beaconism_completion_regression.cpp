@@ -176,5 +176,23 @@ int main() {
     check(transactional.accountingSnapshot().reconciled &&
           transactional.residentBytes()==0,
           "idle retirement is fully reconciled");
+    ResidencyScheduler legacyDecay;
+    check(legacyDecay.configureHostBudget(128),"legacy decay budget");
+    const BlockId idLegacy{1001,5};
+    uint64_t prior=0,successor=0;
+    check(legacyDecay.admit(idLegacy,64,-1,&prior,true)==-1&&prior!=0,
+          "legacy decay previous generation allocated");
+    check(legacyDecay.releaseGeneration(idLegacy,prior) &&
+          legacyDecay.retireDecayedGeneration(idLegacy,prior,UINT64_MAX,true),
+          "legacy decay first generation explicitly retired");
+    check(legacyDecay.admit(idLegacy,64,-1,&successor,true)==-1 && successor>prior,
+          "legacy decay identity recreated");
+    check(legacyDecay.releaseGeneration(idLegacy,successor),"legacy decay successor unpinned");
+    check(!legacyDecay.retireDecayed(idLegacy,UINT64_MAX,true) &&
+          legacyDecay.hostResidentBytes()==64,
+          "generation-free delayed callback cannot retire successor");
+    check(legacyDecay.retireDecayedGeneration(idLegacy,successor,UINT64_MAX,true)&&
+          legacyDecay.hostResidentBytes()==0,
+          "generation-specific callback retires its own allocation");
     return failures?1:0;
 }
