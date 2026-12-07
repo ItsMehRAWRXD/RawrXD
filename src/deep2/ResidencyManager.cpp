@@ -20,6 +20,32 @@
 namespace Deep2
 {
 
+namespace {
+// Capture observers while the manager lock is held; notify after the lock
+// has been destroyed. An observer failure must not strand a live lease.
+class DeferredResidencyCallbacks {
+    std::vector<std::function<void()>> pending_;
+public:
+    template<class Callback, class... Args>
+    void add(const Callback& callback, Args... args) noexcept {
+        if (!callback) return;
+        try {
+            pending_.emplace_back([callback, args...] { callback(args...); });
+        } catch (...) {
+            fprintf(stderr, "[ResidencyManager] observer capture failed\n");
+        }
+    }
+    ~DeferredResidencyCallbacks() noexcept {
+        for (auto& callback : pending_) {
+            try { callback(); }
+            catch (...) {
+                fprintf(stderr, "[ResidencyManager] observer notification failed\n");
+            }
+        }
+    }
+};
+}
+
 // ============================================================================
 // Lifecycle
 // ============================================================================
@@ -171,6 +197,7 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
 // ============================================================================
 bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, size_t& outBytes, uint64_t& outGeneration)
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     outData = nullptr;
     outBytes = 0;
@@ -179,8 +206,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     if (!initialized_)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnResidencyError();
         return false;
     }
@@ -190,8 +216,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     if (srcIt == sources_.end())
     {
         fprintf(stderr, "[ResidencyManager] ERROR: unknown tensor '%s'\n", name.c_str());
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnTensorAcquireFailure();
         return false;
     }
@@ -203,8 +228,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     {
         fprintf(stderr, "[ResidencyManager] ERROR: tensor '%s' (%zu bytes) exceeds maxResidentBytes (%zu)\n",
                 name.c_str(), needBytes, config_.maxResidentBytes);
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnTensorAcquireFailure();
         return false;
     }
@@ -224,8 +248,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
             entry.lastUseSequence = ++useSequence_;
             totalAcquires_++;
 
-            if (cbOnAcquire_)
-                cbOnAcquire_(entry.mappedBytes);
+            observers.add(cbOnAcquire_, entry.mappedBytes);
             ResidencyCounters::OnAcquire(entry.mappedBytes);
 
             outData = entry.data;
@@ -241,8 +264,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     if (!EvictToMakeRoomLocked(AlignedSize(needBytes)))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: cannot make room for '%s' (%zu bytes)\n", name.c_str(), needBytes);
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnTensorAcquireFailure();
         return false;
     }
@@ -263,8 +285,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     if (!MapTensor(name, entry))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: failed to map '%s'\n", name.c_str());
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnMappingError();
         return false;
     }
@@ -276,8 +297,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
         {
             fprintf(stderr, "[ResidencyManager] ERROR: remap validation failed for '%s'\n", name.c_str());
             UnmapTensor(name, entry);
-            if (cbOnResidencyError_)
-                cbOnResidencyError_();
+            observers.add(cbOnResidencyError_);
             ResidencyCounters::OnResidencyError();
             return false;
         }
@@ -296,10 +316,8 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     totalRemaps_++;
     UpdatePeakBytes();
 
-    if (cbOnAcquire_)
-        cbOnAcquire_(entry.mappedBytes);
-    if (cbOnMap_)
-        cbOnMap_(entry.mappedBytes);
+    observers.add(cbOnAcquire_, entry.mappedBytes);
+    observers.add(cbOnMap_, entry.mappedBytes);
     ResidencyCounters::OnAcquire(entry.mappedBytes);
     ResidencyCounters::OnMap(entry.mappedBytes);
 
@@ -317,6 +335,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
 // ============================================================================
 bool ResidencyManager::ReleaseTensor(const std::string& name)
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
     {
@@ -328,8 +347,7 @@ bool ResidencyManager::ReleaseTensor(const std::string& name)
     if (resIt == residents_.end())
     {
         fprintf(stderr, "[ResidencyManager] ERROR: release unknown tensor '%s'\n", name.c_str());
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnReleaseError();
         return false;
     }
@@ -338,8 +356,7 @@ bool ResidencyManager::ReleaseTensor(const std::string& name)
     if (entry.leaseCount == 0)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: double release '%s'\n", name.c_str());
-        if (cbOnResidencyError_)
-            cbOnResidencyError_();
+        observers.add(cbOnResidencyError_);
         ResidencyCounters::OnReleaseError();
         return false;
     }
@@ -347,8 +364,7 @@ bool ResidencyManager::ReleaseTensor(const std::string& name)
     entry.leaseCount--;
     totalReleases_++;
 
-    if (cbOnRelease_)
-        cbOnRelease_(entry.mappedBytes);
+    observers.add(cbOnRelease_, entry.mappedBytes);
     ResidencyCounters::OnRelease(entry.mappedBytes);
 
     if (entry.leaseCount == 0)
@@ -368,6 +384,7 @@ bool ResidencyManager::ReleaseTensor(const std::string& name)
 // ============================================================================
 bool ResidencyManager::ValidateLease(const std::string& name, uint64_t generation) const
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     auto resIt = residents_.find(name);
     if (resIt == residents_.end())
@@ -381,8 +398,7 @@ bool ResidencyManager::ValidateLease(const std::string& name, uint64_t generatio
     if (entry.leaseCount == 0 || entry.generation != generation)
     {
         // Stale lease detected
-        if (cbOnStaleLease_)
-            cbOnStaleLease_();
+        observers.add(cbOnStaleLease_);
         ResidencyCounters::OnStaleLease();
         return false;
     }
@@ -394,6 +410,7 @@ bool ResidencyManager::ValidateLease(const std::string& name, uint64_t generatio
 // ============================================================================
 bool ResidencyManager::EvictTensor(const std::string& name)
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     auto resIt = residents_.find(name);
     if (resIt == residents_.end())
@@ -416,10 +433,8 @@ bool ResidencyManager::EvictTensor(const std::string& name)
     currentResidentBytes_ -= entry.mappedBytes;
     totalEvictions_++;
 
-    if (cbOnEvict_)
-        cbOnEvict_(entry.mappedBytes);
-    if (cbOnUnmap_)
-        cbOnUnmap_(entry.mappedBytes);
+    observers.add(cbOnEvict_, entry.mappedBytes);
+    observers.add(cbOnUnmap_, entry.mappedBytes);
     ResidencyCounters::OnEvict(entry.mappedBytes);
     ResidencyCounters::OnUnmap(entry.mappedBytes);
 
@@ -689,6 +704,7 @@ void ResidencyManager::SetCounterCallbacks(std::function<void(size_t)> onAcquire
                                            std::function<void(size_t)> onEvict, std::function<void()> onStaleLease,
                                            std::function<void()> onResidencyError)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     std::lock_guard<std::mutex> lock(mutex_);
     cbOnAcquire_ = onAcquire;
     cbOnRelease_ = onRelease;
