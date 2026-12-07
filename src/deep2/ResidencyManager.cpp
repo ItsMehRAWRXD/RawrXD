@@ -107,6 +107,14 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
         config.maxResidentBytes == 0)
         return false;
     config_ = config;
+    // A new initialization starts a fresh accounting session.
+    currentResidentBytes_ = 0;
+    peakResidentBytes_ = 0;
+    totalAcquires_ = 0;
+    totalReleases_ = 0;
+    totalEvictions_ = 0;
+    totalRemaps_ = 0;
+    useSequence_ = 0;
     initialized_ = true;
     printf("[ResidencyManager] Initialized: maxResidentBytes=%zu, alignment=%zu, granularity=%zu\n",
            config_.maxResidentBytes, config_.pageAlignment, config_.mapGranularity);
@@ -186,8 +194,9 @@ void ResidencyManager::Reset()
         }
     }
     residents_.clear();
-    // Keep sources_ registered
+    // Keep sources_ registered; reset per-sequence high-water accounting too.
     currentResidentBytes_ = 0;
+    peakResidentBytes_ = 0;
     totalAcquires_ = 0;
     totalReleases_ = 0;
     totalEvictions_ = 0;
