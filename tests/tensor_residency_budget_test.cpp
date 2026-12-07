@@ -182,6 +182,35 @@ int main() {
         check(released && c.resident_bytes() == 0, "K3_EXTERNAL_BALANCE");
     }
 
+    // K4: destructor cleanup and admission edge-case regression batch.
+    {
+        using Cache = gguf_shard_cache::TensorResidencyCache;
+        Cache::Config cfg;
+        cfg.max_active = 1;
+        cfg.max_resident_bytes = 96 * 1024;
+        auto owned = std::make_unique<Cache>(cfg);
+        check(owned->register_shard(0, path.string()), "K4_REGISTER");
+        check(owned->reserve_external(32 * 1024), "K4_EXTERNAL_CHARGE");
+        check(owned->external_resident_bytes() == 32 * 1024, "K4_CHARGE_VISIBLE");
+        check(!owned->reserve_external(65 * 1024), "K4_OVERBUDGET_REJECT");
+        check(owned->external_resident_bytes() == 32 * 1024, "K4_REJECT_PRESERVES_CHARGE");
+        auto* pinned = owned->acquire(0, 0, 64 * 1024);
+        check(pinned != nullptr, "K4_EXACT_BUDGET_ACQUIRE");
+        check(owned->resident_bytes() == 96 * 1024, "K4_TOTAL_BUDGET");
+        check(owned->resident_count() == 1, "K4_PINNED_COUNT");
+        check(!owned->clear(), "K4_PINNED_CLEAR_REJECT");
+        check(owned->resident_count() == 1, "K4_FAILED_CLEAR_PRESERVES_VIEW");
+        check(owned->acquire(0, 128 * 1024, 1) == nullptr, "K4_PINNED_SLOT_REJECT");
+        check(!owned->reserve_external(1), "K4_EXHAUSTED_RESERVE_REJECT");
+        check(owned->release_external(32 * 1024), "K4_RELEASE_EXTERNAL");
+        check(owned->resident_bytes() == 64 * 1024, "K4_RELEASE_PRESERVES_MAPPING");
+        check(owned->reserve_external(32 * 1024), "K4_RECHARGE");
+        check(owned->external_resident_bytes() == 32 * 1024, "K4_RECHARGE_VISIBLE");
+        // Deliberately leave a view pinned: destruction must unmap it
+        // even though an explicit clear correctly refuses to do so.
+        owned.reset();
+    }
+
     cache.reset();
     fs::remove(path);
     if (failures != 0) return 7;
