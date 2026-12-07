@@ -1009,6 +1009,7 @@ public:
             error="REAPSELF tensor directory budget exceeded";close();return false;
         }
         directoryUsed+=tensorStorage+hashStorage;
+        std::unordered_set<std::string> tensorNames;
         try {
             tensors_.reserve(tensorCount);
             tensorNames.reserve(tensorCount);
