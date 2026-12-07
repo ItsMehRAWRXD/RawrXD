@@ -50,7 +50,18 @@ public:
 ResidencyManager::~ResidencyManager()
 {
     StopPrefetch();
-    Shutdown();
+    // Invalidate escaped RAII handles before destroying manager storage.
+    std::lock_guard<std::recursive_mutex> lifetimeGuard(lifetime_->mutex);
+    lifetime_->alive.store(false);
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& kv : residents_) {
+        if (kv.second.data) {
+            ResidencyCounters::OnUnmap(kv.second.mappedBytes);
+            UnmapTensor(kv.first, kv.second);
+        }
+    }
+    // Explicit Shutdown() remains the notifying lifecycle operation. Do not
+    // call external observers while the manager itself is being destroyed.
 }
 
 void ResidencyManager::StopPrefetch() noexcept

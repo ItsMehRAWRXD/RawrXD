@@ -19,12 +19,17 @@
 #include <chrono>
 #include <algorithm>
 #include <optional>
+#include <atomic>
 
 namespace Deep2 {
 
 // Forward declarations
 class ResidencyManager;
 class DeferredResidencyCallbacks;
+struct ResidencyLifetime {
+    std::recursive_mutex mutex;
+    std::atomic<bool> alive{true};
+};
 
 // ============================================================================
 // ResidencyLease — RAII wrapper for tensor residency
@@ -42,8 +47,8 @@ public:
     ResidencyLease(const ResidencyLease&) = delete;
     ResidencyLease& operator=(const ResidencyLease&) = delete;
 
-    bool valid() const { return mgr_ != nullptr && data_ != nullptr; }
-    void* data() const { return data_; }
+    bool valid() const { return mgr_ && data_ && lifetime_ && lifetime_->alive.load(); }
+    void* data() const { return valid() ? data_ : nullptr; }
     size_t bytes() const { return bytes_; }
     uint64_t generation() const { return generation_; }
     const std::string& name() const { return name_; }
@@ -52,6 +57,7 @@ public:
 
 private:
     ResidencyManager* mgr_ = nullptr;
+    std::shared_ptr<ResidencyLifetime> lifetime_;
     std::string name_;
     void* data_ = nullptr;
     size_t bytes_ = 0;
@@ -213,6 +219,8 @@ public:
         std::function<void()> onResidencyError);
 
 private:
+    friend class ResidencyLease;
+    std::shared_ptr<ResidencyLifetime> lifetime_ = std::make_shared<ResidencyLifetime>();
     ResidencyConfig config_;
     bool initialized_ = false;
 
@@ -280,14 +288,14 @@ private:
 // ============================================================================
 inline ResidencyLease::ResidencyLease(ResidencyManager* mgr, std::string name,
                                        void* data, size_t bytes, uint64_t generation) noexcept
-    : mgr_(mgr), name_(std::move(name)), data_(data), bytes_(bytes), generation_(generation) {}
+    : mgr_(mgr), lifetime_(mgr ? mgr->lifetime_ : nullptr), name_(std::move(name)), data_(data), bytes_(bytes), generation_(generation) {}
 
 inline ResidencyLease::~ResidencyLease() {
     release();
 }
 
 inline ResidencyLease::ResidencyLease(ResidencyLease&& other) noexcept
-    : mgr_(other.mgr_), name_(std::move(other.name_)),
+    : mgr_(other.mgr_), lifetime_(std::move(other.lifetime_)), name_(std::move(other.name_)),
       data_(other.data_), bytes_(other.bytes_), generation_(other.generation_) {
     other.mgr_ = nullptr;
     other.data_ = nullptr;
@@ -299,6 +307,7 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
     if (this != &other) {
         release();
         mgr_ = other.mgr_;
+        lifetime_ = std::move(other.lifetime_);
         name_ = std::move(other.name_);
         data_ = other.data_;
         bytes_ = other.bytes_;
@@ -315,13 +324,17 @@ inline void ResidencyLease::release() {
     // Invalidate before notifying release observers; a callback may re-enter
     // release() on this very lease.
     auto* manager = mgr_;
+    auto lifetime = std::move(lifetime_);
     const auto generation = generation_;
     std::string name = std::move(name_);
     mgr_ = nullptr;
     data_ = nullptr;
     bytes_ = 0;
     generation_ = 0;
-    if (manager && !name.empty()) manager->ReleaseTensor(name, generation);
+    if (manager && lifetime && !name.empty()) {
+        std::lock_guard<std::recursive_mutex> guard(lifetime->mutex);
+        if (lifetime->alive.load()) manager->ReleaseTensor(name, generation);
+    }
 }
 
 // ============================================================================
