@@ -18,8 +18,8 @@ try {
     $artifact = Join-Path $root 'runtime.bin'
     [IO.File]::WriteAllBytes($artifact,[byte[]](1,2,3,4))
     $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
-    $a = @{test='first';result='PASS';commit_sha=('a'*40);artifact='runtime.bin';artifact_sha256=$hash}
-    $b = @{test='second';result='PASS';commit_sha=('a'*40);artifact='runtime.bin';artifact_sha256=$hash}
+    $a = @{test='first';result='PASS';commit_sha=('a'*40);artifact='runtime.bin';artifact_sha256=$hash;artifact_bytes=4}
+    $b = @{test='second';result='PASS';commit_sha=('a'*40);artifact='runtime.bin';artifact_sha256=$hash;artifact_bytes=4}
     Write-Json $manifest @{certification=@{tests=@('first','second');required_pass=2}}
     $first = Join-Path $root 'first.json'
     $second = Join-Path $root 'second.json'

@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <memory>
 #include <vector>
+#include <filesystem>
+#include <fstream>
+#include <chrono>
 
 using namespace rawrxd;
 class FixtureStorage final : public Storage {
@@ -53,5 +56,33 @@ int main(){
     check(!tight.setPatchEnabled(tp,false),"replay staging exceeds aggregate budget");
     check(!tight.removePatch(tp),"removal retains patch charge until commit");
     check(tight.execute(tid)&&backend->observed==std::vector<uint8_t>{3,99,5,6},"rejected replay preserves bytes");
+    {
+        namespace fs=std::filesystem;
+        const auto stamp=std::chrono::steady_clock::now().time_since_epoch().count();
+        const auto path=fs::temp_directory_path()/
+            ("rawrxd-outofcore-"+std::to_string(stamp)+".bin");
+        {
+            std::ofstream output(path,std::ios::binary);
+            const std::array<char,8> bytes{{1,2,3,4,5,6,7,8}};
+            output.write(bytes.data(),bytes.size());
+            check(static_cast<bool>(output),"disk fixture write");
+        }
+        {
+            auto disk=std::make_shared<FileStorage>(path.string());
+            check(disk->valid(),"disk storage opens");
+            std::array<uint8_t,4> sample{};
+            check(disk->read(2,sample.data(),sample.size())&&
+                  sample==std::array<uint8_t,4>{{3,4,5,6}},"disk positional read exact");
+            check(!disk->read(6,sample.data(),sample.size()),"disk out-of-range rejected");
+            OutOfCoreRuntime diskRuntime(disk,64,0);diskRuntime.setBackend(backend);
+            const auto diskTensor=diskRuntime.registerFileTensor(d,2);
+            check(diskTensor!=0&&diskRuntime.execute(diskTensor)&&
+                  backend->observed==std::vector<uint8_t>{3,4,5,6},
+                  "disk-backed tensor execution exact");
+            check(diskRuntime.evict(diskTensor)&&diskRuntime.ramUsed()==0,
+                  "disk-backed tensor retirement");
+        }
+        std::error_code ec;fs::remove(path,ec);
+    }
     return failures?1:0;
 }
