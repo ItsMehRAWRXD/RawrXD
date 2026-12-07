@@ -38,6 +38,20 @@ int main() {
     check(scheduler.hostResidentBytes()==0,"speculation never reserves RAM");
     check(scheduler.heartbeat({7,101})==ResidencyScheduler::HeartbeatState::Vegetative,
           "prediction never creates a resident allocation");
+    // Model-unload and memoryless operation must never retain prediction state.
+    check(scheduler.speculativeHistoryEntries()>0,"predictor fixture holds history");
+    scheduler.setMemorylessAccessTracking(true);
+    check(scheduler.memorylessAccessTracking(),"memoryless mode activated");
+    check(scheduler.speculativeHistoryEntries()==0,"memoryless transition drops all speculative history");
+    check(scheduler.recordAccess({7,102})==0&&scheduler.recordAccess({7,103})==0,
+          "memoryless accesses do not predict");
+    check(scheduler.speculativeHistoryEntries()==0&&scheduler.hostResidentBytes()==0,
+          "memoryless accesses do not reserve RAM or create history");
+    scheduler.setMemorylessAccessTracking(false);
+    check(!scheduler.memorylessAccessTracking(),"memoryless mode exit");
+    check(scheduler.recordAccess({7,104})==0&&scheduler.recordAccess({7,105})==106,
+          "predictor resumes with a fresh epoch");
+    check(scheduler.recordAccess({0,5})==0,"unbound package must never predict");
     std::printf("BEACONISM_PREDICTOR_FAILURES=%d\n",fails);
     return fails ? 1 : 0;
 }
