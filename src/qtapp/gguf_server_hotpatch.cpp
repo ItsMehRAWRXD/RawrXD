@@ -6,6 +6,7 @@
 #include <QDebug>
 #include <QFile>
 #include <algorithm>
+#include <limits>
 
 GGUFServerHotpatch::GGUFServerHotpatch(QObject* parent)
     : QObject(parent)
@@ -494,21 +495,26 @@ QJsonObject GGUFServerHotpatch::filterResponse(const QJsonObject& response, cons
 void* GGUFServerHotpatch::attachToModelMemory(const QString& modelPath)
 {
     QMutexLocker locker(&m_mutex);
-    
     QFile modelFile(modelPath);
-    if (!modelFile.open(QIODevice::ReadWrite)) {
-        qWarning() << "[GGUFServerHotpatch] Failed to attach to model:" << modelPath;
+    if (!modelFile.open(QIODevice::ReadOnly)) {
         emit errorOccurred("Cannot attach to model memory: " + modelPath);
         return nullptr;
     }
-    
-    // Map model file to memory
-    void* ptr = new char[modelFile.size()];
-    modelFile.read((char*)ptr, modelFile.size());
-    modelFile.close();
-    
-    qInfo() << "[GGUFServerHotpatch] Attached to model memory:" << modelPath << "(" << modelFile.size() << "bytes)";
-    return ptr;
+    const qint64 size = modelFile.size();
+    if (size <= 0 || size > std::numeric_limits<int>::max()) {
+        emit errorOccurred("Model is empty or exceeds QByteArray addressability: " + modelPath);
+        return nullptr;
+    }
+    const QByteArray data = modelFile.readAll();
+    if (data.size() != size) {
+        emit errorOccurred("Short read while attaching model: " + modelPath);
+        return nullptr;
+    }
+    m_modelData = data;
+    m_modelPath = modelPath;
+    m_tensorOffsets.clear();
+    qInfo() << "[GGUFServerHotpatch] Attached model buffer:" << modelPath << "(" << size << "bytes)";
+    return m_modelData.data();
 }
 
 PatchResult GGUFServerHotpatch::detachFromModelMemory()
