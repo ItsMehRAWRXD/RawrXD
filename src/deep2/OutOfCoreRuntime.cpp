@@ -61,10 +61,14 @@ bool OutOfCoreRuntime::execute(TensorId id) {
         return false;
     }
     if (!backend_ || it->second.data.size() != it->second.descriptor.size || it->second.data.empty()) return false;
-    auto buffer = backend_->upload(it->second.data.data(), it->second.data.size());
+    std::shared_ptr<ExecutionBuffer> buffer;
+    try { buffer=backend_->upload(it->second.data.data(), it->second.data.size()); }
+    catch (...) { return false; }
     if (!buffer) return false;
-    const bool ok = backend_->execute(it->second.descriptor, buffer);
-    backend_->release(buffer);
+    bool ok=false;
+    try { ok=backend_->execute(it->second.descriptor, buffer); }
+    catch (...) { ok=false; }
+    try { backend_->release(buffer); } catch (...) { return false; }
     return ok;
 }
 
@@ -133,7 +137,16 @@ bool OutOfCoreRuntime::reapplyPatches(TensorId id) {
         return false;
     }
     auto& tdata = tit->second.data;
-    std::fill(tdata.begin(), tdata.end(), uint8_t(0));
+    // No immutable base snapshot is stored by the legacy patch API.
+    // Replaying onto zeroes silently destroys unpatched weights; reject
+    // replay until an actual base source is available.
+    if(tdata.size()!=tit->second.descriptor.size)return false;
+    for(const auto& pair:patches_) if(pair.second.tensor==id&&!pair.second.enabled)return false;
+    bool fullBase=false;
+    for(const auto& pair:patches_) if(pair.second.tensor==id&&pair.second.enabled){
+        fullBase=pair.second.offset==0&&pair.second.data.size()==tdata.size();break;
+    }
+    if(!fullBase)return false;
     for (const auto& [pid, pent] : patches_) {
         if (!pent.enabled || pent.tensor != id) continue;
         if (pent.offset + pent.data.size() > tdata.size()) {
