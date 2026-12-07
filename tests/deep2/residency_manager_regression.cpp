@@ -35,7 +35,40 @@ static void budget() {
     check(m.GetCurrentResidentBytes() == 4096, "K1 budget restored");
     check(b.valid() && std::memcmp(b.data(), src.data(), 4096) == 0, "K1 source bytes");
 }
+static void generations() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = src.size();
+    check(m.Initialize(cfg), "K2 initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "K2 register");
+    auto a = m.AcquireLease("a");
+    check(a.valid(), "K2 lease");
+    const auto g = a.generation();
+    check(m.ValidateLease("a", g), "K2 validate live");
+    check(!m.EvictTensor("a"), "K2 pinned eviction refused");
+    m.Reset();
+    check(m.ValidateLease("a", g), "K2 pinned reset refused");
+    a.release();
+    check(!m.ValidateLease("a", g), "K2 released lease invalid");
+    m.Reset();
+    check(m.GetRegisteredTensorCount() == 1, "K2 reset keeps registration");
+    check(m.GetCurrentResidentBytes() == 0, "K2 reset clears resident");
+    auto b = m.AcquireLease("a");
+    check(b.valid() && b.generation() > g, "K2 reset generation advances");
+    check(!m.ValidateLease("a", g), "K2 old generation invalid");
+    const auto g2 = b.generation();
+    b.release();
+    m.Shutdown();
+    check(m.Initialize(cfg), "K2 reinitialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "K2 reregister");
+    auto c = m.AcquireLease("a");
+    check(c.valid() && c.generation() > g2, "K2 shutdown generation advances");
+    check(!m.ValidateLease("a", g2), "K2 shutdown stale generation rejected");
+}
+
 int main() {
     budget();
+    generations();
     return failures ? 1 : 0;
 }
