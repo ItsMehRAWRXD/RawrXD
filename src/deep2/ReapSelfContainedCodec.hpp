@@ -2388,15 +2388,18 @@ public:
                             if (strictHostEntropyGpu_) return false;
                             return DecodeEntropy(encoded.data(),r.encodedBytes,out,r.decodedBytes);
                         }
-                        if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes) ||
-                            std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
+                        // Invalid reference streams must fail, not publish GPU bytes.
+                        if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes))
+                            return false;
+                        if (std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
                             std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
                                          (unsigned long long)i, r.encodedBytes, r.decodedBytes);
                             entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
                             // GPU bytes are wrong: fall back to CPU for correctness.
                             entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
                             if (strictHostEntropyGpu_) return false;
-                            return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes);
+                            std::memcpy(out, ref.data(), r.decodedBytes);
+                            return true;
                         }
                     }
                     entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
