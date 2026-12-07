@@ -667,13 +667,28 @@ QByteArray GGUFServerHotpatch::extractTensorWeights(const QString& tensorName, s
     return QByteArray(m_modelData.constData() + absolute, static_cast<int>(readSize));
 }
 
-PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName, 
+PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName,
                                                        std::function<QByteArray(const QByteArray&)> transform)
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Transformed tensor weights:" << tensorName;
+    if (!transform) return PatchResult::error(8008, "Tensor transform is empty");
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(tensorName) || !m_tensorSizes.contains(tensorName))
+        return PatchResult::error(8005, "Unknown tensor: " + tensorName);
+    const size_t base = m_tensorOffsets.value(tensorName);
+    const size_t extent = m_tensorSizes.value(tensorName);
+    if (base > static_cast<size_t>(m_modelData.size()) || extent > static_cast<size_t>(m_modelData.size()) - base ||
+        extent > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return PatchResult::error(8007, "Indexed tensor range exceeds addressable model bounds");
+    const QByteArray original(m_modelData.constData() + base, static_cast<int>(extent));
+    const QByteArray transformed = transform(original);
+    if (static_cast<size_t>(transformed.size()) != extent)
+        return PatchResult::error(8009, "Tensor transform must preserve byte extent");
+    if (extent) std::memcpy(m_modelData.data() + base, transformed.constData(), extent);
+    m_stats.bytesPatched += static_cast<qint64>(extent);
     m_stats.patchesApplied++;
-    return PatchResult::ok("Tensor transformation completed");
+    qInfo() << "[GGUFServerHotpatch] Transformed tensor weights:" << tensorName;
+    return PatchResult::ok("Tensor transformation completed", static_cast<qint64>(extent));
 }
 
 PatchResult GGUFServerHotpatch::cloneTensor(const QString& sourceTensor, const QString& destTensor)
