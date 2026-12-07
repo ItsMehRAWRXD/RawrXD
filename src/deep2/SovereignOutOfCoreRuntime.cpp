@@ -271,6 +271,22 @@ bool SovereignOutOfCoreRuntime::ensureRAM(TensorId id){std::lock_guard<std::mute
 bool SovereignOutOfCoreRuntime::ensureVRAM(TensorId id){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->ensureVRAM(id);}
 bool SovereignOutOfCoreRuntime::ensureNVMe(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->ensureNVMe(id);}
 
+std::size_t SovereignOutOfCoreRuntime::tensorCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->tensorCount();}
+std::size_t SovereignOutOfCoreRuntime::totalTensorBytes()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->totalTensorBytes();}
+std::size_t SovereignOutOfCoreRuntime::largestTensorBytes()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->largestTensorBytes();}
+TensorId SovereignOutOfCoreRuntime::largestTensor()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->largestTensor();}
+std::size_t SovereignOutOfCoreRuntime::cpuResidentCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->cpuResidentCount();}
+std::size_t SovereignOutOfCoreRuntime::gpuResidentCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->gpuResidentCount();}
+std::size_t SovereignOutOfCoreRuntime::nvmeResidentCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->nvmeResidentCount();}
+std::size_t SovereignOutOfCoreRuntime::storageBackedCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->storageBackedCount();}
+std::size_t SovereignOutOfCoreRuntime::dirtyCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->dirtyCount();}
+bool SovereignOutOfCoreRuntime::storageReady()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->storageReady();}
+std::uint64_t SovereignOutOfCoreRuntime::storageSize()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->storageSize();}
+bool SovereignOutOfCoreRuntime::validateBudgets()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->validateBudgets();}
+bool SovereignOutOfCoreRuntime::validateTensor(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->validateTensor(id);}
+bool SovereignOutOfCoreRuntime::validateStorageRange(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->validateStorageRange(id);}
+RuntimeStats SovereignOutOfCoreRuntime::recomputeStats()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->recomputeStats();}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
