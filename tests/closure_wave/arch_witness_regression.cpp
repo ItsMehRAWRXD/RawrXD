@@ -13,6 +13,13 @@ int main() {
     check(Classify("unknown")==ArchClass::UNSUPPORTED,"unknown classification");
     NoteAttentionComplete(good,2);
     check(ProductSealPass(ArchClass::MHA),"valid attention witness");
+    check(!ProductSealPass(ArchClass::HYBRID),"attention-only hybrid must fail");
+    check(!NoteRecurrentStateComplete(nullptr,2) && !ProductSealPass(ArchClass::HYBRID),
+          "null recurrent state denied");
+    check(!NoteRecurrentStateComplete(bad,2) && !ProductSealPass(ArchClass::HYBRID),
+          "nonfinite recurrent state denied");
+    check(NoteRecurrentStateComplete(good,2) && ProductSealPass(ArchClass::HYBRID),
+          "hybrid requires both attention and recurrent state");
     check(W().productionDecodePath.load()==1,"valid path recorded");
     check(!ProductSealPass(ArchClass::UNSUPPORTED),"unsupported never sealed");
     NoteAttentionComplete(nullptr,2);
@@ -24,7 +31,11 @@ int main() {
     check(!W().outputFinite.load() && !W().productionDecodePath.load(),"nonfinite invalidates path");
     check(!ProductSealPass(ArchClass::MHA),"nonfinite fails");
     Reset();
+    check(!ProductSealPass(ArchClass::HYBRID) && W().recurrentStateComplete.load()==0,
+          "reset retires recurrent witness");
     NoteFallback(); NoteAttentionComplete(good,2);
+    check(NoteRecurrentStateComplete(good,2) && !ProductSealPass(ArchClass::HYBRID),
+          "fallback still blocks hybrid despite recurrent witness");
     check(!ProductSealPass(ArchClass::MHA),"fallback rejected");
     Reset();
     NoteUnsafe(); NoteAttentionComplete(good,2);
