@@ -19,8 +19,8 @@ try {
     Set-Content -LiteralPath $cli -Value 'resolve-only executable placeholder'
     $startup = Join-Path $root 'STARTUP.ps1'
 
-    function Assert-Resolution($label, $args, $expected) {
-        $result = & powershell.exe -NoProfile -NonInteractive -File $startup @args 2>&1
+    function Assert-Resolution($label, [string[]]$ArgList, $expected) {
+        $result = & powershell.exe -NoProfile -NonInteractive -File $startup @ArgList 2>&1
         $valid = if ($null -eq $expected) {
             $LASTEXITCODE -ne 0
         } else {
