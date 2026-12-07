@@ -2615,6 +2615,18 @@ static int selfContained(int argc, char** argv) {
     const std::streampos indexPos = out.tellp();
     for (const auto& t : manifest["tensors"]) { const std::string n = t.value("name", std::string{}); put32(static_cast<uint32_t>(n.size())); out.write(n.data(), static_cast<std::streamsize>(n.size())); put64(0); put64(0); } // placeholder index (exact size)
     const std::streampos payloadStart = out.tellp();
+    if (!out || indexPos == std::streampos(-1) || payloadStart == std::streampos(-1) ||
+        payloadStart < indexPos) {
+        std::cerr << "REAP_SELFCONTAINED_HEADER_INDEX_WRITE_FAILED\n";
+        return 5;
+    }
+    const auto payloadStartOffset = payloadStart - std::streampos(0);
+    if (payloadStartOffset < 0 ||
+        static_cast<uint64_t>(payloadStartOffset) >
+            static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
+        std::cerr << "REAP_SELFCONTAINED_HEADER_OFFSET_LIMIT\n";
+        return 5;
+    }
 
     for (const auto& tensor : manifest["tensors"]) {
         const std::string name = tensor.value("name", std::string{});
