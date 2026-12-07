@@ -26,10 +26,20 @@ static void ApplySplitRanges(MultiGpuLayerPlan& plan, unsigned cut) noexcept {
 bool Deep2MultiGpu_ApplyCostWeightedCut(MultiGpuLayerPlan& plan) noexcept {
     if (const char* skip = std::getenv("RAWRXD_GPU_COST_PLACE"))
         if (skip[0] == '0') return false;
-    if (!plan.active || plan.numLayers == 0 || plan.gpuSlotCount < 1) return false;
+    if (!plan.active || plan.numLayers == 0 || plan.numLayers > 256 ||
+        plan.gpuSlotCount < 1 || plan.gpuSlotCount > 8 ||
+        plan.plannedCount != plan.gpuSlotCount || plan.hybrid) return false;
 
     const unsigned nL = plan.numLayers;
     const unsigned nG = plan.gpuSlotCount;
+    // This algorithm is a *two-adapter* pipeline cut, not a general
+    // N-way planner. Running it on 3+ devices leaves stale overlapping
+    // ranges while still advertising all of them as participating.
+    if (nG > 2 || (nG == 2 && nL < 2)) return false;
+    for (unsigned slot = 0; slot < nG; ++slot) {
+        if (plan.isCpuSlot[slot] || plan.rangeLo[slot] > plan.rangeHi[slot] ||
+            plan.rangeHi[slot] >= nL) return false;
+    }
     double boundary = 2.0;
     if (const char* b = std::getenv("RAWRXD_BOUNDARY_LAYERS"))
         boundary = std::atof(b);
