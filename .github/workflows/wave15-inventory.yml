@@ -1,0 +1,19 @@
+name: Wave 15 inventory gate
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_81_100_300_acceptance_20261207.md'
+      - 'scripts/closure/validate_wave15_inventory.py'
+      - 'tests/closure_wave/test_wave15_inventory.py'
+      - '.github/workflows/wave15-inventory.yml'
+  workflow_dispatch:
+jobs:
+  wave15-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ordered 20 x 15 inventory
+        run: python3 scripts/closure/validate_wave15_inventory.py --ledger docs/closure/batches_81_100_300_acceptance_20261207.md
+      - name: Run negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave15_inventory.py -v
