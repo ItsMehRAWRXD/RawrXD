@@ -196,7 +196,8 @@ bool VulkanCompute::DispatchRmsNorm(DeviceBuf& in, DeviceBuf& w, DeviceBuf& out,
 // ----------------------------------------------------------------------------
 bool VulkanCompute::EnsureGemvActDevice(size_t inBytes, size_t outBytes) {
     if (backend_ == nullptr) return false;
-    if (inBytes == 0 || outBytes == 0) return false;
+    if (inBytes == 0 || outBytes == 0 || inBytes % sizeof(float) || outBytes % sizeof(float)) return false;
+    if (inBytes / sizeof(float) > UINT32_MAX || outBytes / sizeof(float) > UINT32_MAX) return false;
 
     Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
     Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
@@ -209,7 +210,8 @@ bool VulkanCompute::EnsureGemvActDevice(size_t inBytes, size_t outBytes) {
         // duration of a token.  A legacy host-pointer GEMV request must not
         // replace that storage with a 1x1 scratch arena.
         if (backend_->ForwardArenaInitialized()) return false;
-        if (!backend_->EnsureForwardArena(hidden, hidden, 1, 1, 1, 1, 1)) return false;
+        const uint32_t width = (std::max)(hidden, rows);
+        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
         if (backend_->ArenaNormed().size < inBytes ||
             backend_->ArenaResidual().size < outBytes) {
             return false;
