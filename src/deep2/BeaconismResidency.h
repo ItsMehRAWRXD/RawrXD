@@ -177,6 +177,9 @@ public:
     // G08: predictive prefetch — record an access and return predicted next block.
     uint64_t recordAccess(const BlockId& id) {
         std::lock_guard<std::mutex> lk(mu_);
+        // History is speculative metadata, not a residency reservation.
+        if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)
+            history_.erase(history_.begin());
         auto& hist = history_[id];
         hist.push_back(id.recordIndex);
         if (hist.size() > 16) hist.pop_front();
@@ -446,6 +449,7 @@ private:
                 if (rit->second.device == -1) slot.ramUsed -= rit->second.bytes; else slot.vramUsed -= rit->second.bytes;
                 need -= (rit->second.bytes > need) ? need : rit->second.bytes;
                 auto next = lru_.erase(rit->second.lru);
+                history_.erase(rit->first);
                 resident_.erase(rit);
                 evictions_++;
                 it = std::make_reverse_iterator(next);
@@ -466,7 +470,7 @@ private:
                     if (r != resident_.end() && r->second.refcount == 0 && !r->second.pending && r->second.device == d) {
                         used -= r->second.bytes;
                         if (d == -1) slot.ramUsed = used; else slot.vramUsed = used;
-                        lru_.erase(r->second.lru); resident_.erase(r); evictions_++; evicted = true; break;
+                        lru_.erase(r->second.lru); history_.erase(r->first); resident_.erase(r); evictions_++; evicted = true; break;
                     }
                 }
                 if (!evicted) break;
@@ -478,6 +482,7 @@ private:
     DeviceBudget hostBudget_{"host", 0, 0};
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;
     std::list<BlockId> lru_;
+    static constexpr size_t MaxHistoryEntries = 4096;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
     uint64_t generation_ = 0;
     uint64_t clock_ = 0;
