@@ -407,5 +407,21 @@ bool OutOfCoreRuntime::quiesce(){return flushAllDirty()==dirtyCount()&&validateA
 bool OutOfCoreRuntime::pinWindow(const std::vector<TensorId>&ids){std::vector<TensorId>done;for(auto id:ids){if(!pin(id)){for(auto x:done)unpin(x);return false;}done.push_back(id);}return true;}
 bool OutOfCoreRuntime::unpinWindow(const std::vector<TensorId>&ids){bool ok=true;for(auto id:ids)ok=unpin(id)&&ok;return ok;}
 bool OutOfCoreRuntime::prepareWindow(const std::vector<TensorId>&ids,Backend b){if(!ensureWindowBudget(ids,b))return false;if(!pinWindow(ids))return false;for(auto id:ids)if(!prepareForExecution(id,b)){unpinWindow(ids);return false;}return true;}
+\n
+size_t OutOfCoreRuntime::ramTargetBytes()const{return static_cast<size_t>(static_cast<double>(ramBudget())*ramPressureTarget());}
+size_t OutOfCoreRuntime::vramTargetBytes()const{return static_cast<size_t>(static_cast<double>(vramBudget())*vramPressureTarget());}
+size_t OutOfCoreRuntime::ramOverTargetBytes()const{const auto used=ramUsed(),target=ramTargetBytes();return used>target?used-target:0;}
+size_t OutOfCoreRuntime::vramOverTargetBytes()const{const auto used=vramUsed(),target=vramTargetBytes();return used>target?used-target:0;}
+bool OutOfCoreRuntime::pressureTargetsSatisfied()const{return ramOverTargetBytes()==0&&vramOverTargetBytes()==0;}
+size_t OutOfCoreRuntime::pinnedResidentBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isPinned(id)){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
+size_t OutOfCoreRuntime::unpinnedResidentBytes(Residency r)const{const auto all=residentBytes(r),pin=pinnedResidentBytes(r);return all>=pin?all-pin:0;}
+size_t OutOfCoreRuntime::totalDirtyBytes()const{size_t n=0;for(auto id:dirtyTensorIds()){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
+size_t OutOfCoreRuntime::totalCleanBytes()const{size_t n=0;for(auto id:cleanTensorIds()){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
+size_t OutOfCoreRuntime::storageBackedBytes()const{size_t n=0;for(auto id:tensorIds())if(isStorageBacked(id)){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
+size_t OutOfCoreRuntime::coherentBytes()const{size_t n=0;for(auto id:tensorIds())if(coherent(id)){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
+size_t OutOfCoreRuntime::incoherentCount()const{const auto all=tensorCount(),good=coherentCount();return all>=good?all-good:0;}
+size_t OutOfCoreRuntime::executableCount(Backend b)const{size_t n=0;for(auto id:tensorIds())n+=canExecute(id,b)?1:0;return n;}
+size_t OutOfCoreRuntime::admittedCount(Backend b)const{size_t n=0;for(auto id:tensorIds())n+=admit(id,b)?1:0;return n;}
+bool OutOfCoreRuntime::validateAllTensors()const{for(auto id:tensorIds())if(!validateTensor(id)||!validateStorageRange(id))return false;return validateAccounting()&&validateBudgets();}
 
 } // namespace rawrxd
