@@ -7105,6 +7105,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/rawr-reap-link-$<CONFIG>.txt"
         CONTENT "REAP=$<TARGET_PROPERTY:rawr-reap,LINK_LIBRARIES>\n")
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+    add_custom_command(TARGET rawr-reap POST_BUILD
+        COMMAND "${CMAKE_COMMAND}"
+            "-DREAP_EXECUTABLE=$<TARGET_FILE:rawr-reap>"
+            "-DREAP_REPO_ROOT=${CMAKE_SOURCE_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/RawrReapProvenance.cmake"
+        VERBATIM)
+
 endif()
 
 # REAP calibration is a source-backed prerequisite for any physical export.
