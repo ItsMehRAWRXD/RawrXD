@@ -11,6 +11,9 @@
 // cpu-run, not as a silent pretend-success.
 
 #include "quant_dot_dispatch.hpp"
+#if defined(_MSC_VER) && defined(_M_X64)
+#include "reap_weight_eight.hpp"
+#endif
 
 #include <map>
 #include <mutex>
@@ -927,6 +930,38 @@ bool DotF16On(int32_t device,
 // Runs a batched Q4_K GEMV over P token-position hidden vectors, loading the
 // output-weight matrix once and producing P logits vectors in one kernel
 // launch. Returns true if the GPU path executed, false if CPU fallback used.
+// Explicit CPU projection: true means native CPU output is complete, never GPU execution.
+bool DispatchNativePackedQ4K(
+    const void* weights, size_t weightBytes,
+    const float* input, size_t inputCount,
+    float* output, size_t outputCount,
+    size_t rows, size_t cols, size_t batch)
+{
+    g_receipt = Receipt{};
+#if defined(_MSC_VER) && defined(_M_X64)
+    if (!weights || !input || !output || !rows || !cols || !batch ||
+        cols % 256 || cols / 256 > UINT32_MAX || rows > UINT32_MAX ||
+        cols / 256 > SIZE_MAX / 144 ||
+        batch > SIZE_MAX / sizeof(float) / cols ||
+        batch > SIZE_MAX / sizeof(float) / rows ||
+        inputCount != batch * cols || outputCount != batch * rows ||
+        rows > weightBytes / ((cols / 256) * 144)) {
+        g_receipt.fallback_reason = "native Q4_K: invalid geometry or span";
+        return false;
+    }
+    for (size_t b = 0; b < batch; ++b)
+        ReapWeightProjection(static_cast<const uint8_t*>(weights),
+            input + b * cols, output + b * rows,
+            static_cast<unsigned>(cols / 256), static_cast<unsigned>(rows));
+    g_receipt.cpu_rows = batch * rows;
+    g_receipt.fallback_reason = "native packed Q4_K CPU projection";
+    return true;
+#else
+    g_receipt.fallback_reason = "native MASM Q4_K unavailable on this build";
+    return false;
+#endif
+}
+
 bool DispatchLmHeadBatchQ4K(
     const void* wBytes, size_t wBytesCount,
     const float* inputBatch, size_t inputBatchCount,

@@ -291,6 +291,13 @@ size_t BatchCapacity();
 // launch. This is the "batched GPU verification" primitive required by
 // speculative decoding (8 draft tokens ~1.16x cost per the EXL3/RDNA4 reference).
 // Returns true if the GPU path executed, false if CPU fallback was used.
+// Explicit CPU projection: true means native CPU output is complete, never GPU execution.
+bool DispatchNativePackedQ4K(
+    const void* weights, size_t weightBytes,
+    const float* input, size_t inputCount,
+    float* output, size_t outputCount,
+    size_t rows, size_t cols, size_t batch);
+
 bool DispatchLmHeadBatchQ4K(
     const void* wBytes, size_t wBytesCount,
     const float* inputBatch, size_t inputBatchCount,
