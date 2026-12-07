@@ -3,6 +3,16 @@
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $launcher = Join-Path $root 'STARTUP.ps1'
+# Parse the opt-in real GUI acceptance script in CI without starting a GUI.
+$guiSmoke = Join-Path $root 'scripts/verify_real_gui_startup.ps1'
+$parseTokens = $null
+$parseErrors = $null
+[void][System.Management.Automation.Language.Parser]::ParseFile(
+    $guiSmoke, [ref]$parseTokens, [ref]$parseErrors)
+if ($parseErrors.Count -gt 0) {
+    throw ("Native GUI smoke script contains syntax errors: " + ($parseErrors -join '; '))
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('rawrxd-startup-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
