@@ -2490,8 +2490,9 @@ endif()
 
 # HEXMAG_PARALLEL_WORKTREE_001 — HexMag parallel swarm execution certification.
 # Requires MASM (RAWR_HAS_MASM) and HexMag runtime sources.
-# Note: hexmag_finalize_policy is header-only (inline); hexmag_client is not yet implemented.
-if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_repeat_tuner_cert.cpp" AND
+# These certification targets use the present runtime/controller/oracle/MASM sources;
+# no hexmag_client translation unit is referenced by the target graph.
+if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_repeat_tuner_cert.cpp" AND
    EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_RepeatTuner.asm" AND
    EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_Swarm.asm" AND
    EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_runtime_controller.cpp" AND
