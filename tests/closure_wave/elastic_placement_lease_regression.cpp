@@ -45,6 +45,15 @@ int main() {
     if (lease.ready) {
         check(!manager.SetPlannedPlacement("placement-guard", 0, true),
               "reject placement mutation while borrowed");
+        // This must not re-enter tensorsMutex_ or evict the borrowed mapping.
+        manager.EvictAllHot();
+        check(manager.GetPlannedGpu("placement-guard") == 1,
+              "bulk eviction leaves borrowed placement unchanged");
+        check(manager.ValidateLease("placement-guard", lease.generation),
+              "bulk eviction does not revoke live generation pin");
+        manager.UnbindFromGpuCompute("placement-guard");
+        check(manager.ValidateLease("placement-guard", lease.generation),
+              "GPU unbind does not revoke an outstanding lease");
         check(manager.GetPlannedGpu("placement-guard") == 1,
               "rejected mutation preserves plan");
         check(manager.ReleaseTensorLease("placement-guard", lease.generation),
