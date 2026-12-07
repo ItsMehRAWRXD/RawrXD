@@ -71,6 +71,23 @@ int main() {
     MultiGpuLayerPlan empty{};
     ok &= require(Deep2MultiGpu_SlotForLayer(empty, 0) == -1,
                   "inactive plan has no implied device owner");
+    ok &= require(!Deep2MultiGpu_SlotIsCpu(empty, 8),
+                  "invalid CPU slot index cannot read beyond slot array");
+
+    DeviceManagerSnapshot duplicates = snap;
+    duplicates.deviceCount = 2;
+    duplicates.plan.openCount = 8;
+    for (unsigned i = 0; i < 8; ++i)
+        duplicates.plan.openIndexes[i] = static_cast<int>(i % 2);
+    duplicates.devices[0].dedicatedVram = UINT64_C(8) << 30;
+    duplicates.devices[1].dedicatedVram = UINT64_C(8) << 30;
+    MultiGpuLayerPlan deduplicated{};
+    ok &= require(Deep2MultiGpu_BuildContiguousPlan(
+                      duplicates, 3, 4096, deduplicated),
+                  "duplicated adapter IDs are accepted without duplicate ownership");
+    ok &= require(deduplicated.gpuSlotCount == 2 &&
+                  deduplicated.openIndexes[0] != deduplicated.openIndexes[1],
+                  "each planned GPU slot references a unique physical adapter");
     if (ok) std::puts("DEEP2_MULTI_GPU_PLAN_INVARIANTS=PASS");
     return ok ? 0 : 1;
 }
