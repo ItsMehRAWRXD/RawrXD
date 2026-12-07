@@ -171,6 +171,36 @@ public:
         return e.refcount || e.pending ? HeartbeatState::Active : HeartbeatState::Idle;
     }
 
+    // Event-driven decay: callers supply elapsed logical epochs, not a polling thread.
+    // Mandatory references and pending GPU work always override decay.
+    // This retires accounting only; physical owners must first retire their buffers.
+    uint64_t heartbeatStrength(const BlockId& id, uint64_t elapsedEpochs) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return 0;
+        const auto& e = it->second;
+        if (e.refcount || e.pending) return std::numeric_limits<uint64_t>::max();
+        return elapsedEpochs >= e.hits ? 0 : e.hits - elapsedEpochs;
+    }
+
+    // Explicit owner acknowledgement: do not retire a reservation solely on prediction.
+    bool retireDecayed(const BlockId& id, uint64_t elapsedEpochs, bool physicalRetired) {
+        if (!physicalRetired) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) { history_.erase(id); return true; }
+        const auto& e = it->second;
+        if (e.refcount || e.pending || elapsedEpochs < e.hits) return false;
+        auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if (e.device == -1) slot.ramUsed -= e.bytes;
+        else slot.vramUsed -= e.bytes;
+        lru_.erase(e.lru);
+        resident_.erase(it);
+        history_.erase(id);
+        ++evictions_;
+        return true;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
