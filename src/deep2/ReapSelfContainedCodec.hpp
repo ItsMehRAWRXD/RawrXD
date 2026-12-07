@@ -135,9 +135,34 @@ inline bool EncodeRle(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enc
     return true;
 }
 
+// Validate the entire token stream BEFORE writing any decoded bytes.
+// A malformed late token must not publish a partially reconstructed tensor.
+inline bool ValidateRleStream(const uint8_t* encoded, uint32_t encodedBytes,
+                             uint32_t decodedBytes) noexcept {
+    if (!encoded || !encodedBytes || !decodedBytes) return false;
+    uint32_t in = 0, at = 0;
+    while (at < decodedBytes) {
+        if (in >= encodedBytes) return false;
+        const uint8_t token = encoded[in++];
+        if (token & 0x80u) {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
+            if (in >= encodedBytes || count > decodedBytes - at) return false;
+            ++in;
+            at += count;
+        } else {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 1u;
+            if (count > decodedBytes - at || count > encodedBytes - in) return false;
+            in += count;
+            at += count;
+        }
+    }
+    return in == encodedBytes;
+}
+
 inline bool DecodeRle(const uint8_t* encoded, uint32_t encodedBytes,
                      uint8_t* out, uint32_t decodedBytes) {
     if (!DisjointCodecBuffers(encoded, encodedBytes, out, decodedBytes)) return false;
+    if (!ValidateRleStream(encoded, encodedBytes, decodedBytes)) return false;
     uint32_t in = 0, at = 0;
     while (at < decodedBytes) {
         if (in >= encodedBytes) return false;
@@ -210,9 +235,36 @@ inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enco
     return true;
 }
 
+// Full preflight checks every backward reference and decoded-length bound.
+// No output is touched until the complete stream has been validated.
+inline bool ValidateLzStream(const uint8_t* encoded, uint32_t encodedBytes,
+                            uint32_t decodedBytes) noexcept {
+    if (!encoded || !encodedBytes || !decodedBytes) return false;
+    uint32_t in = 0, at = 0;
+    while (at < decodedBytes) {
+        if (in >= encodedBytes) return false;
+        const uint8_t token = encoded[in++];
+        if ((token & 0x80u) == 0) {
+            const uint32_t count = static_cast<uint32_t>(token) + 1u;
+            if (count > decodedBytes - at || count > encodedBytes - in) return false;
+            in += count;
+            at += count;
+        } else {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
+            if (encodedBytes - in < 2u) return false;
+            const uint32_t distance = uint32_t(encoded[in]) | (uint32_t(encoded[in + 1]) << 8);
+            in += 2;
+            if (!distance || distance > at || count > decodedBytes - at) return false;
+            at += count;
+        }
+    }
+    return in == encodedBytes;
+}
+
 inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
                     uint8_t* out, uint32_t decodedBytes) {
     if (!DisjointCodecBuffers(encoded, encodedBytes, out, decodedBytes)) return false;
+    if (!ValidateLzStream(encoded, encodedBytes, decodedBytes)) return false;
     uint32_t in = 0, at = 0;
     while (at < decodedBytes) {
         if (in >= encodedBytes) return false;
