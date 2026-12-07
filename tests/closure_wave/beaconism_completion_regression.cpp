@@ -246,5 +246,34 @@ int main() {
     auto drained=pressure.accountingSnapshot();
     check(drained.reconciled&&drained.blocks==0&&drained.hostBytes==0,
           "post-pressure accounting fully drained");
+    // A three-tier owner retirement is all-or-nothing across host, GPU 0,
+    // and GPU 1. A stale receipt for either device cannot charge the others.
+    ResidencyScheduler dual;
+    dual.addDevice("gpu0",256,0);
+    dual.addDevice("gpu1",256,0);
+    check(dual.configureHostBudget(256),"DUAL retirement budgets");
+    const BlockId dHost{808,1}, dZero{808,2}, dOne{808,3};
+    uint64_t hGen=0,zGen=0,oGen=0;
+    check(dual.admit(dHost,64,-1,&hGen,true)==-1 && hGen,"DUAL host admission");
+    check(dual.admit(dZero,96,0,&zGen)==0 && zGen,"DUAL GPU0 admission");
+    check(dual.admit(dOne,128,1,&oGen)==1 && oGen,"DUAL GPU1 admission");
+    check(dual.releaseGeneration(dHost,hGen) &&
+          dual.releaseGeneration(dZero,zGen) &&
+          dual.releaseGeneration(dOne,oGen),"DUAL all owners released");
+    check(!dual.collapseRetired({{dHost,hGen},{dZero,zGen},{dOne,oGen+1}}),
+          "DUAL stale GPU1 retirement aborts all tiers");
+    const auto beforeDual = dual.accountingSnapshot();
+    check(beforeDual.reconciled && beforeDual.hostBytes==64 &&
+          beforeDual.deviceBytes.size()==2 &&
+          beforeDual.deviceBytes[0]==96 && beforeDual.deviceBytes[1]==128,
+          "DUAL rejected batch keeps exact host and both GPU charges");
+    check(dual.collapseRetired({{dHost,hGen},{dZero,zGen},{dOne,oGen}}),
+          "DUAL verified retirement commits once");
+    const auto afterDual = dual.accountingSnapshot();
+    check(afterDual.reconciled && afterDual.blocks==0 &&
+          afterDual.hostBytes==0 && afterDual.deviceBytes[0]==0 &&
+          afterDual.deviceBytes[1]==0,"DUAL retirement releases all three tiers");
+    check(!dual.collapseRetired({{dHost,hGen}}),
+          "DUAL repeated retirement cannot double charge");
     return failures?1:0;
 }

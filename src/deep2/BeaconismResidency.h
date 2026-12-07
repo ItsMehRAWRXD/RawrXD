@@ -339,6 +339,8 @@ public:
         const auto& e = it->second;
         if (e.generation != generation || e.refcount || e.pending ||
             elapsedEpochs < e.hits) return false;
+        if (e.device < -1 || (e.device >= 0 &&
+            static_cast<size_t>(e.device) >= devices_.size())) return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
         if ((e.device == -1 && slot.ramUsed < e.bytes) ||
             (e.device != -1 && slot.vramUsed < e.bytes)) return false;
@@ -473,7 +475,7 @@ public:
             lru_.erase(e.lru);
             resident_.erase(it);
             history_.erase(f.id);
-            ++evictions_;
+            if (evictions_ != UINT64_MAX) ++evictions_;
         }
         return true;
     }
