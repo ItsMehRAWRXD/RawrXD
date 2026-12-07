@@ -106,7 +106,8 @@ public:
     int admit(const BlockId& id, size_t bytes, int preferredDevice, uint64_t* generationOut=nullptr, bool hostOnly=false) {
         std::lock_guard<std::mutex> lk(mu_);
         if(generationOut)*generationOut=0;
-        if (!bytes) return -2;
+        // Zero is the unbound package sentinel, not a legitimate shared model identity.
+        if (!bytes || !id.packageId) return -2;
         auto it = resident_.find(id);
         if (it != resident_.end()) {
             if ((hostOnly&&it->second.device!=-1)||it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
@@ -245,6 +246,8 @@ public:
     // making predictive prefetch ineffective. No prediction reserves memory.
     // Zero means "no prediction"; positive strides up to 16 are bounded.
     uint64_t recordAccess(const BlockId& id) {
+        // Never keep speculative model history without an immutable package key.
+        if (!id.packageId) return 0;
         std::lock_guard<std::mutex> lk(mu_);
         if (memorylessAccessTracking_) return 0;
         if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)

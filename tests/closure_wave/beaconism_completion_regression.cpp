@@ -10,6 +10,22 @@ int main() {
     BlockId a{1,0}, b{1,1};
     int failures=0;
     auto check=[&](bool ok,const char* n){if(!ok){std::fprintf(stderr,"FAIL %s\n",n);++failures;}};
+    // BEA-01 / BEA-02: unbound source/package identities may not alias
+    // another model's resident data or predictor history.
+    ResidencyScheduler unbound;
+    check(unbound.configureHostBudget(4096),"unbound budget");
+    const BlockId invalid{0,77};
+    uint64_t rejectedGeneration=1234;
+    check(unbound.admit(invalid,128,-1,&rejectedGeneration,true)==-2 &&
+          rejectedGeneration==0,"unbound package identity rejected");
+    check(unbound.hostResidentBytes()==0 && unbound.residentBytes()==0,
+          "unbound identity leaves no residency accounting");
+    check(!unbound.locate(invalid).found,"unbound identity never becomes observable");
+    check(unbound.recordAccess(invalid)==0,"unbound predictor cannot retain transition");
+    check(unbound.admit(a,128,-1,&rejectedGeneration,true)==-1 &&
+          rejectedGeneration!=0,"bound package identity admitted");
+    check(unbound.releaseTemporaryHost(a,rejectedGeneration),
+          "bound package identity fully released");
     check(scheduler.admit(a,4096,0)==0,"initial admission");
     auto old=scheduler.locate(a);
     check(old.found && old.generation!=0,"generation observed");
