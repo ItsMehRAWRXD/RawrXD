@@ -1,0 +1,24 @@
+cmake_minimum_required(VERSION 3.20)
+project(RawrXDClosureWave LANGUAGES CXX)
+enable_testing()
+
+set(RAWRXD_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+foreach(test_name IN ITEMS
+    deep2_utf8_scalar_regression
+    deep2_adapter_identity_regression
+    beaconism_capacity_regression
+    reap_tensor_bounds_test
+)
+    add_executable(${test_name} "${RAWRXD_REPO_ROOT}/tests/${test_name}.cpp")
+    target_include_directories(${test_name} PRIVATE "${RAWRXD_REPO_ROOT}/src")
+    if(MSVC)
+        target_compile_options(${test_name} PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(${test_name} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME ${test_name} COMMAND ${test_name})
+endforeach()
