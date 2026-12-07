@@ -362,6 +362,29 @@ int main() {
             Chk(workerOk[t]==1, "stream concurrent worker exact reconstruction");
         sd.close();
     }
+    // Kicker B10: 15 stream-directory boundaries and output preservation checks.
+    {
+        StreamingDecoder index;
+        Chk(index.open(base),"directory indexed open");
+        Chk(index.recordCount==2000,"directory expected record count");
+        uint64_t lo=0,po=0;uint32_t dec=0,eb=0,ref=0;Enc enc{};
+        Chk(index.readRecord(0,lo,po,dec,eb,ref,enc),"directory first record readable");
+        Chk(lo==0,"directory first logical offset");
+        Chk(dec==4096,"directory first decoded bytes");
+        Chk(index.readRecord(1,lo,po,dec,eb,ref,enc),"directory second record readable");
+        Chk(lo==4096,"directory next logical offset");
+        Chk(dec==4096,"directory next decoded bytes");
+        Chk(index.readRecord(1999,lo,po,dec,eb,ref,enc),"directory last record readable");
+        Chk(lo==uint64_t(1999)*4096,"directory last logical offset");
+        Chk(!index.readRecord(2000,lo,po,dec,eb,ref,enc),"directory first out-of-range rejected");
+        std::vector<uint8_t> sentinel{1,2,3,4};
+        Chk(!index.resolve(2000,sentinel),"directory invalid resolution rejected");
+        Chk(sentinel==std::vector<uint8_t>({1,2,3,4}),"directory invalid resolution preserves output");
+        Chk(!index.resolve(UINT64_MAX,sentinel),"directory max identifier rejected");
+        index.close();
+        Chk(!index.resolve(0,sentinel) && sentinel==std::vector<uint8_t>({1,2,3,4}),
+            "directory closed resolution rejected without output mutation");
+    }
     // Reject a forged disk directory encoding before decoding any payload.
     {
         const std::string index = base + ".idx";
