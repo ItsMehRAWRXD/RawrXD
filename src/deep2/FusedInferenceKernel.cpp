@@ -384,4 +384,25 @@ bool FusedLayerKernel::ForwardStep(uint32_t token_id, uint32_t seq_pos,
     return true;
 }
 
+// ---- FusedLayerKernel: multi-token slingshot (212.3e) ----------------------
+// Sequential ForwardStep over base_pos..base_pos+num_tokens-1. Parity with
+// repeated single-token ForwardStep is guaranteed by construction (identical
+// KV cache accumulation and per-position logits).
+bool FusedLayerKernel::SlingShotForward(const uint32_t* token_ids,
+                                        uint32_t num_tokens, uint32_t base_pos,
+                                        float* output_logits) noexcept {
+    if (!token_ids || num_tokens == 0 || !output_logits || !HasValidWeights())
+        return false;
+    const uint32_t H = cfg_.hidden_dim;
+    const uint32_t vocab = w_lm_head_.empty()
+        ? 0 : static_cast<uint32_t>(w_lm_head_.size() / H);
+    if (vocab == 0) return false;
+    for (uint32_t i = 0; i < num_tokens; ++i) {
+        if (!ForwardStep(token_ids[i], base_pos + i,
+                         output_logits + static_cast<size_t>(i) * vocab, vocab))
+            return false;  // KV state remains consistent up to the failure point
+    }
+    return true;
+}
+
 } // namespace Deep2
