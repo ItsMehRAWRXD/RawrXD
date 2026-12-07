@@ -1564,6 +1564,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
     add_executable(strata_bridge_acceptance
         tools/strata_bridge_acceptance.cpp
         src/cpu_inference_engine_impl.cpp
+        src/agentic/BackendModifiers.cpp
         src/deep2/op_gdn.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/moe_timing_graph.cpp
@@ -3785,6 +3786,8 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
 
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_zero_mla_test.cpp")
         add_executable(reap_zero_mla_test tools/reap_zero_mla_test.cpp)
+        target_sources(reap_zero_mla_test PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp)
         target_link_libraries(reap_zero_mla_test PRIVATE rawrxd_gpu_compute)
         target_include_directories(reap_zero_mla_test PRIVATE
             ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
