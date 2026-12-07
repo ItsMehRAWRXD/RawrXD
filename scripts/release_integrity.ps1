@@ -24,6 +24,10 @@ if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
     }
     $p = Join-Path $ArtifactsDir $name
     if (!(Test-Path -LiteralPath $p -PathType Leaf)) { $fail += "MISSING artifact: $name"; continue }
+    $item = Get-Item -LiteralPath $p
+    if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      $fail += "EMPTY or redirected artifact: $name"; continue
+    }
     $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash
     if ($h -ne $digest) { $fail += "HASH MISMATCH: $name" }
   }
@@ -36,7 +40,11 @@ $receipts = @(
   (Join-Path $ReceiptsDir 'INTEGRATION_RECEIPT.txt')
 )
 foreach ($r in $receipts) {
-  if (!(Test-Path -LiteralPath $r -PathType Leaf) -or (Get-Item -LiteralPath $r).Length -eq 0) { $fail += "MISSING/empty receipt: $r" }
+  if (!(Test-Path -LiteralPath $r -PathType Leaf)) { $fail += "MISSING receipt: $r"; continue }
+  $item = Get-Item -LiteralPath $r
+  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -eq 0 -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $r -Raw))) {
+    $fail += "EMPTY or redirected receipt: $r"
+  }
 }
 
 # 3) Fail-closed promotion gate: CERTIFIED must remain 0 until all gates pass.
