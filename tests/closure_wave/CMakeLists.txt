@@ -29,6 +29,8 @@ endforeach()
 
 find_package(Threads REQUIRED)
 target_link_libraries(reap_selfcontained_codec_test PRIVATE Threads::Threads)
+# Architecture witness isolation regression spawns an independent native thread.
+target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
 
 add_executable(arch_witness_regression
     arch_witness_regression.cpp
