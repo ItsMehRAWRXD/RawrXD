@@ -361,6 +361,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     observers.add(cbOnMap_, entry.mappedBytes);
     ResidencyCounters::OnAcquire(entry.mappedBytes);
     ResidencyCounters::OnMap(entry.mappedBytes);
+    ResidencyCounters::OnRemap(entry.mappedBytes);
 
     outData = entry.data;
     outBytes = entry.tensorBytes;
