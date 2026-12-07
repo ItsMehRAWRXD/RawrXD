@@ -276,6 +276,9 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         return AcquireStatus::Failed;
     const uint64_t absoluteOffset =
         static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset;
+    if (absoluteOffset > std::numeric_limits<uint64_t>::max() - request.byteLength)
+        return AcquireStatus::Failed;
+    const uint64_t rangeEnd = absoluteOffset + request.byteLength;
     const size_t alignment = request.alignment;
     if ((alignment & (alignment - 1)) != 0)
         return AcquireStatus::Failed;
@@ -349,6 +352,7 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
             out.byteOffset = request.byteOffset;
             out.byteLength = request.byteLength;
             out.deviceSpans.reserve(spans.size());
+            uint64_t covered = absoluteOffset;
             for (size_t i = 0; i < spans.size(); ++i) {
                 const auto& s = spans[i];
                 if (s.lease < 0 || s.decodedBytes == 0 ||
@@ -358,6 +362,15 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
                     if (spans[j].lease == s.lease)
                         throw std::runtime_error("duplicate native device lease");
                 }
+                // A package span can include bytes outside the request
+                // (whole decoded block). Its intersection with the request
+                // must nevertheless extend coverage without gaps/overlap.
+                const uint64_t spanEnd = s.logicalOffset + s.decodedBytes;
+                const uint64_t begin = (std::max)(absoluteOffset, s.logicalOffset);
+                const uint64_t end = (std::min)(rangeEnd, spanEnd);
+                if (begin != covered || end <= begin)
+                    throw std::runtime_error("device spans do not cover requested range");
+                covered = end;
                 DeviceSpanRef r;
                 r.lease = s.lease;
                 r.logicalOffset = s.logicalOffset;
@@ -365,6 +378,8 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
                 out.deviceSpans.push_back(r);
                 owned.deviceLeases.push_back(s.lease);
             }
+            if (covered != rangeEnd)
+                throw std::runtime_error("device span coverage ends before range");
             std::lock_guard<std::mutex> lock(tensorsMutex_);
             if (!initialized_.load(std::memory_order_acquire) ||
                 shutdownRequested_.load(std::memory_order_acquire))
