@@ -538,7 +538,12 @@ inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
         r.enc = Enc::Lz; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
     case Enc::Entropy:
         EncodeEntropy(data, n, out.payload);
-        if (out.payload.empty()) return false;
+        if (out.payload.empty() || out.payload.size() > UINT32_MAX) { out.reset(); return false; }
+        {
+            std::vector<uint8_t> decoded(n);
+            if (!DecodeEntropy(out.payload.data(), static_cast<uint32_t>(out.payload.size()), decoded.data(), n) ||
+                std::memcmp(decoded.data(), data, n) != 0) { out.reset(); return false; }
+        }
         r.enc = Enc::Entropy; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
     case Enc::Bitpack:
     case Enc::Delta: {
@@ -565,7 +570,9 @@ inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
     default:
         return false;
     }
+    if (!ValidBlockEncoding(r.enc, r.decodedBytes, r.encodedBytes, r.ref)) { out.reset(); return false; }
     out.records.push_back(r);
+    out.logical = n;
     return true;
 }
 
