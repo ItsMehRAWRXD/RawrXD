@@ -18,7 +18,7 @@ $required = @(
     "source commit SHA",
     "source commit does not match checkout HEAD",
     "checkout source commit SHA",
-    "git -C $root diff --quiet HEAD --",
+    'git -C $root diff --quiet HEAD --',
     "GUI acceptance requires clean tracked source at checkout HEAD",
     "process alive but no top-level GUI window"
 )
