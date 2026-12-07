@@ -11687,15 +11687,17 @@ bool VulkanCompute::EnsureEntropyDecodePipeline() {
     sm.pCode = code.data();
     VkShaderModule mod = VK_NULL_HANDLE;
     if (vkCreateShaderModule(device_, &sm, nullptr, &mod) != VK_SUCCESS) return false;
-    // Dedicated 2-buffer descriptor layout (binding 0 = enc, 1 = dec).
-    VkDescriptorSetLayoutBinding b[2]{};
+    // Three descriptors: encoded words, decoded words, and explicit completion status.
+    VkDescriptorSetLayoutBinding b[3]{};
     b[0].binding = 0; b[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     b[0].descriptorCount = 1; b[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     b[1].binding = 1; b[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     b[1].descriptorCount = 1; b[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    b[2].binding = 2; b[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[2].descriptorCount = 1; b[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     VkDescriptorSetLayoutCreateInfo dl{};
     dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    dl.bindingCount = 2; dl.pBindings = b;
+    dl.bindingCount = 3; dl.pBindings = b;
     if (vkCreateDescriptorSetLayout(device_, &dl, nullptr, &entropySetLayout_) != VK_SUCCESS) {
         vkDestroyShaderModule(device_, mod, nullptr);
         return false;
@@ -11739,6 +11741,7 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
             }
             destroyBuffer(c.enc);
             destroyBuffer(c.dec);
+            destroyBuffer(c.status);
             c.encWords = c.decWords = 0;
         }
         entropyContexts_.clear();
@@ -11767,7 +11770,7 @@ bool VulkanCompute::EnsureEntropyContextsLocked() {
             return false;
         VkDescriptorPoolSize ps{};
         ps.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        ps.descriptorCount = 16;   // 8 sets x 2 storage-buffer bindings
+        ps.descriptorCount = 24;   // 8 sets x 3 storage-buffer bindings
         VkDescriptorPoolCreateInfo dpci{};
         dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
@@ -11886,6 +11889,22 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
         }
         destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
     }
+    // Every leased context owns a fresh completion word. A completed fence alone
+    // does not imply that the shader decoded a complete, valid range stream.
+    if (ctx.status.size < sizeof(uint32_t)) {
+        DeviceBuf nb{};
+        if (!createBuffer(sizeof(uint32_t),
+                          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                          VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) {
+            ReleaseEntropyContext(ctxIdx); return -1;
+        }
+        destroyBuffer(ctx.status); ctx.status = nb;
+    }
+    const float pendingStatus = 0.0f; // zero bit-pattern is status=INCOMPLETE
+    if (!UploadVector(ctx.status, &pendingStatus, 1)) {
+        ReleaseEntropyContext(ctxIdx); return -1;
+    }
     stage("upload_begin", ctxIdx);
     if (!UploadVector(ctx.enc, paddedEnc.data(), encWords)) {
         stage("upload_fail", -1);
@@ -11902,15 +11921,18 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
         vkResetDescriptorPool(device_, ctx.descPool, 0);
         ReleaseEntropyContext(ctxIdx); return -1;
     }
-    VkDescriptorBufferInfo bi[2]{};
+    VkDescriptorBufferInfo bi[3]{};
     bi[0].buffer = ctx.enc.buffer; bi[0].offset = 0; bi[0].range = ctx.enc.size;
     bi[1].buffer = ctx.dec.buffer; bi[1].offset = 0; bi[1].range = ctx.dec.size;
-    VkWriteDescriptorSet w[2]{};
+    bi[2].buffer = ctx.status.buffer; bi[2].offset = 0; bi[2].range = sizeof(uint32_t);
+    VkWriteDescriptorSet w[3]{};
     w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = set; w[0].dstBinding = 0;
     w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[0].pBufferInfo = &bi[0];
     w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = set; w[1].dstBinding = 1;
     w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[1].pBufferInfo = &bi[1];
-    vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
+    w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[2].dstSet = set; w[2].dstBinding = 2;
+    w[2].descriptorCount = 1; w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[2].pBufferInfo = &bi[2];
+    vkUpdateDescriptorSets(device_, 3, w, 0, nullptr);
 
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VkCommandBufferAllocateInfo cai{};
@@ -12041,6 +12063,14 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
         // Commit the completion decision. Later cancellation is a no-op.
         ctx.generation = 0;
     }
+    // The explicit shader status guards against partial output on early return.
+    if (ok) {
+        float rawStatus = 0.0f;
+        uint32_t status = 0;
+        ok = DownloadVector(ctx.status, &rawStatus, 1);
+        if (ok) std::memcpy(&status, &rawStatus, sizeof(status));
+        ok = ok && status == 1u;
+    }
     if (ok && hostDst) {
         try {
             std::vector<float> padded((ctx.decBytes + 3) / 4);
@@ -12079,7 +12109,7 @@ VulkanCompute::EntropyBudget VulkanCompute::EntropyBudgetSnapshot() const {
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
     EntropyBudget b = entropyBudget_;
     b.poolBytes = 0;
-    for (const auto& c : entropyContexts_) b.poolBytes += c.enc.size + c.dec.size;
+    for (const auto& c : entropyContexts_) b.poolBytes += c.enc.size + c.dec.size + c.status.size;
     // G12: allocation-lifetime — device leases count toward the live budget.
     { std::lock_guard<std::mutex> ll(leaseMu_); for (const auto& l : deviceLeases_) b.poolBytes += l.buf.size; }
     if (b.budgetBytes == 0) b.budgetBytes = static_cast<size_t>(1) << 30;  // 1 GiB default
@@ -12094,7 +12124,7 @@ void VulkanCompute::SetEntropyBudgetBytes(size_t bytes) {
 size_t VulkanCompute::EntropyPoolBytes() const {
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
     size_t b = 0;
-    for (const auto& c : entropyContexts_) b += c.enc.size + c.dec.size;
+    for (const auto& c : entropyContexts_) b += c.enc.size + c.dec.size + c.status.size;
     return b;
 }
 
@@ -12206,6 +12236,14 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         ok = (wait == VK_SUCCESS) && !ctx.cancelled;
         // Commit the completion decision. Later cancellation is a no-op.
         ctx.generation = 0;
+    }
+    // The explicit shader status guards against partial output on early return.
+    if (ok) {
+        float rawStatus = 0.0f;
+        uint32_t status = 0;
+        ok = DownloadVector(ctx.status, &rawStatus, 1);
+        if (ok) std::memcpy(&status, &rawStatus, sizeof(status));
+        ok = ok && status == 1u;
     }
     vkDestroyFence(device_, ctx.fence, nullptr);
     if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
@@ -12437,6 +12475,16 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
                               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) { failStage = 2; break; }
             destroyBuffer(ctx.dec); ctx.dec = nb; ctx.decWords = decWords;
         }
+        if (ctx.status.size < sizeof(uint32_t)) {
+            DeviceBuf nb{};
+            if (!createBuffer(sizeof(uint32_t),
+                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nb)) { failStage = 13; break; }
+            destroyBuffer(ctx.status); ctx.status = nb;
+        }
+        const float pendingStatus = 0.0f;
+        if (!UploadVector(ctx.status, &pendingStatus, 1)) { failStage = 14; break; }
         if (!UploadVector(ctx.enc, paddedEnc.data(), encWords)) { failStage = 3; break; }
 
         VkDescriptorSet set = VK_NULL_HANDLE;
@@ -12446,15 +12494,18 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
         ai.descriptorSetCount = 1;
         ai.pSetLayouts = &entropySetLayout_;
         if (vkAllocateDescriptorSets(device_, &ai, &set) != VK_SUCCESS) { failStage = 4; break; }
-        VkDescriptorBufferInfo bi[2]{};
+        VkDescriptorBufferInfo bi[3]{};
         bi[0].buffer = ctx.enc.buffer; bi[0].offset = 0; bi[0].range = ctx.enc.size;
         bi[1].buffer = ctx.dec.buffer; bi[1].offset = 0; bi[1].range = ctx.dec.size;
-        VkWriteDescriptorSet w[2]{};
+    bi[2].buffer = ctx.status.buffer; bi[2].offset = 0; bi[2].range = sizeof(uint32_t);
+        VkWriteDescriptorSet w[3]{};
         w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[0].dstSet = set; w[0].dstBinding = 0;
         w[0].descriptorCount = 1; w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[0].pBufferInfo = &bi[0];
         w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[1].dstSet = set; w[1].dstBinding = 1;
         w[1].descriptorCount = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[1].pBufferInfo = &bi[1];
-        vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
+    w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[2].dstSet = set; w[2].dstBinding = 2;
+    w[2].descriptorCount = 1; w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[2].pBufferInfo = &bi[2];
+        vkUpdateDescriptorSets(device_, 3, w, 0, nullptr);
 
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkCommandBufferAllocateInfo cai{};
@@ -12515,6 +12566,11 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
         vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
         if (submit != VK_SUCCESS || wait != VK_SUCCESS) { failStage = (submit != VK_SUCCESS) ? 9 : 10; break; }
 
+        float rawStatus = 0.0f;
+        uint32_t status = 0;
+        if (!DownloadVector(ctx.status, &rawStatus, 1)) { failStage = 15; break; }
+        std::memcpy(&status, &rawStatus, sizeof(status));
+        if (status != 1u) { failStage = 16; break; }
         if (!DownloadVector(ctx.dec, paddedDec.data(), decWords)) { failStage = 11; break; }
         std::memcpy(dec, paddedDec.data(), decBytes);
         ok = true;
