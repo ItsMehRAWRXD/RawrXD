@@ -2469,7 +2469,19 @@ static int selfContained(int argc, char** argv) {
     for (int i = 3; i < argc; ++i) {
         const std::string option = argv[i];
         if (option == "--output" && i + 1 < argc) output = argv[++i];
-        else if (option == "--block" && i + 1 < argc) blockBytes = std::stoull(argv[++i]) << 20;
+        else if (option == "--block" && i + 1 < argc) {
+            try {
+                const uint64_t mib = std::stoull(argv[++i]);
+                if (mib == 0 || mib > 64) {
+                    std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
+                    return 2;
+                }
+                blockBytes = mib * (1ull << 20);
+            } catch (const std::exception&) {
+                std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
+                return 2;
+            }
+        }
         else { std::cerr << "REAP_SELFCONTAINED_UNKNOWN_OPTION: " << option << "\n"; return 2; }
     }
     if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\n"; return 2; }
