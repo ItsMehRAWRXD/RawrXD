@@ -959,6 +959,7 @@ public:
     }
     uint64_t peakScratchBytes() const noexcept {return scratchPeak_.load();}
     uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
+    uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
@@ -1458,6 +1459,8 @@ private:
     bool memoryless_ = false;
 
     using Block = std::vector<uint8_t>;
+    std::shared_ptr<std::atomic<uint64_t>> liveBlockBytes_ =
+        std::make_shared<std::atomic<uint64_t>>(0);
     // BC02: per-block single-flight reconstruction registry. An owner decodes
     // the block outside the cache mutex; joiners wait on its condition variable
     // and share the immutable result. The cache mutex is never held while
@@ -1503,8 +1506,28 @@ private:
             bool decodedThisIdentity = false;
             try {
                 if (readRecord(i, r) && r.decodedBytes) {
-                    block = std::make_shared<Block>(r.decodedBytes);
-                    ok = decodeInto(i, block->data(), block->size(), 0);
+                    // Reserve output allocation for its entire shared lifetime.
+                    // The counter outlives the reader if a consumer retains a block.
+                    auto accounting = liveBlockBytes_;
+                    const uint64_t bytes = r.decodedBytes;
+                    auto used = accounting->load();
+                    bool admitted = false;
+                    while (used <= scratchBudget_ && bytes <= scratchBudget_ - used) {
+                        if (accounting->compare_exchange_weak(used, used + bytes)) {
+                            admitted = true;
+                            break;
+                        }
+                    }
+                    if (admitted) {
+                        Block* raw = nullptr;
+                        try { raw = new Block(r.decodedBytes); }
+                        catch (...) { accounting->fetch_sub(bytes); throw; }
+                        block = std::shared_ptr<Block>(raw, [accounting, bytes](Block* p) noexcept {
+                            delete p;
+                            accounting->fetch_sub(bytes);
+                        });
+                        ok = decodeInto(i, block->data(), block->size(), 0);
+                    }
                 }
             } catch (...) {
                 // Always reach single-flight completion and wake joiners.
