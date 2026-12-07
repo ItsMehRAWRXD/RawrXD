@@ -112,7 +112,15 @@ inline void Reset() {
 inline void NoteForwardEntered() { W().forwardEntered = 1; }
 inline void NoteUnsafe() { W().unsafeUsed = 1; }
 inline void NoteFallback() { W().fallbackUsed = 1; }
-inline void NoteRecurrentStateComplete() { W().recurrentComplete = 1; }
+inline void NoteRecurrentStateComplete() {
+    auto& w = W();
+    // An isolated recurrent callback before forward entry, or after an
+    // explicit fallback/unsafe path, is not independent production evidence.
+    if (w.forwardEntered.load(std::memory_order_acquire) &&
+        !w.fallbackUsed.load(std::memory_order_acquire) &&
+        !w.unsafeUsed.load(std::memory_order_acquire))
+        w.recurrentComplete = 1;
+}
 
 // Called only after a real attention forward pass produced a finite output
 // buffer of length n on the production decode path (no unsafe/fallback path).
