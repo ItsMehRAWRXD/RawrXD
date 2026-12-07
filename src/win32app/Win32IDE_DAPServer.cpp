@@ -536,9 +536,11 @@ void Win32IDE_DAPServer::handleEvaluate(DAPClientState& client, const DAP::Reque
 
 void Win32IDE_DAPServer::handleTerminate(DAPClientState& client, const DAP::Request& req)
 {
-    if (m_parentIDE) {
-        m_parentIDE->stopDebugging();
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, {}, "No active debug session");
+        return;
     }
+    m_parentIDE->stopDebugging();
     sendResponse(client, req.seq, true, {});
     broadcastTerminated();
 }
