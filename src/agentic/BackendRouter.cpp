@@ -303,22 +303,8 @@ InferenceResult BackendRouter::ChatSync(
 
     // Route to selected backend
     InferenceBackend* backend = GetBackendPtr(selected);
-    if (!backend) {
-        // If auto mode and primary failed, try fallback
-        if (m_mode.load() == BackendMode::Auto && selected == BackendKind::Deep2) {
-            if (failover_info) {
-                failover_info->did_failover = true;
-                failover_info->original_backend = BackendKind::Deep2;
-                failover_info->failover_backend = BackendKind::Ollama;
-                failover_info->failover_reason = "Deep2 backend unavailable; routing to Ollama";
-            }
-            backend = GetBackendPtr(BackendKind::Ollama);
-            selected = BackendKind::Ollama;
-        }
-        if (!backend) {
-            return InferenceResult::Error("No backend available");
-        }
-    }
+    // Selection already verifies the fallback's health; never bypass that gate.
+    if (!backend) return InferenceResult::Error("No backend available");
 
     RouteToBackend(selected, backend->GetConfig().model);
     CliTrace(selected == BackendKind::Ollama ? "ChatSync:ollama" : "ChatSync:deep2");
@@ -354,21 +340,10 @@ bool BackendRouter::ChatStream(
     BackendKind selected = SelectBackendForRequest(failover_info);
 
     InferenceBackend* backend = GetBackendPtr(selected);
+    // Selection already verifies the fallback's health; never bypass that gate.
     if (!backend) {
-        if (m_mode.load() == BackendMode::Auto && selected == BackendKind::Deep2) {
-            if (failover_info) {
-                failover_info->did_failover = true;
-                failover_info->original_backend = BackendKind::Deep2;
-                failover_info->failover_backend = BackendKind::Ollama;
-                failover_info->failover_reason = "Deep2 backend unavailable; routing to Ollama";
-            }
-            backend = GetBackendPtr(BackendKind::Ollama);
-            selected = BackendKind::Ollama;
-        }
-        if (!backend) {
-            if (on_error) on_error("No backend available");
-            return false;
-        }
+        if (on_error) on_error("No backend available");
+        return false;
     }
 
     RouteToBackend(selected, backend->GetConfig().model);
@@ -406,15 +381,8 @@ InferenceResult BackendRouter::FIMSync(
     BackendKind selected = SelectBackendForRequest(failover_info);
 
     InferenceBackend* backend = GetBackendPtr(selected);
-    if (!backend) {
-        if (m_mode.load() == BackendMode::Auto && selected == BackendKind::Deep2) {
-            backend = GetBackendPtr(BackendKind::Ollama);
-            selected = BackendKind::Ollama;
-        }
-        if (!backend) {
-            return InferenceResult::Error("No backend available");
-        }
-    }
+    // Selection already verifies the fallback's health; never bypass that gate.
+    if (!backend) return InferenceResult::Error("No backend available");
 
     RouteToBackend(selected, backend->GetConfig().model);
     BackendConfig backend_config = backend->GetConfig();
@@ -447,15 +415,10 @@ bool BackendRouter::FIMStream(
     BackendKind selected = SelectBackendForRequest(failover_info);
 
     InferenceBackend* backend = GetBackendPtr(selected);
+    // Selection already verifies the fallback's health; never bypass that gate.
     if (!backend) {
-        if (m_mode.load() == BackendMode::Auto && selected == BackendKind::Deep2) {
-            backend = GetBackendPtr(BackendKind::Ollama);
-            selected = BackendKind::Ollama;
-        }
-        if (!backend) {
-            if (on_error) on_error("No backend available");
-            return false;
-        }
+        if (on_error) on_error("No backend available");
+        return false;
     }
 
     RouteToBackend(selected, backend->GetConfig().model);
