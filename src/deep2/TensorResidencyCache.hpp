@@ -167,7 +167,9 @@ public:
 
     // Register a shard path. Must be called before any acquire on that shard.
     bool register_shard(uint32_t idx, const std::string& path) {
-        if (idx >= shards_.size()) shards_.resize(idx + 1);
+        std::lock_guard<std::mutex> lk(m_);
+        if (idx < shards_.size() && shards_[idx].size != 0) return false;
+        if (idx >= shards_.size()) shards_.resize(static_cast<size_t>(idx) + 1);
         return shards_[idx].open(path);
     }
 
@@ -183,13 +185,14 @@ public:
         }
 
         // Bounds check: requested range must be within shard file (no overflow)
-        if (offset > shards_[shard_idx].size ||
+        if (bytes == 0 || offset > shards_[shard_idx].size ||
             bytes > shards_[shard_idx].size - offset) {
             return nullptr;
         }
 
         // Page-align the request (allocation granularity on Windows, page size on Unix)
         uint64_t pgsz = cfg_.page_size;
+        if (pgsz == 0 || (pgsz & (pgsz - 1)) != 0) return nullptr;
         uint64_t aligned_off = offset & ~(pgsz - 1);
         uint64_t delta = offset - aligned_off;
         if (bytes > (std::numeric_limits<uint64_t>::max)() - delta) return nullptr;
@@ -208,7 +211,9 @@ public:
             if (it->first.shard != shard_idx || it->first.aligned_offset != aligned_off ||
                 it->first.tensor_offset != offset || delta + bytes > it->second.map_len)
                 continue;
+            if (it->second.refcount == (std::numeric_limits<uint32_t>::max)()) return nullptr;
             it->second.refcount++;
+            ++diagnostics_.acquisitions;
             it->second.last_use = ++tick_;
             lru_.splice(lru_.begin(), lru_, it->second.lru_it);
             return &it->second;
@@ -249,8 +254,7 @@ public:
         m.refcount = 1;
         m.allocation_id = ++next_allocation_id_;
         m.generation = generation_;
-        ++diagnostics_.acquisitions;
-
+        
 #if defined(_WIN32)
         HANDLE fh = shards_[shard_idx].h;
         DWORD hi = (DWORD)(aligned_off >> 32);
@@ -277,10 +281,16 @@ public:
         auto lru_it = lru_.insert(lru_.begin(), key);
         auto ins = map_.emplace(key, std::move(m));
         if (!ins.second) {
-            unmap(ins.first->second);
+            // The new view has not been charged to resident_bytes_.
+#if defined(_WIN32)
+            UnmapViewOfFile(base);
+#else
+            ::munmap(base, static_cast<size_t>(map_len));
+#endif
             lru_.erase(lru_it);
             return nullptr;
         }
+        ++diagnostics_.acquisitions;
         resident_bytes_ += ins.first->second.map_len;
         ins.first->second.lru_it = lru_it;
         return &ins.first->second;
