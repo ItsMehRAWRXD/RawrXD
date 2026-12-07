@@ -305,14 +305,18 @@ public:
         --it->second.refcount;
     }
 
-    // Force unmap everything.
-    void clear() {
+    // Clear only when no mapping is pinned. Preserve all state on rejection.
+    bool clear() {
         std::lock_guard<std::mutex> lk(m_);
+        for (const auto& kv : map_) {
+            if (kv.second.refcount != 0) return false;
+        }
         for (auto& kv : map_) {
             unmap(kv.second);
         }
         map_.clear();
         lru_.clear();
+        return true;
     }
 
     size_t resident_count() const {
@@ -343,11 +347,11 @@ public:
         return true;
     }
 
-    void release_external(uint64_t bytes) {
-        if (bytes == 0) return;
+    bool release_external(uint64_t bytes) {
         std::lock_guard<std::mutex> lk(m_);
-        external_resident_bytes_ = bytes >= external_resident_bytes_
-            ? 0 : external_resident_bytes_ - bytes;
+        if (bytes > external_resident_bytes_) return false;
+        external_resident_bytes_ -= bytes;
+        return true;
     }
 
     uint64_t external_resident_bytes() const {
