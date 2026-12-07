@@ -143,13 +143,21 @@ public:
         if (!open_ || !spans.empty()) return false;
         std::vector<DeviceSpan> internal;
         if (!reader_.decodeRangeToDevice(off, n, internal)) return false;
-        spans.reserve(internal.size());
-        for (const auto& s : internal) {
-            IPhysicalBackend::DeviceSpan o;
-            o.lease = s.lease;
-            o.logicalOffset = s.logicalOffset;
-            o.decodedBytes = s.decodedBytes;
-            spans.push_back(o);
+        // The reader returned owned leases.  Allocation/conversion failures
+        // must retire them instead of leaking residency and GPU resources.
+        try {
+            spans.reserve(internal.size());
+            for (const auto& s : internal) {
+                IPhysicalBackend::DeviceSpan o;
+                o.lease = s.lease;
+                o.logicalOffset = s.logicalOffset;
+                o.decodedBytes = s.decodedBytes;
+                spans.push_back(o);
+            }
+        } catch (...) {
+            spans.clear();  // no ownership escapes on a failed acquisition
+            for (const auto& s : internal) reader_.releaseDeviceLease(s.lease);
+            return false;
         }
         return true;
     }

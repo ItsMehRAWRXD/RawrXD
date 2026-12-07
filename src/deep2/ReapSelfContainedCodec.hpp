@@ -1645,6 +1645,15 @@ public:
     void setGpuUpload(std::function<int(const uint8_t*, size_t)> fn) { gpuUpload_ = std::move(fn); }
     void setGpuDecoderBatch(std::function<std::vector<int>(const std::vector<std::vector<uint8_t>>&, const std::vector<size_t>&)> fn) { gpuDecoderBatch_ = std::move(fn); }
     void setGpuLeaseRelease(std::function<void(int)> fn) { gpuLeaseRelease_ = std::move(fn); }
+    // Retire a device acquisition that could not be transferred to its caller.
+    // Keep the release callback encapsulated in the package reader.
+    void releaseDeviceLease(int lease) noexcept {
+        if (lease >= 0 && gpuLeaseRelease_) {
+            try { gpuLeaseRelease_(lease); } catch (...) {
+                std::fprintf(stderr, "[PKG_DEVICE] lease retirement failed: %d\n", lease);
+            }
+        }
+    }
     uint64_t recordCacheClock_ = 0;
 
     void recordCacheTrimLocked(size_t incoming=0) {
