@@ -2589,9 +2589,6 @@ static int selfContained(int argc, char** argv) {
     std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
 
-    struct TensorOut { std::string name; uint64_t blockStart = 0; uint32_t blockCount = 0; };
-    struct RecOut { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; uint8_t enc = 0; };
-    std::vector<TensorOut> index;
     uint64_t recordCount = 0;
     const std::string recordSpoolPath = tempOutput + ".records";
     struct SpoolCleanup {
@@ -2629,8 +2626,22 @@ static int selfContained(int argc, char** argv) {
     out.write(embeddedMetadata.data(), static_cast<std::streamsize>(embeddedMetadata.size()));
     put32(static_cast<uint32_t>(manifest["tensors"].size()));
     const std::streampos indexPos = out.tellp();
-    for (const auto& t : manifest["tensors"]) { const std::string n = t.value("name", std::string{}); put32(static_cast<uint32_t>(n.size())); out.write(n.data(), static_cast<std::streamsize>(n.size())); put64(0); put64(0); } // placeholder index (exact size)
+    if (indexPos == std::streampos(-1)) { std::cerr << "REAP_SELFCONTAINED_INDEX_POSITION_FAILED\\n"; return 5; }
+    std::streamoff indexCursor = 0;
+    for (const auto& t : manifest["tensors"]) {
+        const std::string n = t.value("name", std::string{});
+        put32(static_cast<uint32_t>(n.size()));
+        out.write(n.data(), static_cast<std::streamsize>(n.size()));
+        put64(0); put64(0);
+        if (n.size() > static_cast<size_t>((std::numeric_limits<std::streamoff>::max)()) - 20 ||
+            indexCursor > (std::numeric_limits<std::streamoff>::max)() -
+                static_cast<std::streamoff>(20 + n.size())) {
+            std::cerr << "REAP_SELFCONTAINED_INDEX_SIZE_OVERFLOW\\n"; return 4;
+        }
+        indexCursor += static_cast<std::streamoff>(20 + n.size());
+    }
     const std::streampos payloadStart = out.tellp();
+    indexCursor = 0;
     if (!out || indexPos == std::streampos(-1) || payloadStart == std::streampos(-1) ||
         payloadStart < indexPos) {
         std::cerr << "REAP_SELFCONTAINED_HEADER_INDEX_WRITE_FAILED\n";
@@ -2652,7 +2663,8 @@ static int selfContained(int argc, char** argv) {
         if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > static_cast<uint64_t>(sourceSize)) { std::cerr << "REAP_TENSOR_RANGE_INVALID: " << name << "\\n"; return 4; }
         src.seekg(static_cast<std::streamoff>(offset));
         if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
-        TensorOut t; t.name = name; t.blockStart = recordCount;
+        const std::streampos tensorIndexEntry = indexPos + indexCursor;
+        const uint64_t tensorBlockStart = recordCount;
         uint64_t remaining = bytes;
         uint64_t tensorDecoded = 0;
         while (remaining) {
@@ -2754,33 +2766,22 @@ static int selfContained(int argc, char** argv) {
             std::cerr << "REAP_SELFCONTAINED_STREAM_POSITION_MISMATCH tensor=" << name << "\\n";
             return 5;
         }
-        const uint64_t tensorRecordCount = recordCount - t.blockStart;
-        if (tensorRecordCount > UINT32_MAX) {
-            std::cerr << "REAP_RECORD_COUNT_OVERFLOW\\n";
+        const uint64_t tensorRecordCount = recordCount - tensorBlockStart;
+        if (tensorRecordCount > UINT32_MAX ||
+            name.size() > static_cast<size_t>((std::numeric_limits<std::streamoff>::max)()) - 20 ||
+            indexCursor > (std::numeric_limits<std::streamoff>::max)() -
+                static_cast<std::streamoff>(20 + name.size())) {
+            std::cerr << "REAP_RECORD_COUNT_OR_INDEX_OFFSET_OVERFLOW\\n";
             return 4;
         }
-        t.blockCount = static_cast<uint32_t>(tensorRecordCount);
-        index.push_back(t);
+        out.seekp(tensorIndexEntry + static_cast<std::streamoff>(4 + name.size()));
+        if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_SEEK_FAILED: " << name << "\\n"; return 5; }
+        put64(tensorBlockStart);
+        put64(tensorRecordCount);
+        if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_WRITE_FAILED: " << name << "\\n"; return 5; }
+        indexCursor += static_cast<std::streamoff>(20 + name.size());
     }
 
-    // Write the real index.
-    out.seekp(indexPos);
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_SEEK_FAILED\n"; return 5; }
-    for (const auto& t : index) {
-        if (t.name.empty() || t.name.size() > UINT32_MAX ||
-            t.name.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)())) {
-            std::cerr << "REAP_SELFCONTAINED_INDEX_NAME_SIZE_INVALID\\n";
-            return 4;
-        }
-        put32(static_cast<uint32_t>(t.name.size()));
-        out.write(t.name.data(), static_cast<std::streamsize>(t.name.size()));
-        put64(t.blockStart);
-        put64(t.blockCount);
-        if (!out) {
-            std::cerr << "REAP_SELFCONTAINED_INDEX_WRITE_FAILED: " << t.name << "\n";
-            return 5;
-        }
-    }
     // Publish the fixed-width record directory from a disk spool. This keeps
     // RAM independent of the number of encoded blocks in the model.
     if (recordCount > UINT32_MAX || recordCount > UINT64_MAX / 29 ||
@@ -2925,7 +2926,7 @@ static int selfContained(int argc, char** argv) {
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
-    const uint64_t packageBytes = payloadBytes + recordCount * 29 + index.size() * 32 + 64;
+    const uint64_t packageBytes = payloadBytes + recordCount * 29 + manifest["tensors"].size() * 32 + 64;
     std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
               << "\",\"manifest\":" << json_quote(manifestPath)
               << ",\"package\":" << json_quote(output)
