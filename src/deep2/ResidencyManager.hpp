@@ -239,6 +239,11 @@ private:
 
     // Thread safety
     mutable std::mutex mutex_;
+    std::mutex prefetchMutex_;
+    std::vector<std::future<void>> prefetchFutures_;
+    bool prefetchClosing_ = false;
+    static constexpr size_t MaxPrefetchTasks = 64;
+    void StopPrefetch() noexcept;
 
     // Counter callbacks (optional, for ResidencyCounters integration)
     std::function<void(size_t)> cbOnAcquire_;
@@ -327,23 +332,6 @@ inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::str
     });
 }
 
-inline bool ResidencyManager::PrefetchAsync(const std::string& name) {
-    // Fire-and-forget: launch async acquisition but don't wait
-    auto fut = std::async(std::launch::async, [this, name]() {
-        AcquireLease(name);
-    });
-    // Detach by moving to a static storage (simplified; production would use a thread pool)
-    static std::vector<std::future<void>> s_prefetchFutures;
-    s_prefetchFutures.push_back(std::move(fut));
-    // Prune completed futures occasionally
-    if (s_prefetchFutures.size() > 64) {
-        s_prefetchFutures.erase(
-            std::remove_if(s_prefetchFutures.begin(), s_prefetchFutures.end(),
-                [](const std::future<void>& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }),
-            s_prefetchFutures.end());
-    }
-    return true;
-}
 
 } // namespace Deep2
 

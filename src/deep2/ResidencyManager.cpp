@@ -49,7 +49,47 @@ public:
 // ============================================================================
 ResidencyManager::~ResidencyManager()
 {
+    StopPrefetch();
     Shutdown();
+}
+
+void ResidencyManager::StopPrefetch() noexcept
+{
+    std::vector<std::future<void>> pending;
+    {
+        std::lock_guard<std::mutex> lock(prefetchMutex_);
+        prefetchClosing_ = true;
+        pending.swap(prefetchFutures_);
+    }
+    for (auto& task : pending)
+        if (task.valid()) task.wait();
+}
+
+bool ResidencyManager::PrefetchAsync(const std::string& name)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!initialized_ || sources_.find(name) == sources_.end()) return false;
+    }
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    if (prefetchClosing_) return false;
+    prefetchFutures_.erase(
+        std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
+            [](std::future<void>& task) {
+                return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+            }), prefetchFutures_.end());
+    if (prefetchFutures_.size() >= MaxPrefetchTasks) return false;
+    try {
+        // Reserve before starting the worker: vector growth must not wait for
+        // an untracked worker while holding prefetchMutex_.
+        prefetchFutures_.reserve(prefetchFutures_.size() + 1);
+        prefetchFutures_.push_back(std::async(std::launch::async, [this, name] {
+            auto lease = AcquireLease(name);
+        }));
+    } catch (...) {
+        return false;
+    }
+    return true; // accepted for execution, not a completion receipt
 }
 
 bool ResidencyManager::Initialize(const ResidencyConfig& config)
