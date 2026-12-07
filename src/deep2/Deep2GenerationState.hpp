@@ -89,6 +89,15 @@ inline bool BeginDecodeWithKV(DecodeState& state, KVCachePosition& cache,
 {
     if (firstToken < 0 || promptLength == (std::numeric_limits<std::size_t>::max)())
         return false;
+    // A stale cache cannot be silently rebound to a fresh request. A live
+    // request may restart only when its current KV position is coherent.
+    if (state.initialized) {
+        if (state.position == (std::numeric_limits<std::size_t>::max)() ||
+            cache.position != state.position ||
+            cache.keyCount != state.position + 1) return false;
+    } else if (cache.position != 0 || cache.keyCount != 0) {
+        return false;
+    }
     if (!cache.set(promptLength)) return false;
     return state.tryBegin(promptLength, firstToken);
 }
