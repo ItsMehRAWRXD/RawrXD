@@ -34,6 +34,26 @@ bool writeFixture(const std::filesystem::path& p, uint8_t value) {
             static_cast<std::streamsize>(b.size()));
     return static_cast<bool>(o);
 }
+// Two real on-disk RAW records exercise device lease ownership across
+// adjacent spans without a physical GPU. GPU callbacks are simulated, but
+// the production PackageReader and actual REAPSC parser are used.
+bool writeTwoRecordFixture(const std::filesystem::path& p) {
+    std::vector<uint8_t> b{'R','E','A','P','S','C'};
+    u32(b,2); u64(b,0);
+    u32(b,1); u32(b,3);
+    b.insert(b.end(), {'r','a','w'});
+    u64(b,0); u64(b,2);
+    for (unsigned i=0;i<16;++i) b.push_back(static_cast<uint8_t>(i+17));
+    for (unsigned i=0;i<2;++i) {
+        u64(b,uint64_t(i)*8); u64(b,uint64_t(i)*8);
+        u32(b,8); u32(b,8); u32(b,0); b.push_back(0);
+    }
+    u32(b,2);
+    std::ofstream o(p,std::ios::binary|std::ios::trunc);
+    o.write(reinterpret_cast<const char*>(b.data()),
+            static_cast<std::streamsize>(b.size()));
+    return static_cast<bool>(o);
+}
 void setMemoryless(bool enabled) {
 #ifdef _WIN32
     _putenv_s("RAWRXD_REAPSELF_MEMORYLESS",enabled?"1":"");
@@ -91,6 +111,61 @@ int main() {
     verify(second,57,false,"reopened different package must not reuse stale scope");
     verify(first,11,true,"memoryless package host reservation must admit");
     verify(second,57,true,"memoryless reopen must be exact and scoped");
+    // Exact GPU-lease identity admission and rollback using the real package
+    // parser; no Vulkan device is claimed by these CPU-only callback fixtures.
+    setMemoryless(false);
+    const auto two=fixture.root/"two-records.reap";
+    check(writeTwoRecordFixture(two),"write two-record REAPSC package");
+    {
+        PackageReader deviceReader;
+        std::string error;
+        if (!deviceReader.open(two.string(),error)) {
+            std::fprintf(stderr,"FAIL two-record open: %s\n",error.c_str());
+            ++failures;
+        } else {
+            std::vector<PackageReader::DeviceSpan> spans;
+            check(!deviceReader.decodeRangeToDevice(0,0,spans) && spans.empty(),
+                  "open device reader rejects zero-length acquisition");
+            int releasedDuplicate=0;
+            deviceReader.setGpuLeaseRelease([&](int lease) {
+                if (lease==7) ++releasedDuplicate;
+            });
+            deviceReader.setGpuUpload([](const uint8_t*,size_t) {
+                return 7; // deliberately duplicated physical allocation ID
+            });
+            check(!deviceReader.decodeRangeToDevice(0,16,spans) &&
+                  spans.empty() && releasedDuplicate==1,
+                  "duplicate lease IDs fail atomically and retire once");
+
+            int nextLease=10;
+            std::vector<int> retired;
+            deviceReader.setGpuLeaseRelease([&](int lease){ retired.push_back(lease); });
+            deviceReader.setGpuUpload([&](const uint8_t*,size_t) {
+                return nextLease++;
+            });
+            int assembled=-1, attempted=0;
+            bool result=deviceReader.assembleRangeDevice(
+                0,16,[&](uint64_t, uint64_t,
+                          const std::vector<PackageReader::DeviceSpan>& parts) {
+                    ++attempted;
+                    return parts.size()==2 ? -1 : -1;
+                },assembled);
+            check(!result && assembled==-1 && attempted==1 &&
+                  retired.size()==2 && retired[0]==10 && retired[1]==11,
+                  "failed assembly retires each independently owned span");
+            retired.clear();
+            nextLease=20;
+            result=deviceReader.assembleRangeDevice(
+                0,16,[&](uint64_t,uint64_t,
+                          const std::vector<PackageReader::DeviceSpan>& parts) {
+                    return parts.empty() ? -1 : parts.front().lease;
+                },assembled);
+            check(!result && assembled==-1 && retired.size()==2 &&
+                  retired[0]==20 && retired[1]==21,
+                  "assembled multi-record output cannot alias a source lease");
+            deviceReader.close();
+        }
+    }
     setMemoryless(false);
     std::printf("REAPSELF_BEACONISM_SCOPE_FAIL=%d\n",failures);
     return failures?1:0;
