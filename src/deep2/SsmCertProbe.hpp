@@ -42,6 +42,7 @@ struct Frame {
 
 void enable(bool on);
 bool enabled();
+bool overflowed();
 void clear();
 void resetSeq();
 std::uint32_t seqStep();
