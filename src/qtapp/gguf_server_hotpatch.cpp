@@ -617,7 +617,15 @@ PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t i
         extent > static_cast<size_t>(m_modelData.size()) - base)
         return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
     const size_t absolute = base + indexOffset;
-    if (!newValue.isEmpty()) std::memcpy(m_modelData.data() + absolute, newValue.constData(), length);
+    if (length != 0) {
+        const size_t writeEnd = absolute + length;
+        for (const auto& region : m_lockedRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (absolute < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8019, "Weight write intersects a locked model memory region");
+        }
+        std::memcpy(m_modelData.data() + absolute, newValue.constData(), length);
+    }
     m_stats.bytesPatched += static_cast<qint64>(length);
     if (!newValue.isEmpty()) m_stats.patchesApplied++;
     qInfo() << "[GGUFServerHotpatch] Modified weight for tensor:" << tensorName << "at offset:" << indexOffset;
