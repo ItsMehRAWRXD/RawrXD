@@ -80,7 +80,11 @@ void DapService::runDebugLoop() {
         if (!WaitForDebugEvent(&ev, 100)) continue;
         switch (ev.dwDebugEventCode) {
             case CREATE_PROCESS_DEBUG_EVENT:
+                if (ev.u.CreateProcessInfo.hFile) CloseHandle(ev.u.CreateProcessInfo.hFile);
                 if (callbacks_.onOutput) callbacks_.onOutput(OutputChannel::Console, "process created\n");
+                break;
+            case LOAD_DLL_DEBUG_EVENT:
+                if (ev.u.LoadDll.hFile) CloseHandle(ev.u.LoadDll.hFile);
                 break;
             case EXCEPTION_DEBUG_EVENT: {
                 const bool first = ev.u.Exception.dwFirstChance != 0;
@@ -118,7 +122,8 @@ void DapService::setBreakpoint(const std::string& file, uint32_t line) {
 
 void DapService::stop() {
     running_ = false;
-    if (hProcess_) TerminateProcess(hProcess_, 0);
+    // A debugger attachment does not transfer process ownership.
+    if (hProcess_ && !attachedProcessId_) TerminateProcess(hProcess_, 0);
     if (dbgThread_.joinable()) dbgThread_.join();
     if (attachedProcessId_) { DebugActiveProcessStop(attachedProcessId_); attachedProcessId_ = 0; }
     if (hThread_) CloseHandle(hThread_);
