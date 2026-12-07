@@ -50,9 +50,19 @@ public:
         : vocabulary_(vocabulary), positions_(positions) {
         if (vocabulary == 0 || vocabulary > 1048576 || positions == 0) return;
         stream_.open(path, std::ios::binary | std::ios::trunc);
+        if (stream_.is_open()) { path_ = path; ownsFile_ = true; }
         ready_ = static_cast<bool>(stream_) && WriteU32(stream_, CaptureMagic) &&
                  WriteU32(stream_, CaptureVersion) && WriteU32(stream_, vocabulary_) &&
                  WriteU32(stream_, positions_);
+    }
+
+    // Never leave an incomplete frame capture mistaken for release evidence.
+    ~CaptureWriter() {
+        if (stream_.is_open()) stream_.close();
+        if (ownsFile_ && !published_) {
+            std::error_code ec;
+            std::filesystem::remove(path_, ec);
+        }
     }
 
     bool Append(std::uint32_t position, std::uint32_t inputToken,
@@ -90,10 +100,14 @@ public:
         stream_.close();
         const bool closed = !stream_.fail();
         ready_ = false;
-        return flushed && closed;
+        published_ = flushed && closed;
+        return published_;
     }
 
 private:
+    std::filesystem::path path_;
+    bool ownsFile_ = false;
+    bool published_ = false;
     std::ofstream stream_;
     std::uint32_t vocabulary_ = 0;
     std::uint32_t positions_ = 0;
