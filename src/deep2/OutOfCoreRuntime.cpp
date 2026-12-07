@@ -225,7 +225,7 @@ size_t OutOfCoreRuntime::vramUsed() const {
 size_t OutOfCoreRuntime::ramBudget() const { std::lock_guard<std::mutex> l(mutex_); return ramBudgetBytes_; }
 size_t OutOfCoreRuntime::vramBudget() const { std::lock_guard<std::mutex> l(mutex_); return vramBudgetBytes_; }
 size_t OutOfCoreRuntime::tensorSize(TensorId id) const { std::lock_guard<std::mutex> l(mutex_); auto i=tensors_.find(id); return i==tensors_.end()?0:i->second.descriptor.size; }
-size_t OutOfCoreRuntime::residentBytes(Residency tier) const { std::lock_guard<std::mutex> l(mutex_); size_t n=0; for(auto& kv:tensors_) if(kv.second.residency==tier)n+=kv.second.descriptor.size; return n; }
+size_t OutOfCoreRuntime::residentBytes(Residency tier) const { std::lock_guard<std::mutex> l(mutex_); size_t n=0; for(const auto& kv:tensors_) if(kv.second.residency==tier){const auto z=kv.second.descriptor.size;if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;} return n; }
 size_t OutOfCoreRuntime::patchCount() const { std::lock_guard<std::mutex> l(mutex_); return patches_.size(); }
 bool OutOfCoreRuntime::canFitRAM(size_t b) const { std::lock_guard<std::mutex> l(mutex_); return !ramBudgetBytes_||b<=ramBudgetBytes_-std::min(ramUsed_,ramBudgetBytes_); }
 bool OutOfCoreRuntime::canFitVRAM(size_t b) const { std::lock_guard<std::mutex> l(mutex_); return !vramBudgetBytes_||b<=vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_); }
@@ -334,8 +334,8 @@ bool OutOfCoreRuntime::admitWindow(const std::vector<TensorId>&ids,Backend b)con
 std::vector<TensorId> OutOfCoreRuntime::lruOrder(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);std::vector<std::pair<uint64_t,TensorId>>p;for(auto&kv:tensors_)if(kv.second.residency==tier)p.push_back({kv.second.lastTouch,kv.first});std::sort(p.begin(),p.end());std::vector<TensorId>v;for(auto&x:p)v.push_back(x.second);return v;}
 std::vector<TensorId> OutOfCoreRuntime::dirtyTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(kv.second.dirty)v.push_back(kv.first);return v;}
 std::vector<TensorId> OutOfCoreRuntime::cleanTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(!kv.second.dirty)v.push_back(kv.first);return v;}
-size_t OutOfCoreRuntime::cleanResidentBytes(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)if(kv.second.residency==tier&&!kv.second.dirty)n+=kv.second.descriptor.size;return n;}
-size_t OutOfCoreRuntime::dirtyResidentBytes(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)if(kv.second.residency==tier&&kv.second.dirty)n+=kv.second.descriptor.size;return n;}
+size_t OutOfCoreRuntime::cleanResidentBytes(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(const auto&kv:tensors_)if(kv.second.residency==tier&&!kv.second.dirty){const auto z=kv.second.descriptor.size;if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::dirtyResidentBytes(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(const auto&kv:tensors_)if(kv.second.residency==tier&&kv.second.dirty){const auto z=kv.second.descriptor.size;if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 size_t OutOfCoreRuntime::spillCleanToNVMe(size_t target){size_t n=0;for(auto id:lruOrder(Residency::RAM)){if(n>=target)break;size_t b=tensorSize(id);if(!isDirty(id)&&markNVMe(id))n+=b;}return n;}
 size_t OutOfCoreRuntime::demoteGPUToRAM(size_t target){size_t n=0;for(auto id:lruOrder(Residency::VRAM)){if(n>=target)break;if(isPinned(id))continue;size_t b=tensorSize(id);if(demoteToRAM(id))n+=b;}return n;}
 bool OutOfCoreRuntime::applyPressurePolicy(double rh,double vh){if(vramBudgetBytes_&&vramPressure()>vh)demoteGPUToRAM(vramUsed_-size_t(vramBudgetBytes_*vh));if(ramBudgetBytes_&&ramPressure()>rh)spillCleanToNVMe(ramUsed_-size_t(ramBudgetBytes_*rh));return ramPressure()<=rh&&vramPressure()<=vh;}
@@ -344,7 +344,7 @@ bool OutOfCoreRuntime::pin(TensorId id){std::lock_guard<std::mutex>l(mutex_);aut
 bool OutOfCoreRuntime::unpin(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.pinned=false;return true;}
 bool OutOfCoreRuntime::isPinned(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.pinned;}
 size_t OutOfCoreRuntime::pinnedCount()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)n+=kv.second.pinned?1:0;return n;}
-size_t OutOfCoreRuntime::pinnedBytes()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)if(kv.second.pinned)n+=kv.second.descriptor.size;return n;}
+size_t OutOfCoreRuntime::pinnedBytes()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(const auto&kv:tensors_)if(kv.second.pinned){const auto z=kv.second.descriptor.size;if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 bool OutOfCoreRuntime::setPressureTargets(double r,double v){if(r<=0||r>1||v<=0||v>1)return false;std::lock_guard<std::mutex>l(mutex_);ramPressureTarget_=r;vramPressureTarget_=v;return true;}
 double OutOfCoreRuntime::ramPressureTarget()const{std::lock_guard<std::mutex>l(mutex_);return ramPressureTarget_;}
 double OutOfCoreRuntime::vramPressureTarget()const{std::lock_guard<std::mutex>l(mutex_);return vramPressureTarget_;}
@@ -421,7 +421,7 @@ size_t OutOfCoreRuntime::pinnedResidentBytes(Residency r)const{size_t n=0;for(au
 size_t OutOfCoreRuntime::unpinnedResidentBytes(Residency r)const{const auto all=residentBytes(r),pin=pinnedResidentBytes(r);return all>=pin?all-pin:0;}
 size_t OutOfCoreRuntime::totalDirtyBytes()const{size_t n=0;for(auto id:dirtyTensorIds()){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
 size_t OutOfCoreRuntime::totalCleanBytes()const{size_t n=0;for(auto id:cleanTensorIds()){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
-size_t OutOfCoreRuntime::storageBackedBytes()const{size_t n=0;for(auto id:tensorIds())if(isStorageBacked(id)){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
+size_t OutOfCoreRuntime::storageBackedBytes()const{size_t n=0;for(auto id:tensorIds())if(isStorageBacked(id)){const auto b=tensorSize(id);if(b>SIZE_MAX-n)return SIZE_MAX;n+=b;}return n;}
 size_t OutOfCoreRuntime::coherentBytes()const{size_t n=0;for(auto id:tensorIds())if(coherent(id)){const auto b=tensorSize(id);if(b>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=b;}return n;}
 size_t OutOfCoreRuntime::incoherentCount()const{const auto all=tensorCount(),good=coherentCount();return all>=good?all-good:0;}
 size_t OutOfCoreRuntime::executableCount(Backend b)const{size_t n=0;for(auto id:tensorIds())n+=canExecute(id,b)?1:0;return n;}
@@ -433,10 +433,10 @@ bool OutOfCoreRuntime::executeWindow(const std::vector<TensorId>&v,Backend b,Res
 bool OutOfCoreRuntime::touchWindow(const std::vector<TensorId>&v){for(auto id:v)if(!touch(id))return false;return true;}
 bool OutOfCoreRuntime::validateWindow(const std::vector<TensorId>&v)const{for(auto id:v)if(!validateTensor(id))return false;return true;}
 bool OutOfCoreRuntime::windowCoherent(const std::vector<TensorId>&v)const{for(auto id:v)if(!coherent(id))return false;return true;}
-size_t OutOfCoreRuntime::windowResidentBytes(const std::vector<TensorId>&v,Residency r)const{size_t n=0;for(auto id:v)if(residency(id)==r)n+=tensorSize(id);return n;}
-size_t OutOfCoreRuntime::windowDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isDirty(id))n+=tensorSize(id);return n;}
-size_t OutOfCoreRuntime::windowPinnedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isPinned(id))n+=tensorSize(id);return n;}
-size_t OutOfCoreRuntime::windowStorageBackedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isStorageBacked(id))n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::windowResidentBytes(const std::vector<TensorId>&v,Residency r)const{size_t n=0;for(auto id:v)if(residency(id)==r){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isDirty(id)){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowPinnedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isPinned(id)){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowStorageBackedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isStorageBacked(id)){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 bool OutOfCoreRuntime::flushWindow(const std::vector<TensorId>&v){return flushDirtyWindow(v);}
 bool OutOfCoreRuntime::patchWindow(const std::vector<TensorId>&v){for(auto id:v)if(!patchAndSync(id))return false;return true;}
 bool OutOfCoreRuntime::reloadWindow(const std::vector<TensorId>&v){for(auto id:v)if(!reloadAndPatch(id))return false;return true;}
@@ -549,8 +549,8 @@ bool OutOfCoreRuntime::persistWindowForRetirement(const std::vector<TensorId>&v,
 bool OutOfCoreRuntime::retireWindowChecked(const std::vector<TensorId>&v,Residency r){if(!canRetireWindow(v,r)||!persistWindowForRetirement(v,r))return false;return retireWindow(v,r);}
 bool OutOfCoreRuntime::windowCleanForNVMe(const std::vector<TensorId>&v)const{for(auto id:v)if(isDirty(id))return false;return true;}
 bool OutOfCoreRuntime::windowStorageReadyForNVMe(const std::vector<TensorId>&v)const{for(auto id:v)if(!isStorageBacked(id)||!validateStorageRange(id))return false;return storageReady();}
-size_t OutOfCoreRuntime::windowUnbackedDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isDirty(id)&&!isStorageBacked(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
-size_t OutOfCoreRuntime::windowBackedDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isDirty(id)&&isStorageBacked(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowUnbackedDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isDirty(id)&&!isStorageBacked(id)){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowBackedDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isDirty(id)&&isStorageBacked(id)){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 bool OutOfCoreRuntime::canAbortWithoutLoss(const std::vector<TensorId>&v)const{for(auto id:v)if(isDirty(id)&&residency(id)==Residency::VRAM&&!isStorageBacked(id))return false;return true;}
 bool OutOfCoreRuntime::abortWindowChecked(const std::vector<TensorId>&v){if(!canAbortWithoutLoss(v))return false;return abortWindow(v);}
 bool OutOfCoreRuntime::executeWindowDurable(const std::vector<TensorId>&v,Backend b,Residency r){if(v.empty()||windowHasDuplicates(v)||!prepareWindowChecked(v,b))return false;for(auto id:v)if(!executePrepared(id)){abortWindowChecked(v);return false;}return retireWindowChecked(v,r);}
@@ -604,7 +604,7 @@ bool OutOfCoreRuntime::runtimeCoherent()const{return invariantDeviceResidency()&
 bool OutOfCoreRuntime::runtimeDurable()const{return dirtyCount()==0&&invariantNoDirtyNVMe()&&invariantStorageRanges();}
 bool OutOfCoreRuntime::certifyRuntimeState()const{return runtimeCoherent()&&runtimeDurable()&&overBudgetBytes()==0;}
 
-size_t OutOfCoreRuntime::dirtyBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isDirty(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::dirtyBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isDirty(id)){const auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 size_t OutOfCoreRuntime::pinnedCount(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))n+=isPinned(id)?1:0;return n;}
 size_t OutOfCoreRuntime::storageBackedCount(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))n+=isStorageBacked(id)?1:0;return n;}
 size_t OutOfCoreRuntime::storageBackedBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isStorageBacked(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
@@ -616,7 +616,7 @@ std::vector<TensorId> OutOfCoreRuntime::unbackedDirtyTensorIds()const{std::vecto
 std::vector<TensorId> OutOfCoreRuntime::backedDirtyTensorIds()const{std::vector<TensorId>v;for(auto id:dirtyTensorIds())if(isStorageBacked(id))v.push_back(id);return v;}
 std::vector<TensorId> OutOfCoreRuntime::orphanDeviceBufferIds()const{std::vector<TensorId>v;for(auto id:tensorIds())if(hasDeviceBuffer(id)&&residency(id)!=Residency::VRAM)v.push_back(id);return v;}
 std::vector<PatchId> OutOfCoreRuntime::orphanPatchIds()const{std::vector<PatchId>v;for(auto id:patchIds())if(!hasTensor(patchTensor(id)))v.push_back(id);return v;}
-size_t OutOfCoreRuntime::patchBytes()const{size_t n=0;for(auto id:patchIds()){auto z=patchSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::patchBytes()const{size_t n=0;for(auto id:patchIds()){const auto z=patchSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
 size_t OutOfCoreRuntime::dirtyStorageBackedBytes()const{return windowBackedDirtyBytes(dirtyTensorIds());}
 size_t OutOfCoreRuntime::dirtyUnbackedBytes()const{return windowUnbackedDirtyBytes(dirtyTensorIds());}
 
