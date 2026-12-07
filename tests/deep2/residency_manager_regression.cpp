@@ -425,7 +425,38 @@ static void reentrant_lease_release() {
     check(m.GetActiveLeaseCount()==0 && m.GetTotalReleases()==2, "LEASE balanced");
 }
 
+static void session_accounting() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg), "SESSION initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "SESSION register");
+    auto a=m.AcquireLease("a");
+    check(a.valid(), "SESSION acquire");
+    check(m.GetPeakResidentBytes()==4096, "SESSION first peak");
+    m.Reset();
+    check(m.GetPeakResidentBytes()==4096 && m.GetTotalAcquires()==1, "SESSION pinned reset preserves stats");
+    a.release();
+    m.Reset();
+    check(m.GetCurrentResidentBytes()==0, "SESSION current reset");
+    check(m.GetPeakResidentBytes()==0, "SESSION peak reset");
+    check(m.GetTotalAcquires()==0 && m.GetTotalReleases()==0, "SESSION acquisition reset");
+    check(m.GetTotalRemaps()==0 && m.GetTotalEvictions()==0, "SESSION mapping reset");
+    check(m.GetRegisteredBytes()==4096, "SESSION registration retained");
+    auto b=m.AcquireLease("a");
+    check(b.valid() && m.GetPeakResidentBytes()==4096, "SESSION second peak");
+    b.release();
+    m.Shutdown();
+    check(m.GetRegisteredBytes()==0, "SESSION shutdown unregister");
+    check(m.Initialize(cfg), "SESSION reopen");
+    check(m.GetPeakResidentBytes()==0 && m.GetCurrentResidentBytes()==0, "SESSION fresh resident stats");
+    check(m.GetTotalAcquires()==0 && m.GetTotalReleases()==0 && m.GetTotalRemaps()==0 &&
+          m.GetTotalEvictions()==0, "SESSION fresh counters");
+}
+
 int main() {
+    session_accounting();
     reentrant_lease_release();
     async_session_contract();
     budget();
