@@ -33,7 +33,7 @@ enum class Arch : int {
 };
 
 inline std::atomic<int>& ArchState() {
-    static std::atomic<int> state{static_cast<int>(Arch::Unknown)};
+    static thread_local std::atomic<int> state{static_cast<int>(Arch::Unknown)};
     return state;
 }
 
@@ -57,7 +57,7 @@ struct Witness {
     std::atomic<int> productionDecodePath{0};
 };
 
-// Defined in MlaCertAuthority.cpp — one Witness per process (no ODR split).
+// Defined in MlaCertAuthority.cpp — thread-local witness (no ODR split).
 Witness& W();
 
 inline void Reset() {
@@ -138,7 +138,8 @@ struct ExecWitness {
 };
 
 inline ExecWitness& EW() {
-    static ExecWitness w;
+    // A successful streaming completion is never a cross-thread certificate.
+    static thread_local ExecWitness w;
     return w;
 }
 
