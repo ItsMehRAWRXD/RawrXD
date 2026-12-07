@@ -44,6 +44,27 @@ int main() {
           "same aggregate sizes and timestamps cannot hide shard rename");
     check(!validate(begin((root/"absent.gguf").string())),
           "missing model source fails closed");
+    // Identically sized and time-stamped case-sensitive POSIX files remain
+    // distinct model locations even though they differ only by case.
+#ifndef _WIN32
+    const auto upper=root/"Model.gguf", lower=root/"model.gguf";
+    check(write(upper,"ABCD")&&write(lower,"ABCD"),"case-sensitive fixtures");
+    const auto stamp=fs::last_write_time(upper,ec);
+    if (!ec) fs::last_write_time(lower,stamp,ec);
+    check(!ec && identify_file_locator(upper.string()).locatorHash !=
+                 identify_file_locator(lower.string()).locatorHash,
+          "POSIX case-sensitive model paths cannot alias");
+#endif
+    const std::vector<TensorDigestItem> duplicateTensors{
+        {"blk.0.weight", 16, 16, 1024, 0, 0},
+        {"blk.0.weight", 16, 16, 1024, 0, 0}};
+    auto invalidDirectory=begin(root.string(),duplicateTensors);
+    check(!validate(invalidDirectory) && invalidDirectory.why=="INVALID_TENSOR_DIRECTORY",
+          "duplicate tensor geometry cannot certify provenance");
+    check(tensor_name_shape_hash({{"",1,1,4,0,0}})==0,
+          "empty tensor name rejected");
+    check(tensor_name_shape_hash({{"x",0,1,4,0,0}})==0,
+          "zero-row tensor shape rejected");
     const auto empty=root/"empty";
     fs::create_directory(empty,ec);
     auto emptyModel=begin(empty.string());
