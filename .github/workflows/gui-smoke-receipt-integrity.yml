@@ -1,0 +1,19 @@
+name: GUI smoke receipt integrity contracts
+on:
+  pull_request:
+    paths:
+      - 'scripts/closure/verify_gui_smoke_receipt.py'
+      - 'tests/closure_wave/test_gui_smoke_receipt.py'
+      - '.github/workflows/gui-smoke-receipt-integrity.yml'
+  workflow_dispatch:
+jobs:
+  gui-receipt-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run independent GUI smoke receipt validation tests
+        run: python3 -m unittest discover -s tests/closure_wave -p test_gui_smoke_receipt.py -v
