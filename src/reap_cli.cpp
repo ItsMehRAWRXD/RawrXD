@@ -2927,9 +2927,13 @@ static int selfContained(int argc, char** argv) {
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
-    const uint64_t indexBytes = static_cast<uint64_t>(embeddedMetadata.size());
-    const uint64_t packageBytes = payloadBytes + recordCount * 29 +
-        manifest["tensors"].size() * 32 + indexBytes + 64;
+    std::error_code packageSizeError;
+    const uint64_t packageBytes = fs::file_size(tempOutput, packageSizeError);
+    if (packageSizeError) {
+        std::cerr << "REAP_SELFCONTAINED_PACKAGE_SIZE_QUERY_FAILED: "
+                  << packageSizeError.message() << "\\n";
+        exact = false;
+    }
     std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
               << "\",\"manifest\":" << json_quote(manifestPath)
               << ",\"package\":" << json_quote(output)
