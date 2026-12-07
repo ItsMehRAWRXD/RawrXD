@@ -147,5 +147,18 @@ class GitOverlapTest(unittest.TestCase):
                 '--peer', 'second-peer', '--fail-on-overlap'])
         self.assertEqual(status, 3)
 
+
+    def test_dirty_checkout_rejected_without_mutation(self):
+        (self.repo / 'untracked.txt').write_text('local edit\\n', encoding='utf-8')
+        before = run(self.repo, 'status', '--porcelain')
+        exit_code = module.main(['--repo', str(self.repo), '--base', 'base',
+                                 '--head', 'proposed', '--require-clean-worktree'])
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(run(self.repo, 'status', '--porcelain'), before)
+
+    def test_clean_checkout_passes_strict_worktree_gate(self):
+        self.assertEqual(module.main(['--repo', str(self.repo), '--base', 'base',
+                          '--head', 'proposed', '--require-clean-worktree']), 0)
+
 if __name__ == '__main__':
     unittest.main()
