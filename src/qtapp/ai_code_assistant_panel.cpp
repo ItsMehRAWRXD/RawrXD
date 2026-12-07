@@ -56,7 +56,9 @@ void AICodeAssistantPanel::setAssistant(AICodeAssistant *assistant)
         // Connect signals from assistant to panel using lambdas for signal signature compatibility
         connect(assistant_, &AICodeAssistant::suggestionReceived,
                 this, [this](const QString &text, const QString &type) {
-            // Store the suggestion
+            current_suggestion_.suggested_code = text;
+            current_suggestion_.original_code = original_code_display_ ? original_code_display_->toPlainText() : QString();
+            current_suggestion_.explanation.clear();
             suggestion_display_->setPlainText(text);
             apply_button_->setEnabled(true);
             progress_bar_->setVisible(false);
@@ -178,11 +180,17 @@ void AICodeAssistantPanel::setupUI()
 
 // Slots - AI Response
 
-void AICodeAssistantPanel::onSuggestionReady(const int dummy)
+void AICodeAssistantPanel::onSuggestionReady(const AICodeAssistant::CodeSuggestion &suggestion)
 {
-    // This slot matches the header signature but is not actually used.
-    // Signal connections are handled in setAssistant() using lambdas.
-    Q_UNUSED(dummy);
+    current_suggestion_ = suggestion;
+    if (original_code_display_) original_code_display_->setPlainText(suggestion.original_code);
+    if (suggestion_display_) suggestion_display_->setPlainText(suggestion.suggested_code);
+    if (explanation_display_) explanation_display_->setPlainText(suggestion.explanation);
+    if (apply_button_) apply_button_->setEnabled(!suggestion.suggested_code.isEmpty());
+    if (copy_button_) copy_button_->setEnabled(!suggestion.suggested_code.isEmpty());
+    if (export_button_) export_button_->setEnabled(!suggestion.suggested_code.isEmpty());
+    if (progress_bar_) progress_bar_->setVisible(false);
+    streaming_in_progress_ = false;
 }
 
 void AICodeAssistantPanel::onSuggestionStreaming(const QString &partial)
