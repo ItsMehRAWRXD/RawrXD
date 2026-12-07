@@ -793,6 +793,12 @@ PatchResult GGUFServerHotpatch::cloneTensor(const QString& sourceTensor, const Q
         destOffset > modelSize || destSize > modelSize - destOffset)
         return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
     if (sourceOffset == destOffset || sourceSize == 0) return PatchResult::ok("Tensor destination already matches source storage");
+    const size_t destEnd = destOffset + destSize;
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if (destOffset < regionEnd && region.first < destEnd)
+            return PatchResult::error(8019, "Tensor clone destination intersects a locked model memory region");
+    }
     const QByteArray source(m_modelData.constData() + sourceOffset, static_cast<int>(sourceSize));
     std::memcpy(m_modelData.data() + destOffset, source.constData(), sourceSize);
     m_stats.bytesPatched += static_cast<qint64>(sourceSize);
