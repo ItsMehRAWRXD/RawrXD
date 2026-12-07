@@ -191,6 +191,21 @@ public:
     bool isStorageBacked(TensorId id) const;
     std::uint64_t storageOffset(TensorId id) const;
     bool markClean(TensorId id);
+    bool flushDirty(TensorId id);
+    std::size_t flushAllDirty();
+    bool isDirty(TensorId id) const;
+    std::uint64_t lastTouch(TensorId id) const;
+    bool touch(TensorId id);
+    bool inspect(TensorId id, std::vector<std::uint8_t>& output) const;
+    bool inspectRange(TensorId id, std::uint64_t offset, std::size_t size, std::vector<std::uint8_t>& output) const;
+    bool overwrite(TensorId id, std::uint64_t offset, const void* data, std::size_t size);
+    bool reapplyPatches(TensorId id);
+    bool setPatchEnabled(PatchId id, bool enabled);
+    bool removePatch(PatchId id);
+    PatchId installPatch(const PatchRequest& request);
+    Residency residency(TensorId id) const;
+    std::size_t ramUsed() const;
+    std::size_t vramUsed() const;
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
