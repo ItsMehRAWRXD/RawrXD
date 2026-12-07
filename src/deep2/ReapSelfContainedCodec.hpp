@@ -1975,7 +1975,8 @@ public:
             std::vector<uint8_t> decoded;
             try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
             if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
-            const int acquired=gpuUpload_(decoded.data(),decoded.size());
+            int acquired=-1;
+            try { acquired=gpuUpload_(decoded.data(),decoded.size()); } catch (...) { return false; }
             if(acquired<0) return false;
             leaseOut=acquired;
             return true;
