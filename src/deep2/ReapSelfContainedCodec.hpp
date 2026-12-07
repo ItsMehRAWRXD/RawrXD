@@ -1629,8 +1629,19 @@ private:
                     blockCache_.emplace(i, std::move(ce));
                     trimCacheLocked();
                 }
-                if (ok)
-                    decodedThisIdentity = decodedBlocks_.insert(i).second;
+                if (ok) {
+                    // Keep the diagnostic uniqueness set bounded independently
+                    // of the package record count. The decode event counter
+                    // remains exact; this set only backs the unique-identity
+                    // diagnostic and is intentionally a bounded lower bound.
+                    constexpr size_t kMaxTrackedDecodedIdentities = 65536;
+                    if (decodedBlocks_.find(i) != decodedBlocks_.end()) {
+                        decodedThisIdentity = false;
+                    } else if (decodedBlocks_.size() < kMaxTrackedDecodedIdentities) {
+                        try { decodedThisIdentity = decodedBlocks_.insert(i).second; }
+                        catch (...) { decodedThisIdentity = false; }
+                    }
+                }
             }
             {
                 std::lock_guard<std::mutex> lk(entry->m);
