@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <unordered_set>
 #include <vector>
 
@@ -30,6 +31,13 @@ public:
         outstanding_.insert(a.lease);
         outstanding_.insert(b.lease);
         spans.push_back(a);
+        if (failAfterFirst_) {
+            failAfterFirst_ = false;
+            // Simulate a backend failure after transferring ownership of the
+            // first span. The manager must retire that partial acquisition.
+            outstanding_.erase(b.lease);
+            return false;
+        }
         spans.push_back(b);
         return true;
     }
@@ -42,11 +50,13 @@ public:
         return true;
     }
 
+    void FailAfterFirstSpan() { failAfterFirst_ = true; }
     size_t outstanding() const { return outstanding_.size(); }
     size_t released() const { return released_; }
 
 private:
     int nextLease_ = 100;
+    bool failAfterFirst_ = false;
     size_t released_ = 0;
     std::unordered_set<int> outstanding_;
 };
@@ -78,6 +88,24 @@ int main() {
     request.storageDomain = Deep2::ElasticResidencyManager::StorageDomain::Device;
     request.deviceId = 0;
 
+    Deep2::ElasticResidencyManager::RangeHandle rejected{};
+    auto invalid = request;
+    invalid.alignment = 3;
+    ok &= check(manager.AcquireRange(invalid, rejected) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "non-power-of-two range alignment rejected");
+    invalid = request;
+    invalid.byteLength = std::numeric_limits<uint64_t>::max();
+    ok &= check(manager.AcquireRange(invalid, rejected) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "overflow-size range rejected");
+    backend.FailAfterFirstSpan();
+    ok &= check(manager.AcquireRange(request, rejected) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "partial device-span acquisition reports failure");
+    ok &= check(backend.outstanding() == 0,
+                "partial device-span acquisition retires all ownership");
+
     Deep2::ElasticResidencyManager::RangeHandle handle{};
     const auto status = manager.AcquireRange(request, handle);
     ok &= check(status == Deep2::ElasticResidencyManager::AcquireStatus::Ready,
@@ -96,17 +124,23 @@ int main() {
     ok &= check(manager.RegisterTensor("still.open", 0, ~0u, 4096, 256,
                                        Deep2::TensorFormat::Q4_0, nullptr, 0),
                 "refused shutdown keeps manager initialized");
+    Deep2::ElasticResidencyManager::RangeHandle afterRefusal{};
+    ok &= check(manager.AcquireRange(request, afterRefusal) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Ready,
+                "refused shutdown retains an operating acquisition scheduler");
+    ok &= check(manager.ReleaseRange(afterRefusal.leaseId),
+                "new range acquired after refused shutdown is releasable");
 
     ok &= check(manager.ReleaseRange(handle.leaseId),
                 "release range retires backend device leases");
-    ok &= check(backend.outstanding() == 0 && backend.released() == 2,
+    ok &= check(backend.outstanding() == 0 && backend.released() == 5,
                 "all native device leases retired exactly once");
 
     manager.Shutdown();
     Deep2::ElasticResidencyManager::RangeHandle after{};
     ok &= check(manager.AcquireRange(request, after) ==
-                    Deep2::ElasticResidencyManager::AcquireStatus::NotFound,
-                "clean shutdown clears registered tensor state");
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "clean shutdown rejects new range acquisition");
 
     if (ok) std::cout << "ELASTIC_DEVICE_RANGE_OWNERSHIP_GATE=PASS\n";
     return ok ? 0 : 1;
