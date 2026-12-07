@@ -217,7 +217,10 @@ bool Win32IDE_DAPServer::startServer(uint16_t port)
     m_running = true;
     m_serverThread = std::thread([this]() { serverLoop(); });
 
-    m_parentIDE->appendToOutput("[DAP] Server started on 127.0.0.1:5678", "General", Win32IDE::OutputSeverity::Info);
+    if (m_parentIDE) {
+        m_parentIDE->appendToOutput("[DAP] Server started on 127.0.0.1:" + std::to_string(port),
+                                   "General", Win32IDE::OutputSeverity::Info);
+    }
     return true;
 }
 
