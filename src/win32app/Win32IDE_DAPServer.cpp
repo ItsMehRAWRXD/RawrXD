@@ -442,20 +442,16 @@ void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Req
 
 void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Request& req)
 {
-    int variablesReference = req.arguments.value("variablesReference", 0);
-
+    const int variablesReference = req.arguments.value("variablesReference", 0);
     json variables = json::array();
-    
-    // Production: query variables from debugger engine when active
-    if (m_parentIDE && m_parentIDE->isDebugActive()) {
-        // Debugger engine integration: retrieve variables for reference
-        // Note: Full debugger engine integration requires native debug symbols
-        // For now, return empty array - variables will be populated when debugger is attached
-        LOG_INFO("[DAP] Variables request for reference " + std::to_string(variablesReference));
+    if (m_parentIDE && m_parentIDE->isDebugActive() && (variablesReference == 1 || variablesReference == 0)) {
+        for (const auto& v : m_parentIDE->getDebugVariables()) {
+            json item; item["name"] = v.name; item["value"] = v.value; item["type"] = v.type;
+            item["variablesReference"] = v.children.empty() ? 0 : 1;
+            variables.push_back(item);
+        }
     }
-    
-    json body;
-    body["variables"] = variables;
+    json body; body["variables"] = variables;
     sendResponse(client, req.seq, true, body);
 }
 
