@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$ExePath,
-    [ValidateSet('x64','Win32')][string]$Arch = 'x64'
+    [ValidateSet('x64','Win32')][string]$Arch = 'x64',
+    [switch]$RequireGui
 )
 $ErrorActionPreference = 'Stop'
 try {
@@ -33,7 +34,8 @@ try {
         $sections = [BitConverter]::ToUInt16($hdr,6)
         $characteristics = [BitConverter]::ToUInt16($hdr,22)
         if ($sections -lt 1 -or $sections -gt 96 -or
-            ($characteristics -band 0x0002) -eq 0) {
+            ($characteristics -band 0x0002) -eq 0 -or
+            ($characteristics -band 0x2000) -ne 0) {
             throw 'invalid sections or missing executable-image flag'
         }
         $optionalSize = [BitConverter]::ToUInt16($hdr,20)
@@ -57,16 +59,35 @@ try {
             $subsystem -notin @(2,3)) {
             throw 'invalid executable entry point, image size or subsystem'
         }
+        # An IDE window smoke must not be satisfied by a console-only program.
+        # Keep the default permissive for legacy console-hosted IDE/CLI probes.
+        if ($RequireGui -and $subsystem -ne 2) {
+            throw 'Expected Windows GUI subsystem for native IDE acceptance'
+        }
         $sectionTable = [byte[]]::new(40 * [int]$sections)
         if ($stream.Read($sectionTable,0,$sectionTable.Length) -ne $sectionTable.Length) {
             throw 'incomplete PE section table'
         }
         $backedSection = $false
+        $entryBacked = $false
         for ($s=0; $s -lt $sections; ++$s) {
             $off = $s*40
+            $virtualSize = [BitConverter]::ToUInt32($sectionTable,$off+8)
+            $virtualAddr = [BitConverter]::ToUInt32($sectionTable,$off+12)
             $rawSize = [BitConverter]::ToUInt32($sectionTable,$off+16)
             $rawPtr = [BitConverter]::ToUInt32($sectionTable,$off+20)
             if ($rawSize -eq 0) { continue }
+            if ([uint64]$virtualAddr + [uint64]$virtualSize -gt [uint64]$imageSize) {
+                throw 'PE section virtual extent exceeds declared image size'
+            }
+            $executableFlags = [BitConverter]::ToUInt32($sectionTable,$off+36)
+            # The entrypoint must map to a file-backed executable section.
+            $mappedSpan = [uint64][math]::Max([double]$virtualSize,[double]$rawSize)
+            if ([uint64]$entryRva -ge [uint64]$virtualAddr -and
+                [uint64]$entryRva -lt [uint64]$virtualAddr + $mappedSpan -and
+                ($executableFlags -band 0x20000000) -ne 0) {
+                $entryBacked = $true
+            }
             if ($rawPtr -lt $sectionStart + 40 * $sections -or
                 $rawPtr -gt $stream.Length - $rawSize) {
                 throw 'PE section raw data out of bounds'
@@ -74,6 +95,7 @@ try {
             $backedSection = $true
         }
         if (-not $backedSection) { throw 'executable contains no file-backed section' }
+        if (-not $entryBacked) { throw 'PE entry point does not map to an executable section' }
     } finally { $stream.Dispose() }
     $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
     Write-Host "RAWRXD_NATIVE_BINARY_PATH=$($item.FullName)"
