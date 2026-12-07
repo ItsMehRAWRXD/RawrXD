@@ -2039,7 +2039,7 @@ public:
             const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
                 ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
-            if (recordEnd <= offset) continue;
+            if (!r.decodedBytes || recordEnd <= offset) continue;
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(rangeEnd, recordEnd);
             if (begin >= end) continue;
