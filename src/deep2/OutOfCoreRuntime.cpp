@@ -490,4 +490,20 @@ bool OutOfCoreRuntime::executeWorkingSet(const std::vector<TensorId>&v,Backend b
 bool OutOfCoreRuntime::canAdmitWorkingSet(const std::vector<TensorId>&v,Backend b)const{return admitWindow(v,b);}
 double OutOfCoreRuntime::workingSetPressure(const std::vector<TensorId>&v,Backend b)const{auto cap=b==Backend::CPU?ramBudget():vramBudget();return cap?double(windowBytes(v))/double(cap):0.0;}
 
+size_t OutOfCoreRuntime::windowAdditionalRAMBytes(const std::vector<TensorId>&v)const{return windowAdditionalBytes(v,Backend::CPU);}
+size_t OutOfCoreRuntime::windowAdditionalVRAMBytes(const std::vector<TensorId>&v)const{return windowAdditionalBytes(v,Backend::GPU);}
+size_t OutOfCoreRuntime::windowAlreadyRAMBytes(const std::vector<TensorId>&v)const{return windowResidentBytes(v,Residency::RAM);}
+size_t OutOfCoreRuntime::windowAlreadyVRAMBytes(const std::vector<TensorId>&v)const{return windowResidentBytes(v,Residency::VRAM);}
+size_t OutOfCoreRuntime::windowNVMeBytes(const std::vector<TensorId>&v)const{return windowResidentBytes(v,Residency::NVMe);}
+size_t OutOfCoreRuntime::windowMissingCount(const std::vector<TensorId>&v)const{return windowMissingIds(v).size();}
+size_t OutOfCoreRuntime::windowPinnedCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=isPinned(id)?1:0;return n;}
+size_t OutOfCoreRuntime::windowDirtyCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=isDirty(id)?1:0;return n;}
+size_t OutOfCoreRuntime::windowStorageBackedCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=isStorageBacked(id)?1:0;return n;}
+std::vector<TensorId> OutOfCoreRuntime::windowMissingIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(!hasTensor(id))o.push_back(id);return o;}
+std::vector<TensorId> OutOfCoreRuntime::windowMaterializationIds(const std::vector<TensorId>&v,Backend b)const{std::vector<TensorId>o;for(auto id:v)if(hasTensor(id)&&additionalBytes(id,b)>0)o.push_back(id);return o;}
+bool OutOfCoreRuntime::windowAllPresent(const std::vector<TensorId>&v)const{return windowMissingIds(v).empty();}
+bool OutOfCoreRuntime::windowAllStorageValid(const std::vector<TensorId>&v)const{for(auto id:v)if(isStorageBacked(id)&&!validateStorageRange(id))return false;return windowAllPresent(v);}
+bool OutOfCoreRuntime::windowAdmissionConsistent(const std::vector<TensorId>&v,Backend b)const{if(!windowAllPresent(v))return false;const auto n=windowAdditionalBytes(v,b);return admitWindow(v,b)==(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
+size_t OutOfCoreRuntime::windowReclaimRequired(const std::vector<TensorId>&v,Backend b)const{auto need=windowAdditionalBytes(v,b),free=b==Backend::GPU?freeVRAMBytes():freeRAMBytes();return need>free?need-free:0;}
+
 } // namespace rawrxd
