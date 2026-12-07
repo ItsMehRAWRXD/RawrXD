@@ -55,6 +55,15 @@ int main() {
             auto damaged=entropy.payload; damaged[0]=1;
             Chk(!DecodeEntropy(damaged.data(),static_cast<uint32_t>(damaged.size()),decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects noncanonical first byte");
             Chk(!DecodeEntropy(entropy.payload.data(),4,decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects truncated header");
+            std::vector<uint8_t> overlap((std::max)(entropy.payload.size(),source.size())+1,0);
+            std::memcpy(overlap.data(),entropy.payload.data(),entropy.payload.size());
+            const auto original=overlap;
+            Chk(!DecodeEntropy(overlap.data(),static_cast<uint32_t>(entropy.payload.size()),
+                               overlap.data(),static_cast<uint32_t>(source.size())) &&
+                overlap==original,"entropy rejects exact input/output alias without mutation");
+            Chk(!DecodeEntropy(overlap.data(),static_cast<uint32_t>(entropy.payload.size()),
+                               overlap.data()+1,static_cast<uint32_t>(source.size())) &&
+                overlap==original,"entropy rejects shifted overlap without mutation");
         }
     }
     // Exact entropy decoding across boundaries and data distributions.
