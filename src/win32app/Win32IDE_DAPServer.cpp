@@ -25,6 +25,7 @@
 #include <ws2tcpip.h>
 
 #include "Win32IDE.h"
+#include <fstream>
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <queue>
