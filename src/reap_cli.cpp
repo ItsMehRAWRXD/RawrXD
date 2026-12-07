@@ -2639,49 +2639,64 @@ static int selfContained(int argc, char** argv) {
         src.seekg(static_cast<std::streamoff>(offset));
         if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
         TensorOut t; t.name = name; t.blockStart = records.size();
-        Deep2::ReapSelf::Encoder enc;
         uint64_t remaining = bytes;
+        uint64_t tensorDecoded = 0;
         while (remaining) {
             const uint64_t chunk = (std::min)(remaining, static_cast<uint64_t>(buffer.size()));
             src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(chunk));
-            if (src.gcount() != static_cast<std::streamsize>(chunk)) { std::cerr << "REAP_ROM_READ_FAILED: " << name << "\n"; return 4; }
-            enc.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
-            remaining -= chunk;
-            if (totalDecoded > UINT64_MAX - chunk) { std::cerr << "REAP_DECODED_SIZE_OVERFLOW\\n"; return 4; }
-            totalDecoded += chunk;
-        }
-        if (enc.records.size() > UINT32_MAX ||
-            records.size() > static_cast<size_t>(UINT32_MAX) - enc.records.size()) {
-            std::cerr << "REAP_SELFCONTAINED_RECORD_COUNT_LIMIT\n";
-            return 4;
-        }
-        if (payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
-            enc.payload.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)()) ||
-            enc.payload.size() > UINT64_MAX - payloadBytes) {
-            std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SIZE_OVERFLOW\n";
-            return 5;
-        }
-        if (!enc.payload.empty()) {
-            out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
-            if (!out) { std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SEEK_FAILED\n"; return 5; }
-            out.write(reinterpret_cast<const char*>(enc.payload.data()), static_cast<std::streamsize>(enc.payload.size()));
-            if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\n"; return 5; }
-        }
-        for (const auto& r : enc.records) {
-            // Records address the original tensor-data coordinate space.  The
-            // physical backend can therefore satisfy the same shard/off/n
-            // requests against REAPSELF without a temporary GGUF.
-            if (r.payloadOffset > enc.payload.size() ||
-                r.encodedBytes > enc.payload.size() - r.payloadOffset ||
-                r.payloadOffset > UINT64_MAX - payloadBytes) {
-                std::cerr << "REAP_SELFCONTAINED_ENCODER_RECORD_RANGE_INVALID tensor=" << name << "\n";
+            if (src.gcount() != static_cast<std::streamsize>(chunk)) {
+                std::cerr << "REAP_ROM_READ_FAILED: " << name << "\\n";
                 return 4;
             }
-            RecOut ro; ro.logicalOffset = offset + r.logicalOffset;
+            // Encode and publish one bounded block at a time. The previous
+            // per-tensor Encoder retained every encoded block until the tensor
+            // finished, so peak payload memory scaled with tensor size.
+            Deep2::ReapSelf::Encoder blockEncoder;
+            blockEncoder.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
+            if (blockEncoder.records.size() != 1 ||
+                blockEncoder.records[0].decodedBytes != chunk ||
+                blockEncoder.records[0].payloadOffset > blockEncoder.payload.size() ||
+                blockEncoder.records[0].encodedBytes >
+                    blockEncoder.payload.size() - blockEncoder.records[0].payloadOffset) {
+                std::cerr << "REAP_SELFCONTAINED_BLOCK_ENCODER_INVARIANT_FAILED tensor=" << name << "\\n";
+                return 4;
+            }
+            if (records.size() >= UINT32_MAX ||
+                payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
+                blockEncoder.payload.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)()) ||
+                blockEncoder.payload.size() > UINT64_MAX - payloadBytes) {
+                std::cerr << "REAP_SELFCONTAINED_STREAM_LIMIT_EXCEEDED tensor=" << name << "\\n";
+                return 5;
+            }
+            if (!blockEncoder.payload.empty()) {
+                out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
+                if (!out) { std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SEEK_FAILED\\n"; return 5; }
+                out.write(reinterpret_cast<const char*>(blockEncoder.payload.data()),
+                          static_cast<std::streamsize>(blockEncoder.payload.size()));
+                if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\\n"; return 5; }
+            }
+            const auto& r = blockEncoder.records[0];
+            if (offset > UINT64_MAX - tensorDecoded ||
+                payloadBytes > UINT64_MAX - r.payloadOffset) {
+                std::cerr << "REAP_SELFCONTAINED_RECORD_OFFSET_OVERFLOW tensor=" << name << "\\n";
+                return 4;
+            }
+            RecOut ro;
+            ro.logicalOffset = offset + tensorDecoded + r.logicalOffset;
             ro.payloadOffset = payloadBytes + r.payloadOffset;
-            ro.decodedBytes = r.decodedBytes; ro.encodedBytes = r.encodedBytes;
-            ro.ref = r.ref; ro.enc = static_cast<uint8_t>(r.enc);
+            ro.decodedBytes = r.decodedBytes;
+            ro.encodedBytes = r.encodedBytes;
+            ro.ref = r.ref;
+            ro.enc = static_cast<uint8_t>(r.enc);
             records.push_back(ro);
+            payloadBytes += blockEncoder.payload.size();
+            remaining -= chunk;
+            tensorDecoded += chunk;
+            if (totalDecoded > UINT64_MAX - chunk) {
+                std::cerr << "REAP_DECODED_SIZE_OVERFLOW\\n";
+                return 4;
+            }
+            totalDecoded += chunk;
         }
         const std::streampos payloadEndPos = out.tellp();
         if (payloadEndPos == std::streampos(-1) || payloadEndPos < payloadStart) {
@@ -2695,9 +2710,16 @@ static int selfContained(int argc, char** argv) {
             std::cerr << "REAP_SELFCONTAINED_PAYLOAD_OFFSET_LIMIT\n";
             return 5;
         }
-        payloadBytes = static_cast<uint64_t>(payloadDelta);
-        if (enc.records.size() > UINT32_MAX || records.size() > UINT32_MAX - enc.records.size()) { std::cerr << "REAP_RECORD_COUNT_OVERFLOW\\n"; return 4; }
-        t.blockCount = static_cast<uint32_t>(enc.records.size());
+        if (static_cast<uint64_t>(payloadDelta) != payloadBytes) {
+            std::cerr << "REAP_SELFCONTAINED_STREAM_POSITION_MISMATCH tensor=" << name << "\\n";
+            return 5;
+        }
+        const size_t tensorRecordCount = records.size() - static_cast<size_t>(t.blockStart);
+        if (tensorRecordCount > UINT32_MAX) {
+            std::cerr << "REAP_RECORD_COUNT_OVERFLOW\\n";
+            return 4;
+        }
+        t.blockCount = static_cast<uint32_t>(tensorRecordCount);
         index.push_back(t);
     }
 
