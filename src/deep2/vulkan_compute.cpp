@@ -5867,9 +5867,11 @@ bool VulkanCompute::ensureWeightF32(
         return true;
     }
     if (!weights || !bytes) return false;
-    if (weightBudgetBytes_ && bytes > weightBudgetBytes_) return false;
-    if (!evictWeightCacheUntil(bytes)) return false;
-    if (!checkLiveHeapAdmission(bytes)) {
+    if (bytes > std::numeric_limits<size_t>::max() - 3u) return false;
+    const size_t padded = (bytes+3u)&~size_t(3u);
+    if (weightBudgetBytes_ && padded > weightBudgetBytes_) return false;
+    if (!evictWeightCacheUntil(padded)) return false;
+    if (!checkLiveHeapAdmission(padded)) {
         fprintf(stderr, "[WEIGHT_BUDGET_BLOCK] key=%llu live_headroom_insufficient need=%zu\n",
                 static_cast<unsigned long long>(key), bytes);
         return false;
@@ -5879,10 +5881,9 @@ bool VulkanCompute::ensureWeightF32(
     // of the allocation. Released automatically on every exit path (rollback on
     // failure; on success the bytes are committed to weightCacheBytes_ first, so
     // the reservation release does not double-count).
-    AllocReservation reservation(allocReservedBytes_, bytes);
+    AllocReservation reservation(allocReservedBytes_, padded);
 
     WeightCacheEntry e{};
-    size_t padded = (bytes+3u)&~size_t(3u);
     if (!createBuffer(padded,
                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                       VK_BUFFER_USAGE_TRANSFER_DST_BIT |
@@ -5893,13 +5894,13 @@ bool VulkanCompute::ensureWeightF32(
         destroyBuffer(e.buffer);
         return false;
     }
-    e.bytes=bytes; e.type=0; e.lastUse=weightUseClock_++;
+    e.bytes=padded; e.type=0; e.lastUse=weightUseClock_++;
     auto ins = weightCache_.emplace(key,std::move(e)).first;
     // P0-A: transfer reservation -> committed (W) atomically w.r.t. admission
     // (both under apiMu_). Release the reservation immediately before the commit
     // so there is no transient A+W double count.
     reservation.release();
-    weightCacheBytes_ += bytes;
+    weightCacheBytes_ += padded;
     ++weightUploads_;
     out=&ins->second.buffer;
     return true;
@@ -5950,13 +5951,15 @@ bool VulkanCompute::ensureWeightQuant(
         fprintf(stderr,"[EWB_Q4K] FAIL1 weights=%p bytes=%zu\n",weights,bytes);
         return false;
     }
-    if(weightBudgetBytes_ && bytes>weightBudgetBytes_) {
+    if (bytes > std::numeric_limits<size_t>::max() - 3u) return false;
+    const size_t padded = (bytes+3u)&~size_t(3u);
+    if(weightBudgetBytes_ && padded>weightBudgetBytes_) {
         fprintf(stderr,"[EWB_Q4K] FAIL2 budget=%zu bytes=%zu\n",weightBudgetBytes_,bytes);
         return false;
     }
 
     size_t headroom_before = deviceLocalHeapHeadroom();
-    bool evict_ok = evictWeightCacheUntil(bytes);
+    bool evict_ok = evictWeightCacheUntil(padded);
     if(!evict_ok) {
         size_t headroom_after = deviceLocalHeapHeadroom();
         fprintf(stderr,
@@ -5973,7 +5976,7 @@ bool VulkanCompute::ensureWeightQuant(
             weightBudgetBytes_, (int)memoryBudgetAvailable_);
         return false;
     }
-    if (!checkLiveHeapAdmission(bytes)) {
+    if (!checkLiveHeapAdmission(padded)) {
         size_t headroom_after = deviceLocalHeapHeadroom();
         fprintf(stderr,
             "Q4K_ADMISSION_FAIL"
@@ -5994,12 +5997,11 @@ bool VulkanCompute::ensureWeightQuant(
 
     // P0-A: reserve `bytes` against the strict physical budget for the duration
     // of the quantized allocation (mirrors ensureWeightF32). Released on every
-    // exit path (rollback on failure); on success weightCacheBytes_ += bytes
+    // exit path (rollback on failure); on success weightCacheBytes_ += padded
     // commits before the guard releases, so no transient A+W double count.
-    AllocReservation reservation(allocReservedBytes_, bytes);
+    AllocReservation reservation(allocReservedBytes_, padded);
 
     WeightCacheEntry e{};
-    size_t padded=(bytes+3u)&~size_t(3u);
     if(!createBuffer(padded,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
         VK_BUFFER_USAGE_TRANSFER_DST_BIT |
@@ -6015,11 +6017,11 @@ bool VulkanCompute::ensureWeightQuant(
         fprintf(stderr,"[EWB_Q4K] FAIL5 uploadToBuffer padded=%zu\n",padded);
         destroyBuffer(e.buffer); return false;
     }
-    e.bytes=bytes; e.type=type; e.lastUse=weightUseClock_++;
+    e.bytes=padded; e.type=type; e.lastUse=weightUseClock_++;
 
     auto ins=weightCache_.emplace(key,std::move(e)).first;
     reservation.release();
-    weightCacheBytes_+=bytes;
+    weightCacheBytes_ += padded;
     ++weightUploads_;
     out=&ins->second.buffer;
     return true;
