@@ -40,7 +40,7 @@ public:
     }
 };
 
-void runDapServiceTest() {
+bool runDapServiceTest() {
     std::cout << "========================================" << std::endl;
     std::cout << "Phase 24: DapService Validation Test" << std::endl;
     std::cout << "========================================" << std::endl;
@@ -52,11 +52,11 @@ void runDapServiceTest() {
     std::cout << "[TEST 1] Check initial state" << std::endl;
     if (service.state() != DapState::Disconnected) {
         std::cout << "[FAIL] Expected Disconnected, got " << StateToString(service.state()) << std::endl;
-        return;
+        return false;
     }
     if (service.isInitialized()) {
         std::cout << "[FAIL] Should not be initialized" << std::endl;
-        return;
+        return false;
     }
     std::cout << "[PASS] Initial state correct" << std::endl;
     std::cout << std::endl;
@@ -79,7 +79,7 @@ void runDapServiceTest() {
     std::cout << "[TEST 3] State string conversion" << std::endl;
     bool stateTestPass = true;
     for (auto state : {DapState::Disconnected, DapState::Initializing, 
-                       DapState::Running, DapState::Paused, DapState::Stopped}) {
+                       DapState::Running, DapState::Paused, DapState::Stopped, DapState::Ready, DapState::Terminated}) {
         const char* str = StateToString(state);
         DapState back = StringToState(str);
         if (back != state) {
@@ -87,6 +87,7 @@ void runDapServiceTest() {
             stateTestPass = false;
         }
     }
+    if (!stateTestPass) return false;
     if (stateTestPass) {
         std::cout << "[PASS] State string conversion works" << std::endl;
     }
@@ -104,11 +105,11 @@ void runDapServiceTest() {
     
     if (config.program != "C:\\test\\app.exe") {
         std::cout << "[FAIL] Program path not set correctly" << std::endl;
-        return;
+        return false;
     }
     if (config.args.size() != 2) {
         std::cout << "[FAIL] Args not stored correctly" << std::endl;
-        return;
+        return false;
     }
     std::cout << "[PASS] LaunchConfig structure works" << std::endl;
     std::cout << std::endl;
@@ -154,15 +155,15 @@ void runDapServiceTest() {
     
     if (!okResult.success || okResult.error != "") {
         std::cout << "[FAIL] Ok result incorrect" << std::endl;
-        return;
+        return false;
     }
     if (failResult.success || failResult.error != "Test error") {
         std::cout << "[FAIL] Fail result incorrect" << std::endl;
-        return;
+        return false;
     }
     if (!okResult) {
         std::cout << "[FAIL] bool operator failed" << std::endl;
-        return;
+        return false;
     }
     std::cout << "[PASS] DapResult works" << std::endl;
     std::cout << std::endl;
@@ -172,7 +173,7 @@ void runDapServiceTest() {
     auto& service2 = DapService::instance();
     if (&service != &service2) {
         std::cout << "[FAIL] Singleton returned different instances" << std::endl;
-        return;
+        return false;
     }
     std::cout << "[PASS] Singleton works" << std::endl;
     std::cout << std::endl;
@@ -184,9 +185,9 @@ void runDapServiceTest() {
     std::cout << std::endl;
     std::cout << "Phase 24 Status: Interface validated" << std::endl;
     std::cout << "Ready for UI integration" << std::endl;
+    return true;
 }
 
 int main() {
-    runDapServiceTest();
-    return 0;
+    return runDapServiceTest() ? 0 : 1;
 }
