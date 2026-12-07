@@ -2018,7 +2018,7 @@ public:
         };
         if (bytes == 0) return true;
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
-        if ((!gpuDecoderAsync_ && !gpuUpload_) ||
+        if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
             bytes > static_cast<uint64_t>(UINT32_MAX))
             { drtTrace("no_decoder_or_oversize"); return false; }
