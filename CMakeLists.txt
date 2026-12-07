@@ -8125,7 +8125,8 @@ endif()
 if(RAWRXD_BUILD_TESTS)
     add_executable(deep2_multi_gpu_plan_invariants
         tests/deep2_multi_gpu_plan_invariants.cpp
-        src/deep2/Deep2MultiGpuLayerPlan.cpp)
+        src/deep2/Deep2MultiGpuLayerPlan.cpp
+        src/deep2/Deep2MultiGpu_CostCut.cpp)
     target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_features(deep2_multi_gpu_plan_invariants PRIVATE cxx_std_17)
