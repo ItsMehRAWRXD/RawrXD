@@ -148,11 +148,13 @@ void ElasticResidencyManager::Shutdown() {
             liveTensorLeases += t.leaseCount.load(std::memory_order_acquire);
             inFlightOps += t.inFlightOps.load(std::memory_order_acquire);
         }
-        if (liveTensorLeases != 0 || inFlightOps != 0 || !rangeLeases_.empty()) {
+        if (liveTensorLeases != 0 || inFlightOps != 0 || !rangeLeases_.empty() ||
+            rangeAcquisitions_.load(std::memory_order_acquire) != 0) {
             fprintf(stderr,
                     "[ElasticResidencyManager] ERROR: refusing shutdown: tensor_leases=%zu "
-                    "in_flight=%zu range_leases=%zu\n",
-                    liveTensorLeases, inFlightOps, rangeLeases_.size());
+                    "in_flight=%zu range_leases=%zu pending_acquisitions=%zu\n",
+                    liveTensorLeases, inFlightOps, rangeLeases_.size(),
+                    rangeAcquisitions_.load(std::memory_order_relaxed));
             return;
         }
         shutdownRequested_.store(true, std::memory_order_release);
@@ -240,6 +242,16 @@ bool ElasticResidencyManager::RegisterTensor(
 }
 
 void ElasticResidencyManager::SetPhysicalBackend(vwa::IPhysicalBackend* backend) {
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (physicalBackend_ == backend) return;
+    // Native range handles retain this raw backend until release. Replacing it
+    // while either a handle or an unpublished physical read exists would turn
+    // those leases into dangling backend pointers.
+    if (!rangeLeases_.empty() ||
+        rangeAcquisitions_.load(std::memory_order_acquire) != 0) {
+        fprintf(stderr, "[ElasticResidencyManager] ERROR: backend change denied while range ownership is live\n");
+        return;
+    }
     physicalBackend_ = backend;
 }
 
@@ -271,28 +283,44 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
     if (requestedBytes > std::numeric_limits<size_t>::max() - (alignment - 1))
         return AcquireStatus::Failed;
 
+    // Claim an unpublished acquisition before touching the physical backend.
+    // Shutdown and SetPhysicalBackend examine this count under the same mutex.
+    vwa::IPhysicalBackend* backend = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        if (!initialized_.load(std::memory_order_acquire) ||
+            shutdownRequested_.load(std::memory_order_acquire))
+            return AcquireStatus::Failed;
+        rangeAcquisitions_.fetch_add(1, std::memory_order_acq_rel);
+        backend = physicalBackend_;
+    }
+    struct AcquisitionGuard {
+        std::atomic<size_t>& count;
+        ~AcquisitionGuard() { count.fetch_sub(1, std::memory_order_acq_rel); }
+    } guard{rangeAcquisitions_};
+
     // BOT12 ER11/ER13: device-native acquisition BEFORE host allocation. A
     // device request never allocates host memory or reads back; it publishes a
     // device-backed handle from ReadDeviceSpans. Strict-native fails closed when
     // the backend lacks native acquisition (no silent host fallback).
     if (request.storageDomain == StorageDomain::Device) {
-        if (!physicalBackend_ || !physicalBackend_->HasNativeDeviceAcquisition())
+        if (!backend || !backend->HasNativeDeviceAcquisition())
             return AcquireStatus::Failed;
         std::vector<vwa::IPhysicalBackend::DeviceSpan> spans;
-        const bool acquired = physicalBackend_->ReadDeviceSpans(
+        const bool acquired = backend->ReadDeviceSpans(
             tensor->shardId, absoluteOffset, request.byteLength, spans);
         if (!acquired || spans.empty()) {
             // Backends may have produced a partial owned span set before
             // reporting failure. Release anything already acquired.
             for (const auto& span : spans)
-                if (span.lease >= 0) physicalBackend_->ReleaseDeviceLease(span.lease);
+                if (span.lease >= 0) backend->ReleaseDeviceLease(span.lease);
             return AcquireStatus::Failed;
         }
         const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
         RangeLease owned;
         owned.bytes = static_cast<size_t>(request.byteLength);
         owned.storageDomain = StorageDomain::Device;
-        owned.backend = physicalBackend_;
+        owned.backend = backend;
         owned.deviceLeases.reserve(spans.size());
 
         try {
@@ -320,7 +348,7 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
                 throw std::runtime_error("duplicate device range lease");
         } catch (...) {
             for (const auto& s : spans)
-                if (s.lease >= 0) physicalBackend_->ReleaseDeviceLease(s.lease);
+                if (s.lease >= 0) backend->ReleaseDeviceLease(s.lease);
             out = {};
             return AcquireStatus::Failed;
         }
@@ -346,8 +374,8 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         std::memcpy(data, static_cast<const uint8_t*>(tensor->sourceData) + request.byteOffset,
                     static_cast<size_t>(request.byteLength));
         ok = true;
-    } else if (physicalBackend_) {
-        ok = physicalBackend_->Read(tensor->shardId,
+    } else if (backend) {
+        ok = backend->Read(tensor->shardId,
                                     absoluteOffset,
                                     request.byteLength, data);
     }
