@@ -221,4 +221,47 @@ row_done:
     pop rbx
     ret
 ReapWeightRow ENDP
+; void ReapWeightProjection(packed, activation, output, blocksPerRow, rows)
+PUBLIC ReapWeightProjection
+ReapWeightProjection PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    push r13
+    .pushreg r13
+    sub rsp, 32
+    .allocstack 32
+    .endprolog
+    mov rbx, rcx
+    mov rsi, rdx
+    mov rdi, r8
+    mov r12d, r9d
+    mov r13d, DWORD PTR [rsp+112]
+    test r13d, r13d
+    jz projection_done
+projection_row:
+    mov rcx, rbx
+    mov rdx, rsi
+    mov r8d, r12d
+    call ReapWeightRow
+    movss DWORD PTR [rdi], xmm0
+    imul rax, r12, 144
+    add rbx, rax
+    add rdi, 4
+    dec r13d
+    jnz projection_row
+projection_done:
+    add rsp, 32
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+ReapWeightProjection ENDP
 END
