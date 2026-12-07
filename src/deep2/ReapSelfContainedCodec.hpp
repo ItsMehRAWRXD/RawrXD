@@ -288,14 +288,15 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
         sumOut = v - remaining;
         return idx;
     };
-    for (int k = 0; k < 5; ++k) { uint8_t v=0; if(!nextByte(v)) return false; code=(code<<8)|v; }
+    for (int k = 0; k < 5; ++k) { uint8_t v=0; if(!nextByte(v) || (k == 0 && v != 0)) return false; code=(code<<8)|v; }
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
         if (!range) return false;
         const uint32_t v = code / range;
         uint32_t c = 0;
         int sym = bitFind(v, c);
-        if (sym > 255) { sym = 255; c = 0; for (int x = sym; x > 0; x -= x & -x) c += bit[x]; }
+        // An out-of-model code is malformed, not the final symbol.
+        if (sym > 255) return false;
         code -= static_cast<uint32_t>(c * range);
         range *= freq[sym];
         freq[sym] += 32; total += 32; bitUpdate(sym, 32);
