@@ -2490,6 +2490,14 @@ static int selfContained(int argc, char** argv) {
     }
     if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\n"; return 2; }
     if (blockBytes == 0 || blockBytes > (64ull << 20) || blockBytes > UINT32_MAX) { std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\n"; return 2; }
+    std::error_code manifestSizeError;
+    const uint64_t manifestBytes = fs::file_size(manifestPath, manifestSizeError);
+    constexpr uint64_t kManifestInputBudget = 256ull << 20;
+    if (manifestSizeError || manifestBytes == 0 || manifestBytes > kManifestInputBudget) {
+        std::cerr << "REAP_ROM_MANIFEST_SIZE_INVALID bytes=" << manifestBytes
+                  << " budget=" << kManifestInputBudget << "\\n";
+        return 4;
+    }
     std::ifstream in(manifestPath, std::ios::binary);
     if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
     json manifest;
