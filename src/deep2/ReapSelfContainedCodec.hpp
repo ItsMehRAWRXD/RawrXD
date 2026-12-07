@@ -2425,15 +2425,11 @@ public:
         // On failed assembly the input leases remain reader-owned.
         // Successful callbacks retain their existing ownership-transfer contract.
         try { assembled=fn(bytes,offset,spans); } catch (...) { assembled=-1; }
-        if(assembled<0) {
-            for (const auto& span : spans) {
-                if (span.lease >= 0) {
-                    try { gpuLeaseRelease_(span.lease); }
-                    catch (...) {
-                        std::fprintf(stderr, "[PKG_ASSEMBLE] lease retirement failed: %d\n", span.lease);
-                    }
-                }
-            }
+        if (assembled < 0) {
+            // A callback may partially allocate before returning failure.
+            // All input leases remain reader-owned until success, and a
+            // malformed duplicate may never cause a second retirement.
+            releaseUnique();
             return false;
         }
         leaseOut=assembled;
