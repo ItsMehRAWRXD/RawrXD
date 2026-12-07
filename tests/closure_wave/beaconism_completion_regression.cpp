@@ -176,5 +176,35 @@ int main() {
     check(transactional.accountingSnapshot().reconciled &&
           transactional.residentBytes()==0,
           "idle retirement is fully reconciled");
+    // Cross-tier atomic retirement: mismatched GPU ownership must leave
+    // both host records and device accounting unchanged.
+    ResidencyScheduler crossTier;
+    crossTier.addDevice("cross-tier GPU fixture",256,0);
+    check(crossTier.configureHostBudget(256),"cross-tier host budget");
+    const BlockId hostOne{61,1}, hostTwo{61,2}, gpuOne{61,3};
+    uint64_t h1=0,h2=0,d1=0;
+    check(crossTier.admit(hostOne,64,-1,&h1,true)==-1 && h1!=0,
+          "cross-tier host record one");
+    check(crossTier.admit(hostTwo,96,-1,&h2,true)==-1 && h2!=0,
+          "cross-tier host record two");
+    check(crossTier.admit(gpuOne,128,0,&d1)==0 && d1!=0,
+          "cross-tier device record");
+    check(crossTier.releaseGeneration(hostOne,h1) &&
+          crossTier.releaseGeneration(hostTwo,h2) &&
+          crossTier.releaseGeneration(gpuOne,d1),
+          "cross-tier release references");
+    check(!crossTier.collapseRetired({{hostOne,h1},{hostTwo,h2},{gpuOne,d1+1}}),
+          "incorrect GPU generation rolls back host retirement");
+    const auto unchanged=crossTier.accountingSnapshot();
+    check(unchanged.reconciled && unchanged.blocks==3 &&
+          unchanged.hostBytes==160 && unchanged.deviceBytes.size()==1 &&
+          unchanged.deviceBytes[0]==128,
+          "failed cross-tier batch preserves all accounting");
+    check(crossTier.collapseRetired({{hostOne,h1},{hostTwo,h2},{gpuOne,d1}}),
+          "cross-tier aggregate retirement committed");
+    const auto settled=crossTier.accountingSnapshot();
+    check(settled.reconciled && settled.blocks==0 && settled.hostBytes==0 &&
+          settled.deviceBytes[0]==0,
+          "cross-tier retirement balances host and device ledgers");
     return failures?1:0;
 }
