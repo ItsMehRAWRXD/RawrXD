@@ -817,6 +817,7 @@ bool DotBlocked(int kind,
             g_receipt.fallback_reason = "nvfp4 cpu fallback";
             return false;
         }
+        if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
         g_receipt.fallback_reason = "gpu unavailable and no Q8 activation buffer";
         return false;
     }
@@ -889,6 +890,7 @@ bool DotBlockedOn(int32_t device, int kind,
         : false;
     if (gpuOk) { g_receipt.used_gpu = true; g_receipt.gpu_rows = n_out; return true; }
     if (!q8_interleaved) {
+        if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
         g_receipt.fallback_reason = "gpu unavailable and no Q8 activation buffer";
         return false;
     }
