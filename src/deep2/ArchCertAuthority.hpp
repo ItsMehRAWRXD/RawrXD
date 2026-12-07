@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <string>
 
 namespace Deep2 {
@@ -122,9 +123,9 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
         finite = 0;
     }
     w.outputFinite = finite;
-    w.outputShapeValid = (n > 0) ? 1 : 0;
-    if (finite && n > 0 && w.unsafeUsed.load() == 0 && w.fallbackUsed.load() == 0)
-        w.productionDecodePath = 1;
+    w.outputShapeValid = (out && n > 0) ? 1 : 0;
+    w.productionDecodePath = (finite && out && n > 0 &&
+        w.unsafeUsed.load() == 0 && w.fallbackUsed.load() == 0) ? 1 : 0;
 }
 
 // Architecture-aware product seal. Never returns true for UNSUPPORTED, and
