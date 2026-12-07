@@ -1097,6 +1097,7 @@ public:
     uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
     uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
     uint64_t activeTransientBytes() const noexcept {return totalTransientBytes_->load();}
+    uint64_t recordCount() const noexcept { return recordCount_; }
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.

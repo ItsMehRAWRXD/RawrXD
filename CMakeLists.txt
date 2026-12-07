@@ -4283,6 +4283,25 @@ endforeach()
 
 message(STATUS "deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)")
 
+if(TARGET deep2_engine_lib AND RAWRXD_BUILD_TESTS AND Vulkan_FOUND AND
+   EXISTS "${CMAKE_SOURCE_DIR}/tests/reap_vulkan_dual_gpu_entropy_parity.cpp")
+    add_executable(reap_vulkan_dual_gpu_entropy_parity
+        tests/reap_vulkan_dual_gpu_entropy_parity.cpp)
+    target_include_directories(reap_vulkan_dual_gpu_entropy_parity PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR})
+    target_link_libraries(reap_vulkan_dual_gpu_entropy_parity PRIVATE deep2_engine_lib)
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(reap_vulkan_dual_gpu_entropy_parity PRIVATE Vulkan::Vulkan)
+    endif()
+    if(MSVC)
+        target_compile_options(reap_vulkan_dual_gpu_entropy_parity PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(reap_vulkan_dual_gpu_entropy_parity PRIVATE -std=c++20 -fexceptions)
+    endif()
+    add_test(NAME reap_vulkan_dual_gpu_entropy_parity
+             COMMAND reap_vulkan_dual_gpu_entropy_parity)
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/mars_vulkan_coexistence_test.cpp")
     add_executable(mars_vulkan_coexistence_test tools/mars_vulkan_coexistence_test.cpp)
     target_link_libraries(mars_vulkan_coexistence_test PRIVATE deep2_engine_lib)
