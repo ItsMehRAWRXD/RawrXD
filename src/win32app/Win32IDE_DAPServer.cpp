@@ -566,8 +566,12 @@ void Win32IDE_DAPServer::handleContinue(DAPClientState& client, const DAP::Reque
     }
     json body;
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
+        if (req.arguments.value("singleThread", false)) {
+            sendResponse(client, req.seq, false, {}, "Native debugger continues the process as a whole");
+            return;
+        }
         m_parentIDE->continueExecution();
-        body["allThreadsContinued"] = !req.arguments.value("singleThread", false);
+        body["allThreadsContinued"] = true;
         sendResponse(client, req.seq, true, body);
         broadcastOutput("Continuing...", "console");
     } else {
