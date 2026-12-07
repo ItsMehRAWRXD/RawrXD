@@ -13,7 +13,7 @@ $code = [IO.File]::ReadAllText($target)
 $mandatory = @(
     "STARTUP.ps1",
     "verify_native_binary.ps1",
-    "'-ResolveOnly'",
+    "-ResolveOnly",
     "Start-Process -FilePath",
     "Get-CimInstance Win32_Process",
     "ParentProcessId=",
@@ -35,7 +35,7 @@ foreach ($required in $mandatory) {
 }
 if ($code.Contains("cmd.exe") -or $code.Contains("ComSpec") -or
     $code.Contains("certification='production'") -or
-    $code.Contains("Start-Process -FilePath $exe")) {
+    $code.Contains('Start-Process -FilePath $exe')) {
     throw 'Mock executable or bypass of canonical launcher detected'
 }
 # The direct child identity check must precede a window-handle success claim.
