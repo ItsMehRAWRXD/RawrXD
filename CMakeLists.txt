@@ -8302,9 +8302,32 @@ endif()
 # Explicit build prerequisites for the REAP runtime regression group.
 add_custom_target(reap_runtime_regressions
     COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure -C "$<CONFIG>"
-        -R "^(reap[_-]|rawr[_-]reap[_-]|hexmag_reap_live_fail_closed)"
+        --no-tests=error -R "reap"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" USES_TERMINAL VERBATIM)
 foreach(_reap_runtime_target IN ITEMS
+    reap_general_encoder_test
+    reap_writer_general_convert_test
+    reap_q3k_codec_test
+    reap_mixed_precision_plan_test
+    reap_activation_optimizer_test
+    reap_export_budget_test
+    reap_saliency_accumulator_test
+    reap_calibration_state_test
+    reap_resume_integration_test
+    reap_capture_policy_test
+    reap_bank_contract_test
+    reap_transfer_failure_injection_test
+    reap_moe_routing_core_test
+    reap_moerouter_link_test
+    reap_streaming_budget_regression
+    reap_writer_budget_regression
+    reap_layout_overflow_regression
+    rawr-reap-scalar-q4-layout-test
+    rawr-reap-scalar-rmsnorm-test
+    rawr-reap-scalar-softmax-test
+    rawr-reap-scalar-silu-test
+    rawr-reap-scalar-attention-test
+    rawr-reap-scalar-fp16-test
     reap_cpu_capture_test
     reap_visit_schedule_test
     reap_partial_loop_graph_test
@@ -8324,5 +8347,17 @@ foreach(_reap_runtime_target IN ITEMS
     reap_logit_quality reap_tensor_bounds_test reap_production_contracts rawr-reap)
     if(TARGET ${_reap_runtime_target})
         add_dependencies(reap_runtime_regressions ${_reap_runtime_target})
+    endif()
+endforeach()
+
+# Include newly registered REAP-named executable targets without maintaining a second list.
+get_property(_reap_root_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_reap_candidate IN LISTS _reap_root_targets)
+    if(_reap_candidate MATCHES "reap")
+        get_target_property(_reap_candidate_type ${_reap_candidate} TYPE)
+        if(_reap_candidate_type STREQUAL "EXECUTABLE" AND
+           _reap_candidate MATCHES "(test|fixture|regression)$")
+            add_dependencies(reap_runtime_regressions ${_reap_candidate})
+        endif()
     endif()
 endforeach()
