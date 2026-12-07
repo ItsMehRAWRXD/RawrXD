@@ -1,6 +1,6 @@
 # RawrXD — 20 implementation closure batches (300 individually testable targets)
 
-**Branch:** `codex/reap-production-closure` | **Scope:** 10 primary + 10 kicker batches, 15 targets per batch. These items extend the earlier 31-batch/465-target ledger and are **not proof of completion**.
+**Branch:** `codex/reap-production-closure` | **Scope:** 10 primary + 10 kicker batches, 15 targets per batch. These **300 priority targets are a scheduling/acceptance subset of the canonical 31-batch/465-target master ledger**, not an extra 300 to add on top. This document is **not proof of implementation or completion**. For authoritative IDs and no-double-count accounting, see [the canonical 20-batch priority mapping](./20_batch_300_target_priority_execution_20261207.md) and [the 465-target master ledger](./31_batch_465_target_ledger_20261207.md).
 
 **Evidence rule:** leave every box unchecked until a code SHA, clean build, independent test, measured runtime result, and applicable hardware acceptance receipt are attached. `PROMOTE=0` until release gates pass. Source-only changes do not certify GPUs, GUI launchers, emulator/ROM, Sunshine or ScreenPilot.
 
