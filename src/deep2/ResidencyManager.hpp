@@ -229,6 +229,8 @@ private:
     std::map<std::string, SourceTensor> sources_;
 
     // Accounting
+    // Checked cumulative descriptor accounting; Reset() preserves this registry.
+    size_t registeredBytes_ = 0;
     size_t currentResidentBytes_ = 0;
     size_t peakResidentBytes_ = 0;
     uint64_t totalAcquires_ = 0;
