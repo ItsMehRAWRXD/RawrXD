@@ -278,6 +278,104 @@ int main() {
                 "invalid alignment never advertises warm tensor state");
     invalidManager.Shutdown();
 
+    // Staging admission must never advertise WarmStaged without valid data.
+    // Start with a zero staged budget, then raise it and prove that exact
+    // cleanup permits reacquisition of the page-aligned staging buffer.
+    Deep2::ElasticResidencyConfig stageConfig = narrow;
+    stageConfig.pageAlignment = 4096;
+    stageConfig.maxWarmStagedBytes = 0;
+    stageConfig.useQuantizedGpuPath = false;
+    Deep2::ElasticResidencyManager stageManager;
+    ok &= check(stageManager.Initialize(stageConfig),
+                "initialize staged allocation rollback test");
+    ok &= check(stageManager.RegisterTensor(
+                    "stage.short", 0, ~0u, 0, small.size(),
+                    Deep2::TensorFormat::Q4_0, small.data(), 0),
+                "register compressed source for staged allocation");
+    ok &= check(stageManager.AcquireForCpu(
+                    "stage.short", Deep2::TensorFormat::Q4_0) != nullptr,
+                "compressed source resident before staging");
+    ok &= check(stageManager.AcquireForCpu(
+                    "stage.short", Deep2::TensorFormat::FP32) == nullptr,
+                "zero staging budget refuses allocation");
+    ok &= check(stageManager.GetTensorState("stage.short") ==
+                    Deep2::ResidencyState::WarmCompressed,
+                "failed stage preserves original compressed representation");
+    auto raised = stageConfig;
+    raised.maxWarmStagedBytes = 4096;
+    stageManager.ApplyDynamicCaps(raised);
+    const void* staged = stageManager.AcquireForCpu(
+        "stage.short", Deep2::TensorFormat::FP32);
+    ok &= check(staged != nullptr,
+                "stage succeeds after raising cap to one allocation page");
+    ok &= check(stageManager.GetTensorState("stage.short") ==
+                    Deep2::ResidencyState::WarmStaged,
+                "only completed staging advertises WarmStaged");
+    if (staged)
+        ok &= check(*static_cast<const uint8_t*>(staged) == 0x5a,
+                    "staged opaque bytes come from original tensor");
+    stageManager.ReleaseFromCpu("stage.short");
+    ok &= check(stageManager.GetTensorState("stage.short") ==
+                    Deep2::ResidencyState::WarmCompressed,
+                "staged cleanup returns to compressed representation");
+    ok &= check(stageManager.AcquireForCpu(
+                    "stage.short", Deep2::TensorFormat::FP16) != nullptr,
+                "released staging budget admits a second full page");
+    stageManager.Shutdown();
+
+    // Quantized-native mode must not fabricate a staged FP32 pointer.
+    raised.useQuantizedGpuPath = true;
+    Deep2::ElasticResidencyManager quantManager;
+    ok &= check(quantManager.Initialize(raised),
+                "initialize native-quantized staging bypass");
+    ok &= check(quantManager.RegisterTensor(
+                    "quant.short", 0, ~0u, 0, small.size(),
+                    Deep2::TensorFormat::Q4_0, small.data(), 0),
+                "register native-quantized source");
+    ok &= check(quantManager.AcquireForCpu(
+                    "quant.short", Deep2::TensorFormat::Q4_0) != nullptr,
+                "native compressed representation is available");
+    ok &= check(quantManager.AcquireForCpu(
+                    "quant.short", Deep2::TensorFormat::FP32) == nullptr,
+                "quantized mode never returns a fabricated staged buffer");
+    ok &= check(quantManager.GetTensorState("quant.short") ==
+                    Deep2::ResidencyState::WarmCompressed,
+                "quantized mode retains true compressed residency");
+    quantManager.Shutdown();
+
+    // Legacy "Hot" is a host-backed staging allocation, not native VRAM.
+    // The 33-byte source occupies one aligned 4096-byte allocation and must
+    // pass a 4096-byte cap without double-reserving GPU admission.
+    auto hotConfig = raised;
+    hotConfig.suppressHostVramMoves = false;
+    hotConfig.maxHotBytes = 4096;
+    Deep2::ElasticResidencyManager hotManager;
+    ok &= check(hotManager.Initialize(hotConfig),
+                "initialize exact Hot staging budget manager");
+    ok &= check(hotManager.RegisterTensor(
+                    "hot.short", 0, ~0u, 0, small.size(),
+                    Deep2::TensorFormat::Q4_0, small.data(), 0),
+                "register host-backed Hot staging fixture");
+    ok &= check(hotManager.AcquireForCpu(
+                    "hot.short", Deep2::TensorFormat::Q4_0) != nullptr,
+                "load compressed source before Hot promotion");
+    Deep2::ElasticResidencyManager::ResidencyHandle hotHandle{};
+    ok &= check(hotManager.AcquireTensor("hot.short", 0, 1, hotHandle) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Ready,
+                "urgent Hot promotion returns a ready lease");
+    ok &= check(hotHandle.ready &&
+                    hotHandle.state == Deep2::ResidencyState::Hot &&
+                    hotHandle.gpuPtr != nullptr,
+                "one-page aligned Hot staging is admitted");
+    if (hotHandle.gpuPtr)
+        ok &= check(*static_cast<const uint8_t*>(hotHandle.gpuPtr) == 0x5a,
+                    "Hot host staging preserves original tensor bytes");
+    if (hotHandle.ready)
+        ok &= check(hotManager.ReleaseTensorLease(
+                        "hot.short", hotHandle.generation),
+                    "retire Hot lease before teardown");
+    hotManager.Shutdown();
+
     if (ok) std::cout << "ELASTIC_DEVICE_RANGE_OWNERSHIP_GATE=PASS\n";
     return ok ? 0 : 1;
 }
