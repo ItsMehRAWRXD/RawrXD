@@ -83,4 +83,36 @@ struct KVCachePosition {
     }
 };
 
+// Move the decode token and its KV-cache position as one checked operation.
+// Callers must not advance a token while a prior KV position is stale.
+inline bool BeginDecodeWithKV(DecodeState& state, KVCachePosition& cache,
+                              std::size_t promptLength, int32_t firstToken) noexcept
+{
+    if (promptLength == (std::numeric_limits<std::size_t>::max)())
+        return false;
+    if (!cache.set(promptLength))
+        return false;
+    return state.tryBegin(promptLength, firstToken);
+}
+
+inline bool AdvanceDecodeWithKV(DecodeState& state, KVCachePosition& cache,
+                                int32_t token) noexcept
+{
+    const auto limit = (std::numeric_limits<std::size_t>::max)();
+    if (!state.initialized || state.position >= limit - 1 ||
+        cache.position != state.position ||
+        cache.keyCount != state.position + 1)
+        return false;
+    // Both checked updates are now guaranteed to succeed.
+    if (!cache.set(state.position + 1))
+        return false;
+    return state.tryAdvance(token);
+}
+
+inline void RetireDecodeWithKV(DecodeState& state, KVCachePosition& cache) noexcept
+{
+    state.reset();
+    cache.reset();
+}
+
 } // namespace rawrxd::deep2
