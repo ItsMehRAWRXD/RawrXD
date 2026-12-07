@@ -1242,6 +1242,32 @@ public:
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
             });
         if (firstIt != recordOrder_.begin()) --firstIt;
+        if (memoryless_) {
+            // Validate coverage before touching output, then hold only one
+            // decoded block at a time. A decode failure invalidates the range.
+            auto walk = [&](bool copy) {
+                uint64_t covered=offset;
+                for(auto it=firstIt;it!=recordOrder_.end()&&covered<rangeEnd;++it){
+                    Record r{};
+                    if(!readRecord(*it,r)||r.logicalOffset>UINT64_MAX-r.decodedBytes) return false;
+                    const auto end=r.logicalOffset+r.decodedBytes;
+                    if(end<=offset)continue;
+                    if(r.logicalOffset>=rangeEnd)break;
+                    const auto begin=(std::max)(offset,r.logicalOffset), stop=(std::min)(rangeEnd,end);
+                    if(begin!=covered||stop<=begin)return false;
+                    if(copy){
+                        blockRequests_.fetch_add(1,std::memory_order_relaxed);
+                        auto block=acquireBlock(*it,error);
+                        if(!block||block->size()!=r.decodedBytes)return false;
+                        std::memcpy(out+static_cast<size_t>(begin-offset),block->data()+static_cast<size_t>(begin-r.logicalOffset),static_cast<size_t>(stop-begin));
+                    }
+                    covered=stop;
+                }
+                return covered==rangeEnd;
+            };
+            if(!walk(false)||!walk(true)){if(error.empty())error="REAPSELF memoryless range failed";return false;}
+            return true;
+        }
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
             Record r{};
@@ -1595,7 +1621,7 @@ private:
                         trimCacheLocked();
                     } catch (...) { /* decoded block remains usable */ }
                 }
-                if (ok) {
+                if (ok && !memoryless_) {
                     try { decodedThisIdentity = decodedBlocks_.insert(i).second; }
                     catch (...) { /* optional telemetry */ }
                 }
