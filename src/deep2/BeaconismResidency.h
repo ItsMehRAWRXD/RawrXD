@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <list>
+#include <iterator>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
