@@ -224,9 +224,10 @@ private:
         return clock_; // saturate rather than wrap and invert recency
     }
 
-    void touchLocked(ResidentEntry& entry) {
-        lru_.erase(entry.lru);
-        lru_.push_front(entry.id);
+    void touchLocked(ResidentEntry& entry) noexcept {
+        // splice reorders the existing list node without allocating; an LRU
+        // touch must remain safe even when the process is under memory pressure.
+        lru_.splice(lru_.begin(), lru_, entry.lru);
         entry.lru = lru_.begin();
         entry.lastTouch = nextClockLocked();
     }
