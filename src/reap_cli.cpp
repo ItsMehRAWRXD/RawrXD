@@ -2813,8 +2813,14 @@ static int selfContained(int argc, char** argv) {
             verifiedBytes += take;
         }
     }
+    if (exact && verifiedBytes != totalDecoded) {
+        std::cerr << "[RC04_FAIL] reason=VERIFIED_BYTE_COUNT_MISMATCH expected="
+                  << totalDecoded << " actual=" << verifiedBytes << "\\n";
+        exact = false;
+    }
     const uint64_t verificationPeakScratch = verifier.peakScratchBytes();
     const uint64_t verificationCacheBudget = verifier.cacheBudgetBytes();
+    const uint64_t verificationScratchRejections = verifier.scratchRejections();
     verifier.close();
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
@@ -2833,6 +2839,7 @@ static int selfContained(int argc, char** argv) {
               << ",\"verification_window_bytes\":" << decodedWindow.size()
               << ",\"verification_peak_scratch_bytes\":" << verificationPeakScratch
               << ",\"verification_cache_budget_bytes\":" << verificationCacheBudget
+              << ",\"verification_scratch_rejections\":" << verificationScratchRejections
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
     if (exact) {
