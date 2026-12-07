@@ -169,23 +169,55 @@ bool readBinaryFile(const std::string& path, std::string& bytes, std::string& er
 
 bool writeBinaryFileAtomically(const std::string& path, const std::string& bytes,
                                std::string& error) {
-    const std::string tempPath = path + ".rawrxd-tmp";
-    {
-        std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
-        if (!file) {
-            error = "temporary file open failed";
+    if (path.empty()) { error = "empty destination path"; return false; }
+    // Fixed .rawrxd-tmp names let two editor saves truncate the same staging
+    // file. CREATE_NEW guarantees ownership of a unique file on this volume.
+    static std::atomic<uint64_t> nextSaveId{0};
+    std::string tempPath;
+    HANDLE temp = INVALID_HANDLE_VALUE;
+    for (unsigned i = 0; i < 32; ++i) {
+        tempPath = path + ".rawrxd-tmp-" +
+            std::to_string(GetCurrentProcessId()) + "-" +
+            std::to_string(nextSaveId.fetch_add(1, std::memory_order_relaxed));
+        temp = CreateFileA(tempPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (temp != INVALID_HANDLE_VALUE) break;
+        const DWORD failure = GetLastError();
+        if (failure != ERROR_FILE_EXISTS && failure != ERROR_ALREADY_EXISTS) {
+            error = "temporary file create failed (Win32=" +
+                    std::to_string(static_cast<unsigned long>(failure)) + ")";
             return false;
         }
-        if (!bytes.empty()) {
-            file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        }
-        file.flush();
-        if (!file) {
+    }
+    if (temp == INVALID_HANDLE_VALUE) {
+        error = "unique temporary file reservation exhausted";
+        return false;
+    }
+    bool ok = true;
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+        const DWORD count = static_cast<DWORD>(
+            (std::min)(size_t(1024 * 1024), bytes.size() - offset));
+        DWORD written = 0;
+        if (!WriteFile(temp, bytes.data() + offset, count, &written, nullptr) ||
+            written != count) {
             error = "temporary file write failed";
-            file.close();
-            DeleteFileA(tempPath.c_str());
-            return false;
+            ok = false;
+            break;
         }
+        offset += written;
+    }
+    if (ok && !FlushFileBuffers(temp)) {
+        error = "temporary file flush failed";
+        ok = false;
+    }
+    if (!CloseHandle(temp)) {
+        error = "temporary file close failed";
+        ok = false;
+    }
+    if (!ok) {
+        DeleteFileA(tempPath.c_str());
+        return false;
     }
     if (!MoveFileExA(tempPath.c_str(), path.c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
