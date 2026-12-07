@@ -23,6 +23,11 @@ on:
           - linux
           - all
 
+# Superseded branch pushes should not queue obsolete expensive validation runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ============================================================
   # Windows Build (MSVC) + Smoke Tests
