@@ -29,7 +29,15 @@ struct BeaconLedger {
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
     void set(const char* key, const char* value) {
-        if (!key || !*key || !value) { invalidInput = true; return; }
+        // Ledger emission is line-oriented. Never admit caller-controlled
+        // newlines or separator characters that could forge another receipt key.
+        if (!key || !*key || !value ||
+            std::strchr(key, '=') || std::strchr(key, '\n') ||
+            std::strchr(key, '\r') || std::strchr(value, '\n') ||
+            std::strchr(value, '\r')) {
+            invalidInput = true;
+            return;
+        }
 
         for (uint32_t i = 0; i < count; ++i) {
             if (std::strcmp(kv[i].key, key) == 0) {
