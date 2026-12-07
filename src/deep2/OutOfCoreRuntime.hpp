@@ -395,6 +395,21 @@ public:
     bool ensureWindowRAM(const std::vector<TensorId>& ids);
     bool ensureWindowVRAM(const std::vector<TensorId>& ids);
     bool ensureWindowNVMe(const std::vector<TensorId>& ids);
+    std::vector<TensorId> fitWindow(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t fitWindowCount(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t maxWindowBytes(Backend backend) const;
+    bool windowFits(const std::vector<TensorId>& ids, Backend backend) const;
+    std::vector<TensorId> splitWindow(const std::vector<TensorId>& ids, Backend backend) const;
+    std::vector<TensorId> overflowWindow(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t overflowWindowBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    bool admitAndPrepareWindow(const std::vector<TensorId>& ids, Backend backend);
+    bool executeFittedWindow(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    size_t executeWindowBatches(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    bool prefetchFittedWindow(const std::vector<TensorId>& ids, Backend backend);
+    size_t fittedWindowBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    double fittedWindowRatio(const std::vector<TensorId>& ids, Backend backend) const;
+    bool hasWindowCapacity(Backend backend) const;
+    size_t availableWindowBytes(Backend backend) const;
 
 private:
     struct TensorEntry {
