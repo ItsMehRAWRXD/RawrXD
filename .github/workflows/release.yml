@@ -25,6 +25,9 @@ jobs:
   # ============================================================
   pre-release-checks:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     
     steps:
       - name: Checkout Code
@@ -123,8 +126,8 @@ jobs:
       - name: Run build-matched CTest acceptance
         shell: pwsh
         run: |
-          $listing = ctest --test-dir build_release -C Release --show-only=json-v1 |
-                     ConvertFrom-Json
+          $listing = (ctest --test-dir build_release -C Release --show-only=json-v1 |
+                      Out-String) | ConvertFrom-Json
           if (-not $listing.tests -or @($listing.tests).Count -eq 0) {
             throw "RELEASE_CTEST_GATE=FAIL: no tests registered"
           }
@@ -274,6 +277,8 @@ jobs:
   create-github-release:
     runs-on: ubuntu-latest
     needs: [build-release, generate-release-notes]
+    permissions:
+      contents: write
     
     steps:
       - name: Download All Artifacts
