@@ -2739,7 +2739,7 @@ public:
                       const std::vector<BlockRec>& records,
                       std::string& error) {
         error.clear();
-        if (path.empty() || metadataJson.size() > (1ull << 30) ||
+        if (path.empty() || metadataJson.empty() || metadataJson.size() > (1ull << 30) ||
             !ValidUtf8Text(metadataJson.data(), metadataJson.size()) ||
             tensors.size() > (1u << 20) || records.size() > UINT32_MAX ||
             payload.size() > static_cast<size_t>(INT64_MAX)) {
@@ -2893,13 +2893,24 @@ public:
             return false;
         }
 
+        // A hard-link publication is atomic and fails if the destination
+        // appeared after the initial existence check; unlike POSIX rename it
+        // never replaces an existing package.
         ec.clear();
-        std::filesystem::rename(std::filesystem::path(staging),
-                                std::filesystem::path(path), ec);
+        std::filesystem::create_hard_link(std::filesystem::path(staging),
+                                          std::filesystem::path(path), ec);
         if (ec) {
             std::error_code cleanup;
             std::filesystem::remove(std::filesystem::path(staging), cleanup);
-            error = "REAPSELF atomic package publication failed: " + ec.message();
+            error = "REAPSELF no-replace package publication failed: " + ec.message();
+            return false;
+        }
+        std::error_code cleanup;
+        std::filesystem::remove(std::filesystem::path(staging), cleanup);
+        if (cleanup) {
+            std::error_code removePublished;
+            std::filesystem::remove(std::filesystem::path(path), removePublished);
+            error = "REAPSELF staging cleanup failed after publication";
             return false;
         }
 
