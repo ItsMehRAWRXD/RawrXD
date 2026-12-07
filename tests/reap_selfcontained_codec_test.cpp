@@ -28,6 +28,30 @@ int main() {
         Chk(!unopened.decodeRangeToDevice(UINT64_MAX,2,spans)&&spans.empty(),"invalid range returns no device leases");
         Chk(unopened.prefetchRange(UINT64_MAX,2)==0,"invalid prefetch range returns no blocks");
     }
+    // RLE and LZ are streaming readers: aliasing their encoded input with the
+    // output must fail without mutating either buffer or losing valid decoding.
+    {
+        std::array<uint8_t,8> encodedRle{{0x80,0xAB,0,0,0,0,0,0}};
+        const auto beforeRle=encodedRle;
+        std::array<uint8_t,3> decodedRle{};
+        Chk(DecodeRle(encodedRle.data(),2,decodedRle.data(),3) &&
+            decodedRle[0]==0xAB && decodedRle[1]==0xAB && decodedRle[2]==0xAB,
+            "RLE independent output roundtrip");
+        Chk(!DecodeRle(encodedRle.data(),2,encodedRle.data(),3) &&
+            encodedRle==beforeRle,"RLE exact input/output alias rejected");
+        Chk(!DecodeRle(encodedRle.data(),2,encodedRle.data()+1,3) &&
+            encodedRle==beforeRle,"RLE shifted input/output alias rejected");
+
+        std::array<uint8_t,8> encodedLz{{0x00,0x41,0,0,0,0,0,0}};
+        const auto beforeLz=encodedLz;
+        uint8_t decodedLz=0;
+        Chk(DecodeLz(encodedLz.data(),2,&decodedLz,1) && decodedLz==0x41,
+            "LZ independent output roundtrip");
+        Chk(!DecodeLz(encodedLz.data(),2,encodedLz.data(),1) &&
+            encodedLz==beforeLz,"LZ exact input/output alias rejected");
+        Chk(!DecodeLz(encodedLz.data(),2,encodedLz.data()+1,1) &&
+            encodedLz==beforeLz,"LZ shifted input/output alias rejected");
+    }
     Chk(!ValidBlockEncoding(Enc::Entropy,16,0,0),"minimum entropy zero");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,1,0),"minimum entropy one");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,2,0),"minimum entropy two");
