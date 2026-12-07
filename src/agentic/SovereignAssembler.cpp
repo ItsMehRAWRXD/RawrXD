@@ -130,7 +130,7 @@ bool VerifyPEChecksum(const std::vector<uint8_t>& pe) {
 bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::string& errorMsg) {
     out = AssemblyResult{};
     errorMsg.clear();
-    struct Fixup { size_t pos; std::string label; bool call; };
+    struct Fixup { size_t pos; std::string label; bool call; }; // rel32 fixups are resolved after full parse
     std::map<std::string, size_t> labels;
     std::vector<Fixup> fixups;
     std::vector<uint8_t> code;
@@ -174,6 +174,7 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         size_t sp = line.find_first_of(" \t");
         std::string mnem = (sp == std::string::npos) ? line : line.substr(0, sp);
         std::string rest = (sp == std::string::npos) ? "" : line.substr(sp + 1);
+        const size_t ra=rest.find_first_not_of(" \t"); if(ra!=std::string::npos) rest=rest.substr(ra);
         if (mnem == "ret") { emit8(0xC3); continue; }
         if (mnem == "nop") { emit8(0x90); continue; }
         if (mnem == "int3") { emit8(0xCC); continue; }
@@ -470,7 +471,8 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             std::string imm = rest.substr(comma + 1);
             int id = regId(r);
             if (id < 0) { errorMsg = "mov: bad reg " + r; return false; }
-            long long v = atoll(imm.c_str());
+            char* immEnd=nullptr; long long v=std::strtoll(imm.c_str(),&immEnd,0);
+            if(!immEnd || *immEnd!='\0'){errorMsg="mov: invalid immediate "+imm;return false;}
             // REX.W C7 /0 id32 (mov r64, imm32 sign-extended)
             // REX.W + optional B bit must precede the opcode.  The previous
             // implementation patched code[size-4] after emitting imm32, which
@@ -543,6 +545,7 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         size_t sp = line.find_first_of(" \t");
         std::string mnem = (sp==std::string::npos)?line:line.substr(0,sp);
         std::string rest = (sp==std::string::npos)?"":line.substr(sp+1);
+        const size_t ra=rest.find_first_not_of(" \t"); if(ra!=std::string::npos) rest=rest.substr(ra);
         if (mnem=="ret"){ emit8(0xC3); continue;}
         if (mnem=="nop"){ emit8(0x90); continue;}
         if (mnem=="int3"){ emit8(0xCC); continue;}
