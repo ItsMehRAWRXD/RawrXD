@@ -136,6 +136,7 @@ bool OutOfCoreRuntime::reapplyPatches(TensorId id) {
     if (tit == tensors_.end()) {
         return false;
     }
+    if(tit->second.fileBacked)return restoreFileTensorLocked(id);
     auto& tdata = tit->second.data;
     // No immutable base snapshot is stored by the legacy patch API.
     // Replaying onto zeroes silently destroys unpatched weights; reject
