@@ -1468,6 +1468,8 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     if (!device_ || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
         return false;
     std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    if (!Deep2::Submit::MayReuseQuant(quant_submission_in_flight_, quant_submission_failed_, cleanup_quarantined_)) return false;
+    if (!command_pool_ || !compute_queue_) return false;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VkCommandBufferAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
@@ -1504,9 +1506,10 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         gpu_counters_.descriptor_sets_peak = gpu_counters_.descriptor_sets_in_flight;
     VkFence fence = VK_NULL_HANDLE;
     VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    const bool haveFence = (vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS);
+    const VkResult fenceResult = vkCreateFence(device_, &fi, nullptr, &fence);
+    const bool haveFence = fenceResult == VK_SUCCESS;
     if (!haveFence) {
-        std::cerr << "argmax: fence creation failed" << std::endl;
+        std::cerr << "argmax: fence creation failed res=" << static_cast<int>(fenceResult) << std::endl;
         if (vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set) == VK_SUCCESS)
             --gpu_counters_.descriptor_sets_in_flight;
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
@@ -1521,6 +1524,15 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         ? vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) : sr;
     if (completion != VK_SUCCESS)
         std::cerr << "argmax: completion failed res=" << static_cast<int>(completion) << std::endl;
+    if (sr == VK_SUCCESS && completion != VK_SUCCESS) {
+        const VkResult idle = vkDeviceWaitIdle(device_);
+        if (idle != VK_SUCCESS) {
+            cleanup_quarantined_ = true;
+            quant_submission_failed_ = true;
+            std::cerr << "argmax: completion unknown; resource reclamation quarantined" << std::endl;
+            return false;
+        }
+    }
     if (haveFence) vkDestroyFence(device_, fence, nullptr);
     if (set) {
         // D03-R01: decrement the in-flight count only after a confirmed
@@ -1542,6 +1554,7 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
                                  float& outValue) {
     if (!device_ || !hostIn || vocab == 0 || uint64_t(vocab) * sizeof(float) > SIZE_MAX) return false;
     std::lock_guard<std::recursive_mutex> lk(quant_mu_);
+    if (!Deep2::Submit::MayReuseQuant(quant_submission_in_flight_, quant_submission_failed_, cleanup_quarantined_)) return false;
     VkBuffer inBuf = VK_NULL_HANDLE, idxBuf = VK_NULL_HANDLE, valBuf = VK_NULL_HANDLE;
     VkDeviceMemory inMem = VK_NULL_HANDLE, idxMem = VK_NULL_HANDLE, valMem = VK_NULL_HANDLE;
     void* inMap = nullptr; void* idxMap = nullptr; void* valMap = nullptr;
@@ -1563,6 +1576,7 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
     const float unwrittenValue = 0.0f;
     std::memcpy(valMap, &unwrittenValue, sizeof(unwrittenValue));
     const bool ok = DispatchArgmax(inBuf, vocab, idxBuf, valBuf, 1);
+    if (cleanup_quarantined_) return false;
     uint32_t token = UINT32_MAX;
     float value = 0.0f;
     if (ok) {
