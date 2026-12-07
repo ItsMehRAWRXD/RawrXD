@@ -21,7 +21,8 @@ struct Record { uint64_t logical; uint64_t payload; uint32_t decoded; uint32_t e
 bool writePackage(const std::filesystem::path& path,
                   const std::vector<Tensor>& tensors,
                   const std::vector<uint8_t>& payload,
-                  const std::vector<Record>& records) {
+                  const std::vector<Record>& records,
+                  uint32_t directoryCountOverride = UINT32_MAX) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) return false;
     out.write("REAPSC", 6);
@@ -38,7 +39,8 @@ bool writePackage(const std::filesystem::path& path,
     if (!payload.empty())
         out.write(reinterpret_cast<const char*>(payload.data()),
                   static_cast<std::streamsize>(payload.size()));
-    put32(out, static_cast<uint32_t>(records.size()));
+    put32(out, directoryCountOverride == UINT32_MAX
+        ? static_cast<uint32_t>(records.size()) : directoryCountOverride);
     for (const auto& record : records) {
         put64(out, record.logical);
         put64(out, record.payload);
@@ -76,6 +78,19 @@ int main() {
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
+
+    check("write-count-mismatch", writePackage(path, {{"tensor", 0, 1}},
+        oneByte, oneRecord, 0));
+    check("record-count-prefix-mismatch-rejected", opens(path, false));
+
+    check("write-duplicate-name", writePackage(path,
+        {{"same", 0, 1}, {"same", 1, 1}}, {0x11, 0x22},
+        {{0, 0, 1, 1, 0, 0}, {1, 1, 1, 1, 0, 0}}));
+    check("duplicate-tensor-name-rejected", opens(path, false));
+
+    check("write-invalid-encoding", writePackage(path, {{"tensor", 0, 1}},
+        oneByte, {{0, 0, 1, 1, 0, 0xff}}));
+    check("invalid-record-encoding-rejected", opens(path, false));
 
     check("write-orphan", writePackage(path, {}, oneByte, oneRecord));
     check("orphan-record-rejected", opens(path, false));
