@@ -32,8 +32,8 @@ class DeferredResidencyCallbacks;
 class ResidencyLease {
 public:
     ResidencyLease() = default;
-    ResidencyLease(ResidencyManager* mgr, const std::string& name,
-                   void* data, size_t bytes, uint64_t generation);
+    ResidencyLease(ResidencyManager* mgr, std::string name,
+                   void* data, size_t bytes, uint64_t generation) noexcept;
     ~ResidencyLease();
 
     // Move-only
@@ -278,9 +278,9 @@ private:
 // ============================================================================
 // ResidencyLease inline implementation
 // ============================================================================
-inline ResidencyLease::ResidencyLease(ResidencyManager* mgr, const std::string& name,
-                                       void* data, size_t bytes, uint64_t generation)
-    : mgr_(mgr), name_(name), data_(data), bytes_(bytes), generation_(generation) {}
+inline ResidencyLease::ResidencyLease(ResidencyManager* mgr, std::string name,
+                                       void* data, size_t bytes, uint64_t generation) noexcept
+    : mgr_(mgr), name_(std::move(name)), data_(data), bytes_(bytes), generation_(generation) {}
 
 inline ResidencyLease::~ResidencyLease() {
     release();
@@ -312,24 +312,28 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
 }
 
 inline void ResidencyLease::release() {
-    if (mgr_ && !name_.empty()) {
-        mgr_->ReleaseTensor(name_, generation_);
-        mgr_ = nullptr;
-        data_ = nullptr;
-        bytes_ = 0;
-        generation_ = 0;
-    }
+    // Invalidate before notifying release observers; a callback may re-enter
+    // release() on this very lease.
+    auto* manager = mgr_;
+    const auto generation = generation_;
+    std::string name = std::move(name_);
+    mgr_ = nullptr;
+    data_ = nullptr;
+    bytes_ = 0;
+    generation_ = 0;
+    if (manager && !name.empty()) manager->ReleaseTensor(name, generation);
 }
 
 // ============================================================================
 // ResidencyManager inline helpers (header-only implementation)
 // ============================================================================
 inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
+    std::string ownedName(name); // allocate before acquiring a pin
     void* data = nullptr;
     size_t bytes = 0;
     uint64_t generation = 0;
-    if (AcquireTensor(name, data, bytes, generation)) {
-        return ResidencyLease(this, name, data, bytes, generation);
+    if (AcquireTensor(ownedName, data, bytes, generation)) {
+        return ResidencyLease(this, std::move(ownedName), data, bytes, generation);
     }
     return ResidencyLease();
 }

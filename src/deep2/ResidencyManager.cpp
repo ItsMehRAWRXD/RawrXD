@@ -247,11 +247,12 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
 
 ResidencyLease ResidencyManager::AcquireLeaseForEpoch(const std::string& name, uint64_t epoch)
 {
+    std::string ownedName(name);
     void* data = nullptr;
     size_t bytes = 0;
     uint64_t generation = 0;
-    if (AcquireTensorImpl(name, data, bytes, generation, epoch))
-        return ResidencyLease(this, name, data, bytes, generation);
+    if (AcquireTensorImpl(ownedName, data, bytes, generation, epoch))
+        return ResidencyLease(this, std::move(ownedName), data, bytes, generation);
     return {};
 }
 
