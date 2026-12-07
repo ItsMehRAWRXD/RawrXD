@@ -198,4 +198,97 @@ dot_exit:
     pop rbx
     ret
 reap_weight_q4k_dot_scalar ENDP
+; RCX packed matrix, RDX activation vector, R8D rows,
+; R9D blocks per row, [RSP+40] output FP32 rows.
+; Contiguous row-major Q4_K blocks. Caller provides complete disjoint
+; buffers (rows*blocks*144, blocks*1024, rows*4 bytes).
+; Returns 0 on invalid geometry or null, 1 on completion.
+reap_weight_q4k_gemv_scalar PROC FRAME PUBLIC
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    push r13
+    .pushreg r13
+    push r14
+    .pushreg r14
+    push r15
+    .pushreg r15
+    sub rsp,48
+    .allocstack 48
+    .endprolog
+    test rcx,rcx
+    jz gemv_fail
+    test rdx,rdx
+    jz gemv_fail
+    test r8d,r8d
+    jz gemv_fail
+    test r9d,r9d
+    jz gemv_fail
+    mov rdi,QWORD PTR [rsp+144]
+    test rdi,rdi
+    jz gemv_fail
+    mov rsi,rcx
+    mov r12,rdx
+    mov r13d,r8d
+    mov r14d,r9d
+    mov eax,r13d
+    mul r14
+    mov r10,0E38E38E38E38E3h
+    cmp rax,r10
+    ja gemv_fail
+    ; check matrix end does not wrap
+    imul rax,144
+    add rax,rsi
+    jc gemv_fail
+    mov eax,r14d
+    shl rax,10
+    add rax,r12
+    jc gemv_fail
+    mov eax,r13d
+    shl rax,2
+    add rax,rdi
+    jc gemv_fail
+gemv_row:
+    mov r15,r12
+    mov ebx,r14d
+    mov DWORD PTR [rsp+36],0
+gemv_block:
+    mov rcx,rsi
+    mov rdx,r15
+    lea r8,[rsp+32]
+    call reap_weight_q4k_dot_scalar
+    test eax,eax
+    jz gemv_fail
+    movss xmm0,DWORD PTR [rsp+36]
+    addss xmm0,DWORD PTR [rsp+32]
+    movss DWORD PTR [rsp+36],xmm0
+    add rsi,144
+    add r15,1024
+    dec ebx
+    jnz gemv_block
+    movss xmm0,DWORD PTR [rsp+36]
+    movss DWORD PTR [rdi],xmm0
+    add rdi,4
+    dec r13d
+    jnz gemv_row
+    mov eax,1
+    jmp gemv_exit
+gemv_fail:
+    xor eax,eax
+gemv_exit:
+    add rsp,48
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+reap_weight_q4k_gemv_scalar ENDP
 END
