@@ -896,6 +896,11 @@ PatchResult GGUFServerHotpatch::applyMemoryPatch(const QHash<size_t, QByteArray>
                 if (offset < regionEnd && region.first < patchEnd)
                     return PatchResult::error(8019, "Memory patch intersects a locked model memory region");
             }
+            for (const auto& region : m_temporaryRegions) {
+                const size_t regionEnd = region.first + region.second;
+                if (offset < regionEnd && region.first < patchEnd)
+                    return PatchResult::error(8021, "Memory patch intersects an active temporary patch");
+            }
             ranges.push_back(qMakePair(offset, length));
         }
     }
