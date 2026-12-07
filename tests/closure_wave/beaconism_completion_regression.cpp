@@ -101,5 +101,19 @@ int main() {
     check(empty.reconciled && empty.blocks==0 && empty.hostBytes==0 &&
           empty.deviceBytes[0]==0 && empty.pendingBlocks==0 && empty.retainedConsumers==0,
           "snapshot all charges reconciled");
+    ResidencyScheduler decayed;
+    check(decayed.configureHostBudget(128),"decay configure host");
+    uint64_t first=0,second=0;
+    const BlockId reused{55,9};
+    check(decayed.admit(reused,64,-1,&first,true)==-1&&first!=0,"decay first generation");
+    check(decayed.releaseGeneration(reused,first),"decay first release");
+    check(!decayed.retireDecayedGeneration(reused,first,UINT64_MAX,false),"decay requires physical retirement");
+    check(decayed.retireDecayedGeneration(reused,first,UINT64_MAX,true),"decay first generation retirement");
+    check(decayed.admit(reused,64,-1,&second,true)==-1&&second>first,"decay re-admit generation");
+    check(decayed.releaseGeneration(reused,second),"decay second release");
+    check(!decayed.retireDecayedGeneration(reused,first,UINT64_MAX,true)&&
+          decayed.hostResidentBytes()==64,"stale decay receipt cannot retire new generation");
+    check(decayed.retireDecayedGeneration(reused,second,UINT64_MAX,true)&&
+          decayed.hostResidentBytes()==0,"current decay receipt retires exactly one reservation");
     return failures?1:0;
 }
