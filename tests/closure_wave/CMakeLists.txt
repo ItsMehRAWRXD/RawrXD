@@ -109,6 +109,16 @@ add_executable(tokenizer_roundtrip_regression tokenizer_roundtrip_regression.cpp
 target_include_directories(tokenizer_roundtrip_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regression)
 
+# Fail closed on absent primary and unhealthy fallback, never fabricate failover.
+add_executable(backend_auto_route_regression backend_auto_route_regression.cpp)
+target_include_directories(backend_auto_route_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME backend_auto_route_regression COMMAND backend_auto_route_regression)
+
+# Persist explicit user backend choice without duplicate flags or Strata bypass.
+add_executable(backend_registry_persistence_regression backend_registry_persistence_regression.cpp)
+target_include_directories(backend_registry_persistence_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME backend_registry_persistence_regression COMMAND backend_registry_persistence_regression)
+
 # Native debugger exception policy is portable; Win32 continues faults as NOT_HANDLED.
 add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
