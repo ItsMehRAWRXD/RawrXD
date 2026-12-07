@@ -90,6 +90,8 @@ public:
         if (it == resident_.end()) { history_.erase(id); return true; }
         if (it->second.refcount || it->second.pending) return false;
         auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
+        if (it->second.bytes > (it->second.device == -1 ? slot.ramUsed : slot.vramUsed))
+            return false; // reject corrupt accounting rather than wrap to SIZE_MAX
         if (it->second.device == -1) slot.ramUsed -= it->second.bytes;
         else slot.vramUsed -= it->second.bytes;
         lru_.erase(it->second.lru);
@@ -288,6 +290,8 @@ public:
         const auto& e = it->second;
         if (e.refcount || e.pending || elapsedEpochs < e.hits) return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if (e.bytes > (e.device == -1 ? slot.ramUsed : slot.vramUsed))
+            return false; // fail closed on under-accounted physical allocations
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
@@ -347,6 +351,8 @@ public:
         if (!generation || e.generation != generation || e.refcount || e.pending)
             return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if (e.bytes > (e.device == -1 ? slot.ramUsed : slot.vramUsed))
+            return false; // fail closed on under-accounted physical allocations
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
@@ -404,6 +410,9 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         if (fragments.empty()) return false;
         std::unordered_set<BlockId, BlockIdHash> seen;
+        // index 0 is host RAM; index (device + 1) is device VRAM.
+        // Validate combined charges before making *any* retirement irreversible.
+        std::vector<size_t> charges(devices_.size() + 1, 0);
         // Validate the entire batch before retiring anything. Duplicate
         // identities and inconsistent accounting are errors, not no-ops.
         for (const auto& f : fragments) {
@@ -416,7 +425,17 @@ public:
             const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
             if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
                 return false;
+            if (entry.device < -1 ||
+                (entry.device >= 0 && static_cast<size_t>(entry.device) >= devices_.size()))
+                return false;
+            const size_t slotIndex = entry.device == -1 ? 0 : static_cast<size_t>(entry.device) + 1;
+            if (entry.bytes > (std::numeric_limits<size_t>::max)() - charges[slotIndex])
+                return false;
+            charges[slotIndex] += entry.bytes;
         }
+        if (charges[0] > hostBudget_.ramUsed) return false;
+        for (size_t i = 0; i < devices_.size(); ++i)
+            if (charges[i + 1] > devices_[i].vramUsed) return false;
         for (const auto& f : fragments) {
             auto it = resident_.find(f.id);
             // First-pass validation guarantees one live identity per fragment.
