@@ -2145,11 +2145,28 @@ public:
                              (unsigned long long)item.record.decodedBytes);
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
+        // REAPSELF range ownership: one device lease may not be released more
+        // than once even if a broken decoder advertises duplicate spans.
         auto releaseAcquired = [&]() {
-            if (out.empty() || !gpuLeaseRelease_) return;
-            for (const auto& span : out)
-                if (span.lease >= 0) { try { gpuLeaseRelease_(span.lease); } catch (...) { /* continue releasing remaining spans */ } }
+            if (!gpuLeaseRelease_) return;
+            for (size_t i = 0; i < out.size(); ++i) {
+                const int lease = out[i].lease;
+                if (lease < 0) continue;
+                bool duplicate = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (out[j].lease == lease) { duplicate = true; break; }
+                if (!duplicate) {
+                    try { gpuLeaseRelease_(lease); }
+                    catch (...) { /* attempt other releases too */ }
+                }
+            }
             out.clear();
+        };
+        auto releaseUnpublished = [&](int lease) {
+            if (lease < 0 || !gpuLeaseRelease_) return;
+            for (const auto& span : out)
+                if (span.lease == lease) return; // releaseAcquired owns it
+            try { gpuLeaseRelease_(lease); } catch (...) {}
         };
         try {
         if (mixedCodec) {
@@ -2177,6 +2194,7 @@ public:
                 if (useEntropy[k]) {
                     int lease = -1;
                     if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                        releaseUnpublished(lease);
                         releaseAcquired();
                         drtTrace("mixed_entropy_gpu_fail"); return false;
                     }
@@ -2230,6 +2248,7 @@ public:
                 for (const Item& item : items) {
                     int lease = -1;
                     if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                        releaseUnpublished(lease);
                         releaseAcquired();
                         return false;
                     }
@@ -2254,11 +2273,24 @@ public:
                 decodedBytes.push_back(item.record.decodedBytes);
             }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
-            bool complete=leases.size()==items.size();
-            for(size_t k=0;k<leases.size();++k) {
-                if(leases[k]<0) { complete=false; continue; }
-                if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
-                else if (gpuLeaseRelease_) { try { gpuLeaseRelease_(leases[k]); } catch (...) { complete=false; } }
+            bool complete = leases.size() == items.size();
+            std::vector<int> seen;
+            seen.reserve(leases.size());
+            for (size_t k = 0; k < leases.size(); ++k) {
+                const int lease = leases[k];
+                if (lease < 0) { complete = false; continue; }
+                if (std::find(seen.begin(), seen.end(), lease) != seen.end()) {
+                    complete = false; // duplicated lease is not an owned span
+                    continue;
+                }
+                seen.push_back(lease);
+                if (k < items.size()) {
+                    out.push_back({lease, items[k].record.logicalOffset,
+                                   items[k].record.decodedBytes});
+                } else if (gpuLeaseRelease_) {
+                    try { gpuLeaseRelease_(lease); }
+                    catch (...) { complete = false; }
+                }
             }
             if (!complete) releaseAcquired();
             return complete;
@@ -2266,7 +2298,7 @@ public:
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
-            if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
+            if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseUnpublished(lease); releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
             out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
         }
         drtTrace("ok");
