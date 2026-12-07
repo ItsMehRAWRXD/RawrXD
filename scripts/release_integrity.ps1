@@ -122,7 +122,22 @@ try {
         $file = Get-SafeFile $ReceiptsDir $name
         Assert-FileHash $file ([string]$receipt.sha256)
         if ($file.Length -gt 1048576) { throw "receipt too large: $name" }
-        $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+        # Parse exactly the bytes whose hash we check. Never verify one
+        # receipt version and then parse a second, mutable file snapshot.
+        $receiptBytes = [IO.File]::ReadAllBytes($file.FullName)
+        $shaProvider = [Security.Cryptography.SHA256]::Create()
+        try {
+            $snapshotHash = [BitConverter]::ToString(
+                $shaProvider.ComputeHash($receiptBytes)).Replace('-','')
+        } finally {
+            $shaProvider.Dispose()
+        }
+        if (-not $snapshotHash.Equals([string]$receipt.sha256,
+                                      [StringComparison]::OrdinalIgnoreCase)) {
+            throw "receipt content changed between verification and parsing: $name"
+        }
+        $json = [Text.Encoding]::UTF8.GetString($receiptBytes).TrimStart([char]0xfeff)
+        $data = $json | ConvertFrom-Json
         if (-not ([string]$data.commit_sha).Equals(
                 $ExpectedCommitSha,[StringComparison]::OrdinalIgnoreCase)) {
             throw "receipt content source mismatch: $name"
