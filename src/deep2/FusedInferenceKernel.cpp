@@ -161,4 +161,54 @@ void FusedLayerKernel::RecordTokenGenerated(uint64_t cycles) noexcept {
     stats_.total_cycles.fetch_add(cycles, std::memory_order_relaxed);
 }
 
+// ---- FusedLayerKernel: validated transactional weight loading (212.3a) -----
+namespace { std::atomic<uint64_t> g_loaded_identity{0}; }
+
+bool FusedLayerKernel::HasValidWeights() const noexcept {
+    return !w_qkv_.empty() && !w_attn_out_.empty() && !w_ffn_gate_.empty();
+}
+
+void FusedLayerKernel::ReleaseWeights() noexcept {
+    w_qkv_.clear(); w_attn_out_.clear(); w_ffn_gate_.clear(); w_ffn_up_.clear();
+    w_ffn_down_.clear(); w_router_.clear(); w_experts_.clear(); w_lm_head_.clear();
+    g_loaded_identity.store(0);
+}
+
+bool FusedLayerKernel::LoadWeights(const FusedLayerWeightsView& w) {
+    auto dims_ok = [](const FusedLayerWeightView& v) -> bool {
+        if (!v.data || v.rows == 0 || v.cols == 0) return false;
+        const uint64_t exp = static_cast<uint64_t>(v.rows) * v.cols *
+                             (v.depth ? static_cast<uint64_t>(v.depth) : 1ull);
+        return exp == v.elements;  // overflow-safe: rows/cols are uint32
+    };
+    // Required tensors must be present and dimensionally consistent.
+    if (!dims_ok(w.qkv) || !dims_ok(w.attn_out) || !dims_ok(w.ffn_gate) ||
+        !dims_ok(w.ffn_up) || !dims_ok(w.ffn_down) || !dims_ok(w.router))
+        return false;
+    if (cfg_.use_moe && !dims_ok(w.experts)) return false;
+
+    // Copy each into a TEMP buffer with finite validation; commit only on full success.
+    auto copy = [](const FusedLayerWeightView& v, std::vector<float>& dst) -> bool {
+        if (!v.data) { dst.clear(); return true; }  // optional tensor absent
+        for (uint64_t i = 0; i < v.elements; ++i)
+            if (!std::isfinite(v.data[i])) return false;  // reject non-finite
+        try { dst.assign(v.data, v.data + static_cast<size_t>(v.elements)); }
+        catch (...) { return false; }
+        return true;
+    };
+    std::vector<float> qkv, ao, fg, fu, fd, rt, ex, lm;
+    if (!copy(w.qkv, qkv) || !copy(w.attn_out, ao) || !copy(w.ffn_gate, fg) ||
+        !copy(w.ffn_up, fu) || !copy(w.ffn_down, fd) || !copy(w.router, rt) ||
+        !copy(w.experts, ex) || !copy(w.lm_head, lm))
+        return false;  // existing weights preserved (transactional)
+
+    // Commit.
+    w_qkv_ = std::move(qkv); w_attn_out_ = std::move(ao);
+    w_ffn_gate_ = std::move(fg); w_ffn_up_ = std::move(fu);
+    w_ffn_down_ = std::move(fd); w_router_ = std::move(rt);
+    w_experts_ = std::move(ex); w_lm_head_ = std::move(lm);
+    g_loaded_identity.store(w.model_identity);
+    return true;
+}
+
 } // namespace Deep2
