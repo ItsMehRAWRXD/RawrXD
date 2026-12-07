@@ -8125,3 +8125,24 @@ if(RAWRXD_BUILD_TESTS)
     add_test(NAME tensor_residency_cache_test COMMAND tensor_residency_cache_test)
     set_tests_properties(tensor_residency_cache_test PROPERTIES TIMEOUT 30)
 endif()
+
+
+# Legacy ResidencyManager lifetime/generation regression. The manager remains in
+# the production tree while ownership is consolidated into ElasticResidencyManager,
+# so its teardown and lease semantics must remain fail-closed.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(residency_manager_lifetime_test
+        tests/residency_manager_lifetime_test.cpp
+        src/deep2/ResidencyManager.cpp)
+    target_include_directories(residency_manager_lifetime_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(residency_manager_lifetime_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(residency_manager_lifetime_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(residency_manager_lifetime_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME residency_manager_lifetime_test COMMAND residency_manager_lifetime_test)
+    set_tests_properties(residency_manager_lifetime_test PROPERTIES TIMEOUT 30)
+endif()
