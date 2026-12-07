@@ -195,18 +195,7 @@ public:
     // Charge the staging buffer against the same RAM ceiling during replay.
     bool restoreFileTensor(TensorId id) {
         std::lock_guard<std::mutex> lock(mutex_);
-        auto it=tensors_.find(id);
-        if(it==tensors_.end()||!it->second.fileBacked||!storage_||!storage_->valid())return false;
-        auto& t=it->second;const auto size=t.descriptor.size;
-        if(ramUsed_>ramBudgetBytes_||size>ramBudgetBytes_-ramUsed_)return false;
-        std::vector<uint8_t> pending(size);
-        if(!storage_->read(t.sourceOffset,pending.data(),size))return false;
-        for(const auto& kv:patches_){const auto& p=kv.second;
-            if(p.tensor!=id||!p.enabled)continue;
-            if(p.kind!=PatchKind::Replace||p.offset>size||p.data.size()>size-p.offset)return false;
-            std::memcpy(pending.data()+static_cast<size_t>(p.offset),p.data.data(),p.data.size());
-        }
-        t.data.swap(pending);return true;
+        return restoreFileTensorLocked(id);
     }
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);
@@ -225,6 +214,20 @@ public:
     size_t vramUsed() const;
 
 private:
+    bool restoreFileTensorLocked(TensorId id) {
+        auto it=tensors_.find(id);
+        if(it==tensors_.end()||!it->second.fileBacked||!storage_||!storage_->valid())return false;
+        auto& t=it->second;const auto size=t.descriptor.size;
+        if(ramUsed_>ramBudgetBytes_||size>ramBudgetBytes_-ramUsed_)return false;
+        std::vector<uint8_t> pending(size);
+        if(!storage_->read(t.sourceOffset,pending.data(),size))return false;
+        for(const auto& kv:patches_){const auto& p=kv.second;
+            if(p.tensor!=id||!p.enabled)continue;
+            if(p.kind!=PatchKind::Replace||p.offset>size||p.data.size()>size-p.offset)return false;
+            std::memcpy(pending.data()+static_cast<size_t>(p.offset),p.data.data(),p.data.size());
+        }
+        t.data.swap(pending);return true;
+    }
     struct TensorEntry {
         TensorDescriptor descriptor;
         std::vector<uint8_t> data;
