@@ -103,7 +103,7 @@ inline bool EncodeRle(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enc
     uint32_t i = 0;
     while (i < n) {
         uint32_t run = 1;
-        while (i + run < n && run < 130 && data[i + run] == data[i]) ++run;
+        while (run < 130 && run < n - i && data[i + run] == data[i]) ++run;
         if (run >= 3) {
             encoded.push_back(static_cast<uint8_t>(0x80u | (run - 3u)));
             encoded.push_back(data[i]);
@@ -113,7 +113,7 @@ inline bool EncodeRle(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enc
         const uint32_t literalStart = i++;
         while (i < n && i - literalStart < 128) {
             run = 1;
-            while (i + run < n && run < 130 && data[i + run] == data[i]) ++run;
+            while (run < 130 && run < n - i && data[i + run] == data[i]) ++run;
             if (run >= 3) break;
             ++i;
         }
@@ -173,7 +173,7 @@ inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enco
         }
     };
     uint32_t pos = 0, literalStart = 0;
-    while (pos + 3 < n) {
+    while (n - pos >= 4) {
         const uint32_t key = keyAt(pos);
         const int32_t previous = last[key];
         last[key] = static_cast<int32_t>(pos);
@@ -181,7 +181,7 @@ inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enco
             std::memcmp(data + previous, data + pos, 4) == 0) {
             const uint32_t distance = pos - static_cast<uint32_t>(previous);
             uint32_t length = 4;
-            while (length < 130 && pos + length < n &&
+            while (length < 130 && length < n - pos &&
                    data[previous + (length % distance)] == data[pos + length]) ++length;
             if (length >= 4) {
                 emitLiteral(literalStart, pos - literalStart);
