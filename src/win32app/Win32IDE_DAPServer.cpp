@@ -654,9 +654,20 @@ void Win32IDE_DAPServer::handleSource(DAPClientState& client, const DAP::Request
     }
     
     if (sourcePath.empty()) { sendResponse(client, req.seq, false, {}, "Source path missing"); return; }
-    std::ifstream file(sourcePath, std::ios::binary);
+    std::ifstream file(sourcePath, std::ios::binary | std::ios::ate);
     if (!file.is_open()) { sendResponse(client, req.seq, false, {}, "Source not available"); return; }
-    std::string sourceContent((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const std::streamoff size = file.tellg();
+    constexpr std::streamoff kMaxDapSourceBytes = 16 * 1024 * 1024;
+    if (size < 0 || size > kMaxDapSourceBytes) {
+        sendResponse(client, req.seq, false, {}, "Source file exceeds DAP transfer limit");
+        return;
+    }
+    file.seekg(0, std::ios::beg);
+    std::string sourceContent(static_cast<size_t>(size), '\0');
+    if (size && !file.read(sourceContent.data(), size)) {
+        sendResponse(client, req.seq, false, {}, "Failed to read source file");
+        return;
+    }
     json body; body["content"] = sourceContent;
     body["mimeType"] = "text/plain";
     sendResponse(client, req.seq, true, body);
