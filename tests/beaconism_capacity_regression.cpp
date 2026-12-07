@@ -73,6 +73,12 @@ int main() {
     check(forged.count == 0, "multiline value rejected");
     forged.set("safe", "PASS\rEVIL=1");
     check(forged.count == 0, "carriage-return value rejected");
+    forged.set("safe", "PASS\tEVIL=1");
+    check(forged.count == 0, "tab control cannot enter ledger value");
+    forged.set("safe\x1b[31m", "PASS");
+    check(forged.count == 0, "terminal escape cannot enter ledger key");
+    forged.set("safe", "PASS\x7f");
+    check(forged.count == 0, "DEL control cannot enter ledger value");
     forged.set("safe", "PASS");
     check(forged.count == 1 && forged.isTrue("safe"), "legitimate key still accepted");
     rawrxd::BeaconReport forgedReport;
