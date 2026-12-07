@@ -261,3 +261,67 @@ near-closure set; Beaconism/Deep2/REAP families go to B287–B289, the IDE
 lineage to B290–B291 (path checkout only), Genesis to B292, Sunshine and
 ScreenPilot to B294, launcher/packaging to B295. Remaining families are listed
 in the B296 certification inventory.
+
+## B287 — Beaconism residency
+
+Work branch `wip/b287` (from `8722c263`), merged no-ff into
+`rawrxd/consolidation` as `d1a49924`. Evidence: `docs/consolidation/evidence/b289/`
+(one verification run covers B287–B289).
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Merge `codex/reap-deep2-beaconism-closure` (`deaef81b3c`) | DONE | `e1390b82ee`; per-hunk resolution in the commit message |
+| M02 | Canonical `src/deep2/BeaconismResidency.h` kept, not replaced | DONE | ours (807 lines) + lease API → 950 lines; one `class ResidencyScheduler` owner in `src/`+`include/` |
+| M03 | Admission tokens: move-only `Reservation{id, leaseId, generation, device}`, `admitLease`/`releaseLease` | DONE | `e1390b82ee`; `releaseLease` refuses while tickets are open |
+| M04 | Completion tickets bound to the admission token in the engine | DONE | `7a13b4ab17`: `Deep2Engine_GpuForward.cpp` `beginPending(reservation)`, `Deep2Engine.cpp` `completePending(reservation)` |
+| M05 | Legacy generation-free `setPending`/`complete` fail closed | DONE | `beaconism_residency_scheduler_test` asserts rejection; CTest `beaconism_residency_scheduler` Passed |
+| M06 | Older 145-line ResidencyScheduler excluded | DONE | no `*ResidencyScheduler*` file added (`git diff --stat 8722c263 HEAD`) |
+| M07 | GPU SSM excluded | DONE | no SSM file added (same check) |
+| M08 | Scheduler test under sanitizers | PASS | GCC `-Wall -Wextra -Wpedantic` and clang ASan/UBSan (recorded in `7a13b4ab17`) |
+| M09 | closure_wave Beaconism regressions | PASS | `beaconism_capacity`, `beaconism_completion`, `beaconism_prediction`, `reap_package_beaconism_scope` Passed (`cw-ctest-fix.log`); `beaconism_epoch` subproject 1/1 |
+| M10 | Scope regression broken by merged reader format | FIXED | `cc91c7d281`: fixtures lacked the record-count prefix the writer emits (`REAPSELF record directory count mismatch` ×6) |
+| M11 | Memoryless reader mode | PASS (Linux) | scope regression memoryless open/reopen cases pass |
+| M12 | `beaconism_placement_smoke` (links `deep2_engine_lib`) | NOT RUN | `deep2_engine_lib` does not build on Linux (B285-M07) |
+| M13 | MSVC compile of `Deep2Engine.cpp`/`Deep2Engine_GpuForward.cpp` | UNVERIFIED | Windows CI only |
+| M14 | Beaconism with a real GPU | NOT RUN | no GPU on this box |
+| M15 | No duplicate symbol ownership introduced | DONE | single scheduler class; closure_wave configure has no CMP0002 duplicate (exit 0) |
+
+## B288 — Deep2 (cd01 out-of-core)
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Merge `codex/cd01-implementation` (`2399b2f1da`) | DONE | `2e46c4bf60`; resolution notes in the commit message |
+| M02 | `OutOfCoreRuntime.hpp` Storage interface union | DONE | `valid()` defaults false; `uint8_t*` read forwards to `void*` read |
+| M03 | `OutOfCoreRuntime.cpp` hunks 1–8 hand-merged, ours' guards kept | DONE | `2e46c4bf60` |
+| M04 | cd01-tip compile errors | FIXED | literal `\n` source lines, duplicate `windowStorageBackedBytes`, `auto` deduction |
+| M05 | `SovereignOutOfCoreRuntime` duplicate members (present on the cd01 tip) | FIXED | 15 members declared and defined twice; later copies removed; `g++ -fsyntax-only` clean |
+| M06 | OOC regressions | PASS | `out_of_core_runtime_fail_closed/reclaim/vram_reclaim` Passed (CTest); closure_wave `outofcore_restore_regression` Passed. reclaim/vram fail on the cd01 tip; fixtures corrected in `2e46c4bf60` |
+| M07 | Quant gates | PASS | `deep2_q5_0_parity`, `deep2_cpu_state_probe` Passed (kept `TARGET ggml-base` guard) |
+| M08 | `native_logit_parity_test` (independent capture) | PASS | CTest |
+| M09 | Linux Vulkan-OFF build + CTest at `d1a49924` | PASS | configure/build/ctest exit 0; 80 run, 78 pass, 2 skipped (SAPI), 18 disabled, 0 fail (`status.log`, `ctest.log`) |
+| M10 | Linux Vulkan-ON | PARTIAL | build exit 0; 84 run, 78 pass; `deep2_argmax_fixtures`, `deep2_vulkan_matvec_fixtures` fail (no GPU device); `deep2_vulkan_gdn_dispatch`, `rawr_reap_runtime_plan` not run (need `deep2_engine_lib`). Same set as B286 |
+| M11 | `deep2_engine_lib` on Linux | BLOCKED | unchanged from B285-M07 (unguarded `/EHsc /std:c++20`, ml64 objects, Win32 heap/module APIs, `_ReturnAddress`) |
+| M12 | `gate2_manifest_consistency.ps1` merge | DONE | honors `$KquantExe`, else `Resolve-BuildExecutable` |
+| M13 | Windows-only TUs (mingw-w64 syntax as partial evidence) | UNVERIFIED | `reap_cli.cpp`: only `_ReturnAddress` (MSVC intrinsic, `PackagePhysicalBackend.hpp:60`, pre-existing at `8722c263`) |
+| M14 | CPU/GPU parity on hardware | NOT RUN | no GPU |
+| M15 | Sustained inference on a real model | NOT RUN | no model weights or GPU on this box |
+
+## B289 — REAP / REAPSELF
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Merge `codex/batches-259-264-cmake-ownership` (`94f49b74da`) | DONE | `30bb1188ef`, clean (15 files) |
+| M02 | `native_build_closure.py` dedupes unresolved symbols | FIXED | `59d5a91845`; branch's own test failed (3≠2) on its tip; 6/6 pass; workflow step `native-build-closure.yml` OK |
+| M03 | Merge `codex/reap-standalone-completion` (`dca7665725`) | DONE | `45e86330b8`; codec spec + missing `}`, `closeUnlocked()` on open() error paths |
+| M04 | REAPSELF completion contracts | PASS | `reapself_completion_contracts` Passed; 15/15 with g++ and clang++ |
+| M05 | Package directory regression | PASS | `reapself_package_directory_regression` Passed (fixture rewritten after truncated-footer case) |
+| M06 | Self-contained codec + bounded scratch | PASS | closure_wave `reap_selfcontained_codec_test` Passed (C++20 for `std::stop_token`) |
+| M07 | `reap_cli.cpp` compile errors inherited from `deaef81b3c` | FIXED | `2e46c4bf60`: undeclared `recordCount`, `t.name`, `Encoder::recordCount`; 49 diagnostics printed a literal `\n` |
+| M08 | Scope regression after merge | FIXED | `cc91c7d281` (see B287-M10) |
+| M09 | `RAWRXD_BUILD_TESTS=ON` Linux test build | FIXED | `32196bb854`: build exit 2 → 0; CTest 87 run, 85 pass, 2 skipped, 0 fail (`testson-*2.log`). Recovers `agentic-resilience`, `reap_layout_overflow_regression`, `entropy_ticket_identity_regression`, `reapself_sha256_regression` |
+| M10 | Root REAP CTest set | PASS | all `reap_*`/`rawr_reap_*` registered tests Passed (`ctest.log`) |
+| M11 | Workflow python steps | NO NEW FAILURES | 75 OK / 27 fail; failing set identical to B286 (`wfpy.log` vs B286) |
+| M12 | closure_wave project + subprojects + thermal | PASS | 32/32 after M08; 10 subprojects and thermal 0 failures (`subprojects.log`, `thermal.log`) |
+| M13 | `rawr_reap_runtime_plan` | NOT RUN | needs `deep2_engine_lib` (B288-M11) |
+| M14 | Real-model REAPSELF reconstruction, GPU entropy decode | NOT RUN | no model or GPU |
+| M15 | MSVC build of `rawr-reap` | UNVERIFIED | Windows CI only |
