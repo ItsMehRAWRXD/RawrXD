@@ -594,7 +594,9 @@ bool DotF16(const void* wBytes, size_t wBytesCount,
         g_receipt.fallback_reason = "f16: n_in odd or weight bytes misaligned";
         return false;
     }
-    if (wBytesCount < n_out * n_in * sizeof(uint16_t)) {
+    if (n_in > SIZE_MAX / sizeof(uint16_t) ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        n_out > wBytesCount / (n_in * sizeof(uint16_t))) {
         g_receipt.fallback_reason = "f16: weight bytes short";
         return false;
     }
@@ -916,7 +918,9 @@ bool DotF16On(int32_t device,
     if ((n_in % 2u) != 0 || reinterpret_cast<uintptr_t>(wBytes) % 4u != 0) {
         g_receipt.fallback_reason = "f16: n_in odd or weight bytes misaligned"; return false;
     }
-    if (wBytesCount < n_out * n_in * sizeof(uint16_t)) {
+    if (n_in > SIZE_MAX / sizeof(uint16_t) ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        n_out > wBytesCount / (n_in * sizeof(uint16_t))) {
         g_receipt.fallback_reason = "f16: weight bytes short"; return false;
     }
     if (!g_force_cpu && !force_cpu) {
