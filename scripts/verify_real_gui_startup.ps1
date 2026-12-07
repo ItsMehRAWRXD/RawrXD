@@ -56,6 +56,9 @@ if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-fA-F]{40}$') {
 $process = $null
 $elapsed = [Diagnostics.Stopwatch]::StartNew()
 $observed = $false
+# -LeaveRunning only applies after a fully completed success receipt. If
+# probing/publishing throws, the child must still be retired.
+$smokeSucceeded = $false
 try {
     $process = Start-Process -FilePath $exePath -WorkingDirectory $root -PassThru -ErrorAction Stop
     while ($elapsed.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
@@ -97,16 +100,22 @@ try {
     Write-Output ('RAWRXD_NATIVE_GUI_SMOKE=PASS source_sha=' + $record.source_sha +
                   ' exe_sha256=' + $record.executable_sha256 +
                   ' window=' + $record.main_window_handle)
+    $smokeSucceeded = $true
 } finally {
-    if ($process -and -not $LeaveRunning) {
-        try {
-            if (-not $process.HasExited) {
-                if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
-                    [void]$process.CloseMainWindow()
-                    if (-not $process.WaitForExit(4000)) { $process.Kill() }
-                } else { $process.Kill() }
-            }
-        } catch { Write-Warning "Unable to close smoke-test process $($process.Id): $_" }
+    if ($process) {
+        # A failed smoke must never strand a process, even with -LeaveRunning.
+        # The Process handle itself must always be disposed.
+        if (-not $LeaveRunning -or -not $smokeSucceeded) {
+            try {
+                $process.Refresh()
+                if (-not $process.HasExited) {
+                    if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+                        [void]$process.CloseMainWindow()
+                        if (-not $process.WaitForExit(4000)) { $process.Kill() }
+                    } else { $process.Kill() }
+                }
+            } catch { Write-Warning "Unable to close smoke-test process $($process.Id): $_" }
+        }
         $process.Dispose()
     }
 }
