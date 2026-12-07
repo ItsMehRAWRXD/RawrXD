@@ -363,6 +363,16 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             }
             emit8(static_cast<uint8_t>(0xC0|((src&7)<<3)|(dst&7))); continue;
         }
+
+        if (mnem == "sete" || mnem == "setne" || mnem == "seta" || mnem == "setae" ||
+            mnem == "setb" || mnem == "setbe" || mnem == "setg" || mnem == "setge" ||
+            mnem == "setl" || mnem == "setle" || mnem == "sets" || mnem == "setns" ||
+            mnem == "seto" || mnem == "setno" || mnem == "setp") {
+            int id=regId(rest); if(id<0){errorMsg=mnem+": bad reg";return false;}
+            static const std::map<std::string,uint8_t> cc={{"sete",0x94},{"setne",0x95},{"seta",0x97},{"setae",0x93},{"setb",0x92},{"setbe",0x96},{"setg",0x9F},{"setge",0x9D},{"setl",0x9C},{"setle",0x9E},{"sets",0x98},{"setns",0x99},{"seto",0x90},{"setno",0x91},{"setp",0x9A}};
+            if(id>=4) emit8(static_cast<uint8_t>(0x40|(id>=8?1:0)));
+            emit8(0x0F); emit8(cc.at(mnem)); emit8(static_cast<uint8_t>(0xC0|(id&7))); continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -623,6 +633,16 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
                 emit8(0x0F); emit8(cc.at(mnem));
             }
             emit8(static_cast<uint8_t>(0xC0|((src&7)<<3)|(dst&7))); continue;
+        }
+
+        if (mnem=="sete" || mnem=="setne" || mnem=="seta" || mnem=="setae" ||
+            mnem=="setb" || mnem=="setbe" || mnem=="setg" || mnem=="setge" ||
+            mnem=="setl" || mnem=="setle" || mnem=="sets" || mnem=="setns" ||
+            mnem=="seto" || mnem=="setno" || mnem=="setp"){
+            int id=regId(rest); if(id<0){errorMsg=mnem+": bad reg";return false;}
+            static const std::map<std::string,uint8_t> cc={{"sete",0x94},{"setne",0x95},{"seta",0x97},{"setae",0x93},{"setb",0x92},{"setbe",0x96},{"setg",0x9F},{"setge",0x9D},{"setl",0x9C},{"setle",0x9E},{"sets",0x98},{"setns",0x99},{"seto",0x90},{"setno",0x91},{"setp",0x9A}};
+            if(id>=4) emit8(static_cast<uint8_t>(0x40|(id>=8?1:0)));
+            emit8(0x0F); emit8(cc.at(mnem)); emit8(static_cast<uint8_t>(0xC0|(id&7))); continue;
         }
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
