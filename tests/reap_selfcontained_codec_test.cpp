@@ -105,6 +105,7 @@ int main() {
             reject(24 + 0, 1, "v2 noncontiguous logical offset rejected");
             reject(24 + 8, 1, "v2 noncontiguous payload offset rejected");
             reject(24 + 28, 0xff, "v2 unknown encoding rejected");
+            reject(24 + 24, 1, "v2 zero noncanonical reference rejected");
             reject(24 + 20, 1, "v2 zero block with payload rejected");
             reject(8, 1, "v2 older version rejected");
             reject(0, 0, "v2 corrupt magic rejected");
@@ -122,6 +123,13 @@ int main() {
 
     // Encoding metadata is checked at directory admission, before output allocation.
     Chk(ValidBlockEncoding(Enc::Zero, 4096, 0, 0), "metadata zero valid");
+    Chk(!ValidBlockEncoding(Enc::Zero,4096,0,3), "metadata zero noncanonical reference");
+    Chk(!ValidBlockEncoding(Enc::Constant,4096,1,3), "metadata constant noncanonical reference");
+    Chk(!ValidBlockEncoding(Enc::Raw,8,8,1), "metadata raw noncanonical reference");
+    Chk(!ValidBlockEncoding(Enc::Entropy,8,5,1), "metadata entropy noncanonical reference");
+    Chk(!ValidBlockEncoding(Enc::Rle,8,2,1), "metadata RLE noncanonical reference");
+    Chk(!ValidBlockEncoding(Enc::Lz,8,2,1), "metadata LZ noncanonical reference");
+
     Chk(!ValidBlockEncoding(Enc::Zero, 4096, 1, 0), "metadata zero payload forbidden");
     Chk(ValidBlockEncoding(Enc::Constant, 4096, 1, 0), "metadata constant valid");
     Chk(!ValidBlockEncoding(Enc::Constant, 4096, 0, 0), "metadata constant requires byte");
