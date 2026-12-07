@@ -169,6 +169,7 @@ private:
     QHash<QString, size_t> m_tensorSizes;    // Tensor name -> exact byte extent
     QHash<QString, QStringList> m_tensorDependencies;  // Tensor name -> list of dependencies
     QVector<QPair<size_t, size_t>> m_lockedRegions;    // Protected [offset, length] model ranges
+    QVector<QPair<size_t, size_t>> m_temporaryRegions; // Active temporary patch ranges
     
     Stats m_stats;
     bool m_enabled = true;
