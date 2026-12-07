@@ -1,3 +1,16 @@
+if(DEFINED REAP_REPO_ROOT AND NOT DEFINED REAP_SOURCE_REVISION)
+  find_program(REAP_GIT git)
+  if(REAP_GIT)
+    execute_process(COMMAND "${REAP_GIT}" -C "${REAP_REPO_ROOT}" rev-parse HEAD
+      RESULT_VARIABLE revision_result OUTPUT_VARIABLE REAP_SOURCE_REVISION
+      OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT revision_result EQUAL 0)
+      set(REAP_SOURCE_REVISION "unavailable")
+    endif()
+  else()
+    set(REAP_SOURCE_REVISION "unavailable")
+  endif()
+endif()
 if(NOT DEFINED REAP_EXECUTABLE OR NOT EXISTS "${REAP_EXECUTABLE}")
   message(FATAL_ERROR "REAP executable missing")
 endif()
