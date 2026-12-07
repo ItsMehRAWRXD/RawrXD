@@ -62,4 +62,83 @@ invalid_group:
     mov eax, -1
     ret
 ReapWeightScaleMin ENDP
+; float ReapWeightBlock(const uint8_t* scales, const uint8_t* packed,
+;                       const float* activation, const float* factors);
+; factors = {decoded block d, decoded block dmin, initial accumulator}.
+PUBLIC ReapWeightBlock
+ReapWeightBlock PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    push r13
+    .pushreg r13
+    push r14
+    .pushreg r14
+    push r15
+    .pushreg r15
+    sub rsp, 64
+    .allocstack 64
+    .endprolog
+    mov rbx, rcx
+    mov rsi, rdx
+    mov rdi, r8
+    mov r12, r9
+    xor r13d, r13d
+    movss xmm0, DWORD PTR [r12+8]
+    movss DWORD PTR [rsp+48], xmm0
+block_group:
+    mov rcx, rbx
+    mov edx, r13d
+    call ReapWeightScaleMin
+    mov edx, eax
+    and eax, 255
+    shr edx, 8
+    cvtsi2ss xmm0, eax
+    mulss xmm0, DWORD PTR [r12]
+    movss DWORD PTR [rsp+52], xmm0
+    cvtsi2ss xmm0, edx
+    mulss xmm0, DWORD PTR [r12+4]
+    movss DWORD PTR [rsp+56], xmm0
+    mov r14d, r13d
+    shr r14d, 1
+    shl r14d, 5
+    xor r15d, r15d
+block_eight:
+    lea rcx, [rsi+r14]
+    add rcx, r15
+    mov eax, r13d
+    shl eax, 5
+    add eax, r15d
+    lea rdx, [rdi+rax*4]
+    movss xmm2, DWORD PTR [rsp+52]
+    movss xmm3, DWORD PTR [rsp+56]
+    mov eax, r13d
+    and eax, 1
+    mov DWORD PTR [rsp+32], eax
+    mov eax, DWORD PTR [rsp+48]
+    mov DWORD PTR [rsp+40], eax
+    call ReapWeightEight
+    movss DWORD PTR [rsp+48], xmm0
+    add r15d, 8
+    cmp r15d, 32
+    jb block_eight
+    inc r13d
+    cmp r13d, 8
+    jb block_group
+    movss xmm0, DWORD PTR [rsp+48]
+    add rsp, 64
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+ReapWeightBlock ENDP
 END
