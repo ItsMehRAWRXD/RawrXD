@@ -13,14 +13,14 @@ CaptureResult CaptureIdeWindow() {
 
     HWND hwnd = FindWindowA("RawrXDIDE", nullptr);
     if (!hwnd) hwnd = FindWindowA(nullptr, "RawrXD IDE");
-    if (!hwnd) hwnd = GetForegroundWindow();
+
     if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) {
         result.error = "no visible IDE window";
         return result;
     }
 
     RECT rc{};
-    GetWindowRect(hwnd, &rc);
+    if (!GetWindowRect(hwnd, &rc)) { result.error = "GetWindowRect failed"; return result; }
     result.width = rc.right - rc.left;
     result.height = rc.bottom - rc.top;
     if (result.width <= 0 || result.height <= 0) {
@@ -67,20 +67,21 @@ CaptureResult CaptureIdeWindow() {
 }
 
 bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
+    result = CaptureResult{};
     // Single capture: validate the window, grab pixels once, compute the
     // non-blank metric from that buffer, then WIC-encode to PNG. The previous
     // implementation called CaptureIdeWindow() (a full BitBlt+GetDIBits) and
     // then repeated the capture here, doubling the work per call.
     HWND hwnd = FindWindowA("RawrXDIDE", nullptr);
     if (!hwnd) hwnd = FindWindowA(nullptr, "RawrXD IDE");
-    if (!hwnd) hwnd = GetForegroundWindow();
+
     if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) {
         result.error = "no visible IDE window";
         return false;
     }
 
     RECT rc{};
-    GetWindowRect(hwnd, &rc);
+    if (!GetWindowRect(hwnd, &rc)) { result.error = "GetWindowRect failed"; return false; }
     const int w = rc.right - rc.left;
     const int h = rc.bottom - rc.top;
     if (w <= 0 || h <= 0) {
@@ -121,13 +122,17 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     std::wstring wpath;
     const int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     if (wlen > 0) {
-        wpath.resize(static_cast<size_t>(wlen - 1));
-        MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen);
+        wpath.resize(static_cast<size_t>(wlen));
+        if (!MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen)) { result.error = "invalid path"; return false; }
+        wpath.pop_back();
     }
 
+    if (wpath.empty()) { result.error = "empty output path"; return false; }
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(com) && com != RPC_E_CHANGED_MODE) { result.error = "COM initialization failed"; return false; }
+    struct ComScope { HRESULT hr; ~ComScope() { if (SUCCEEDED(hr)) CoUninitialize(); } } scope{com};
     IWICImagingFactory* factory = nullptr;
-    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) ||
-        FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 __uuidof(IWICImagingFactory),
                                 reinterpret_cast<void**>(&factory))) || !factory) {
         return false;
@@ -142,19 +147,18 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
         SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
         encoder && SUCCEEDED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) &&
         SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) && frame) {
-        frame->Initialize(nullptr);
-        frame->SetSize(w, h);
         WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
-        frame->SetPixelFormat(&format);
-        frame->WritePixels(h, w * 4, static_cast<UINT>(pixels.size()), pixels.data());
-        frame->Commit();
-        ok = true;
+        ok = SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->SetSize(w, h)) &&
+             SUCCEEDED(frame->SetPixelFormat(&format)) && IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA) &&
+             SUCCEEDED(frame->WritePixels(h, w * 4, static_cast<UINT>(pixels.size()), pixels.data())) &&
+             SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
     }
     if (frame) frame->Release();
     if (encoder) encoder->Release();
     if (stream) stream->Release();
     factory->Release();
-    result.path = path;
+    if (ok) result.path = path;
+    else result.error = "PNG encoding failed";
     result.ok = ok;
     return ok;
 }
