@@ -2974,6 +2974,10 @@ static int reapSelfForward(int argc, char** argv) {
         // (Q4_K Q8_K integer ~7e-7; Q6_K FP32 dequant ~1e-8).
     }
 
+    if (memoryless && _putenv_s("RAWRXD_REAPSELF_MEMORYLESS", "1") != 0) {
+        std::cerr << "REAPSELF_MEMORYLESS_POLICY_FAILED\n"; return 4;
+    }
+
     // Construct engine directly (not via CLI bridge) to control lifecycle.
     Deep2::Deep2Engine engine;
     if (!engine.loadModel(pkg)) {
