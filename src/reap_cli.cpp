@@ -2479,7 +2479,7 @@ static int selfContained(int argc, char** argv) {
     json manifest;
     try { in >> manifest; }
     catch (const std::exception& ex) { std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n"; return 4; }
-    if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array()) {
+    if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array() || manifest["tensors"].empty() || manifest["tensors"].size() > UINT32_MAX) {
         std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
     }
     const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
@@ -2490,6 +2490,10 @@ static int selfContained(int argc, char** argv) {
     const std::string source = resolve(manifest["source"].get<std::string>());
     std::ifstream src(source, std::ios::binary);
     if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
+    src.seekg(0, std::ios::end);
+    const std::streamoff sourceSize = src.tellg();
+    if (sourceSize < 0) { std::cerr << "REAP_ROM_SOURCE_SIZE_FAILED\n"; return 4; }
+    src.clear();
     const std::string tempOutput = output + ".partial-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
@@ -2520,8 +2524,10 @@ static int selfContained(int argc, char** argv) {
 
     for (const auto& tensor : manifest["tensors"]) {
         const std::string name = tensor.value("name", std::string{});
+        if (name.empty() || name.size() > UINT32_MAX) { std::cerr << "REAP_TENSOR_NAME_INVALID\n"; return 4; }
         const uint64_t offset = tensor.value("offset", uint64_t{0});
         const uint64_t bytes = tensor.value("bytes", uint64_t{0});
+        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > static_cast<uint64_t>(sourceSize)) { std::cerr << "REAP_TENSOR_RANGE_INVALID: " << name << "\\n"; return 4; }
         src.seekg(static_cast<std::streamoff>(offset));
         if (!src) { std::cerr << "REAP_ROM_SEEK_FAILED: " << name << "\n"; return 4; }
         TensorOut t; t.name = name; t.blockStart = records.size();
