@@ -15,10 +15,12 @@
 */
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -73,27 +75,70 @@ inline FileIdentity identify_file_locator(const std::string& locator) {
     FileIdentity out{};
     out.userLocator = locator;
     out.canonicalLocator = locator;
+    if (locator.empty()) return out;
 
+    namespace fs = std::filesystem;
     std::error_code ec;
-    std::filesystem::path p(locator);
-    out.exists = std::filesystem::exists(p, ec);
-    out.isDirectory = std::filesystem::is_directory(p, ec);
+    const fs::path path(locator);
+    out.exists = fs::exists(path, ec);
+    if (ec || !out.exists) { out.exists = false; return out; }
+    out.isDirectory = fs::is_directory(path, ec);
+    if (ec) { out.exists = false; return out; }
 
-    std::filesystem::path canon = std::filesystem::weakly_canonical(p, ec);
-    if (!ec && !canon.empty()) out.canonicalLocator = canon.string();
+    const fs::path canonical = fs::weakly_canonical(path, ec);
+    if (!ec && !canonical.empty()) out.canonicalLocator = canonical.string();
 
-    if (out.exists && out.isDirectory) {
-        for (const auto& e : std::filesystem::directory_iterator(p, ec)) {
+    if (out.isDirectory) {
+        // Directory enumeration order is not stable between filesystems or
+        // processes. Identity must bind *each shard name*, size, and stamp.
+        // This is a metadata fingerprint, NOT a cryptographic content hash.
+        struct ShardIdentity {
+            std::string name;
+            std::uint64_t bytes = 0;
+            std::uint64_t stamp = 0;
+        };
+        std::vector<ShardIdentity> shards;
+        fs::directory_iterator it(path, ec), finish;
+        if (ec) { out.exists = false; return out; }
+        for (; it != finish; it.increment(ec)) {
             if (ec) break;
-            std::error_code ec2;
-            if (!e.is_regular_file(ec2)) continue;
-            out.fileBytes += static_cast<std::uint64_t>(e.file_size(ec2));
-            out.writeStamp ^= file_time_stamp(e.path()) + 0x9e3779b97f4a7c15ull +
-                              (out.writeStamp << 6) + (out.writeStamp >> 2);
+            std::error_code shardError;
+            // A symlink could escape the immutable shard set or change the
+            // underlying model between discovery and execution.
+            if (it->is_symlink(shardError) || shardError) {
+                out.exists = false; return out;
+            }
+            if (!it->is_regular_file(shardError)) {
+                if (shardError) { out.exists = false; return out; }
+                continue;
+            }
+            const auto bytes = it->file_size(shardError);
+            if (shardError) { out.exists = false; return out; }
+            shards.push_back({it->path().filename().generic_string(),
+                              static_cast<std::uint64_t>(bytes),
+                              file_time_stamp(it->path())});
         }
-    } else if (out.exists) {
-        out.fileBytes = static_cast<std::uint64_t>(std::filesystem::file_size(p, ec));
-        out.writeStamp = file_time_stamp(p);
+        if (ec) { out.exists = false; return out; }
+        std::sort(shards.begin(), shards.end(),
+                  [](const ShardIdentity& a, const ShardIdentity& b) {
+                      return a.name < b.name;
+                  });
+        out.writeStamp = kFnvOffset;
+        out.writeStamp = mix_u64(out.writeStamp, shards.size());
+        for (const auto& shard : shards) {
+            if (shard.bytes > (std::numeric_limits<std::uint64_t>::max)() - out.fileBytes) {
+                out.exists = false; out.fileBytes = 0; return out;
+            }
+            out.fileBytes += shard.bytes;
+            out.writeStamp = mix_str(out.writeStamp, shard.name);
+            out.writeStamp = mix_u64(out.writeStamp, shard.bytes);
+            out.writeStamp = mix_u64(out.writeStamp, shard.stamp);
+        }
+    } else {
+        const auto bytes = fs::file_size(path, ec);
+        if (ec) { out.exists = false; return out; }
+        out.fileBytes = static_cast<std::uint64_t>(bytes);
+        out.writeStamp = file_time_stamp(path);
     }
 
     std::uint64_t h = kFnvOffset;
@@ -223,6 +268,12 @@ inline bool validate(Provenance& p) {
 
     if (!p.file.exists) {
         p.why = "MODEL_LOCATION_NOT_FOUND";
+        return false;
+    }
+    // Empty shard directories and empty model files cannot be meaningful
+    // model sources, even when their paths exist.
+    if (p.file.fileBytes == 0) {
+        p.why = "EMPTY_MODEL_SOURCE";
         return false;
     }
     if (p.inheritedSchemaAuthority) {
