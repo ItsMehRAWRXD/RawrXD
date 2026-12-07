@@ -67,6 +67,12 @@ struct KVCachePosition {
     std::size_t position = 0;
     std::size_t keyCount = 0;
 
+    void reset() noexcept
+    {
+        position = 0;
+        keyCount = 0;
+    }
+
     bool set(std::size_t p) noexcept
     {
         if (p == std::numeric_limits<std::size_t>::max())
