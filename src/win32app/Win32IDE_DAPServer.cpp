@@ -308,6 +308,10 @@ void Win32IDE_DAPServer::serverLoop()
 
 void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& client)
 {
+    if (req.command != "initialize" && !client.initialized) {
+        sendResponse(client, req.seq, false, {}, "DAP initialize request required first");
+        return;
+    }
     if (req.command == "initialize")
         handleInitialize(client, req);
     else if (req.command == "launch")
