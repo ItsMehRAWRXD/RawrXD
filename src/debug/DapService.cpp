@@ -39,14 +39,18 @@ bool DapService::initialize(const LaunchConfig& config) {
 }
 
 bool DapService::launch() {
-    if (!initialized_ || hProcess_) return hProcess_ != nullptr;
+    if (!initialized_ || hProcess_ || dbgThread_.joinable()) {
+        lastError_ = "debug session not ready or already active";
+        if (callbacks_.onError) callbacks_.onError(lastError_, false);
+        return false;
+    }
     std::string cmd = "\"" + config_.program + "\"";
     if (!config_.arguments.empty()) cmd += " " + config_.arguments;
     std::vector<char> buffer(cmd.begin(), cmd.end());
     buffer.push_back('\0');
     STARTUPINFOA si{};
     si.cb = sizeof(si);
-    if (!CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, FALSE,
+    if (!CreateProcessA(config_.program.c_str(), buffer.data(), nullptr, nullptr, FALSE,
                         DEBUG_ONLY_THIS_PROCESS | CREATE_NEW_CONSOLE, nullptr,
                         config_.workingDir.empty() ? nullptr : config_.workingDir.c_str(),
                         &si, &pi_)) {
@@ -54,6 +58,7 @@ bool DapService::launch() {
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
+    lastError_.clear();
     hProcess_ = pi_.hProcess;
     hThread_ = pi_.hThread;
     running_ = true;
