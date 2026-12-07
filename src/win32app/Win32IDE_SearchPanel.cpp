@@ -192,15 +192,6 @@ void Win32IDE::createSearchPanel() {
 // ============================================================================
 
 void Win32IDE::performSearch() {
-    {
-        std::ofstream crumb("F:\\rawrxd\\evidence\\TOP25_C30_SEARCH_INVOKE.log",
-                            std::ios::trunc);
-        if (crumb) {
-            crumb << "enter input=" << (m_hwndSearchInput ? 1 : 0)
-                  << " results=" << (m_hwndSearchResults ? 1 : 0)
-                  << " status=" << (m_hwndSearchStatus ? 1 : 0) << "\n";
-        }
-    }
     if (!m_hwndSearchResults) return;
     if (s_searchRunning.load()) return;
 
@@ -219,15 +210,6 @@ void Win32IDE::performSearch() {
                                    reinterpret_cast<LPARAM>(query));
     if (n <= 0) {
         GetWindowTextA(input, query, sizeof(query));
-    }
-    {
-        std::ofstream crumb("F:\\rawrxd\\evidence\\TOP25_C30_SEARCH_INVOKE.log",
-                            std::ios::app);
-        if (crumb) {
-            crumb << "query_len=" << strlen(query) << " q=" << query
-                  << " input_hwnd=" << reinterpret_cast<uintptr_t>(input)
-                  << " wm_gettext_n=" << static_cast<long long>(n) << "\n";
-        }
     }
     if (strlen(query) == 0) return;
 
