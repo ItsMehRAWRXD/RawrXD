@@ -1507,17 +1507,14 @@ void IDEWindow::OnSwitchTab(int tabIndex)
 {
     if(!hTabControl_||tabIndex<0||tabIndex>=TabCtrl_GetItemCount(hTabControl_))return;
     
-    // Save current tab content before switching
-    if (activeTabId_ >= 0) {
-        SaveCurrentTab();
-    }
-    
+    // Validate the target before touching the active document.
     // Get the tab ID from lParam
     TCITEMW tci = {};
     tci.mask = TCIF_PARAM;
     if(!TabCtrl_GetItem(hTabControl_, tabIndex, &tci))return;
     int tabId = (int)tci.lParam;
     if(openTabs_.find(tabId)==openTabs_.end())return;
+    if (activeTabId_ >= 0) SaveCurrentTab();
     
     if(tabId==activeTabId_)return;
     const int previous=activeTabId_;
@@ -1542,7 +1539,8 @@ void IDEWindow::SaveCurrentTab()
     // Get current editor content
     int len = GetWindowTextLengthW(hEditor_);
     std::vector<wchar_t> buffer(len + 1);
-    GetWindowTextW(hEditor_, buffer.data(), len + 1);
+    const int copied=GetWindowTextW(hEditor_, buffer.data(), len + 1);
+    if(len>0&&copied==0)return;
     
     // Save to tab info
     openTabs_[activeTabId_].content = buffer.data();
