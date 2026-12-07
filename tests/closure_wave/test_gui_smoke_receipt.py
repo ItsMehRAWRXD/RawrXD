@@ -110,6 +110,39 @@ class GuiReceiptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'escapes'):
             self.check()
 
+    def test_explicit_out_of_tree_build_authorized(self):
+        # Users often compile on a separate NVMe; receipt path alone must
+        # never grant that permission. An explicit trusted root can.
+        build = self.root / 'external-build'
+        build.mkdir()
+        alternate = build / self.exe.name
+        alternate.write_bytes(self.exe.read_bytes())
+        self.record['executable'] = str(alternate)
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'escapes'):
+            self.check()
+        result = verifier.check_receipt(self.repo, self.receipt, self.source,
+                                        allowed_build_root=build)
+        self.assertEqual(result['certification'], 'smoke_only')
+
+    def test_out_of_tree_wrong_root_fails(self):
+        build = self.root / 'external-build'
+        other = self.root / 'unrelated-build'
+        build.mkdir()
+        other.mkdir()
+        alternate = build / self.exe.name
+        alternate.write_bytes(self.exe.read_bytes())
+        self.record['executable'] = str(alternate)
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'escapes'):
+            verifier.check_receipt(self.repo, self.receipt, self.source,
+                                   allowed_build_root=other)
+
+    def test_out_of_tree_build_root_rejects_filesystem_root(self):
+        with self.assertRaisesRegex(ValueError, 'specific directory'):
+            verifier.check_receipt(self.repo, self.receipt, self.source,
+                                   allowed_build_root=self.root.anchor)
+
     def test_wrong_kind_cannot_claim_success(self):
         self.record['certification'] = 'production'
         self.save()
