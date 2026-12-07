@@ -235,7 +235,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     }
 
     // Need to map — check capacity and evict if necessary
-    if (!EvictToMakeRoom(AlignedSize(needBytes)))
+    if (!EvictToMakeRoomLocked(AlignedSize(needBytes)))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: cannot make room for '%s' (%zu bytes)\n", name.c_str(), needBytes);
         if (cbOnResidencyError_)
@@ -418,6 +418,12 @@ bool ResidencyManager::EvictTensor(const std::string& name)
 }
 
 bool ResidencyManager::EvictToMakeRoom(size_t needBytes)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return EvictToMakeRoomLocked(needBytes);
+}
+
+bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes)
 {
     // Assumes mutex is already held by caller.
     if (!initialized_ || needBytes == 0) return false;
@@ -727,6 +733,7 @@ void ResidencyManager::SetCounterCallbacks(std::function<void(size_t)> onAcquire
                                            std::function<void(size_t)> onEvict, std::function<void()> onStaleLease,
                                            std::function<void()> onResidencyError)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     cbOnAcquire_ = onAcquire;
     cbOnRelease_ = onRelease;
     cbOnMap_ = onMap;

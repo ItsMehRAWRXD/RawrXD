@@ -180,13 +180,13 @@ public:
     bool EvictToMakeRoom(size_t needBytes);
 
     // ── Queries ──────────────────────────────────────────────────────
-    size_t GetCurrentResidentBytes() const { return currentResidentBytes_; }
-    size_t GetPeakResidentBytes() const { return peakResidentBytes_; }
-    size_t GetMaxResidentBytes() const { return config_.maxResidentBytes; }
-    uint64_t GetTotalAcquires() const { return totalAcquires_; }
-    uint64_t GetTotalReleases() const { return totalReleases_; }
-    uint64_t GetTotalEvictions() const { return totalEvictions_; }
-    uint64_t GetTotalRemaps() const { return totalRemaps_; }
+    size_t GetCurrentResidentBytes() const { std::lock_guard<std::mutex> lock(mutex_); return currentResidentBytes_; }
+    size_t GetPeakResidentBytes() const { std::lock_guard<std::mutex> lock(mutex_); return peakResidentBytes_; }
+    size_t GetMaxResidentBytes() const { std::lock_guard<std::mutex> lock(mutex_); return config_.maxResidentBytes; }
+    uint64_t GetTotalAcquires() const { std::lock_guard<std::mutex> lock(mutex_); return totalAcquires_; }
+    uint64_t GetTotalReleases() const { std::lock_guard<std::mutex> lock(mutex_); return totalReleases_; }
+    uint64_t GetTotalEvictions() const { std::lock_guard<std::mutex> lock(mutex_); return totalEvictions_; }
+    uint64_t GetTotalRemaps() const { std::lock_guard<std::mutex> lock(mutex_); return totalRemaps_; }
     size_t GetActiveLeaseCount() const;
     size_t GetRegisteredTensorCount() const;
     size_t GetRegisteredBytes() const;
@@ -243,7 +243,8 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
-    // Internal helpers
+    // Internal helpers (mutex_ held by caller)
+    bool EvictToMakeRoomLocked(size_t needBytes);
     bool MapTensor(const std::string& name, ResidentTensor& entry);
     bool UnmapTensor(const std::string& name, ResidentTensor& entry);
     bool RemapTensor(const std::string& name, ResidentTensor& entry);
