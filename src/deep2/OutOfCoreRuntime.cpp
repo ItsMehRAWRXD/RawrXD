@@ -264,7 +264,7 @@ bool OutOfCoreRuntime::flushDirty(TensorId id){std::lock_guard<std::mutex>l(mute
 size_t OutOfCoreRuntime::flushAllDirty(){auto ids=dirtyTensorIds();size_t n=0;for(auto id:ids)n+=flushDirty(id)?1:0;return n;}
 bool OutOfCoreRuntime::isStorageBacked(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.descriptor.hasStorageBacking;}
 uint64_t OutOfCoreRuntime::storageOffset(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i==tensors_.end()?0:i->second.descriptor.storageOffset;}
-bool OutOfCoreRuntime::setStorageBacking(TensorId id,uint64_t off){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;i->second.descriptor.storageOffset=off;i->second.descriptor.hasStorageBacking=true;return true;}
+bool OutOfCoreRuntime::setStorageBacking(TensorId id,uint64_t off){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!storage_||!storage_->valid()||off>storage_->size()||i->second.descriptor.size>storage_->size()-off)return false;i->second.descriptor.storageOffset=off;i->second.descriptor.hasStorageBacking=true;return true;}
 TensorId OutOfCoreRuntime::leastRecentlyUsed(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);TensorId id=0;uint64_t best=UINT64_MAX;for(auto&kv:tensors_)if(kv.second.residency==tier&&!kv.second.pinned&&kv.second.lastTouch<best){best=kv.second.lastTouch;id=kv.first;}return id;}
 bool OutOfCoreRuntime::evictLeastRecentlyUsed(Residency tier){TensorId id=leastRecentlyUsed(tier);return id?evict(id):false;}
 double OutOfCoreRuntime::ramPressure()const{std::lock_guard<std::mutex>l(mutex_);return ramBudgetBytes_?double(ramUsed_)/double(ramBudgetBytes_):0.0;}
