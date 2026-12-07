@@ -2701,11 +2701,16 @@ static int selfContained(int argc, char** argv) {
 
     // Write the real index.
     out.seekp(indexPos);
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_SEEK_FAILED\n"; return 5; }
     for (const auto& t : index) {
         put32(static_cast<uint32_t>(t.name.size()));
         out.write(t.name.data(), static_cast<std::streamsize>(t.name.size()));
         put64(t.blockStart);
         put64(t.blockCount);
+        if (!out) {
+            std::cerr << "REAP_SELFCONTAINED_INDEX_WRITE_FAILED: " << t.name << "\n";
+            return 5;
+        }
     }
     // Write records. The wire format stores a 32-bit record count.
     if (records.size() > UINT32_MAX) {
@@ -2718,6 +2723,7 @@ static int selfContained(int argc, char** argv) {
         return 4;
     }
     out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_SEEK_FAILED\n"; return 5; }
     put32(static_cast<uint32_t>(records.size()));
     for (const auto& r : records) {
         put64(r.logicalOffset); put64(r.payloadOffset);
