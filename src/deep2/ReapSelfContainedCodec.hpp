@@ -1307,8 +1307,14 @@ public:
             blockRequests_.fetch_add(1, std::memory_order_relaxed);
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
-                if (!seenBlocks_.insert(i).second)
+                // Telemetry identity tracking is deliberately bounded: these
+                // sets must never grow with the lifetime or size of a model.
+                constexpr size_t kMaxTrackedBlockIdentities = 65536;
+                if (seenBlocks_.find(i) != seenBlocks_.end()) {
                     repeatedBlockRequests_.fetch_add(1, std::memory_order_relaxed);
+                } else if (seenBlocks_.size() < kMaxTrackedBlockIdentities) {
+                    try { seenBlocks_.insert(i); } catch (...) { /* telemetry is non-critical */ }
+                }
             }
             if(items.size()>=maxItems){
                 scratchRejected_.fetch_add(1,std::memory_order_relaxed);
