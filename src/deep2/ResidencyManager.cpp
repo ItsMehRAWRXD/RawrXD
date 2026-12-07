@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <filesystem>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -324,10 +325,17 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     const auto streamMax = static_cast<uintmax_t>((std::numeric_limits<std::streamoff>::max)());
     if (static_cast<uintmax_t>(fileOffset) + static_cast<uintmax_t>(tensorBytes) > streamMax)
         return false;
+    // Resolve aliases before indexing the cache. Reject directories and
+    // special files: tensor backing sources must be ordinary immutable files.
+    std::error_code ec;
+    const auto canonical = std::filesystem::canonical(path, ec);
+    if (ec || !std::filesystem::is_regular_file(canonical, ec) || ec) return false;
+    const auto encoded = canonical.u8string();
+    const std::string key(encoded.begin(), encoded.end());
     std::shared_ptr<std::ifstream> file;
-    auto existing = backingFiles_.find(path);
+    auto existing = backingFiles_.find(key);
     if (existing != backingFiles_.end()) file = existing->second.lock();
-    if (!file) file = std::make_shared<std::ifstream>(path, std::ios::binary | std::ios::ate);
+    if (!file) file = std::make_shared<std::ifstream>(canonical, std::ios::binary | std::ios::ate);
     if (!file->is_open()) return false;
     file->clear();
     file->seekg(0, std::ios::end);
@@ -342,8 +350,14 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     src.tensorBytes = tensorBytes;
     src.shardId = shardId;
     src.backingFile = file;
-    backingFiles_[path] = file;
-    sources_.emplace(name, std::move(src));
+    const auto cached = backingFiles_.try_emplace(key, file);
+    if (!cached.second) cached.first->second = file;
+    try {
+        sources_.emplace(name, std::move(src));
+    } catch (...) {
+        if (cached.second) backingFiles_.erase(cached.first);
+        throw;
+    }
     registeredBytes_ += tensorBytes;
     return true;
 }
