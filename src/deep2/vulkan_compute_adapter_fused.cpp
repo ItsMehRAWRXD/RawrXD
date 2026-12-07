@@ -371,18 +371,16 @@ bool VulkanCompute::DispatchGEMVPacked(const void* packed, size_t bytes,
         output == nullptr || bytes == 0 || rows == 0 || cols == 0)
         return fail("invalid_args");
 
-    Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
-    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
-    if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
-        out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        // The backend reserves the stable GEMV residual capacity during model
-        // initialization. Do not resize the shared forward arena here: this
-        // adapter is called while fused command buffers are in flight, and a
-        // per-call resize can destroy buffers referenced by queued work.
-        if (backend_->ForwardArenaInitialized()) return fail("arena_preserved");
-        if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1))
-            return fail("arena");
-    }
+    if (cols % 256u != 0) return fail("block_geometry");
+    const uint64_t rowBytes = static_cast<uint64_t>(cols / 256u) * 144u;
+    if (rowBytes > SIZE_MAX || rows > SIZE_MAX / rowBytes ||
+        bytes != static_cast<size_t>(rowBytes * rows)) return fail("packed_size");
+    if (static_cast<uint64_t>(cols) * sizeof(float) > SIZE_MAX ||
+        static_cast<uint64_t>(rows) * sizeof(float) > SIZE_MAX) return fail("activation_size");
+    if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
+                             static_cast<size_t>(rows) * sizeof(float))) return fail("arena");
+    auto& in = backend_->ArenaNormed();
+    auto& out = backend_->ArenaResidual();
     if (!backend_->UploadVector(in, input, cols)) return fail("upload");
     if (!backend_->DispatchGemvQuant(GGML_TYPE_Q4_K, packed, bytes, in, out,
                                       rows, cols, cacheKey))
