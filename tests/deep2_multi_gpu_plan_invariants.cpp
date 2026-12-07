@@ -79,6 +79,46 @@ int main() {
                     "CPU completion reported separately");
         std::fclose(receipt);
     }
+    // Cost-weighted placement is only a valid two-GPU refinement. It may
+    // never turn a sound multi-GPU plan into a corrupt or overbudget one.
+    MultiGpuLayerPlan fourGpu{};
+    ok &= check(Deep2MultiGpu_BuildContiguousPlan(snap, 5, 0, fourGpu),
+                "four-device baseline planner is valid without byte estimate");
+    ok &= check(fourGpu.gpuSlotCount == 4 &&
+                !Deep2MultiGpu_ApplyCostWeightedCut(fourGpu),
+                "two-GPU optimizer refuses a four-GPU placement");
+    DeviceManagerSnapshot pair = snap;
+    pair.plan.openCount = 2;
+    pair.plan.openIndexes[0] = 0;
+    pair.plan.openIndexes[1] = 1;
+    pair.devices[0].score = 100;
+    pair.devices[1].score = 100;
+    pair.devices[0].dedicatedVram = UINT64_C(8) << 30;
+    pair.devices[1].dedicatedVram = UINT64_C(8) << 30;
+    MultiGpuLayerPlan safeCut{};
+    ok &= check(Deep2MultiGpu_BuildContiguousPlan(
+                    pair, 5, UINT64_C(256) << 20, safeCut),
+                "two-GPU cost-cut baseline admitted");
+    ok &= check(Deep2MultiGpu_ApplyCostWeightedCut(safeCut),
+                "two-GPU cost cut with sufficient VRAM is accepted");
+    ok &= check(safeCut.rangeLo[0] == 0 &&
+                safeCut.rangeHi[0] + 1 == safeCut.rangeLo[1] &&
+                safeCut.rangeHi[1] == 4,
+                "accepted pipeline cut covers every layer exactly once");
+
+    MultiGpuLayerPlan deniedCut{};
+    ok &= check(Deep2MultiGpu_BuildContiguousPlan(
+                    pair, 5, UINT64_C(256) << 20, deniedCut),
+                "prepare low-capacity cost-cut baseline");
+    deniedCut.score[0] = 10000;
+    deniedCut.score[1] = 1;
+    deniedCut.vramBytes[0] = UINT64_C(1) << 30;
+    const uint32_t originalHi = deniedCut.rangeHi[0];
+    ok &= check(!Deep2MultiGpu_ApplyCostWeightedCut(deniedCut),
+                "cost cut refuses layer redistribution that breaches GPU0 VRAM");
+    ok &= check(deniedCut.rangeHi[0] == originalHi &&
+                deniedCut.active, "rejected cost-cut leaves original plan unchanged");
+
     if (ok) std::puts("DEEP2_MULTI_GPU_PLAN_INVARIANTS=PASS");
     return ok ? 0 : 1;
 }
