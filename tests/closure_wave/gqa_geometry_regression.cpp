@@ -19,11 +19,14 @@ int main() {
     check(!accepts(c),"hidden dimension mismatch rejected");
     c.hiddenDim=8;
     c.numKVHeads=3;
+    check(c.queryGroupSize() == 0, "nondivisible head mapping yields no unsafe group");
     check(!accepts(c),"nondivisible heads rejected");
     c.numKVHeads=2;
     c.headDim=0;
     check(!accepts(c),"zero head width rejected");
     const auto limit=(std::numeric_limits<std::size_t>::max)();
+    c={2,limit/2+1,limit/2+1,2,1};
+    check(c.kvDim() == 0, "overflowing KV width never wraps to a plausible size");
     c={2,limit/2+1,1,2,1};
     check(!accepts(c),"overflowing query geometry rejected");
     c={4,2,1,2,limit};
