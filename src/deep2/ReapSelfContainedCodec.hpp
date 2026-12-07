@@ -1386,16 +1386,13 @@ public:
             covered=end;
         }
         if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
-        // D10-C: acquire shared immutable blocks (no per-item payload buffers).
-        std::vector<std::shared_ptr<const Block>> blocks;
-        std::vector<std::string> errs;
-        try {
-            blocks.resize(items.size());
-            errs.resize(items.size());
-        } catch (...) { error="REAPSELF range result allocation failed";return false; }
-        parallelFor(items.size(), [&](size_t k) {
-            blocks[k] = acquireBlock(items[k].idx, errs[k]);
-        });
+        // Keep one decoded block alive per range read.  The previous
+        // parallel fan-out retained every decoded shared_ptr until the whole
+        // range completed, after each per-block ScratchLease had been released.
+        // That allowed a zero-cache range spanning large blocks to exceed its
+        // scratch budget even though each individual decode passed admission.
+        // Independent PackageReader requests remain concurrent; this request
+        // copies and releases each immutable block before acquiring the next.
         // 085: bounded, env-gated fine-grained reconstruction profiling. Emits a
         // one-line counter snapshot every ~20 block requests so a bounded run
         // reveals unique vs repeated reconstruction, cache hits, decoded bytes,
@@ -1450,17 +1447,24 @@ public:
         uint64_t copied = 0;
         for (size_t k = 0; k < items.size(); ++k) {
             const Record& r = items[k].r;
-            if (!blocks[k] && r.decodedBytes > 0) {
-                error = errs[k].empty() ? "REAPSELF block decode failed" : errs[k];
+            std::string blockError;
+            auto block = acquireBlock(items[k].idx, blockError);
+            if (!block && r.decodedBytes > 0) {
+                error = blockError.empty() ? "REAPSELF block decode failed" : blockError;
                 return false;
             }
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
-            const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
+            const uint64_t end = (std::min)(rangeEnd, r.logicalOffset + r.decodedBytes);
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
-            // D10-D: direct nonoverlapping write from the shared block.
-            std::memcpy(out + (begin - offset), blocks[k]->data() + srcOff, len);
+            if (!block || srcOff > block->size() || len > block->size() - srcOff) {
+                error = "REAPSELF decoded block range invalid";
+                return false;
+            }
+            // Copy before releasing this request's only decoded block lease.
+            std::memcpy(out + (begin - offset), block->data() + srcOff, len);
             copied += len;
+            block.reset();
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
         return true;
