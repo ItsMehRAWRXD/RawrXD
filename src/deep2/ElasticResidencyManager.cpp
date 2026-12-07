@@ -227,9 +227,29 @@ bool ElasticResidencyManager::RegisterTensor(
         fprintf(stderr, "[ElasticResidencyManager] ERROR: not initialized or shutting down\n");
         return false;
     }
-    if (tensors_.find(name) != tensors_.end()) {
-        fprintf(stderr, "[ElasticResidencyManager] WARNING: tensor '%s' already registered\n", name.c_str());
-        return true;  // idempotent
+    // Tensor names are identities, not aliases. Re-registering the same
+    // physical geometry is idempotent, but silently accepting a different
+    // shard/range/format/source under that name routes reads to stale weights.
+    if (name.empty() || compressedBytes == 0 ||
+        fileOffset > std::numeric_limits<size_t>::max() - compressedBytes)
+        return false;
+    auto existing = tensors_.find(name);
+    if (existing != tensors_.end()) {
+        const auto& t = *existing->second;
+        const bool identical =
+            t.layerIndex == layerIndex &&
+            t.expertIndex == expertIndex &&
+            t.fileOffset == fileOffset &&
+            t.shardId == shardId &&
+            t.compressedBytes == compressedBytes &&
+            t.nativeFormat == nativeFormat &&
+            t.sourceData == sourceData;
+        if (!identical) {
+            fprintf(stderr,
+                    "[ElasticResidencyManager] ERROR: conflicting registration for tensor '%s'\n",
+                    name.c_str());
+        }
+        return identical;
     }
 
     auto tensor = std::make_shared<ElasticResidentTensor>();
