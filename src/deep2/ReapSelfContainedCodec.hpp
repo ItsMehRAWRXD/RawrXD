@@ -968,6 +968,8 @@ public:
 
     bool open(const std::string& path, std::string& error) {
         close();
+        // B115-01: fail closed before touching stdio for an invalid package identity.
+        if (path.empty()) { error = "REAPSELF package path empty"; return false; }
         scratchPeak_.store(0);scratchRejected_.store(0);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
@@ -980,10 +982,17 @@ public:
             error = "unsupported REAPSELF header"; close(); return false;
         }
         const uint64_t packageBytes=fileSize();
-        if(metadataBytes>directoryBudget_||metadataBytes>packageBytes||
+        // B115-02/03: reject failed size probes and impossible header placement.
+        const uint64_t headerEnd=tell();
+        if(!packageBytes || headerEnd==UINT64_MAX || headerEnd>packageBytes) {
+            error="REAPSELF package size invalid";close();return false;
+        }
+        if(metadataBytes>directoryBudget_||metadataBytes>packageBytes-headerEnd||
            metadataBytes>SIZE_MAX){error="REAPSELF metadata budget exceeded";close();return false;}
         uint64_t directoryUsed=metadataBytes;
-        metadata_.resize(static_cast<size_t>(metadataBytes));
+        // B115-04: metadata allocation is part of the bounded directory budget.
+        try { metadata_.resize(static_cast<size_t>(metadataBytes)); }
+        catch (...) { error="REAPSELF metadata allocation failed";close();return false; }
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
             error = "REAPSELF metadata truncated"; close(); return false;
         }
@@ -994,21 +1003,32 @@ public:
         const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
         if(tensorStorage>directoryBudget_-directoryUsed){error="REAPSELF tensor directory budget exceeded";close();return false;}
         directoryUsed+=tensorStorage;
-        tensors_.reserve(tensorCount);
+        // B115-05: directory allocation failure is recoverable, never partial-open.
+        try { tensors_.reserve(tensorCount); }
+        catch (...) { error="REAPSELF tensor directory allocation failed";close();return false; }
         std::unordered_set<std::string> tensorNames;
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
             if(nameBytes>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
             directoryUsed+=nameBytes;
-            Tensor t; t.name.resize(nameBytes);
+            Tensor t;
+            // B115-06: tensor-name allocation obeys the same fail-closed rule.
+            try { t.name.resize(nameBytes); }
+            catch (...) { error="REAPSELF tensor name allocation failed";close();return false; }
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
-            if(t.name.empty()||!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
+            // B115-07: embedded NULs make downstream C-string tensor lookup ambiguous.
+            if(t.name.empty() || t.name.find('\0')!=std::string::npos ||
+               !tensorNames.insert(t.name).second){error="REAPSELF duplicate, empty, or invalid tensor name";close();return false;}
             t.blockStart = blockStart; t.blockCount = blockCount; tensors_.push_back(std::move(t));
         }
         payloadStart_ = tell();
         const uint64_t end = fileSize();
+        // B115-08: a failed tell/size probe must not underflow later offset math.
+        if(payloadStart_==UINT64_MAX || !end || payloadStart_>end) {
+            error="REAPSELF payload start invalid";close();return false;
+        }
         if (end < 4) { error = "REAPSELF records missing"; close(); return false; }
         uint32_t recordCount32 = 0;
         if (!seek(end - 4) || !read32(file_, recordCount32) ||
@@ -1016,6 +1036,10 @@ public:
             error = "REAPSELF record directory invalid"; close(); return false;
         }
         recordCount_ = recordCount32;
+        // B115-09: a package with tensors but no records cannot satisfy inference.
+        if(recordCount_==0 && !tensors_.empty()) {
+            error="REAPSELF tensor directory references empty record set";close();return false;
+        }
         recordStart_ = end - 4 - recordCount_ * 29ull;
         if (recordStart_ < payloadStart_) { error = "REAPSELF payload bounds invalid"; close(); return false; }
         // Keep the compact record directory resident.  Range reads are issued
@@ -1028,7 +1052,9 @@ public:
         if(recordStorage>directoryBudget_-directoryUsed||recordStorage>SIZE_MAX){
             error="REAPSELF record directory budget exceeded";close();return false;
         }
-        records_.resize(static_cast<size_t>(recordCount_));
+        // B115-10: resident record-directory allocation is explicitly recoverable.
+        try { records_.resize(static_cast<size_t>(recordCount_)); }
+        catch (...) { error="REAPSELF record directory allocation failed";close();return false; }
         if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
             Record& r = records_[static_cast<size_t>(i)];
@@ -1063,19 +1089,35 @@ public:
                     r.encodedBytes==(count*r.ref+7)/8+(delta?1u:0u);
                 break;
             }
-            case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
+            case Enc::Entropy: valid=valid&&r.encodedBytes>=5;break;
+            // B115-11: token codecs need at least one token plus payload/distance byte.
+            case Enc::Rle: valid=valid&&r.encodedBytes>=2;break;
+            case Enc::Lz: valid=valid&&r.encodedBytes>=2;break;
             default: valid=false;break;
             }
             if(!valid||uint64_t(r.decodedBytes)+r.encodedBytes>blockBudget_){
                 error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
             }
         }
+        uint64_t nextTensorBlock=0;
         for(const auto& t:tensors_){
+            // B115-12/13: tensors are non-empty and partition the record directory canonically.
+            if(t.blockCount==0){
+                error="REAPSELF tensor has empty block range";close();return false;
+            }
+            if(t.blockStart!=nextTensorBlock){
+                error="REAPSELF tensor block map is non-canonical";close();return false;
+            }
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
                 error="REAPSELF tensor block range invalid";close();return false;
             }
+            nextTensorBlock += t.blockCount;
         }
-        recordOrder_.resize(static_cast<size_t>(recordCount_));
+        // B115-14: no orphan reconstruction records may sit outside tensor ownership.
+        if(nextTensorBlock!=recordCount_){error="REAPSELF orphan record directory entries";close();return false;}
+        // B115-15: sorted logical index allocation is part of open(), not a crash point.
+        try { recordOrder_.resize(static_cast<size_t>(recordCount_)); }
+        catch (...) { error="REAPSELF logical index allocation failed";close();return false; }
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
@@ -1096,6 +1138,7 @@ public:
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
         if (const char* mib = std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
+            if (mib[0]<'0' || mib[0]>'9') { error="REAPSELF cache budget environment invalid";close();return false; }
             char* end = nullptr;
             const unsigned long long value = std::strtoull(mib, &end, 10);
             if (end && *end == '\0' && value > 0 && value <= UINT64_MAX/(1024ull*1024ull))
