@@ -332,6 +332,21 @@ public:
     bool enableTensorPatches(TensorId id);
     bool disableTensorPatches(TensorId id);
     bool removeTensorPatches(TensorId id);
+    bool flushAndEvict(TensorId id);
+    size_t flushAndEvictMany(const std::vector<TensorId>& ids);
+    size_t flushAndEvictCleanFirst(size_t targetBytes);
+    size_t reclaimRAM(size_t targetBytes);
+    size_t reclaimVRAM(size_t targetBytes);
+    bool ensureBudgetFor(TensorId id, Backend backend);
+    bool ensureWindowBudget(const std::vector<TensorId>& ids, Backend backend);
+    size_t reclaimForRAM(size_t bytes);
+    size_t reclaimForVRAM(size_t bytes);
+    bool canPersist(TensorId id) const;
+    bool canEvictSafely(TensorId id) const;
+    size_t evictableBytes(Residency tier) const;
+    size_t dirtyEvictableBytes(Residency tier) const;
+    size_t cleanEvictableBytes(Residency tier) const;
+    bool quiesce();
 
 private:
     struct TensorEntry {
