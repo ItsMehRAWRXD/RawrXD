@@ -137,6 +137,38 @@ int main() {
     auto clonedReport = ownedReport;
     check(clonedReport.findings[0].code == "TEMPORARY_BEACON",
           "copied beacon report preserves source ownership");
+    // Kicker B02: 15 bounded evidence-field and case-folded protocol checks.
+    rawrxd::BeaconLedger bounded;
+    const std::string key128(128,'K'), key129(129,'K');
+    const std::string value4096(4096,'V'), value4097(4097,'V');
+    bounded.set(key128.c_str(),"PASS");
+    check(bounded.count==1,"bounded 128-character key accepted");
+    check(bounded.isTrue(key128.c_str()),"bounded key retains content");
+    bounded.set(key129.c_str(),"PASS");
+    check(bounded.count==1,"oversized key is not appended");
+    check(bounded.invalidInput,"oversized key marks invalid input");
+    bounded.reset();
+    check(!bounded.invalidInput && bounded.count==0,"new ledger clears bounds failure");
+    bounded.set("value",value4096.c_str());
+    check(bounded.count==1,"bounded 4096-byte value accepted");
+    check(std::strcmp(bounded.get("value"),value4096.c_str())==0,"bounded value exact");
+    bounded.set("too_large",value4097.c_str());
+    check(!bounded.has("too_large"),"oversized value is rejected");
+    bounded.set("beacon_ledger_overflow","0");
+    check(!bounded.has("beacon_ledger_overflow"),"lowercase reserved status rejected");
+    bounded.set("BeAcOnIsM_FiNdInGs_EnD","PASS");
+    check(!bounded.has("BeAcOnIsM_FiNdInGs_EnD"),"case-variant report footer rejected");
+    bounded.set("BEACON_LEDGER_INVALID_INPUT","0");
+    check(!bounded.has("BEACON_LEDGER_INVALID_INPUT"),"uppercase reserved control rejected");
+    check(bounded.invalidInput,"reserved attempts preserve invalidity");
+    rawrxd::BeaconReport boundedReport;
+    rawrxd::RawrEvaluateBeaconism(bounded,boundedReport);
+    check(!boundedReport.clean(),"oversized or reserved evidence cannot be certified");
+    bounded.reset();
+    bounded.set("fresh","PASS");
+    check(bounded.isTrue("fresh") && !bounded.invalidInput,"reset permits independent valid evidence");
+    bounded.set("fresh","FAIL");
+    check(bounded.isFalse("fresh") && bounded.count==1,"bounded evidence replacement remains exact");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }
