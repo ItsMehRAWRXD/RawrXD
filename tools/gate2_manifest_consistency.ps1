@@ -25,6 +25,8 @@
 # a warning.
 # =============================================================================
 param(
+    [string]$RegistryExe = "",
+    [string]$KquantExe = "",
     [string]$BuildDir    = "F:\rawrxd\build_gate4",
     [string]$CliExe      = "F:\rawrxd\_eval_harness\rawr_rebuilt.exe",
     [string]$RepoRoot    = "F:\rawrxd",
@@ -63,19 +65,21 @@ function Resolve-BuildExecutable([string]$Name) {
 
 # ---- C1: authoritative registry emitter --------------------------------------
 $registryJson = Join-Path $EvidenceDir "registry.json"
-$registryExe = Resolve-BuildExecutable "quant_parity_cert"
+if (-not $RegistryExe) { $RegistryExe = Resolve-BuildExecutable "quant_parity_cert" }
 if (-not $registryExe) { Fail "quant_parity_cert.exe not found under '$BuildDir'" }
 $regOut = & $registryExe --blocks 8 --seed 12345 --json $registryJson 2>&1
 if ($LASTEXITCODE -ne 0) { Fail "quant_parity_cert exited $LASTEXITCODE" }
 Say "C1 quant_parity_cert           PASS (exit 0, RESULT: $(($regOut | Select-String 'RESULT:').Line))"
 
-$reg = Get-Content $registryJson -Raw | ConvertFrom-Json
+try { $reg = Get-Content -LiteralPath $registryJson -Raw | ConvertFrom-Json } catch { Fail "invalid registry JSON: $_" }
+if (-not $reg.primitive_gates) { Fail "registry primitive_gates missing or empty" }
 
 # ---- C2: CLI manifest ---------------------------------------------------------
 $cliJson = Join-Path $EvidenceDir "cli_manifest.json"
 & $CliExe capabilities --json --out $cliJson | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "rawr capabilities exited $LASTEXITCODE" }
-$cli = Get-Content $cliJson -Raw | ConvertFrom-Json
+try { $cli = Get-Content -LiteralPath $cliJson -Raw | ConvertFrom-Json } catch { Fail "invalid CLI JSON: $_" }
+if (-not $cli.primitives) { Fail "CLI primitives missing or empty" }
 Say "C2 rawr capabilities           PASS (exit 0, tools=$($cli.tool_count), revision=$($cli.source_revision))"
 
 # ---- C3: revision freshness (staleness rejection) ------------------------------
@@ -118,8 +122,8 @@ foreach ($q in $verified) {
         if (-not $evid) { Fail "Q8_K claimed verified but registry has no verified evidence row" }
     }
 }
-$kq = Resolve-BuildExecutable "kquant_dot_parity"
-if (-not $kq) { $kq = (Get-ChildItem $RepoRoot -Recurse -Filter kquant_dot_parity.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+$kq = $KquantExe
+if (-not $kq) { $kq = Resolve-BuildExecutable "kquant_dot_parity" }
 if (-not $kq) { Fail "kquant_dot_parity.exe not found" }
 & $kq | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "kquant_dot_parity exited $LASTEXITCODE (Q4_K/Q6_K/Q8_K dot parity)" }
