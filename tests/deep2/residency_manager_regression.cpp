@@ -864,7 +864,32 @@ static void prefetch_coalescing_contract() {
           acquisitions.load()==2,"COALESCE two epochs drained without duplicate leases");
 }
 
+static void sustained_residency_contract() {
+    std::array<unsigned char,4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg)&&m.RegisterTensor("stress",0,src.size(),src.data()),"SOAK initialize");
+    std::atomic<unsigned> bad{0};
+    std::vector<std::thread> workers;
+    for(int w=0;w<4;++w) workers.emplace_back([&] {
+        for(int i=0;i<1000;++i) {
+            auto lease=m.AcquireLease("stress");
+            if(!lease.valid()||lease.bytes()!=src.size()) ++bad;
+        }
+    });
+    for(auto& worker:workers) worker.join();
+    check(bad.load()==0&&m.GetActiveLeaseCount()==0,"SOAK 4000 balanced leases");
+    check(m.GetCurrentResidentBytes()==4096&&m.GetTotalRemaps()==1,"SOAK single shared mapping");
+    check(m.EvictTensor("stress")&&m.GetCurrentResidentBytes()==0,"SOAK unpinned eviction");
+    auto next=m.AcquireLease("stress");
+    check(next.valid()&&m.GetTotalRemaps()==2,"SOAK fresh remap");
+    next.release();
+    m.Shutdown();
+    check(m.GetCurrentResidentBytes()==0&&m.GetRegisteredBytes()==0,"SOAK shutdown reconciliation");
+}
+
 int main() {
+    sustained_residency_contract();
     prefetch_coalescing_contract();
     shutdown_owner_reentry();
     snapshot_contract();
