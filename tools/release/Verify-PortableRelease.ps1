@@ -7,7 +7,7 @@ $root = (Resolve-Path -LiteralPath $PackageDirectory).ProviderPath
 $separator = [IO.Path]::DirectorySeparatorChar
 $prefix = $root.TrimEnd([char[]]@('\','/')) + $separator
 $manifest = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json
-if ($manifest.schema_version -ne 1 -or @($manifest.files).Count -eq 0) {
+if ($manifest.schema_version -ne 1 -or $null -eq $manifest.files -or @($manifest.files).Count -eq 0) {
     throw 'Missing or unsupported release manifest.'
 }
 $seen = @{}
