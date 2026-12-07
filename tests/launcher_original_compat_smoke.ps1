@@ -21,9 +21,13 @@ try {
 
     function Assert-Resolution($label, $args, $expected) {
         $result = & powershell.exe -NoProfile -NonInteractive -File $startup @args 2>&1
-        if ($LASTEXITCODE -ne 0 -or
-            @($result).Count -ne 1 -or
-            [string]$result[0] -ne $expected) {
+        $valid = if ($null -eq $expected) {
+            $LASTEXITCODE -ne 0
+        } else {
+            $LASTEXITCODE -eq 0 -and @($result).Count -eq 1 -and
+            [string](@($result)[0]) -eq $expected
+        }
+        if (-not $valid) {
             Write-Host "FAIL $label ($LASTEXITCODE): $result"
             $script:fail++
         } else { Write-Host "PASS $label" }
@@ -38,7 +42,7 @@ try {
     $batchOutput = & cmd.exe /d /c "`"$batch`" -ResolveOnly"
     if ($LASTEXITCODE -ne 0 -or
         @($batchOutput).Count -ne 1 -or
-        [string]$batchOutput[0] -ne $ide) {
+        [string](@($batchOutput)[0]) -ne $ide) {
         Write-Host "FAIL original batch GUI entrypoint: $batchOutput"
         $fail++
     } else { Write-Host 'PASS original batch GUI entrypoint' }
