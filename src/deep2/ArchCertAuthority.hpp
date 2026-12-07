@@ -154,10 +154,19 @@ inline bool NoteRecurrentStateComplete(const float* state, std::size_t n) {
 // Architecture-aware product seal. Never returns true for UNSUPPORTED, and
 // never treats NOT_APPLICABLE as PASS.
 inline bool ProductSealPass(ArchClass cls) {
-    if (cls == ArchClass::MLA)
-        return MlaCertAuthority::ProductSealPass();
-    if (cls == ArchClass::UNSUPPORTED)
-        return false;  // fail closed
+    // Only registered architecture classes may acquire a release seal.
+    // Casting arbitrary metadata integers to ArchClass must not grant a pass.
+    switch (cls) {
+        case ArchClass::MLA:
+            return MlaCertAuthority::ProductSealPass();
+        case ArchClass::GQA:
+        case ArchClass::MHA:
+        case ArchClass::SLIDING_WINDOW:
+        case ArchClass::HYBRID:
+            break;
+        default:
+            return false;
+    }
     auto& w = W();
     return w.forwardEntered.load() && w.attentionComplete.load() &&
            (cls != ArchClass::HYBRID || w.recurrentStateComplete.load()) &&
