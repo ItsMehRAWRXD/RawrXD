@@ -576,6 +576,21 @@ public:
     bool validateRuntimeBeforeExecution(const std::vector<TensorId>& ids, Backend backend) const;
     bool validateRuntimeAfterExecution(const std::vector<TensorId>& ids, Residency target) const;
     bool validateRuntimeForShutdown() const;
+    bool retireWindowPreflight(const std::vector<TensorId>& ids, Residency target) const;
+    bool retireWindowCommit(const std::vector<TensorId>& ids, Residency target);
+    bool windowAllUnpinned(const std::vector<TensorId>& ids) const;
+    bool windowAllPinned(const std::vector<TensorId>& ids) const;
+    size_t windowPinnedCountExact(const std::vector<TensorId>& ids) const;
+    size_t windowUnpinnedCountExact(const std::vector<TensorId>& ids) const;
+    size_t windowDirtyStorageBytes(const std::vector<TensorId>& ids) const;
+    size_t windowDirtyUnbackedBytes(const std::vector<TensorId>& ids) const;
+    size_t windowDirtyPersistableCount(const std::vector<TensorId>& ids) const;
+    size_t windowDirtyUnpersistableCount(const std::vector<TensorId>& ids) const;
+    bool windowAllDirtyPersistable(const std::vector<TensorId>& ids) const;
+    bool windowAllStorageRangesValid(const std::vector<TensorId>& ids) const;
+    bool windowAllRetired(const std::vector<TensorId>& ids, Residency target) const;
+    bool windowRetirementAtomicPreconditions(const std::vector<TensorId>& ids, Residency target) const;
+    bool certifyWindowRetirement(const std::vector<TensorId>& ids, Residency target) const;
 
 private:
     struct TensorEntry {
