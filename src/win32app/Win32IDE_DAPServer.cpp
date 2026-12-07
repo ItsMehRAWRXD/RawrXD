@@ -631,13 +631,15 @@ void Win32IDE_DAPServer::handleSource(DAPClientState& client, const DAP::Request
 
 void Win32IDE_DAPServer::handleAttach(DAPClientState& client, const DAP::Request& req)
 {
-    int pid = req.arguments.value("processId", 0);
-    if (pid > 0 && m_parentIDE) {
-        m_parentIDE->startDebugging();
-        sendResponse(client, req.seq, true, {});
-    } else {
+    const int pid = req.arguments.value("processId", 0);
+    if (pid <= 0 || !m_parentIDE) {
         sendResponse(client, req.seq, false, {}, "Attach requires valid processId");
+        return;
     }
+    // Current native backend launches/owns its debuggee; it does not expose
+    // attach-by-PID through Win32IDE. Never acknowledge an attach we did not do.
+    sendResponse(client, req.seq, false, {},
+                 "Native debugger attach-by-PID is not available through this IDE path");
 }
 
 void Win32IDE_DAPServer::sendResponse(DAPClientState& client, int requestSeq, bool success,
