@@ -5292,12 +5292,17 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
 endif()
 
 # Terminal test executable (MSVC only, placed in bin-msvc)
-if(FALSE AND MSVC AND EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/test_terminal.cpp") # Disabled until headers exist
+if(WIN32 AND MSVC AND RAWRXD_BUILD_TESTS)
     add_executable(test_terminal
         src/win32app/test_terminal.cpp
         src/win32app/Win32TerminalManager.cpp
         src/win32app/Win32TerminalManager.h
     )
+    target_compile_features(test_terminal PRIVATE cxx_std_17)
+    target_compile_options(test_terminal PRIVATE /EHsc)
+    enable_testing()
+    add_test(NAME native_terminal_manager_regression COMMAND test_terminal)
+    set_tests_properties(native_terminal_manager_regression PROPERTIES TIMEOUT 35 LABELS "IDE;native;terminal")
     set_target_properties(test_terminal PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc"
     )
