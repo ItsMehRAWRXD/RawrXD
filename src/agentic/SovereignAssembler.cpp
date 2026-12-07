@@ -307,8 +307,11 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             if (id < 0) { errorMsg = "mov: bad reg " + r; return false; }
             long long v = atoll(imm.c_str());
             // REX.W C7 /0 id32 (mov r64, imm32 sign-extended)
-            emit8(0x48); emit8(0xC7); emit8(0xC0 | (id & 7)); emit32((int32_t)v);
-            if (id >= 8) { /* REX.B for r8-r15 */ code[code.size()-4] = 0x49; }
+            // REX.W + optional B bit must precede the opcode.  The previous
+            // implementation patched code[size-4] after emitting imm32, which
+            // corrupts the low immediate byte for r8-r15.
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 0x01 : 0x00)));
+            emit8(0xC7); emit8(static_cast<uint8_t>(0xC0 | (id & 7))); emit32((int32_t)v);
             continue;
         }
         if (mnem == "xor") {
@@ -317,7 +320,12 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             int a1 = regId(rest.substr(0, comma));
             int b1 = regId(rest.substr(comma + 1));
             if (a1 < 0 || b1 < 0) { errorMsg = "xor: bad reg"; return false; }
-            emit8(0x48); emit8(0x31); emit8(0xC0 | ((a1 & 7) << 3) | (b1 & 7));
+            // xor r/m64,r64: destination is r/m (REX.B), source is reg
+            // (REX.R). Preserve both extension bits for r8-r15.
+            const uint8_t rex = static_cast<uint8_t>(0x48 |
+                (a1 >= 8 ? 0x04 : 0x00) | (b1 >= 8 ? 0x01 : 0x00));
+            emit8(rex); emit8(0x31);
+            emit8(static_cast<uint8_t>(0xC0 | ((a1 & 7) << 3) | (b1 & 7)));
             continue;
         }
         errorMsg = "unknown mnemonic: " + mnem;
