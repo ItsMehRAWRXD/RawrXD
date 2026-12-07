@@ -955,7 +955,7 @@ class PackageReader {
 public:
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
-        if(isOpen()||!bytes)return false;
+        if(isOpen()||!bytes||bytes>static_cast<uint64_t>(SIZE_MAX))return false;
         scratchBudget_=bytes;return true;
     }
     uint64_t peakScratchBytes() const noexcept {return scratchPeak_.load();}
