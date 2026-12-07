@@ -89,6 +89,8 @@ public:
         auto it = resident_.find(id);
         if (it == resident_.end()) { history_.erase(id); return true; }
         if (it->second.refcount || it->second.pending) return false;
+        if (it->second.device < -1 || (it->second.device >= 0 &&
+            static_cast<size_t>(it->second.device) >= devices_.size())) return false;
         auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
         if ((it->second.device == -1 && slot.ramUsed < it->second.bytes) ||
             (it->second.device != -1 && slot.vramUsed < it->second.bytes)) return false;
@@ -97,7 +99,7 @@ public:
         lru_.erase(it->second.lru);
         resident_.erase(it);
         history_.erase(id);
-        ++evictions_;
+        if (evictions_ != UINT64_MAX) ++evictions_;
         return true;
     }
 
@@ -217,7 +219,7 @@ public:
         if(e.refcount==1){
             if(e.bytes>hostBudget_.ramUsed)return false;
             hostBudget_.ramUsed-=e.bytes;lru_.erase(e.lru);history_.erase(id);
-            resident_.erase(it);++evictions_;
+            resident_.erase(it);if (evictions_ != UINT64_MAX) ++evictions_;
         }else --e.refcount;
         return true;
     }
@@ -665,7 +667,7 @@ private:
                 auto next = lru_.erase(rit->second.lru);
                 history_.erase(rit->first);
                 resident_.erase(rit);
-                evictions_++;
+                if (evictions_ != UINT64_MAX) ++evictions_;
                 it = std::make_reverse_iterator(next);
                 continue;
             }
@@ -688,7 +690,7 @@ private:
                         // the apparent RAM/VRAM charge during eviction.
                         used -= r->second.bytes;
                         if (d == -1) slot.ramUsed = used; else slot.vramUsed = used;
-                        lru_.erase(r->second.lru); history_.erase(r->first); resident_.erase(r); evictions_++; evicted = true; break;
+                        lru_.erase(r->second.lru); history_.erase(r->first); resident_.erase(r); if (evictions_ != UINT64_MAX) ++evictions_; evicted = true; break;
                     }
                 }
                 if (!evicted) break;
