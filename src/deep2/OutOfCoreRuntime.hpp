@@ -294,6 +294,8 @@ public:
     bool admit(TensorId id, Backend backend) const;
     bool admitWindow(const std::vector<TensorId>& ids, Backend backend) const;
     size_t windowBytes(const std::vector<TensorId>& ids) const;
+    size_t additionalBytes(TensorId id, Backend backend) const;
+    size_t windowAdditionalBytes(const std::vector<TensorId>& ids, Backend backend) const;
     std::vector<TensorId> lruOrder(Residency tier) const;
     std::vector<TensorId> dirtyTensorIds() const;
     std::vector<TensorId> cleanTensorIds() const;
