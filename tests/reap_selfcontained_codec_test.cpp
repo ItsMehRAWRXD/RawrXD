@@ -17,6 +17,21 @@ static int g_fail = 0;
 static void Chk(bool c, const char* n) { if (!c) { std::printf("FAIL: %s\n", n); ++g_fail; } else std::printf("PASS: %s\n", n); }
 
 int main() {
+    Chk(!ValidBlockEncoding(Enc::Entropy,16,0,0),"minimum entropy zero");
+    Chk(!ValidBlockEncoding(Enc::Entropy,16,1,0),"minimum entropy one");
+    Chk(!ValidBlockEncoding(Enc::Entropy,16,2,0),"minimum entropy two");
+    Chk(!ValidBlockEncoding(Enc::Entropy,16,3,0),"minimum entropy three");
+    Chk(!ValidBlockEncoding(Enc::Entropy,16,4,0),"minimum entropy four");
+    Chk(ValidBlockEncoding(Enc::Entropy,16,5,0),"minimum entropy five");
+    Chk(ValidBlockEncoding(Enc::Entropy,16,6,0),"minimum entropy six");
+    Chk(!ValidBlockEncoding(Enc::Rle,16,0,0),"minimum RLE zero");
+    Chk(!ValidBlockEncoding(Enc::Rle,16,1,0),"minimum RLE one");
+    Chk(ValidBlockEncoding(Enc::Rle,16,2,0),"minimum RLE two");
+    Chk(ValidBlockEncoding(Enc::Rle,16,3,0),"minimum RLE three");
+    Chk(!ValidBlockEncoding(Enc::Lz,16,0,0),"minimum LZ zero");
+    Chk(!ValidBlockEncoding(Enc::Lz,16,1,0),"minimum LZ one");
+    Chk(ValidBlockEncoding(Enc::Lz,16,2,0),"minimum LZ two");
+    Chk(!ValidBlockEncoding(Enc::Entropy,0,5,0),"minimum entropy zero decoded");
     std::mt19937 rng(1234);
     std::vector<std::vector<uint8_t>> blocks;
     // zero block
