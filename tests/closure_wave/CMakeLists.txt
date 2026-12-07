@@ -141,3 +141,12 @@ add_executable(deep2_tokenizer_audit_regression
     "${RAWRXD_REPO_ROOT}/tests/deep2_tokenizer_audit_regression.cpp")
 target_include_directories(deep2_tokenizer_audit_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME deep2_tokenizer_audit_regression COMMAND deep2_tokenizer_audit_regression)
+
+# Isolated Wave 13 extraction from the conflicted six-ledger PR #151.
+# The portable test must compile the actual planner/cost-cut translation units.
+add_executable(deep2_multi_gpu_plan_invariants
+    "${RAWRXD_REPO_ROOT}/tests/deep2_multi_gpu_plan_invariants.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpuLayerPlan.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpu_CostCut.cpp")
+target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_multi_gpu_plan_invariants COMMAND deep2_multi_gpu_plan_invariants)
