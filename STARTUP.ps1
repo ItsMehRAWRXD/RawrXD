@@ -59,6 +59,12 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
     foreach ($name in $names) {
         $candidate = Join-Path $dir $name
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        # A symlinked executable could escape an explicitly chosen build tree.
+        $selected = Get-Item -LiteralPath $candidate
+        if (($selected.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            [Console]::Error.WriteLine("Refusing linked RawrXD executable: $candidate")
+            exit 3
+        }
         $candidate = (Resolve-Path -LiteralPath $candidate).ProviderPath
         if ($ResolveOnly) { Write-Output $candidate; exit 0 }
         Write-Host "RAWRXD_LAUNCH_MODE=$Mode"
