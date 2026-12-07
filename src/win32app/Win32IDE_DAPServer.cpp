@@ -416,6 +416,10 @@ void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP:
     const auto breakpoints = req.arguments.value("breakpoints", json::array());
 
     json responseBreakpoints = json::array();
+    if (!breakpoints.is_array()) {
+        sendResponse(client, req.seq, false, {}, "setBreakpoints.breakpoints must be an array");
+        return;
+    }
     if (source.empty()) {
         sendResponse(client, req.seq, false, {}, "setBreakpoints requires source.path");
         return;
