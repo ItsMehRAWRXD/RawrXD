@@ -1725,16 +1725,21 @@ public:
                     (it->second.hits == victim->second.hits && it->second.lastTouch < victim->second.lastTouch))
                     victim = it;
             if (victim == recordCache_.end()) break;
-            recordCacheBytes_ -= victim->second.bytes->size();
+            // B118-01: corrupted cache accounting cannot underflow during eviction.
+            const size_t victimBytes=victim->second.bytes?victim->second.bytes->size():0;
+            recordCacheBytes_=victimBytes>recordCacheBytes_?0:recordCacheBytes_-victimBytes;
             recordLru_.erase(victim->second.lru);
             recordCache_.erase(victim);
         }
     }
     bool recordCacheGet(uint64_t i, uint8_t* out, size_t outBytes) {
-        if(!out || !outBytes) return false;
+        // B118-02: cache keys must remain package-directory identities.
+        if(i>=recordCount_ || !out || !outBytes) return false;
         std::lock_guard<std::mutex> lk(recordCacheMu_);
         auto it = recordCache_.find(i);
-        if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
+        // B118-03: never dereference a malformed/null immutable cache entry.
+        if (it == recordCache_.end() || !it->second.bytes ||
+            it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
         it->second.hits=it->second.hits==UINT64_MAX?UINT64_MAX:it->second.hits+1;
         it->second.lastTouch=recordCacheClock_==UINT64_MAX?UINT64_MAX:++recordCacheClock_;
@@ -1743,23 +1748,38 @@ public:
         return true;
     }
     void recordCachePut(uint64_t i, const uint8_t* data, size_t bytes) {
+        // B118-04: only real package records may enter the reconstruction cache.
+        if(i>=recordCount_) return;
         std::lock_guard<std::mutex> lk(recordCacheMu_);
         if (recordCache_.find(i) != recordCache_.end()) return;
         // G12: admission control. An entry larger than the whole budget is
         // rejected (backpressure); otherwise insert then evict to fit.
-        if (!data || !bytes || bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
+        if (!data || !bytes || bytes > recordCacheBudgetBytes_) {
+            // B118-05: backpressure telemetry saturates.
+            uint64_t e=ramEvictions_.load(std::memory_order_relaxed);
+            while(e!=UINT64_MAX&&!ramEvictions_.compare_exchange_weak(e,e+1,std::memory_order_relaxed)){}
+            return;
+        }
         recordCacheTrimLocked(bytes);
         try {
             auto b=std::make_shared<const std::vector<uint8_t>>(data,data+bytes);
             recordLru_.push_front(i);
             try {
-                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,++recordCacheClock_});
+                // B118-06: record-cache recency clock saturates rather than wrapping.
+                const uint64_t touch=recordCacheClock_==UINT64_MAX?UINT64_MAX:++recordCacheClock_;
+                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,touch});
                 if(!inserted.second) { recordLru_.pop_front(); return; }
             } catch (...) { recordLru_.pop_front(); return; }
+            // B118-07: resident record-byte accounting is overflow-safe.
+            if(bytes>SIZE_MAX-recordCacheBytes_) { recordCache_.erase(i); recordLru_.pop_front(); return; }
             recordCacheBytes_+=bytes;
         } catch (...) { return; }
         recordCacheTrimLocked();
-        if (recordCacheBytes_ > recordCacheBudgetBytes_) ramEvictions_.fetch_add(1);
+        // B118-08: post-trim invariant is enforced, not merely observed.
+        if (recordCacheBytes_ > recordCacheBudgetBytes_) {
+            recordCacheTrimLocked();
+            if(recordCacheBytes_ > recordCacheBudgetBytes_) recordCache_.clear(),recordLru_.clear(),recordCacheBytes_=0;
+        }
     }
 
     // G10: persistent, storage-backed reconstructed-record cache. Survives
@@ -1832,6 +1852,8 @@ public:
     }
     // Full package content identity, computed once per reader generation.
     std::string packageId() {
+        // B118-09: package identity is unavailable until a concrete open path exists.
+        if(path_.empty() || !file_) return {};
         if(!packageIdCache_.empty()) return packageIdCache_;
         FILE* f=std::fopen(path_.c_str(),"rb");
         if(!f) return {};
@@ -1855,6 +1877,8 @@ public:
     }
     std::string recordDiskDir() { const auto id=packageId(); return id.empty()?std::string{}:path_+".reapcache-"+id; }
     bool recordDiskGet(uint64_t i, uint8_t* out, size_t outBytes) {
+        // B118-10: disk-cache lookup cannot escape the package record directory.
+        if(i>=recordCount_) return false;
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         if (!recordDiskCacheEnabled_ || !out || !outBytes || recordDiskBudgetBytes_<32 ||
             outBytes>recordDiskBudgetBytes_-32) return false;
@@ -1884,11 +1908,18 @@ public:
         std::fclose(f);
         if (!ok) return false;
         uint8_t want[32]; if(!sha256(buf.data(),outBytes,want)) return false;
-        if (!ok || std::memcmp(stored, want, 32) != 0) return false;  // cryptographic integrity
+        // B118-11: corrupt immutable cache entries are actively quarantined by deletion.
+        if (!ok || std::memcmp(stored, want, 32) != 0) {
+            std::error_code ec;
+            std::filesystem::remove(std::filesystem::path(fn),ec);
+            return false;
+        }  // cryptographic integrity
         std::memcpy(out, buf.data(), outBytes);
         return true;
     }
     void recordDiskPut(uint64_t i, const uint8_t* data, size_t bytes) {
+        // B118-12: publication keys are validated before taking the disk-cache lock.
+        if(i>=recordCount_) return;
         std::lock_guard<std::mutex> lk(recordDiskMu_);
         namespace fs = std::filesystem;
         std::error_code ec;
@@ -1901,7 +1932,10 @@ public:
         static std::atomic<uint64_t> tmpSeq{0};
         // Process-unique tag (heap address) + counter -> unique across processes.
         const uintptr_t procTag = reinterpret_cast<uintptr_t>(&recordDiskMu_);
-        const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(tmpSeq.fetch_add(1)) + ".tmp";
+        // B118-13: temporary publication sequence saturates deterministically.
+        uint64_t seq=tmpSeq.load(std::memory_order_relaxed);
+        while(seq!=UINT64_MAX&&!tmpSeq.compare_exchange_weak(seq,seq+1,std::memory_order_relaxed)){}
+        const std::string tmp = fn + "." + std::to_string(procTag) + "." + std::to_string(seq) + ".tmp";
         uint8_t sum[32]; if(!sha256(data,bytes,sum)) return;
         FILE* f = std::fopen(tmp.c_str(), "wbx");
         if (!f) return;
@@ -1910,8 +1944,14 @@ public:
         if(std::fflush(f)!=0) written=false;
         if(std::fclose(f)!=0) written=false;
         if(!written) { fs::remove(fs::path(tmp),ec); return; }
-        // Atomic replace: rename overwrites the target atomically (no pre-delete
-        // window) on both MSVC std::filesystem and POSIX.
+        // B118-14: package records are immutable. If another process already
+        // published the same key, retain it and discard our temporary file.
+        ec.clear();
+        if(fs::exists(fs::path(fn),ec) && !ec) {
+            fs::remove(fs::path(tmp),ec);
+            return;
+        }
+        ec.clear();
         fs::rename(fs::path(tmp), fs::path(fn), ec);
         if(ec) { fs::remove(fs::path(tmp),ec); return; }
         recordDiskTrimLocked();
@@ -1938,7 +1978,9 @@ public:
             const auto time=e.last_write_time(ec);
             if(ec) return;
             total+=sz;
-            files.push_back({time,e.path(),sz});
+            // B118-15: cache-directory enumeration allocation failure is recoverable.
+            try { files.push_back({time,e.path(),sz}); }
+            catch (...) { return; }
         }
         if(ec) return;
         std::sort(files.begin(),files.end(),[](const Entry& a,const Entry& b) {
