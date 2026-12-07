@@ -894,12 +894,14 @@ struct StreamingDecoder {
     // Bound the combined live encoded and decoded allocation per resolution.
     // Configure while closed; the default permits all uint32-sized records.
     bool setBlockWorkspaceLimit(uint64_t bytes) noexcept {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if (idx || bin || !bytes) return false;
         workspaceLimit_ = bytes;
         return true;
     }
 
     bool open(const std::string& base) {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         close();
         ok = false;
         if (base.empty()) return false;
@@ -961,6 +963,7 @@ struct StreamingDecoder {
     }
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
                     uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if(!ok || !idx || !bin || i>=recordCount) return false;
         if (i > (uint64_t(INT64_MAX)-12)/32) return false;
 #ifdef _WIN32
@@ -974,6 +977,7 @@ struct StreamingDecoder {
         return true;
     }
     bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if(depth<0 || depth>64) return false;
         uint64_t lo=0,po=0; uint32_t dec=0,eb=0,ref=0; Enc e{};
         if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec) return false;
@@ -1007,8 +1011,9 @@ struct StreamingDecoder {
         out.swap(decoded);
         return true;
     }
-    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
+    void close(){ std::lock_guard<std::recursive_mutex> lock(ioMutex_); if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
 private:
+    mutable std::recursive_mutex ioMutex_; // seek/read pairs are indivisible across threads
     uint64_t workspaceLimit_ = uint64_t(UINT32_MAX)*2;
 };
 
