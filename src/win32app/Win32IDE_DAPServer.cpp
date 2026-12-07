@@ -615,23 +615,13 @@ void Win32IDE_DAPServer::handleSource(DAPClientState& client, const DAP::Request
         sourcePath = req.arguments["source"].value("path", "");
     }
     
-    json body;
-    if (!sourcePath.empty() && m_parentIDE) {
-        // Try to read source from the IDE's current file or disk
-        std::string content = m_parentIDE->getDebugCurrentFile();
-        if (content == sourcePath) {
-            // Content is the path itself, read from disk
-            std::ifstream file(sourcePath);
-            if (file.is_open()) {
-                std::string sourceContent((std::istreambuf_iterator<char>(file)),
-                                          std::istreambuf_iterator<char>());
-                body["content"] = sourceContent;
-                sendResponse(client, req.seq, true, body);
-                return;
-            }
-        }
-    }
-    sendResponse(client, req.seq, false, {}, "Source not available");
+    if (sourcePath.empty()) { sendResponse(client, req.seq, false, {}, "Source path missing"); return; }
+    std::ifstream file(sourcePath, std::ios::binary);
+    if (!file.is_open()) { sendResponse(client, req.seq, false, {}, "Source not available"); return; }
+    std::string sourceContent((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    json body; body["content"] = sourceContent;
+    body["mimeType"] = "text/plain";
+    sendResponse(client, req.seq, true, body);
 }
 
 void Win32IDE_DAPServer::handleAttach(DAPClientState& client, const DAP::Request& req)
