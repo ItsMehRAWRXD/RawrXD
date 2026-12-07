@@ -384,7 +384,14 @@ bool StreamingGGUFLoader::HasTensor(const QString& tensorName) const {
     return m_tensorIndex.contains(tensorName);
 }
 
-QString StreamingGGUFLoader::getModelName() const { 
+bool StreamingGGUFLoader::GetTensorMetadata(const QString& tensorName, TensorMetadata& outMetadata) const {
+    const auto it = m_tensorIndex.constFind(tensorName);
+    if (it == m_tensorIndex.constEnd()) return false;
+    outMetadata = it.value();
+    return true;
+}
+
+QString StreamingGGUFLoader::getModelName() const {
     return m_modelName; 
 }
 
