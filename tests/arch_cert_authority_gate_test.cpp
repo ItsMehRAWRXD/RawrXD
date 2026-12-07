@@ -3,6 +3,8 @@
 #include "deep2/ArchCertAuthority.hpp"
 #include <cstdio>
 #include <limits>
+#include <thread>
+#include <atomic>
 int main() {
     using namespace Deep2::ArchCert;
     int failures = 0;
@@ -55,6 +57,29 @@ int main() {
     NoteRecurrentStateComplete();
     check(ProductSealPass(ArchClass::HYBRID),
           "post-forward recurrent callback earns hybrid witness");
+    Reset();
+    NoteForwardEntered();
+    NoteAttentionComplete(valid, 2);
+    check(ProductSealPass(ArchClass::MHA),
+          "current execution thread can certify its own finite forward");
+    std::atomic<bool> otherThreadCertified{true};
+    std::thread other([&] {
+        otherThreadCertified.store(ProductSealPass(ArchClass::MHA));
+    });
+    other.join();
+    check(!otherThreadCertified.load(),
+          "concurrent request cannot inherit another thread's witness");
+    NoteForwardEntered(); // new forward pass with no completed output yet
+    check(!ProductSealPass(ArchClass::MHA),
+          "new forward cannot reuse previous output evidence");
+    NoteAttentionComplete(valid, 2);
+    check(ProductSealPass(ArchClass::MHA),
+          "new forward earns fresh independent output witness");
+    const float bad[] = {std::numeric_limits<float>::infinity()};
+    NoteAttentionComplete(bad, 1);
+    NoteAttentionComplete(valid, 2);
+    check(!ProductSealPass(ArchClass::MHA),
+          "nonfinite layer permanently revokes seal until request reset");
     if (!failures) std::puts("ARCH_CERT_AUTHORITY_GATE=PASS");
     return failures ? 1 : 0;
 }
