@@ -3623,7 +3623,7 @@ endif()
 # Answers "one pass per layer" vs "one pass per token per layer", and proves
 # which backend actually executes each tensor op (with fallback reasons).
 # ============================================================================
-if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS 
    "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
     add_executable(deep2_exec_trace
         tools/deep2_exec_trace.cpp
