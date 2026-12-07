@@ -1137,7 +1137,9 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
                     (t.leasedGeneration.load() == t.generation.load()) &&
                     (t.leaseCount.load() > 0);
                 const bool transferInFlight = (t.inFlightOps.load() > 0);
-                if (leasePinned || transferInFlight) {
+                // policyPinned holds resident layers across request windows.
+                // Such layers are not LRU victims even with zero leases.
+                if (t.policyPinned || leasePinned || transferInFlight) {
                     telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                     pinnedCount++;
                     continue;
@@ -1181,29 +1183,28 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
                 (t->leasedGeneration.load() == t->generation.load()) &&
                 (t->leaseCount.load() > 0);
             const bool transferInFlight = (t->inFlightOps.load() > 0);
-            if (leasePinned || transferInFlight) {
+            if (t->policyPinned || leasePinned || transferInFlight) {
                 telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
 
             const ResidencyState s = t->state.load();
             if (s == ResidencyState::Hot) {
-                auto t0 = std::chrono::steady_clock::now();
+                const auto t0 = std::chrono::steady_clock::now();
                 if (TryTransitionLocked(*t, ResidencyState::Hot, ResidencyState::Evicting)) {
                     EnqueueRequest(TransferRequest::Type::VramToRam, t->name, 100);
+                    // VRAM is still committed until ExecuteVramToRam completes.
+                    // Do not count these bytes as freed or admit a new GPU
+                    // allocation against an asynchronous eviction request.
+                    // Invalidate the old handle generation as soon as the
+                    // mapping becomes inaccessible to new acquirers.
+                    AdvanceGeneration(*t);
+                    t->leasedGeneration.store(t->generation.load());
+                    if (ghostCache_) ghostCache_->RecordEvict(t->name, t->layerIndex);
                 }
-                auto t1 = std::chrono::steady_clock::now();
+                const auto t1 = std::chrono::steady_clock::now();
                 telemetry_.vramEvictionUs.fetch_add(
                     std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
-                freed += t->gpuBytes;
-                // The device->host path is asynchronous; the generation is
-                // advanced here so a caller that already read the VRAM mapping
-                // cannot keep using it after the eviction is scheduled.
-                // Saturating (never wraps back to 0): a wrap would revalidate
-                // handles issued against the very first mapping.
-                AdvanceGeneration(*t);
-                t->leasedGeneration.store(t->generation.load());
-                if (ghostCache_) ghostCache_->RecordEvict(t->name, t->layerIndex);
             } else if (s == ResidencyState::WarmStaged) {
                 if (TryTransitionLocked(*t, ResidencyState::WarmStaged,
                                         ResidencyState::WarmCompressed)) {
