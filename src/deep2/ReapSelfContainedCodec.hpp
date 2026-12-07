@@ -1310,7 +1310,12 @@ public:
                 if (!seenBlocks_.insert(i).second)
                     repeatedBlockRequests_.fetch_add(1, std::memory_order_relaxed);
             }
-            items.push_back({i, r});
+            if(items.size()>=maxItems){
+                scratchRejected_.fetch_add(1,std::memory_order_relaxed);
+                error="REAPSELF range block directory exceeds scratch budget";return false;
+            }
+            try { items.push_back({i, r}); }
+            catch (...) { error="REAPSELF range block directory allocation failed";return false; }
         }
         uint64_t covered=offset;
         for(const auto& item:items){
