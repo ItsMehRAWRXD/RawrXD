@@ -13,6 +13,11 @@ on:
       - 'src/deep2/Deep2IDEIntegration.hpp'
       - 'src/deep2/Deep2ProductionManifest.json'
       - 'tests/closure_wave/**'
+      - 'tests/deep2/native_logit_parity_test.cpp'
+      - 'src/deep2/NativeLogit*.hpp'
+      - 'src/deep2/OutOfCoreRuntime.*'
+      - 'Launch_RawrXD_IDE.bat'
+      - 'scripts/test_startup_launcher.ps1'
       - 'STARTUP.ps1'
       - 'scripts/test_startup_fallback.ps1'
       - 'src/deep2/ModelFit.hpp'
@@ -70,7 +75,16 @@ jobs:
       - name: Build contracts
         run: cmake --build build/closure-wave --config Release --parallel 2
       - name: Run contracts
-        run: ctest --test-dir build/closure-wave -C Release --output-on-failure
+        run: ctest --test-dir build/closure-wave -C Release --output-on-failure --output-junit closure-results.xml
+      - name: Retain revision-bound contract results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closure-contracts-${{ matrix.os }}-${{ github.sha }}
+          path: |
+            build/closure-wave/closure-results.xml
+            build/closure-wave/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
       - name: Verify historical startup launcher (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
