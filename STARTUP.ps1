@@ -60,9 +60,9 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
         Write-Host "RAWRXD_LAUNCH_EXECUTABLE=$candidate"
         Push-Location $root
         try {
-            $global:LASTEXITCODE = 0
+            $LASTEXITCODE = 0
             & $candidate @Arguments | Out-Default
-            $code = [int]$global:LASTEXITCODE
+            $code = [int]$LASTEXITCODE
         } catch {
             [Console]::Error.WriteLine("Failed to launch $candidate : $($_.Exception.Message)")
             exit 3
