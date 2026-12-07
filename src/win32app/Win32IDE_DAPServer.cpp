@@ -937,3 +937,29 @@ std::string Win32IDE_DAPServer::formatMessage(const json& msg)
     std::string header = "Content-Length: " + std::to_string(jsonStr.length()) + "\r\n\r\n";
     return header + jsonStr;
 }
+
+void Win32IDE_DAPServer::notifyBreakpointHit(int threadId, const std::string& reason, int /*frameId*/)
+{
+    broadcastStopped(reason.empty() ? "breakpoint" : reason, threadId);
+}
+
+void Win32IDE_DAPServer::notifyThreadCreated(int threadId, const std::string& threadName)
+{
+    (void)threadName;
+    broadcastThread(threadId, "started");
+}
+
+void Win32IDE_DAPServer::notifyThreadExited(int threadId)
+{
+    broadcastThread(threadId, "exited");
+}
+
+void Win32IDE_DAPServer::notifyProgramTerminated()
+{
+    broadcastTerminated();
+}
+
+void Win32IDE_DAPServer::notifyDebugOutput(const std::string& text, const std::string& category)
+{
+    broadcastOutput(text, category);
+}
