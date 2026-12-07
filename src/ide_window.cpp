@@ -1505,7 +1505,7 @@ void IDEWindow::CreateNewTab(const std::wstring& title, const std::wstring& file
 
 void IDEWindow::OnSwitchTab(int tabIndex)
 {
-    if (tabIndex < 0) return;
+    if(!hTabControl_||tabIndex<0||tabIndex>=TabCtrl_GetItemCount(hTabControl_))return;
     
     // Save current tab content before switching
     if (activeTabId_ >= 0) {
@@ -1515,8 +1515,9 @@ void IDEWindow::OnSwitchTab(int tabIndex)
     // Get the tab ID from lParam
     TCITEMW tci = {};
     tci.mask = TCIF_PARAM;
-    TabCtrl_GetItem(hTabControl_, tabIndex, &tci);
+    if(!TabCtrl_GetItem(hTabControl_, tabIndex, &tci))return;
     int tabId = (int)tci.lParam;
+    if(openTabs_.find(tabId)==openTabs_.end())return;
     
     // Load the new tab content
     activeTabId_ = tabId;
@@ -1581,8 +1582,9 @@ int IDEWindow::GetCurrentTabId()
     
     TCITEMW tci = {};
     tci.mask = TCIF_PARAM;
-    TabCtrl_GetItem(hTabControl_, tabIndex, &tci);
-    return (int)tci.lParam;
+    if(!TabCtrl_GetItem(hTabControl_, tabIndex, &tci))return -1;
+    const int id=static_cast<int>(tci.lParam);
+    return openTabs_.find(id)==openTabs_.end()?-1:id;
 }
 
 void IDEWindow::OnCloseTab(int tabIndex)
