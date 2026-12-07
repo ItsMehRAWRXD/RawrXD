@@ -568,9 +568,14 @@ std::vector<std::string> ElasticResidencyManager::ListTensorNames() const {
 }
 
 int ElasticResidencyManager::GetPlannedGpu(const std::string& name) const {
-    auto t = FindTensor(name);
-    if (!t) return -2;
-    return t->plannedGpu;
+    // Planned placement is not atomic. Read under the same registry lock as
+    // SetPlannedPlacement to prevent torn/stale policy observations.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return -2;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return -2;
+    return it->second->plannedGpu;
 }
 
 // ============================================================================
