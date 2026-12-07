@@ -147,8 +147,16 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
 inline bool ProductSealPass(ArchClass cls) {
     if (cls == ArchClass::MLA)
         return MlaCertAuthority::ProductSealPass();
-    if (cls == ArchClass::UNSUPPORTED)
-        return false;  // fail closed
+    // A corrupted/unknown enum value is never a supported family.
+    // The previous default allowed static_cast<ArchClass>(255) to inherit
+    // a valid attention witness.
+    switch (cls) {
+        case ArchClass::GQA:
+        case ArchClass::MHA:
+        case ArchClass::SLIDING_WINDOW:
+        case ArchClass::HYBRID: break;
+        default: return false;
+    }
     auto& w = W();
     return w.forwardEntered.load() && w.attentionComplete.load() &&
            w.outputFinite.load() && w.outputShapeValid.load() &&
