@@ -27,6 +27,12 @@ $Commit = ([string]$Commit).Trim()
 if ($Commit -cnotmatch '^[0-9a-fA-F]{40}$') {
     throw 'GUI acceptance requires a full source commit SHA'
 }
+# A supplied 40-hex string does not establish source identity.
+$actualCommit = (& git -C $root rev-parse --verify HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or ([string]$actualCommit).Trim() -ine $Commit) {
+    throw 'GUI acceptance source commit SHA does not match checked-out HEAD'
+}
+
 if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "exe not found: $Exe" }
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Exe).Hash
 $results = New-Object System.Collections.Generic.List[object]
@@ -44,25 +50,38 @@ public class GA {
 }
 "@
 
-function Launch { param($exe) $p=Start-Process -FilePath $exe -PassThru; Start-Sleep -Seconds 8; $p.Refresh(); return $p }
-
 # ---- GUI-EDIT: startup + gutter 5501 present & visible ----
-$p = Launch $Exe
-if ($p.HasExited) { Rec "GUI-EDIT" "startup" "FAIL" "exited early code=$($p.ExitCode)" }
-elseif ($p.MainWindowHandle -eq [IntPtr]::Zero) {
-  Rec "GUI-EDIT" "startup" "FAIL" "process alive but no top-level GUI window"
-  Stop-Process -Id $p.Id -Force
-}
-else {
-  Rec "GUI-EDIT" "startup" "PASS" "title=$($p.MainWindowTitle)"
-  $kids = [GA]::Children($p.MainWindowHandle)
-  $gutter = $kids | Where-Object { $_ -match '^5501\|' }
-  if ($gutter -and $gutter -match '\|True$') { Rec "GUI-EDIT" "gutter_5501_visible" "PASS" "$gutter" }
-  else { Rec "GUI-EDIT" "gutter_5501_visible" "FAIL" "gutter missing/not visible" }
-  # Rendering correctness (actual numbers) and scroll/edit need pixel/Doc access.
-  Rec "GUI-EDIT" "gutter_rendering_numbers" "NOT_IMPLEMENTED" "requires pixel sampling / document open via UI"
-  Rec "GUI-EDIT" "scroll_resize_edit" "NOT_IMPLEMENTED" "requires interactive message injection + content compare"
-  Stop-Process -Id $p.Id -Force
+# Keep the actual process handle before delaying or inspecting the GUI.
+# Never leave an orphan IDE if any acceptance assertion throws.
+$p = $null
+try {
+  $p = Start-Process -FilePath $Exe -WorkingDirectory $root -PassThru -ErrorAction Stop
+  Start-Sleep -Seconds 8
+  $p.Refresh()
+  if ($p.HasExited) { Rec "GUI-EDIT" "startup" "FAIL" "exited early code=$($p.ExitCode)" }
+  elseif ($p.MainWindowHandle -eq [IntPtr]::Zero) {
+    Rec "GUI-EDIT" "startup" "FAIL" "process alive but no top-level GUI window"
+  }
+  else {
+    Rec "GUI-EDIT" "startup" "PASS" "title=$($p.MainWindowTitle)"
+    $kids = [GA]::Children($p.MainWindowHandle)
+    $gutter = $kids | Where-Object { $_ -match '^5501\|' }
+    if ($gutter -and $gutter -match '\|True$') { Rec "GUI-EDIT" "gutter_5501_visible" "PASS" "$gutter" }
+    else { Rec "GUI-EDIT" "gutter_5501_visible" "FAIL" "gutter missing/not visible" }
+    Rec "GUI-EDIT" "gutter_rendering_numbers" "NOT_IMPLEMENTED" "requires pixel sampling / document open via UI"
+    Rec "GUI-EDIT" "scroll_resize_edit" "NOT_IMPLEMENTED" "requires interactive message injection + content compare"
+  }
+} finally {
+  if ($null -ne $p) {
+    try {
+      $p.Refresh()
+      if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction Stop }
+    } catch {
+      Write-Warning "Unable to close GUI acceptance process $($p.Id): $_"
+    } finally {
+      $p.Dispose()
+    }
+  }
 }
 
 # ---- GUI-RUN / GUI-DBG / GUI-VT: require fixtures + command injection ----
