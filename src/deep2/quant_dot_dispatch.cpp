@@ -402,16 +402,34 @@ bool PrefetchWeight(const void* packed, size_t bytes, int kind) {
 
 // RAWRXD_G04: a residency lease is a *reference*, so it is applied to the same
 // device the corresponding dispatches use (the active override when set).
+namespace {
+struct OwnedWeightLease { VulkanCompute* owner; uint64_t local; };
+std::mutex weight_lease_mu;
+std::map<uint64_t, OwnedWeightLease> owned_weight_leases;
+uint64_t next_weight_lease = 0;
+}
+
 uint64_t AcquireWeightLease(const void* packed, size_t bytes, int kind) {
-    return (g_active_device >= 0 ? GpuFor(g_active_device) : Gpu()).AcquireWeightLease(packed, bytes, kind);
+    VulkanCompute* owner = nullptr;
+    try { owner = &GpuFor(g_active_device); }
+    catch (const std::exception&) { return 0; }
+    std::lock_guard<std::mutex> lock(weight_lease_mu);
+    if (next_weight_lease == UINT64_MAX) return 0;
+    const uint64_t local = owner->AcquireWeightLease(packed, bytes, kind);
+    if (!local) return 0;
+    const uint64_t id = ++next_weight_lease;
+    try { owned_weight_leases.emplace(id, OwnedWeightLease{owner, local}); }
+    catch (...) { owner->ReleaseWeightLease(local); return 0; }
+    return id;
 }
 
 void ReleaseWeightLease(uint64_t lease_id) {
     if (!lease_id) return;
-    // A lease is device-scoped; releasing through the device that may have
-    // issued it is always safe (an unknown id is a no-op there).
-    if (g_active_device >= 0) GpuFor(g_active_device).ReleaseWeightLease(lease_id);
-    Gpu().ReleaseWeightLease(lease_id);
+    std::lock_guard<std::mutex> lock(weight_lease_mu);
+    const auto it = owned_weight_leases.find(lease_id);
+    if (it == owned_weight_leases.end()) return;
+    it->second.owner->ReleaseWeightLease(it->second.local);
+    owned_weight_leases.erase(it);
 }
 
 void SetCachePolicy(int policy) {
