@@ -1244,3 +1244,17 @@ std::vector<std::pair<uint32_t, std::string>> Win32IDE::getDebugThreads() const
     }
     return out;
 }
+
+// Public debugger API used by DAP and command routing.
+void Win32IDE::startDebugging()
+{
+    ensureNativeDebugBackend();
+    if (m_debuggerAttached || m_debuggingActive) return;
+    attachDebugger();
+}
+
+void Win32IDE::setBreakpoint(const std::string& file, int line)
+{
+    if (file.empty() || line <= 0) return;
+    addBreakpoint(file, line);
+}
