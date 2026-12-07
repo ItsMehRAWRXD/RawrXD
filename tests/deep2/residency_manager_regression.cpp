@@ -752,7 +752,34 @@ static void shared_file_streams() {
     check(m.GetOpenBackingFileCount()==0,"SHARE shutdown closes streams");
 }
 
+static void unregister_contract() {
+    std::array<unsigned char,4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes=4096;
+    check(!m.UnregisterTensor("a"),"UNREG uninitialized");
+    check(m.Initialize(cfg),"UNREG initialize");
+    check(!m.UnregisterTensor("a"),"UNREG missing");
+    check(m.RegisterTensor("a",0,4096,src.data()),"UNREG register");
+    auto lease=m.AcquireLease("a");
+    check(lease.valid(),"UNREG acquire");
+    const auto old=lease.generation();
+    check(!m.UnregisterTensor("a"),"UNREG pinned refused");
+    check(m.GetRegisteredBytes()==4096 && m.GetCurrentResidentBytes()==4096,"UNREG refusal unchanged");
+    lease.release();
+    check(m.UnregisterTensor("a"),"UNREG released source");
+    check(m.GetRegisteredBytes()==0 && m.GetCurrentResidentBytes()==0,"UNREG exact accounting");
+    check(!m.AcquireLease("a").valid(),"UNREG removed source unavailable");
+    check(!m.UnregisterTensor("a"),"UNREG repeated refused");
+    check(m.RegisterTensor("a",0,4096,src.data()),"UNREG reregister");
+    auto next=m.AcquireLease("a");
+    check(next.valid() && next.generation()>old,"UNREG fresh generation");
+    next.release();
+    check(m.UnregisterTensor("a"),"UNREG second cleanup");
+    check(m.GetRegisteredTensorCount()==0 && m.GetActiveLeaseCount()==0,"UNREG no remaining descriptors or pins");
+}
+
 int main() {
+    unregister_contract();
     shared_file_streams();
     owned_source_contract();
     cancellation_contract();
