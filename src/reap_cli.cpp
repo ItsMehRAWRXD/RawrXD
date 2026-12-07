@@ -33,6 +33,7 @@
 #include <string>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -2523,6 +2524,16 @@ static int selfContained(int argc, char** argv) {
             return 4;
         }
     }
+    std::string embeddedMetadata;
+    try { embeddedMetadata = manifest.dump(); }
+    catch (const std::exception& ex) {
+        std::cerr << "REAP_SELFCONTAINED_METADATA_SERIALIZE_FAILED: " << ex.what() << "\n";
+        return 4;
+    }
+    if (embeddedMetadata.size() > (1ull << 30)) {
+        std::cerr << "REAP_SELFCONTAINED_METADATA_TOO_LARGE\n";
+        return 4;
+    }
     std::error_code aliasError;
     if (fs::equivalent(fs::path(source), fs::path(output), aliasError) && !aliasError) {
         std::cerr << "REAP_SELFCONTAINED_OUTPUT_ALIASES_SOURCE\n";
@@ -2560,7 +2571,6 @@ static int selfContained(int argc, char** argv) {
     // package can describe architecture, tokenizer, tensor geometry and
     // quantization without reopening the source GGUF.
     put32(2);
-    const std::string embeddedMetadata = manifest.dump();
     put64(static_cast<uint64_t>(embeddedMetadata.size()));
     out.write(embeddedMetadata.data(), static_cast<std::streamsize>(embeddedMetadata.size()));
     put32(static_cast<uint32_t>(manifest["tensors"].size()));
