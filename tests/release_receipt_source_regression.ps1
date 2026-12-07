@@ -12,7 +12,7 @@ $checks = 0
 New-Item -ItemType Directory -Path $artifacts,$receipts -Force | Out-Null
 $artifact = Join-Path $artifacts 'rawr.exe'
 [IO.File]::WriteAllBytes($artifact,[byte[]](1,2,3,4,5,6,7,8))
-$artifactHash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
+$artifactHash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
 
 function Write-Receipt([string]$name, [string]$commit, [string]$status,
                        [string]$artifactDigest) {
@@ -25,7 +25,7 @@ function Fresh-Manifest {
     foreach ($name in $names) {
         Write-Receipt $name $sha 'PASS' $artifactHash
         $rows += @{path=$name;
-            sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $name) -Algorithm SHA256).Hash}
+            sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $name) -Algorithm SHA256).Hash.ToLowerInvariant()}
     }
     return @{ commit_sha=$sha; certified=0;
         artifacts=@(@{name='rawr.exe';sha256=$artifactHash}); receipts=$rows }
@@ -88,17 +88,17 @@ try {
 
     $m=Fresh-Manifest
     Write-Receipt $names[0] '2222222222222222222222222222222222222222' 'PASS' $artifactHash
-    $m.receipts[0].sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $names[0]) -Algorithm SHA256).Hash
+    $m.receipts[0].sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $names[0]) -Algorithm SHA256).Hash.ToLowerInvariant()
     Save-Manifest $m; Expect 'content receipt stale source even if hash matches' 3
 
     $m=Fresh-Manifest
     Write-Receipt $names[0] $sha 'FAIL' $artifactHash
-    $m.receipts[0].sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $names[0]) -Algorithm SHA256).Hash
+    $m.receipts[0].sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $names[0]) -Algorithm SHA256).Hash.ToLowerInvariant()
     Save-Manifest $m; Expect 'nonpassing receipt even if hash matches' 3
 
     $m=Fresh-Manifest
     Write-Receipt $names[0] $sha 'PASS' ('F'*64)
-    $m.receipts[0].sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $names[0]) -Algorithm SHA256).Hash
+    $m.receipts[0].sha256=(Get-FileHash -LiteralPath (Join-Path $receipts $names[0]) -Algorithm SHA256).Hash.ToLowerInvariant()
     Save-Manifest $m; Expect 'receipt not bound to an artifact' 3
 
     $m=Fresh-Manifest
