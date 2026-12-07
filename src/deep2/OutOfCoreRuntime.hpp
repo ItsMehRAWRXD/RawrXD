@@ -317,6 +317,21 @@ public:
     bool flushDirtyWindow(const std::vector<TensorId>& ids);
     size_t flushDirtyResidency(Residency tier);
     bool persistAndDemote(TensorId id, Residency target);
+    bool patchReplace(PatchId id, const void* data, size_t size);
+    bool patchResize(PatchId id, size_t size, uint8_t fill);
+    bool patchMove(PatchId id, uint64_t offset);
+    bool patchRetarget(PatchId id, TensorId tensor);
+    bool patchSetKind(PatchId id, PatchKind kind);
+    PatchKind patchKind(PatchId id) const;
+    uint64_t patchOffset(PatchId id) const;
+    std::vector<PatchId> patchIds() const;
+    std::vector<PatchId> tensorPatchIds(TensorId id) const;
+    size_t enabledPatchCount() const;
+    size_t disabledPatchCount() const;
+    size_t tensorPatchCount(TensorId id) const;
+    bool enableTensorPatches(TensorId id);
+    bool disableTensorPatches(TensorId id);
+    bool removeTensorPatches(TensorId id);
 
 private:
     struct TensorEntry {
