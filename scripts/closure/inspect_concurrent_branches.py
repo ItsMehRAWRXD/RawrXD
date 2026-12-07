@@ -40,6 +40,20 @@ def inspect(repo, base, head, peers, expected=None):
         if actual[ref] != sha:
             raise ValueError('Moving ref: ' + ref + ' was ' + sha + ', now ' + actual[ref])
     merge_base = git(repo, 'merge-base', base_sha, head_sha)
+    # Already-upstream heads must not be replayed as new work.
+    head_already_upstream = merge_base == head_sha
+    peer_intersections = []
+    for i, left in enumerate(peers):
+        for right in peers[i + 1:]:
+            left_sha, right_sha = actual[left], actual[right]
+            shared = git(repo, 'merge-base', left_sha, right_sha)
+            left_paths = paths(repo, shared, left_sha)
+            right_paths = paths(repo, shared, right_sha)
+            peer_intersections.append({
+                'left': left, 'right': right,
+                'common_ancestor': shared,
+                'overlap': sorted(left_paths & right_paths),
+            })
     proposed = paths(repo, merge_base, head_sha)
     concurrent_base_changes = paths(repo, merge_base, base_sha)
     details = []
@@ -53,9 +67,11 @@ def inspect(repo, base, head, peers, expected=None):
                         'changed_file_count': len(peer_changes)})
     return {'base': base_sha, 'head': head_sha, 'merge_base': merge_base,
             'head_is_up_to_date': merge_base == base_sha,
+            'head_already_upstream': head_already_upstream,
             'proposed_file_count': len(proposed),
             'base_overlap': sorted(proposed & concurrent_base_changes),
             'peers': details,
+            'peer_intersections': peer_intersections,
             'safe_to_merge': False,
             'note': 'Diagnostic only. Read current GitHub status/CI and reconcile edits before merge.'}
 
@@ -66,6 +82,8 @@ def main(argv=None):
     p.add_argument('--head', required=True)
     p.add_argument('--peer', action='append', default=[])
     p.add_argument('--fail-on-overlap', action='store_true')
+    p.add_argument('--fail-on-integrated', action='store_true',
+                   help='Return 3 for a head already incorporated by the base')
     p.add_argument('--fail-on-stale', action='store_true',
                    help='Return 3 if the proposed head does not contain the current base')
     p.add_argument('--expect-sha', action='append', default=[], metavar='REF=SHA',
@@ -84,10 +102,13 @@ def main(argv=None):
             expected[ref] = sha
         report = inspect(args.repo, args.base, args.head, args.peer, expected)
         print(json.dumps(report, indent=2, ensure_ascii=True))
+        if args.fail_on_integrated and report['head_already_upstream']:
+            return 3
         if args.fail_on_stale and not report['head_is_up_to_date']:
             return 3
         if args.fail_on_overlap and (report['base_overlap'] or
-                                    any(p['overlap'] for p in report['peers'])):
+                                    any(p['overlap'] for p in report['peers']) or
+                                    any(p['overlap'] for p in report['peer_intersections'])):
             return 3
         return 0
     except (OSError, ValueError) as exc:
