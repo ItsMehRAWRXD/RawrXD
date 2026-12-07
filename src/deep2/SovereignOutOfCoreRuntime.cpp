@@ -226,6 +226,19 @@ bool SovereignOutOfCoreRuntime::initialized() const {
     return initialized_;
 }
 
+std::size_t SovereignOutOfCoreRuntime::tensorSize(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->tensorSize(id);}
+std::size_t SovereignOutOfCoreRuntime::patchCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->patchCount();}
+bool SovereignOutOfCoreRuntime::canFitRAM(std::size_t b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->canFitRAM(b);}
+bool SovereignOutOfCoreRuntime::canFitVRAM(std::size_t b)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->canFitVRAM(b);}
+std::vector<TensorId> SovereignOutOfCoreRuntime::tensorIds()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->tensorIds();}
+bool SovereignOutOfCoreRuntime::removeTensor(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->removeTensor(id);}
+bool SovereignOutOfCoreRuntime::clearPatches(){std::lock_guard<std::mutex>l(mutex_);return runtime_->clearPatches();}
+bool SovereignOutOfCoreRuntime::patchExists(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->patchExists(id);}
+bool SovereignOutOfCoreRuntime::loadFromStorage(TensorId id,std::uint64_t off){std::lock_guard<std::mutex>l(mutex_);return runtime_->loadFromStorage(id,off);}
+bool SovereignOutOfCoreRuntime::promoteToGPU(TensorId id){std::lock_guard<std::mutex>l(mutex_);if(!gpuBackend_)return false;runtime_->setBackend(gpuBackend_);return runtime_->promoteToGPU(id);}
+bool SovereignOutOfCoreRuntime::demoteToRAM(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->demoteToRAM(id);}
+bool SovereignOutOfCoreRuntime::validateAccounting()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->validateAccounting();}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
