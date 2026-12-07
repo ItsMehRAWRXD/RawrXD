@@ -1,11 +1,6 @@
+#include "reap_weight_eight.hpp"
 #include <cstdint>
 #include <cstdio>
-extern "C" float ReapWeightEight(const uint8_t*, const float*, float, float, unsigned, float);
-extern "C" uint32_t ReapWeightScaleMin(const uint8_t*, unsigned);
-extern "C" float ReapWeightBlock(const uint8_t*, const uint8_t*, const float*, const float*);
-extern "C" float ReapWeightHalf(uint32_t);
-extern "C" float ReapWeightRow(const uint8_t*, const float*, unsigned);
-extern "C" void ReapWeightProjection(const uint8_t*, const float*, float*, unsigned, unsigned);
 int main() {
     if(ReapWeightHalf(0x3c00)!=1.0f || ReapWeightHalf(1)!=0x1p-24f ||
        ReapWeightHalf(0xc000)!=-2.0f) return 5;
