@@ -1207,7 +1207,10 @@ public:
             const uint64_t i = *it;
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
-            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) {
+                error = "REAPSELF record logical range overflow at " + std::to_string(i);
+                return false;
+            }
             const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
