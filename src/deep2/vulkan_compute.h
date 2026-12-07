@@ -2179,7 +2179,7 @@ private:
     // convoyed). The pool is bounded to apply backpressure rather than
     // unbounded allocation.
     struct EntropyContext {
-        DeviceBuf enc, dec;
+        DeviceBuf enc, dec, status; // 0=incomplete, 1=success, 2=decode error
         VkCommandPool cmdPool = VK_NULL_HANDLE;
         VkDescriptorPool descPool = VK_NULL_HANDLE;
         size_t encWords = 0, decWords = 0;
