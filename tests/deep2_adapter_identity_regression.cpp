@@ -12,6 +12,12 @@ int main() {
     check(exact.exact&&!exact.ambiguous,"unique matching LUID exact");
     check(exact.compute&&exact.discrete,"exact flags");
     check(exact.deviceLocalBytes==(16ULL<<30),"exact device memory");
+    auto unknownVendor=matchAdapter(primary.luid,0,primary.deviceId,{primary});
+    check(!unknownVendor.exact&&unknownVendor.ambiguous&&!unknownVendor.compute,
+          "zero vendor cannot authorize GPU");
+    auto unknownDevice=matchAdapter(primary.luid,primary.vendorId,0,{primary});
+    check(!unknownDevice.exact&&unknownDevice.ambiguous&&!unknownDevice.deviceLocalBytes,
+          "zero device cannot authorize residency");
     auto mismatch=matchAdapter(primary.luid,0x10de,primary.deviceId,{primary});
     check(!mismatch.exact&&mismatch.ambiguous,"mismatched vendor rejected");
     auto wrongDevice=matchAdapter(primary.luid,primary.vendorId,0xffff,{primary});
