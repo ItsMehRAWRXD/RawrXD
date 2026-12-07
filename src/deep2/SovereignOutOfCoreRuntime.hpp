@@ -161,6 +161,21 @@ public:
     bool evictLeastRecentlyUsed(Residency tier);
     std::vector<TensorId> lruOrder(Residency tier) const;
     std::uint64_t touchClock() const;
+    bool setRamBudget(std::size_t bytes);
+    bool setVramBudget(std::size_t bytes);
+    std::size_t ramBudget() const;
+    std::size_t vramBudget() const;
+    bool canFitRAM(std::size_t bytes) const;
+    bool canFitVRAM(std::size_t bytes) const;
+    bool reserveRAM(std::size_t bytes) const;
+    bool reserveVRAM(std::size_t bytes) const;
+    bool admitWindow(const std::vector<TensorId>& ids, Backend backend) const;
+    std::size_t windowBytes(const std::vector<TensorId>& ids) const;
+    std::size_t spillCleanToNVMe(std::size_t targetBytes);
+    std::size_t demoteGPUToRAM(std::size_t targetBytes);
+    std::size_t restoreAllFromNVMe();
+    std::size_t promoteManyToGPU(const std::vector<TensorId>& ids);
+    std::size_t demoteManyToRAM(const std::vector<TensorId>& ids);
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
