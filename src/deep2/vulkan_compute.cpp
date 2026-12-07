@@ -5748,7 +5748,9 @@ bool VulkanCompute::TrimUnpinnedWeightCache(uint32_t completedBlock) {
     // buffers and quant slices are RETAINED across the block boundary instead of
     // destroyed and reconstructed. Reclamation is never bypassed without an
     // enforced budget (avoids unbounded resident growth / OOM).
-    const bool retention = ::RawrXD::Deep2::QuantDot::WeightCacheRetention();
+    const char* memoryless = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
+    const bool transientOnly = memoryless && memoryless[0] == '1' && memoryless[1] == '\0';
+    const bool retention = !transientOnly && ::RawrXD::Deep2::QuantDot::WeightCacheRetention();
     const bool budgetEnforced = weightBudgetBytes_ > 0;
     const bool keepResident = retention && budgetEnforced;
     const size_t beforeBytes = weightCacheBytes_;
