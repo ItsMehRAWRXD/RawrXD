@@ -5444,48 +5444,8 @@ endif()
 # Qt-dependent target: test_ide_main (requires Qt6)
 # Qt-dependent target: test_qmainwindow (requires Qt6)
 # Qt-dependent target: test_header (requires Qt6)
-if(FALSE) # Disabled until headers exist
-# IDE Test Runner - Comprehensive function testing
-add_executable(RawrXD-TestRunner
-    src/win32app/test_runner.cpp
-    src/win32app/Win32IDE.cpp
-    src/win32app/Win32IDE_Commands.cpp
-    src/win32app/Win32IDE_Debugger.cpp
-    src/win32app/Win32IDE_FileOps.cpp
-    src/win32app/Win32IDE_PowerShell.cpp
-    src/win32app/Win32IDE_PowerShellPanel.cpp
-        # BATCH17_LNK2005_ISOLATION: src/win32app/Win32IDE_Sidebar.cpp
-    src/win32app/Win32IDE_VSCodeUI.cpp
-    src/win32app/Win32IDE_AgenticBridge.cpp
-    src/win32app/Win32IDE_AgentCommands.cpp
-    src/win32app/Win32TerminalManager.cpp
-    src/win32app/TransparentRenderer.cpp
-    src/win32app/VulkanRenderer.cpp
-    src/gguf_loader.cpp
-    src/streaming_gguf_loader.cpp
-)
-
-target_include_directories(RawrXD-TestRunner PRIVATE
-    ${CMAKE_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/include
-    ${CMAKE_SOURCE_DIR}/src/win32app
-)
-
-target_link_libraries(RawrXD-TestRunner PRIVATE
-    user32 gdi32 comctl32 comdlg32 shell32 shlwapi
-    d3d11 dxgi d3dcompiler
-    d2d1 dwrite dcomp dwmapi
-    winhttp
-)
-
-set_target_properties(RawrXD-TestRunner PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-    WIN32_EXECUTABLE TRUE
-)
-
-target_compile_options(RawrXD-TestRunner PRIVATE -O2)
-target_compile_definitions(RawrXD-TestRunner PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
-endif()
+# Historical RawrXD-TestRunner aggregate retired. Active CTest acceptance targets
+# exercise the maintained native IDE and avoid compiling a second ownership graph.
 
 # Q8_0 AVX2 end-to-end bench
 if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_q8_0_end2end.cpp")
