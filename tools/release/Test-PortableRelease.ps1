@@ -46,6 +46,24 @@ $tests += Assert-Rejected 'omitted-required-sidecar' {
     & (Join-Path $PSScriptRoot 'Verify-PortableRelease.ps1') -PackageDirectory $fixture
 }
 $manifest = $original | ConvertFrom-Json
+$manifest.files[0].size_bytes = 'not-an-integer'
+$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+$tests += Assert-Rejected 'invalid-manifest-file-size' {
+    & (Join-Path $PSScriptRoot 'Verify-PortableRelease.ps1') -PackageDirectory $fixture
+}
+$manifest = $original | ConvertFrom-Json
+$manifest.files[0].size_bytes = '18446744073709551616'
+$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+$tests += Assert-Rejected 'overflowing-manifest-file-size' {
+    & (Join-Path $PSScriptRoot 'Verify-PortableRelease.ps1') -PackageDirectory $fixture
+}
+$manifest = $original | ConvertFrom-Json
+$manifest.files[0].size_bytes = '-1'
+$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+$tests += Assert-Rejected 'negative-manifest-file-size' {
+    & (Join-Path $PSScriptRoot 'Verify-PortableRelease.ps1') -PackageDirectory $fixture
+}
+$manifest = $original | ConvertFrom-Json
 $manifest.files[0].path = '..\outside-payload.exe'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 $tests += Assert-Rejected 'manifest-path-escape' {

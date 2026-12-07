@@ -910,7 +910,68 @@ static void pinned_budget_recovery_contract() {
           "PIN_BUDGET shutdown has no outstanding leases");
 }
 
+// Shutdown closes both synchronous and asynchronous admission while a
+// manager-owned prefetch is blocked inside an external observer.
+static void shutdown_admission_barrier() {
+    std::array<unsigned char,4096> source{};
+    ResidencyManager manager;
+    ResidencyConfig config;
+    config.maxResidentBytes = source.size();
+    check(manager.Initialize(config),"DRAIN initialize");
+    check(manager.RegisterTensor("drain",0,source.size(),source.data()),
+          "DRAIN register source");
+
+    std::promise<void> entered, unblock;
+    auto enteredFuture=entered.get_future();
+    auto unblockFuture=unblock.get_future().share();
+    std::atomic<bool> first{true};
+    manager.SetCounterCallbacks([&](size_t) {
+        if(first.exchange(false)) {
+            entered.set_value();
+            unblockFuture.wait();
+        }
+    },{},{},{},{},{},{});
+
+    check(manager.PrefetchAsync("drain"),"DRAIN async prefetch started");
+    const bool reached=enteredFuture.wait_for(std::chrono::seconds(3))==
+                       std::future_status::ready;
+    check(reached,"DRAIN observer entered");
+    if(!reached) {
+        unblock.set_value();
+        manager.Shutdown();
+        return;
+    }
+
+    std::thread shutdownThread([&] { manager.Shutdown(); });
+    bool denied=false;
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+    while(std::chrono::steady_clock::now()<deadline) {
+        auto lease=manager.AcquireLease("drain");
+        if(!lease.valid()) { denied=true; break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(denied,"DRAIN rejects acquisitions while worker is draining");
+    if(denied) {
+        check(!manager.PrefetchAsync("drain"),"DRAIN rejects fresh async work");
+        check(!manager.RegisterTensor("new",0,source.size(),source.data()),
+              "DRAIN rejects tensor registration");
+    }
+    unblock.set_value();
+    shutdownThread.join();
+
+    check(manager.GetActiveLeaseCount()==0 &&
+          manager.GetCurrentResidentBytes()==0 &&
+          manager.GetRegisteredTensorCount()==0,
+          "DRAIN shutdown leaves no active leases or source records");
+    check(manager.Initialize(config),"DRAIN reinitialize after teardown");
+    check(manager.RegisterTensor("drain",0,source.size(),source.data()),
+          "DRAIN new session register");
+    auto lease=manager.AcquireLease("drain");
+    check(lease.valid(),"DRAIN fresh session accepts lease");
+}
+
 int main() {
+    shutdown_admission_barrier();
     pinned_budget_recovery_contract();
     sustained_residency_contract();
     prefetch_coalescing_contract();
