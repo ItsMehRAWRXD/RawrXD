@@ -8,7 +8,7 @@
 // Pass criteria: severe ≤ 1e-4 relative AND exact agreement between the two
 // published kernels.  Fails loudly if either is violated.
 // ============================================================================
-#include "../deep2/QuantKernelRegistry.hpp"
+#include "QuantKernelRegistry.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -20,14 +20,7 @@ using namespace Deep2;
 using Deep2::GEMVKernelFn;
 using Deep2::DequantKernelFn;
 
-// The Q5_0 path never calls the sovereign FP16 MASM kernel. Provide a local
-// definition so the parity binary links without the .asm library. This is a
-// test-only stub; the engine links the real sovereign_fp16_gemv.asm.
-extern "C" void Deep2_FP16_GEMV(const void* /*weights*/, const float* /*input*/,
-                                float* /*output*/, unsigned int rows,
-                                unsigned int /*cols*/) {
-    (void)rows;  // intentionally unused: no FP16 tensor in this test
-}
+// FP16 GEMV is supplied by the linked reference kernel translation unit.
 
 static uint16_t f32_to_f16_ref(float f) {
     // Minimal IEEE-754 round-to-nearest-even F32->F16 (enough for a test).

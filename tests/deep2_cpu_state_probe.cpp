@@ -9,7 +9,7 @@
 // Reports CPUID bits, XCR0, and the resulting gated features, then asserts
 // that gating never claims LESS than an explicit independent re-derivation.
 // ============================================================================
-#include "../deep2/QuantKernelRegistry.hpp"
+#include "QuantKernelRegistry.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -21,8 +21,6 @@
 #endif
 
 // The registry's gated view.
-extern "C" void Deep2_FP16_GEMV(const void*, const float*, float*,
-                                unsigned int, unsigned int) {}
 
 static uint64_t ReadXcr0() {
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -73,7 +71,7 @@ int main() {
     Cpuid1(ecx1);
     uint32_t ebx7 = 0, ecx7 = 0;
     Cpuid7(ebx7, ecx7);
-    const uint64_t xcr0 = ReadXcr0();
+    const uint64_t xcr0 = (ecx1 & (1u << 27)) ? ReadXcr0() : 0;
 
     const bool cpuidOsxsave = (ecx1 & (1u << 27)) != 0;
     const bool cpuidAvx = (ecx1 & (1u << 28)) != 0;
@@ -85,8 +83,8 @@ int main() {
     const bool xcr0Avx512 = ((xcr0 >> 5) & 1u) && ((xcr0 >> 6) & 1u) &&
                            ((xcr0 >> 7) & 1u);
 
-    const bool expectAvx2 = cpuidOsxsave && xcr0Ymm && cpuidAvx2;
-    const bool expectAvx512 = cpuidOsxsave && xcr0Ymm && xcr0Avx512 &&
+    const bool expectAvx2 = cpuidOsxsave && cpuidAvx && xcr0Ymm && cpuidAvx2;
+    const bool expectAvx512 = cpuidOsxsave && cpuidAvx && xcr0Ymm && xcr0Avx512 &&
                               cpuidAvx512f && cpuidAvx512bw;
 
     std::printf("[CPU_STATE_PROBE]\n");
