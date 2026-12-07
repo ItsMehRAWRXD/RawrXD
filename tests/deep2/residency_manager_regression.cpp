@@ -186,6 +186,41 @@ static void descriptor_accounting() {
     check(m.GetRegisteredBytes() == huge, "K4 overflow preserves accounting");
 }
 
+static void prefetch_lifetime() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    unsigned acquired=0, released=0, mapped=0;
+    size_t acquiredBytes=0, releasedBytes=0;
+    {
+        ResidencyManager m;
+        check(!m.PrefetchAsync("a"), "K6 rejects before initialize");
+        check(m.Initialize(cfg), "K6 initialize");
+        check(!m.PrefetchAsync("a"), "K6 rejects missing source");
+        check(m.RegisterTensor("a", 0, src.size(), src.data()), "K6 register");
+        check(!m.PrefetchAsync("unknown"), "K6 rejects unknown");
+        m.SetCounterCallbacks(
+            [&](size_t n){ ++acquired; acquiredBytes+=n; },
+            [&](size_t n){ ++released; releasedBytes+=n; },
+            [&](size_t){ ++mapped; }, {}, {}, {}, {});
+        check(m.PrefetchAsync("a"), "K6 accepts registered source");
+        // Destruction must join the worker before returning.
+    }
+    check(acquired==1, "K6 joined acquisition");
+    check(released==1, "K6 joined release");
+    check(mapped==1, "K6 mapped once");
+    check(acquiredBytes==4096, "K6 acquisition bytes");
+    check(releasedBytes==4096, "K6 release bytes");
+    {
+        ResidencyManager m;
+        check(m.Initialize(cfg), "K6 second manager initialize");
+        check(m.RegisterTensor("a", 0, src.size(), src.data()), "K6 second manager register");
+        m.Shutdown();
+        check(!m.PrefetchAsync("a"), "K6 rejects after shutdown");
+        check(m.GetActiveLeaseCount()==0, "K6 second manager no leaked pins");
+    }
+}
+
 int main() {
     budget();
     generations();
@@ -193,5 +228,6 @@ int main() {
     descriptor_accounting();
     observers();
     checked_release();
+    prefetch_lifetime();
     return failures ? 1 : 0;
 }
