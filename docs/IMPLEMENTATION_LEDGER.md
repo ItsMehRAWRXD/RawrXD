@@ -1,0 +1,126 @@
+# RawrXD — Authoritative Implementation Ledger
+
+Single ledger for the B282–B301 production-reconciliation campaign. Each
+milestone records three separate states, never merged:
+
+* **Implemented** – source/config change exists on the branch.
+* **Compiled** – a build of the recorded commit succeeded (where, how).
+* **Runtime-verified** – the change was executed and its effect observed.
+
+`NOT_RUN != PASS`. Local Linux evidence is from one box (Debian 13, x86-64,
+8 cores, GCC 14.2 / Clang 19.1.7, CMake 3.31.6); Windows can only be
+verified by GitHub Actions. Starting evidence: the December 7 reconciliation
+audit (no inspected member above *Integrated*, 32/100).
+
+Policy: `AGENTS.md` (PassiveRoleNotRoleplay MOTD) — fail-closed, no invented
+PASS, no modification of sealed certification evidence. No file under
+`evidence/` or `certification/` was edited by B282.
+
+---
+
+## B282 — Build and CI recovery
+
+Branch: `rawrxd/b282-build-recovery` (local; see *Push status*).
+
+| Commit | Content |
+| --- | --- |
+| `b840d43d` | M02 merge of `main` into `codex/reap-production-closure` |
+| `6f59b6e9` | M03–M07, M14 CMake + portability fixes |
+| `4bbcd235` | M08–M11 workflows |
+| (this commit) | M01/M13/M15 ledger + evidence |
+
+Baselines: `main` = `b5ff7a07313e1be4ab68e50625a7656f106bf004`,
+`codex/reap-production-closure` = `2827d86298c7b6a283bb3f3e9da2e726eb472249`
+(both unchanged on the remote at 2026-12-07 13:33 EST).
+
+### Milestone status
+
+| # | Milestone | Implemented | Compiled | Runtime-verified | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| M01 | Preserve both HEADs + source inventories | YES | n/a | YES (inventories regenerated from `git ls-tree -r -z`, sha256 recorded) | `docs/b282/baseline_heads.txt`, `*_inventory.tsv.gz`; both HEADs are parents of `b840d43d`. Tags not pushed (push blocked). |
+| M02 | Reconcile unrelated histories | YES | YES (Linux, see M07) | n/a | `b840d43d` = `git merge --allow-unrelated-histories main` onto closure. 432 main-only paths added; 233 add/add conflicts resolved by blob-history evidence (`docs/b282/conflict_classification.csv`). |
+| M03 | `ENABLE_VULKAN` option | YES (already existed on closure; duplicate declaration removed) | YES | YES: `-DENABLE_VULKAN=OFF` configure logs `Vulkan disabled ... skipping find_package` | `final-*.build.log.gz` |
+| M04 | Conditional Vulkan discovery | YES | YES | YES: before the fix, an OFF build on a host with libvulkan printed `profiler gate: Vulkan_FOUND=TRUE`; after, discovery is skipped | `CMakeLists.txt` profiler-gate block |
+| M05 | Conditional linking of Vulkan targets | YES | YES | YES (configure-level): `RAWRXD_BUILD_DEEP2_ENGINE` defaults to `ENABLE_VULKAN`; Deep2 ON + Vulkan OFF and product-without-Deep2 both fail configure with explicit messages | `configure-linux-novk-deep2on.log`, `configure-linux-novk-requiredeps-default.log` |
+| M06 | Isolate Windows-only sources | YES | YES | YES: 36 targets reported NOT BUILT on Linux with class + reason, 18 dependent tests DISABLED | `cmake/RawrXDPlatformIsolation.cmake`, `final-*-isolation.tsv` |
+| M07 | Repair Linux configuration | YES | **YES** – GCC 14 (Unix Makefiles) and Clang 19 (Ninja), Vulkan OFF, clean build exit 0 at `4bbcd235` | YES (via M14) | `final-gcc-novk-make.build.log.gz`, `final-clang-novk.build.log.gz` |
+| M08 | Clang workflow fails on configure/compile failure | YES | NOT_RUN (Windows CI) | NOT_RUN | `build.yml` `build-windows-clang` |
+| M09 | CI reporter permissions | YES (`checks: write`, `pull-requests: write` in `tests.yml`) | n/a | NOT_RUN | Failure cited: job 144349358807, "Resource not accessible by integration" |
+| M10 | Windows CPU-only build config | YES (`build.yml` variant `cpu`) | NOT_RUN | NOT_RUN | — |
+| M11 | Windows Vulkan build config | YES (`build.yml` variant `vulkan`, LunarG SDK action) | NOT_RUN | NOT_RUN | — |
+| M12 | Compile canonical IDE target `RawrXD-Win32IDE-Native` | YES (explicit CI step + receipt) | **NOT_RUN** – Windows-only target; requires CI | NOT_RUN | — |
+| M13 | Review superseded queued CI runs | YES (plan) | n/a | **BLOCKED**: 285 cancel calls returned HTTP 403 "Resource not accessible by personal access token" (token lacks Actions: write). 0 runs cancelled. | `docs/b282/ci_superseded_queued_runs_plan.tsv`, `ci_cancel_attempt_results.tsv` |
+| M14 | Native regression tests runnable here | YES | YES | **YES**: 91 registered; 71 Passed, 2 Skipped (SAPI, exit 77), 18 Disabled (target not built on Linux), 0 Failed — GCC and Clang | `final-*-ctest.log/.xml` |
+| M15 | Commit-specific build evidence | YES (local, `docs/b282/evidence-4bbcd235/`) | — | Windows/CI evidence NOT_RUN | `SHA256SUMS` |
+
+### M02 conflict decisions
+
+Rule (applied mechanically, per file, using full blob-less history of both
+branches):
+
+| Class | Count | Resolution |
+| --- | --- | --- |
+| main's blob appears in closure's history of the path (`closure_supersedes`) | 38 | closure |
+| neither blob appears in the other's history (`divergent`); closure's last change is newer in every case | 191 | closure |
+| closure's blob appears in main's history (`main_supersedes`) | 4 | **main**: `LICENSE`, `README.md`, `CONTRIBUTING.md`, `src/main.cpp` |
+
+Note for the owner: the four `main_supersedes` files include the
+2026-12-03 main commits that replaced the MIT `LICENSE` with placeholder
+text and shortened `README.md`/`CONTRIBUTING.md`. B282 kept main's (newer,
+deliberate) versions; revert those three paths if the closure versions are
+wanted. Every main version of the 229 closure-resolved files remains
+reachable through the merge's second parent (`b5ff7a07`).
+
+### Local build/test commands (all at `4bbcd235`)
+
+```
+CC=gcc CXX=g++ cmake -S . -B b -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+  -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+cmake --build b --parallel 8        # exit 0
+(cd b && ctest -j4 --timeout 300)   # 71 passed, 2 skipped, 18 disabled, 0 failed
+
+CC=clang CXX=clang++ cmake -S . -B c -G Ninja ...same flags...   # build exit 0, same ctest result
+```
+
+`tests/quant_scalar_smoke` (GCC build) sha256
+`9a054c8dcb0bfb4e4bf8ef070bd8a9c27bba953ffbdbd4954323e5c490b3746a`, output
+`quant_scalar_smoke: PASS (Q5/Q6, 132 short-tail cases)`.
+
+Linux **Vulkan ON** (`-DENABLE_VULKAN=ON`, Vulkan 1.4.309 headers + glslc):
+configure OK, **build FAILS** – 20 Deep2 Vulkan tools still include
+`<windows.h>` (`src/deep2/deep2_execution_trace.hpp`, `tools/deep2_bench_tps.cpp`)
+and `strata_bridge_acceptance` reads a UTF-16 `src/GGUFLoader.h`;
+`deep2_engine_lib` itself is MSVC-only (unguarded `/EHsc`, ml64). Recorded
+as a B285 blocker, not a B282 pass (`linux-vulkan-on_failed_targets_m2.tsv`).
+
+### Fail-closed behaviour changes to note
+
+* With `ENABLE_VULKAN=OFF`, product targets (RawrXD-Win32IDE-Native,
+  RawrXD-CLI-V2, rawr-reap) previously built **without Deep2 silently**
+  because `RAWRXD_REQUIRE_PRODUCT_DEPS` was declared only inside
+  `if(ENABLE_VULKAN)`. It is now global and defaults ON; CPU-only CI passes
+  `-DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF` explicitly (non-certifying).
+* Windows `Win32` (32-bit) matrix legs removed: the project rejects 32-bit at
+  configure, so they could never pass. ARM64 is manual-only.
+
+### Push status
+
+Local branch fully committed. Push to `origin` **blocked**: HTTP 403
+"Permission to ItsMehRAWRXD/RawrXD.git denied" with the supplied token
+(needs fine-grained *Contents: write* and *Workflows: write*; cancelling
+runs needs *Actions: write*; opening the PR needs *Pull requests: write*).
+CI for this branch: NOT_RUN.
+
+### Superseded queued runs (M13)
+
+Inventory at 2026-12-07 ~14:00 EST: 995 queued runs returned by the API
+(API reported total_count 1,595; list endpoint capped), 18 in progress.
+Rule: same workflow + same branch + same event, keep the newest queued run,
+cancel older ones; `workflow_dispatch` and `schedule` runs never touched.
+Result: 285 candidates, **0 cancelled** (403 on every call).
+
+### Sibling closure branches (input to B283)
+
+38 `codex/closure-*-20261207` branches (not ~60): all share history with
+closure; 12 are fully contained in closure `2827d862`; 26 carry 2–14
+unmerged commits each. Not merged in B282 (`docs/b282/sibling_closure_branches.tsv`).
