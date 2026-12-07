@@ -997,11 +997,11 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
                 // with an in-flight transfer owns a buffer that the transfer
                 // thread is writing. Neither may be freed, and neither is
                 // advertised as available capacity.
-                const bool leasePinned =
-                    (t.leasedGeneration.load() == t.generation.load()) &&
-                    (t.leaseCount.load() > 0);
-                const bool transferInFlight = (t.inFlightOps.load() > 0);
-                if (leasePinned || transferInFlight) {
+                const bool liveBorrow =
+                    t.leaseCount.load(std::memory_order_acquire) != 0 ||
+                    t.inFlightOps.load(std::memory_order_acquire) != 0 ||
+                    t.policyPinned;
+                if (liveBorrow) {
                     telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                     pinnedCount++;
                     continue;
@@ -1041,11 +1041,11 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
             // sections, so a worker can legitimately acquire a lease on a
             // candidate in between. Freeing it would hand out a pointer to
             // reclaimed memory — the exact defect this gate exists to remove.
-            const bool leasePinned =
-                (t->leasedGeneration.load() == t->generation.load()) &&
-                (t->leaseCount.load() > 0);
-            const bool transferInFlight = (t->inFlightOps.load() > 0);
-            if (leasePinned || transferInFlight) {
+            const bool liveBorrow =
+                t->leaseCount.load(std::memory_order_acquire) != 0 ||
+                t->inFlightOps.load(std::memory_order_acquire) != 0 ||
+                t->policyPinned;
+            if (liveBorrow) {
                 telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
