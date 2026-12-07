@@ -281,22 +281,8 @@ bool CheckpointManager::shouldCheckpoint(int step, int epoch) const
 
 bool CheckpointManager::validateCheckpoint(const QString& checkpointId) const
 {
-    QString filePath = m_checkpointDir + "/" + checkpointId + ".ckpt";
-    QFile file(filePath);
-    
-    if (!file.exists()) {
-        return false;
-    }
-    
-    if (!file.open(QIODevice::ReadOnly)) {
-        return false;
-    }
-    
-    QByteArray data = file.readAll();
-    file.close();
-    
-    // Basic validation: check if not empty
-    return !data.isEmpty();
+    CheckpointState decoded;
+    return const_cast<CheckpointManager*>(this)->readCheckpointFromDisk(checkpointId, decoded);
 }
 
 std::map<QString, bool> CheckpointManager::validateAllCheckpoints() const
@@ -313,8 +299,9 @@ std::map<QString, bool> CheckpointManager::validateAllCheckpoints() const
 bool CheckpointManager::repairCheckpoint(const QString& checkpointId)
 {
     qDebug() << "[CheckpointManager] Repairing checkpoint:" << checkpointId;
-    // Placeholder for repair logic
-    return validateCheckpoint(checkpointId);
+    if (validateCheckpoint(checkpointId)) return true;
+    emit checkpointError("Checkpoint is corrupt and cannot be repaired safely: " + checkpointId);
+    return false;
 }
 
 uint64_t CheckpointManager::getTotalCheckpointSize() const
