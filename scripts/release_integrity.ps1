@@ -10,6 +10,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $fail = @()
+foreach ($root in @($ArtifactsDir, $ReceiptsDir)) {
+  if (!(Test-Path -LiteralPath $root -PathType Container)) { $fail += "MISSING directory: $root"; continue }
+  if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { $fail += "REDIRECTED directory: $root" }
+}
 
 # 1) Hash verification.
 if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
@@ -28,7 +32,11 @@ if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
     if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
       $fail += "EMPTY or redirected artifact: $name"; continue
     }
+    $beforeLength = $item.Length
+    $beforeWrite = $item.LastWriteTimeUtc
     $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash
+    $after = Get-Item -LiteralPath $p
+    if ($after.Length -ne $beforeLength -or $after.LastWriteTimeUtc -ne $beforeWrite -or ($after.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $fail += "ARTIFACT CHANGED: $name" }
     if ($h -ne $digest) { $fail += "HASH MISMATCH: $name" }
   }
 } else { $fail += "MISSING manifest: $Manifest" }
