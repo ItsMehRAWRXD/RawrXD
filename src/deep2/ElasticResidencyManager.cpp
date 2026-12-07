@@ -1523,6 +1523,14 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
         t.inFlightOps.fetch_sub(1);
     };
 
+    // A failed allocation is never an admissible WarmCompressed resident.
+    // Without this check the path advanced to WarmCompressed with null data
+    // and opened the warm-up latch despite not having loaded any weights.
+    if (!t.compressedData) {
+        freeCompressedFail();
+        return;
+    }
+
     // Read from source (already-mapped GGUF data or resolved physical range).
     // LAW: zero-fill is forbidden (VWA_ELASTIC_ZERO_FILL=0).
     if (t.compressedData) {
