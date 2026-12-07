@@ -321,7 +321,10 @@ public:
         std::string logPath;            // JSONL delegation audit log
     };
 
-    explicit DelegationManager(const Config& config = Config{});
+    // GCC rejects a nested-class NSDMI in a default argument of the enclosing
+    // class (complete-class context); delegate from an inline default ctor.
+    DelegationManager() : DelegationManager(Config{}) {}
+    explicit DelegationManager(const Config& config);
     ~DelegationManager();
 
     // ---- Configuration ----

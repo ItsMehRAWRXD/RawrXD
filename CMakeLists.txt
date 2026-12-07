@@ -8246,7 +8246,8 @@ endif()
 # Checked arithmetic and physical layout regression for the REAP GGUF writer.
 if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_layout_overflow_regression.cpp")
     add_executable(reap_layout_overflow_regression tests/reap_layout_overflow_regression.cpp)
-    target_include_directories(reap_layout_overflow_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_include_directories(reap_layout_overflow_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ggml/include")
     target_compile_features(reap_layout_overflow_regression PRIVATE cxx_std_20)
     add_test(NAME reap_layout_overflow_regression COMMAND reap_layout_overflow_regression)
 endif()
