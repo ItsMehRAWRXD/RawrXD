@@ -2,6 +2,7 @@
 #include "Deep2MultiGpuLayerPlan.hpp"
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 namespace Deep2 {
 
@@ -80,6 +81,21 @@ bool Deep2MultiGpu_ApplyCostWeightedCut(MultiGpuLayerPlan& plan) noexcept {
         if (bestCut >= nL) bestCut = nL - 1;
     }
 
+    // A re-cut is not authorized to invalidate the original placement's
+    // VRAM admission. Compute both candidate byte counts before modifying
+    // any ranges or layerDevice entries. No estimate means no cost-cut proof.
+    const uint64_t estimate = plan.bytesPerLayerEstimate;
+    if (!estimate) return false;
+    const uint64_t leftLayers = bestCut;
+    const uint64_t rightLayers = nL - bestCut;
+    if (leftLayers > std::numeric_limits<uint64_t>::max() / estimate ||
+        rightLayers > std::numeric_limits<uint64_t>::max() / estimate)
+        return false;
+    const uint64_t leftBudget = (plan.vramBytes[0] / 4) * 3;
+    const uint64_t rightBudget = (plan.vramBytes[1] / 4) * 3;
+    if (leftLayers * estimate > leftBudget ||
+        rightLayers * estimate > rightBudget)
+        return false; // preserve the previously valid plan, don't publish OOM
     ApplySplitRanges(plan, bestCut);
     printf("DEEP2_COST_T_BEST=%.6f\nDEEP2_COST_CUT=%u\nDEEP2_COST_KEEP=0\n",
            bestT, bestCut);
@@ -87,7 +103,7 @@ bool Deep2MultiGpu_ApplyCostWeightedCut(MultiGpuLayerPlan& plan) noexcept {
     printf("DEEP2_COST_DUAL_DEVICES_KEPT=%u\n", plan.gpuSlotCount);
     printf("DEEP2_COST_SLOT0_LAYERS=%u-%u\n", plan.rangeLo[0], plan.rangeHi[0]);
     printf("DEEP2_COST_SLOT1_LAYERS=%u-%u\n", plan.rangeLo[1], plan.rangeHi[1]);
-    printf("DEEP2_COST_VRAM_GATE=0\n");
+    printf("DEEP2_COST_VRAM_GATE=1\n");
     return true;
 }
 
