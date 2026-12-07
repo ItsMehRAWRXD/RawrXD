@@ -155,11 +155,13 @@ bool Deep2MultiGpu_SlotIsCpu(const MultiGpuLayerPlan& plan, int slot) noexcept {
 
 void Deep2MultiGpu_MarkLayerExecuted(MultiGpuLayerPlan& plan, unsigned layer) noexcept {
     if (!plan.active || layer >= plan.numLayers || layer >= 256) return;
+    const int slot = Deep2MultiGpu_SlotForLayer(plan, layer);
+    // No execution evidence may be emitted for an unassigned/corrupt slot.
+    if (slot < 0 || slot >= 8) return;
     if (plan.layerExecuted[layer]) return;
     plan.layerExecuted[layer] = 1;
     ++plan.layersExecuted;
-    const int slot = plan.layerDevice[layer];
-    if (slot >= 0 && slot < 8) ++plan.slotLayerExecs[slot];
+    ++plan.slotLayerExecs[slot];
     unsigned execSlots = 0;
     for (unsigned s = 0; s < plan.plannedCount && s < 8; ++s)
         if (plan.slotLayerExecs[s] > 0) ++execSlots;
