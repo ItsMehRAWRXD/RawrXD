@@ -46,14 +46,23 @@ inline AdapterMatch matchAdapter(uint64_t dxgiLuid,
                                  const std::vector<AdapterRef>& vk) {
     AdapterMatch m{};
     if (dxgiLuid) {
+        const AdapterRef* matching = nullptr;
         for (const auto& v : vk) {
-            if (v.luidValid && v.luid == dxgiLuid) {
-                m.exact = true;
-                m.compute = v.compute;
-                m.discrete = v.discrete;
-                m.deviceLocalBytes = v.deviceLocalBytes;
+            if (!v.luidValid || v.luid != dxgiLuid) continue;
+            // Never authorize strict residency when a supposedly unique LUID
+            // is advertised by multiple Vulkan physical device records.
+            if (matching != nullptr || v.vendorId != vendorId || v.deviceId != deviceId) {
+                m.ambiguous = true;
                 return m;
             }
+            matching = &v;
+        }
+        if (matching) {
+            m.exact = true;
+            m.compute = matching->compute;
+            m.discrete = matching->discrete;
+            m.deviceLocalBytes = matching->deviceLocalBytes;
+            return m;
         }
     }
     // Ambiguous fallback: never exact, never strict.
