@@ -440,4 +440,20 @@ bool OutOfCoreRuntime::ensureWindowRAM(const std::vector<TensorId>&v){for(auto i
 bool OutOfCoreRuntime::ensureWindowVRAM(const std::vector<TensorId>&v){for(auto id:v)if(!ensureVRAM(id))return false;return true;}
 bool OutOfCoreRuntime::ensureWindowNVMe(const std::vector<TensorId>&v){for(auto id:v)if(!ensureNVMe(id))return false;return true;}
 
+std::vector<TensorId> OutOfCoreRuntime::fitWindow(const std::vector<TensorId>&v,Backend b)const{std::vector<TensorId>o;size_t cap=maxWindowBytes(b),n=0;for(auto id:v){auto z=tensorSize(id);if(z>cap-n)break;o.push_back(id);n+=z;}return o;}
+size_t OutOfCoreRuntime::fitWindowCount(const std::vector<TensorId>&v,Backend b)const{return fitWindow(v,b).size();}
+size_t OutOfCoreRuntime::maxWindowBytes(Backend b)const{return b==Backend::CPU?freeRAMBytes():freeVRAMBytes();}
+bool OutOfCoreRuntime::windowFits(const std::vector<TensorId>&v,Backend b)const{return windowBytes(v)<=maxWindowBytes(b);}
+std::vector<TensorId> OutOfCoreRuntime::splitWindow(const std::vector<TensorId>&v,Backend b)const{return fitWindow(v,b);}
+std::vector<TensorId> OutOfCoreRuntime::overflowWindow(const std::vector<TensorId>&v,Backend b)const{auto n=fitWindowCount(v,b);return std::vector<TensorId>(v.begin()+n,v.end());}
+size_t OutOfCoreRuntime::overflowWindowBytes(const std::vector<TensorId>&v,Backend b)const{return windowBytes(overflowWindow(v,b));}
+bool OutOfCoreRuntime::admitAndPrepareWindow(const std::vector<TensorId>&v,Backend b){return ensureWindowBudget(v,b)&&prepareWindow(v,b);}
+bool OutOfCoreRuntime::executeFittedWindow(const std::vector<TensorId>&v,Backend b,Residency r){auto f=fitWindow(v,b);return !f.empty()&&executeWindow(f,b,r);}
+size_t OutOfCoreRuntime::executeWindowBatches(const std::vector<TensorId>&v,Backend b,Residency r){size_t n=0,pos=0;while(pos<v.size()){std::vector<TensorId>tail(v.begin()+pos,v.end());auto f=fitWindow(tail,b);if(f.empty()||!executeWindow(f,b,r))break;pos+=f.size();++n;}return n;}
+bool OutOfCoreRuntime::prefetchFittedWindow(const std::vector<TensorId>&v,Backend b){auto f=fitWindow(v,b);return f.empty()?false:(b==Backend::CPU?prefetchCPU(f)==f.size():prefetchGPU(f)==f.size());}
+size_t OutOfCoreRuntime::fittedWindowBytes(const std::vector<TensorId>&v,Backend b)const{return windowBytes(fitWindow(v,b));}
+double OutOfCoreRuntime::fittedWindowRatio(const std::vector<TensorId>&v,Backend b)const{auto total=windowBytes(v);return total?double(fittedWindowBytes(v,b))/double(total):1.0;}
+bool OutOfCoreRuntime::hasWindowCapacity(Backend b)const{return maxWindowBytes(b)>0;}
+size_t OutOfCoreRuntime::availableWindowBytes(Backend b)const{return maxWindowBytes(b);}
+
 } // namespace rawrxd
