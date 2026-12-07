@@ -1441,13 +1441,19 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     VkFence fence = VK_NULL_HANDLE;
     VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     const bool haveFence = (vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS);
+    if (!haveFence) {
+        if (vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set) == VK_SUCCESS)
+            --gpu_counters_.descriptor_sets_in_flight;
+        vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
+        return false;
+    }
     VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     si.commandBufferCount = 1; si.pCommandBuffers = &cmd;
     const VkResult sr = vkQueueSubmit(compute_queue_, 1, &si, fence);
     if (sr != VK_SUCCESS)
         std::cerr << "argmax: vkQueueSubmit failed: " << static_cast<int>(sr) << std::endl;
-    if (sr == VK_SUCCESS && haveFence)
-        vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
+    const VkResult completion = sr == VK_SUCCESS
+        ? vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) : sr;
     if (haveFence) vkDestroyFence(device_, fence, nullptr);
     if (set) {
         // D03-R01: decrement the in-flight count only after a confirmed
@@ -1462,7 +1468,7 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         }
     }
     vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
-    return sr == VK_SUCCESS;
+    return sr == VK_SUCCESS && completion == VK_SUCCESS;
 }
 
 bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& outToken,
