@@ -325,7 +325,7 @@ size_t OutOfCoreRuntime::freeVRAMBytes()const{std::lock_guard<std::mutex>l(mutex
 bool OutOfCoreRuntime::reserveRAM(size_t b)const{return freeRAMBytes()>=b;}
 bool OutOfCoreRuntime::reserveVRAM(size_t b)const{return freeVRAMBytes()>=b;}
 bool OutOfCoreRuntime::admit(TensorId id,Backend b)const{size_t n=tensorSize(id);return n&&(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
-size_t OutOfCoreRuntime::windowBytes(const std::vector<TensorId>&ids)const{size_t n=0;for(auto id:ids)n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::windowBytes(const std::vector<TensorId>&ids)const{size_t n=0;for(auto id:ids){const size_t bytes=tensorSize(id);if(bytes>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=bytes;}return n;}
 bool OutOfCoreRuntime::admitWindow(const std::vector<TensorId>&ids,Backend b)const{size_t n=windowBytes(ids);return b==Backend::GPU?reserveVRAM(n):reserveRAM(n);}
 std::vector<TensorId> OutOfCoreRuntime::lruOrder(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);std::vector<std::pair<uint64_t,TensorId>>p;for(auto&kv:tensors_)if(kv.second.residency==tier)p.push_back({kv.second.lastTouch,kv.first});std::sort(p.begin(),p.end());std::vector<TensorId>v;for(auto&x:p)v.push_back(x.second);return v;}
 std::vector<TensorId> OutOfCoreRuntime::dirtyTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(kv.second.dirty)v.push_back(kv.first);return v;}
@@ -344,13 +344,13 @@ size_t OutOfCoreRuntime::pinnedBytes()const{std::lock_guard<std::mutex>l(mutex_)
 bool OutOfCoreRuntime::setPressureTargets(double r,double v){if(r<=0||r>1||v<=0||v>1)return false;std::lock_guard<std::mutex>l(mutex_);ramPressureTarget_=r;vramPressureTarget_=v;return true;}
 double OutOfCoreRuntime::ramPressureTarget()const{std::lock_guard<std::mutex>l(mutex_);return ramPressureTarget_;}
 double OutOfCoreRuntime::vramPressureTarget()const{std::lock_guard<std::mutex>l(mutex_);return vramPressureTarget_;}
-size_t OutOfCoreRuntime::enforcePressureTargets(){size_t before=ramUsed()+vramUsed();applyPressurePolicy(ramPressureTarget(),vramPressureTarget());size_t after=ramUsed()+vramUsed();return before>after?before-after:0;}
+size_t OutOfCoreRuntime::enforcePressureTargets(){const size_t beforeRAM=ramUsed(),beforeVRAM=vramUsed();applyPressurePolicy(ramPressureTarget(),vramPressureTarget());const size_t afterRAM=ramUsed(),afterVRAM=vramUsed();return (beforeRAM>afterRAM?beforeRAM-afterRAM:0)+(beforeVRAM>afterVRAM?beforeVRAM-afterVRAM:0);}
 bool OutOfCoreRuntime::automaticEviction()const{std::lock_guard<std::mutex>l(mutex_);return automaticEviction_;}
 void OutOfCoreRuntime::setAutomaticEviction(bool e){std::lock_guard<std::mutex>l(mutex_);automaticEviction_=e;}
 uint64_t OutOfCoreRuntime::touchClock()const{std::lock_guard<std::mutex>l(mutex_);return touchClock_;}
 bool OutOfCoreRuntime::beginStep(TensorId id,Backend b,size_t lookahead){if(automaticEviction())enforcePressureTargets();if(!prepareForExecution(id,b))return false;prefetchAfter(id,lookahead,b);return true;}
 bool OutOfCoreRuntime::endStep(TensorId id,Residency target){touch(id);return retireAfterExecution(id,target);}
-size_t OutOfCoreRuntime::runSequential(const std::vector<TensorId>&ids,Backend b,size_t lookahead,Residency target){size_t n=0;for(auto id:ids){if(!beginStep(id,b,lookahead)||!executePrepared(id))break;++n;if(!isPinned(id))endStep(id,target);}return n;}
+size_t OutOfCoreRuntime::runSequential(const std::vector<TensorId>&ids,Backend b,size_t lookahead,Residency target){size_t n=0;for(auto id:ids){if(!beginStep(id,b,lookahead)||!executePrepared(id))break;++n;if(isPinned(id))touch(id);else if(!endStep(id,target))break;}return n;}
 
 bool OutOfCoreRuntime::syncDeviceToRAM(TensorId id){return downloadDevice(id);}
 bool OutOfCoreRuntime::syncRAMToDevice(TensorId id){return uploadDevice(id);}
