@@ -60,6 +60,8 @@ public class GA {
 "@
 
 # ---- GUI-EDIT: startup + gutter 5501 present & visible ----
+# Keep the actual process handle before delaying or inspecting the GUI.
+# Never leave an orphan IDE if any acceptance assertion throws.
 $p = $null
 try {
   $p = Start-Process -FilePath $Exe -WorkingDirectory $root -PassThru -ErrorAction Stop
