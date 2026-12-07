@@ -46,7 +46,7 @@ static void usage() {
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap reapself <pkg.reapsc>\n"
-                 "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>]\n"
+                 "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>] [--gpu] [--memoryless]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -2941,6 +2941,7 @@ static int reapSelfForward(int argc, char** argv) {
     uint32_t maxTokens = 1;
     std::string prompt = "The meaning of life is";
     bool useGpu = false;
+    bool memoryless = false;
     for (int i = 4; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--tokens" && i + 1 < argc) {
@@ -2952,6 +2953,8 @@ static int reapSelfForward(int argc, char** argv) {
             maxTokens = static_cast<uint32_t>(v);
         } else if (arg == "--prompt" && i + 1 < argc) {
             prompt = argv[++i];
+        } else if (arg == "--memoryless") {
+            memoryless = true;
         } else if (arg == "--gpu") {
             useGpu = true;
         } else {
@@ -2981,7 +2984,9 @@ static int reapSelfForward(int argc, char** argv) {
     // sustained generation does not re-decode the whole model every token. Set
     // directly on the reader (SetEnvironmentVariableA is invisible to the CRT
     // std::getenv used inside open()). Capped at half of physical memory.
-    if (!std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
+    if (memoryless) {
+        engine.setPackageCacheBudgetBytes(0);
+    } else if (!std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
         std::error_code ec;
         const uint64_t pkgSize = std::filesystem::file_size(pkg, ec);
         if (!ec && pkgSize > 0) {
