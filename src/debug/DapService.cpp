@@ -30,6 +30,9 @@ bool DapService::initialize(const LaunchConfig& config) {
         return false;
     }
     config_ = config;
+    if (config_.workingDir.empty()) config_.workingDir = config_.workingDirectory;
+    if (config_.workingDirectory.empty()) config_.workingDirectory = config_.workingDir;
+    lastError_.clear();
     initialized_ = true;
     setState(DapState::Ready);
     return true;
