@@ -191,6 +191,21 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (mnem == "xlatb") { emit8(0xD7); continue; }
         if (mnem == "lodsb") { emit8(0xAC); continue; }
         if (mnem == "stosb") { emit8(0xAA); continue; }
+        if (mnem == "movsb") { emit8(0xA4); continue; }
+        if (mnem == "movsw") { emit8(0x66); emit8(0xA5); continue; }
+        if (mnem == "movsd") { emit8(0xA5); continue; }
+        if (mnem == "movsq") { emit8(0x48); emit8(0xA5); continue; }
+        if (mnem == "cmpsb") { emit8(0xA6); continue; }
+        if (mnem == "cmpsw") { emit8(0x66); emit8(0xA7); continue; }
+        if (mnem == "cmpsd") { emit8(0xA7); continue; }
+        if (mnem == "cmpsq") { emit8(0x48); emit8(0xA7); continue; }
+        if (mnem == "scasb") { emit8(0xAE); continue; }
+        if (mnem == "scasw") { emit8(0x66); emit8(0xAF); continue; }
+        if (mnem == "scasd") { emit8(0xAF); continue; }
+        if (mnem == "scasq") { emit8(0x48); emit8(0xAF); continue; }
+        if (mnem == "lodsw") { emit8(0x66); emit8(0xAD); continue; }
+        if (mnem == "lodsd") { emit8(0xAD); continue; }
+        if (mnem == "lodsq") { emit8(0x48); emit8(0xAD); continue; }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -298,6 +313,21 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="xlatb"){ emit8(0xD7); continue;}
         if (mnem=="lodsb"){ emit8(0xAC); continue;}
         if (mnem=="stosb"){ emit8(0xAA); continue;}
+        if (mnem=="movsb"){ emit8(0xA4); continue;}
+        if (mnem=="movsw"){ emit8(0x66); emit8(0xA5); continue;}
+        if (mnem=="movsd"){ emit8(0xA5); continue;}
+        if (mnem=="movsq"){ emit8(0x48); emit8(0xA5); continue;}
+        if (mnem=="cmpsb"){ emit8(0xA6); continue;}
+        if (mnem=="cmpsw"){ emit8(0x66); emit8(0xA7); continue;}
+        if (mnem=="cmpsd"){ emit8(0xA7); continue;}
+        if (mnem=="cmpsq"){ emit8(0x48); emit8(0xA7); continue;}
+        if (mnem=="scasb"){ emit8(0xAE); continue;}
+        if (mnem=="scasw"){ emit8(0x66); emit8(0xAF); continue;}
+        if (mnem=="scasd"){ emit8(0xAF); continue;}
+        if (mnem=="scasq"){ emit8(0x48); emit8(0xAF); continue;}
+        if (mnem=="lodsw"){ emit8(0x66); emit8(0xAD); continue;}
+        if (mnem=="lodsd"){ emit8(0xAD); continue;}
+        if (mnem=="lodsq"){ emit8(0x48); emit8(0xAD); continue;}
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
