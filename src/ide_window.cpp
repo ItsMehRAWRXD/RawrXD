@@ -1519,8 +1519,7 @@ void IDEWindow::OnSwitchTab(int tabIndex)
     int tabId = (int)tci.lParam;
     if(openTabs_.find(tabId)==openTabs_.end())return;
     
-    // Load the new tab content
-    activeTabId_ = tabId;
+    // LoadTabContent commits the identity only after the editor accepts text.
     LoadTabContent(tabId);
 }
 
@@ -1548,8 +1547,12 @@ void IDEWindow::LoadTabContent(int tabId)
     
     TabInfo& tab = openTabs_[tabId];
     
-    // Set editor content
-    SetWindowTextW(hEditor_, tab.content.c_str());
+    // Set editor content before committing document identity.
+    if(!hEditor_||!SetWindowTextW(hEditor_, tab.content.c_str())) {
+        if(hStatusBar_)SendMessageW(hStatusBar_,SB_SETTEXTW,0,(LPARAM)L"Tab load failed");
+        return;
+    }
+    activeTabId_=tabId;
     currentFilePath_ = tab.filePath;
     isModified_ = tab.modified;
     
