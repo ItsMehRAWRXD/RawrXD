@@ -694,9 +694,28 @@ PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName
 PatchResult GGUFServerHotpatch::cloneTensor(const QString& sourceTensor, const QString& destTensor)
 {
     QMutexLocker locker(&m_mutex);
-    qInfo() << "[GGUFServerHotpatch] Cloned tensor from" << sourceTensor << "to" << destTensor;
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(sourceTensor) || !m_tensorOffsets.contains(destTensor) ||
+        !m_tensorSizes.contains(sourceTensor) || !m_tensorSizes.contains(destTensor))
+        return PatchResult::error(8005, "Unknown source or destination tensor");
+    const size_t sourceSize = m_tensorSizes.value(sourceTensor);
+    const size_t destSize = m_tensorSizes.value(destTensor);
+    if (sourceSize != destSize) return PatchResult::error(8011, "Tensor clone requires equal byte extents");
+    if (sourceSize > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return PatchResult::error(8012, "Tensor extent exceeds QByteArray addressability");
+    const size_t sourceOffset = m_tensorOffsets.value(sourceTensor);
+    const size_t destOffset = m_tensorOffsets.value(destTensor);
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (sourceOffset > modelSize || sourceSize > modelSize - sourceOffset ||
+        destOffset > modelSize || destSize > modelSize - destOffset)
+        return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
+    if (sourceOffset == destOffset || sourceSize == 0) return PatchResult::ok("Tensor destination already matches source storage");
+    const QByteArray source(m_modelData.constData() + sourceOffset, static_cast<int>(sourceSize));
+    std::memcpy(m_modelData.data() + destOffset, source.constData(), sourceSize);
+    m_stats.bytesPatched += static_cast<qint64>(sourceSize);
     m_stats.patchesApplied++;
-    return PatchResult::ok("Tensor cloned successfully");
+    qInfo() << "[GGUFServerHotpatch] Cloned tensor from" << sourceTensor << "to" << destTensor;
+    return PatchResult::ok("Tensor cloned successfully", static_cast<qint64>(sourceSize));
 }
 
 PatchResult GGUFServerHotpatch::swapTensors(const QString& tensor1, const QString& tensor2)
