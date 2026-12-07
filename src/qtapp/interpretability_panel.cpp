@@ -195,9 +195,14 @@ void InterpretabilityPanel::setAttentionFocusPosition(int position)
 
 bool InterpretabilityPanel::exportVisualization(const QString& filePath) const
 {
-    qDebug() << "[InterpretabilityPanel] Exporting visualization to" << filePath;
-    // Placeholder: in production, export chart to image
-    return true;
+    if (filePath.trimmed().isEmpty() || !m_chartView) return false;
+    const QPixmap snapshot = m_chartView->grab();
+    if (snapshot.isNull()) return false;
+    const bool saved = snapshot.save(filePath);
+    if (!saved) {
+        qWarning() << "[InterpretabilityPanel] Failed to export visualization to" << filePath;
+    }
+    return saved;
 }
 
 QJsonObject InterpretabilityPanel::exportInterpretabilityData() const
