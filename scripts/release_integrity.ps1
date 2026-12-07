@@ -42,7 +42,10 @@ function Get-SafeFile([string]$directory, [string]$name) {
         throw "missing file: $name"
     }
     $item = Get-Item -LiteralPath $path -Force
-    if ($item.Length -le 0 -or $item.Length -gt 10737418240 -or
+    # Large REAPSELF model packages can exceed 10 GiB; artifact hashes
+    # are streamed by Get-FileHash, so never impose an arbitrary model cap.
+    # The mandatory JSON receipts below remain separately bounded to 1 MiB.
+    if ($item.Length -le 0 -or
         (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
         throw "invalid or redirected file: $name"
     }
