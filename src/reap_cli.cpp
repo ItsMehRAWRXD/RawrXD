@@ -2508,6 +2508,11 @@ static int selfContained(int argc, char** argv) {
     const std::streamoff sourceSize = src.tellg();
     if (sourceSize < 0) { std::cerr << "REAP_ROM_SOURCE_SIZE_FAILED\n"; return 4; }
     src.clear();
+    std::error_code aliasError;
+    if (fs::equivalent(fs::path(source), fs::path(output), aliasError) && !aliasError) {
+        std::cerr << "REAP_SELFCONTAINED_OUTPUT_ALIASES_SOURCE\n";
+        return 2;
+    }
     const std::string tempOutput = output + ".partial-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     // Remove incomplete artifacts on every exit path, including validation and
     // I/O failures before the explicit publication step.
