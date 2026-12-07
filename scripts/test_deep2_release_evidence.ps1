@@ -46,6 +46,17 @@ try {
     if ($LASTEXITCODE -ne 3) { throw 'path-escaping artifact receipt accepted' }
     $receipt.artifact = 'runtime.bin'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    $receipt.commit_sha = '0' * 40
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'zero source revision accepted' }
+    $receipt.commit_sha = 'a' * 40
+    [IO.File]::WriteAllBytes($binaryPath,[byte[]]@())
+    $receipt.artifact_sha256 = (Get-FileHash -LiteralPath $binaryPath -Algorithm SHA256).Hash
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'empty artifact with matching digest accepted' }
+    [IO.File]::WriteAllBytes($binaryPath,[byte[]](1,2,3,4))
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
