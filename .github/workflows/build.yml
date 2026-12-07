@@ -106,7 +106,7 @@ jobs:
         shell: pwsh
         run: |
           $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
-          foreach ($test in @('reap_quant_range_test','rawr_tensor_residency_budget','DapService_test')) {
+          foreach ($test in @('reap_quant_range_test','rawr_tensor_residency_budget','DapService_test','native_logit_parity_test')) {
             ctest --test-dir $BuildDir -C Release --output-on-failure --no-tests=error -R ('^' + $test + '$')
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -115,7 +115,7 @@ jobs:
         if: matrix.config == 'Release' && matrix.arch == 'x64'
         shell: pwsh
         run: |
-          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
+          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
             pwsh -NoProfile -File $script
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -126,6 +126,14 @@ jobs:
         run: |
           ctest --test-dir "build_${{ matrix.config }}_${{ matrix.arch }}" -C Release --output-on-failure --no-tests=error -R '^deep2_residency_manager_regression$'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload regression diagnostics
+        if: always() && matrix.config == 'Release' && matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rawrxd-ctest-diagnostics-x64
+          path: build_${{ matrix.config }}_${{ matrix.arch }}/Testing/Temporary/
+          if-no-files-found: warn
 
       - name: Verify Executable
         shell: pwsh
