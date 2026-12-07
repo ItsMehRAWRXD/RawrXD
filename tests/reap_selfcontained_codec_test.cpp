@@ -342,6 +342,16 @@ int main() {
         std::remove((noBlocks + ".bin").c_str());
     }
 
+    // Empty streaming basenames are forbidden and cannot access implicit files.
+    {
+        StreamingEncoder encoder;
+        Chk(!encoder.open(""),"empty encoder base rejected");
+        Chk(encoder.idx==nullptr && encoder.bin==nullptr,"empty encoder handles closed");
+        StreamingDecoder decoder;
+        Chk(!decoder.open(""),"empty decoder base rejected");
+        Chk(decoder.idx==nullptr && decoder.bin==nullptr,"empty decoder handles closed");
+    }
+
     // Resource-owning stream handles must never be copied or leaked.
     static_assert(!std::is_copy_constructible<StreamingEncoder>::value, "encoder ownership must be unique");
     static_assert(!std::is_copy_assignable<StreamingEncoder>::value, "encoder ownership must be unique");
