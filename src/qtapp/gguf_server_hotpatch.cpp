@@ -857,19 +857,16 @@ QStringList GGUFServerHotpatch::getTensorDependencies(const QString& tensorName)
 PatchResult GGUFServerHotpatch::patchVocabularyEntry(int tokenId, const QString& newToken)
 {
     QMutexLocker locker(&m_mutex);
-    
-    if (tokenId < 0 || newToken.isEmpty()) {
+    if (tokenId < 0 || newToken.isEmpty())
         return PatchResult::error(8010, "Invalid token ID or empty token string");
-    }
-    
-    // In a real GGUF vocabulary, we would:
-    // 1. Find the vocabulary offset in the model data
-    // 2. Locate the token entry at tokenId
-    // 3. Patch the token string data
-    
-    qInfo() << "[GGUFServerHotpatch] Patched vocabulary entry:" << tokenId << "->" << newToken;
-    m_stats.patchesApplied++;
-    
-    return PatchResult::ok(QString("Vocabulary entry %1 patched to '%2'").arg(tokenId).arg(newToken));
+    if (m_modelData.isEmpty())
+        return PatchResult::error(8002, "No model is attached");
+
+    // Vocabulary strings live in GGUF metadata, not tensor storage. In-place replacement
+    // is only safe when the metadata parser provides the exact entry offset and encoded
+    // byte extent. This class currently indexes tensor payloads only.
+    return PatchResult::error(
+        8014,
+        QString("Vocabulary patch unavailable for token %1: metadata entry offsets are not indexed").arg(tokenId));
 }
 
