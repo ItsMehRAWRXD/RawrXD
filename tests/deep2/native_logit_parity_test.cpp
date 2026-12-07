@@ -110,7 +110,11 @@ int main() {
         Check(!rejected.Finish(),"invalid geometry does not open capture");
         CaptureReader rd(widePath);LogitFrame f;
         Check(rd.Ready()&&rd.Next(f)&&f.values==wide&&f.position==0,"large vocabulary frame zero exact");
-        Check(rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999&&!rd.Next(f),"large vocabulary tail and EOF exact");
+        Check(rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999,"large vocabulary tail exact");
+        Check(!rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999,"EOF preserves prior frame");
+        CaptureReader exhausted(widePath);LogitFrame kept;
+        Check(exhausted.Next(kept)&&exhausted.Next(kept),"read both frames with reused scratch");
+        Check(!exhausted.Next(kept)&&kept.values==wide&&kept.position==1,"reused scratch preserves output");
     }
     std::filesystem::remove_all(root, ec);
     if (failures != 0) return 1;
