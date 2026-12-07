@@ -8106,3 +8106,22 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+
+# Beaconism/REAP mapped-residency regression. This test is standalone:
+# it exercises the production header on the host without requiring Vulkan.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(tensor_residency_cache_test
+        tests/tensor_residency_cache_test.cpp)
+    target_include_directories(tensor_residency_cache_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(tensor_residency_cache_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(tensor_residency_cache_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(tensor_residency_cache_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME tensor_residency_cache_test COMMAND tensor_residency_cache_test)
+    set_tests_properties(tensor_residency_cache_test PROPERTIES TIMEOUT 30)
+endif()
