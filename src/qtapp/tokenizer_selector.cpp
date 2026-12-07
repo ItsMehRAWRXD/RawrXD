@@ -195,25 +195,69 @@ QJsonObject TokenizerSelector::toJson() const
 
 bool TokenizerSelector::fromJson(const QJsonObject& config)
 {
-    try {
-        m_config.language = static_cast<Language>(config["language"].toInt());
-        m_config.tokenizerType = static_cast<TokenizerType>(config["tokenizerType"].toInt());
-        m_config.name = config["name"].toString();
-        m_config.vocabSize = config["vocabSize"].toInt();
-        m_config.minFrequency = config["minFrequency"].toInt();
-        m_config.characterCoverage = static_cast<float>(config["characterCoverage"].toDouble());
-        m_config.lowercaseTokens = config["lowercaseTokens"].toBool();
-        m_config.addSpecialTokens = config["addSpecialTokens"].toBool();
-        m_config.specialTokens = config["specialTokens"].toString();
-        m_config.maxTokenLength = config["maxTokenLength"].toInt();
-        m_config.enableSubwordRegularization = config["enableSubwordRegularization"].toBool();
-        m_config.subwordRegularizationAlpha = static_cast<float>(config["subwordRegularizationAlpha"].toDouble());
-        return true;
-    }
-    catch (const std::exception& e) {
-        qCritical() << "[TokenizerSelector] Error loading from JSON:" << e.what();
+    const int language = config.value("language").toInt(-1);
+    const int tokenizer = config.value("tokenizerType").toInt(-1);
+    const int vocab = config.value("vocabSize").toInt(0);
+    const int minFrequency = config.value("minFrequency").toInt(0);
+    const double coverage = config.value("characterCoverage").toDouble(-1.0);
+    const int maxLength = config.value("maxTokenLength").toInt(0);
+    const double alpha = config.value("subwordRegularizationAlpha").toDouble(0.1);
+    if (language < static_cast<int>(Language::English) ||
+        language > static_cast<int>(Language::Custom) ||
+        tokenizer < static_cast<int>(TokenizerType::WordPiece) ||
+        tokenizer > static_cast<int>(TokenizerType::Custom) ||
+        vocab < 1000 || vocab > 1000000 ||
+        minFrequency < 1 || minFrequency > 100 ||
+        coverage < 0.0 || coverage > 1.0 ||
+        maxLength < 10 || maxLength > 500 ||
+        alpha < 0.0) {
+        emit tokenizeError("Tokenizer configuration contains out-of-range values");
         return false;
     }
+
+    TokenizerConfig parsed = m_config;
+    parsed.language = static_cast<Language>(language);
+    parsed.tokenizerType = static_cast<TokenizerType>(tokenizer);
+    parsed.name = config.value("name").toString(m_config.name);
+    parsed.vocabSize = vocab;
+    parsed.minFrequency = minFrequency;
+    parsed.characterCoverage = static_cast<float>(coverage);
+    parsed.lowercaseTokens = config.value("lowercaseTokens").toBool(true);
+    parsed.addSpecialTokens = config.value("addSpecialTokens").toBool(true);
+    parsed.specialTokens = config.value("specialTokens").toString();
+    parsed.maxTokenLength = maxLength;
+    parsed.enableSubwordRegularization =
+        config.value("enableSubwordRegularization").toBool(false);
+    parsed.subwordRegularizationAlpha = static_cast<float>(alpha);
+
+    if (!parsed.specialTokens.isEmpty()) {
+        QJsonParseError jsonError{};
+        const QJsonDocument specials =
+            QJsonDocument::fromJson(parsed.specialTokens.toUtf8(), &jsonError);
+        if (jsonError.error != QJsonParseError::NoError || !specials.isObject()) {
+            emit tokenizeError("Special tokens must be a valid JSON object");
+            return false;
+        }
+    }
+
+    m_config = parsed;
+    if (m_languageCombo) {
+        const int languageIndex = m_languageCombo->findData(language);
+        if (languageIndex >= 0) m_languageCombo->setCurrentIndex(languageIndex);
+        updateAvailableTokenizers();
+        const int typeIndex = m_tokenizerTypeCombo->findData(tokenizer);
+        if (typeIndex >= 0) m_tokenizerTypeCombo->setCurrentIndex(typeIndex);
+        m_vocabSizeSpinBox->setValue(parsed.vocabSize);
+        m_minFrequencySpinBox->setValue(parsed.minFrequency);
+        m_lowercaseCheckBox->setChecked(parsed.lowercaseTokens);
+        m_addSpecialTokensCheckBox->setChecked(parsed.addSpecialTokens);
+        m_specialTokensEdit->setPlainText(parsed.specialTokens);
+        m_maxTokenLengthSpinBox->setValue(parsed.maxTokenLength);
+        m_subwordRegularizationCheckBox->setChecked(parsed.enableSubwordRegularization);
+        updateMetricsDisplay();
+    }
+    emit configurationChanged(m_config);
+    return true;
 }
 
 void TokenizerSelector::accept()
