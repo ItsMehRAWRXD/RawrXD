@@ -1123,6 +1123,11 @@ public:
             if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
+        // The scheduler starts with zero host capacity. Bind its reservation
+        // ceiling to the same configured transient workspace budget.
+        if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(scratchBudget_, static_cast<uint64_t>(SIZE_MAX))))) {
+            error="REAPSELF host reservation budget unavailable";close();return false;
+        }
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
@@ -2061,10 +2066,22 @@ public:
         bool ok=false;
         try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
         catch (...) {
-            if (!memoryless_) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
+            if (!memoryless_) {
+                const Deep2::Beaconism::BlockId id{0,i};
+                beaconism_.release(id);
+                // The decoded cache owns its own allocation charge. This
+                // temporary reservation must not persist across package opens.
+                beaconism_.vegetate(id);
+            }
             return false;
         }
-        if (!memoryless_) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
+        if (!memoryless_) {
+                const Deep2::Beaconism::BlockId id{0,i};
+                beaconism_.release(id);
+                // The decoded cache owns its own allocation charge. This
+                // temporary reservation must not persist across package opens.
+                beaconism_.vegetate(id);
+            }
         if (ok && allowCache) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {
