@@ -25,11 +25,19 @@ int main() {
           "negative slot rejected");
     check(!manager.SetPlannedPlacement("placement-guard", 8, false),
           "overflow slot rejected");
+    check(!manager.IsTensorReadyForCompute("placement-guard"),
+          "cold tensor cannot claim compute backing");
+    check(!manager.WaitHotReady("placement-guard", 0),
+          "zero-timeout cold GPU wait is not a success");
     check(manager.SetPlannedPlacement("placement-guard", 1, false),
           "valid dual GPU placement");
     check(manager.GetPlannedGpu("placement-guard") == 1, "read placement");
     check(manager.AcquireForCpu("placement-guard", TensorFormat::Q4_0) != nullptr,
           "make CPU backing");
+    check(manager.IsTensorReadyForCompute("placement-guard"),
+          "warm tensor has real CPU backing");
+    check(!manager.WaitHotReady("placement-guard", 0),
+          "warm CPU tensor must not falsely claim Hot GPU residency");
     ElasticResidencyManager::ResidencyHandle lease{};
     auto status = manager.AcquireTensor("placement-guard", 20, 0, lease);
     check(status == ElasticResidencyManager::AcquireStatus::Ready && lease.ready,
@@ -47,6 +55,10 @@ int main() {
     check(manager.SetPlannedPlacement("placement-guard", -1, false),
           "allow placement after lease release");
     manager.Shutdown();
+    check(!manager.IsTensorReadyForCompute("placement-guard"),
+          "shutdown invalidates compute-readiness");
+    check(!manager.WaitHotReady("placement-guard", 0),
+          "shutdown rejects Hot-ready wait");
     check(!manager.SetPlannedPlacement("placement-guard", 0, false),
           "reject placement after shutdown");
     check(manager.GetPlannedGpu("placement-guard") == -2,
