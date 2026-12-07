@@ -455,5 +455,21 @@ size_t OutOfCoreRuntime::fittedWindowBytes(const std::vector<TensorId>&v,Backend
 double OutOfCoreRuntime::fittedWindowRatio(const std::vector<TensorId>&v,Backend b)const{auto total=windowBytes(v);return total?double(fittedWindowBytes(v,b))/double(total):1.0;}
 bool OutOfCoreRuntime::hasWindowCapacity(Backend b)const{return maxWindowBytes(b)>0;}
 size_t OutOfCoreRuntime::availableWindowBytes(Backend b)const{return maxWindowBytes(b);}
+\n
+size_t OutOfCoreRuntime::pinMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=pin(id)?1:0;return n;}
+size_t OutOfCoreRuntime::unpinMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=unpin(id)?1:0;return n;}
+size_t OutOfCoreRuntime::touchMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=touch(id)?1:0;return n;}
+size_t OutOfCoreRuntime::ensureRAMMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=ensureRAM(id)?1:0;return n;}
+size_t OutOfCoreRuntime::ensureVRAMMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=ensureVRAM(id)?1:0;return n;}
+size_t OutOfCoreRuntime::ensureNVMeMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=ensureNVMe(id)?1:0;return n;}
+size_t OutOfCoreRuntime::persistMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=persistBeforeEvict(id)?1:0;return n;}
+size_t OutOfCoreRuntime::safeEvictMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=safeEvict(id)?1:0;return n;}
+size_t OutOfCoreRuntime::coherentMany(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=coherent(id)?1:0;return n;}
+size_t OutOfCoreRuntime::validateMany(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)n+=(validateTensor(id)&&validateStorageRange(id))?1:0;return n;}
+size_t OutOfCoreRuntime::patchAndSyncMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=patchAndSync(id)?1:0;return n;}
+size_t OutOfCoreRuntime::reloadAndPatchMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=reloadAndPatch(id)?1:0;return n;}
+size_t OutOfCoreRuntime::prepareMany(const std::vector<TensorId>&v,Backend b){size_t n=0;for(auto id:v)n+=prepareForExecution(id,b)?1:0;return n;}
+size_t OutOfCoreRuntime::executePreparedMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=executePrepared(id)?1:0;return n;}
+size_t OutOfCoreRuntime::retireMany(const std::vector<TensorId>&v,Residency r){size_t n=0;for(auto id:v)n+=retireAfterExecution(id,r)?1:0;return n;}
 
 } // namespace rawrxd
