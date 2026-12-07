@@ -359,9 +359,11 @@ struct Encoder {
     void encodeBlock(const uint8_t* data, uint32_t n) {
         // Invalid input cannot create a zero-length directory record, dereference
         // a null buffer, or wrap the logical tensor coordinate space.
-        if (n == 0 || data == nullptr || logical > UINT64_MAX - n) return;
+        if (n == 0 || data == nullptr || logical > UINT64_MAX - n ||
+            records.size() >= UINT32_MAX) return;
         BlockRec r;
         r.logicalOffset = logical;
+        r.payloadOffset = payload.size(); // also canonical for zero-payload records
         r.decodedBytes = n;
 
         bool allZero = true;
