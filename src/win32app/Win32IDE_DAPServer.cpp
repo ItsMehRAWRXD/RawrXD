@@ -376,18 +376,26 @@ void Win32IDE_DAPServer::handleLaunch(DAPClientState& client, const DAP::Request
     std::string cwd = req.arguments.value("cwd", "");
     bool stopOnEntry = req.arguments.value("stopOnEntry", false);
 
-    // Delegate to parent IDE's debugger
-    if (m_parentIDE) {
-        m_parentIDE->startDebugging();
-    } else {
-        broadcastOutput("DAP: No parent IDE available for launch", "console");
+    if (!m_parentIDE || program.empty()) {
+        sendResponse(client, req.seq, false, {}, "Launch requires a program and active IDE");
+        return;
     }
-
+    // The native IDE owns launch configuration. Reject mismatched external
+    // program requests instead of claiming a process was launched.
+    const std::string configured = m_parentIDE->getDebugCurrentFile();
+    if (!configured.empty() && configured != program) {
+        sendResponse(client, req.seq, false, {},
+                     "Requested DAP program does not match the IDE debug target");
+        return;
+    }
+    (void)args; (void)cwd; (void)stopOnEntry;
+    m_parentIDE->startDebugging();
+    if (!m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, {}, "Native debugger failed to start");
+        return;
+    }
     sendResponse(client, req.seq, true, {});
-    broadcastOutput("Program launched via DAP", "console");
-    
-    if (stopOnEntry)
-        broadcastStopped("entry", 1000, "Stopped at program entry");
+    broadcastOutput("Program launched via native debugger", "console");
 }
 
 void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP::Request& req)
