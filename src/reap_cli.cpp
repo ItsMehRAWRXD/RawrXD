@@ -2581,8 +2581,10 @@ static int selfContained(int argc, char** argv) {
         std::cerr << "REAP_SELFCONTAINED_METADATA_SERIALIZE_FAILED: " << ex.what() << "\n";
         return 4;
     }
-    if (embeddedMetadata.size() > (1ull << 30)) {
-        std::cerr << "REAP_SELFCONTAINED_METADATA_TOO_LARGE\n";
+    constexpr uint64_t kEmbeddedMetadataBudget = 256ull << 20;
+    if (embeddedMetadata.size() > kEmbeddedMetadataBudget) {
+        std::cerr << "REAP_SELFCONTAINED_METADATA_TOO_LARGE bytes="
+                  << embeddedMetadata.size() << " budget=" << kEmbeddedMetadataBudget << "\\n";
         return 4;
     }
     std::error_code aliasError;
