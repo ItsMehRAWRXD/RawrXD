@@ -203,7 +203,15 @@ QByteArray GGUFServerHotpatch::processStreamChunk(const QByteArray& chunk, int c
     }
     
     m_stats.chunksProcessed++;
-    m_stats.bytesPatched += modified.size();
+    if (modified != chunk) {
+        const qsizetype common = std::min(modified.size(), chunk.size());
+        quint64 changed = static_cast<quint64>(modified.size() > chunk.size()
+            ? modified.size() - chunk.size()
+            : chunk.size() - modified.size());
+        for (qsizetype i = 0; i < common; ++i)
+            if (modified.at(i) != chunk.at(i)) ++changed;
+        m_stats.bytesPatched += changed;
+    }
     
     return modified;
 }
