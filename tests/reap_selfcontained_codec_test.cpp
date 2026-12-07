@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <type_traits>
+#include <thread>
+#include <array>
 
 using namespace Deep2::ReapSelf;
 
@@ -337,6 +339,27 @@ int main() {
         Chk(verified == 2000, "stream verified every block");
         Chk(randomVerified == 800, "stream verified all random blocks");
         Chk(sd.recordCount==2000, "stream record count");
+        // Fifteen concurrent readers share one pair of seekable file streams.
+        // Each worker tests independent block indices against the original bytes.
+        std::array<unsigned char,15> workerOk{};
+        std::vector<std::thread> readers;
+        readers.reserve(workerOk.size());
+        for (std::size_t t=0;t<workerOk.size();++t) {
+            readers.emplace_back([&,t]() {
+                bool pass=true;
+                std::vector<uint8_t> actual;
+                for (std::size_t n=0;n<60;++n) {
+                    const auto idx=(t*131+n*199)%expectedStreamBlocks.size();
+                    if (!sd.resolve(idx,actual) || actual!=expectedStreamBlocks[idx]) {
+                        pass=false;break;
+                    }
+                }
+                workerOk[t] = pass ? 1 : 0;
+            });
+        }
+        for(auto& reader:readers) reader.join();
+        for (std::size_t t=0;t<workerOk.size();++t)
+            Chk(workerOk[t]==1, "stream concurrent worker exact reconstruction");
         sd.close();
     }
     // Reject a forged disk directory encoding before decoding any payload.
