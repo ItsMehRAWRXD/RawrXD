@@ -67,6 +67,11 @@ public:
         if(dev<0||static_cast<size_t>(dev)>=devices_.size()||bytes<devices_[dev].vramUsed)return false;
         devices_[dev].vramBytes=bytes;return true;
     }
+    bool deviceResidentBytes(int dev,size_t& bytes) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(dev<0||static_cast<size_t>(dev)>=devices_.size())return false;
+        bytes=devices_[dev].vramUsed;return true;
+    }
     size_t hostResidentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);return hostBudget_.ramUsed;
     }
@@ -105,7 +110,8 @@ public:
             if (it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
             if (it->second.device >= 0 && devices_[it->second.device].quarantined) return -2;
             if (it->second.hits != std::numeric_limits<uint64_t>::max()) ++it->second.hits;
-            it->second.lastTouch = ++clock_;
+            if(clock_!=(std::numeric_limits<uint64_t>::max)())++clock_;
+            it->second.lastTouch = clock_;
             lru_.splice(lru_.begin(), lru_, it->second.lru);
             it->second.refcount++;                 // retained reservation
             return it->second.device;
@@ -115,8 +121,9 @@ public:
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
         lru_.push_front(id);
+        if(clock_!=(std::numeric_limits<uint64_t>::max)())++clock_;
         try {
-            resident_.emplace(id, ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin(), ++generation_});
+            resident_.emplace(id, ResidentEntry{id, bytes, 1, clock_, 1, false, dev, lru_.begin(), ++generation_});
         } catch (...) {
             lru_.pop_front();
             throw;
