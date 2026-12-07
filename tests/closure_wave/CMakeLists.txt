@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 foreach(test_name IN ITEMS
     deep2_utf8_scalar_regression
     deep2_logits_audit_regression
+    deep2_generation_state_regression
     deep2_adapter_identity_regression
     beaconism_capacity_regression
     reap_tensor_bounds_test
@@ -31,3 +32,9 @@ add_executable(arch_witness_regression
     "${RAWRXD_REPO_ROOT}/src/deep2/MlaCertAuthority.cpp")
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
+
+# Geometry must be validated before native GQA cache allocation.
+add_executable(gqa_geometry_regression gqa_geometry_regression.cpp)
+target_include_directories(gqa_geometry_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_compile_features(gqa_geometry_regression PRIVATE cxx_std_20)
+add_test(NAME gqa_geometry_regression COMMAND gqa_geometry_regression)
