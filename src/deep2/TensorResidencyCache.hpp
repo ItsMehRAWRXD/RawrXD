@@ -204,11 +204,21 @@ public:
     bool register_shard(uint32_t idx, const std::string& path) {
         if (path.empty()) return false;
         std::lock_guard<std::mutex> lk(m_);
-        if (idx >= shards_.size()) shards_.resize(static_cast<size_t>(idx) + 1);
-        // Registration is idempotent for the same path and cannot silently
-        // replace an open shard underneath mappings created from its handle.
-        if (shards_[idx].is_open()) return shards_[idx].path == path;
-        return shards_[idx].open(path);
+        // Shard IDs are external identifiers, not dense array indices.
+        // A legal sparse ID such as UINT32_MAX must not resize a vector
+        // to billions of descriptors before opening one shard.
+        try {
+            auto result = shards_.try_emplace(idx);
+            ShardHandle& shard = result.first->second;
+            // Registration is idempotent for the same path and cannot replace
+            // an open descriptor underneath existing tensor mappings.
+            if (shard.is_open()) return shard.path == path;
+            if (shard.open(path)) return true;
+            if (result.second) shards_.erase(result.first);
+        } catch (...) {
+            return false;
+        }
+        return false;
     }
 
     // Acquire a mapping for tensor [offset, offset+bytes) in shard.
@@ -219,16 +229,15 @@ public:
 
         // Validate shard exists and is registered. A zero-length file can be
         // successfully opened, so descriptor state—not file size—is authoritative.
-        if (shard_idx >= shards_.size() || !shards_[shard_idx].is_open()) {
+        auto shardIt = shards_.find(shard_idx);
+        if (shardIt == shards_.end() || !shardIt->second.is_open())
             return nullptr;
-        }
+        const ShardHandle& shard = shardIt->second;
         if (bytes == 0) return nullptr;
 
         // Bounds check: requested range must be within shard file (no overflow)
-        if (offset > shards_[shard_idx].size ||
-            bytes > shards_[shard_idx].size - offset) {
+        if (offset > shard.size || bytes > shard.size - offset)
             return nullptr;
-        }
 
         // Page-align the request (allocation granularity on Windows, page size on Unix)
         uint64_t pgsz = cfg_.page_size;
@@ -304,7 +313,7 @@ public:
         m.generation = generation_;
 
 #if defined(_WIN32)
-        HANDLE fh = shards_[shard_idx].h;
+        HANDLE fh = shard.h;
         DWORD hi = (DWORD)(aligned_off >> 32);
         DWORD lo = (DWORD)(aligned_off & 0xFFFFFFFFu);
         HANDLE fm = CreateFileMapping(fh, nullptr, PAGE_READONLY, 0, 0, nullptr);
@@ -322,7 +331,7 @@ public:
         m.data = (char*)base + delta;
         m.map_len = map_len;
 #else
-        int fd = shards_[shard_idx].fd;
+        int fd = shard.fd;
         void* base = ::mmap(nullptr, (size_t)map_len, PROT_READ, MAP_PRIVATE,
                             fd, (off_t)aligned_off);
         if (base == MAP_FAILED) {
@@ -483,7 +492,7 @@ public:
 
 private:
     Config cfg_;
-    std::vector<ShardHandle> shards_;
+    std::unordered_map<uint32_t, ShardHandle> shards_;
     std::list<MappingKey> lru_;
     mutable std::mutex m_;
     uint64_t tick_;
