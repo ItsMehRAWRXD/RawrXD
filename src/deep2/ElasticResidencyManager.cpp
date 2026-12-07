@@ -334,11 +334,19 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
 bool ElasticResidencyManager::SetPlannedPlacement(const std::string& name,
                                                   int plannedGpu,
                                                   bool pinned) {
+    // -2 unset, -1 CPU, 0..7 GPU slots. Refuse bogus device indices
+    // and avoid relocating actively borrowed/in-flight memory.
+    if (plannedGpu < -2 || plannedGpu >= 8) return false;
     std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
     auto it = tensors_.find(name);
     if (it == tensors_.end() || !it->second) return false;
-    it->second->plannedGpu = plannedGpu;
-    it->second->policyPinned = pinned;
+    auto& t = *it->second;
+    if (t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) return false;
+    t.plannedGpu = plannedGpu;
+    t.policyPinned = pinned;
     return true;
 }
 
@@ -352,9 +360,13 @@ std::vector<std::string> ElasticResidencyManager::ListTensorNames() const {
 }
 
 int ElasticResidencyManager::GetPlannedGpu(const std::string& name) const {
-    auto t = FindTensor(name);
-    if (!t) return -2;
-    return t->plannedGpu;
+    // plannedGpu is not atomic: synchronize with SetPlannedPlacement.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return -2;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return -2;
+    return it->second->plannedGpu;
 }
 
 // ============================================================================
@@ -367,10 +379,19 @@ ResidencyState ElasticResidencyManager::GetTensorState(const std::string& name) 
 }
 
 bool ElasticResidencyManager::IsTensorReadyForCompute(const std::string& name) const {
-    ResidencyState s = GetTensorState(name);
-    return (s == ResidencyState::Hot ||
-            s == ResidencyState::WarmStaged ||
-            s == ResidencyState::WarmCompressed);
+    // A published state alone does not mean its backing buffer survived.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto& t = *it->second;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot: return t.gpuData && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged: return t.stagedData && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed: return t.compressedData && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 // ============================================================================
