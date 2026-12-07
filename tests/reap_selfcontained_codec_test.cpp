@@ -30,6 +30,27 @@ int main() {
     // duplicate of the random block (-> DICTIONARY)
     blocks.push_back(blocks.back());
 
+    // Invalid block requests must not enter a persisted v2 directory.
+    {
+        Encoder invalid;
+        const uint8_t byte = 42;
+        invalid.encodeBlock(&byte, 0);
+        Chk(invalid.records.empty(), "REAPSELF ignore zero-length block");
+        invalid.encodeBlock(nullptr, 32);
+        Chk(invalid.records.empty(), "REAPSELF reject null nonempty block");
+        invalid.logical = UINT64_MAX - 1;
+        invalid.encodeBlock(&byte, 2);
+        Chk(invalid.records.empty(), "REAPSELF reject wrapped logical address");
+        Chk(invalid.logical == UINT64_MAX - 1, "REAPSELF failed encode preserves offset");
+        invalid.logical = 0;
+        invalid.encodeBlock(&byte, 1);
+        Chk(invalid.records.size() == 1, "REAPSELF accepts valid block after rejection");
+        Chk(invalid.logical == 1, "REAPSELF advances accepted block offset");
+        Container validAfterRejection;
+        validAfterRejection.build(invalid);
+        Chk(validAfterRejection.parse(), "REAPSELF rejects invalid inputs without poisoning container");
+    }
+
     Encoder enc;
     for (const auto& b : blocks) enc.encodeBlock(b.data(), (uint32_t)b.size());
 
