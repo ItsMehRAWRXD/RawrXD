@@ -63,6 +63,7 @@ int main() {
     if (!runtime.validateAccounting()) return fail("accounting");
     if (!runtime.validateBudgets()) return fail("budgets");
 
+    if (!runtime.pin(1)) return fail("pin-before-unbacked-case");
     TensorDescriptor noBacking;
     noBacking.id = 3; noBacking.name = "unbacked"; noBacking.size = 64;
     runtime.registerTensor(noBacking);
