@@ -3338,7 +3338,8 @@ public:
     void addBreakpoint(const std::string& file, int line);
     void toggleBreakpoint(const std::string& file, int line);
     void updateBreakpointList();
-    void clearAllBreakpoints();
+    void clearAllBreakpoints();
+    void clearBreakpointsForFile(const std::string& file);
     
     // Watch Expression Management
     void addWatchExpression(const std::string& expression);

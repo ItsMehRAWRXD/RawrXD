@@ -703,6 +703,13 @@ void Win32IDE::clearAllBreakpoints()
     appendToOutput(" All breakpoints cleared", "Output", OutputSeverity::Info);
 }
 
+void Win32IDE::clearBreakpointsForFile(const std::string& file)
+{
+    m_breakpoints.erase(std::remove_if(m_breakpoints.begin(), m_breakpoints.end(),
+        [&](const Breakpoint& bp) { return bp.file == file; }), m_breakpoints.end());
+    updateBreakpointList();
+}
+
 // D4 conditional breakpoints: attach a condition expression to a breakpoint.
 // On hit, applyNativeDebugSnapshot evaluates it with the backend expression
 // evaluator; a false result auto-continues instead of pausing.
