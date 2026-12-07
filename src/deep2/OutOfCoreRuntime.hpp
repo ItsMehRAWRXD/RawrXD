@@ -362,7 +362,7 @@ public:
     size_t incoherentCount() const;
     size_t executableCount(Backend backend) const;
     size_t admittedCount(Backend backend) const;
-    bool validateAllTensors() const;\n    size_t pinMany(const std::vector<TensorId>& ids);
+    bool validateAllTensors() const;    size_t pinMany(const std::vector<TensorId>& ids);
     size_t unpinMany(const std::vector<TensorId>& ids);
     size_t touchMany(const std::vector<TensorId>& ids);
     size_t ensureRAMMany(const std::vector<TensorId>& ids);
