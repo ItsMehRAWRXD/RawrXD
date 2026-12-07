@@ -996,11 +996,21 @@ public:
         }
         tensors_.clear();
         const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
+        // Duplicate-name detection owns a second string per tensor plus hash
+        // nodes and buckets. Reserve and charge that auxiliary directory before
+        // allocating it; charging only Tensor objects understated peak memory.
+        constexpr uint64_t kNameHashNodeOverhead =
+            sizeof(std::string) + 5ull * sizeof(void*);
+        const uint64_t hashStorage=uint64_t(tensorCount)*kNameHashNodeOverhead;
         if(directoryUsed>directoryBudget_ ||
-           tensorStorage>directoryBudget_-directoryUsed){error="REAPSELF tensor directory budget exceeded";close();return false;}
-        directoryUsed+=tensorStorage;
+           tensorStorage>directoryBudget_-directoryUsed ||
+           hashStorage>directoryBudget_-directoryUsed-tensorStorage){
+            error="REAPSELF tensor directory budget exceeded";close();return false;
+        }
+        directoryUsed+=tensorStorage+hashStorage;
         tensors_.reserve(tensorCount);
         std::unordered_set<std::string> tensorNames;
+        tensorNames.reserve(tensorCount);
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
