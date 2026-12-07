@@ -66,22 +66,26 @@ int main() {
 
     // Parallel external owners must not exceed the physical-device budget.
     std::atomic<int> accepted{0};
+    std::atomic<int> attempts{0};
     std::atomic<bool> release{false};
     std::vector<std::thread> workers;
     for (int i = 0; i < 16; ++i) {
         workers.emplace_back([&] {
             uint64_t token = 0;
-            if (s.reserveExternalDeviceBytes(0, 8, &token)) {
-                ++accepted;
+            const bool granted = s.reserveExternalDeviceBytes(0, 8, &token);
+            if (granted) ++accepted;
+            attempts.fetch_add(1, std::memory_order_release);
+            if (granted) {
                 while (!release.load(std::memory_order_acquire)) std::this_thread::yield();
                 check(s.releaseExternalDeviceBytes(token), "parallel token release");
             }
         });
     }
-    // Wait for all attempts to finish without timing-dependent sleeps.
-    // A failed attempt does not retry: at most 8 leases fit 64 bytes.
-    // Drain by releasing once each worker has either completed admission or
-    // been rejected (no scheduling ordering is assumed).
+    // All 16 threads complete their admission attempt before any admitted
+    // lease is released: this proves the instantaneous cap, not throughput.
+    while (attempts.load(std::memory_order_acquire) != 16)
+        std::this_thread::yield();
+    check(accepted.load() == 8, "exactly eight 8-byte leases fit 64 bytes");
     release.store(true, std::memory_order_release);
     for (auto& t : workers) t.join();
     check(accepted.load() <= 8, "concurrent allocations cannot exceed capacity");
