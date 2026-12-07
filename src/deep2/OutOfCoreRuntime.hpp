@@ -184,6 +184,21 @@ public:
     bool evictResidency(Residency tier);
     bool hasBackend() const;
     Backend backendType() const;
+    bool removeTensor(TensorId id);
+    bool clearPatches();
+    bool patchExists(PatchId id) const;
+    bool patchEnabled(PatchId id) const;
+    size_t patchSize(PatchId id) const;
+    TensorId patchTensor(PatchId id) const;
+    size_t tensorCount() const;
+    bool empty() const;
+    bool storageReady() const;
+    uint64_t storageSize() const;
+    bool loadFromStorage(TensorId id, uint64_t offset);
+    bool flushDevice(TensorId id);
+    bool promoteToGPU(TensorId id);
+    bool demoteToRAM(TensorId id);
+    bool validateAccounting() const;
 
 private:
     struct TensorEntry {
