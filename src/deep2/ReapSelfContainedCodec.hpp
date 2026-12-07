@@ -2077,7 +2077,7 @@ public:
         auto releaseAcquired = [&]() {
             if (out.empty() || !gpuLeaseRelease_) return;
             for (const auto& span : out)
-                if (span.lease >= 0) gpuLeaseRelease_(span.lease);
+                if (span.lease >= 0) { try { gpuLeaseRelease_(span.lease); } catch (...) { /* continue releasing remaining spans */ } }
             out.clear();
         };
         try {
