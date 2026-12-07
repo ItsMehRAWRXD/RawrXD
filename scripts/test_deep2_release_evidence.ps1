@@ -46,6 +46,20 @@ try {
     if ($LASTEXITCODE -ne 3) { throw 'path-escaping artifact receipt accepted' }
     $receipt.artifact = 'runtime.bin'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    $receipt.artifact_bytes = 4
+    [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 0) { throw 'matching explicit artifact length rejected' }
+    $receipt.artifact_bytes = 3
+    [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'mismatched artifact length was accepted' }
+    $receipt.artifact_bytes = -1
+    [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'negative artifact length was accepted' }
+    $receipt.Remove('artifact_bytes')
+    [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
