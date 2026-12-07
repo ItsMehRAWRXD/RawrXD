@@ -1,7 +1,50 @@
-# Launch-RawrXD-Validated.ps1
-# Starts the IDE with WSOD watchdog monitoring
-
-$watchdog = Start-Process powershell -ArgumentList "-File D:\rawrxd\RawrXD-WSOD-Watchdog.ps1 -StartIDE -AutoHeal -LogDir D:\rawrxd\Logs" -WindowStyle Hidden -PassThru
-
-Write-Host "WSOD Watchdog active (PID: $($watchdog.Id))"
-Write-Host "Logs: D:\rawrxd\Logs\"
+#requires -Version 5.1
+# Validated native IDE entry: launch the real IDE rather than only starting an
+# unrelated hardcoded D: watchdog process.
+[CmdletBinding()]
+param(
+    [switch]$ResolveOnly,
+    [switch]$EnableWatchdog,
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments
+)
+$ErrorActionPreference = 'Stop'
+$startup = Join-Path $PSScriptRoot 'STARTUP.ps1'
+if (-not (Test-Path -LiteralPath $startup -PathType Leaf)) {
+    [Console]::Error.WriteLine('Missing STARTUP.ps1 alongside validated launcher')
+    exit 2
+}
+# A ResolveOnly probe must not launch the watchdog or start the IDE.
+if ($ResolveOnly) {
+    & $startup -Mode ide -ResolveOnly
+    if ($null -eq $LASTEXITCODE) { exit 0 }
+    exit [int]$LASTEXITCODE
+}
+if ($EnableWatchdog) {
+    $watchdog = Join-Path $PSScriptRoot 'RawrXD-WSOD-Watchdog.ps1'
+    if (-not (Test-Path -LiteralPath $watchdog -PathType Leaf)) {
+        [Console]::Error.WriteLine('Validated launcher requested a missing local watchdog')
+        exit 2
+    }
+    # The watchdog's own defaults reference a historic D: build. Supply the
+    # actually selected GUI binary, and do not pass -StartIDE: this wrapper
+    # launches it once below.
+    $selectedIde = & $startup -Mode ide -ResolveOnly
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($selectedIde)) {
+        [Console]::Error.WriteLine('Validated launcher could not resolve an IDE executable')
+        exit 2
+    }
+    $psExe = Join-Path $PSHOME 'powershell.exe'
+    if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) {
+        $psExe = 'powershell.exe'
+    }
+    Start-Process -FilePath $psExe -ArgumentList @(
+        '-NoLogo','-NoProfile','-ExecutionPolicy','Bypass',
+        '-File', ('"' + $watchdog + '"'),
+        '-BinaryPath', ('"' + [string]$selectedIde + '"'),
+        '-AutoHeal',
+        '-LogDir', ('"' + (Join-Path $PSScriptRoot 'Logs') + '"')
+    ) -WindowStyle Hidden | Out-Null
+}
+& $startup -Mode ide -Arguments $Arguments
+if ($null -eq $LASTEXITCODE) { exit 0 }
+exit [int]$LASTEXITCODE

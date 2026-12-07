@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
+#include <string_view>
 #include <string>
 
 namespace Deep2 {
@@ -48,41 +49,44 @@ inline const char* ClassName(ArchClass c) {
 // Derive the certification class from the authoritative GGUF architecture key.
 // The string is matched case-insensitively. Unknown architectures fail closed.
 inline ArchClass Classify(const std::string& architecture) {
+    // general.architecture is not untrusted prose. Substring matching
+    // incorrectly classified "not-llama" and "fake-deepseek" as supported.
     std::string a;
     a.reserve(architecture.size());
-    for (char c : architecture)
-        a.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+    for (unsigned char c : architecture) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<unsigned char>(c - 'A' + 'a');
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '_' || c == '-' || c == '.'))
+            return ArchClass::UNSUPPORTED;
+        a.push_back(static_cast<char>(c));
+    }
     if (a.empty()) return ArchClass::UNSUPPORTED;
-    // Hybrid / recurrent-state first (minimax, mamba, qwen35 gdn).
-    if (a.find("minimax") != std::string::npos ||
-        a.find("mamba") != std::string::npos ||
-        a.find("gdn") != std::string::npos ||
-        a.find("hybrid") != std::string::npos)
+    const auto family = [&](std::string_view prefix) {
+        if (a.compare(0, prefix.size(), prefix.data(), prefix.size()) != 0)
+            return false;
+        if (a.size() == prefix.size()) return true;
+        const char c = a[prefix.size()];
+        return c == '-' || c == '_' || c == '.' ||
+               (c >= '0' && c <= '9');
+    };
+    if (family("minimax") || family("mamba") || family("gdn") ||
+        family("hybrid") || family("qwen35") || family("qwen3.5"))
         return ArchClass::HYBRID;
-    if (a.find("mla") != std::string::npos ||
-        a.find("deepseek") != std::string::npos ||
-        a.find("kimi") != std::string::npos)
+    if (family("mla") || family("deepseek") || family("kimi"))
         return ArchClass::MLA;
-    if (a.find("sliding") != std::string::npos ||
-        a.find("swa") != std::string::npos)
+    if (family("sliding") || family("swa"))
         return ArchClass::SLIDING_WINDOW;
-    if (a.find("gqa") != std::string::npos ||
-        a.find("grouped") != std::string::npos)
-        return ArchClass::GQA;
-    if (a.find("mha") != std::string::npos ||
-        a.find("multihead") != std::string::npos ||
-        a.find("llama") != std::string::npos ||
-        a.find("qwen") != std::string::npos ||
-        a.find("gemma") != std::string::npos ||
-        a.find("phi") != std::string::npos ||
-        a.find("gpt") != std::string::npos)
-        return ArchClass::MHA;
+    if (family("gqa") || family("grouped")) return ArchClass::GQA;
+    if (family("mha") || family("multihead") || family("llama") ||
+        family("qwen") || family("gemma") || family("phi") ||
+        family("gpt")) return ArchClass::MHA;
     return ArchClass::UNSUPPORTED;
 }
 
 struct Witness {
     std::atomic<int> forwardEntered{0};
     std::atomic<int> attentionComplete{0};
+    std::atomic<int> recurrentComplete{0};
     std::atomic<int> outputFinite{0};
     std::atomic<int> outputShapeValid{0};
     std::atomic<int> productionDecodePath{0};
@@ -97,6 +101,7 @@ inline void Reset() {
     auto& w = W();
     w.forwardEntered = 0;
     w.attentionComplete = 0;
+    w.recurrentComplete = 0;
     w.outputFinite = 0;
     w.outputShapeValid = 0;
     w.productionDecodePath = 0;
@@ -104,16 +109,44 @@ inline void Reset() {
     w.fallbackUsed = 0;
 }
 
-inline void NoteForwardEntered() { W().forwardEntered = 1; }
+inline void NoteForwardEntered() {
+    auto& w = W();
+    // A new forward pass must not inherit a preceding pass's successful
+    // attention, tensor-shape or recurrent-state evidence. Preserve the
+    // sticky unsafe/fallback flags until an explicit request Reset().
+    w.attentionComplete = 0;
+    w.recurrentComplete = 0;
+    w.outputFinite = 0;
+    w.outputShapeValid = 0;
+    w.productionDecodePath = 0;
+    w.forwardEntered = 1;
+}
 inline void NoteUnsafe() { W().unsafeUsed = 1; }
 inline void NoteFallback() { W().fallbackUsed = 1; }
+inline void NoteRecurrentStateComplete() {
+    auto& w = W();
+    // An isolated recurrent callback before forward entry, or after an
+    // explicit fallback/unsafe path, is not independent production evidence.
+    if (w.forwardEntered.load(std::memory_order_acquire) &&
+        !w.fallbackUsed.load(std::memory_order_acquire) &&
+        !w.unsafeUsed.load(std::memory_order_acquire))
+        w.recurrentComplete = 1;
+}
 
 // Called only after a real attention forward pass produced a finite output
 // buffer of length n on the production decode path (no unsafe/fallback path).
 inline void NoteAttentionComplete(const float* out, std::size_t n) {
     auto& w = W();
+    // An attention-complete hook issued before a production forward entry
+    // cannot be promoted to proof later by calling NoteForwardEntered.
+    if (!w.forwardEntered.load(std::memory_order_acquire)) {
+        w.attentionComplete = 0;
+        w.outputFinite = 0;
+        w.outputShapeValid = 0;
+        w.productionDecodePath = 0;
+        return;
+    }
     w.attentionComplete = 1;
-    w.forwardEntered = 1;
     int finite = 1;
     if (out && n) {
         for (std::size_t i = 0; i < n; ++i) {
@@ -122,6 +155,10 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
     } else {
         finite = 0;
     }
+    // Any nonfinite or missing attention result poisons this request's
+    // certification until Reset(). A later good layer must not mask an
+    // earlier invalid layer's logits.
+    if (!finite) w.unsafeUsed = 1;
     w.outputFinite = finite;
     w.outputShapeValid = (out && n > 0) ? 1 : 0;
     w.productionDecodePath = (finite && out && n > 0 &&
@@ -133,13 +170,22 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
 inline bool ProductSealPass(ArchClass cls) {
     if (cls == ArchClass::MLA)
         return MlaCertAuthority::ProductSealPass();
-    if (cls == ArchClass::UNSUPPORTED)
-        return false;  // fail closed
+    // A corrupted/unknown enum value is never a supported family.
+    // The previous default allowed static_cast<ArchClass>(255) to inherit
+    // a valid attention witness.
+    switch (cls) {
+        case ArchClass::GQA:
+        case ArchClass::MHA:
+        case ArchClass::SLIDING_WINDOW:
+        case ArchClass::HYBRID: break;
+        default: return false;
+    }
     auto& w = W();
     return w.forwardEntered.load() && w.attentionComplete.load() &&
            w.outputFinite.load() && w.outputShapeValid.load() &&
            w.productionDecodePath.load() && !w.unsafeUsed.load() &&
-           !w.fallbackUsed.load();
+           !w.fallbackUsed.load() &&
+           (cls != ArchClass::HYBRID || w.recurrentComplete.load());
 }
 
 } // namespace ArchCert

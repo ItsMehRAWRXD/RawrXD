@@ -135,6 +135,7 @@ void ElasticResidencyManager::Shutdown() {
 
     shutdownRequested_.store(true);
     queueCv_.notify_all();
+    stateCv_.notify_all(); // unblock waiters on shutdown
 
     if (schedulerThread_.joinable()) {
         schedulerThread_.join();
@@ -334,11 +335,19 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
 bool ElasticResidencyManager::SetPlannedPlacement(const std::string& name,
                                                   int plannedGpu,
                                                   bool pinned) {
+    // -2 unset, -1 CPU, 0..7 GPU slots. Refuse bogus device indices
+    // and avoid relocating actively borrowed/in-flight memory.
+    if (plannedGpu < -2 || plannedGpu >= 8) return false;
     std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
     auto it = tensors_.find(name);
     if (it == tensors_.end() || !it->second) return false;
-    it->second->plannedGpu = plannedGpu;
-    it->second->policyPinned = pinned;
+    auto& t = *it->second;
+    if (t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) return false;
+    t.plannedGpu = plannedGpu;
+    t.policyPinned = pinned;
     return true;
 }
 
@@ -352,9 +361,13 @@ std::vector<std::string> ElasticResidencyManager::ListTensorNames() const {
 }
 
 int ElasticResidencyManager::GetPlannedGpu(const std::string& name) const {
-    auto t = FindTensor(name);
-    if (!t) return -2;
-    return t->plannedGpu;
+    // plannedGpu is not atomic: synchronize with SetPlannedPlacement.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return -2;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return -2;
+    return it->second->plannedGpu;
 }
 
 // ============================================================================
@@ -367,10 +380,19 @@ ResidencyState ElasticResidencyManager::GetTensorState(const std::string& name) 
 }
 
 bool ElasticResidencyManager::IsTensorReadyForCompute(const std::string& name) const {
-    ResidencyState s = GetTensorState(name);
-    return (s == ResidencyState::Hot ||
-            s == ResidencyState::WarmStaged ||
-            s == ResidencyState::WarmCompressed);
+    // A published state alone does not mean its backing buffer survived.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto& t = *it->second;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot: return t.gpuData && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged: return t.stagedData && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed: return t.compressedData && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 // ============================================================================
@@ -637,17 +659,23 @@ void ElasticResidencyManager::AdvanceGeneration(ElasticResidentTensor& t) {
 
 bool ElasticResidencyManager::ValidateLease(const std::string& name,
                                             uint32_t generation) const {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    // Generation is incremented on every eviction/re-map, so a matching
-    // generation is exactly "the mapping the caller acquired is still live".
-    if (t->generation.load() != generation) return false;
-
-    // The lease-pin record must also agree: leases held are attributed to a
-    // single generation, so a mismatch means the counter belongs to a mapping
-    // that no longer exists.
-    return t->leasedGeneration.load() == generation;
+    // A matching generation alone is not an active lease. Validate against
+    // actual backing storage and a live pin under the eviction lock.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto& t = *it->second;
+    if (t.generation.load(std::memory_order_acquire) != generation ||
+        t.leasedGeneration.load(std::memory_order_acquire) != generation ||
+        t.leaseCount.load(std::memory_order_acquire) == 0) return false;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot: return t.gpuData != nullptr && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged:
+            return t.stagedData != nullptr && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed:
+            return t.compressedData != nullptr && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 bool ElasticResidencyManager::IsLeasePinned(const std::string& name) const {
@@ -663,33 +691,28 @@ bool ElasticResidencyManager::IsLeasePinned(const std::string& name) const {
 
 bool ElasticResidencyManager::ReleaseTensorLease(const std::string& name,
                                                  uint32_t generation) {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    const uint32_t live = t->generation.load();
-    if (live != generation) {
-        // Stale lease: the mapping this handle named is gone. Refuse the
-        // release and record it � the counter must NOT be decremented.
-        t->staleLeaseRejected.fetch_add(1);
-        telemetry_.staleLeaseRejected.fetch_add(1);
-        if (cbOnStaleLease_) cbOnStaleLease_();
-        return false;
-    }
-
-    // Decrement the pin for the live mapping, saturating at zero so a
-    // double-release can never underflow the counter into "pinned forever".
-    uint32_t cur = t->leaseCount.load();
-    for (;;) {
-        if (cur == 0) {
-            // No live pin to release for this generation. Not an error for a
-            // caller that already released via the plain path, but it must not
-            // be able to make the counter negative.
-            t->staleLeaseRejected.fetch_add(1);
-            telemetry_.staleLeaseRejected.fetch_add(1);
-            return false;
+    bool stale = false;
+    {
+        // Match the generation and retire its pin under the same lock used by
+        // acquisition/eviction. Reading generation outside this lock could
+        // decrement the pin that belongs to a newer mapping.
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        const auto it = tensors_.find(name);
+        if (it == tensors_.end() || !it->second) return false;
+        auto& t = *it->second;
+        if (t.generation.load(std::memory_order_acquire) == generation &&
+            t.leasedGeneration.load(std::memory_order_acquire) == generation &&
+            t.leaseCount.load(std::memory_order_acquire) != 0) {
+            t.leaseCount.fetch_sub(1, std::memory_order_acq_rel);
+            return true;
         }
-        if (t->leaseCount.compare_exchange_weak(cur, cur - 1)) return true;
+        t.staleLeaseRejected.fetch_add(1, std::memory_order_relaxed);
+        telemetry_.staleLeaseRejected.fetch_add(1, std::memory_order_relaxed);
+        stale = true;
     }
+    // Observers may reenter this manager. Never call them under tensorsMutex_.
+    if (stale && cbOnStaleLease_) cbOnStaleLease_();
+    return false;
 }
 
 void ElasticResidencyManager::PrefetchForCpu(const std::string& name,
@@ -804,7 +827,15 @@ void ElasticResidencyManager::UnbindFromGpuCompute(const std::string& name) {
     if (it == tensors_.end()) return;
     auto& t = *it->second;
 
-    // Only evict if currently Hot (in VRAM); other states need no GPU unbinding.
+    // Never reclaim a pointer that an active generation lease, a
+    // transfer, or explicit placement policy still owns. The raw gpuData
+    // handle is borrowed by the compute kernel until its lease retires.
+    if (t.policyPinned ||
+        t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) {
+        telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     ResidencyState expected = ResidencyState::Hot;
     if (!t.state.compare_exchange_strong(expected, ResidencyState::WarmCompressed)) {
         // Not Hot or transition blocked (e.g., in-flight op) — nothing to unbind.
@@ -966,11 +997,11 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
                 // with an in-flight transfer owns a buffer that the transfer
                 // thread is writing. Neither may be freed, and neither is
                 // advertised as available capacity.
-                const bool leasePinned =
-                    (t.leasedGeneration.load() == t.generation.load()) &&
-                    (t.leaseCount.load() > 0);
-                const bool transferInFlight = (t.inFlightOps.load() > 0);
-                if (leasePinned || transferInFlight) {
+                const bool liveBorrow =
+                    t.leaseCount.load(std::memory_order_acquire) != 0 ||
+                    t.inFlightOps.load(std::memory_order_acquire) != 0 ||
+                    t.policyPinned;
+                if (liveBorrow) {
                     telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                     pinnedCount++;
                     continue;
@@ -1010,11 +1041,11 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
             // sections, so a worker can legitimately acquire a lease on a
             // candidate in between. Freeing it would hand out a pointer to
             // reclaimed memory — the exact defect this gate exists to remove.
-            const bool leasePinned =
-                (t->leasedGeneration.load() == t->generation.load()) &&
-                (t->leaseCount.load() > 0);
-            const bool transferInFlight = (t->inFlightOps.load() > 0);
-            if (leasePinned || transferInFlight) {
+            const bool liveBorrow =
+                t->leaseCount.load(std::memory_order_acquire) != 0 ||
+                t->inFlightOps.load(std::memory_order_acquire) != 0 ||
+                t->policyPinned;
+            if (liveBorrow) {
                 telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
@@ -1101,15 +1132,28 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
 }
 
 void ElasticResidencyManager::EvictAllHot() {
-    std::lock_guard<std::mutex> lock(tensorsMutex_);
-    for (auto& kv : tensors_) {
-        auto& t = *kv.second;
-        if (t.state.load() == ResidencyState::Hot) {
-            if (TryTransition(t.name, ResidencyState::Hot, ResidencyState::Evicting)) {
-                EnqueueRequest(TransferRequest::Type::VramToRam, t.name, 100);
+    std::vector<std::string> victims;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            if (t.state.load(std::memory_order_acquire) != ResidencyState::Hot)
+                continue;
+            if (t.policyPinned ||
+                t.leaseCount.load(std::memory_order_acquire) != 0 ||
+                t.inFlightOps.load(std::memory_order_acquire) != 0) {
+                telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+                continue;
             }
+            // TryTransition() would reacquire tensorsMutex_ and deadlock.
+            // The Locked overload performs the state transition once.
+            if (TryTransitionLocked(t, ResidencyState::Hot, ResidencyState::Evicting))
+                victims.push_back(t.name);
         }
     }
+    // Do not nest tensorsMutex_ and queueMutex_ on the producer path.
+    for (const auto& name : victims)
+        EnqueueRequest(TransferRequest::Type::VramToRam, name, 100);
 }
 
 // ============================================================================
@@ -1694,24 +1738,27 @@ bool ElasticResidencyManager::WaitHotReady(const std::string& name,
                                            uint32_t timeoutMs) {
     auto t = FindTensor(name);
     if (!t) return false;
-    if (t->state.load() == ResidencyState::Hot) return true;
     const auto t0 = std::chrono::steady_clock::now();
     const auto deadline = t0 + std::chrono::milliseconds(timeoutMs);
     std::unique_lock<std::mutex> lock(tensorsMutex_);
-    while (t->state.load() != ResidencyState::Hot) {
-        if (stateCv_.wait_until(lock, deadline) == std::cv_status::timeout) {
-            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                std::chrono::steady_clock::now() - t0)
-                                .count();
-            future::NoteStallNs((uint64_t)ns);
-            return t->state.load() == ResidencyState::Hot;
-        }
-    }
+    const auto terminal = [&] {
+        const auto state = t->state.load(std::memory_order_acquire);
+        return state == ResidencyState::Hot ||
+               state == ResidencyState::Failed ||
+               shutdownRequested_.load(std::memory_order_acquire) ||
+               !initialized_.load(std::memory_order_acquire);
+    };
+    if (!terminal()) stateCv_.wait_until(lock, deadline, terminal);
+    const bool ready =
+        t->state.load(std::memory_order_acquire) == ResidencyState::Hot &&
+        t->gpuData != nullptr && t->gpuBytes != 0 &&
+        initialized_.load(std::memory_order_acquire) &&
+        !shutdownRequested_.load(std::memory_order_acquire);
+    lock.unlock();
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    if (ns > 0) future::NoteStallNs((uint64_t)ns);
-    return true;
+                        std::chrono::steady_clock::now() - t0).count();
+    if (ns > 0) future::NoteStallNs(static_cast<uint64_t>(ns));
+    return ready;
 }
 
 // ============================================================================

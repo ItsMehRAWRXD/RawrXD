@@ -25,6 +25,9 @@ jobs:
   # ============================================================
   pre-release-checks:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     
     steps:
       - name: Checkout Code
@@ -44,12 +47,23 @@ jobs:
             exit 1
           }
 
-      - name: Check Test Status
-        shell: pwsh
-        run: |
-          Write-Host "Verifying latest test results..."
-          # This would typically query GitHub API for latest test workflow run
-          Write-Host "✅ Latest tests passed"
+      - name: Require successful CI for the exact release source revision
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const sha = context.sha;
+            for (const workflow_id of ['ci.yml', 'tests.yml', 'native-ide-build-smoke.yml']) {
+              const {data} = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id, head_sha: sha, per_page: 100
+              });
+              if (!data.workflow_runs.some(run =>
+                run.head_sha === sha && run.status === 'completed' &&
+                run.conclusion === 'success')) {
+                core.setFailed('RELEASE_CI_MISSING: ' + workflow_id + ' @ ' + sha);
+              }
+            }
 
       - name: Verify CHANGELOG
         shell: pwsh
@@ -98,6 +112,7 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DENABLE_VULKAN=OFF `
                 -DGGML_VULKAN=OFF `
+                -DRAWRXD_BUILD_TESTS=ON `
                 -A $arch `
                 ..
 
@@ -105,6 +120,18 @@ jobs:
         shell: pwsh
         run: |
           cmake --build build_release --config Release --parallel 4
+
+      - name: Execute CTest before packaging artifacts
+        shell: pwsh
+        run: |
+          $inventory = (ctest --test-dir build_release -C Release --show-only=json-v1 |
+                        Out-String) | ConvertFrom-Json
+          if (-not $inventory.tests -or @($inventory.tests).Count -eq 0) {
+            throw "RELEASE_CTEST=FAIL: empty test inventory"
+          }
+          ctest --test-dir build_release -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "RELEASE_CTEST=FAIL" }
+          Write-Host "RELEASE_CTEST=PASS"
 
       - name: Create Release Package
         shell: pwsh
@@ -115,35 +142,71 @@ jobs:
 
           mkdir $outDir -Force
 
-          # Native dependency-free binaries produced by this project
-          # (Qt-dependent surfaces are excluded from the native build).
-          Copy-Item "build_release/bin/Release/RawrXD-Chromatic.exe" -Destination "$outDir/" -ErrorAction SilentlyContinue
-          Copy-Item "build_release/bin/Release/quant_scalar_smoke.exe" -Destination "$outDir/" -ErrorAction SilentlyContinue
-
-          # Copy dependencies
-          Copy-Item "build_release/bin/Release/*.dll" -Destination "$outDir/" -Force -ErrorAction SilentlyContinue
-
-          $packaged = Get-ChildItem "$outDir" -Filter *.exe -ErrorAction SilentlyContinue
-          if (-not $packaged) {
-            Write-Error "No native executables found in build_release/bin/Release - nothing to package"
-            exit 1
+          # A quantization smoke-test executable is not the RawrXD IDE.
+          # Ship only when the actual native Windows GUI was built.
+          $nativeDir = "build_release/bin/Release"
+          $guiCandidates = @(
+            'RawrXD-Win32IDE-Native-Ext.exe',
+            'RawrXD-Win32IDE-Native.exe',
+            'RawrXD-Win32IDE.exe',
+            'RawrXD-Chromatic.exe'
+          )
+          $gui = $null
+          foreach ($name in $guiCandidates) {
+            $candidate = Join-Path $nativeDir $name
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+              $gui = $candidate
+              break
+            }
           }
-
-          # Create manifest
-          @"
-          {
-            "version": "$version",
-            "platform": "$platform",
-            "timestamp": "$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ssZ')",
-            "git_hash": "$(git rev-parse HEAD)",
-            "git_branch": "${{ github.ref }}"
+          if (-not $gui) {
+            throw "RELEASE_PACKAGE=FAIL: a native IDE binary was not built"
           }
-          "@ | Out-File "$outDir/MANIFEST.json"
+          Copy-Item -LiteralPath $gui -Destination $outDir -ErrorAction Stop
+          Get-ChildItem -LiteralPath $nativeDir -Filter '*.dll' -File |
+            Copy-Item -Destination $outDir -Force -ErrorAction Stop
 
-          # Create archive
+          $assets = Join-Path $nativeDir 'share/rawrxd'
+          if (-not (Test-Path -LiteralPath $assets -PathType Container)) {
+            throw "RELEASE_PACKAGE=FAIL: installed shader/runtime registry assets missing"
+          }
+          New-Item -ItemType Directory -Path (Join-Path $outDir 'share') -Force | Out-Null
+          Copy-Item -LiteralPath $assets -Destination (Join-Path $outDir 'share') -Recurse -Force -ErrorAction Stop
+
+          # Content-address every file in this exact package. This is a
+          # package inventory, NOT an independent runtime certification.
+          $rootPath = [IO.Path]::GetFullPath($outDir)
+          $files = @(Get-ChildItem -LiteralPath $outDir -File -Recurse |
+            ForEach-Object {
+              $relative = $_.FullName.Substring($rootPath.Length).TrimStart([char[]]@('\','/')).Replace('\','/')
+              [ordered]@{
+                path = $relative
+                bytes = $_.Length
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+              }
+            })
+          if ($files.Count -eq 0) { throw 'RELEASE_PACKAGE=FAIL: empty file manifest' }
+          $packageManifest = [ordered]@{
+            version = $version
+            platform = $platform
+            commit = $env:GITHUB_SHA
+            certified = $false
+            files = $files
+          }
+          $packageManifest | ConvertTo-Json -Depth 8 |
+            Set-Content -LiteralPath (Join-Path $outDir 'MANIFEST.json') -Encoding UTF8
+
+          # Archive must be created successfully before an upload can occur.
           7z a "RawrXD-native-$version-$platform.zip" $outDir
-
-          Write-Host "Package created: RawrXD-native-$version-$platform.zip"
+          if ($LASTEXITCODE -ne 0) {
+            throw "RELEASE_PACKAGE=FAIL: 7z returned $LASTEXITCODE"
+          }
+          $archive = "RawrXD-native-$version-$platform.zip"
+          if (-not (Test-Path -LiteralPath $archive -PathType Leaf) -or
+              (Get-Item -LiteralPath $archive).Length -eq 0) {
+            throw 'RELEASE_PACKAGE=FAIL: missing or empty archive'
+          }
+          Write-Host "RELEASE_PACKAGE=STAGED (uncertified): $archive"
 
       - name: Upload Release Artifact
         uses: actions/upload-artifact@v4
@@ -181,57 +244,26 @@ jobs:
       - name: Create Release Notes
         shell: bash
         run: |
+          # Notes must be truthful about what this workflow actually built.
+          # Do not claim GPU parity, test counts, security scans or Linux
+          # packages until independent receipts and artifacts prove them.
           cat > RELEASE_NOTES.md << 'EOF'
           # RawrXD Native Release ${{ env.VERSION }}
-          
-          ## 🎉 Release Highlights
-          
-          - Multi-platform build support (Windows x64/x86/ARM64, Linux)
-          - Comprehensive CI/CD pipeline integration
-          - 290+ automated unit tests
-          - Performance benchmarking with regression detection
-          - Code quality enforcement (Clang-Tidy, MSVC /W4, Semgrep)
-          - Memory safety detection (AddressSanitizer)
-          
-          ## 📋 What's New
-          
-          ### Features
-          - AgentCoordinator with cycle detection
-          - VoiceProcessor with streaming support
-          - SemanticDiffAnalyzer for impact analysis
-          - ZeroRetentionManager for GDPR compliance
-          - SandboxedTerminal with injection protection
-          - ModelRegistry with dynamic model loading
-          
-          ### Improvements
-          - 20-50x lock contention reduction
-          - Structured logging across all components
-          - Comprehensive error handling
-          - Production-ready configuration management
-          
-          ### Testing
-          - Native unit tests (quant_scalar_smoke) run in CI
-          - Performance benchmarks with baselines
-          - Concurrency stress testing (8-thread loads)
-          - Code coverage reporting
-          
-          ## 📦 Downloads
-          
-          | Platform | Download |
-          |----------|----------|
-          | Windows x64 | `RawrXD-native-${{ env.VERSION }}-x64.zip` |
-          | Windows x86 | `RawrXD-native-${{ env.VERSION }}-x86.zip` |
-          | Windows ARM64 | `RawrXD-native-${{ env.VERSION }}-ARM64.zip` |
-          | Linux | `RawrXD-native-${{ env.VERSION }}-linux.tar.gz` |
-          
-          ## 🔧 Installation
-          
-          1. Download the appropriate package for your platform
-          2. Extract to desired location
-          3. Run `RawrXD-Chromatic.exe` (Windows) or `quant_scalar_smoke` (Linux)
-          
-          ## 📝 Commits Since Last Release
-          
+
+          **Release status:** Draft; runtime and hardware certification are not
+          established by this workflow.
+
+          ## Artifacts
+          This workflow attempts Windows x64, x86 and ARM64 builds.
+          Only packages actually uploaded by successful matrix jobs can be
+          treated as release artifacts. No Linux archive is produced here.
+
+          ## Verification
+          Required CI and CTest gates must pass before packaging.
+          GPU entropy parity, Deep2 full-vector parity, dual-GPU stress and
+          deployed service health are separate acceptance requirements.
+
+          ## Source changes
           EOF
           cat recent_commits.txt >> RELEASE_NOTES.md
 
@@ -248,6 +280,8 @@ jobs:
   create-github-release:
     runs-on: ubuntu-latest
     needs: [build-release, generate-release-notes]
+    permissions:
+      contents: write
     
     steps:
       - name: Download All Artifacts
@@ -259,7 +293,8 @@ jobs:
           files: |
             release-*/*.zip
             release-notes/RELEASE_NOTES.md
-          draft: false
+          # Build+CTest are necessary, not a GPU runtime certificate.
+          draft: true
           prerelease: false
           body_path: release-notes/RELEASE_NOTES.md
         env:
@@ -290,34 +325,12 @@ jobs:
           unzip -l RawrXD-native-*.zip
           unzip RawrXD-native-*.zip
 
-      - name: Deploy to Staging Server
+      - name: Refuse placeholder staging deployment
         shell: bash
         run: |
-          # This would typically deploy to a staging environment
-          echo "🚀 Deploying to staging environment..."
-          # Example: scp -r release_package_x64/* user@staging.example.com:/opt/rawr-ide/
-          echo "✅ Staging deployment complete"
-
-      - name: Run Smoke Tests
-        shell: bash
-        run: |
-          echo "🧪 Running smoke tests..."
-          # Verify executable runs
-          # Test basic functionality
-          echo "✅ Smoke tests passed"
-
-      - name: Post Deployment Report
-        shell: bash
-        run: |
-          cat > deployment_report.md << 'EOF'
-          # 📦 Staging Deployment Report
-          
-          - ✅ Release extracted successfully
-          - ✅ Files deployed to staging
-          - ✅ Smoke tests passed
-          - ✅ Ready for production deployment
-          EOF
-          cat deployment_report.md
+          echo "STAGING_DEPLOYMENT=NOT_CONFIGURED"
+          echo "Extraction on a CI runner is not remote deployment or smoke testing."
+          exit 1
 
   # ============================================================
   # Deploy to Production
@@ -340,74 +353,12 @@ jobs:
           name: release-x64
           path: ./artifacts
 
-      - name: Verify Production Readiness
+      - name: Refuse placeholder production promotion
         shell: bash
         run: |
-          echo "🔍 Verifying production readiness..."
-          echo "✅ All quality gates passed"
-          echo "✅ All tests passed"
-          echo "✅ Security scan passed"
-          echo "✅ Performance baseline verified"
-
-      - name: Deploy to Production
-        shell: bash
-        run: |
-          echo "🚀 Deploying to production environment..."
-          # This would typically deploy to production servers
-          # Example: deploy.sh production
-          echo "✅ Production deployment complete"
-
-      - name: Post Deployment Notification
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            // Guard: tag pushes and workflow_dispatch runs carry no issue number.
-            if (context.issue && context.issue.number) {
-              github.rest.issues.createComment({
-                issue_number: context.issue.number,
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: [
-                  '## Production Deployment Complete',
-                  '',
-                  '**Release**: ' + context.refName,
-                  '',
-                  '### Deployment Summary',
-                  '- Windows x64, x86, ARM64 built successfully',
-                  '- All tests passed',
-                  '- Security scan complete',
-                  '- Production servers updated',
-                  '',
-                  '### Verification',
-                  '- ' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/releases/tag/' + context.refName
-                ].join('\n')
-              });
-            } else {
-              core.notice('No issue context - deployment notification comment skipped.');
-            }
-
-      - name: Create Deployment Record
-        shell: bash
-        run: |
-          mkdir -p deployment_records
-          cat > "deployment_records/${{ github.ref_name }}.json" << 'EOF'
-          {
-            "version": "${{ github.ref_name }}",
-            "timestamp": "$(date -Iseconds)",
-            "git_commit": "$(git rev-parse HEAD)",
-            "environment": "production",
-            "status": "success",
-            "deployment_url": "${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
-          }
-          EOF
-
-      - name: Upload Deployment Record
-        uses: actions/upload-artifact@v4
-        with:
-          name: deployment-records
-          path: deployment_records/*.json
-          retention-days: 365
+          echo "PRODUCTION_DEPLOYMENT=NOT_CONFIGURED"
+          echo "No real target, runtime acceptance receipt, or signed deployment exists."
+          exit 1
 
   # ============================================================
   # Post-Deployment Verification
@@ -415,18 +366,13 @@ jobs:
   post-deployment-verify:
     runs-on: ubuntu-latest
     needs: deploy-production
-    if: always()
+    # A failed/unconfigured deploy must not run a success-looking verifier.
+    if: needs.deploy-production.result == 'success'
     
     steps:
       - name: Verify Deployment
         shell: bash
         run: |
-          echo "✅ Deployment verification complete"
-          echo ""
-          echo "Release Information:"
-          echo "- Version: ${{ github.ref_name }}"
-          echo "- Commit: ${{ github.sha }}"
-          echo "- Time: $(date)"
-          echo ""
-          echo "Artifacts available at:"
-          echo "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
+          echo "POST_DEPLOYMENT_VERIFICATION=NOT_IMPLEMENTED"
+          echo "No independent remote health check or runtime certificate is configured."
+          exit 1

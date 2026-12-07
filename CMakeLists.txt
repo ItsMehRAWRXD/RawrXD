@@ -8119,3 +8119,55 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+# Six-ledger closure acceptance: compile the real production code paths.
+# These gates are tests, not substitutes for CPU/GPU model parity receipts.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(deep2_multi_gpu_plan_invariants
+        tests/deep2_multi_gpu_plan_invariants.cpp
+        src/deep2/Deep2MultiGpuLayerPlan.cpp
+        src/deep2/Deep2MultiGpu_CostCut.cpp)
+    target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(deep2_multi_gpu_plan_invariants PRIVATE cxx_std_17)
+    add_test(NAME deep2_multi_gpu_plan_invariants
+             COMMAND deep2_multi_gpu_plan_invariants)
+    set_tests_properties(deep2_multi_gpu_plan_invariants PROPERTIES TIMEOUT 30)
+
+    add_executable(arch_cert_authority_gate_test
+        tests/arch_cert_authority_gate_test.cpp
+        src/deep2/ArchCertAuthority.cpp
+        src/deep2/MlaCertAuthority.cpp)
+    target_include_directories(arch_cert_authority_gate_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(arch_cert_authority_gate_test PRIVATE cxx_std_17)
+    find_package(Threads REQUIRED)
+    target_link_libraries(arch_cert_authority_gate_test PRIVATE Threads::Threads)
+    add_test(NAME arch_cert_authority_gate_test
+             COMMAND arch_cert_authority_gate_test)
+    set_tests_properties(arch_cert_authority_gate_test PROPERTIES TIMEOUT 30)
+
+    if(TARGET deep2_engine_lib)
+        add_executable(beaconism_placement_smoke tests/beaconism_placement_smoke.cpp)
+        target_include_directories(beaconism_placement_smoke PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_compile_features(beaconism_placement_smoke PRIVATE cxx_std_20)
+        target_link_libraries(beaconism_placement_smoke PRIVATE deep2_engine_lib)
+        add_test(NAME beaconism_placement_smoke COMMAND beaconism_placement_smoke)
+        set_tests_properties(beaconism_placement_smoke PROPERTIES TIMEOUT 30)
+    endif()
+
+    if(WIN32)
+        find_program(RAWRXD_TEST_POWERSHELL NAMES powershell.exe)
+        if(RAWRXD_TEST_POWERSHELL)
+            add_test(NAME original_launcher_compat
+                COMMAND "${RAWRXD_TEST_POWERSHELL}" -NoProfile -NonInteractive
+                    -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_original_compat_smoke.ps1")
+            set_tests_properties(original_launcher_compat PROPERTIES TIMEOUT 40)
+            add_test(NAME release_integrity_fixtures
+                COMMAND "${RAWRXD_TEST_POWERSHELL}" -NoProfile -NonInteractive
+                    -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/release_integrity_fixture_test.ps1")
+            set_tests_properties(release_integrity_fixtures PROPERTIES TIMEOUT 40)
+        endif()
+    endif()
+endif()

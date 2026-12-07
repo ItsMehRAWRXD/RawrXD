@@ -17,6 +17,15 @@ static int g_fail = 0;
 static void Chk(bool c, const char* n) { if (!c) { std::printf("FAIL: %s\n", n); ++g_fail; } else std::printf("PASS: %s\n", n); }
 
 int main() {
+    // A zero-length request on a closed package must not impersonate an
+    // acquired device span (success with no native lease ownership).
+    {
+        PackageReader unopened;
+        std::vector<PackageReader::DeviceSpan> spans;
+        Chk(!unopened.decodeRangeToDevice(0, 0, spans),
+            "REAPSELF empty GPU acquisition fails closed");
+        Chk(spans.empty(), "REAPSELF failed acquisition yields no device lease");
+    }
     Chk(!ValidBlockEncoding(Enc::Entropy,16,0,0),"minimum entropy zero");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,1,0),"minimum entropy one");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,2,0),"minimum entropy two");

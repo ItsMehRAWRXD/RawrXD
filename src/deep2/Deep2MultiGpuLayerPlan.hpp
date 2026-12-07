@@ -13,6 +13,9 @@ struct MultiGpuLayerPlan {
     unsigned executingCount = 0;  // slots with real layer work observed
     unsigned layersExecuted = 0;  // forwardLayer completions on plan
     unsigned numLayers = 0;
+    // Preserve the admission estimate so a later cost-cut cannot silently
+    // move layers onto an adapter that lacks the required VRAM.
+    uint64_t bytesPerLayerEstimate = 0;
     int layerDevice[256]{};       // layer -> slot
     uint8_t layerExecuted[256]{}; // 1 once forwardLayer finished for layer
     uint32_t slotLayerExecs[8]{}; // forwardLayer hits per slot
