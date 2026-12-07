@@ -577,6 +577,14 @@ struct Decoder {
         : payload(p), records(r) {}
 
     bool resolve(uint32_t idx, std::vector<uint8_t>& out) const {
+        std::vector<uint8_t> decoded;
+        if (!resolveUnchecked(idx, decoded)) return false;
+        out.swap(decoded);
+        return true;
+    }
+
+private:
+    bool resolveUnchecked(uint32_t idx, std::vector<uint8_t>& out) const {
         if (idx >= records.size()) return false;
         const uint32_t requestedBytes=records[idx].decodedBytes;
         while (records[idx].enc==Enc::Dictionary) {
@@ -589,22 +597,7 @@ struct Decoder {
         const BlockRec& r = records[idx];
         if (r.payloadOffset>payload.size() ||
             r.encodedBytes>payload.size()-r.payloadOffset) return false;
-        switch (r.enc) {
-        case Enc::Zero: if(r.encodedBytes!=0) return false; break;
-        case Enc::Constant: if(r.encodedBytes!=1) return false; break;
-        case Enc::Repeat: if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; break;
-        case Enc::Raw: if(r.encodedBytes!=r.decodedBytes) return false; break;
-        case Enc::Delta:
-        case Enc::Bitpack: {
-            if(!r.ref || r.ref>8 || (r.enc==Enc::Delta && !r.decodedBytes)) return false;
-            const uint64_t count=uint64_t(r.decodedBytes)-(r.enc==Enc::Delta?1:0);
-            if((count*r.ref+7)/8+(r.enc==Enc::Delta?1:0)!=r.encodedBytes) return false;
-            break;
-        }
-        case Enc::Rle: case Enc::Lz: case Enc::Entropy:
-            if(!r.encodedBytes || !r.decodedBytes) return false; break;
-        default: return false;
-        }
+        if (!ValidBlockEncoding(r.enc, r.decodedBytes, r.encodedBytes, r.ref)) return false;
         out.resize(r.decodedBytes);
         switch (r.enc) {
         case Enc::Zero:
