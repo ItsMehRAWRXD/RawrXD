@@ -2933,7 +2933,7 @@ static int selfContained(int argc, char** argv) {
     std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
               << "\",\"manifest\":" << json_quote(manifestPath)
               << ",\"package\":" << json_quote(output)
-              << ",\"tensors\":" << index.size()
+              << ",\"tensors\":" << manifest["tensors"].size()
               << ",\"blocks\":" << recordCount
               << ",\"decoded_bytes\":" << totalDecoded
               << ",\"verified_bytes\":" << verifiedBytes
