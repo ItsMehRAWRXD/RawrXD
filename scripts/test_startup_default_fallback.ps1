@@ -74,8 +74,11 @@ try {
     [IO.File]::WriteAllText($nativeFirst, 'resolution-only')
     $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
     if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $nativeFirst) { throw 'native executable precedence failed' }
-    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli
-    if ($LASTEXITCODE -ne 0 -or ($null -join '').Trim() -eq $nativeFirst) { throw 'IDE binary escaped into CLI selection' }
+    $cliResolved = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($cliResolved -join '').Trim()) -ne [IO.Path]::GetFullPath($cli)) {
+        throw 'IDE/CLI selection isolation failed'
+    }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {
