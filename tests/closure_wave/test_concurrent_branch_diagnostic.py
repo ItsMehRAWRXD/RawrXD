@@ -71,5 +71,49 @@ class GitOverlapTest(unittest.TestCase):
         report = module.inspect(self.repo, 'base', 'proposed', ['peer'])
         self.assertEqual(report['peers'][0]['overlap'], ['tensor owner.txt'])
 
+
+    def test_expected_ref_lease_detects_moving_branch(self):
+        self.change('proposed', 'shared.txt', 'change\\n')
+        initial_head = run(self.repo, 'rev-parse', 'proposed')
+        run(self.repo, 'checkout', '-q', 'proposed')
+        (self.repo / 'another.txt').write_text('new\\n', encoding='utf-8')
+        run(self.repo, 'add', '.')
+        run(self.repo, 'commit', '-qm', 'second')
+        with self.assertRaisesRegex(ValueError, 'Moving ref'):
+            module.inspect(self.repo, 'base', 'proposed', [],
+                           {'proposed': initial_head})
+
+    def test_expected_current_head_is_accepted(self):
+        self.change('proposed', 'other.txt', 'ok\\n')
+        expected = {'base': run(self.repo, 'rev-parse', 'base'),
+                    'proposed': run(self.repo, 'rev-parse', 'proposed')}
+        report = module.inspect(self.repo, 'base', 'proposed', [], expected)
+        self.assertEqual(report['head'], expected['proposed'])
+
+    def test_uninspected_ref_lease_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'uninspected ref'):
+            module.inspect(self.repo, 'base', 'proposed', [],
+                           {'unlisted': self.original})
+
+    def test_stale_strict_exit_code(self):
+        self.change('proposed', 'other.txt', 'other\\n')
+        self.change('base', 'shared.txt', 'advanced\\n')
+        status = module.main(['--repo', str(self.repo), '--base', 'base',
+                              '--head', 'proposed', '--fail-on-stale'])
+        self.assertEqual(status, 3)
+
+    def test_overlap_strict_exit_code(self):
+        self.change('proposed', 'shared.txt', 'proposed\\n')
+        self.change('peer', 'shared.txt', 'peer\\n')
+        status = module.main(['--repo', str(self.repo), '--base', 'base',
+                              '--head', 'proposed', '--peer', 'peer',
+                              '--fail-on-overlap'])
+        self.assertEqual(status, 3)
+
+    def test_malformed_ref_lease_fails_closed(self):
+        status = module.main(['--repo', str(self.repo), '--base', 'base',
+                              '--head', 'proposed', '--expect-sha', 'base=bad'])
+        self.assertEqual(status, 2)
+
 if __name__ == '__main__':
     unittest.main()
