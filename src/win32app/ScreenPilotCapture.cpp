@@ -89,12 +89,38 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
         return false;
     }
 
-    HDC screen = GetDC(nullptr);
-    HDC memory = CreateCompatibleDC(screen);
-    HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
-    HGDIOBJ old = SelectObject(memory, bitmap);
-    BitBlt(memory, 0, 0, w, h, screen, rc.left, rc.top, SRCCOPY | CAPTUREBLT);
+    // WIC accepts UINT-sized pixel buffers. Reject impossible sizes before GDI allocation.
+    const auto pixelBytes = static_cast<unsigned long long>(w) * h * 4ULL;
+    if (pixelBytes > 0xffffffffULL) { result.error = "pixel buffer too large"; return false; }
+    std::vector<unsigned char> pixels;
+    try { pixels.resize(static_cast<size_t>(pixelBytes)); }
+    catch (...) { result.error = "pixel allocation failed"; return false; }
 
+    struct CaptureResources {
+        HDC screen = nullptr, memory = nullptr;
+        HBITMAP bitmap = nullptr;
+        HGDIOBJ old = nullptr;
+        ~CaptureResources() {
+            if (memory && old && old != HGDI_ERROR) SelectObject(memory, old);
+            if (bitmap) DeleteObject(bitmap);
+            if (memory) DeleteDC(memory);
+            if (screen) ReleaseDC(nullptr, screen);
+        }
+    } gdi;
+    gdi.screen = GetDC(nullptr);
+    if (!gdi.screen) { result.error = "GetDC failed"; return false; }
+    gdi.memory = CreateCompatibleDC(gdi.screen);
+    if (!gdi.memory) { result.error = "CreateCompatibleDC failed"; return false; }
+    gdi.bitmap = CreateCompatibleBitmap(gdi.screen, w, h);
+    if (!gdi.bitmap) { result.error = "CreateCompatibleBitmap failed"; return false; }
+    gdi.old = SelectObject(gdi.memory, gdi.bitmap);
+    if (!gdi.old || gdi.old == HGDI_ERROR) { result.error = "SelectObject failed"; return false; }
+    if (!BitBlt(gdi.memory, 0, 0, w, h, gdi.screen, rc.left, rc.top, SRCCOPY | CAPTUREBLT)) {
+        result.error = "BitBlt failed"; return false;
+    }
+    const auto selected = SelectObject(gdi.memory, gdi.old);
+    if (!selected || selected == HGDI_ERROR) { result.error = "bitmap deselection failed"; return false; }
+    gdi.old = nullptr;
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = w;
@@ -102,12 +128,9 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     info.bmiHeader.biCompression = BI_RGB;
-    std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 4);
-    GetDIBits(memory, bitmap, 0, h, pixels.data(), &info, DIB_RGB_COLORS);
-    SelectObject(memory, old);
-    DeleteObject(bitmap);
-    DeleteDC(memory);
-    ReleaseDC(nullptr, screen);
+    if (GetDIBits(gdi.memory, gdi.bitmap, 0, h, pixels.data(), &info, DIB_RGB_COLORS) != h) {
+        result.error = "incomplete pixel read"; return false;
+    }
 
     unsigned long nonWhite = 0;
     for (size_t i = 0; i < pixels.size(); i += 4) {
