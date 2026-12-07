@@ -68,6 +68,14 @@ try {
     Remove-Item -LiteralPath $configured
     $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
     if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $msvc) { throw 'configured historical MSVC build should precede generic executable' }
+    # Same-directory native names must take precedence over historical aliases.
+    $nativeFirst = Join-Path $fixtureRoot 'build_ide/bin/Release/RawrXD-Win32IDE-Native-Ext.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $nativeFirst) -Force | Out-Null
+    [IO.File]::WriteAllText($nativeFirst, 'resolution-only')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $nativeFirst) { throw 'native executable precedence failed' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli
+    if ($LASTEXITCODE -ne 0 -or ($null -join '').Trim() -eq $nativeFirst) { throw 'IDE binary escaped into CLI selection' }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {
