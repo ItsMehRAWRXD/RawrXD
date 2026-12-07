@@ -125,7 +125,15 @@ int main() {
         oneByte, {{0, 0, 1, 1, 0, 0xff}}));
     check("invalid-record-encoding-rejected", opens(path, false));
 
-    check("write-orphan", writePackage(path, {}, oneByte, oneRecord));
+    check("write-zero-codec", writePackage(path, {{"zero", 0, 1}}, {},
+        {{0, 0, 4, 0, 0, 1}}));
+    check("zero-codec-package-opens", opens(path, true));
+    check("zero-codec-reconstructs", readsExact(path, 0, {0, 0, 0, 0}));
+
+    check("write-empty-package", writePackage(path, {}, {}, {}));
+    check("empty-package-opens", opens(path, true));
+
+        check("write-orphan", writePackage(path, {}, oneByte, oneRecord));
     check("orphan-record-rejected", opens(path, false));
 
     check("write-overlap", writePackage(path,
