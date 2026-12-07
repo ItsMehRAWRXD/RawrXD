@@ -90,6 +90,21 @@ int main() {
         const auto wrong=CompareCaptures(c,d,exact);
         Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0,"streaming token identity mismatch");
     }
+    {
+        const auto aPath=root/"seq-reference.rxl",bPath=root/"seq-candidate.rxl";
+        CaptureWriter a(aPath,static_cast<uint32_t>(reference.size()),3);
+        CaptureWriter b(bPath,static_cast<uint32_t>(reference.size()),3);
+        auto divergent=reference;divergent[0]+=1.0f;
+        Check(a.Append(0,1,reference)&&a.Append(1,2,reference)&&
+              a.Append(2,3,reference)&&a.Finish(),"three-frame reference capture");
+        Check(b.Append(0,1,reference)&&b.Append(1,2,divergent)&&
+              b.Append(2,3,reference)&&b.Finish(),"three-frame candidate capture");
+        CaptureReader src(aPath),dst(bPath);
+        const auto compared=CompareCaptures(src,dst,exact);
+        Check(compared.valid&&!compared.passed&&compared.positions==3&&
+              compared.firstFailure==1,"streaming first divergent frame");
+        Check(src.Complete()&&dst.Complete(),"streaming comparison consumes both captures");
+    }
     const auto badPath = root / "truncated.rxl";
     {
         std::ifstream in(goodPath, std::ios::binary);
