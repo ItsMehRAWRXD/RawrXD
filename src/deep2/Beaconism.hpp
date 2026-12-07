@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace rawrxd {
 
@@ -16,8 +17,9 @@ enum class BeaconKind : uint8_t {
 };
 
 struct BeaconKV {
-    const char* key;
-    const char* value;
+    // Owned strings avoid UAF when a producer passes temporary buffers.
+    std::string key;
+    std::string value;
 };
 
 struct BeaconLedger {
@@ -58,7 +60,7 @@ struct BeaconLedger {
         }
 
         for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(kv[i].key, key) == 0) {
+            if (kv[i].key == key) {
                 kv[i].value = value;
                 return;
             }
@@ -80,8 +82,8 @@ struct BeaconLedger {
     const char* get(const char* key) const {
         if (!key) return nullptr;
         for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(kv[i].key, key) == 0)
-                return kv[i].value;
+            if (kv[i].key == key)
+                return kv[i].value.c_str();
         }
         return nullptr;
     }
@@ -107,16 +109,16 @@ struct BeaconLedger {
         std::printf("BEACON_LEDGER_OVERFLOW=%u\n", overflow ? 1u : 0u);
         std::printf("BEACON_LEDGER_INVALID_INPUT=%u\n", invalidInput ? 1u : 0u);
         for (uint32_t i = 0; i < count; ++i)
-            std::printf("%s=%s\n", kv[i].key, kv[i].value);
+            std::printf("%s=%s\n", kv[i].key.c_str(), kv[i].value.c_str());
     }
 };
 
 struct BeaconFinding {
     BeaconKind kind;
-    const char* code;
-    const char* key;
-    const char* expected;
-    const char* message;
+    std::string code;
+    std::string key;
+    std::string expected;
+    std::string message;
 };
 
 struct BeaconReport {
@@ -201,10 +203,10 @@ struct BeaconReport {
                 "BEACON_%03u=%s CODE=%s KEY=%s EXPECTED=%s MESSAGE=%s\n",
                 i,
                 kind,
-                f.code ? f.code : "",
-                f.key ? f.key : "",
-                f.expected ? f.expected : "",
-                f.message ? f.message : ""
+                f.code.c_str(),
+                f.key.c_str(),
+                f.expected.c_str(),
+                f.message.c_str()
             );
         }
 
