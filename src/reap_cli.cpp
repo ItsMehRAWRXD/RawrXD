@@ -2545,7 +2545,6 @@ static int selfContained(int argc, char** argv) {
     src.clear();
     // Validate the complete tensor directory before creating any package output.
     // Duplicate names would make the package unreadable and ambiguous to callers.
-    std::unordered_set<std::string> tensorNames;
     std::map<std::string, std::pair<uint64_t, uint64_t>> tensorSourceRanges;
     std::vector<std::pair<uint64_t, uint64_t>> tensorRanges;
     tensorRanges.reserve(manifest["tensors"].size());
@@ -2553,8 +2552,7 @@ static int selfContained(int argc, char** argv) {
         const std::string name = tensor.value("name", std::string{});
         const uint64_t offset = tensor.value("offset", uint64_t{0});
         const uint64_t bytes = tensor.value("bytes", uint64_t{0});
-        if (name.empty() || name.size() > UINT32_MAX ||
-            !tensorNames.insert(name).second || bytes == 0 ||
+        if (name.empty() || name.size() > UINT32_MAX || bytes == 0 ||
             offset > UINT64_MAX - bytes ||
             offset + bytes > static_cast<uint64_t>(sourceSize)) {
             std::cerr << "REAP_SELFCONTAINED_TENSOR_DIRECTORY_INVALID: " << name << "\n";
@@ -2565,7 +2563,10 @@ static int selfContained(int argc, char** argv) {
             return 4;
         }
         tensorRanges.emplace_back(offset, offset + bytes);
-        tensorSourceRanges.emplace(name, std::make_pair(offset, bytes));
+        if (!tensorSourceRanges.emplace(name, std::make_pair(offset, bytes)).second) {
+            std::cerr << "REAP_SELFCONTAINED_DUPLICATE_TENSOR_NAME: " << name << "\\n";
+            return 4;
+        }
     }
     std::sort(tensorRanges.begin(), tensorRanges.end());
     for (size_t i = 1; i < tensorRanges.size(); ++i) {
