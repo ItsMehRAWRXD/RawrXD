@@ -4385,7 +4385,7 @@ if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_q5_0_parity.cpp")
     add_test(NAME deep2_q5_0_parity COMMAND deep2_q5_0_parity)
 endif()
 
-if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_cpu_state_probe.cpp")
+if(TARGET ggml-base AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_cpu_state_probe.cpp")
     add_executable(deep2_cpu_state_probe
         tests/deep2_cpu_state_probe.cpp
         ${CMAKE_SOURCE_DIR}/src/deep2/QuantKernelRegistry.cpp
@@ -4397,6 +4397,7 @@ if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_cpu_state_probe.cpp")
         ${CMAKE_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
     )
+    target_link_libraries(deep2_cpu_state_probe PRIVATE ggml-base)
     target_compile_features(deep2_cpu_state_probe PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(deep2_cpu_state_probe PRIVATE /EHsc /std:c++20)
