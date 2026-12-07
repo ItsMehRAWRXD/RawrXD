@@ -911,7 +911,7 @@ struct StreamingDecoder {
                 uint32_t baseDec=0, baseEb=0, baseRef=0;
                 Enc baseEnc{};
                 if (!readRecord(ref,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
-                    baseDec!=dec) return fail();
+                    baseEnc!=Enc::Raw || baseEb!=baseDec || baseDec!=dec) return fail();
             }
             expectedLogical+=dec;
             expectedPayload+=eb;
