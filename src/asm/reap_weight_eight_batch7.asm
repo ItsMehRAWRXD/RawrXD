@@ -135,4 +135,67 @@ block_exit:
     pop rbx
     ret
 reap_weight_q4k_block_scalar ENDP
+; RCX block, RDX 256 FP32 activations, R8 single FP32 result.
+; Fixed ascending accumulation order, no materialized weight buffer.
+reap_weight_q4k_dot_scalar PROC FRAME PUBLIC
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    sub rsp,40
+    .allocstack 40
+    .endprolog
+    test rcx,rcx
+    jz dot_fail
+    test rdx,rdx
+    jz dot_fail
+    test r8,r8
+    jz dot_fail
+    mov rsi,rcx
+    mov rdi,rdx
+    mov r12,r8
+    xor ebx,ebx
+    xorps xmm4,xmm4
+dot_group:
+    mov rcx,rsi
+    mov edx,ebx
+    call weight_group_factors
+    mov r8,rax
+    xor r9d,r9d
+dot_lane:
+    movzx eax,BYTE PTR [r8+r9]
+    test ebx,1
+    jz dot_low
+    shr eax,4
+dot_low:
+    and eax,15
+    cvtsi2ss xmm0,eax
+    mulss xmm0,xmm2
+    subss xmm0,xmm3
+    mulss xmm0,DWORD PTR [rdi+r9*4]
+    addss xmm4,xmm0
+    inc r9d
+    cmp r9d,32
+    jb dot_lane
+    add rdi,128
+    inc ebx
+    cmp ebx,8
+    jb dot_group
+    movss DWORD PTR [r12],xmm4
+    mov eax,1
+    jmp dot_exit
+dot_fail:
+    xor eax,eax
+dot_exit:
+    add rsp,40
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+reap_weight_q4k_dot_scalar ENDP
 END
