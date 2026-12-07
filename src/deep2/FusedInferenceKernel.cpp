@@ -15,6 +15,8 @@
 // ============================================================================
 #include "deep2/FusedInferenceKernel.hpp"
 #include <limits>
+#include <algorithm>
+#include <vector>
 
 namespace Deep2 {
 
@@ -274,6 +276,75 @@ void FusedLayerKernel::AttentionFused(const float* qkv, uint32_t seq_pos,
         out[o] = acc;
     }
     kv_len_ = seq_pos + 1;
+}
+
+// ---- FusedLayerKernel: real FFN (212.3c) -----------------------------------
+void FusedLayerKernel::FfnFused(const float* input, float* output) noexcept {
+    if (!input || !output || !HasValidWeights()) return;
+    const uint32_t H = cfg_.hidden_dim, I = cfg_.intermediate_dim;
+    if (scratch_ffn_.size() < I) scratch_ffn_.resize(I);
+    for (uint32_t i = 0; i < I; ++i) {
+        float g = 0.0f, u = 0.0f;
+        for (uint32_t h = 0; h < H; ++h) {
+            g += w_ffn_gate_[static_cast<size_t>(h) * I + i] * input[h];
+            u += w_ffn_up_[static_cast<size_t>(h) * I + i] * input[h];
+        }
+        const float act = (g / (1.0f + std::exp(-g))) * u;  // silu(g)*u
+        scratch_ffn_[i] = act;
+    }
+    for (uint32_t o = 0; o < H; ++o) {
+        float acc = 0.0f;
+        for (uint32_t i = 0; i < I; ++i)
+            acc += w_ffn_down_[static_cast<size_t>(i) * H + o] * scratch_ffn_[i];
+        output[o] = acc;
+    }
+}
+
+// ---- FusedLayerKernel: real MoE (212.3c) -----------------------------------
+void FusedLayerKernel::MoEFused(const float* input, float* output) noexcept {
+    if (!input || !output || !HasValidWeights()) return;
+    const uint32_t H = cfg_.hidden_dim, I = cfg_.intermediate_dim, E = cfg_.num_experts;
+    if (E == 0 || w_router_.empty() || w_experts_.empty() || w_ffn_down_.empty()) {
+        FfnFused(input, output);  // no MoE weights → dense fallback (real math)
+        return;
+    }
+    // Router logits + softmax.
+    std::vector<float> logits(E), prob(E);
+    float mx = -std::numeric_limits<float>::infinity();
+    for (uint32_t e = 0; e < E; ++e) {
+        float acc = 0.0f;
+        for (uint32_t h = 0; h < H; ++h) acc += w_router_[static_cast<size_t>(h) * E + e] * input[h];
+        logits[e] = acc; if (acc > mx) mx = acc;
+    }
+    float sum = 0.0f;
+    for (uint32_t e = 0; e < E; ++e) { prob[e] = std::exp(logits[e] - mx); sum += prob[e]; }
+    const float inv = (sum > 0.0f) ? (1.0f / sum) : 0.0f;
+    for (uint32_t e = 0; e < E; ++e) prob[e] *= inv;
+    // Top-k expert selection.
+    const uint32_t k = (std::min)(cfg_.active_experts, E);
+    std::vector<uint32_t> order(E);
+    for (uint32_t e = 0; e < E; ++e) order[e] = e;
+    std::partial_sort(order.begin(), order.begin() + k, order.end(),
+        [&](uint32_t a, uint32_t b){ return prob[a] > prob[b]; });
+    // Accumulate weighted expert outputs (expert up/gate → silu → shared down).
+    for (uint32_t o = 0; o < H; ++o) output[o] = 0.0f;
+    std::vector<float> inter(I);
+    for (uint32_t kk = 0; kk < k; ++kk) {
+        const uint32_t e = order[kk];
+        const float* we = w_experts_.data() + static_cast<size_t>(e) * H * I;
+        for (uint32_t i = 0; i < I; ++i) {
+            float acc = 0.0f;
+            for (uint32_t h = 0; h < H; ++h) acc += we[static_cast<size_t>(h) * I + i] * input[h];
+            inter[i] = acc;
+        }
+        for (uint32_t o = 0; o < H; ++o) {
+            float down = 0.0f;
+            for (uint32_t i = 0; i < I; ++i)
+                down += w_ffn_down_[static_cast<size_t>(i) * H + o] *
+                        (inter[i] / (1.0f + std::exp(-inter[i])));
+            output[o] += prob[e] * down;
+        }
+    }
 }
 
 } // namespace Deep2
