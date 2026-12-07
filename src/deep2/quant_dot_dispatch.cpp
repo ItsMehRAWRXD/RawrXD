@@ -763,9 +763,13 @@ bool DotBlocked(int kind,
     }
 
     // GPU path. The packed kernel is proven; a dispatch failure is reported.
-    VulkanCompute& gpu = (g_active_device >= 0) ? GpuFor(g_active_device) : Gpu();
-    const bool gpuOk = q8_interleaved && q8_bytes >= n_sb * 273u * sizeof(float)
-        ? gpu.ExecuteQuantDot(wBytes, wBytesCount,
+    VulkanCompute* gpu = nullptr;
+    if (q8_interleaved) {
+        try { gpu = &GpuFor(g_active_device); }
+        catch (const std::exception&) { /* recover through CPU below */ }
+    }
+    const bool gpuOk = gpu && q8_interleaved && q8_bytes >= n_sb * 273u * sizeof(float)
+        ? gpu->ExecuteQuantDot(wBytes, wBytesCount,
                               q8_interleaved, q8_bytes,
                               y, n_out * sizeof(float),
                               n_out, n_in, n_sb, kind)
