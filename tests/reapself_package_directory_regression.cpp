@@ -246,11 +246,11 @@ bool packageWriterCanonicalCatalog(const std::filesystem::path& path) {
             tensors, encoder.payload, encoder.records, error)) return false;
     Deep2::ReapSelf::PackageReader reader;
     if (!reader.open(path.string(), error)) return false;
-    const auto* firstName = reader.tensorName(0);
-    const auto* secondName = reader.tensorName(1);
+    const auto firstName = reader.tensorName(0);
+    const auto secondName = reader.tensorName(1);
     std::array<uint8_t, 2> decoded{};
-    const bool ok = reader.tensorCount() == 2 && firstName && secondName &&
-        *firstName == "alpha" && *secondName == "zeta" &&
+    const bool ok = reader.tensorCount() == 2 &&
+        firstName == "alpha" && secondName == "zeta" &&
         reader.readLogicalRange(0, decoded.size(), decoded.data(), error) &&
         decoded[0] == first && decoded[1] == second;
     reader.close();
