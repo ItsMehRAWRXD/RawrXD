@@ -1229,6 +1229,16 @@ bool Deep2Engine::forwardLayerGpuResident(
                             return true;
                         }
                     }
+                    // The exact-span path transferred ownership to the named
+                    // lease registry. Never pass that same lease to assembly.
+                    if (spansOk && spans.size() == 1 &&
+                        spans[0].lease >= 0 &&
+                        spans[0].logicalOffset == wt.fileOffset &&
+                        spans[0].decodedBytes == wt.sizeBytes) {
+                        pendingTileLeaseFrees_.push_back(wt.name);
+                        markPending();
+                        return false;
+                    }
                     // Contiguous path: assemble the whole tensor range into one
                     // device lease (correctly handles multi-record / offset spans).
                     int lease = -1;
@@ -1253,6 +1263,15 @@ bool Deep2Engine::forwardLayerGpuResident(
                             return true;
                         }
                     }
+                    if (readDeviceOk && lease >= 0) {
+                        // Registered output may still be referenced by submitted work.
+                        pendingTileLeaseFrees_.push_back(wt.name);
+                        markPending();
+                        return false;
+                    }
+                    // Failed assembly leaves the source spans caller-owned.
+                    for (const auto& span : spans)
+                        pkg->reader().releaseDeviceLease(span.lease);
                     // No device path succeeded: drop the unused reservation.
                     if (beaconism_) beaconism_->release(bid);
                 }
