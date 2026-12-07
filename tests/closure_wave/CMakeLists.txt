@@ -90,6 +90,14 @@ endif()
 add_test(NAME residency_async_regression COMMAND residency_async_regression)
 set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
 
+# Stream terminal-state and exact tokenizer contracts (CPU-only, C++17).
+add_executable(deep2_stream_completion_regression deep2_stream_completion_regression.cpp)
+target_include_directories(deep2_stream_completion_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_stream_completion_regression COMMAND deep2_stream_completion_regression)
+add_executable(tokenizer_roundtrip_regression tokenizer_roundtrip_regression.cpp)
+target_include_directories(tokenizer_roundtrip_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regression)
+
 # Native debugger exception policy is portable; Win32 continues faults as NOT_HANDLED.
 add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
