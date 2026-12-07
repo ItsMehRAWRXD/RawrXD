@@ -128,6 +128,8 @@ public:
     bool Ready() const noexcept { return ready_; }
     std::uint32_t Vocabulary() const noexcept { return vocabulary_; }
     std::uint32_t Positions() const noexcept { return positions_; }
+    std::uint32_t FramesRead() const noexcept { return read_; }
+    bool Complete() const noexcept { return ready_ && read_==positions_; }
 
     bool Next(LogitFrame& output) {
         if (!ready_ || read_ >= positions_) return false;
@@ -151,6 +153,9 @@ public:
                 if(!std::isfinite(value)) { ready_=false; return false; }
             }
             offset+=count;
+        }
+        if(read_+1==positions_ && (stream_.peek()!=std::char_traits<char>::eof() || stream_.bad())) {
+            ready_=false;return false;
         }
         ++read_;
         std::swap(output,pending);
