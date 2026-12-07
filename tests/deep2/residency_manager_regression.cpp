@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 using namespace Deep2;
 static int failures = 0;
@@ -156,10 +157,40 @@ static void checked_release() {
     check(!m.ReleaseTensor("a", old), "K5 repeated stale rejection");
 }
 
+
+static void descriptor_accounting() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 8192;
+    check(m.GetRegisteredBytes() == 0, "K4 initial registered bytes");
+    check(!m.RegisterTensor("premature", 0, 1, src.data()), "K4 uninitialized registration");
+    check(m.Initialize(cfg), "K4 initialize");
+    check(!m.RegisterTensor("", 0, 1, src.data()), "K4 empty name");
+    check(!m.RegisterTensor("zero", 0, 0, src.data()), "K4 empty bytes");
+    check(!m.RegisterTensor("null", 0, 1, nullptr), "K4 null source");
+    check(m.GetRegisteredBytes() == 0, "K4 rejected registrations leave zero");
+    check(m.RegisterTensor("small", 0, 4096, src.data()), "K4 valid registration");
+    check(m.GetRegisteredBytes() == 4096, "K4 exact cumulative charge");
+    check(!m.RegisterTensor("small", 0, 4096, src.data()), "K4 duplicate rejected");
+    check(m.GetRegisteredBytes() == 4096, "K4 duplicate preserves accounting");
+    m.Reset();
+    check(m.GetRegisteredBytes() == 4096, "K4 reset retains registration bytes");
+    m.Shutdown();
+    check(m.GetRegisteredBytes() == 0, "K4 shutdown clears registered bytes");
+    check(m.Initialize(cfg), "K4 reinitialize");
+    // Descriptor-only registration must never allocate this absurdly large tensor.
+    const size_t huge = (std::numeric_limits<size_t>::max)() - 4095;
+    check(m.RegisterTensor("huge", 0, huge, src.data()), "K4 huge metadata accepted");
+    check(!m.RegisterTensor("overflow", 0, 4096, src.data()), "K4 cumulative overflow rejected");
+    check(m.GetRegisteredBytes() == huge, "K4 overflow preserves accounting");
+}
+
 int main() {
     budget();
     generations();
     eviction();
+    descriptor_accounting();
     observers();
     checked_release();
     return failures ? 1 : 0;
