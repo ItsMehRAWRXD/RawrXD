@@ -414,53 +414,9 @@ inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
     return ResidencyLease();
 }
 
-inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name) {
-    auto promise = std::make_shared<std::promise<ResidencyLease>>();
-    auto result = promise->get_future();
-    uint64_t epoch = 0;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!initialized_ || sources_.find(name) == sources_.end()) {
-            promise->set_value(ResidencyLease{});
-            return result;
-        }
-        epoch = lifecycleEpoch_;
-    }
-    std::lock_guard<std::mutex> lock(prefetchMutex_);
-    if (prefetchClosing_) {
-        promise->set_value(ResidencyLease{});
-        return result;
-    }
-    prefetchFutures_.erase(
-        std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
-            [](std::future<void>& task) {
-                if (!task.valid()) return true;
-                if (task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
-                try { task.get(); }
-                catch (...) { std::fputs("[ResidencyManager] async acquisition worker failed\n", stderr); }
-                return true;
-            }), prefetchFutures_.end());
-    if (prefetchFutures_.size() >= MaxPrefetchTasks) {
-        promise->set_value(ResidencyLease{});
-        return result;
-    }
-    try {
-        prefetchFutures_.reserve(prefetchFutures_.size() + 1);
-        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, promise, epoch]() mutable {
-            try {
-                promise->set_value(AcquireLeaseForEpoch(name, epoch));
-            } catch (...) {
-                promise->set_exception(std::current_exception());
-            }
-            // Do not retain a lease in a completed worker's shared state.
-            promise.reset();
-        }));
-    } catch (...) {
-        promise->set_exception(std::current_exception());
-    }
-    return result;
-}
-
+// AcquireAsync is intentionally defined only in ResidencyManager.cpp.
+// Having a second inline body here causes redefinition in the native
+// residency regression and diverging worker/shutdown behavior.
 
 } // namespace Deep2
 
