@@ -57,6 +57,12 @@ add_test(NAME outofcore_restore_regression COMMAND outofcore_restore_regression)
 add_executable(native_logit_parity_test "${RAWRXD_REPO_ROOT}/tests/deep2/native_logit_parity_test.cpp")
 target_include_directories(native_logit_parity_test PRIVATE "${RAWRXD_REPO_ROOT}/src/deep2")
 add_test(NAME native_logit_parity_test COMMAND native_logit_parity_test)
+# Independent, executable CPU/native logit comparison probe.
+add_executable(deep2_capture_parity_cli deep2_capture_parity_cli.cpp)
+target_include_directories(deep2_capture_parity_cli PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_capture_parity_cli_selftest
+    COMMAND deep2_capture_parity_cli --selftest)
+
 
 # Real residency manager lifecycle, coalescing, and concurrent lease contracts.
 find_package(Threads REQUIRED)
@@ -83,6 +89,11 @@ if(MSVC)
 endif()
 add_test(NAME residency_async_regression COMMAND residency_async_regression)
 set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
+
+# Native debugger exception policy is portable; Win32 continues faults as NOT_HANDLED.
+add_executable(debug_exception_policy_regression debug_exception_policy_regression.cpp)
+target_include_directories(debug_exception_policy_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME debug_exception_policy_regression COMMAND debug_exception_policy_regression)
 
 # SSM certification evidence must fail visibly rather than silently truncate.
 add_executable(ssm_probe_overflow_regression

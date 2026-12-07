@@ -50,6 +50,16 @@ try {
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'reserved Windows artifact basename was accepted' }
+    # These must be rejected by basename validation, not by a coincidental
+    # missing-file error on a particular operating system.
+    if ('NUL.txt' -inotmatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$' -or
+        'com1.bin' -inotmatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$') {
+        throw 'reserved Windows device-name regex is not matching extensions'
+    }
+    $receipt.artifact = 'runtime.bin.'
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'trailing-dot artifact alias was accepted' }
     $receipt.artifact = 'runtime.bin'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     $receipt.commit_sha = '0' * 40

@@ -343,7 +343,14 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
 }
 
 inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
-    if (!enc && encBytes) return false;
+    if (!enc || !out || !encBytes || !decodedBytes) return false;
+    // This decoder is forward-streaming. Overlapping output would overwrite
+    // unread range-coded input and silently corrupt reconstructed model bytes.
+    // Compare integer pointer differences to avoid forming overflowing end pointers.
+    const uintptr_t input = reinterpret_cast<uintptr_t>(enc);
+    const uintptr_t output = reinterpret_cast<uintptr_t>(out);
+    if ((output >= input && output - input < encBytes) ||
+        (input > output && input - output < decodedBytes)) return false;
     uint32_t pos=0;
     return DecodeEntropySource([&](uint8_t& v) { v=enc[pos++]; return true; },encBytes,out,decodedBytes);
 }
@@ -1315,7 +1322,13 @@ public:
                 }
                 return covered==rangeEnd;
             };
-            if(!walk(false)||!walk(true)){if(error.empty())error="REAPSELF memoryless range failed";return false;}
+            if(!walk(false)||!walk(true)){
+                // Never let callers mistake a partially reconstructed tensor
+                // range for successfully decoded model weights.
+                std::memset(out,0,static_cast<size_t>(bytes));
+                if(error.empty())error="REAPSELF memoryless range failed";
+                return false;
+            }
             return true;
         }
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {

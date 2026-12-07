@@ -7,6 +7,7 @@
 #include <shldisp.h>
 #include <sstream>
 #include <fstream>
+#include <filesystem>
 #include <regex>
 #include <algorithm>
 #include <set>
@@ -22,6 +23,9 @@
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "shell32.lib")
+
+static std::string WideToUTF8(const std::wstring&);
+static std::wstring UTF8ToWide(const std::string&);
 
 // Window class name
 static const wchar_t* IDE_WINDOW_CLASS = L"RawrXDIDE";
@@ -963,14 +967,24 @@ void IDEWindow::OnSaveFile()
         destination = szFile;
     }
     
-    int len = GetWindowTextLengthW(hEditor_);
-    std::vector<wchar_t> buffer(len + 1);
-    GetWindowTextW(hEditor_, buffer.data(), len + 1);
-    
-    const std::wstring temporary=destination+L".rawrxd-save."+std::to_wstring(GetCurrentProcessId());
-    std::wofstream file(temporary);
+    if(!hEditor_)return;
+    const int len = GetWindowTextLengthW(hEditor_);
+    if(len<0)return;
+    std::vector<wchar_t> buffer(static_cast<size_t>(len)+1);
+    const int copied=GetWindowTextW(hEditor_,buffer.data(),len+1);
+    if(copied!=len){
+        if(hStatusBar_)SendMessageW(hStatusBar_,SB_SETTEXTW,0,
+                                     (LPARAM)L"Save failed: editor changed during capture");
+        return;
+    }
+    // Store editor documents as UTF-8, with a Unicode-safe file path.
+    const std::string encoded=WideToUTF8(std::wstring(buffer.data(),static_cast<size_t>(len)));
+    if(len>0&&encoded.empty())return;
+    const std::wstring temporary=destination+L".rawrxd-save."+
+        std::to_wstring(GetCurrentProcessId())+L"."+std::to_wstring(activeTabId_);
+    std::ofstream file(std::filesystem::path(temporary),std::ios::binary|std::ios::trunc);
     if (file.is_open()) {
-        file << buffer.data();
+        file.write(encoded.data(),static_cast<std::streamsize>(encoded.size()));
         file.close();
         if (!file || !MoveFileExW(temporary.c_str(),destination.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
             DeleteFileW(temporary.c_str());
@@ -1007,15 +1021,27 @@ void IDEWindow::OnRunScript()
 
 void IDEWindow::LoadFileIntoEditor(const std::wstring& filePath)
 {
-    std::wifstream file(filePath);
+    std::ifstream file(std::filesystem::path(filePath),std::ios::binary);
     if (file.is_open()) {
-        std::wstringstream ss;
+        std::stringstream ss;
         ss << file.rdbuf();
         if (file.bad() || ss.bad()) {
             SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Open failed: read error");
             return;
         }
-        if (!SetWindowTextW(hEditor_, ss.str().c_str())) {
+        std::string raw=ss.str();
+        if(raw.size()>=3 && raw.compare(0,3,"\xEF\xBB\xBF")==0)raw.erase(0,3);
+        // Malformed UTF-8 is rejected instead of silently corrupting source.
+        const int wideBytes=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,
+            raw.data(),static_cast<int>(raw.size()),nullptr,0);
+        if(!raw.empty() && wideBytes<=0) {
+            SendMessageW(hStatusBar_,SB_SETTEXTW,0,(LPARAM)L"Open failed: invalid UTF-8");
+            return;
+        }
+        std::wstring decoded(static_cast<size_t>(wideBytes),L'\0');
+        if(wideBytes>0 && MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,
+            raw.data(),static_cast<int>(raw.size()),decoded.data(),wideBytes)!=wideBytes)return;
+        if (!SetWindowTextW(hEditor_, decoded.c_str())) {
             SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Open failed: editor rejected text");
             return;
         }
@@ -1784,9 +1810,18 @@ void IDEWindow::LoadSession() {
             TabInfo info{};info.filePath=UTF8ToWide(path);info.modified=modified;
             if(hasContent) info.content=UTF8ToWide(content);
             else if(!info.filePath.empty()&&!modified){
-                std::wifstream file(info.filePath);
-                if(file){std::wstringstream buffer;buffer<<file.rdbuf();if(file.bad()||buffer.bad()){fallback();return;}info.content=buffer.str();}
-                else {fallback();return;}
+                std::ifstream file(std::filesystem::path(info.filePath),std::ios::binary);
+                if(!file){fallback();return;}
+                std::stringstream buffer;buffer<<file.rdbuf();
+                if(file.bad()||buffer.bad()){fallback();return;}
+                std::string raw=buffer.str();
+                if(raw.size()>=3&&raw.compare(0,3,"\xEF\xBB\xBF")==0)raw.erase(0,3);
+                const int wide=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,
+                    raw.data(),static_cast<int>(raw.size()),nullptr,0);
+                if(wide<=0&&!raw.empty()){fallback();return;}
+                info.content.resize(static_cast<size_t>(wide));
+                if(wide>0&&MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,
+                    raw.data(),static_cast<int>(raw.size()),info.content.data(),wide)!=wide){fallback();return;}
             } else if(modified){fallback();return;}
             restored.emplace(id,std::move(info));next=(std::max)(next,id+1);
         }while(eat(","));
