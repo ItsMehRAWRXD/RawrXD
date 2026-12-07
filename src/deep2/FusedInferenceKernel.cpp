@@ -405,6 +405,30 @@ bool FusedLayerKernel::SlingShotForward(const uint32_t* token_ids,
     return true;
 }
 
+// Read-only view over owned weights (212.7.1) — no mutable state exposed.
+bool FusedLayerKernel::GetWeightsView(FusedLayerWeightsView& o) const noexcept {
+    if (!HasValidWeights()) return false;
+    o = FusedLayerWeightsView{};
+    const uint32_t H = cfg_.hidden_dim;
+    const uint32_t qdim = cfg_.num_heads * cfg_.head_dim;
+    const uint32_t qkv_dim = qdim + 2u * cfg_.num_kv_heads * cfg_.head_dim;
+    auto set = [H](FusedLayerWeightView& v, const std::vector<float>& w,
+                   uint32_t cols, uint32_t depth = 0) {
+        v.data = w.data(); v.elements = w.size();
+        v.rows = w.empty() ? 0 : H; v.cols = cols; v.depth = depth;
+    };
+    set(o.qkv, w_qkv_, qkv_dim);
+    set(o.attn_out, w_attn_out_, qdim);
+    set(o.ffn_gate, w_ffn_gate_, cfg_.intermediate_dim);
+    set(o.ffn_up, w_ffn_up_, cfg_.intermediate_dim);
+    set(o.ffn_down, w_ffn_down_, H);
+    set(o.router, w_router_, cfg_.num_experts);
+    set(o.experts, w_experts_, cfg_.intermediate_dim, cfg_.num_experts);
+    set(o.lm_head, w_lm_head_, H);
+    set(o.embed, w_embed_, H);
+    return true;
+}
+
 // ---- MeowExporter: self-contained header + CRC32 (212.7) ------------------
 uint32_t MeowExporter::Crc32(const uint8_t* data, size_t len) {
     static uint32_t table[256];

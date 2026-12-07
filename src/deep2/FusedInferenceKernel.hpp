@@ -170,6 +170,8 @@ public:
     bool LoadWeights(const FusedLayerWeightsView& weights);
     bool HasValidWeights() const noexcept;
     void ReleaseWeights() noexcept;
+    // Read-only view over owned weights (no mutable state exposed). For 212.7.1.
+    bool GetWeightsView(FusedLayerWeightsView& out) const noexcept;
 
     bool Initialize(const LayerConfig& cfg, const GpuTopology& topology);
 
