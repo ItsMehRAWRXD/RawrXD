@@ -97,9 +97,18 @@ bool VerifyPEChecksum(const std::vector<uint8_t>& pe) {
     if (pe.size() < 0x40) return false;
     uint32_t peoff = 0;
     std::memcpy(&peoff, pe.data() + 0x3C, sizeof(peoff));
-    if (peoff == 0 || peoff + 0x18 > pe.size()) return false;
-    const size_t csumOff = static_cast<size_t>(peoff) + 0x18 + 0x40;  // optional header + CheckSum
-    if (csumOff + 4 > pe.size()) return false;
+    if (peoff == 0 || static_cast<size_t>(peoff) > pe.size() - 0x18) return false;
+    if (std::memcmp(pe.data() + peoff, "PE\0\0", 4) != 0) return false;
+    uint16_t optionalSize = 0;
+    std::memcpy(&optionalSize, pe.data() + peoff + 20, sizeof(optionalSize));
+    if (optionalSize < 0x44) return false;
+    const size_t optionalOff = static_cast<size_t>(peoff) + 0x18;
+    if (optionalOff > pe.size() || optionalSize > pe.size() - optionalOff) return false;
+    uint16_t optionalMagic = 0;
+    std::memcpy(&optionalMagic, pe.data() + optionalOff, sizeof(optionalMagic));
+    if (optionalMagic != 0x10B && optionalMagic != 0x20B) return false;
+    const size_t csumOff = optionalOff + 0x40;
+    if (csumOff > pe.size() - 4) return false;
     uint32_t expected = 0;
     std::memcpy(&expected, pe.data() + csumOff, sizeof(expected));
     // Compute: sum of 16-bit little-endian words, fold, + file length.
