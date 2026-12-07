@@ -123,6 +123,8 @@ public:
     virtual ~Storage() = default;
     virtual bool valid() const = 0;
     virtual bool read(uint64_t offset, void* destination, size_t bytes) = 0;
+    virtual bool write(uint64_t offset, const void* source, size_t bytes) = 0;
+    virtual bool flush() = 0;
     virtual uint64_t size() const = 0;
 };
 
@@ -131,6 +133,8 @@ public:
     explicit FileStorage(const std::string& path);
     bool valid() const override;
     bool read(uint64_t offset, void* destination, size_t bytes) override;
+    bool write(uint64_t offset, const void* source, size_t bytes) override;
+    bool flush() override;
     uint64_t size() const override;
 private:
     std::string path_;
@@ -207,6 +211,8 @@ public:
     uint64_t lastTouch(TensorId id) const;
     bool isDirty(TensorId id) const;
     bool markClean(TensorId id);
+    bool flushDirty(TensorId id);
+    size_t flushAllDirty();
     bool isStorageBacked(TensorId id) const;
     uint64_t storageOffset(TensorId id) const;
     bool setStorageBacking(TensorId id, uint64_t offset);
