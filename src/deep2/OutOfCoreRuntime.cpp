@@ -682,4 +682,20 @@ size_t OutOfCoreRuntime::reclaimPlanActualBytes(const std::vector<TensorId>&v,Re
 bool OutOfCoreRuntime::pressureTargetsCanBeReached()const{return pressurePolicyCanSatisfyTargets();}
 bool OutOfCoreRuntime::certifyPressureTargets()const{return pressureTargetsSatisfied()&&validateAccounting()&&validateBudgets();}
 
+bool OutOfCoreRuntime::executionWindowPreflight(const std::vector<TensorId>&v,Backend b)const{return validateRuntimeBeforeExecution(v,b)&&windowCanAbortSafely(v);}
+bool OutOfCoreRuntime::executionWindowPostflight(const std::vector<TensorId>&v,Backend b)const{return windowFullyCoherent(v)&&windowFullyExecutable(v,b)&&validateAccounting()&&validateBudgets();}
+bool OutOfCoreRuntime::executionWindowCommit(const std::vector<TensorId>&v,Backend b,Residency r){if(!executionWindowPreflight(v,b))return false;return executeWindowDurable(v,b,r);}
+size_t OutOfCoreRuntime::executeWindowCompletedCount(const std::vector<TensorId>&v,Backend b){size_t n=0;for(auto id:v)n+=hasTensor(id)&&canExecute(id,b)?1:0;return n;}
+size_t OutOfCoreRuntime::executeWindowFailedCount(const std::vector<TensorId>&v,Backend b){const auto ready=executeWindowCompletedCount(v,b);return v.size()>=ready?v.size()-ready:0;}
+std::vector<TensorId> OutOfCoreRuntime::executionWindowBlockedIds(const std::vector<TensorId>&v,Backend b)const{return nonExecutableTensorIds(b);}
+std::vector<TensorId> OutOfCoreRuntime::executionWindowIncoherentIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(!hasTensor(id)||!coherent(id))o.push_back(id);return o;}
+std::vector<TensorId> OutOfCoreRuntime::executionWindowUnpersistableIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(hasTensor(id)&&isDirty(id)&&!canPersist(id))o.push_back(id);return o;}
+bool OutOfCoreRuntime::executionWindowAllResident(const std::vector<TensorId>&v,Backend b)const{const auto want=preferredResidency(b);for(auto id:v)if(!hasTensor(id)||residency(id)!=want)return false;return !v.empty();}
+bool OutOfCoreRuntime::executionWindowAllCoherent(const std::vector<TensorId>&v)const{return !v.empty()&&windowFullyCoherent(v);}
+bool OutOfCoreRuntime::executionWindowAllPinned(const std::vector<TensorId>&v)const{return windowAllPinned(v);}
+bool OutOfCoreRuntime::executionWindowWithinBudget(const std::vector<TensorId>&v,Backend b)const{return admitWindow(v,b);}
+size_t OutOfCoreRuntime::executionWindowRequiredBytes(const std::vector<TensorId>&v,Backend b)const{return windowAdditionalBytes(v,b);}
+size_t OutOfCoreRuntime::executionWindowReclaimBytes(const std::vector<TensorId>&v,Backend b)const{return windowReclaimRequired(v,b);}
+bool OutOfCoreRuntime::certifyExecutionWindow(const std::vector<TensorId>&v,Backend b)const{return !v.empty()&&!windowHasDuplicates(v)&&executionWindowAllResident(v,b)&&executionWindowAllCoherent(v)&&executionWindowWithinBudget(v,b)&&windowAccountingValid(v);}
+
 } // namespace rawrxd
