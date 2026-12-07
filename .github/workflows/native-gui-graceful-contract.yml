@@ -1,0 +1,27 @@
+name: Native GUI acceptance shutdown and source receipt contract
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - scripts/verify_real_gui_startup.ps1
+      - tests/test_native_gui_graceful_shutdown_contract.ps1
+      - .github/workflows/native-gui-graceful-contract.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gui-shutdown-source-contract:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce graceful native exit, immutable PE, source SHA and receipt ordering
+        shell: powershell
+        run: |
+          & .\tests\test_native_gui_graceful_shutdown_contract.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run native launcher resolution and child process fixture
+        shell: powershell
+        run: |
+          & .\scripts\test_native_launcher_process_contract.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
