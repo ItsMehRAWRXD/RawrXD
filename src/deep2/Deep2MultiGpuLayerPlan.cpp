@@ -193,8 +193,22 @@ void Deep2MultiGpu_EmitPlanWitnesses(FILE* f, const MultiGpuLayerPlan& plan) noe
         fprintf(o, "DEEP2_REAL_GPU_LAYER_EXEC=%u\n",
                 completedGpu > 0 ? 1u : 0u);
         fprintf(o, "DEEP2_CPU_LAYER_EXEC=%u\n", completedCpu);
+        bool fullGpuCoverage = plan.active && plan.numLayers > 0 &&
+            plan.numLayers <= 256 && plan.layersExecuted == plan.numLayers;
+        for (unsigned layer = 0; fullGpuCoverage && layer < plan.numLayers; ++layer) {
+            const int slot = Deep2MultiGpu_SlotForLayer(plan, layer);
+            if (!plan.layerExecuted[layer] || slot < 0 || plan.isCpuSlot[slot] ||
+                plan.slotDispatchesCompleted[slot] == 0 ||
+                plan.slotWeightBytesActual[slot] == 0 ||
+                plan.slotLayersCompleted[slot] < plan.slotLayerExecs[slot]) {
+                fullGpuCoverage = false;
+            }
+        }
         fprintf(o, "DEEP2_REAL_GPU_LAYER_COVERAGE=%u\n",
-                (plan.layersExecuted >= plan.numLayers && plan.numLayers > 0) ? 1u : 0u);
+                fullGpuCoverage ? 1u : 0u);
+        fprintf(o, "DEEP2_PLAN_LAYER_COVERAGE=%u\n",
+                (plan.active && plan.numLayers > 0 &&
+                 plan.layersExecuted == plan.numLayers) ? 1u : 0u);
         fprintf(o, "DEEP2_PLAN_DEVICE_COUNT=%u\n", plan.plannedCount);
         fprintf(o, "DEEP2_PLAN_NUM_LAYERS=%u\n", plan.numLayers);
         for (unsigned s = 0; s < plan.plannedCount && s < 8; ++s) {
