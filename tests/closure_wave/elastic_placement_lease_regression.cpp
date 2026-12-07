@@ -1,0 +1,56 @@
+// Behavioral coverage for the production ElasticResidencyManager.
+// Link against deep2_engine_lib in a configured native build.
+#include "deep2/ElasticResidencyManager.hpp"
+#include <array>
+#include <cstdio>
+using Deep2::ElasticResidencyManager;
+using Deep2::ElasticResidencyConfig;
+using Deep2::TensorFormat;
+int main() {
+    bool passed = true;
+    const auto check = [&](bool success, const char* label) {
+        if (!success) { std::fprintf(stderr, "FAIL: %s\n", label); passed = false; }
+    };
+    ElasticResidencyConfig cfg{};
+    cfg.suppressHostVramMoves = true;
+    cfg.useGhostCache = false;
+    std::array<unsigned char, 64> data{};
+    data.fill(0x5a);
+    ElasticResidencyManager manager;
+    check(manager.Initialize(cfg), "initialize");
+    check(manager.RegisterTensor("placement-guard", 0, ~0u, 0, data.size(),
+                                 TensorFormat::Q4_0, data.data(), 0),
+          "register source");
+    check(!manager.SetPlannedPlacement("placement-guard", -3, false),
+          "negative slot rejected");
+    check(!manager.SetPlannedPlacement("placement-guard", 8, false),
+          "overflow slot rejected");
+    check(manager.SetPlannedPlacement("placement-guard", 1, false),
+          "valid dual GPU placement");
+    check(manager.GetPlannedGpu("placement-guard") == 1, "read placement");
+    check(manager.AcquireForCpu("placement-guard", TensorFormat::Q4_0) != nullptr,
+          "make CPU backing");
+    ElasticResidencyManager::ResidencyHandle lease{};
+    auto status = manager.AcquireTensor("placement-guard", 20, 0, lease);
+    check(status == ElasticResidencyManager::AcquireStatus::Ready && lease.ready,
+          "acquire live lease");
+    if (lease.ready) {
+        check(!manager.SetPlannedPlacement("placement-guard", 0, true),
+              "reject placement mutation while borrowed");
+        check(manager.GetPlannedGpu("placement-guard") == 1,
+              "rejected mutation preserves plan");
+        check(manager.ReleaseTensorLease("placement-guard", lease.generation),
+              "release owned lease");
+        check(!manager.ReleaseTensorLease("placement-guard", lease.generation),
+              "reject duplicate retirement");
+    }
+    check(manager.SetPlannedPlacement("placement-guard", -1, false),
+          "allow placement after lease release");
+    manager.Shutdown();
+    check(!manager.SetPlannedPlacement("placement-guard", 0, false),
+          "reject placement after shutdown");
+    check(manager.GetPlannedGpu("placement-guard") == -2,
+          "no stale placement after shutdown");
+    if (passed) std::puts("BEACONISM_PLACEMENT_LEASE=PASS");
+    return passed ? 0 : 1;
+}
