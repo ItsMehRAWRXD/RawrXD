@@ -569,5 +569,21 @@ size_t OutOfCoreRuntime::adaptiveLookahead(const std::vector<TensorId>&v,size_t 
 bool OutOfCoreRuntime::prepareAdaptiveLookahead(const std::vector<TensorId>&v,size_t p,size_t requested,Backend b){auto n=adaptiveLookahead(v,p,requested,b);return n==0||prepareLookahead(v,p,n,b);}
 size_t OutOfCoreRuntime::advanceSequentialWindow(const std::vector<TensorId>&v,size_t p,size_t requested,Backend b,Residency r){auto x=nextWindow(v,p,requested);if(x.empty())return 0;size_t done=0;for(auto id:x){if(!prepareForExecution(id,b)||!executePrepared(id)||!retireAfterExecution(id,r))break;++done;}return done;}
 bool OutOfCoreRuntime::certifyLookahead(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{auto x=lookaheadWindow(v,p,n);return x.empty()||(!windowHasDuplicates(x)&&windowAllPresent(x)&&windowAdmissionConsistent(x,b));}
+\n
+size_t OutOfCoreRuntime::windowRAMBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&residency(id)==Residency::RAM){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowVRAMBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&residency(id)==Residency::VRAM){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowResidentBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&residency(id)!=Residency::None){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowCleanBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&!isDirty(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowDirtyBytesExact(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isDirty(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowPinnedBytesExact(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isPinned(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowStorageBackedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isStorageBacked(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowCoherentBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&coherent(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::windowExecutableCount(const std::vector<TensorId>&v,Backend b)const{size_t n=0;for(auto id:v)n+=hasTensor(id)&&canExecute(id,b)?1:0;return n;}
+size_t OutOfCoreRuntime::windowAdmittedCount(const std::vector<TensorId>&v,Backend b)const{size_t n=0;for(auto id:v)n+=hasTensor(id)&&admit(id,b)?1:0;return n;}
+bool OutOfCoreRuntime::windowAccountingValid(const std::vector<TensorId>&v)const{for(auto id:v)if(!hasTensor(id)||!validateTensor(id))return false;return validateAccounting()&&validateBudgets();}
+bool OutOfCoreRuntime::windowPersistenceReady(const std::vector<TensorId>&v)const{for(auto id:v)if(!hasTensor(id)||(isDirty(id)&&!canPersist(id)))return false;return true;}
+bool OutOfCoreRuntime::windowFullyCoherent(const std::vector<TensorId>&v)const{for(auto id:v)if(!hasTensor(id)||!coherent(id))return false;return true;}
+bool OutOfCoreRuntime::windowFullyExecutable(const std::vector<TensorId>&v,Backend b)const{return windowExecutableCount(v,b)==v.size();}
+bool OutOfCoreRuntime::windowFullyAdmitted(const std::vector<TensorId>&v,Backend b)const{return windowAdmittedCount(v,b)==v.size();}
 
 } // namespace rawrxd
