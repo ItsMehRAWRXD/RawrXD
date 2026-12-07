@@ -73,8 +73,14 @@ void ResidencyManager::StopPrefetch() noexcept
         prefetchClosing_ = true;
         pending.swap(prefetchFutures_);
     }
-    for (auto& task : pending)
-        if (task.valid()) task.wait();
+    for (auto& task : pending) {
+        if (!task.valid()) continue;
+        try { task.get(); }
+        catch (...) {
+            ResidencyCounters::OnResidencyError();
+            fprintf(stderr, "[ResidencyManager] asynchronous worker failed during drain\n");
+        }
+    }
 }
 
 bool ResidencyManager::PrefetchAsync(const std::string& name)
@@ -111,6 +117,8 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
             }
         }));
     } catch (...) {
+        ResidencyCounters::OnResidencyError();
+        fprintf(stderr, "[ResidencyManager] prefetch scheduling failed\n");
         return false;
     }
     return true; // accepted for execution, not a completion receipt
