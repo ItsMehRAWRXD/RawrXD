@@ -28,6 +28,13 @@ struct BeaconLedger {
 
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
+    void reset() noexcept {
+        // A new attestation must never inherit a prior request's evidence.
+        count = 0;
+        overflow = false;
+        invalidInput = false;
+    }
+
     static bool validField(const char* value, bool keyField) noexcept {
         if (!value || (keyField && !*value)) return false;
         for (const unsigned char* p =
