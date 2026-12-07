@@ -105,16 +105,16 @@ VulkanCompute& GpuFor(int32_t device_index)
 // 2..4 = legacy 32-value.
 size_t RowBytesForKind(int kind, size_t n_in)
 {
-    if (kind == 5) return ((n_in + 255u) / 256u) * 84u;    // Q2_K
-    if (kind == 6) return ((n_in + 255u) / 256u) * 110u;   // Q3_K
-    if (kind == 8) return ((n_in + 255u) / 256u) * 176u;   // Q5_K
-    if (kind == 7) return ((n_in + 63u) / 64u) * 36u;      // NVFP4: 64 elems per 36-byte block
+    if (kind == 5) return (n_in / 256u + (n_in % 256u != 0)) * 84u;    // Q2_K
+    if (kind == 6) return (n_in / 256u + (n_in % 256u != 0)) * 110u;   // Q3_K
+    if (kind == 8) return (n_in / 256u + (n_in % 256u != 0)) * 176u;   // Q5_K
+    if (kind == 7) return (n_in / 64u + (n_in % 64u != 0)) * 36u;      // NVFP4: 64 elems per 36-byte block
     switch (kind) {
-    case 0: return ((n_in + 255u) / 256u) * 144u;               // Q4_K
-    case 1: return ((n_in + 255u) / 256u) * 210u;               // Q6_K
-    case 2: return ((n_in + 31u) / 32u) * 22u;         // Q5_0
-    case 3: return ((n_in + 31u) / 32u) * 34u;         // Q8_0
-    default: return ((n_in + 31u) / 32u) * 18u;        // Q4_0
+    case 0: return (n_in / 256u + (n_in % 256u != 0)) * 144u;               // Q4_K
+    case 1: return (n_in / 256u + (n_in % 256u != 0)) * 210u;               // Q6_K
+    case 2: return (n_in / 32u + (n_in % 32u != 0)) * 22u;         // Q5_0
+    case 3: return (n_in / 32u + (n_in % 32u != 0)) * 34u;         // Q8_0
+    default: return (n_in / 32u + (n_in % 32u != 0)) * 18u;        // Q4_0
     }
 }
 
@@ -667,7 +667,7 @@ bool DotBlocked(int kind,
         return false;
     }
     const size_t row_bytes = RowBytesForKind(kind, n_in);
-    const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
+    const size_t n_sb = legacy ? (n_in / 256u + (n_in % 256u != 0)) : (n_in / 256u);
 
     // Validate the complete packed and activation spans before either CPU
     // replay or deferred GPU execution can consume them.
@@ -859,7 +859,7 @@ bool DotBlockedOn(int32_t device, int kind,
     const bool legacy = (kind >= 2 && kind <= 4) || kind == 7;
     if (legacy && (n_in % 32u) != 0) { g_receipt.fallback_reason = "legacy kind with n_in not a multiple of 32"; return false; }
     const size_t row_bytes = RowBytesForKind(kind, n_in);
-    const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
+    const size_t n_sb = legacy ? (n_in / 256u + (n_in % 256u != 0)) : (n_in / 256u);
 
     if ((!legacy && n_in % 256u) || (kind == 7 && n_in % 64u) ||
         !row_bytes || n_out > wBytesCount / row_bytes ||
