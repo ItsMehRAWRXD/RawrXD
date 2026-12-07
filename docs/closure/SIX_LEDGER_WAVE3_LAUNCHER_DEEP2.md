@@ -185,7 +185,15 @@ Source closure; unresolved externals; CMake closure; GCC; Clang; MSVC Release; c
 
 **Kicker Batch 6 / #76–90 — acceptance (15):** source completion, unresolved externals, CMake, GCC, Clang, MSVC Release, full CTest, byte-exact REAPSELF, GPU entropy parity, Deep2 full-vector parity, AMD dual GPU, fault-pressure stress, sustained inference, clean package-only installation, reproducible signed receipt.
 
-**Current source receipts:** 18 source patch units in Wave 3 + 18 source patch units in Wave 4 = **36 implementation changes** on this PR. These are not additive to the 90 milestone statuses. Executable build, CTest, launcher and AMD GPU parity gates remain **NOT VERIFIED** until run receipts are observed.
+**Current source receipts:** 18 source patch units in Wave 3 + 18 source patch units in Wave 4 + 3 additional launcher compatibility fixes = **39 source implementation units** on this PR. These are NOT additive to the 90 major milestone statuses. Executable build, CTest, launcher and AMD GPU parity gates remain **NOT VERIFIED** until run receipts are observed.
+
+### Launcher restoration follow-through — three bonus source repairs
+
+1. `Launch-RawrXD.ps1` (`78b560d3`) passes an explicit build directory only when the caller actually supplied it. Its default no longer disables historical IDE build-root discovery.
+2. `Launch-RawrXD-Validated.ps1` (`76e57478`) invokes the actual native GUI launcher instead of merely launching a hardcoded `D:\\rawrxd` watchdog.
+3. Optional watchdog (`093459f6`) receives the resolved IDE binary and does not invoke `-StartIDE` to spawn a duplicate GUI. The Windows fixture (`dcacb653`) now probes the original .bat and both PowerShell entrypoints in ResolveOnly mode.
+
+**Launcher status:** SOURCE_RESTORED; Windows native execution and watchdog lifecycle acceptance NOT VERIFIED.
 
 ## Aggregate and acceptance status
 
