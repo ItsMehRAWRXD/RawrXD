@@ -31,6 +31,10 @@ int main() {
           "external bytes included in physical device total");
     size_t charged = 0;
     check(s.deviceResidentBytes(0, charged) && charged == 48, "device budget charges external bytes");
+    check(s.residentBytes() == 0 && s.totalReservedBytes() == 48,
+          "tensor-only and combined reservation metrics remain distinct");
+    check(!s.configureDeviceBudget(0, 47) && s.totalReservedBytes() == 48,
+          "budget reduction cannot discard external reservation");
     uint64_t generation = 7;
     check(s.admitExactDevice(BlockId{1, 1}, 32, 0, &generation) == -2 &&
           !generation, "external reservation blocks competing tensor placement");
@@ -46,6 +50,8 @@ int main() {
     snap = s.accountingSnapshot();
     check(snap.reconciled && snap.deviceBytes[1] == 32 &&
           snap.externalDeviceBytes[1] == 0, "internal and external charges isolated");
+    check(s.residentBytes() == 32 && s.totalReservedBytes() == 80,
+          "combined reservation metric counts both owners exactly once");
     check(s.releaseGeneration(other, tensorGeneration), "tensor lease release");
     check(s.retireGeneration(other, tensorGeneration), "tensor charge retirement");
 
@@ -92,6 +98,20 @@ int main() {
     snap = s.accountingSnapshot();
     check(snap.reconciled && snap.deviceBytes[0] == 0 &&
           snap.externalDeviceBytes[0] == 0, "all parallel leases refunded");
+    check(s.totalReservedBytes() == 0, "combined metric drains with all owners");
+    ResidencyScheduler wide;
+    const size_t cap = (std::numeric_limits<size_t>::max)();
+    wide.addDevice("synthetic A", cap, 0);
+    wide.addDevice("synthetic B", cap, 0);
+    uint64_t x = 0, y = 0;
+    check(wide.reserveExternalDeviceBytes(0, cap, &x) &&
+          wide.reserveExternalDeviceBytes(1, 1, &y),
+          "independent devices can reserve beyond aggregate size_t range");
+    check(wide.totalReservedBytes() == cap && wide.accountingSnapshot().reconciled,
+          "aggregate saturates without corrupting per-device accounting");
+    check(wide.releaseExternalDeviceBytes(x) && wide.totalReservedBytes() == 1 &&
+          wide.releaseExternalDeviceBytes(y) && wide.totalReservedBytes() == 0,
+          "saturated aggregate recomputed correctly after retirement");
     std::cout << "BEACONISM_EXTERNAL_GPU_BUDGET_CONTRACT_PASS\n";
     return 0;
 }

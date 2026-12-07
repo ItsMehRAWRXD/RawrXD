@@ -104,9 +104,14 @@ public:
             bytes > d.vramBytes - d.vramUsed)
             return false;
         const uint64_t candidate = externalGeneration_ + 1;
-        const auto inserted = externalReservations_.emplace(
-            candidate, ExternalReservation{dev, bytes});
-        if (!inserted.second) return false;
+        try {
+            const auto inserted = externalReservations_.emplace(
+                candidate, ExternalReservation{dev, bytes});
+            if (!inserted.second) return false;
+        } catch (...) {
+            // Accounting allocation failed. No charge or token was published.
+            return false;
+        }
         // The unordered_map allocation already succeeded; this cannot wrap.
         d.vramUsed += bytes;
         externalGeneration_ = candidate;
@@ -659,9 +664,11 @@ public:
             add(out.externalDeviceBytes[index], kv.second.bytes);
             add(out.deviceBytes[index], kv.second.bytes);
         }
-        if (out.hostBytes != hostBudget_.ramUsed) out.reconciled = false;
+        if (out.hostBytes != hostBudget_.ramUsed ||
+            hostBudget_.ramUsed > hostBudget_.ramBytes) out.reconciled = false;
         for (size_t i = 0; i < devices_.size(); ++i) {
-            if (out.deviceBytes[i] != devices_[i].vramUsed) out.reconciled = false;
+            if (out.deviceBytes[i] != devices_[i].vramUsed ||
+                devices_[i].vramUsed > devices_[i].vramBytes) out.reconciled = false;
         }
         return out;
     }
@@ -671,6 +678,16 @@ public:
         size_t b = 0;
         for (const auto& kv : resident_) b += (std::min)(kv.second.bytes, (std::numeric_limits<size_t>::max)() - b);
         return b;
+    }
+    // Combined accounting reservation total, including runtime-owned VRAM.
+    // residentBytes() intentionally remains tensor-only for compatibility.
+    // The aggregate saturates at SIZE_MAX across independent device budgets.
+    size_t totalReservedBytes() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        size_t total = hostBudget_.ramUsed;
+        for (const auto& device : devices_)
+            total += (std::min)(device.vramUsed, (std::numeric_limits<size_t>::max)() - total);
+        return total;
     }
     uint64_t evictions() const { std::lock_guard<std::mutex> lk(mu_); return evictions_; }
     size_t deviceCount() const { std::lock_guard<std::mutex> lk(mu_); return devices_.size(); }
