@@ -1192,6 +1192,28 @@ public:
         gpuDecoder_ = std::move(fn);
     }
 
+    // Decode every package record without retaining a full reconstructed model.
+    bool verifyAllRecords(uint64_t& verified, uint64_t& decoded, std::string& error) {
+        verified = decoded = 0;
+        if (!file_ || !recordCount_) { error = "REAPSELF empty or closed package"; return false; }
+        try {
+            std::vector<uint8_t> scratch;
+            for (uint64_t i = 0; i < recordCount_; ++i) {
+                Record r{};
+                if (!readRecord(i, r) || !r.decodedBytes ||
+                    decoded > UINT64_MAX - r.decodedBytes) {
+                    error = "REAPSELF invalid record " + std::to_string(i); return false;
+                }
+                scratch.resize(r.decodedBytes);
+                if (!readLogicalRange(r.logicalOffset, r.decodedBytes, scratch.data(), error))
+                    return false;
+                decoded += r.decodedBytes;
+                ++verified;
+            }
+        } catch (...) { error = "REAPSELF verification allocation or decode failed"; return false; }
+        return true;
+    }
+
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
