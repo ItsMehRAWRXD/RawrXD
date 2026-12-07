@@ -182,9 +182,19 @@ void ElasticResidencyManager::Shutdown() {
 #endif
             t.stagedData = nullptr;
         }
-        // gpuData remains backend-owned; shutdown only forgets a pointer after
-        // proving no live Elastic lease or transfer can still reference it.
-        t.gpuData = nullptr;
+        // The legacy ExecuteRamToVram path creates a host allocation via
+        // VirtualAlloc/aligned_alloc. It is owned by this manager, not by a
+        // Vulkan device backend; forgetting this pointer leaked host memory
+        // on every clean shutdown with Hot staging still resident.
+        if (t.gpuData) {
+#ifdef _WIN32
+            VirtualFree(t.gpuData, 0, MEM_RELEASE);
+#else
+            free(t.gpuData);
+#endif
+            t.gpuData = nullptr;
+        }
+        t.gpuBytes = 0;
     }
 
     tensors_.clear();
