@@ -30,6 +30,7 @@
 #include <psapi.h>
 #pragma comment(lib, "psapi.lib")
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <set>
 #include <unordered_map>
