@@ -8,6 +8,7 @@
 #include <vector>
 #include <random>
 #include <filesystem>
+#include <fstream>
 #include <type_traits>
 
 using namespace Deep2::ReapSelf;
@@ -199,6 +200,39 @@ int main() {
         Chk(sd.recordCount==2000, "stream record count");
         sd.close();
     }
+    // Reject a forged disk directory encoding before decoding any payload.
+    {
+        const std::string index = base + ".idx";
+        bool wrote = false;
+        {
+            std::fstream file(index, std::ios::binary | std::ios::in | std::ios::out);
+            if (file) {
+                file.seekp(12 + 28); // first record encoding byte
+                file.put(static_cast<char>(Enc::Constant)); // invalid: encodedBytes == 0
+                wrote = file.good();
+            }
+        }
+        Chk(wrote, "stream corruption fixture written");
+        if (wrote) {
+            StreamingDecoder corrupt;
+            Chk(!corrupt.open(base), "stream rejects constant without payload");
+        }
+        bool restored = false;
+        {
+            std::fstream file(index, std::ios::binary | std::ios::in | std::ios::out);
+            if (file) {
+                file.seekp(12 + 28);
+                file.put(static_cast<char>(Enc::Zero));
+                restored = file.good();
+            }
+        }
+        Chk(restored, "stream corruption fixture restored");
+        if (restored) {
+            StreamingDecoder recovered;
+            Chk(recovered.open(base), "stream accepts restored directory");
+        }
+    }
+
     // Resource-owning stream handles must never be copied or leaked.
     static_assert(!std::is_copy_constructible<StreamingEncoder>::value, "encoder ownership must be unique");
     static_assert(!std::is_copy_assignable<StreamingEncoder>::value, "encoder ownership must be unique");
