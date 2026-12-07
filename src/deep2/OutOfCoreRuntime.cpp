@@ -88,8 +88,15 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
     // A partial write cannot initialize unknown tensor bytes.
     if (target->second.data.size() != target->second.descriptor.size &&
         (offset != 0 || size != target->second.descriptor.size)) return 0;
+    if(ramUsed_>ramBudgetBytes_||size>ramBudgetBytes_-ramUsed_)return 0;
+    size_t patchBytes=0;
+    for(const auto& kv:patches_){
+        if(kv.second.data.size()>ramBudgetBytes_-ramUsed_-patchBytes)return 0;
+        patchBytes+=kv.second.data.size();
+    }
+    if(size>ramBudgetBytes_-ramUsed_-patchBytes)return 0;
     PatchEntry entry;
-    entry.id = nextPatchId_++;
+    entry.id = nextPatchId_;
     entry.tensor = tensor;
     entry.kind = kind;
     entry.offset = offset;
@@ -98,21 +105,24 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
                           static_cast<const uint8_t*>(data) + size);
     }
     entry.enabled = true;
-    patches_[entry.id] = std::move(entry);
+    const auto id=entry.id;
+    auto inserted=patches_.emplace(id,std::move(entry));
+    if(!inserted.second)return 0;
 
     // Apply patch to tensor data if present
     auto tit = tensors_.find(tensor);
     if (tit != tensors_.end()) {
         auto& tdata = tit->second.data;
         if (offset + size > tdata.size()) {
-            tdata.resize(offset + size);
+            try { tdata.resize(offset + size); } catch (...) { patches_.erase(id);return 0; }
         }
         if (data && size > 0) {
             std::memcpy(tdata.data() + offset, data, size);
         }
     }
 
-    return entry.id;
+    ++nextPatchId_;
+    return id;
 }
 
 bool OutOfCoreRuntime::removePatch(PatchId id) {
