@@ -347,6 +347,9 @@ public:
     size_t dirtyEvictableBytes(Residency tier) const;
     size_t cleanEvictableBytes(Residency tier) const;
     bool quiesce();
+    bool pinWindow(const std::vector<TensorId>& ids);
+    bool unpinWindow(const std::vector<TensorId>& ids);
+    bool prepareWindow(const std::vector<TensorId>& ids, Backend backend);
 
 private:
     struct TensorEntry {
