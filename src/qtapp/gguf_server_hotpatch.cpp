@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QDebug>
 #include <QFile>
+#include <QTimer>
 #include <algorithm>
 #include <limits>
 
@@ -646,9 +647,26 @@ PatchResult GGUFServerHotpatch::modifyWeightsBatch(const QHash<QString, QHash<si
 PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteArray& data, int durationMs)
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (durationMs <= 0) return PatchResult::error(8013, "Temporary patch duration must be positive");
+    const size_t length = static_cast<size_t>(data.size());
+    const size_t modelSize = static_cast<size_t>(m_modelData.size());
+    if (offset > modelSize || length > modelSize - offset)
+        return PatchResult::error(8003, "Temporary patch range is out of bounds");
+    if (data.isEmpty()) return PatchResult::ok("Temporary patch contains no data");
+    const QByteArray original(m_modelData.constData() + offset, data.size());
+    std::memcpy(m_modelData.data() + offset, data.constData(), length);
+    m_stats.bytesPatched += static_cast<qint64>(length);
+    m_stats.patchesApplied++;
+    QTimer::singleShot(durationMs, this, [this, offset, original]() {
+        QMutexLocker rollbackLocker(&m_mutex);
+        const size_t modelSizeNow = static_cast<size_t>(m_modelData.size());
+        const size_t rollbackSize = static_cast<size_t>(original.size());
+        if (offset <= modelSizeNow && rollbackSize <= modelSizeNow - offset)
+            std::memcpy(m_modelData.data() + offset, original.constData(), rollbackSize);
+    });
     qInfo() << "[GGUFServerHotpatch] Injected temporary data at offset:" << offset << "duration:" << durationMs << "ms";
-    m_stats.bytesPatched += data.size();
-    return PatchResult::ok("Temporary data injection completed");
+    return PatchResult::ok("Temporary data injection completed", static_cast<qint64>(length));
 }
 
 QByteArray GGUFServerHotpatch::extractTensorWeights(const QString& tensorName, size_t offset, size_t size) const
