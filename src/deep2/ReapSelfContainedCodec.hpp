@@ -1002,7 +1002,7 @@ public:
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
             if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
-            if(nameBytes>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
+            if(directoryUsed>directoryBudget_ || nameBytes>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
             directoryUsed+=nameBytes;
             Tensor t; t.name.resize(nameBytes);
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
