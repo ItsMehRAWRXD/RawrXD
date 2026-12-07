@@ -157,6 +157,11 @@ public:
         uint64_t budget_rejections = 0;
         uint64_t external_reservations = 0;
         uint64_t external_releases = 0;
+        uint64_t shard_registrations = 0;
+        uint64_t shard_registration_idempotent = 0;
+        uint64_t shard_replacement_rejections = 0;
+        uint64_t shard_unregistrations = 0;
+        uint64_t shard_unregister_rejections = 0;
         uint64_t releases = 0;
         uint64_t invalid_releases = 0;
         uint64_t underflow_releases = 0;
@@ -198,9 +203,118 @@ public:
         if (idx >= shards_.size()) shards_.resize(static_cast<size_t>(idx) + 1);
         // Registration is idempotent for the same path and cannot silently
         // replace an open shard underneath mappings created from its handle.
-        if (shards_[idx].is_open()) return shards_[idx].path == path;
-        return shards_[idx].open(path);
+        if (shards_[idx].is_open()) {
+            if (shards_[idx].path == path) {
+                ++diagnostics_.shard_registration_idempotent;
+                return true;
+            }
+            ++diagnostics_.shard_replacement_rejections;
+            return false;
+        }
+        const bool opened = shards_[idx].open(path);
+        if (opened) ++diagnostics_.shard_registrations;
+        return opened;
     }
+
+    // Explicitly retire a shard descriptor. Any pinned mapping from the shard
+    // makes this fail closed; unpinned mappings are unmapped before close.
+    bool unregister_shard(uint32_t idx) {
+        std::lock_guard<std::mutex> lk(m_);
+        if (idx >= shards_.size() || !shards_[idx].is_open()) return false;
+
+        for (const auto& entry : map_) {
+            if (entry.first.shard == idx && entry.second.refcount != 0) {
+                ++diagnostics_.shard_unregister_rejections;
+                return false;
+            }
+        }
+
+        for (auto it = map_.begin(); it != map_.end();) {
+            if (it->first.shard != idx) {
+                ++it;
+                continue;
+            }
+            lru_.erase(it->second.lru_it);
+            unmap(it->second);
+            it = map_.erase(it);
+        }
+        shards_[idx].close();
+        shards_[idx].path.clear();
+        shards_[idx].size = 0;
+        ++diagnostics_.shard_unregistrations;
+        return true;
+    }
+
+    class MappingLease {
+    public:
+        MappingLease() = default;
+        MappingLease(TensorResidencyCache* owner, Mapping* mapping)
+            : owner_(owner), mapping_(mapping) {}
+        ~MappingLease() { reset(); }
+        MappingLease(const MappingLease&) = delete;
+        MappingLease& operator=(const MappingLease&) = delete;
+        MappingLease(MappingLease&& other) noexcept
+            : owner_(other.owner_), mapping_(other.mapping_) {
+            other.owner_ = nullptr;
+            other.mapping_ = nullptr;
+        }
+        MappingLease& operator=(MappingLease&& other) noexcept {
+            if (this != &other) {
+                reset();
+                owner_ = other.owner_;
+                mapping_ = other.mapping_;
+                other.owner_ = nullptr;
+                other.mapping_ = nullptr;
+            }
+            return *this;
+        }
+        Mapping* get() const noexcept { return mapping_; }
+        Mapping* operator->() const noexcept { return mapping_; }
+        explicit operator bool() const noexcept { return mapping_ != nullptr; }
+        void reset() {
+            if (owner_ && mapping_) owner_->release(mapping_);
+            owner_ = nullptr;
+            mapping_ = nullptr;
+        }
+    private:
+        TensorResidencyCache* owner_ = nullptr;
+        Mapping* mapping_ = nullptr;
+    };
+
+    class ExternalReservationLease {
+    public:
+        ExternalReservationLease() = default;
+        ExternalReservationLease(TensorResidencyCache* owner, uint64_t bytes)
+            : owner_(owner), bytes_(bytes) {}
+        ~ExternalReservationLease() { reset(); }
+        ExternalReservationLease(const ExternalReservationLease&) = delete;
+        ExternalReservationLease& operator=(const ExternalReservationLease&) = delete;
+        ExternalReservationLease(ExternalReservationLease&& other) noexcept
+            : owner_(other.owner_), bytes_(other.bytes_) {
+            other.owner_ = nullptr;
+            other.bytes_ = 0;
+        }
+        ExternalReservationLease& operator=(ExternalReservationLease&& other) noexcept {
+            if (this != &other) {
+                reset();
+                owner_ = other.owner_;
+                bytes_ = other.bytes_;
+                other.owner_ = nullptr;
+                other.bytes_ = 0;
+            }
+            return *this;
+        }
+        uint64_t bytes() const noexcept { return bytes_; }
+        explicit operator bool() const noexcept { return owner_ != nullptr && bytes_ != 0; }
+        void reset() {
+            if (owner_ && bytes_) owner_->release_external(bytes_);
+            owner_ = nullptr;
+            bytes_ = 0;
+        }
+    private:
+        TensorResidencyCache* owner_ = nullptr;
+        uint64_t bytes_ = 0;
+    };
 
     // Acquire a mapping for tensor [offset, offset+bytes) in shard.
     // Returns nullptr if the tensor cannot be mapped (out of cache slots,
@@ -332,6 +446,10 @@ public:
         return &ins.first->second;
     }
 
+    MappingLease acquire_lease(uint32_t shard_idx, uint64_t offset, uint64_t bytes) {
+        return MappingLease(this, acquire(shard_idx, offset, bytes));
+    }
+
     // Release a mapping (decrement refcount). If refcount hits 0, the mapping
     // becomes eligible for LRU eviction, but is NOT immediately unmapped.
     void release(Mapping* m) {
@@ -402,6 +520,11 @@ public:
         external_resident_bytes_ += bytes;
         ++diagnostics_.external_reservations;
         return true;
+    }
+
+    ExternalReservationLease reserve_external_lease(uint64_t bytes) {
+        if (!reserve_external(bytes)) return ExternalReservationLease{};
+        return ExternalReservationLease(this, bytes);
     }
 
     bool release_external(uint64_t bytes) {
