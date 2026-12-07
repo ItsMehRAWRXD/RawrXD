@@ -522,4 +522,20 @@ double OutOfCoreRuntime::plannedReuseRatio(const std::vector<TensorId>&v,Backend
 bool OutOfCoreRuntime::planRequiresReclaim(const std::vector<TensorId>&v,Backend b)const{return planReclaimBytes(v,b)>0;}
 size_t OutOfCoreRuntime::planReclaimBytes(const std::vector<TensorId>&v,Backend b)const{return windowReclaimRequired(v,b);}
 
+bool OutOfCoreRuntime::abortWindow(const std::vector<TensorId>&v){return unpinWindow(v);}
+bool OutOfCoreRuntime::prepareWindowChecked(const std::vector<TensorId>&v,Backend b){auto u=uniqueWindow(v);return u.size()==v.size()&&validateWindowPlan(u,b)&&prepareWindow(u,b);}
+bool OutOfCoreRuntime::executeWindowChecked(const std::vector<TensorId>&v,Backend b,Residency r){auto u=uniqueWindow(v);if(u.size()!=v.size()||!prepareWindowChecked(u,b))return false;for(auto id:u)if(!executePrepared(id)){abortWindow(u);return false;}return retireWindow(u,r);}
+bool OutOfCoreRuntime::validateWindowPlan(const std::vector<TensorId>&v,Backend b)const{return !v.empty()&&!windowHasDuplicates(v)&&windowAllPresent(v)&&windowAllStorageValid(v)&&uniqueWindowFits(v,b);}
+bool OutOfCoreRuntime::windowHasDuplicates(const std::vector<TensorId>&v)const{std::vector<TensorId>u=v;std::sort(u.begin(),u.end());return std::adjacent_find(u.begin(),u.end())!=u.end();}
+std::vector<TensorId> OutOfCoreRuntime::uniqueWindow(const std::vector<TensorId>&v)const{std::vector<TensorId>u=v;std::sort(u.begin(),u.end());u.erase(std::unique(u.begin(),u.end()),u.end());return u;}
+size_t OutOfCoreRuntime::uniqueWindowBytes(const std::vector<TensorId>&v)const{return windowBytes(uniqueWindow(v));}
+size_t OutOfCoreRuntime::uniqueWindowAdditionalBytes(const std::vector<TensorId>&v,Backend b)const{return windowAdditionalBytes(uniqueWindow(v),b);}
+bool OutOfCoreRuntime::uniqueWindowFits(const std::vector<TensorId>&v,Backend b)const{auto n=uniqueWindowAdditionalBytes(v,b);return n!=std::numeric_limits<size_t>::max()&&(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
+bool OutOfCoreRuntime::windowPinnedExactly(const std::vector<TensorId>&v)const{for(auto id:v)if(!isPinned(id))return false;return true;}
+bool OutOfCoreRuntime::windowReadyForExecution(const std::vector<TensorId>&v,Backend b)const{auto want=b==Backend::GPU?Residency::VRAM:Residency::RAM;for(auto id:v)if(!isPinned(id)||residency(id)!=want||!coherent(id))return false;return !v.empty();}
+bool OutOfCoreRuntime::windowRetiredTo(const std::vector<TensorId>&v,Residency r)const{for(auto id:v)if(isPinned(id)||residency(id)!=r)return false;return true;}
+size_t OutOfCoreRuntime::windowInvalidTensorCount(const std::vector<TensorId>&v)const{return windowInvalidTensorIds(v).size();}
+std::vector<TensorId> OutOfCoreRuntime::windowInvalidTensorIds(const std::vector<TensorId>&v)const{std::vector<TensorId>o;for(auto id:v)if(!hasTensor(id)||!validateTensor(id))o.push_back(id);return o;}
+bool OutOfCoreRuntime::certifyWindowState(const std::vector<TensorId>&v,Backend b)const{return !v.empty()&&!windowHasDuplicates(v)&&windowInvalidTensorIds(v).empty()&&windowAdmissionConsistent(v,b)&&validateAccounting()&&validateBudgets();}
+
 } // namespace rawrxd
