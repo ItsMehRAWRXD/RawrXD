@@ -1,0 +1,21 @@
+name: Closure target evidence inventory
+on:
+  push:
+    branches: [codex/reap-production-closure]
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'scripts/closure/validate_target_evidence.py'
+      - 'tests/closure_wave/test_target_evidence_validator.py'
+      - '.github/workflows/closure-target-inventory.yml'
+  workflow_dispatch:
+jobs:
+  closure-ledger-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate exactly 465 uniquely indexed targets (no auto certification)
+        run: python3 scripts/closure/validate_target_evidence.py --ledger docs/closure/31_batch_465_target_ledger_20261207.md
+      - name: Validate fail-closed evidence contracts
+        run: python3 -m unittest discover -s tests/closure_wave -p test_target_evidence_validator.py -v
