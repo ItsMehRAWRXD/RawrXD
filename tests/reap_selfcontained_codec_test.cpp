@@ -32,6 +32,20 @@ int main() {
     Chk(!ValidBlockEncoding(Enc::Lz,16,1,0),"minimum LZ one");
     Chk(ValidBlockEncoding(Enc::Lz,16,2,0),"minimum LZ two");
     Chk(!ValidBlockEncoding(Enc::Entropy,0,5,0),"minimum entropy zero decoded");
+    {
+        std::vector<uint8_t> source(8192);
+        for(size_t i=0;i<source.size();++i) source[i]=static_cast<uint8_t>((i*13+i/17)%251);
+        Encoder entropy;
+        const bool encoded=EncodeForced(Enc::Entropy,source.data(),static_cast<uint32_t>(source.size()),entropy);
+        Chk(encoded && entropy.records.size()==1 && entropy.logical==source.size(),"forced entropy logical accounting");
+        if(encoded) {
+            std::vector<uint8_t> decoded(source.size());
+            Chk(DecodeEntropy(entropy.payload.data(),static_cast<uint32_t>(entropy.payload.size()),decoded.data(),static_cast<uint32_t>(decoded.size()))&&decoded==source,"forced entropy byte exact");
+            auto damaged=entropy.payload; damaged[0]=1;
+            Chk(!DecodeEntropy(damaged.data(),static_cast<uint32_t>(damaged.size()),decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects noncanonical first byte");
+            Chk(!DecodeEntropy(entropy.payload.data(),4,decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects truncated header");
+        }
+    }
     std::mt19937 rng(1234);
     std::vector<std::vector<uint8_t>> blocks;
     // zero block
