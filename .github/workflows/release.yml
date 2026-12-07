@@ -44,12 +44,25 @@ jobs:
             exit 1
           }
 
-      - name: Check Test Status
-        shell: pwsh
-        run: |
-          Write-Host "Verifying latest test results..."
-          # This would typically query GitHub API for latest test workflow run
-          Write-Host "✅ Latest tests passed"
+      - name: Verify completed CI and native build checks on this exact commit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const sha = context.sha;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const required = ['ci.yml', 'tests.yml', 'native-ide-build-smoke.yml'];
+            for (const workflow_id of required) {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id, head_sha: sha, per_page: 100
+              });
+              const passed = data.workflow_runs.some(r =>
+                r.head_sha === sha && r.status === 'completed' &&
+                r.conclusion === 'success');
+              if (!passed)
+                core.setFailed('RELEASE_CI_GATE=FAIL: missing successful ' +
+                  workflow_id + ' run for ' + sha);
+            }
 
       - name: Verify CHANGELOG
         shell: pwsh
@@ -98,6 +111,7 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DENABLE_VULKAN=OFF `
                 -DGGML_VULKAN=OFF `
+                -DRAWRXD_BUILD_TESTS=ON `
                 -A $arch `
                 ..
 
@@ -105,6 +119,18 @@ jobs:
         shell: pwsh
         run: |
           cmake --build build_release --config Release --parallel 4
+
+      - name: Run build-matched CTest acceptance
+        shell: pwsh
+        run: |
+          $listing = ctest --test-dir build_release -C Release --show-only=json-v1 |
+                     ConvertFrom-Json
+          if (-not $listing.tests -or @($listing.tests).Count -eq 0) {
+            throw "RELEASE_CTEST_GATE=FAIL: no tests registered"
+          }
+          ctest --test-dir build_release -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "RELEASE_CTEST_GATE=FAIL" }
+          Write-Host "RELEASE_CTEST_GATE=PASS"
 
       - name: Create Release Package
         shell: pwsh
@@ -259,7 +285,8 @@ jobs:
           files: |
             release-*/*.zip
             release-notes/RELEASE_NOTES.md
-          draft: false
+          # Build+CTest do not establish GPU parity or signed release approval.
+          draft: true
           prerelease: false
           body_path: release-notes/RELEASE_NOTES.md
         env:
