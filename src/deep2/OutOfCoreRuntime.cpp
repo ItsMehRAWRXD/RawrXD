@@ -56,10 +56,12 @@ bool OutOfCoreRuntime::execute(TensorId id) {
     if (it == tensors_.end()) {
         return false;
     }
-    if (backend_) {
-        return backend_->execute(it->second.descriptor, nullptr);
-    }
-    return true;
+    if (!backend_ || it->second.data.size() != it->second.descriptor.size || it->second.data.empty()) return false;
+    auto buffer = backend_->upload(it->second.data.data(), it->second.data.size());
+    if (!buffer) return false;
+    const bool ok = backend_->execute(it->second.descriptor, buffer);
+    backend_->release(buffer);
+    return ok;
 }
 
 PatchId OutOfCoreRuntime::installPatch(const PatchRequest& request) {
@@ -72,6 +74,9 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
                                        const void* data, size_t size) {
     std::lock_guard<std::mutex> lock(mutex_);
 
+    const auto target = tensors_.find(tensor);
+    if (target == tensors_.end() || !data || !size ||
+        offset > target->second.descriptor.size || size > target->second.descriptor.size - offset) return 0;
     PatchEntry entry;
     entry.id = nextPatchId_++;
     entry.tensor = tensor;
@@ -163,8 +168,8 @@ RuntimeStats OutOfCoreRuntime::stats() const {
 
 void OutOfCoreRuntime::clearStats() {
     std::lock_guard<std::mutex> lock(mutex_);
-    ramUsed_ = 0;
-    vramUsed_ = 0;
+    // These are live allocation gauges, not cumulative statistics.
+    // Preserve them while tensors remain registered.
 }
 
 size_t OutOfCoreRuntime::ramUsed() const {
