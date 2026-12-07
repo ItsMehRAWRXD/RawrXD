@@ -220,6 +220,31 @@ bool concurrentReadsExact(const std::filesystem::path& path,
 }
 
 int main() {
+    using Deep2::ReapSelf::PackageReader;
+    check("worker-default-hardware", PackageReader::resolveWorkerCount(8, nullptr) == 8);
+    check("worker-default-minimum", PackageReader::resolveWorkerCount(0, nullptr) == 4);
+    check("worker-default-maximum", PackageReader::resolveWorkerCount(64, nullptr) == 16);
+    check("worker-valid-override", PackageReader::resolveWorkerCount(8, "3") == 3);
+    check("worker-invalid-suffix-rejected", PackageReader::resolveWorkerCount(8, "3workers") == 8);
+    check("worker-zero-override-rejected", PackageReader::resolveWorkerCount(8, "0") == 8);
+    check("worker-negative-override-rejected", PackageReader::resolveWorkerCount(8, "-1") == 8);
+    check("worker-over-limit-override-rejected", PackageReader::resolveWorkerCount(8, "33") == 8);
+    check("worker-trailing-space-rejected", PackageReader::resolveWorkerCount(8, "2 ") == 8);
+    check("worker-empty-override-defaults", PackageReader::resolveWorkerCount(8, "") == 8);
+
+    PackageReader poolReader;
+    std::atomic<unsigned> poolCalls{0};
+    std::thread poolA([&] { poolReader.parallelFor(4, [&](size_t) {
+        poolCalls.fetch_add(1, std::memory_order_relaxed);
+    }); });
+    std::thread poolB([&] { poolReader.parallelFor(4, [&](size_t) {
+        poolCalls.fetch_add(1, std::memory_order_relaxed);
+    }); });
+    poolA.join();
+    poolB.join();
+    check("concurrent-pool-callers-both-complete", poolCalls.load() == 8);
+    poolReader.close();
+
     const auto root = std::filesystem::temp_directory_path();
     const auto stem = "rawrxd-reapself-directory-" +
         std::to_string(static_cast<unsigned long long>(
