@@ -2003,7 +2003,8 @@ public:
     // G07: device-resident logical-range acquisition. Resolves every package
     // record covering [offset, offset+bytes) into a device lease, returning the
     // per-record logical spans so the consumer assembles the tensor range with
-    // correct offsets/geometry. Only Entropy records are device-decoded.
+    // correct offsets/geometry. Entropy records may decode on-device;
+    // other codecs reconstruct on the host and upload bounded spans.
     struct DeviceSpan { int lease = -1; uint64_t logicalOffset = 0; uint32_t decodedBytes = 0; };
     bool decodeRangeToDevice(uint64_t offset, uint64_t bytes, std::vector<DeviceSpan>& out) {
         // Never silently discard caller-owned device leases.
