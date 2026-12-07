@@ -1270,14 +1270,19 @@ public:
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
+        if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
+        if(bytes>scratchBudget_){scratchRejected_.fetch_add(1,std::memory_order_relaxed);error="REAPSELF logical range exceeds scratch budget";return false;}
         uint8_t* out = static_cast<uint8_t*>(dst);
         // Collect overlapping blocks first, then reconstruct them concurrently
         // on the persistent worker pool. Dictionary dependencies recurse inside
         // a single worker (no task submission), so the pool cannot starve.
         struct Item { uint64_t idx; Record r; };
+        constexpr uint64_t kPerItemAdmissionBytes =
+            sizeof(Item)+sizeof(std::shared_ptr<const Block>)+sizeof(std::string);
+        const uint64_t maxItems=scratchBudget_/kPerItemAdmissionBytes;
         std::vector<Item> items;
-        items.reserve(16);
-        if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
+        try { items.reserve(static_cast<size_t>((std::min)(uint64_t{16},maxItems))); }
+        catch (...) { error="REAPSELF range directory allocation failed";return false; }
         const uint64_t rangeEnd = offset + bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
