@@ -422,30 +422,21 @@ void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP:
 
 void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Request& req)
 {
-    int threadId = req.arguments.value("threadId", 1000);
-
+    (void)req.arguments.value("threadId", 0);
     json stackFrames = json::array();
-    
-    // Production: query call stack from debugger engine when active
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
-        // Debugger engine integration: retrieve frames for threadId
-        // Frame format: {id, name, source.path, line, column}
-        // Note: Full debugger engine integration requires native debug symbols
-        // For now, return current file/line from IDE state
-        auto [line, col] = m_parentIDE->getCursorPosition();
-        json frame;
-        frame["id"] = 0;
-        frame["name"] = "main";
-        frame["source"]["path"] = m_parentIDE->getDebugCurrentFile();
-        frame["line"] = line;
-        frame["column"] = col;
-        stackFrames.push_back(frame);
+        const auto frames = m_parentIDE->getDebugCallStack();
+        for (size_t i = 0; i < frames.size(); ++i) {
+            json frame;
+            frame["id"] = static_cast<int>(i);
+            frame["name"] = frames[i].function.empty() ? "<unknown>" : frames[i].function;
+            frame["source"]["path"] = frames[i].file;
+            frame["line"] = frames[i].line > 0 ? frames[i].line : 1;
+            frame["column"] = 1;
+            stackFrames.push_back(frame);
+        }
     }
-
-    json body;
-    body["stackFrames"] = stackFrames;
-    body["totalFrames"] = stackFrames.size();
-    
+    json body; body["stackFrames"] = stackFrames; body["totalFrames"] = stackFrames.size();
     sendResponse(client, req.seq, true, body);
 }
 
