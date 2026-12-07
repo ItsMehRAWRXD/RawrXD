@@ -3086,10 +3086,16 @@ static int cmdCapabilities(const std::vector<std::string>& args) {
 
     // Revision the manifest was generated from.
     {
+#ifdef RAWRXD_GIT_REV
+        // Baked at build time from ${CMAKE_SOURCE_DIR} (not runtime ws.root()),
+        // so the revision always reflects the active source checkout.
+        manifest["source_revision"] = std::string(RAWRXD_GIT_REV);
+#else
         CommandResult g = runBoundedCommand("git rev-parse HEAD", ws.root(), 60000);
         std::string rev = g.output;
         while (!rev.empty() && (rev.back() == '\n' || rev.back() == '\r')) rev.pop_back();
         manifest["source_revision"] = g.completed ? rev : "(git unavailable)";
+#endif
     }
 
     // Tools: derived from the live registry.

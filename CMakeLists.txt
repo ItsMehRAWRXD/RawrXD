@@ -6782,6 +6782,13 @@ endif()
 # routing SOURCE_FIXED) when present; otherwise fall back to rawrxd_cli_v2.cpp.
 #
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
+    # Gate2 fix: bake the revision from the ACTIVE source checkout at configure
+    # time (anchored to CMAKE_SOURCE_DIR, never runtime ws.root()=F:\rawrxd).
+    execute_process(
+        COMMAND git -C "${CMAKE_SOURCE_DIR}" rev-parse HEAD
+        OUTPUT_VARIABLE RAWRXD_GIT_REV
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
     add_executable(RawrXD-CLI-V2
         src/rawr_cli.cpp
         src/cli/rawr_cli_lsp.cpp
@@ -6838,6 +6845,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
     # authoritative router to StrataChatSession.
     target_include_directories(RawrXD-CLI-V2 PRIVATE
         ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie)
+    target_compile_definitions(RawrXD-CLI-V2 PRIVATE
+        RAWRXD_GIT_REV="${RAWRXD_GIT_REV}")
     if(TARGET rawrxd_computer_use)
         target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_computer_use)
         target_include_directories(RawrXD-CLI-V2 PRIVATE
