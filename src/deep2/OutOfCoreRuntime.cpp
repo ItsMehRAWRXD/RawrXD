@@ -551,13 +551,13 @@ size_t OutOfCoreRuntime::windowUnbackedDirtyBytes(const std::vector<TensorId>&v)
 size_t OutOfCoreRuntime::windowBackedDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isDirty(id)&&isStorageBacked(id))n+=tensorSize(id);return n;}
 bool OutOfCoreRuntime::canAbortWithoutLoss(const std::vector<TensorId>&v)const{for(auto id:v)if(isDirty(id)&&residency(id)==Residency::VRAM&&!isStorageBacked(id))return false;return true;}
 bool OutOfCoreRuntime::abortWindowChecked(const std::vector<TensorId>&v){if(!canAbortWithoutLoss(v))return false;return abortWindow(v);}
-bool OutOfCoreRuntime::executeWindowDurable(const std::vector<TensorId>&v,Backend b,Residency r){if(!prepareWindowChecked(v,b))return false;for(auto id:v)if(!executePrepared(id)){abortWindow(v);return false;}return retireWindowChecked(v,r);}
+bool OutOfCoreRuntime::executeWindowDurable(const std::vector<TensorId>&v,Backend b,Residency r){if(v.empty()||windowHasDuplicates(v)||!prepareWindowChecked(v,b))return false;for(auto id:v)if(!executePrepared(id)){abortWindowChecked(v);return false;}return retireWindowChecked(v,r);}
 bool OutOfCoreRuntime::certifyRetirement(const std::vector<TensorId>&v,Residency r)const{return windowRetiredTo(v,r)&&windowInvalidTensorIds(v).empty()&&validateAccounting()&&validateBudgets();}
 
 size_t OutOfCoreRuntime::prefetchMaterializationWindow(const std::vector<TensorId>&v,Backend b){auto x=windowMaterializationIds(v,b);return b==Backend::GPU?prefetchGPU(x):prefetchCPU(x);}
 size_t OutOfCoreRuntime::prefetchReuseWindow(const std::vector<TensorId>&v,Backend b){size_t n=0;for(auto id:v)if(additionalBytes(id,b)==0)n+=touch(id)?1:0;return n;}
 bool OutOfCoreRuntime::prefetchWindowChecked(const std::vector<TensorId>&v,Backend b){if(!windowAllPresent(v)||!ensureWindowBudget(v,b))return false;const auto need=windowMaterializationIds(v,b);return (b==Backend::GPU?prefetchGPU(need):prefetchCPU(need))==need.size();}
-std::vector<TensorId> OutOfCoreRuntime::nextWindow(const std::vector<TensorId>&v,size_t p,size_t n)const{if(p>=v.size())return {};const auto e=std::min(v.size(),p+n);return std::vector<TensorId>(v.begin()+p,v.begin()+e);}
+std::vector<TensorId> OutOfCoreRuntime::nextWindow(const std::vector<TensorId>&v,size_t p,size_t n)const{if(p>=v.size()||n==0)return {};const auto e=p+std::min(n,v.size()-p);return std::vector<TensorId>(v.begin()+p,v.begin()+e);}
 std::vector<TensorId> OutOfCoreRuntime::lookaheadWindow(const std::vector<TensorId>&v,size_t p,size_t n)const{return nextWindow(v,p+std::min<size_t>(1,v.size()-std::min(p,v.size())),n);}
 bool OutOfCoreRuntime::prepareLookahead(const std::vector<TensorId>&v,size_t p,size_t n,Backend b){auto x=lookaheadWindow(v,p,n);return x.empty()||prefetchWindowChecked(x,b);}
 size_t OutOfCoreRuntime::materializedLookaheadBytes(const std::vector<TensorId>&v,size_t p,size_t n,Backend b)const{return windowAdditionalBytes(lookaheadWindow(v,p,n),b);}
@@ -599,7 +599,7 @@ size_t OutOfCoreRuntime::orphanDeviceBufferCount()const{size_t n=0;for(auto id:t
 size_t OutOfCoreRuntime::invalidPatchTargetCount()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(const auto&kv:patches_){const auto ti=tensors_.find(kv.second.tensor);if(ti==tensors_.end()||kv.second.offset>ti->second.descriptor.size||kv.second.data.size()>ti->second.descriptor.size-kv.second.offset)++n;}return n;}
 size_t OutOfCoreRuntime::overBudgetBytes()const{size_t n=0;auto ru=ramUsed(),rb=ramBudget(),vu=vramUsed(),vb=vramBudget();if(rb&&ru>rb)n+=ru-rb;if(vb&&vu>vb)n+=vu-vb;return n;}
 bool OutOfCoreRuntime::runtimeCoherent()const{return invariantDeviceResidency()&&invariantAccounting()&&invariantBudgets()&&invariantPatchTargets()&&invariantPinnedTensorsPresent();}
-bool OutOfCoreRuntime::runtimeDurable()const{return invariantNoDirtyNVMe()&&invariantStorageRanges();}
+bool OutOfCoreRuntime::runtimeDurable()const{return dirtyCount()==0&&invariantNoDirtyNVMe()&&invariantStorageRanges();}
 bool OutOfCoreRuntime::certifyRuntimeState()const{return runtimeCoherent()&&runtimeDurable()&&overBudgetBytes()==0;}
 
 } // namespace rawrxd
