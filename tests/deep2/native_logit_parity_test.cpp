@@ -39,6 +39,20 @@ int main() {
     result = Compare(reference, candidate, exact);
     Check(result.valid && !result.passed, "different vectors fail strict thresholds");
     Check(result.worstToken == 0, "worst token is reported");
+    candidate[4]=std::numeric_limits<float>::infinity();
+    result=Compare(reference,candidate,exact);
+    Check(!result.valid && !result.passed && result.worstToken==4 &&
+          result.maxAbs==0.0 && result.rms==0.0 && result.topKMatches==0,
+          "late invalid logit does not expose partial parity metrics");
+    candidate=reference;
+    auto invalidLimits=exact;
+    invalidLimits.maxAbs=-1.0;
+    Check(!Compare(reference,candidate,invalidLimits).valid,
+          "negative parity threshold rejected");
+    invalidLimits=exact;
+    invalidLimits.minCosine=std::numeric_limits<double>::quiet_NaN();
+    Check(!Compare(reference,candidate,invalidLimits).valid,
+          "nonfinite parity threshold rejected");
 
     Check(TopK({2.0f, 3.0f, 3.0f, 1.0f, 4.0f}, 3) ==
           std::vector<std::size_t>{4, 1, 2}, "bounded top-k deterministic ties");
