@@ -110,3 +110,8 @@ add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regressio
 add_test(NAME residency_one_definition
     COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
         -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")
+
+# A healthy fallback must be verified before Auto mode reports failover.
+add_executable(backend_auto_route_regression backend_auto_route_regression.cpp)
+target_include_directories(backend_auto_route_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME backend_auto_route_regression COMMAND backend_auto_route_regression)
