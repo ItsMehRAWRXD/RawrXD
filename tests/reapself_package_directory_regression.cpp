@@ -166,6 +166,30 @@ bool rereadsWithoutCache(const std::filesystem::path& path,
     reader.close();
     return decodedRepeatedly;
 }
+bool packageWriterRoundTrip(const std::filesystem::path& path) {
+    std::vector<uint8_t> source(4096);
+    for (size_t i = 0; i < source.size(); ++i)
+        source[i] = static_cast<uint8_t>((i * 73u + i / 7u + 19u) & 0xffu);
+    Deep2::ReapSelf::Encoder encoder;
+    encoder.encodeBlock(source.data(), static_cast<uint32_t>(source.size()));
+    const std::string metadata =
+        "{\\"tensors\\":[{\\"name\\":\\"tensor\\",\\"offset\\":0,"
+        "\\"bytes\\":4096,\\"type\\":0,\\"dimensions\\":[4096]}]}";
+    std::string error;
+    const std::vector<Deep2::ReapSelf::PackageTensorEntry> tensors{{"tensor", 0, 1}};
+    if (!Deep2::ReapSelf::PackageWriter::write(path.string(), metadata, tensors,
+            encoder.payload, encoder.records, error)) return false;
+    Deep2::ReapSelf::PackageReader reader;
+    if (!reader.open(path.string(), error)) return false;
+    std::vector<uint8_t> decoded(source.size());
+    const bool readOk = reader.readLogicalRange(0, decoded.size(), decoded.data(), error);
+    reader.close();
+    if (!readOk || decoded != source) return false;
+    // Existing destinations must be refused, never overwritten.
+    return !Deep2::ReapSelf::PackageWriter::write(path.string(), metadata, tensors,
+        encoder.payload, encoder.records, error);
+}
+
 bool crossBlockRangeWithinScratchBudget(const std::filesystem::path& path) {
     constexpr uint32_t blockBytes = 32768;
     constexpr uint64_t rangeOffset = blockBytes - 1;
@@ -302,6 +326,10 @@ int main() {
 
     check("valid-utf8-tensor-name-accepted", writePackage(path,
         {{"t\xc3\xa9nso", 0, 1}}, oneByte, oneRecord) && opens(path, true));
+
+    const auto writerPath = root / (stem + "-writer.reapsc");
+    check("production-package-writer-reader-roundtrip", packageWriterRoundTrip(writerPath));
+    { std::error_code ec; std::filesystem::remove(writerPath, ec); }
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
