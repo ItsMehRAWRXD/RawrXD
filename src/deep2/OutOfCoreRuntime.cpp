@@ -424,4 +424,20 @@ size_t OutOfCoreRuntime::executableCount(Backend b)const{size_t n=0;for(auto id:
 size_t OutOfCoreRuntime::admittedCount(Backend b)const{size_t n=0;for(auto id:tensorIds())n+=admit(id,b)?1:0;return n;}
 bool OutOfCoreRuntime::validateAllTensors()const{for(auto id:tensorIds())if(!validateTensor(id)||!validateStorageRange(id))return false;return validateAccounting()&&validateBudgets();}
 
+bool OutOfCoreRuntime::retireWindow(const std::vector<TensorId>&v,Residency r){bool ok=true;for(auto id:v)ok=retireAfterExecution(id,r)&&ok;unpinWindow(v);return ok;}
+bool OutOfCoreRuntime::executeWindow(const std::vector<TensorId>&v,Backend b,Residency r){if(!prepareWindow(v,b))return false;for(auto id:v)if(!executePrepared(id)){unpinWindow(v);return false;}return retireWindow(v,r);}
+bool OutOfCoreRuntime::touchWindow(const std::vector<TensorId>&v){for(auto id:v)if(!touch(id))return false;return true;}
+bool OutOfCoreRuntime::validateWindow(const std::vector<TensorId>&v)const{for(auto id:v)if(!validateTensor(id))return false;return true;}
+bool OutOfCoreRuntime::windowCoherent(const std::vector<TensorId>&v)const{for(auto id:v)if(!coherent(id))return false;return true;}
+size_t OutOfCoreRuntime::windowResidentBytes(const std::vector<TensorId>&v,Residency r)const{size_t n=0;for(auto id:v)if(residency(id)==r)n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::windowDirtyBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isDirty(id))n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::windowPinnedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isPinned(id))n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::windowStorageBackedBytes(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(isStorageBacked(id))n+=tensorSize(id);return n;}
+bool OutOfCoreRuntime::flushWindow(const std::vector<TensorId>&v){return flushDirtyWindow(v);}
+bool OutOfCoreRuntime::patchWindow(const std::vector<TensorId>&v){for(auto id:v)if(!patchAndSync(id))return false;return true;}
+bool OutOfCoreRuntime::reloadWindow(const std::vector<TensorId>&v){for(auto id:v)if(!reloadAndPatch(id))return false;return true;}
+bool OutOfCoreRuntime::ensureWindowRAM(const std::vector<TensorId>&v){for(auto id:v)if(!ensureRAM(id))return false;return true;}
+bool OutOfCoreRuntime::ensureWindowVRAM(const std::vector<TensorId>&v){for(auto id:v)if(!ensureVRAM(id))return false;return true;}
+bool OutOfCoreRuntime::ensureWindowNVMe(const std::vector<TensorId>&v){for(auto id:v)if(!ensureNVMe(id))return false;return true;}
+
 } // namespace rawrxd
