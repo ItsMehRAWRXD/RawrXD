@@ -24,3 +24,10 @@ foreach(test_name IN ITEMS
     endif()
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
+
+add_executable(arch_witness_regression
+    arch_witness_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/ArchCertAuthority.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/MlaCertAuthority.cpp")
+target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
