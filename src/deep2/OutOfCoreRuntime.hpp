@@ -360,7 +360,22 @@ public:
     size_t incoherentCount() const;
     size_t executableCount(Backend backend) const;
     size_t admittedCount(Backend backend) const;
-    bool validateAllTensors() const;
+    bool validateAllTensors() const;\n    size_t pinMany(const std::vector<TensorId>& ids);
+    size_t unpinMany(const std::vector<TensorId>& ids);
+    size_t touchMany(const std::vector<TensorId>& ids);
+    size_t ensureRAMMany(const std::vector<TensorId>& ids);
+    size_t ensureVRAMMany(const std::vector<TensorId>& ids);
+    size_t ensureNVMeMany(const std::vector<TensorId>& ids);
+    size_t persistMany(const std::vector<TensorId>& ids);
+    size_t safeEvictMany(const std::vector<TensorId>& ids);
+    size_t coherentMany(const std::vector<TensorId>& ids) const;
+    size_t validateMany(const std::vector<TensorId>& ids) const;
+    size_t patchAndSyncMany(const std::vector<TensorId>& ids);
+    size_t reloadAndPatchMany(const std::vector<TensorId>& ids);
+    size_t prepareMany(const std::vector<TensorId>& ids, Backend backend);
+    size_t executePreparedMany(const std::vector<TensorId>& ids);
+    size_t retireMany(const std::vector<TensorId>& ids, Residency target);
+
 
     bool pinWindow(const std::vector<TensorId>& ids);
     bool unpinWindow(const std::vector<TensorId>& ids);
