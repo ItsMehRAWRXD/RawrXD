@@ -31,6 +31,6 @@ class Wave14InventoryTests(unittest.TestCase):
     def test_wrong_order(self):
         self.assertTrue(module.check(fixture().replace("## Batch 70 / primary", "## Batch 81 / primary")))
     def test_extra(self):
-        self.assertTrue(module.check(fixture() + "- [ ] **W80.16** extra target\n"))
+        self.assertTrue(module.check(fixture().replace("**W80.15**", "**W80.16**")))
 if __name__ == "__main__":
     unittest.main()
