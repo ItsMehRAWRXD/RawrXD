@@ -2371,9 +2371,7 @@ public:
                 bool gpuOk=false;
                 try { gpuOk=gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes); } catch (...) { gpuOk=false; }
                 if (gpuOk) {
-                    entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
-                    entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
-                    // D10-G: optional byte-exact validation vs CPU reference.
+                    // Count only byte-exact GPU output as accepted execution.
                     // Until native entropy parity is established, never trust unverified GPU bytes.
                     {
                         std::vector<uint8_t> ref;
@@ -2391,6 +2389,8 @@ public:
                             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes);
                         }
                     }
+                    entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
+                    entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
                     return true;
                 }
                 entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
