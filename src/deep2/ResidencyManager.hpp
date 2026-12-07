@@ -17,6 +17,7 @@
 #include <future>
 #include <chrono>
 #include <algorithm>
+#include <optional>
 
 namespace Deep2 {
 
@@ -167,6 +168,8 @@ public:
     // ── Release ──────────────────────────────────────────────────────
     // Release one lease on a tensor.
     bool ReleaseTensor(const std::string& name);
+    // Checked release: a stale mapping generation cannot decrement a new pin.
+    bool ReleaseTensor(const std::string& name, uint64_t generation);
 
     // ── Validation ───────────────────────────────────────────────────
     // Validate that a pointer + generation is still valid.
@@ -246,6 +249,8 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
+    bool ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation);
+
     // Internal helpers (mutex_ held by caller)
     bool EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers);
     bool MapTensor(const std::string& name, ResidentTensor& entry);
@@ -295,7 +300,7 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
 
 inline void ResidencyLease::release() {
     if (mgr_ && !name_.empty()) {
-        mgr_->ReleaseTensor(name_);
+        mgr_->ReleaseTensor(name_, generation_);
         mgr_ = nullptr;
         data_ = nullptr;
         bytes_ = 0;

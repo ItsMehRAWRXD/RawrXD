@@ -333,6 +333,16 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
 // ============================================================================
 bool ResidencyManager::ReleaseTensor(const std::string& name)
 {
+    return ReleaseTensorImpl(name, std::nullopt);
+}
+
+bool ResidencyManager::ReleaseTensor(const std::string& name, uint64_t generation)
+{
+    return ReleaseTensorImpl(name, generation);
+}
+
+bool ResidencyManager::ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation)
+{
     DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
@@ -351,6 +361,12 @@ bool ResidencyManager::ReleaseTensor(const std::string& name)
     }
 
     ResidentTensor& entry = resIt->second;
+    if (generation && entry.generation != *generation)
+    {
+        observers.add(cbOnStaleLease_);
+        ResidencyCounters::OnStaleLease();
+        return false;
+    }
     if (entry.leaseCount == 0)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: double release '%s'\n", name.c_str());
