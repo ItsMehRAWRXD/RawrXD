@@ -14,11 +14,28 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$Exe,
-    [string]$Commit = (& git -C F:\rawrxd rev-parse HEAD 2>$null)
+    [string]$Commit
 )
 $ErrorActionPreference = "Stop"
 
-if (-not (Test-Path -LiteralPath $Exe)) { throw "exe not found: $Exe" }
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
+if ($env:OS -ne 'Windows_NT') { throw 'Native GUI acceptance requires interactive Windows' }
+# An operator-provided commit label must never certify a different tree.
+# Git HEAD describes the checkout used for the smoke, not proof of executable provenance.
+$checkoutCommit = (& git -C $root rev-parse --verify HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or ([string]$checkoutCommit).Trim() -cnotmatch '^[0-9a-fA-F]{40}$') {
+    throw 'GUI acceptance cannot identify the checkout source commit SHA'
+}
+$checkoutCommit = ([string]$checkoutCommit).Trim().ToLowerInvariant()
+if (-not $PSBoundParameters.ContainsKey('Commit')) { $Commit = $checkoutCommit }
+$Commit = ([string]$Commit).Trim().ToLowerInvariant()
+if ($Commit -cnotmatch '^[0-9a-f]{40}$') {
+    throw 'GUI acceptance requires a full source commit SHA'
+}
+if ($Commit -cne $checkoutCommit) {
+    throw 'GUI acceptance source commit does not match checkout HEAD'
+}
+if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "exe not found: $Exe" }
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Exe).Hash
 $results = New-Object System.Collections.Generic.List[object]
 function Rec($suite,$name,$status,$detail){ $results.Add([pscustomobject]@{suite=$suite;name=$name;status=$status;detail=$detail}) }
@@ -40,6 +57,10 @@ function Launch { param($exe) $p=Start-Process -FilePath $exe -PassThru; Start-S
 # ---- GUI-EDIT: startup + gutter 5501 present & visible ----
 $p = Launch $Exe
 if ($p.HasExited) { Rec "GUI-EDIT" "startup" "FAIL" "exited early code=$($p.ExitCode)" }
+elseif ($p.MainWindowHandle -eq [IntPtr]::Zero) {
+  Rec "GUI-EDIT" "startup" "FAIL" "process alive but no top-level GUI window"
+  Stop-Process -Id $p.Id -Force
+}
 else {
   Rec "GUI-EDIT" "startup" "PASS" "title=$($p.MainWindowTitle)"
   $kids = [GA]::Children($p.MainWindowHandle)
@@ -62,5 +83,13 @@ $fail = ($results | Where-Object status -eq 'FAIL').Count
 $ni   = ($results | Where-Object status -eq 'NOT_IMPLEMENTED').Count
 $results | Format-Table -Auto
 "EXE_SHA256=$sha"; "SOURCE_COMMIT=$Commit"; "PASS=$pass FAIL=$fail NOT_IMPLEMENTED=$ni"
-if ($fail -gt 0) { exit 1 }
+if ($fail -gt 0) {
+  "RAWRXD_GUI_ACCEPTANCE=FAIL"
+  exit 1
+}
+if ($ni -gt 0 -or $pass -eq 0) {
+  "RAWRXD_GUI_ACCEPTANCE=HELD"
+  exit 3
+}
+"RAWRXD_GUI_ACCEPTANCE=PASS"
 exit 0

@@ -90,6 +90,8 @@ public:
         if (it == resident_.end()) { history_.erase(id); return true; }
         if (it->second.refcount || it->second.pending) return false;
         auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
+        if ((it->second.device == -1 && slot.ramUsed < it->second.bytes) ||
+            (it->second.device != -1 && slot.vramUsed < it->second.bytes)) return false;
         if (it->second.device == -1) slot.ramUsed -= it->second.bytes;
         else slot.vramUsed -= it->second.bytes;
         lru_.erase(it->second.lru);
@@ -106,7 +108,8 @@ public:
     int admit(const BlockId& id, size_t bytes, int preferredDevice, uint64_t* generationOut=nullptr, bool hostOnly=false) {
         std::lock_guard<std::mutex> lk(mu_);
         if(generationOut)*generationOut=0;
-        if (!bytes) return -2;
+        // Zero is the unbound package sentinel, not a legitimate shared model identity.
+        if (!bytes || !id.packageId) return -2;
         auto it = resident_.find(id);
         if (it != resident_.end()) {
             if ((hostOnly&&it->second.device!=-1)||it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
@@ -123,14 +126,25 @@ public:
         int dev = chooseDeviceLocked(bytes, preferredDevice, hostOnly);
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
+        // Advance identities only after a successful allocation and map insert.
+        // An allocator failure must not consume an epoch or leave a phantom LRU.
+        const uint64_t nextGeneration = generation_ + 1;
+        const uint64_t nextClock = clock_ == (std::numeric_limits<uint64_t>::max)()
+                                 ? clock_ : clock_ + 1;
         lru_.push_front(id);
-        if(clock_!=(std::numeric_limits<uint64_t>::max)())++clock_;
         try {
-            resident_.emplace(id, ResidentEntry{id, bytes, 1, clock_, 1, false, dev, lru_.begin(), ++generation_});
+            const auto added = resident_.emplace(id, ResidentEntry{id, bytes, 1, nextClock,
+                                    1, false, dev, lru_.begin(), nextGeneration});
+            if (!added.second) {
+                lru_.pop_front();
+                return -2;
+            }
         } catch (...) {
             lru_.pop_front();
             throw;
         }
+        generation_ = nextGeneration;
+        clock_ = nextClock;
         if (dev == -1) slot.ramUsed += bytes; else slot.vramUsed += bytes;
         if(generationOut)*generationOut=generation_;
         return dev;
@@ -218,12 +232,37 @@ public:
         enforceBudgetsLocked();
     }
 
+    // In memoryless inference, do not persist per-token speculative
+    // access history across calls. Resident allocations and live leases are
+    // intentionally unaffected by this metadata-only switch.
+    void setMemorylessAccessTracking(bool enabled) {
+        std::lock_guard<std::mutex> lk(mu_);
+        memorylessAccessTracking_ = enabled;
+        if (enabled) {
+            history_.clear();
+            packageTrace_.clear();
+        }
+    }
+
+    bool memorylessAccessTracking() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return memorylessAccessTracking_;
+    }
+
+    size_t speculativeHistoryEntries() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return history_.size() + packageTrace_.size();
+    }
+
     // G08: per-package speculative next-block prediction. The earlier
     // implementation always returned id.recordIndex (the block just read),
     // making predictive prefetch ineffective. No prediction reserves memory.
     // Zero means "no prediction"; positive strides up to 16 are bounded.
     uint64_t recordAccess(const BlockId& id) {
+        // Never keep speculative model history without an immutable package key.
+        if (!id.packageId) return 0;
         std::lock_guard<std::mutex> lk(mu_);
+        if (memorylessAccessTracking_) return 0;
         if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)
             history_.erase(history_.begin());
         auto& hist = history_[id];
@@ -346,13 +385,17 @@ public:
         const auto& e = it->second;
         if (!generation || e.generation != generation || e.refcount || e.pending)
             return false;
+        if (e.device < -1 || (e.device >= 0 && static_cast<size_t>(e.device) >= devices_.size()))
+            return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if ((e.device == -1 && e.bytes > slot.ramUsed) ||
+            (e.device >= 0 && e.bytes > slot.vramUsed)) return false;
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
         resident_.erase(it);
         history_.erase(id);
-        ++evictions_;
+        if (evictions_ != UINT64_MAX) ++evictions_;
         return true;
     }
 
@@ -643,6 +686,7 @@ private:
     static constexpr size_t MaxHistoryEntries = 4096;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
     std::unordered_map<uint64_t, std::list<uint64_t>> packageTrace_;
+    bool memorylessAccessTracking_ = false;
     uint64_t generation_ = 0;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;

@@ -8,7 +8,10 @@ int main(){
     check(ByteSize({2048,7168,384},256,210,n)&&n==uint64_t(8)*210*7168*384,"Kimi Q6_K packed rows");
     check(ByteSize({7168,384},1,4,n)&&n==7168ull*384*4,"F32 router rows");
     check(!ByteSize({255,2},256,144,n),"partial quantization row rejected");
-    n=777; check(!ByteSize({255,2},256,144,n)&&n==0,"invalid row clears byte-size output");
+    n=777;
+    check(!ByteSize({255,2},256,144,n)&&n==0,"invalid byte geometry clears output");
+    n=777;
+    check(!Mul(UINT64_MAX,2,n)&&n==0,"overflow multiplication clears output");
     check(!ByteSize({0,2},256,144,n)&&!ByteSize({256,0},256,144,n),"zero dimensions rejected");
     check(!ByteSize({UINT64_MAX},1,4,n),"row overflow rejected");
     check(!ByteSize({256,UINT64_MAX},256,144,n),"outer dimension overflow rejected");
@@ -17,8 +20,10 @@ int main(){
     check(SliceStride({384},1,4,1536,n)&&n==4,"scalar expert bias stride");
     check(!SliceStride({256},256,144,144,n),"packed bias cannot be split into scalar experts");
     check(!SliceStride({256,8},256,144,1151,n),"incorrect source byte count rejected");
-    n=777; check(!SliceStride({256,8},256,144,1151,n)&&n==0,"invalid slice clears stride output");
-    n=777; check(!SliceStride({256},256,144,144,n)&&n==0,"packed bias failure clears stride");
+    n=777;
+    check(!SliceStride({256,8},256,144,1151,n)&&n==0,"invalid stride clears output");
+    n=777;
+    check(!SliceStride({256},256,144,144,n)&&n==0,"quantized one-dimensional stride clears output");
     check(LayerIndex("blk.59.ffn_gate_exps.weight",layer)&&layer==59,"valid layer index");
     check(!LayerIndex("blk.0..attn_q",layer),
           "empty layer name component rejected");
@@ -29,10 +34,11 @@ int main(){
     check(!LayerIndex("blk.059.attn_q.weight",layer),"nonzero layer aliases rejected");
     check(!LayerIndex("blk.00001.attn_q.weight",layer),"long leading-zero layer rejected");
     check(!LayerIndex("blk.1junk.ffn_up_exps.weight",layer),"numeric prefix rejected");
-    check(!LayerIndex("blk.1.attn..weight",layer),"interior empty tensor suffix rejected");
-    check(!LayerIndex("blk.1.attn_q.",layer),"trailing separator tensor suffix rejected");
-    layer=777; check(!LayerIndex("blk.1..attn",layer)&&layer==0,"bad layer clears parsed layer output");
-    check(LayerIndex("blk.1.attn_q.weight",layer)&&layer==1,"normal dotted tensor suffix preserved");
+    layer=77;
+    check(!LayerIndex("blk.1..attn_q",layer)&&layer==0,"malformed layer clears output");
+    check(!LayerIndex("blk.1.attn..weight",layer),"interior empty suffix rejected");
+    check(!LayerIndex("blk.1.attn_q.",layer),"trailing separator suffix rejected");
+    check(LayerIndex("blk.1.attn_q.weight",layer)&&layer==1,"canonical nested suffix remains valid");
     check(!LayerIndex("blk.-1.ffn_up_exps.weight",layer),"negative layer rejected");
     check(!LayerIndex("blk.4294967296.ffn_down_exps.weight",layer),"wrapped layer rejected");
     check(!LayerIndex("blk.4294967295.x",layer)&&!LayerIndex("blk..x",layer)&&!LayerIndex("blk.1.",layer),"invalid layer sentinels rejected");

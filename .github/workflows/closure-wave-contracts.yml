@@ -37,6 +37,8 @@ on:
       - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_launcher_compatibility.ps1'
+      - 'scripts/gui_acceptance.ps1'
+      - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -46,7 +48,12 @@ on:
       - 'scripts/check_ide_source_encoding.ps1'
       - 'scripts/test_ide_source_encoding.ps1'
       - 'scripts/test_deep2_release_evidence.ps1'
+      - 'scripts/test_release_integrity_revision.ps1'
+      - 'scripts/release_integrity.ps1'
+      - 'src/ide_window.cpp'
       - '.github/workflows/closure-wave-contracts.yml'
+  workflow_dispatch:
+    # Deliberate, immutable-SHA verification independent of rapid branch pushes.
   pull_request:
     paths:
       - 'src/deep2/**'
@@ -72,6 +79,8 @@ on:
       - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_launcher_compatibility.ps1'
+      - 'scripts/gui_acceptance.ps1'
+      - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -79,10 +88,11 @@ on:
       - 'tests/reap_tensor_bounds_test.cpp'
       - 'scripts/verify_deep2_release_evidence.ps1'
       - 'scripts/check_ide_source_encoding.ps1'
-# Superseded branch pushes should not queue obsolete expensive validation runs.
+# Preserve explicitly requested release verification, even if newer
+# commits land. Push/PR supersession can still cancel obsolete runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   native-contracts:
@@ -124,6 +134,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test_launcher_compatibility.ps1
+      - name: Verify interactive GUI acceptance cannot falsely certify skipped tests
+        shell: pwsh
+        run: ./scripts/test_gui_acceptance_gate.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
@@ -137,6 +150,7 @@ jobs:
             './scripts/verify_deep2_release_evidence.ps1',
             './scripts/release_integrity.ps1',
             './scripts/test_deep2_release_evidence.ps1',
+            './scripts/test_release_integrity_revision.ps1',
             './scripts/test_startup_launcher.ps1',
             './scripts/test_canonical_launcher.ps1',
             './STARTUP.ps1'
@@ -154,6 +168,9 @@ jobs:
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Exercise source-bound release artifact and receipt controls
+        shell: pwsh
+        run: ./scripts/test_release_integrity_revision.ps1
       - name: Exercise historical fallback precedence
         shell: pwsh
         run: ./scripts/test_startup_fallback.ps1

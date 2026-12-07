@@ -961,8 +961,19 @@ struct StreamingDecoder {
                 uint64_t baseLo=0, basePo=0;
                 uint32_t baseDec=0, baseEb=0, baseRef=0;
                 Enc baseEnc{};
-                if (!readRecord(ref,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
-                    baseDec!=dec) return fail();
+                // Admission must enforce the same 64-hop dictionary bound
+                // as resolve(), rather than accepting packages no reader can
+                // reconstruct. Every hop points to an earlier record.
+                uint64_t target = ref;
+                unsigned hops = 1;
+                for (;;) {
+                    if (!readRecord(target,baseLo,basePo,baseDec,baseEb,baseRef,baseEnc) ||
+                        baseDec!=dec) return fail();
+                    if (baseEnc!=Enc::Dictionary) break;
+                    if (hops>=64 || baseEb!=0 || baseRef>=target) return fail();
+                    target=baseRef;
+                    ++hops;
+                }
             }
             expectedLogical+=dec;
             expectedPayload+=eb;
@@ -1183,6 +1194,9 @@ public:
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
+        // Keep the residency scheduler's speculative metadata policy
+        // consistent with package-only memoryless reconstruction.
+        beaconism_.setMemorylessAccessTracking(memoryless_);
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = !memoryless_ && dc[0] == '1' && dc[1] == '\0';
@@ -1200,6 +1214,9 @@ public:
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
+        // This reader's scheduler uses record keys scoped to its own package.
+        // Retire the prior package's speculation before another file is opened.
+        beaconism_.forgetPackagePrediction(0);
         if (fileGeneration_) {
             auto& slot=threadPackageSlot();
             if (slot.generation.lock()==fileGeneration_) slot.reset();

@@ -6,7 +6,7 @@
 
 namespace Deep2 { namespace ReapBounds {
 inline bool Mul(uint64_t a,uint64_t b,uint64_t& out) noexcept {
-    if (a && b>UINT64_MAX/a) return false;
+    if (a && b>UINT64_MAX/a) { out=0; return false; }
     out=a*b;return true;
 }
 // Persisted GGUF rows contain whole quantization blocks. No implicit padding
@@ -34,8 +34,9 @@ inline bool LayerIndex(std::string_view name,uint32_t& layer) noexcept {
     const auto end=name.find('.',4);
     if(end==std::string_view::npos||end==4||end+1==name.size())return false;
     // The tensor suffix is a nonempty name, not another separator.
-    const auto suffix=name.substr(end+1);
-    if(suffix.front()=='.'||suffix.back()=='.'||suffix.find("..")!=std::string_view::npos) return false;
+    const auto suffix = name.substr(end + 1);
+    if (suffix.front() == '.' || suffix.back() == '.' ||
+        suffix.find("..") != std::string_view::npos) return false;
     // Canonical layer IDs must not alias (blk.01 and blk.1).
     if(end>5 && name[4]=='0')return false;
     uint32_t n=0;

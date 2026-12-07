@@ -28,27 +28,29 @@ int main() {
     la.release();
     lb.release();
     check(m.GetActiveLeaseCount()==0,"both leases released");
-    // Blocked Reset/Shutdown must not destroy a live caller-owned lease.
+    // A live caller-owned pin blocks reset/shutdown without invalidating bytes.
     auto pinned = m.AcquireLease("x");
-    check(pinned.valid(), "new pin acquired");
+    check(pinned.valid(),"pinned lease acquired");
     m.Reset();
     check(m.GetRegisteredTensorCount()==1 && m.GetActiveLeaseCount()==1,
-          "reset with pin preserves live resident and source descriptor");
-    check(pinned.valid() && pinned.data() && static_cast<unsigned char*>(pinned.data())[7]==99,
-          "reset cannot invalidate pinned bytes");
+          "reset refuses live pin without losing descriptor");
+    check(pinned.valid() && pinned.data() &&
+          static_cast<unsigned char*>(pinned.data())[7]==99,
+          "failed reset preserves immutable mapped bytes");
     m.Shutdown();
     check(m.GetRegisteredTensorCount()==1 && m.GetActiveLeaseCount()==1,
-          "blocked shutdown preserves registrations and pinned lease");
-    auto afterBlockedShutdown=m.AcquireAsync("x").get();
-    check(afterBlockedShutdown.valid(), "blocked shutdown reopens async admission");
-    afterBlockedShutdown.release();
+          "blocked shutdown retains pin and descriptor");
+    auto afterBlocked=m.AcquireAsync("x").get();
+    check(afterBlocked.valid(),"blocked shutdown reopens async admission");
+    afterBlocked.release();
     pinned.release();
     m.Reset();
     check(m.GetRegisteredTensorCount()==1 && m.GetActiveLeaseCount()==0 &&
-          m.GetCurrentResidentBytes()==0, "completed reset retains source and frees windows");
-    check(m.CancelQueuedAsync(), "cancel epoch remains available after reset");
+          m.GetCurrentResidentBytes()==0,
+          "successful reset keeps registration but retires mapping");
+    check(m.CancelQueuedAsync(),"cancel epoch with active registration");
     auto afterCancel=m.AcquireAsync("x").get();
-    check(afterCancel.valid(), "new async request after epoch cancellation succeeds");
+    check(afterCancel.valid(),"cancel epoch does not disable future requests");
     afterCancel.release();
     check(m.PrefetchAsync("x"),"schedule prefetch before shutdown");
     m.Shutdown();

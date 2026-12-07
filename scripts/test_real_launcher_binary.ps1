@@ -9,13 +9,14 @@ $ErrorActionPreference='Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
 $build = if ([IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $root $BuildDir }
 $launcher = Join-Path $root 'STARTUP.ps1'
-$native = & $launcher -Mode $Mode -BuildDir $build -ResolveOnly
+$hostExe = (Get-Process -Id $PID).Path
+$native = & $hostExe -NoProfile -File $launcher -Mode $Mode -BuildDir $build -ResolveOnly
 if ($LASTEXITCODE -ne 0 -or @($native).Count -ne 1) {
     throw "Native $Mode launcher resolution failed for $build"
 }
 $selected = [string]$native
 $verified = Join-Path $PSScriptRoot 'verify_native_binary.ps1'
-& $verified -ExePath $selected -Arch $Arch
+& $hostExe -NoProfile -File $verified -ExePath $selected -Arch $Arch
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "RAWRXD_REAL_LAUNCHER_BINARY=PASS ($Mode)"
 exit 0

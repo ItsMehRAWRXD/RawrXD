@@ -1805,6 +1805,13 @@ endif()
 
 find_program(GLSLC_EXECUTABLE NAMES glslc
     HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+# The entropy dispatch ABI now includes an explicit status buffer. A Vulkan
+# build cannot safely reuse the old prebuilt two-descriptor SPIR-V image.
+if(ENABLE_VULKAN AND NOT GLSLC_EXECUTABLE)
+    message(FATAL_ERROR
+        "Deep2 Vulkan requires glslc to rebuild REAPSELF entropy shader with completion status ABI")
+endif()
+
 # Generate the argmax fixture's actual runtime shader before linking the test.
 if(TARGET deep2_argmax_fixtures)
     set(_deep2_argmax_source "${CMAKE_SOURCE_DIR}/src/deep2/shaders/deep2_argmax.comp")

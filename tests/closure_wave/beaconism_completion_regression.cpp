@@ -10,6 +10,22 @@ int main() {
     BlockId a{1,0}, b{1,1};
     int failures=0;
     auto check=[&](bool ok,const char* n){if(!ok){std::fprintf(stderr,"FAIL %s\n",n);++failures;}};
+    // BEA-01 / BEA-02: unbound source/package identities may not alias
+    // another model's resident data or predictor history.
+    ResidencyScheduler unbound;
+    check(unbound.configureHostBudget(4096),"unbound budget");
+    const BlockId invalid{0,77};
+    uint64_t rejectedGeneration=1234;
+    check(unbound.admit(invalid,128,-1,&rejectedGeneration,true)==-2 &&
+          rejectedGeneration==0,"unbound package identity rejected");
+    check(unbound.hostResidentBytes()==0 && unbound.residentBytes()==0,
+          "unbound identity leaves no residency accounting");
+    check(!unbound.locate(invalid).found,"unbound identity never becomes observable");
+    check(unbound.recordAccess(invalid)==0,"unbound predictor cannot retain transition");
+    check(unbound.admit(a,128,-1,&rejectedGeneration,true)==-1 &&
+          rejectedGeneration!=0,"bound package identity admitted");
+    check(unbound.releaseTemporaryHost(a,rejectedGeneration),
+          "bound package identity fully released");
     check(scheduler.admit(a,4096,0)==0,"initial admission");
     auto old=scheduler.locate(a);
     check(old.found && old.generation!=0,"generation observed");
@@ -134,5 +150,31 @@ int main() {
     check(batch.collapseRetired({{a,gA},{b,gB}}),"two valid retirements committed");
     check(batch.hostResidentBytes()==0&&batch.residentBytes()==0,
           "batch retirement clears complete accounting");
+    ResidencyScheduler transactional;
+    transactional.addDevice("budget",64,0);
+    uint64_t firstEpoch=0,secondEpoch=0;
+    BlockId firstBlock{901,1},blockedBlock{901,2};
+    check(transactional.admit(firstBlock,64,0,&firstEpoch)==0 && firstEpoch>0,
+          "transactional first reservation");
+    check(transactional.admit(blockedBlock,64,0,&secondEpoch)==-2 && secondEpoch==0,
+          "denied admission never publishes a generation");
+    check(transactional.accountingSnapshot().reconciled,
+          "denied admission leaves residency accounting reconciled");
+    check(!transactional.vegetate(firstBlock),
+          "pinned reservation cannot be retired by idle heartbeat");
+    check(transactional.releaseGeneration(firstBlock,firstEpoch),
+          "release active generation");
+    check(transactional.retireGeneration(firstBlock,firstEpoch),
+          "retire exact generation");
+    check(transactional.admit(blockedBlock,64,0,&secondEpoch)==0 &&
+          secondEpoch==firstEpoch+1,
+          "recovered admission uses next epoch without a gap");
+    check(transactional.releaseGeneration(blockedBlock,secondEpoch),
+          "release recovered generation");
+    check(transactional.vegetate(blockedBlock),
+          "unreferenced idle reservation can retire");
+    check(transactional.accountingSnapshot().reconciled &&
+          transactional.residentBytes()==0,
+          "idle retirement is fully reconciled");
     return failures?1:0;
 }

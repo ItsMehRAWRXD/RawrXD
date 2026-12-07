@@ -414,8 +414,9 @@ inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
     return ResidencyLease();
 }
 
-// AcquireAsync is defined once in ResidencyManager.cpp so both the manager
-// and its CTest clients use the same bounded, exception-accounted worker path.
+// AcquireAsync is intentionally defined only in ResidencyManager.cpp.
+// Having a second inline body here causes redefinition in the native
+// residency regression and diverging worker/shutdown behavior.
 
 } // namespace Deep2
 
