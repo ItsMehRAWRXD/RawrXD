@@ -404,20 +404,20 @@ static int verifyModelShards(const std::string& firstPath,
         totalBytes += record.bytes;
         records.push_back(std::move(record));
     }
-    const bool loaderCountMatches = loader.shardCount() == records.size();
+    const bool loaderCountMatches = loader.shardCount() == recordCount;
     allValid = allValid && loaderCountMatches && !records.empty();
 
     std::ostringstream out;
     out << "{\"schema\":\"reap.model_shard_verification_001\","
         << "\"model_first_shard\":" << json_quote(firstPath) << ','
-        << "\"shards\":" << records.size() << ','
+        << "\"shards\":" << recordCount << ','
         << "\"loader_shards\":" << loader.shardCount() << ','
         << "\"loader_tensors\":" << loader.tensorCount() << ','
         << "\"total_bytes\":" << totalBytes << ','
         << "\"hash_scope\":\"" << (structuralOnly ? "none_structural_only" : "all_shards_sha256") << "\","
         << "\"all_shards_present\":" << (allValid ? "true" : "false") << ','
         << "\"originals_unchanged\":true,\"records\":[";
-    for (size_t i = 0; i < records.size(); ++i) {
+    for (size_t i = 0; i < recordCount; ++i) {
         if (i) out << ',';
         const auto& r = records[i];
         out << "{\"index\":" << (i + 1)
@@ -2676,7 +2676,7 @@ static int selfContained(int argc, char** argv) {
                           << " detail=" << ex.what() << "\\n";
                 return 5;
             }
-            if (blockEncoder.records.size() != 1 ||
+            if (blockEncoder.recordCount != 1 ||
                 blockEncoder.records[0].decodedBytes != chunk ||
                 blockEncoder.records[0].payloadOffset > blockEncoder.payload.size() ||
                 blockEncoder.records[0].encodedBytes >
@@ -2780,27 +2780,53 @@ static int selfContained(int argc, char** argv) {
             return 5;
         }
     }
-    // Write records. The wire format stores a 32-bit record count.
-    if (records.size() > UINT32_MAX) {
-        std::cerr << "REAP_SELFCONTAINED_RECORD_COUNT_LIMIT\n";
+    // Publish the fixed-width record directory from a disk spool. This keeps
+    // RAM independent of the number of encoded blocks in the model.
+    if (recordCount > UINT32_MAX || recordCount > UINT64_MAX / 29 ||
+        payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
+        std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_LIMIT\\n";
         return 4;
     }
-    // Ensure the payload position is representable by the stream API.
-    if (payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
-        std::cerr << "REAP_SELFCONTAINED_PAYLOAD_OFFSET_LIMIT\n";
-        return 4;
+    recordSpool.flush();
+    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_FLUSH_FAILED\\n"; return 5; }
+    recordSpool.close();
+    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_CLOSE_FAILED\\n"; return 5; }
+    std::error_code spoolSizeError;
+    const uint64_t expectedSpoolBytes = recordCount * 29;
+    const uint64_t actualSpoolBytes = fs::file_size(recordSpoolPath, spoolSizeError);
+    if (spoolSizeError || actualSpoolBytes != expectedSpoolBytes) {
+        std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_SIZE_MISMATCH expected="
+                  << expectedSpoolBytes << " actual=" << actualSpoolBytes << "\\n";
+        return 5;
     }
+    std::ifstream recordInput(recordSpoolPath, std::ios::binary);
+    if (!recordInput) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_READ_OPEN_FAILED\\n"; return 5; }
     out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_SEEK_FAILED\n"; return 5; }
-    put32(static_cast<uint32_t>(records.size()));
-    for (const auto& r : records) {
-        put64(r.logicalOffset); put64(r.payloadOffset);
-        put32(r.decodedBytes); put32(r.encodedBytes); put32(r.ref); out.put(static_cast<char>(r.enc));
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_SEEK_FAILED\\n"; return 5; }
+    put32(static_cast<uint32_t>(recordCount));
+    std::array<char, 64 * 1024> recordCopyBuffer{};
+    uint64_t copiedSpoolBytes = 0;
+    while (copiedSpoolBytes < expectedSpoolBytes) {
+        const size_t take = static_cast<size_t>((std::min)(
+            uint64_t(recordCopyBuffer.size()), expectedSpoolBytes - copiedSpoolBytes));
+        recordInput.read(recordCopyBuffer.data(), static_cast<std::streamsize>(take));
+        if (!recordInput || recordInput.gcount() != static_cast<std::streamsize>(take)) {
+            std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_TRUNCATED offset="
+                      << copiedSpoolBytes << "\\n";
+            return 5;
+        }
+        out.write(recordCopyBuffer.data(), static_cast<std::streamsize>(take));
+        if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_WRITE_FAILED\\n"; return 5; }
+        copiedSpoolBytes += take;
     }
-    // v2 footer: duplicate the record count so a reader can locate the
-    // fixed-width record directory without scanning the encoded payload.
-    put32(static_cast<uint32_t>(records.size()));
+    char extraRecordByte = 0;
+    if (recordInput.get(extraRecordByte)) {
+        std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_TRAILING_DATA\\n";
+        return 5;
+    }
+    put32(static_cast<uint32_t>(recordCount));
     out.flush();
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_RECORD_DIRECTORY_FLUSH_FAILED\\n"; return 5; }
 
     // Verify through the production package reader in bounded logical windows.
     // This exercises the same on-disk index, record directory, and block decoder
@@ -2898,12 +2924,12 @@ static int selfContained(int argc, char** argv) {
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
-    const uint64_t packageBytes = payloadBytes + records.size() * 29 + index.size() * 32 + 64;
+    const uint64_t packageBytes = payloadBytes + recordCount * 29 + index.size() * 32 + 64;
     std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
               << "\",\"manifest\":" << json_quote(manifestPath)
               << ",\"package\":" << json_quote(output)
               << ",\"tensors\":" << index.size()
-              << ",\"blocks\":" << records.size()
+              << ",\"blocks\":" << recordCount
               << ",\"decoded_bytes\":" << totalDecoded
               << ",\"verified_bytes\":" << verifiedBytes
               << ",\"payload_bytes\":" << payloadBytes
@@ -3181,7 +3207,7 @@ static int codecSelfTest(int, char**) {
         // DICTIONARY: two-pass, identical incompressible (Raw) block twice.
         Encoder e9; std::vector<uint8_t> same(64); for (size_t i=0;i<64;++i) same[i]=rnd();
         e9.encodeBlock(same.data(), 64); e9.encodeBlock(same.data(), 64);
-        const int dgot = e9.records.size() > 1 ? static_cast<int>(e9.records[1].enc) : -1;
+        const int dgot = e9.recordCount > 1 ? static_cast<int>(e9.records[1].enc) : -1;
         const bool didMatch = dgot == static_cast<int>(Enc::Dictionary);
         Decoder d9(e9.payload, e9.records); std::vector<uint8_t> o9;
         bool d9ok = d9.resolve(1, o9) && o9.size()==64 && std::memcmp(o9.data(), same.data(), 64)==0;
