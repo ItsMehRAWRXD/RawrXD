@@ -314,6 +314,9 @@ public:
     bool automaticEviction() const;
     void setAutomaticEviction(bool enabled);
     uint64_t touchClock() const;
+    bool flushDirtyWindow(const std::vector<TensorId>& ids);
+    size_t flushDirtyResidency(Residency tier);
+    bool persistAndDemote(TensorId id, Residency target);
 
 private:
     struct TensorEntry {
