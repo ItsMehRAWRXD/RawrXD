@@ -129,10 +129,38 @@ static void observers() {
     check(evicts==2 && unmaps==2 && evictionSnapshot==2, "K4 observer totals");
 }
 
+static void checked_release() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    check(m.Initialize(cfg), "K5 initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "K5 register");
+    void* ptr=nullptr;
+    size_t bytes=0;
+    uint64_t old=0;
+    check(m.AcquireTensor("a", ptr, bytes, old), "K5 raw acquire");
+    check(ptr && bytes==4096, "K5 raw data");
+    check(m.ReleaseTensor("a", old), "K5 checked release");
+    check(m.EvictTensor("a"), "K5 evict");
+    auto lease=m.AcquireLease("a");
+    check(lease.valid(), "K5 new lease");
+    check(lease.generation()>old, "K5 new generation");
+    check(!m.ReleaseTensor("a", old), "K5 reject stale release");
+    check(m.GetActiveLeaseCount()==1, "K5 preserve current pin");
+    check(m.ValidateLease("a", lease.generation()), "K5 current generation valid");
+    check(m.GetTotalReleases()==1, "K5 no false release");
+    lease.release();
+    check(m.GetActiveLeaseCount()==0, "K5 RAII release");
+    check(m.GetTotalReleases()==2, "K5 release total");
+    check(!m.ReleaseTensor("a", old), "K5 repeated stale rejection");
+}
+
 int main() {
     budget();
     generations();
     eviction();
     observers();
+    checked_release();
     return failures ? 1 : 0;
 }
