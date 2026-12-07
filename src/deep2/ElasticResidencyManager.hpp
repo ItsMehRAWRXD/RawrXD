@@ -409,6 +409,12 @@ public:
 
     /* BATCH_D — single async Cold→Hot; readiness wait for ownership handoff. */
     void EnqueueUnifiedAsyncMove(const std::string& name, uint32_t priority);
+    // Operational queue depth, including passive/no-scheduler mode. This is
+    // useful to verify queued transfer work is drained on shutdown.
+    size_t PendingTransferCount() const {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        return requestQueue_.size();
+    }
     bool WaitHotReady(const std::string& name, uint32_t timeoutMs);
     const void* BindForGpuCompute(const std::string& name);
     void UnbindFromGpuCompute(const std::string& name);
@@ -537,7 +543,7 @@ private:
 
     // Scheduler queue
     std::queue<TransferRequest> requestQueue_;
-    std::mutex queueMutex_;
+    mutable std::mutex queueMutex_;
     std::condition_variable queueCv_;
     std::thread schedulerThread_;
 
