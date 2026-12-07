@@ -182,8 +182,8 @@ public:
     // Acquire a lease as RAII wrapper (preferred API).
     ResidencyLease AcquireLease(const std::string& name);
 
-    // Async acquisition for prefetch / overlap. The caller must consume or
-    // discard the result and release any lease before destroying the manager.
+    // Async acquisition uses manager-owned bounded workers. A rejected request
+    // returns an invalid lease. Release live leases before explicit Shutdown().
     std::future<ResidencyLease> AcquireAsync(const std::string& name);
 
     // Prefetch a tensor into residency without acquiring a lease.

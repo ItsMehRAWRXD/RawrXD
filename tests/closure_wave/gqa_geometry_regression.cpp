@@ -35,6 +35,19 @@ int main() {
     check(accepts(c),"last representable KV time capacity");
     c={4,2,1,2,limit/2+1};
     check(!accepts(c),"KV time capacity boundary");
+    // Finite float inputs can produce scores outside the float range.
+    {
+        Deep2::GQAConfig one{1,1,1,1,2};
+        const float hi=(std::numeric_limits<float>::max)();
+        float q[1]{hi}, k[1]{hi}, v[1]{2.0f}, keys[2]{}, vals[2]{}, out[1]{};
+        try {
+            Deep2::GQAAttentionRepair::decode(one,0,q,1,k,1,v,1,{keys,vals,2,2},out,1);
+            check(out[0]==2.0f,"extreme finite score at position zero");
+            k[0]=-hi; v[0]=4.0f;
+            Deep2::GQAAttentionRepair::decode(one,1,q,1,k,1,v,1,{keys,vals,2,2},out,1);
+            check(out[0]==2.0f,"extreme finite scores maintain causal softmax");
+        } catch(const std::exception&) { check(false,"finite score must not overflow"); }
+    }
     std::printf("GQA_GEOMETRY_FAIL=%d\n",fail);
     return fail?1:0;
 }

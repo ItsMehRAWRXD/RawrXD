@@ -69,3 +69,14 @@ if(MSVC)
 endif()
 add_test(NAME deep2_residency_manager_regression COMMAND deep2_residency_manager_regression)
 set_tests_properties(deep2_residency_manager_regression PROPERTIES TIMEOUT 60)
+
+# Exercise the new bounded, epoch-qualified asynchronous lease API.
+add_executable(residency_async_regression residency_async_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/ResidencyManager.cpp")
+target_include_directories(residency_async_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_link_libraries(residency_async_regression PRIVATE Threads::Threads)
+if(MSVC)
+    target_compile_options(residency_async_regression PRIVATE /EHsc)
+endif()
+add_test(NAME residency_async_regression COMMAND residency_async_regression)
+set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)

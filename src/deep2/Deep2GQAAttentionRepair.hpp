@@ -348,10 +348,10 @@ public:
         const std::size_t groupSize =
             cfg.queryGroupSize();
 
-        std::vector<float> scores(
+        std::vector<double> scores(
             position + 1);
 
-        std::vector<float> probabilities(
+        std::vector<double> probabilities(
             position + 1);
 
         for (std::size_t qHead = 0;
@@ -387,8 +387,8 @@ public:
                     qHead,
                     cfg.headDim);
 
-            float maxScore =
-                -std::numeric_limits<float>::infinity();
+            double maxScore =
+                -std::numeric_limits<double>::infinity();
 
             // Causal attention: only positions <= current position.
             for (std::size_t tokenPos = 0;
@@ -413,11 +413,9 @@ public:
                         static_cast<double>(k[d]);
                 }
 
-                const float score =
-                    static_cast<float>(
-                        dot *
-                        static_cast<double>(
-                            scale));
+                const double score = dot * static_cast<double>(scale);
+                if (!std::isfinite(score))
+                    throw std::runtime_error("GQA nonfinite attention score");
 
                 scores[tokenPos] =
                     score;
@@ -435,7 +433,7 @@ public:
                  tokenPos <= position;
                  ++tokenPos) {
 
-                const float exponent =
+                const double exponent =
                     std::exp(
                         scores[tokenPos] -
                         maxScore);
@@ -457,10 +455,7 @@ public:
                     "GQA softmax denominator is invalid");
             }
 
-            const float inverseDenominator =
-                static_cast<float>(
-                    1.0 /
-                    denominator);
+            const double inverseDenominator = 1.0 / denominator;
 
             for (std::size_t tokenPos = 0;
                  tokenPos <= position;
@@ -476,8 +471,7 @@ public:
                  tokenPos <= position;
                  ++tokenPos) {
 
-                const float probability =
-                    probabilities[tokenPos];
+                const double probability = probabilities[tokenPos];
 
                 const float* v =
                     valueHead(
