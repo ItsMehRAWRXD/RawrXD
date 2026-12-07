@@ -15,6 +15,12 @@ try {
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
     if ($LASTEXITCODE -ne 0) { throw 'valid evidence was rejected' }
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 0) { throw 'matching source revision was rejected' }
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('b' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'mismatched source revision was accepted' }
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha 'bad-sha'
+    if ($LASTEXITCODE -ne 3) { throw 'invalid requested source revision was accepted' }
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root

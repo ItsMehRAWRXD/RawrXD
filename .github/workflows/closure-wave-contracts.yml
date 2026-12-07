@@ -44,6 +44,10 @@ jobs:
         run: cmake --build build/closure-wave --config Release --parallel 2
       - name: Run contracts
         run: ctest --test-dir build/closure-wave -C Release --output-on-failure
+      - name: Verify historical startup launcher (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test_startup_launcher.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
