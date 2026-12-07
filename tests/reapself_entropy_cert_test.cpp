@@ -54,7 +54,6 @@ int main() {
     ok &= check(entropyCertificationAccepted(pass),
                 "zero-fallback entropy certification accepted");
 
-    auto fallback=native;
     const auto fallbackReceipt=verifyBatch(
         records,cpu,gpu,128,records.size(),std::stop_token{},
         reference,
