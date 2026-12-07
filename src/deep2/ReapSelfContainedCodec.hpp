@@ -1136,11 +1136,11 @@ public:
             bool valid=r.decodedBytes!=0 && r.logicalOffset<=UINT64_MAX-r.decodedBytes &&
                 r.payloadOffset<=payloadBytes && r.encodedBytes<=payloadBytes-r.payloadOffset;
             switch(r.enc){
-            case Enc::Raw: valid=valid&&r.encodedBytes==r.decodedBytes;break;
-            case Enc::Zero: valid=valid&&r.encodedBytes==0;break;
-            case Enc::Constant: valid=valid&&r.encodedBytes==1;break;
+            case Enc::Raw: valid=valid&&r.ref==0&&r.encodedBytes==r.decodedBytes;break;
+            case Enc::Zero: valid=valid&&r.ref==0&&r.encodedBytes==0;break;
+            case Enc::Constant: valid=valid&&r.ref==0&&r.encodedBytes==1;break;
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
-            case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
+            case Enc::Dictionary: valid=valid&&r.payloadOffset==0&&r.encodedBytes==0&&r.ref<i&&
                 records_[r.ref].enc==Enc::Raw&&
                 records_[r.ref].encodedBytes==records_[r.ref].decodedBytes&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
@@ -1151,7 +1151,7 @@ public:
                     r.encodedBytes==(count*r.ref+7)/8+(delta?1u:0u);
                 break;
             }
-            case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
+            case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.ref==0&&r.encodedBytes>0;break;
             default: valid=false;break;
             }
             if(!valid||uint64_t(r.decodedBytes)+r.encodedBytes>blockBudget_){
