@@ -133,4 +133,75 @@ public:
     }
     bool complete() const {return valid_&&expected_&&entropy_&&pending_.empty();}
 };
+
+struct BatchDecodeReceipt {
+    size_t expected=0;
+    size_t attempted=0;
+    size_t passed=0;
+    size_t entropyRecords=0;
+    size_t gpuSubmitted=0;
+    size_t gpuCompleted=0;
+    size_t cpuFallbacks=0;
+    uint64_t decodedBytes=0;
+    uint64_t mismatches=0;
+    uint64_t firstFailedRecord=UINT64_MAX;
+    bool cancelled=false;
+    bool complete=false;
+    bool zeroFallbackCertified=false;
+};
+
+template<class Cpu,class Candidate>
+BatchDecodeReceipt verifyBatch(std::span<const EntropyRecord> records,
+                               std::span<std::byte> cpuScratch,
+                               std::span<std::byte> candidateScratch,
+                               uint64_t memoryBudget,
+                               size_t maxRecords,
+                               std::stop_token stop,
+                               Cpu&& reference,
+                               Candidate&& candidate) {
+    BatchDecodeReceipt receipt;
+    receipt.expected=records.size();
+    if(records.empty()||cpuScratch.empty()||candidateScratch.empty()||
+       !memoryBudget||!maxRecords)return receipt;
+
+    const size_t prefix=batchPrefix(records,memoryBudget,maxRecords);
+    if(prefix==0)return receipt;
+    EntropyCoverage coverage(records.first(prefix));
+
+    for(size_t i=0;i<prefix;++i) {
+        if(stop.stop_requested()) {
+            receipt.cancelled=true;
+            return receipt;
+        }
+        const auto record=records[i];
+        if(record.entropy)++receipt.entropyRecords;
+        ++receipt.attempted;
+        const auto result=verifyRecord(record,cpuScratch,candidateScratch,stop,
+                                       reference,candidate);
+        if(result.candidate.gpuSubmitted)++receipt.gpuSubmitted;
+        if(result.candidate.gpuCompleted)++receipt.gpuCompleted;
+        if(result.candidate.cpuFallback)++receipt.cpuFallbacks;
+        receipt.decodedBytes+=result.candidate.bytes;
+        if(result.difference.valid)receipt.mismatches+=result.difference.mismatches;
+        if(!result.passed) {
+            if(receipt.firstFailedRecord==UINT64_MAX)receipt.firstFailedRecord=record.id;
+            coverage.record(record.id,result);
+            continue;
+        }
+        if(coverage.record(record.id,result))++receipt.passed;
+    }
+
+    receipt.complete=!receipt.cancelled&&prefix==records.size()&&coverage.complete()&&
+                     receipt.passed==records.size();
+    receipt.zeroFallbackCertified=receipt.complete&&receipt.entropyRecords>0&&
+        receipt.cpuFallbacks==0&&receipt.gpuSubmitted==receipt.entropyRecords&&
+        receipt.gpuCompleted==receipt.entropyRecords&&receipt.mismatches==0;
+    return receipt;
+}
+
+inline bool entropyCertificationAccepted(const BatchDecodeReceipt& r) {
+    return r.complete&&r.zeroFallbackCertified&&r.expected&&
+           r.attempted==r.expected&&r.passed==r.expected&&
+           r.firstFailedRecord==UINT64_MAX&&!r.cancelled;
+}
 }
