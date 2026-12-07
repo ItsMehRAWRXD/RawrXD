@@ -14,6 +14,7 @@ bool Deep2MultiGpu_BuildContiguousPlan(
 {
     out = MultiGpuLayerPlan{};
     out.numLayers = numLayers;
+    out.bytesPerLayerEstimate = bytesPerLayerEstimate;
     if (numLayers == 0 || numLayers > 256) return false;
     if (snap.plan.openCount < 1) return false;
 
