@@ -157,6 +157,7 @@ class Win32IDE_DAPServer
     SOCKET m_serverSocket = INVALID_SOCKET;
     std::thread m_serverThread;
     bool m_running = false;
+    bool m_wsaStarted = false;
     DAPClientState m_client;
 
     static DWORD WINAPI ServerThreadProc(LPVOID param);
@@ -186,10 +187,12 @@ bool Win32IDE_DAPServer::startServer(uint16_t port)
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0)
         return false;
+    m_wsaStarted = true;
 
     m_serverSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (m_serverSocket == INVALID_SOCKET) {
         WSACleanup();
+        m_wsaStarted = false;
         return false;
     }
 
@@ -203,6 +206,7 @@ bool Win32IDE_DAPServer::startServer(uint16_t port)
         closesocket(m_serverSocket);
         m_serverSocket = INVALID_SOCKET;
         WSACleanup();
+        m_wsaStarted = false;
         return false;
     }
 
@@ -211,6 +215,7 @@ bool Win32IDE_DAPServer::startServer(uint16_t port)
         closesocket(m_serverSocket);
         m_serverSocket = INVALID_SOCKET;
         WSACleanup();
+        m_wsaStarted = false;
         return false;
     }
 
@@ -248,7 +253,10 @@ void Win32IDE_DAPServer::stopServer()
         if (m_serverThread.get_id() == std::this_thread::get_id()) m_serverThread.detach();
         else m_serverThread.join();
     }
-    WSACleanup();
+    if (m_wsaStarted) {
+        WSACleanup();
+        m_wsaStarted = false;
+    }
 }
 
 bool Win32IDE_DAPServer::isRunning() const
