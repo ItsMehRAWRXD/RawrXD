@@ -2748,6 +2748,11 @@ static int selfContained(int argc, char** argv) {
     out.seekp(indexPos);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_INDEX_SEEK_FAILED\n"; return 5; }
     for (const auto& t : index) {
+        if (t.name.empty() || t.name.size() > UINT32_MAX ||
+            t.name.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)())) {
+            std::cerr << "REAP_SELFCONTAINED_INDEX_NAME_SIZE_INVALID\\n";
+            return 4;
+        }
         put32(static_cast<uint32_t>(t.name.size()));
         out.write(t.name.data(), static_cast<std::streamsize>(t.name.size()));
         put64(t.blockStart);
