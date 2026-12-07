@@ -546,13 +546,15 @@ QByteArray GGUFServerHotpatch::readModelMemory(size_t offset, size_t size) const
 PatchResult GGUFServerHotpatch::writeModelMemory(size_t offset, const QByteArray& data)
 {
     QMutexLocker locker(&m_mutex);
-    if (m_modelData.isEmpty() || offset + data.size() > (size_t)m_modelData.size()) {
+    const size_t length = static_cast<size_t>(data.size());
+    if (m_modelData.isEmpty() || offset > static_cast<size_t>(m_modelData.size()) ||
+        length > static_cast<size_t>(m_modelData.size()) - offset) {
         return PatchResult::error(8001, "Write out of bounds");
     }
-    
-    std::memcpy(m_modelData.data() + offset, data.constData(), data.size());
-    m_stats.bytesPatched += data.size();
-    return PatchResult::ok("Model memory write completed", data.size());
+    if (!data.isEmpty()) std::memcpy(m_modelData.data() + offset, data.constData(), length);
+    m_stats.bytesPatched += static_cast<qint64>(length);
+    if (!data.isEmpty()) m_stats.patchesApplied++;
+    return PatchResult::ok("Model memory write completed", static_cast<qint64>(length));
 }
 
 PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t indexOffset, const QByteArray& newValue)
