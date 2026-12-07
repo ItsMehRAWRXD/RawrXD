@@ -85,6 +85,16 @@ inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
     }
 }
 
+// All forward-streaming reconstruction operations require independent input
+// and output storage. This difference-based check cannot overflow pointers.
+inline bool DisjointCodecBuffers(const uint8_t* src, size_t sourceBytes,
+                                const uint8_t* dst, size_t destBytes) noexcept {
+    if (!src || !dst || !sourceBytes || !destBytes) return false;
+    const uintptr_t a = reinterpret_cast<uintptr_t>(src);
+    const uintptr_t b = reinterpret_cast<uintptr_t>(dst);
+    return b >= a ? b - a >= sourceBytes : a - b >= destBytes;
+}
+
 inline uint64_t BlockHash(const uint8_t* p, size_t n) noexcept {
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < n; ++i) { h ^= p[i]; h *= 1099511628211ull; }
@@ -127,7 +137,7 @@ inline bool EncodeRle(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enc
 
 inline bool DecodeRle(const uint8_t* encoded, uint32_t encodedBytes,
                      uint8_t* out, uint32_t decodedBytes) {
-    if ((!encoded && encodedBytes) || (!out && decodedBytes)) return false;
+    if (!DisjointCodecBuffers(encoded, encodedBytes, out, decodedBytes)) return false;
     uint32_t in = 0, at = 0;
     while (at < decodedBytes) {
         if (in >= encodedBytes) return false;
@@ -202,7 +212,7 @@ inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enco
 
 inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
                     uint8_t* out, uint32_t decodedBytes) {
-    if ((!encoded && encodedBytes) || (!out && decodedBytes)) return false;
+    if (!DisjointCodecBuffers(encoded, encodedBytes, out, decodedBytes)) return false;
     uint32_t in = 0, at = 0;
     while (at < decodedBytes) {
         if (in >= encodedBytes) return false;
@@ -343,14 +353,7 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
 }
 
 inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
-    if (!enc || !out || !encBytes || !decodedBytes) return false;
-    // This decoder is forward-streaming. Overlapping output would overwrite
-    // unread range-coded input and silently corrupt reconstructed model bytes.
-    // Compare integer pointer differences to avoid forming overflowing end pointers.
-    const uintptr_t input = reinterpret_cast<uintptr_t>(enc);
-    const uintptr_t output = reinterpret_cast<uintptr_t>(out);
-    if ((output >= input && output - input < encBytes) ||
-        (input > output && input - output < decodedBytes)) return false;
+    if (!DisjointCodecBuffers(enc, encBytes, out, decodedBytes)) return false;
     uint32_t pos=0;
     return DecodeEntropySource([&](uint8_t& v) { v=enc[pos++]; return true; },encBytes,out,decodedBytes);
 }
