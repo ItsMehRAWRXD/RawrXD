@@ -28,7 +28,7 @@ jobs:
       - name: Compile and execute architecture seal negative controls
         run: |
           set -euo pipefail
-          c++ -std=c++17 -Wall -Wextra -Isrc \
+          c++ -std=c++17 -Wall -Wextra -pthread -Isrc \
             tests/arch_cert_authority_gate_test.cpp \
             src/deep2/ArchCertAuthority.cpp \
             src/deep2/MlaCertAuthority.cpp \
