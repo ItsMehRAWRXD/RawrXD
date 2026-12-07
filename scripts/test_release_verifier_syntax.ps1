@@ -22,7 +22,7 @@ foreach ($relative in $required) {
     $errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseFile(
         $path,[ref]$tokens,[ref]$errors)
-    if ($null -eq $ast -or @($errors).Count -ne 0) {
+    if ($null -eq $ast -or ($null -ne $errors -and $errors.Count -gt 0)) {
         $detail=@($errors | ForEach-Object { $_.ToString() }) -join '; '
         throw "Malformed PowerShell source: $relative : $detail"
     }
