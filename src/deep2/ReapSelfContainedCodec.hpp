@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <mutex>
+#include <shared_mutex>
 #include <condition_variable>
 #include <stop_token>
 #include <memory>
@@ -1057,7 +1058,8 @@ public:
     }
 
     bool open(const std::string& path, std::string& error) {
-        close();
+        std::unique_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        closeUnlocked();
         scratchPeak_.store(0);scratchRejected_.store(0);lastStatsBucket_.store(0,std::memory_order_relaxed);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
@@ -1067,7 +1069,7 @@ public:
         if (std::fread(magic, 1, 6, file_) != 6 || std::memcmp(magic, "REAPSC", 6) != 0 ||
             !read32(file_, version) || version != 2 || !read64(file_, metadataBytes) ||
             metadataBytes > (1ull << 30)) {
-            error = "unsupported REAPSELF header"; close(); return false;
+            error = "unsupported REAPSELF header"; closeUnlocked(); return false;
         }
         const uint64_t packageBytes=fileSize();
         const uint64_t metadataStart=tell();
@@ -1079,19 +1081,19 @@ public:
            packageBytes-metadataStart<sizeof(uint32_t)||
            metadataBytes>packageBytes-metadataStart-sizeof(uint32_t)||
            metadataBytes>directoryBudget_||metadataBytes>SIZE_MAX){
-            error="REAPSELF metadata extent or budget invalid";close();return false;
+            error="REAPSELF metadata extent or budget invalid";closeUnlocked();return false;
         }
         uint64_t directoryUsed=metadataBytes;
         try { metadata_.resize(static_cast<size_t>(metadataBytes)); }
-        catch (...) { error="REAPSELF metadata allocation failed";close();return false; }
+        catch (...) { error="REAPSELF metadata allocation failed";closeUnlocked();return false; }
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
-            error = "REAPSELF metadata truncated"; close(); return false;
+            error = "REAPSELF metadata truncated"; closeUnlocked(); return false;
         }
         if (!ValidUtf8Text(metadata_.data(), metadata_.size())) {
-            error = "REAPSELF metadata is not valid UTF-8 text"; close(); return false;
+            error = "REAPSELF metadata is not valid UTF-8 text"; closeUnlocked(); return false;
         }
         if (!read32(file_, tensorCount) || tensorCount > (1u << 20)) {
-            error = "REAPSELF tensor directory invalid"; close(); return false;
+            error = "REAPSELF tensor directory invalid"; closeUnlocked(); return false;
         }
         tensors_.clear();
         const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
@@ -1104,52 +1106,52 @@ public:
         if(directoryUsed>directoryBudget_ ||
            tensorStorage>directoryBudget_-directoryUsed ||
            hashStorage>directoryBudget_-directoryUsed-tensorStorage){
-            error="REAPSELF tensor directory budget exceeded";close();return false;
+            error="REAPSELF tensor directory budget exceeded";closeUnlocked();return false;
         }
         directoryUsed+=tensorStorage+hashStorage;
         std::unordered_set<std::string> tensorNames;
         try {
             tensors_.reserve(tensorCount);
             tensorNames.reserve(tensorCount);
-        } catch (...) { error="REAPSELF tensor directory allocation failed";close();return false; }
+        } catch (...) { error="REAPSELF tensor directory allocation failed";closeUnlocked();return false; }
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
-            if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
+            if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; closeUnlocked(); return false; }
             const uint64_t nameStorage=uint64_t(nameBytes)*2u;
-            if(directoryUsed>directoryBudget_ || nameStorage>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
+            if(directoryUsed>directoryBudget_ || nameStorage>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";closeUnlocked();return false;}
             // One copy belongs to Tensor::name and one to the duplicate-name
             // set. The hash-node and string-object overhead was reserved above.
             directoryUsed+=nameStorage;
             Tensor t;
             try { t.name.resize(nameBytes); }
-            catch (...) { error="REAPSELF tensor-name allocation failed";close();return false; }
-            if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
-            if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
-            if(t.name.empty()||!ValidUtf8Text(t.name.data(),t.name.size())){error="REAPSELF tensor name is empty or invalid UTF-8";close();return false;}
+            catch (...) { error="REAPSELF tensor-name allocation failed";closeUnlocked();return false; }
+            if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; closeUnlocked(); return false; }
+            if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; closeUnlocked(); return false; }
+            if(t.name.empty()||!ValidUtf8Text(t.name.data(),t.name.size())){error="REAPSELF tensor name is empty or invalid UTF-8";closeUnlocked();return false;}
             try {
-                if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
+                if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";closeUnlocked();return false;}
                 t.blockStart = blockStart; t.blockCount = blockCount;
                 tensors_.push_back(std::move(t));
-            } catch (...) { error="REAPSELF tensor directory growth failed";close();return false; }
+            } catch (...) { error="REAPSELF tensor directory growth failed";closeUnlocked();return false; }
         }
         payloadStart_ = tell();
         const uint64_t end = fileSize();
-        if (end < 4) { error = "REAPSELF records missing"; close(); return false; }
+        if (end < 4) { error = "REAPSELF records missing"; closeUnlocked(); return false; }
         uint32_t recordCount32 = 0;
         if (!seek(end - 4) || !read32(file_, recordCount32) ||
             end < 4 + uint64_t(recordCount32) * 29ull) {
-            error = "REAPSELF record directory invalid"; close(); return false;
+            error = "REAPSELF record directory invalid"; closeUnlocked(); return false;
         }
         recordCount_ = recordCount32;
         recordStart_ = end - 4 - recordCount_ * 29ull;
-        if (recordStart_ < payloadStart_ + 4u) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        if (recordStart_ < payloadStart_ + 4u) { error = "REAPSELF payload bounds invalid"; closeUnlocked(); return false; }
         // The writer stores a count prefix immediately before the fixed-width
         // records and repeats it in the footer. Validate both copies; exclude
         // the prefix from the encoded payload extent.
         uint32_t directoryCount = 0;
         if (!seek(recordStart_ - 4) || !read32(file_, directoryCount) ||
             directoryCount != recordCount32) {
-            error = "REAPSELF record directory count mismatch"; close(); return false;
+            error = "REAPSELF record directory count mismatch"; closeUnlocked(); return false;
         }
         payloadBytes_ = recordStart_ - 4u - payloadStart_;
         // Keep the compact record directory resident.  Range reads are issued
@@ -1161,25 +1163,25 @@ public:
         const uint64_t recordStorage=recordCount_*(sizeof(Record)+sizeof(uint64_t));
         if(directoryUsed>directoryBudget_ ||
            recordStorage>directoryBudget_-directoryUsed || recordStorage>SIZE_MAX){
-            error="REAPSELF record directory budget exceeded";close();return false;
+            error="REAPSELF record directory budget exceeded";closeUnlocked();return false;
         }
         directoryUsed += recordStorage;
         try { records_.resize(static_cast<size_t>(recordCount_)); }
-        catch (...) { error="REAPSELF record directory allocation failed";close();return false; }
-        if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
+        catch (...) { error="REAPSELF record directory allocation failed";closeUnlocked();return false; }
+        if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; closeUnlocked(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
             Record& r = records_[static_cast<size_t>(i)];
             if (!read64(file_, r.logicalOffset) || !read64(file_, r.payloadOffset) ||
                 !read32(file_, r.decodedBytes) || !read32(file_, r.encodedBytes) ||
                 !read32(file_, r.ref)) {
                 error = "REAPSELF record directory truncated";
-                close();
+                closeUnlocked();
                 return false;
             }
             uint8_t e = 0;
             if (std::fread(&e, 1, 1, file_) != 1) {
                 error = "REAPSELF record encoding missing";
-                close();
+                closeUnlocked();
                 return false;
             }
             r.enc = static_cast<Enc>(e);
@@ -1206,22 +1208,22 @@ public:
             default: valid=false;break;
             }
             if(!valid||uint64_t(r.decodedBytes)+r.encodedBytes>blockBudget_){
-                error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
+                error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);closeUnlocked();return false;
             }
         }
         const uint64_t tensorRangeScratchBytes =
             uint64_t(tensors_.size()) * sizeof(std::pair<uint64_t,uint64_t>);
         if (directoryUsed > directoryBudget_ ||
             tensorRangeScratchBytes > directoryBudget_ - directoryUsed) {
-            error = "REAPSELF tensor-range validation budget exceeded"; close(); return false;
+            error = "REAPSELF tensor-range validation budget exceeded"; closeUnlocked(); return false;
         }
         directoryUsed += tensorRangeScratchBytes;
         std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
         try { tensorBlockRanges.reserve(tensors_.size()); }
-        catch (...) { error="REAPSELF tensor-range allocation failed";close();return false; }
+        catch (...) { error="REAPSELF tensor-range allocation failed";closeUnlocked();return false; }
         for(const auto& t:tensors_){
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
-                error="REAPSELF tensor block range invalid";close();return false;
+                error="REAPSELF tensor block range invalid";closeUnlocked();return false;
             }
             if(t.blockCount) tensorBlockRanges.emplace_back(t.blockStart,t.blockStart+t.blockCount);
         }
@@ -1229,20 +1231,20 @@ public:
         uint64_t nextOwnedBlock=0;
         for(const auto& range:tensorBlockRanges){
             if(range.first<nextOwnedBlock){
-                error="REAPSELF overlapping tensor block ownership";close();return false;
+                error="REAPSELF overlapping tensor block ownership";closeUnlocked();return false;
             }
             if(range.first!=nextOwnedBlock){
-                error="REAPSELF unowned record directory entry";close();return false;
+                error="REAPSELF unowned record directory entry";closeUnlocked();return false;
             }
             nextOwnedBlock=range.second;
         }
         if(nextOwnedBlock!=recordCount_){
-            error="REAPSELF unowned record directory entry";close();return false;
+            error="REAPSELF unowned record directory entry";closeUnlocked();return false;
         }
         // recordStorage above reserves both Record objects and the uint64_t
         // logical-order index, so do not charge the index a second time.
         try { recordOrder_.resize(static_cast<size_t>(recordCount_)); }
-        catch (...) { error="REAPSELF logical-order allocation failed";close();return false; }
+        catch (...) { error="REAPSELF logical-order allocation failed";closeUnlocked();return false; }
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
@@ -1253,7 +1255,7 @@ public:
         bool first=true;
         for(auto idx:recordOrder_){
             const auto& r=records_[static_cast<size_t>(idx)];
-            if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
+            if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";closeUnlocked();return false;}
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
         // Payload extents are independently owned. Zero-byte dictionary records
@@ -1268,16 +1270,16 @@ public:
             const auto& r=records_[static_cast<size_t>(idx)];
             if(!r.encodedBytes) continue;
             if(r.payloadOffset<previousPayloadEnd){
-                error="REAPSELF overlapping encoded payload records";close();return false;
+                error="REAPSELF overlapping encoded payload records";closeUnlocked();return false;
             }
             if(r.payloadOffset!=previousPayloadEnd){
-                error="REAPSELF unowned encoded payload bytes";close();return false;
+                error="REAPSELF unowned encoded payload bytes";closeUnlocked();return false;
             }
             previousPayloadEnd=r.payloadOffset+r.encodedBytes;
         }
         const uint64_t payloadBytes=payloadBytes_;
         if(previousPayloadEnd!=payloadBytes){
-            error="REAPSELF unowned encoded payload bytes";close();return false;
+            error="REAPSELF unowned encoded payload bytes";closeUnlocked();return false;
         }
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
@@ -1286,7 +1288,7 @@ public:
                   });
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
-        catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
+        catch (...) { error="REAPSELF reader generation allocation failed"; closeUnlocked(); return false; }
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
@@ -1301,6 +1303,10 @@ public:
     }
 
     void close() {
+        std::unique_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        closeUnlocked();
+    }
+    void closeUnlocked() {
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
@@ -1389,6 +1395,7 @@ public:
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst,
                           std::string& error, std::stop_token stop) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
         if (bytes == 0) return true;
@@ -1546,6 +1553,7 @@ public:
     // BC03: persistent bounded worker pool. parallelFor runs fn(k) for k in
     // [0,n) concurrently (or sequentially for small n / single worker).
     void parallelFor(size_t n, const std::function<void(size_t)>& fn) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         if (n <= 1) { for (size_t k = 0; k < n; ++k) fn(k); return; }
         Pool& p = pool();
         const int workers = p.workerCount;
@@ -1560,6 +1568,7 @@ public:
     // single-flight (joins an in-progress reconstruction rather than
     // duplicating it). Returns the number of blocks that are now resident.
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         if (!file_ || bytes == 0 || offset>UINT64_MAX-bytes) return 0;
         const bool trace = [] { const char* e = std::getenv("RAWRXD_PREFETCH_TRACE");
             return e && e[0] == '1' && e[1] == '\0'; }();
@@ -2693,6 +2702,7 @@ public:
     std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0};
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
+    mutable std::shared_mutex lifecycleMutex_;
     FILE* file_ = nullptr; std::string path_, metadata_;
     std::shared_ptr<const uint8_t> fileGeneration_;
     std::vector<Tensor> tensors_;
