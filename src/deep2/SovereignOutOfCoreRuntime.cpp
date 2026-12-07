@@ -319,6 +319,15 @@ std::size_t SovereignOutOfCoreRuntime::restoreAllFromNVMe(){std::lock_guard<std:
 std::size_t SovereignOutOfCoreRuntime::promoteManyToGPU(const std::vector<TensorId>&ids){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->promoteManyToGPU(ids);}
 std::size_t SovereignOutOfCoreRuntime::demoteManyToRAM(const std::vector<TensorId>&ids){std::lock_guard<std::mutex>l(mutex_);return runtime_->demoteManyToRAM(ids);}
 
+bool SovereignOutOfCoreRuntime::evictAll(){std::lock_guard<std::mutex>l(mutex_);return runtime_->evictAll();}
+bool SovereignOutOfCoreRuntime::evictResidency(Residency r){std::lock_guard<std::mutex>l(mutex_);return runtime_->evictResidency(r);}
+std::vector<TensorId> SovereignOutOfCoreRuntime::residentTensorIds(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->residentTensorIds(r);}
+std::size_t SovereignOutOfCoreRuntime::residentBytes(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->residentBytes(r);}
+bool SovereignOutOfCoreRuntime::setStorageBacking(TensorId id,std::uint64_t off){std::lock_guard<std::mutex>l(mutex_);return runtime_->setStorageBacking(id,off);}
+bool SovereignOutOfCoreRuntime::isStorageBacked(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->isStorageBacked(id);}
+std::uint64_t SovereignOutOfCoreRuntime::storageOffset(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->storageOffset(id);}
+bool SovereignOutOfCoreRuntime::markClean(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->markClean(id);}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
