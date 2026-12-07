@@ -1005,12 +1005,21 @@ void IDEWindow::LoadFileIntoEditor(const std::wstring& filePath)
     if (file.is_open()) {
         std::wstringstream ss;
         ss << file.rdbuf();
-        SetWindowTextW(hEditor_, ss.str().c_str());
+        if (file.bad() || ss.bad()) {
+            SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Open failed: read error");
+            return;
+        }
+        if (!SetWindowTextW(hEditor_, ss.str().c_str())) {
+            SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Open failed: editor rejected text");
+            return;
+        }
         currentFilePath_ = filePath;
         isModified_ = false;
         
         std::wstring msg = L"File opened: " + filePath;
         SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)msg.c_str());
+    } else {
+        SendMessageW(hStatusBar_, SB_SETTEXTW, 0, (LPARAM)L"Open failed: cannot open file");
     }
 }
 
