@@ -802,17 +802,22 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
     for (uint8_t b : code) out.push_back(b);
     // Relocs.
     for (const Reloc& r : relocs) { w32(r.addr); w32(r.sym); w16(r.type); }
-    // Symbol table.
+    // Symbol table + COFF string table for names longer than 8 bytes.
+    std::vector<uint8_t> strings(4, 0);
     for (const std::string& nm : symNames) {
-        for (int i=0;i<8;++i) out.push_back(i<(int)nm.size()?(uint8_t)nm[i]:0);
-        w32(0);                         // Value
-        w16((nm==".text") ? 1 : 1);        // SectionNumber (.text)
-        w16(0);                             // Type
-        out.push_back((nm==".text") ? 3 : 2); // StorageClass: STATIC/EXTERNAL
-        out.push_back(0);                   // NumberOfAuxSymbols
+        if (nm.size() <= 8) {
+            for (int i=0;i<8;++i) out.push_back(i<(int)nm.size()?(uint8_t)nm[i]:0);
+        } else {
+            w32(0); w32(static_cast<uint32_t>(strings.size()));
+            strings.insert(strings.end(), nm.begin(), nm.end()); strings.push_back(0);
+        }
+        const uint32_t value = (nm==".text") ? 0u : static_cast<uint32_t>(labels.at(nm));
+        w32(value); w16(1); w16(0);
+        out.push_back((nm==".text") ? 3 : 2); out.push_back(0);
     }
-    // String table (length only; names fit in 8 bytes).
-    w32(4);
+    const uint32_t stringSize=static_cast<uint32_t>(strings.size());
+    strings[0]=(uint8_t)stringSize; strings[1]=(uint8_t)(stringSize>>8); strings[2]=(uint8_t)(stringSize>>16); strings[3]=(uint8_t)(stringSize>>24);
+    out.insert(out.end(), strings.begin(), strings.end());
     // Write.
     std::string narrow(outputObjPath.begin(), outputObjPath.end());
     FILE* fp = std::fopen(narrow.c_str(), "wb");
@@ -833,7 +838,8 @@ bool AssembleAndLink(const std::string& source, const std::wstring& outputExePat
     const uint32_t rawPtr = 0x400;
     const uint32_t optSize = 240;  // PE32+
     const uint32_t numSec = 1;
-    const uint32_t hdrSize = 0x80 + 4 + 20 + optSize + numSec * 40;
+    const uint32_t hdrBytes = 0x80 + 4 + 20 + optSize + numSec * 40;
+    const uint32_t hdrSize = (hdrBytes + 0x1FFu) & ~0x1FFu;
     uint32_t rawSize = (uint32_t)code.size();
     rawSize = (rawSize + 0x1FF) & ~0x1FFu;
     uint32_t imageSize = (textRva + rawSize + 0xFFF) & ~0xFFFu;
