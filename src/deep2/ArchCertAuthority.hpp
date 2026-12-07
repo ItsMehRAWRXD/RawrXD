@@ -19,6 +19,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
+#include <string_view>
 #include <string>
 
 namespace Deep2 {
@@ -47,34 +49,38 @@ inline const char* ClassName(ArchClass c) {
 // Derive the certification class from the authoritative GGUF architecture key.
 // The string is matched case-insensitively. Unknown architectures fail closed.
 inline ArchClass Classify(const std::string& architecture) {
+    // general.architecture is a family identifier, not a free-text search
+    // string. Substring matching accepted "not-llama" and "fake-deepseek"
+    // as certified families, so require an actual known family prefix.
     std::string a;
     a.reserve(architecture.size());
-    for (char c : architecture)
-        a.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+    for (unsigned char c : architecture) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<unsigned char>(c - 'A' + 'a');
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '_' || c == '-' || c == '.'))
+            return ArchClass::UNSUPPORTED;
+        a.push_back(static_cast<char>(c));
+    }
     if (a.empty()) return ArchClass::UNSUPPORTED;
-    // Hybrid / recurrent-state first (minimax, mamba, qwen35 gdn).
-    if (a.find("minimax") != std::string::npos ||
-        a.find("mamba") != std::string::npos ||
-        a.find("gdn") != std::string::npos ||
-        a.find("hybrid") != std::string::npos)
+    const auto family = [&](std::string_view p) {
+        if (a.compare(0, p.size(), p.data(), p.size()) != 0) return false;
+        if (a.size() == p.size()) return true;
+        const char c = a[p.size()];
+        return c == '-' || c == '_' || c == '.' ||
+               (c >= '0' && c <= '9');
+    };
+    if (family("minimax") || family("mamba") || family("gdn") ||
+        family("hybrid") || family("qwen35") || family("qwen3.5"))
         return ArchClass::HYBRID;
-    if (a.find("mla") != std::string::npos ||
-        a.find("deepseek") != std::string::npos ||
-        a.find("kimi") != std::string::npos)
+    if (family("mla") || family("deepseek") || family("kimi"))
         return ArchClass::MLA;
-    if (a.find("sliding") != std::string::npos ||
-        a.find("swa") != std::string::npos)
+    if (family("sliding") || family("swa"))
         return ArchClass::SLIDING_WINDOW;
-    if (a.find("gqa") != std::string::npos ||
-        a.find("grouped") != std::string::npos)
+    if (family("gqa") || family("grouped"))
         return ArchClass::GQA;
-    if (a.find("mha") != std::string::npos ||
-        a.find("multihead") != std::string::npos ||
-        a.find("llama") != std::string::npos ||
-        a.find("qwen") != std::string::npos ||
-        a.find("gemma") != std::string::npos ||
-        a.find("phi") != std::string::npos ||
-        a.find("gpt") != std::string::npos)
+    if (family("mha") || family("multihead") || family("llama") ||
+        family("qwen") || family("gemma") || family("phi") ||
+        family("gpt"))
         return ArchClass::MHA;
     return ArchClass::UNSUPPORTED;
 }
@@ -82,6 +88,7 @@ inline ArchClass Classify(const std::string& architecture) {
 struct Witness {
     std::atomic<int> forwardEntered{0};
     std::atomic<int> attentionComplete{0};
+    std::atomic<int> recurrentComplete{0}; // hybrid architectures require both paths
     std::atomic<int> outputFinite{0};
     std::atomic<int> outputShapeValid{0};
     std::atomic<int> productionDecodePath{0};
@@ -96,6 +103,7 @@ inline void Reset() {
     auto& w = W();
     w.forwardEntered = 0;
     w.attentionComplete = 0;
+    w.recurrentComplete = 0;
     w.outputFinite = 0;
     w.outputShapeValid = 0;
     w.productionDecodePath = 0;
@@ -106,13 +114,17 @@ inline void Reset() {
 inline void NoteForwardEntered() { W().forwardEntered = 1; }
 inline void NoteUnsafe() { W().unsafeUsed = 1; }
 inline void NoteFallback() { W().fallbackUsed = 1; }
+// Hybrid models need independent recurrent-state evidence. Attention alone
+// is not sufficient to seal a mixed attention/SSM architecture.
+inline void NoteRecurrentStateComplete() { W().recurrentComplete = 1; }
 
 // Called only after a real attention forward pass produced a finite output
 // buffer of length n on the production decode path (no unsafe/fallback path).
 inline void NoteAttentionComplete(const float* out, std::size_t n) {
     auto& w = W();
+    // Do not fabricate forwardEntered: only the production forward entry
+    // point may call NoteForwardEntered() and establish this independent gate.
     w.attentionComplete = 1;
-    w.forwardEntered = 1;
     int finite = 1;
     if (out && n) {
         for (std::size_t i = 0; i < n; ++i) {
@@ -138,7 +150,8 @@ inline bool ProductSealPass(ArchClass cls) {
     return w.forwardEntered.load() && w.attentionComplete.load() &&
            w.outputFinite.load() && w.outputShapeValid.load() &&
            w.productionDecodePath.load() && !w.unsafeUsed.load() &&
-           !w.fallbackUsed.load();
+           !w.fallbackUsed.load() &&
+           (cls != ArchClass::HYBRID || w.recurrentComplete.load());
 }
 
 } // namespace ArchCert
