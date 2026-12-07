@@ -1519,20 +1519,34 @@ private:
                     ce.block = block;
                     ce.hits = 1;
                     ce.lastTouch = ++accessClock_;
-                    cacheLru_.push_back(i);
-                    ce.lru = std::prev(cacheLru_.end());
-                    cacheBytes_ += block->size();
-                    blockCache_.emplace(i, std::move(ce));
-                    trimCacheLocked();
+                    // Cache publication is optional; allocation failure must not
+                    // strand single-flight waiters or corrupt LRU accounting.
+                    try {
+                        cacheLru_.push_back(i);
+                        ce.lru = std::prev(cacheLru_.end());
+                        try {
+                            if (blockCache_.emplace(i, std::move(ce)).second)
+                                cacheBytes_ += block->size();
+                            else
+                                cacheLru_.pop_back();
+                        } catch (...) {
+                            cacheLru_.pop_back();
+                        }
+                        trimCacheLocked();
+                    } catch (...) { /* decoded block remains usable */ }
                 }
-                if (ok)
-                    decodedThisIdentity = decodedBlocks_.insert(i).second;
+                if (ok) {
+                    try { decodedThisIdentity = decodedBlocks_.insert(i).second; }
+                    catch (...) { /* optional telemetry */ }
+                }
             }
             {
                 std::lock_guard<std::mutex> lk(entry->m);
                 entry->ok = ok;
-                entry->error = ok ? std::string{} :
-                    ("REAPSELF block decode failed: rec=" + std::to_string(i));
+                try {
+                    entry->error = ok ? std::string{} :
+                        ("REAPSELF block decode failed: rec=" + std::to_string(i));
+                } catch (...) { entry->error.clear(); }
                 entry->block = ok ? std::static_pointer_cast<const Block>(block) : nullptr;
                 entry->done = true;
             }
