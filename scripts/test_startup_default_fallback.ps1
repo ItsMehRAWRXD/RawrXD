@@ -46,6 +46,18 @@ try {
     if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $legacy) { throw 'historical build_ide fallback failed' }
     $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $explicit
     if ($LASTEXITCODE -ne 2) { throw 'explicit build root leaked historical build_ide fallback' }
+    Remove-Item -LiteralPath $legacy
+    $crashRoot = Join-Path $fixtureRoot 'build_crashfix_verify'
+    $generic = Join-Path $crashRoot 'bin/RawrXD-Win32IDE-Native.exe'
+    $configured = Join-Path $crashRoot 'bin/Release/RawrXD-Win32IDE-Native.exe'
+    $msvc = Join-Path $crashRoot 'bin-msvc/Release/RawrXD-Win32IDE-Native.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $configured),(Split-Path -Parent $msvc) -Force | Out-Null
+    foreach ($p in @($generic,$configured,$msvc)) { [IO.File]::WriteAllText($p,'resolution-only') }
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $configured) { throw 'configured crashfix build should precede generic executable' }
+    Remove-Item -LiteralPath $configured
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $msvc) { throw 'configured historical MSVC build should precede generic executable' }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {
