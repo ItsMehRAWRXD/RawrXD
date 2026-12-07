@@ -313,6 +313,52 @@ static void telemetry_counters() {
     ResidencyCounters::Reset();
 }
 
+static void lifecycle_unmap_telemetry() {
+    using C = ResidencyCounters;
+    std::array<unsigned char, 4096> source{};
+    C::Reset();
+    size_t notifiedBytes = 0;
+    unsigned notifications = 0;
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    check(m.Initialize(cfg), "LIFE initialize");
+    check(m.RegisterTensor("a", 0, source.size(), source.data()), "LIFE register");
+    m.SetCounterCallbacks({}, {}, {}, [&](size_t bytes) {
+        notifiedBytes += bytes;
+        ++notifications;
+        // Observer must run after the manager mutex is released.
+        (void)m.GetCurrentResidentBytes();
+    }, {}, {}, {});
+    auto first = m.AcquireLease("a");
+    check(first.valid(), "LIFE acquire");
+    m.Reset();
+    check(m.GetCurrentResidentBytes() == 4096, "LIFE pinned reset preserves mapping");
+    check(C::unmappedBytes.load() == 0 && notifications == 0, "LIFE pinned reset emits nothing");
+    first.release();
+    m.Reset();
+    check(m.GetCurrentResidentBytes() == 0, "LIFE reset clears mapping");
+    check(m.GetRegisteredTensorCount() == 1, "LIFE reset retains source");
+    check(C::unmappedBytes.load() == 4096, "LIFE reset records unmap");
+    check(notifications == 1 && notifiedBytes == 4096, "LIFE reset notifies once");
+    auto second = m.AcquireLease("a");
+    check(second.valid(), "LIFE reacquire");
+    m.Shutdown();
+    check(m.GetCurrentResidentBytes() == 4096 && notifications == 1,
+          "LIFE pinned shutdown preserves mapping");
+    second.release();
+    m.Shutdown();
+    check(m.GetCurrentResidentBytes() == 0 && m.GetRegisteredTensorCount() == 0,
+          "LIFE shutdown clears registry");
+    check(C::unmappedBytes.load() == 8192 && C::remapBytes.load() == 8192,
+          "LIFE shutdown records cumulative traffic");
+    check(notifications == 2 && notifiedBytes == 8192, "LIFE shutdown notifies once");
+    m.Shutdown();
+    check(C::evictedBytes.load() == 0 && notifications == 2 &&
+          C::unmappedBytes.load() == 8192, "LIFE repeated shutdown is not eviction");
+    C::Reset();
+}
+
 int main() {
     budget();
     generations();
@@ -323,5 +369,6 @@ int main() {
     prefetch_lifetime();
     telemetry_counters();
     concurrent_telemetry();
+    lifecycle_unmap_telemetry();
     return failures ? 1 : 0;
 }
