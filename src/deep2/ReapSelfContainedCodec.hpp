@@ -2174,7 +2174,7 @@ public:
             for(size_t k=0;k<leases.size();++k) {
                 if(leases[k]<0) { complete=false; continue; }
                 if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
-                else if (gpuLeaseRelease_) gpuLeaseRelease_(leases[k]);
+                else if (gpuLeaseRelease_) { try { gpuLeaseRelease_(leases[k]); } catch (...) { complete=false; } }
             }
             if (!complete) releaseAcquired();
             return complete;
