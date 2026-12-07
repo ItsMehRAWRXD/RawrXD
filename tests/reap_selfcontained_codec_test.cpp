@@ -66,6 +66,13 @@ int main() {
         Chk(validAfterRejection.parse(), "REAPSELF rejects invalid inputs without poisoning container");
     }
 
+    {
+        Encoder empty;
+        Container rejectedEmpty;
+        rejectedEmpty.build(empty);
+        Chk(!rejectedEmpty.parse(), "v2 empty record directory rejected");
+    }
+
     Encoder enc;
     for (const auto& b : blocks) enc.encodeBlock(b.data(), (uint32_t)b.size());
 
@@ -134,6 +141,10 @@ int main() {
     Chk(ValidBlockEncoding(Enc::Constant, 4096, 1, 0), "metadata constant valid");
     Chk(!ValidBlockEncoding(Enc::Constant, 4096, 0, 0), "metadata constant requires byte");
     Chk(ValidBlockEncoding(Enc::Repeat, 4096, 8, 8), "metadata repeat valid");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 8, 8, 8), "repeat full-length period rejected");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 7, 3, 3), "repeat non-divisor period rejected");
+    Chk(ValidBlockEncoding(Enc::Repeat, 9, 3, 3), "repeat exact divisor permitted");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 9, 4, 3), "repeat payload-period mismatch rejected");
     Chk(!ValidBlockEncoding(Enc::Repeat, 4096, 0, 0), "metadata repeat zero period");
     Chk(!ValidBlockEncoding(Enc::Repeat, 4, 8, 8), "metadata repeat period over block");
     Chk(ValidBlockEncoding(Enc::Raw, 8, 8, 0), "metadata raw valid");
@@ -275,6 +286,24 @@ int main() {
             StreamingDecoder recovered;
             Chk(recovered.open(base), "stream accepts restored directory");
         }
+    }
+
+    // A valid footer cannot certify an empty stand-alone model package.
+    {
+        const std::string noBlocks = base + "_empty";
+        std::remove((noBlocks + ".idx").c_str());
+        std::remove((noBlocks + ".bin").c_str());
+        {
+            StreamingEncoder empty;
+            Chk(empty.open(noBlocks), "empty stream opened");
+            Chk(empty.finalize(), "empty stream footer finalized");
+        }
+        {
+            StreamingDecoder rejected;
+            Chk(!rejected.open(noBlocks), "empty disk-backed record directory rejected");
+        }
+        std::remove((noBlocks + ".idx").c_str());
+        std::remove((noBlocks + ".bin").c_str());
     }
 
     // Resource-owning stream handles must never be copied or leaked.

@@ -6,6 +6,9 @@ on:
       - 'src/deep2/Deep2DetokenUtf8.hpp'
       - 'src/deep2/AdapterIdentity.hpp'
       - 'src/deep2/Beaconism.hpp'
+      - 'src/deep2/Deep2GenerationState.hpp'
+      - 'src/deep2/Deep2GQAAttentionRepair.hpp'
+      - 'src/deep2/ReapSelfContainedCodec.hpp'
       - 'src/deep2/ReapTensorBounds.hpp'
       - 'src/deep2/Deep2IDEIntegration.hpp'
       - 'src/deep2/Deep2ProductionManifest.json'
@@ -19,6 +22,7 @@ on:
       - 'src/deep2/ArchCertAuthority.hpp'
       - 'tools/release/Verify-PortableRelease.ps1'
       - 'scripts/test_native_launcher_resolution.ps1'
+      - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -42,6 +46,7 @@ on:
       - 'src/deep2/ArchCertAuthority.hpp'
       - 'tools/release/Verify-PortableRelease.ps1'
       - 'scripts/test_native_launcher_resolution.ps1'
+      - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -68,6 +73,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test_startup_launcher.ps1
+      - name: Verify default build fallback and explicit directory isolation (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test_startup_default_fallback.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1

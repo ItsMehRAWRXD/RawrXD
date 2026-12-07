@@ -21,6 +21,31 @@ try {
     if ($LASTEXITCODE -ne 3) { throw 'mismatched source revision was accepted' }
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha 'bad-sha'
     if ($LASTEXITCODE -ne 3) { throw 'invalid requested source revision was accepted' }
+    # One source revision is required across every named certificate receipt.
+    $second = @{test='second';result='PASS';commit_sha=('b' * 40);
+                artifact='runtime.bin';artifact_sha256=$hash}
+    $twoTests = @{certification=@{tests=@('smoke','second');required_pass=2}} | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText($manifestPath, $twoTests)
+    $secondPath = Join-Path $root 'second.json'
+    [System.IO.File]::WriteAllText($secondPath, ($second | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'mixed source revisions were accepted' }
+    $second.commit_sha = 'a' * 40
+    [System.IO.File]::WriteAllText($secondPath, ($second | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 0) { throw 'coherent two-receipt manifest rejected' }
+    [System.IO.File]::WriteAllText($manifestPath,
+        (@{certification=@{tests=@('smoke','smoke');required_pass=2}} | ConvertTo-Json -Depth 5))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'duplicate certification test names accepted' }
+    Remove-Item -LiteralPath $secondPath
+    [System.IO.File]::WriteAllText($manifestPath, $manifest)
+    $receipt.artifact = '../runtime.bin'
+    [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    if ($LASTEXITCODE -ne 3) { throw 'path-escaping artifact receipt accepted' }
+    $receipt.artifact = 'runtime.bin'
+    [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
