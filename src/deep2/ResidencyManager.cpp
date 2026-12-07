@@ -140,6 +140,7 @@ void ResidencyManager::Shutdown()
     }
     residents_.clear();
     sources_.clear();
+    registeredBytes_ = 0;
     currentResidentBytes_ = 0;
     initialized_ = false;
 
@@ -205,14 +206,15 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
     src.tensorBytes = tensorBytes;
     src.sourceData = sourceData;
     src.shardId = shardId;
-    if (sources_.find(name) != sources_.end()) return false;
+    if (sources_.find(name) != sources_.end() ||
+        src.tensorBytes > (std::numeric_limits<size_t>::max)() - registeredBytes_)
+        return false;
     sources_.emplace(name, std::move(src));
+    registeredBytes_ += tensorBytes;
 
-    size_t registeredBytes = 0;
     size_t zeroOffsetCount = 0;
     for (const auto& kv : sources_)
     {
-        registeredBytes += kv.second.tensorBytes;
         if (kv.second.fileOffset == 0)
             ++zeroOffsetCount;
     }
@@ -224,7 +226,7 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
     {
         printf("[ResidencyManager] this=%p  Registered '%s': shard=%u offset=%zu bytes=%zu  |  "
                "registry_size=%zu  registeredBytes=%zu  zeroOffset=%zu  maxResidentBytes=%zu\n",
-               (void*)this, name.c_str(), shardId, fileOffset, tensorBytes, sources_.size(), registeredBytes,
+               (void*)this, name.c_str(), shardId, fileOffset, tensorBytes, sources_.size(), registeredBytes_,
                zeroOffsetCount, config_.maxResidentBytes);
     }
     return true;
@@ -592,12 +594,7 @@ size_t ResidencyManager::GetRegisteredTensorCount() const
 size_t ResidencyManager::GetRegisteredBytes() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    size_t bytes = 0;
-    for (const auto& kv : sources_)
-    {
-        bytes += kv.second.tensorBytes;
-    }
-    return bytes;
+    return registeredBytes_;
 }
 
 TensorResidencyState ResidencyManager::GetTensorState(const std::string& name) const
