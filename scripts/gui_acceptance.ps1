@@ -35,6 +35,13 @@ if ($Commit -cnotmatch '^[0-9a-f]{40}$') {
 if ($Commit -cne $checkoutCommit) {
     throw 'GUI acceptance source commit does not match checkout HEAD'
 }
+# The source SHA is not an acceptance identity when tracked files have been
+# edited since checkout. Build artifacts may be untracked; tracked source must
+# match HEAD exactly before the GUI can issue a source-bound receipt.
+& git -C $root diff --quiet HEAD --
+if ($LASTEXITCODE -ne 0) {
+    throw 'GUI acceptance requires clean tracked source at checkout HEAD'
+}
 if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "exe not found: $Exe" }
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Exe).Hash
 $results = New-Object System.Collections.Generic.List[object]
