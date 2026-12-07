@@ -63,7 +63,7 @@ int main() {
         // Header 24B; each directory record 29B, decodedBytes at +16.
         Chk(c.bytes.size() >= 24 + 29, "v2 first record present");
         if (c.bytes.size() >= 24 + 29) {
-            reject(24 + 16, 0, "v2 zero-size block rejected");
+            reject(24 + 17, 0, "v2 zero-size block rejected");
             reject(24 + 0, 1, "v2 noncontiguous logical offset rejected");
             reject(24 + 8, 1, "v2 noncontiguous payload offset rejected");
             reject(24 + 28, 0xff, "v2 unknown encoding rejected");
