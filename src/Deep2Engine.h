@@ -1283,7 +1283,7 @@ namespace Deep2
         // Completed (and reclaimed if unreferenced) only after the layer/token
         // fence signals — never freed under the GPU.
         std::mutex pendingBeaconismMutex_;
-        std::vector<Deep2::Beaconism::BlockId> pendingBeaconismBids_;
+        std::vector<Deep2::Beaconism::Reservation> pendingBeaconismReservations_;
         void CompleteBeaconismBids();
         // G-stream: tile leases whose dispatch failed (timeout/device loss) and
         // must NOT be released while the GPU may still reference them. Retired

@@ -29,6 +29,31 @@ struct BlockIdHash {
         return static_cast<size_t>(b.packageId ^ (b.recordIndex * 0x9E3779B97F4A7C15ull));
     }
 };
+// Move-only admission token. The scheduler validates its unique id on release,
+// so a duplicate or stale release cannot consume another consumer's reference.
+struct Reservation {
+    BlockId id{};
+    uint64_t leaseId = 0;
+    int device = -2;
+    Reservation() = default;
+    Reservation(const Reservation&) = delete;
+    Reservation& operator=(const Reservation&) = delete;
+    Reservation(Reservation&& other) noexcept
+        : id(other.id), leaseId(other.leaseId), device(other.device) {
+        other.invalidate();
+    }
+    Reservation& operator=(Reservation&& other) noexcept {
+        if (this != &other) {
+            id = other.id;
+            leaseId = other.leaseId;
+            device = other.device;
+            other.invalidate();
+        }
+        return *this;
+    }
+    bool valid() const noexcept { return leaseId != 0 && device != -2; }
+    void invalidate() noexcept { id = {}; leaseId = 0; device = -2; }
+};
 
 struct DeviceBudget {
     std::string name;
@@ -66,44 +91,60 @@ public:
     // device index (>=0) or -1 for host RAM, or -2 on admission failure.
     int admit(const BlockId& id, size_t bytes, int preferredDevice) {
         std::lock_guard<std::mutex> lk(mu_);
-        if (bytes == 0) return -2; // zero-byte entries otherwise grow metadata without consuming budget
-        auto it = resident_.find(id);
-        if (it != resident_.end()) {
-            const int existingDevice = it->second.device;
-            if (it->second.bytes != bytes || it->second.refcount == UINT64_MAX)
-                return -2;
-            if (existingDevice >= 0 &&
-                (existingDevice >= static_cast<int>(devices_.size()) ||
-                 devices_[static_cast<size_t>(existingDevice)].quarantined))
-                return -2;
-            if (it->second.hits != UINT64_MAX) ++it->second.hits;
-            ++it->second.refcount;
-            touchLocked(it->second);
-            return existingDevice;
+        return admitLocked(id, bytes, preferredDevice);
+    }
+
+    // Tokenized admission for production consumers. Each successful call owns
+    // one unique lease id; releaseLease is idempotent for that exact token.
+    Reservation admitLease(const BlockId& id, size_t bytes, int preferredDevice) {
+        std::lock_guard<std::mutex> lk(mu_);
+        const int dev = admitLocked(id, bytes, preferredDevice);
+        if (dev == -2 || nextLeaseId_ == 0) {
+            if (dev != -2) {
+                auto it = resident_.find(id);
+                if (it != resident_.end() && it->second.refcount) --it->second.refcount;
+            }
+            return {};
         }
-        const int dev = chooseDeviceLocked(bytes, preferredDevice);
-        if (dev == -2) return -2;
-        auto& slot = (dev == -1) ? hostBudget_ : devices_[static_cast<size_t>(dev)];
+        const uint64_t token = nextLeaseId_;
+        nextLeaseId_ = token == UINT64_MAX ? 0 : token + 1;
         try {
-            lru_.push_front(id);
-            try {
-                ResidentEntry entry{id, bytes, 1, nextClockLocked(), 1, false, 0,
-                                    dev, lru_.begin()};
-                const auto inserted = resident_.emplace(id, entry);
-                if (!inserted.second) {
-                    lru_.pop_front();
-                    return inserted.first->second.device;
-                }
-            } catch (...) {
-                lru_.pop_front();
-                return -2;
+            if (!activeLeases_.emplace(token, id).second) {
+                auto it = resident_.find(id);
+                if (it != resident_.end() && it->second.refcount) --it->second.refcount;
+                return {};
             }
         } catch (...) {
-            return -2;
+            auto it = resident_.find(id);
+            if (it != resident_.end() && it->second.refcount) --it->second.refcount;
+            return {};
         }
-        if (dev == -1) slot.ramUsed += bytes;
-        else slot.vramUsed += bytes;
-        return dev;
+        return Reservation{id, token, dev};
+    }
+
+    bool releaseLease(Reservation& reservation) {
+        if (!reservation.valid()) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        const auto lease = activeLeases_.find(reservation.leaseId);
+        if (lease == activeLeases_.end() || !(lease->second == reservation.id)) {
+            reservation.invalidate();
+            return false;
+        }
+        activeLeases_.erase(lease);
+        auto it = resident_.find(reservation.id);
+        if (it == resident_.end() || it->second.refcount == 0) {
+            reservation.invalidate();
+            return false;
+        }
+        --it->second.refcount;
+        reservation.invalidate();
+        enforceBudgetsLocked();
+        return true;
+    }
+
+    size_t activeLeaseCount() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return activeLeases_.size();
     }
 
     // G11: a consumer retains the shared resident block.
@@ -216,6 +257,47 @@ public:
     }
 
 private:
+    int admitLocked(const BlockId& id, size_t bytes, int preferredDevice) {
+        if (bytes == 0) return -2;
+        auto it = resident_.find(id);
+        if (it != resident_.end()) {
+            const int existingDevice = it->second.device;
+            if (it->second.bytes != bytes || it->second.refcount == UINT64_MAX)
+                return -2;
+            if (existingDevice >= 0 &&
+                (existingDevice >= static_cast<int>(devices_.size()) ||
+                 devices_[static_cast<size_t>(existingDevice)].quarantined))
+                return -2;
+            if (it->second.hits != UINT64_MAX) ++it->second.hits;
+            ++it->second.refcount;
+            touchLocked(it->second);
+            return existingDevice;
+        }
+        const int dev = chooseDeviceLocked(bytes, preferredDevice);
+        if (dev == -2) return -2;
+        auto& slot = (dev == -1) ? hostBudget_ : devices_[static_cast<size_t>(dev)];
+        try {
+            lru_.push_front(id);
+            try {
+                ResidentEntry entry{id, bytes, 1, nextClockLocked(), 1, false, 0,
+                                    dev, lru_.begin()};
+                const auto inserted = resident_.emplace(id, entry);
+                if (!inserted.second) {
+                    lru_.pop_front();
+                    return inserted.first->second.device;
+                }
+            } catch (...) {
+                lru_.pop_front();
+                return -2;
+            }
+        } catch (...) {
+            return -2;
+        }
+        if (dev == -1) slot.ramUsed += bytes;
+        else slot.vramUsed += bytes;
+        return dev;
+    }
+
     static constexpr size_t MAX_HISTORY_DEPTH = 16;
     static constexpr size_t MAX_HISTORY_PACKAGES = 4096;
 
@@ -315,8 +397,10 @@ private:
     std::vector<DeviceBudget> devices_;
     DeviceBudget hostBudget_{"host", 0, 0};
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;
+    std::unordered_map<uint64_t, BlockId> activeLeases_;
     std::list<BlockId> lru_;
     std::unordered_map<uint64_t, std::list<uint64_t>> history_;
+    uint64_t nextLeaseId_ = 1;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;
 };

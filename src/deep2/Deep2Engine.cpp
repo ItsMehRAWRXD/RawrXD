@@ -15454,15 +15454,15 @@ void Deep2Engine::CompleteBeaconismBids()
         }
         pendingTileLeaseFrees_.clear();
     }
-    std::vector<Deep2::Beaconism::BlockId> completedBids;
+    std::vector<Deep2::Beaconism::Reservation> completedReservations;
     {
         std::lock_guard<std::mutex> lock(pendingBeaconismMutex_);
-        completedBids.swap(pendingBeaconismBids_);
+        completedReservations.swap(pendingBeaconismReservations_);
     }
     if (!beaconism_) return;
-    for (const auto& b : completedBids) {
-        beaconism_->complete(b);   // retire exactly this dispatch's GPU ticket
-        beaconism_->release(b);    // drop this request's retained admission
+    for (auto& reservation : completedReservations) {
+        beaconism_->complete(reservation.id); // retire this dispatch's GPU ticket
+        beaconism_->releaseLease(reservation); // release this exact admission token
     }
 }
 
