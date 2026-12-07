@@ -656,7 +656,16 @@ PatchResult GGUFServerHotpatch::modifyWeightsBatch(const QHash<QString, QHash<si
             if (totalBytes > std::numeric_limits<quint64>::max() - length)
                 return PatchResult::error(8004, "Batch weight byte count overflow");
             totalBytes += length;
-            writes.push_back({base + offset, writeIt.value()});
+            const size_t absolute = base + offset;
+            if (length != 0) {
+                const size_t writeEnd = absolute + length;
+                for (const auto& region : m_lockedRegions) {
+                    const size_t regionEnd = region.first + region.second;
+                    if (absolute < regionEnd && region.first < writeEnd)
+                        return PatchResult::error(8019, "Batch weight write intersects a locked model memory region");
+                }
+            }
+            writes.push_back({absolute, writeIt.value()});
         }
     }
 
