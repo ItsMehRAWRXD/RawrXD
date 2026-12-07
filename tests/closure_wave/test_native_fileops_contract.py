@@ -36,12 +36,15 @@ def check_contract(source: str) -> list[str]:
     if errors:
         return errors
     recent = body_of(source, "getRecentFilesPath()")
+    # Documentation may quote a forbidden historic path as an example.
+    # A policy test must inspect live statements rather than comments.
+    recent_code = "\n".join(line.split("//", 1)[0] for line in recent.splitlines())
     save = body_of(source, "bool writeBinaryFileAtomically(")
     for required in ("RawrXD::NativeProfile::directory()", "recent_files.ini"):
         if required not in recent:
             errors.append(f"recent files not profile-scoped: {required}")
     for forbidden in ("C:\\\\RawrXD", "SHGetKnownFolderPath(", "LOCALAPPDATA"):
-        if forbidden in recent:
+        if forbidden in recent_code:
             errors.append(f"unsafe fallback for recent files: {forbidden}")
     for required in ("CREATE_NEW", "WriteFile(", "FlushFileBuffers(", "CloseHandle(",
                      "MoveFileExA(", "MOVEFILE_REPLACE_EXISTING",
@@ -73,6 +76,16 @@ class Win32FileOpsSafetyTests(unittest.TestCase):
 
     def test_reject_unflushed_save(self):
         broken = self.source.replace("FlushFileBuffers(temp)", "FlushFileBuffersREMOVED(temp)")
+        self.assertTrue(check_contract(broken))
+
+    def test_reject_real_legacy_fallback_not_comment(self):
+        # Replace a real executable return statement, not a quoted example
+        # inside the explanatory C++ comment.
+        broken = self.source.replace(
+            '(root / "recent_files.ini").string()',
+            '"C:\\\\RawrXD\\\\recent_files.ini"',
+            1,
+        )
         self.assertTrue(check_contract(broken))
 
     def test_reject_profile_leak(self):
