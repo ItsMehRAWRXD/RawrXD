@@ -54,7 +54,16 @@ struct ShardHandle {
     int fd = -1;
 #endif
 
+    bool is_open() const noexcept {
+#if defined(_WIN32)
+        return h != INVALID_HANDLE_VALUE;
+#else
+        return fd >= 0;
+#endif
+    }
+
     bool open(const std::string& p) {
+        if (is_open()) return path == p;
         path = p;
 #if defined(_WIN32)
         h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
@@ -167,7 +176,12 @@ public:
 
     // Register a shard path. Must be called before any acquire on that shard.
     bool register_shard(uint32_t idx, const std::string& path) {
-        if (idx >= shards_.size()) shards_.resize(idx + 1);
+        if (path.empty()) return false;
+        std::lock_guard<std::mutex> lk(m_);
+        if (idx >= shards_.size()) shards_.resize(static_cast<size_t>(idx) + 1);
+        // Registration is idempotent for the same path and cannot silently
+        // replace an open shard underneath mappings created from its handle.
+        if (shards_[idx].is_open()) return shards_[idx].path == path;
         return shards_[idx].open(path);
     }
 
@@ -343,11 +357,14 @@ public:
         return true;
     }
 
-    void release_external(uint64_t bytes) {
-        if (bytes == 0) return;
+    bool release_external(uint64_t bytes) {
+        if (bytes == 0) return false;
         std::lock_guard<std::mutex> lk(m_);
-        external_resident_bytes_ = bytes >= external_resident_bytes_
-            ? 0 : external_resident_bytes_ - bytes;
+        // Reject accounting underflow instead of silently erasing every
+        // outstanding external reservation.
+        if (bytes > external_resident_bytes_) return false;
+        external_resident_bytes_ -= bytes;
+        return true;
     }
 
     uint64_t external_resident_bytes() const {
@@ -415,20 +432,24 @@ private:
     // Evict the least recently used mapping. Returns true if an entry was
     // evicted, false if no entry could be evicted (all pinned or empty).
     bool evict_lru() {
-        if (lru_.empty()) return false;
-        auto key = lru_.back();
-        auto it = map_.find(key);
-        if (it == map_.end()) { lru_.pop_back(); return true; }
-        if (it->second.refcount > 0) {
-            // Can't evict: in use. Move to front (MRU) — stays resident.
-            lru_.splice(lru_.begin(), lru_, --lru_.end());
-            return false;
+        // Walk from least-recently-used toward most-recently-used, skipping
+        // pinned entries. A pinned LRU entry must not prevent eviction of a
+        // different, unpinned mapping elsewhere in the cache.
+        for (auto lruIt = lru_.end(); lruIt != lru_.begin();) {
+            --lruIt;
+            auto mapIt = map_.find(*lruIt);
+            if (mapIt == map_.end()) {
+                lruIt = lru_.erase(lruIt);
+                return true;
+            }
+            if (mapIt->second.refcount != 0) continue;
+            unmap(mapIt->second);
+            ++diagnostics_.evictions;
+            map_.erase(mapIt);
+            lru_.erase(lruIt);
+            return true;
         }
-        unmap(it->second);
-        ++diagnostics_.evictions;
-        map_.erase(it);
-        lru_.pop_back();
-        return true;
+        return false;
     }
 };
 
