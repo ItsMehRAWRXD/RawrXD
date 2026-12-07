@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(deep2_independent_capture LANGUAGES CXX)
+enable_testing()
+add_executable(deep2_independent_capture ../deep2_independent_capture.cpp)
+target_include_directories(deep2_independent_capture PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../../src)
+target_compile_features(deep2_independent_capture PRIVATE cxx_std_17)
+add_test(NAME deep2_independent_capture COMMAND deep2_independent_capture)
