@@ -46,6 +46,19 @@ int main() {
             Chk(!DecodeEntropy(entropy.payload.data(),4,decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects truncated header");
         }
     }
+    // Exact entropy decoding across boundaries and data distributions.
+    for (uint32_t n : {uint32_t{1},uint32_t{2},uint32_t{3},uint32_t{5},
+                       uint32_t{31},uint32_t{256},uint32_t{4096},uint32_t{65536}}) {
+        std::vector<uint8_t> original(n);
+        for(uint32_t i=0;i<n;++i) original[i]=static_cast<uint8_t>((i*37u+(i>>3))&255u);
+        Encoder e;
+        const bool accepted=EncodeForced(Enc::Entropy,original.data(),n,e);
+        std::vector<uint8_t> output(n,0);
+        const bool exact=accepted&&e.records.size()==1&&
+            DecodeEntropy(e.payload.data(),static_cast<uint32_t>(e.payload.size()),
+                          output.data(),n)&&output==original;
+        Chk(exact,"forced entropy varied-length byte exact");
+    }
     std::mt19937 rng(1234);
     std::vector<std::vector<uint8_t>> blocks;
     // zero block
