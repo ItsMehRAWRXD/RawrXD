@@ -20,12 +20,15 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <mutex>
+#include <shared_mutex>
 #include <condition_variable>
+#include <stop_token>
 #include <memory>
 #include <queue>
 #include <functional>
 #include <thread>
 #include <cstdlib>
+#include <cerrno>
 #include <string>
 #include <unordered_map>
 #include <algorithm>
@@ -93,6 +96,40 @@ inline bool DisjointCodecBuffers(const uint8_t* src, size_t sourceBytes,
     const uintptr_t a = reinterpret_cast<uintptr_t>(src);
     const uintptr_t b = reinterpret_cast<uintptr_t>(dst);
     return b >= a ? b - a >= sourceBytes : a - b >= destBytes;
+}
+
+inline bool ValidUtf8Text(const char* data, size_t bytes) noexcept {
+    if (!data && bytes) return false;
+    size_t i = 0;
+    while (i < bytes) {
+        const uint8_t c = static_cast<uint8_t>(data[i]);
+        if (c == 0) return false;
+        if (c <= 0x7fu) { ++i; continue; }
+        uint32_t cp = 0;
+        size_t width = 0;
+        if (c >= 0xc2u && c <= 0xdfu) { cp = c & 0x1fu; width = 2; }
+        else if (c >= 0xe0u && c <= 0xefu) { cp = c & 0x0fu; width = 3; }
+        else if (c >= 0xf0u && c <= 0xf4u) { cp = c & 0x07u; width = 4; }
+        else return false;
+        if (width > bytes - i) return false;
+        for (size_t j = 1; j < width; ++j) {
+            const uint8_t next = static_cast<uint8_t>(data[i + j]);
+            if ((next & 0xc0u) != 0x80u) return false;
+            if (j == 1) {
+                if (c == 0xe0u && next < 0xa0u) return false;
+                if (c == 0xedu && next >= 0xa0u) return false;
+                if (c == 0xf0u && next < 0x90u) return false;
+                if (c == 0xf4u && next > 0x8fu) return false;
+            }
+            cp = (cp << 6) | (next & 0x3fu);
+        }
+        if ((width == 2 && cp < 0x80u) ||
+            (width == 3 && cp < 0x800u) ||
+            (width == 4 && cp < 0x10000u) ||
+            cp > 0x10ffffu || (cp >= 0xd800u && cp <= 0xdfffu)) return false;
+        i += width;
+    }
+    return true;
 }
 
 inline uint64_t BlockHash(const uint8_t* p, size_t n) noexcept {
@@ -1125,6 +1162,22 @@ private:
     uint64_t workspaceLimit_ = uint64_t(UINT32_MAX)*2;
 };
 
+// Claim at most one telemetry snapshot per 20 block requests. The bucket
+// CAS prevents concurrent readers from emitting duplicate snapshots.
+inline bool claimStatsSnapshot(std::atomic<uint64_t>& lastBucket,
+                               uint64_t requestCount) noexcept {
+    constexpr uint64_t kSnapshotInterval = 20;
+    const uint64_t bucket = requestCount / kSnapshotInterval;
+    if (bucket == 0) return false;
+    uint64_t observed = lastBucket.load(std::memory_order_relaxed);
+    while (bucket > observed) {
+        if (lastBucket.compare_exchange_weak(observed, bucket,
+                std::memory_order_relaxed, std::memory_order_relaxed))
+            return true;
+    }
+    return false;
+}
+
 // REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
 // tensor-data coordinate space, so callers can satisfy existing physical
 // Read(shard, absoluteOffset, bytes) requests without an intermediate GGUF.
@@ -1133,6 +1186,18 @@ class PackageReader {
     friend struct PackageReaderSha256Fixture;
     friend struct PackageReaderAdmissionFixture; // CPU-only cache-admission regression
 public:
+    static int resolveWorkerCount(unsigned hardwareConcurrency,
+                                  const char* overrideValue) noexcept {
+        const unsigned detected = hardwareConcurrency ? hardwareConcurrency : 4u;
+        const int fallback = static_cast<int>((std::min)(16u, (std::max)(4u, detected)));
+        if (!overrideValue || !*overrideValue) return fallback;
+        errno = 0;
+        char* end = nullptr;
+        const long parsed = std::strtol(overrideValue, &end, 10);
+        if (errno == ERANGE || end == overrideValue || !end || *end != '\0' ||
+            parsed < 1 || parsed > 32) return fallback;
+        return static_cast<int>(parsed);
+    }
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
         if(isOpen()||!bytes||bytes>static_cast<uint64_t>(SIZE_MAX)||
@@ -1154,8 +1219,9 @@ public:
     }
 
     bool open(const std::string& path, std::string& error) {
-        close();
-        scratchPeak_.store(0);scratchRejected_.store(0);
+        std::unique_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        closeUnlocked();
+        scratchPeak_.store(0);scratchRejected_.store(0);lastStatsBucket_.store(0,std::memory_order_relaxed);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
         char magic[6]{};
@@ -1164,19 +1230,31 @@ public:
         if (std::fread(magic, 1, 6, file_) != 6 || std::memcmp(magic, "REAPSC", 6) != 0 ||
             !read32(file_, version) || version != 2 || !read64(file_, metadataBytes) ||
             metadataBytes > (1ull << 30)) {
-            error = "unsupported REAPSELF header"; close(); return false;
+            error = "unsupported REAPSELF header"; closeUnlocked(); return false;
         }
         const uint64_t packageBytes=fileSize();
-        if(metadataBytes>directoryBudget_||metadataBytes>packageBytes||
-           metadataBytes>SIZE_MAX){error="REAPSELF metadata budget exceeded";close();return false;}
+        const uint64_t metadataStart=tell();
+        // Prove that metadata AND the mandatory tensor-count field fit in the
+        // file before allocating metadataBytes.  Comparing metadataBytes with
+        // the whole file size alone allowed a truncated package to trigger a
+        // large allocation and only fail at the subsequent tensor-count read.
+        if(metadataStart==UINT64_MAX||metadataStart>packageBytes||
+           packageBytes-metadataStart<sizeof(uint32_t)||
+           metadataBytes>packageBytes-metadataStart-sizeof(uint32_t)||
+           metadataBytes>directoryBudget_||metadataBytes>SIZE_MAX){
+            error="REAPSELF metadata extent or budget invalid";closeUnlocked();return false;
+        }
         uint64_t directoryUsed=metadataBytes;
         try { metadata_.resize(static_cast<size_t>(metadataBytes)); }
-        catch (...) { error="REAPSELF metadata allocation failed";close();return false; }
+        catch (...) { error="REAPSELF metadata allocation failed";closeUnlocked();return false; }
         if (metadataBytes && std::fread(metadata_.data(), 1, metadata_.size(), file_) != metadata_.size()) {
-            error = "REAPSELF metadata truncated"; close(); return false;
+            error = "REAPSELF metadata truncated"; closeUnlocked(); return false;
+        }
+        if (!ValidUtf8Text(metadata_.data(), metadata_.size())) {
+            error = "REAPSELF metadata is not valid UTF-8 text"; closeUnlocked(); return false;
         }
         if (!read32(file_, tensorCount) || tensorCount > (1u << 20)) {
-            error = "REAPSELF tensor directory invalid"; close(); return false;
+            error = "REAPSELF tensor directory invalid"; closeUnlocked(); return false;
         }
         tensors_.clear();
         const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
@@ -1189,52 +1267,52 @@ public:
         if(directoryUsed>directoryBudget_ ||
            tensorStorage>directoryBudget_-directoryUsed ||
            hashStorage>directoryBudget_-directoryUsed-tensorStorage){
-            error="REAPSELF tensor directory budget exceeded";close();return false;
+            error="REAPSELF tensor directory budget exceeded";closeUnlocked();return false;
         }
         directoryUsed+=tensorStorage+hashStorage;
         std::unordered_set<std::string> tensorNames;
         try {
             tensors_.reserve(tensorCount);
             tensorNames.reserve(tensorCount);
-        } catch (...) { error="REAPSELF tensor directory allocation failed";close();return false; }
+        } catch (...) { error="REAPSELF tensor directory allocation failed";closeUnlocked();return false; }
         for (uint32_t i = 0; i < tensorCount; ++i) {
             uint32_t nameBytes = 0; uint64_t blockStart = 0, blockCount = 0;
-            if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; close(); return false; }
+            if (!read32(file_, nameBytes) || nameBytes > (1u << 20)) { error = "REAPSELF tensor name invalid"; closeUnlocked(); return false; }
             const uint64_t nameStorage=uint64_t(nameBytes)*2u;
-            if(directoryUsed>directoryBudget_ || nameStorage>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";close();return false;}
+            if(directoryUsed>directoryBudget_ || nameStorage>directoryBudget_-directoryUsed){error="REAPSELF name budget exceeded";closeUnlocked();return false;}
             // One copy belongs to Tensor::name and one to the duplicate-name
             // set. The hash-node and string-object overhead was reserved above.
             directoryUsed+=nameStorage;
             Tensor t;
             try { t.name.resize(nameBytes); }
-            catch (...) { error="REAPSELF tensor-name allocation failed";close();return false; }
-            if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
-            if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
-            if(t.name.empty()){error="REAPSELF duplicate or empty tensor name";close();return false;}
+            catch (...) { error="REAPSELF tensor-name allocation failed";closeUnlocked();return false; }
+            if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; closeUnlocked(); return false; }
+            if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; closeUnlocked(); return false; }
+            if(t.name.empty()||!ValidUtf8Text(t.name.data(),t.name.size())){error="REAPSELF tensor name is empty or invalid UTF-8";closeUnlocked();return false;}
             try {
-                if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
+                if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";closeUnlocked();return false;}
                 t.blockStart = blockStart; t.blockCount = blockCount;
                 tensors_.push_back(std::move(t));
-            } catch (...) { error="REAPSELF tensor directory growth failed";close();return false; }
+            } catch (...) { error="REAPSELF tensor directory growth failed";closeUnlocked();return false; }
         }
         payloadStart_ = tell();
         const uint64_t end = fileSize();
-        if (end < 4) { error = "REAPSELF records missing"; close(); return false; }
+        if (end < 4) { error = "REAPSELF records missing"; closeUnlocked(); return false; }
         uint32_t recordCount32 = 0;
         if (!seek(end - 4) || !read32(file_, recordCount32) ||
             end < 4 + uint64_t(recordCount32) * 29ull) {
-            error = "REAPSELF record directory invalid"; close(); return false;
+            error = "REAPSELF record directory invalid"; closeUnlocked(); return false;
         }
         recordCount_ = recordCount32;
         recordStart_ = end - 4 - recordCount_ * 29ull;
-        if (recordStart_ < payloadStart_ + 4u) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+        if (recordStart_ < payloadStart_ + 4u) { error = "REAPSELF payload bounds invalid"; closeUnlocked(); return false; }
         // The writer stores a count prefix immediately before the fixed-width
         // records and repeats it in the footer. Validate both copies; exclude
         // the prefix from the encoded payload extent.
         uint32_t directoryCount = 0;
         if (!seek(recordStart_ - 4) || !read32(file_, directoryCount) ||
             directoryCount != recordCount32) {
-            error = "REAPSELF record directory count mismatch"; close(); return false;
+            error = "REAPSELF record directory count mismatch"; closeUnlocked(); return false;
         }
         payloadBytes_ = recordStart_ - 4u - payloadStart_;
         // Keep the compact record directory resident.  Range reads are issued
@@ -1246,25 +1324,25 @@ public:
         const uint64_t recordStorage=recordCount_*(sizeof(Record)+sizeof(uint64_t));
         if(directoryUsed>directoryBudget_ ||
            recordStorage>directoryBudget_-directoryUsed || recordStorage>SIZE_MAX){
-            error="REAPSELF record directory budget exceeded";close();return false;
+            error="REAPSELF record directory budget exceeded";closeUnlocked();return false;
         }
         directoryUsed += recordStorage;
         try { records_.resize(static_cast<size_t>(recordCount_)); }
-        catch (...) { error="REAPSELF record directory allocation failed";close();return false; }
-        if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
+        catch (...) { error="REAPSELF record directory allocation failed";closeUnlocked();return false; }
+        if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; closeUnlocked(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
             Record& r = records_[static_cast<size_t>(i)];
             if (!read64(file_, r.logicalOffset) || !read64(file_, r.payloadOffset) ||
                 !read32(file_, r.decodedBytes) || !read32(file_, r.encodedBytes) ||
                 !read32(file_, r.ref)) {
                 error = "REAPSELF record directory truncated";
-                close();
+                closeUnlocked();
                 return false;
             }
             uint8_t e = 0;
             if (std::fread(&e, 1, 1, file_) != 1) {
                 error = "REAPSELF record encoding missing";
-                close();
+                closeUnlocked();
                 return false;
             }
             r.enc = static_cast<Enc>(e);
@@ -1272,11 +1350,11 @@ public:
             bool valid=r.decodedBytes!=0 && r.logicalOffset<=UINT64_MAX-r.decodedBytes &&
                 r.payloadOffset<=payloadBytes && r.encodedBytes<=payloadBytes-r.payloadOffset;
             switch(r.enc){
-            case Enc::Raw: valid=valid&&r.encodedBytes==r.decodedBytes;break;
-            case Enc::Zero: valid=valid&&r.encodedBytes==0;break;
-            case Enc::Constant: valid=valid&&r.encodedBytes==1;break;
+            case Enc::Raw: valid=valid&&r.ref==0&&r.encodedBytes==r.decodedBytes;break;
+            case Enc::Zero: valid=valid&&r.ref==0&&r.encodedBytes==0;break;
+            case Enc::Constant: valid=valid&&r.ref==0&&r.encodedBytes==1;break;
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
-            case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
+            case Enc::Dictionary: valid=valid&&r.payloadOffset==0&&r.encodedBytes==0&&r.ref<i&&
                 records_[r.ref].enc==Enc::Raw&&
                 records_[r.ref].encodedBytes==records_[r.ref].decodedBytes&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
@@ -1287,26 +1365,26 @@ public:
                     r.encodedBytes==(count*r.ref+7)/8+(delta?1u:0u);
                 break;
             }
-            case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.encodedBytes>0;break;
+            case Enc::Entropy: case Enc::Rle: case Enc::Lz: valid=valid&&r.ref==0&&r.encodedBytes>0;break;
             default: valid=false;break;
             }
             if(!valid||uint64_t(r.decodedBytes)+r.encodedBytes>blockBudget_){
-                error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
+                error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);closeUnlocked();return false;
             }
         }
         const uint64_t tensorRangeScratchBytes =
             uint64_t(tensors_.size()) * sizeof(std::pair<uint64_t,uint64_t>);
         if (directoryUsed > directoryBudget_ ||
             tensorRangeScratchBytes > directoryBudget_ - directoryUsed) {
-            error = "REAPSELF tensor-range validation budget exceeded"; close(); return false;
+            error = "REAPSELF tensor-range validation budget exceeded"; closeUnlocked(); return false;
         }
         directoryUsed += tensorRangeScratchBytes;
         std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
         try { tensorBlockRanges.reserve(tensors_.size()); }
-        catch (...) { error="REAPSELF tensor-range allocation failed";close();return false; }
+        catch (...) { error="REAPSELF tensor-range allocation failed";closeUnlocked();return false; }
         for(const auto& t:tensors_){
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
-                error="REAPSELF tensor block range invalid";close();return false;
+                error="REAPSELF tensor block range invalid";closeUnlocked();return false;
             }
             if(t.blockCount) tensorBlockRanges.emplace_back(t.blockStart,t.blockStart+t.blockCount);
         }
@@ -1314,20 +1392,20 @@ public:
         uint64_t nextOwnedBlock=0;
         for(const auto& range:tensorBlockRanges){
             if(range.first<nextOwnedBlock){
-                error="REAPSELF overlapping tensor block ownership";close();return false;
+                error="REAPSELF overlapping tensor block ownership";closeUnlocked();return false;
             }
             if(range.first!=nextOwnedBlock){
-                error="REAPSELF unowned record directory entry";close();return false;
+                error="REAPSELF unowned record directory entry";closeUnlocked();return false;
             }
             nextOwnedBlock=range.second;
         }
         if(nextOwnedBlock!=recordCount_){
-            error="REAPSELF unowned record directory entry";close();return false;
+            error="REAPSELF unowned record directory entry";closeUnlocked();return false;
         }
         // recordStorage above reserves both Record objects and the uint64_t
         // logical-order index, so do not charge the index a second time.
         try { recordOrder_.resize(static_cast<size_t>(recordCount_)); }
-        catch (...) { error="REAPSELF logical-order allocation failed";close();return false; }
+        catch (...) { error="REAPSELF logical-order allocation failed";closeUnlocked();return false; }
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
@@ -1338,13 +1416,13 @@ public:
         bool first=true;
         for(auto idx:recordOrder_){
             const auto& r=records_[static_cast<size_t>(idx)];
-            if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
+            if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";closeUnlocked();return false;}
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
         // The scheduler starts with zero host capacity. Bind its reservation
         // ceiling to the same configured transient workspace budget.
         if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(scratchBudget_, static_cast<uint64_t>(SIZE_MAX))))) {
-            error="REAPSELF host reservation budget unavailable";close();return false;
+            error="REAPSELF host reservation budget unavailable";closeUnlocked();return false;
         }
         // Payload extents are independently owned. Zero-byte dictionary records
         // carry references only and are excluded from overlap accounting.
@@ -1358,16 +1436,16 @@ public:
             const auto& r=records_[static_cast<size_t>(idx)];
             if(!r.encodedBytes) continue;
             if(r.payloadOffset<previousPayloadEnd){
-                error="REAPSELF overlapping encoded payload records";close();return false;
+                error="REAPSELF overlapping encoded payload records";closeUnlocked();return false;
             }
             if(r.payloadOffset!=previousPayloadEnd){
-                error="REAPSELF unowned encoded payload bytes";close();return false;
+                error="REAPSELF unowned encoded payload bytes";closeUnlocked();return false;
             }
             previousPayloadEnd=r.payloadOffset+r.encodedBytes;
         }
         const uint64_t payloadBytes=payloadBytes_;
         if(previousPayloadEnd!=payloadBytes){
-            error="REAPSELF unowned encoded payload bytes";close();return false;
+            error="REAPSELF unowned encoded payload bytes";closeUnlocked();return false;
         }
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
@@ -1376,14 +1454,14 @@ public:
                   });
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
-        catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
+        catch (...) { error="REAPSELF reader generation allocation failed"; closeUnlocked(); return false; }
         // Beaconism rejects packageId=0 as unbound. This scheduler belongs
         // exclusively to this reader, so a monotonic, reader-local package
         // session identifier separates old/unloaded generations without an
         // expensive whole-model file hash on every open().
         if (nextPackageScope_ == UINT64_MAX) {
             error="REAPSELF package session identity exhausted";
-            close(); return false;
+            closeUnlocked(); return false;
         }
         activePackageScope_ = ++nextPackageScope_;
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
@@ -1405,6 +1483,10 @@ public:
     }
 
     void close() {
+        std::unique_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        closeUnlocked();
+    }
+    void closeUnlocked() {
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
@@ -1453,6 +1535,14 @@ public:
     bool isOpen() const noexcept { return file_ != nullptr; }
     const std::string& metadataJson() const noexcept { return metadata_; }
     uint64_t recordCount() const noexcept { return recordCount_; }
+    size_t tensorCount() const {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        return tensors_.size();
+    }
+    std::string tensorName(size_t index) const {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
+        return index < tensors_.size() ? tensors_[index].name : std::string{};
+    }
 
     void setCacheBudgetBytes(uint64_t bytes) {
         std::lock_guard<std::mutex> lock(cacheMutex_);
@@ -1495,15 +1585,23 @@ public:
     }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
+        return readLogicalRange(offset, bytes, dst, error, std::stop_token{});
+    }
+
+    bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst,
+                          std::string& error, std::stop_token stop) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         error.clear();
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
+        if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
         if (bytes == 0) return true;
         if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
         if(bytes>scratchBudget_){scratchRejected_.fetch_add(1,std::memory_order_relaxed);error="REAPSELF logical range exceeds scratch budget";return false;}
         uint8_t* out = static_cast<uint8_t*>(dst);
-        // Collect overlapping blocks first, then reconstruct them concurrently
-        // on the persistent worker pool. Dictionary dependencies recurse inside
-        // a single worker (no task submission), so the pool cannot starve.
+        // Collect the bounded range directory first. Decode/copy/release each
+        // block in order so a zero-cache request never retains multiple decoded
+        // blocks after their individual scratch reservations have been released.
+        // Separate readLogicalRange calls may still execute concurrently.
         struct Item { uint64_t idx; Record r; };
         constexpr uint64_t kPerItemAdmissionBytes =
             sizeof(Item)+sizeof(std::shared_ptr<const Block>)+sizeof(std::string);
@@ -1634,26 +1732,20 @@ public:
             covered=end;
         }
         if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
-        // D10-C: acquire shared immutable blocks (no per-item payload buffers).
-        std::vector<std::shared_ptr<const Block>> blocks;
-        std::vector<std::string> errs;
-        try {
-            blocks.resize(items.size());
-            errs.resize(items.size());
-        } catch (...) { error="REAPSELF range result allocation failed";return false; }
-        parallelFor(items.size(), [&](size_t k) {
-            blocks[k] = acquireBlock(items[k].idx, errs[k]);
-        });
+        // Keep one decoded block alive per range read.  The previous
+        // parallel fan-out retained every decoded shared_ptr until the whole
+        // range completed, after each per-block ScratchLease had been released.
+        // That allowed a zero-cache range spanning large blocks to exceed its
+        // scratch budget even though each individual decode passed admission.
+        // Independent PackageReader requests remain concurrent; this request
+        // copies and releases each immutable block before acquiring the next.
         // 085: bounded, env-gated fine-grained reconstruction profiling. Emits a
         // one-line counter snapshot every ~20 block requests so a bounded run
         // reveals unique vs repeated reconstruction, cache hits, decoded bytes,
         // and entropy GPU attempt/completion/fallback counts in real time.
         if (const char* st = std::getenv("RAWRXD_REAPSELF_STATS"); st && st[0] == '1' && st[1] == '\0') {
             const uint64_t reqs = blockRequests_.load(std::memory_order_relaxed);
-            static std::atomic<uint64_t> s_last{0};
-            const uint64_t prev = s_last.load(std::memory_order_relaxed);
-            if (reqs / 1ull != prev / 1ull) {
-                s_last.store(reqs, std::memory_order_relaxed);
+            if (claimStatsSnapshot(lastStatsBucket_, reqs)) {
                 // ZA10: one-shot codec histogram (non-Entropy codecs explain CPU decode cost).
                 static std::atomic<bool> s_hist{false};
                 if (!s_hist.exchange(true)) {
@@ -1695,26 +1787,29 @@ public:
                 std::fflush(stderr);
             }
         }
-        // Validate all worker results before modifying the caller's range.
-        for(size_t k=0;k<items.size();++k) {
-            if(!blocks[k]||blocks[k]->size()!=items[k].r.decodedBytes) {
-                error=errs[k].empty()?"REAPSELF invalid decoded block":errs[k];return false;
-            }
-        }
         uint64_t copied = 0;
         for (size_t k = 0; k < items.size(); ++k) {
+            if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
             const Record& r = items[k].r;
-            if (!blocks[k] && r.decodedBytes > 0) {
-                error = errs[k].empty() ? "REAPSELF block decode failed" : errs[k];
+            std::string blockError;
+            auto block = acquireBlock(items[k].idx, blockError);
+            if (stop.stop_requested()) { error = "REAPSELF range read cancelled"; return false; }
+            if (!block && r.decodedBytes > 0) {
+                error = blockError.empty() ? "REAPSELF block decode failed" : blockError;
                 return false;
             }
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
-            const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
+            const uint64_t end = (std::min)(rangeEnd, r.logicalOffset + r.decodedBytes);
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
-            // D10-D: direct nonoverlapping write from the shared block.
-            std::memcpy(out + (begin - offset), blocks[k]->data() + srcOff, len);
+            if (!block || srcOff > block->size() || len > block->size() - srcOff) {
+                error = "REAPSELF decoded block range invalid";
+                return false;
+            }
+            // Copy before releasing this request's only decoded block lease.
+            std::memcpy(out + (begin - offset), block->data() + srcOff, len);
             copied += len;
+            block.reset();
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
         return true;
@@ -1723,6 +1818,7 @@ public:
     // BC03: persistent bounded worker pool. parallelFor runs fn(k) for k in
     // [0,n) concurrently (or sequentially for small n / single worker).
     void parallelFor(size_t n, const std::function<void(size_t)>& fn) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         if (n <= 1) { for (size_t k = 0; k < n; ++k) fn(k); return; }
         Pool& p = pool();
         const int workers = p.workerCount;
@@ -1737,6 +1833,7 @@ public:
     // single-flight (joins an in-progress reconstruction rather than
     // duplicating it). Returns the number of blocks that are now resident.
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         if (memoryless_) return 0;
         if (!file_ || bytes == 0 || offset>UINT64_MAX-bytes) return 0;
         const bool trace = [] { const char* e = std::getenv("RAWRXD_PREFETCH_TRACE");
@@ -1811,7 +1908,10 @@ private:
                     std::lock_guard<std::mutex> lk(m);
                     --active;
                 }
-                done.notify_one();
+                // Multiple callers may wait for the shared queue to become
+                // idle. Wake every waiter after each completion so none can
+                // remain asleep after the final worker transition.
+                done.notify_all();
             }
         }
         void run(size_t n, const std::function<void(size_t)>& fn) {
@@ -1837,25 +1937,17 @@ private:
         ~Pool() { stop(); }
     };
     Pool& pool() {
+        std::lock_guard<std::mutex> initLock(poolInitMutex_);
         if (!pool_) {
             pool_ = std::make_unique<Pool>();
             // Reconstruction is the package-only cold-start bottleneck. Keep
-            // the pool bounded, but use the host's actual concurrency instead
-            // of serializing large independent block decodes behind a fixed
-            // four-worker default. RAWRXD_RECON_WORKERS remains the explicit
-            // safety/performance override.
+            // the pool bounded and parse explicit overrides strictly.
             const unsigned hw = std::thread::hardware_concurrency();
-            int n = static_cast<int>(hw ? hw : 4u);
-            if (n < 4) n = 4;
-            if (n > 16) n = 16;
-            if (const char* w = std::getenv("RAWRXD_RECON_WORKERS")) {
-                int v = std::atoi(w);
-                if (v >= 1 && v <= 32) n = v;
-            }
-            pool_->start(n);
+            pool_->start(resolveWorkerCount(hw, std::getenv("RAWRXD_RECON_WORKERS")));
         }
         return *pool_;
     }
+    std::mutex poolInitMutex_;
     std::unique_ptr<Pool> pool_;
     std::function<bool(const uint8_t*, size_t, uint8_t*, size_t)> gpuDecoder_;
     // D10-G: GPU entropy execution counters (byte-exact validation).
@@ -1866,6 +1958,7 @@ private:
     mutable std::atomic<uint64_t> entropyParityFails_{0};
     std::atomic<bool> strictHostEntropyGpu_{false};
     bool memoryless_ = false;
+    mutable std::atomic<uint64_t> lastStatsBucket_{0};
 
     using Block = std::vector<uint8_t>;
     std::shared_ptr<std::atomic<uint64_t>> liveBlockBytes_ =
@@ -1901,8 +1994,21 @@ private:
             if (it != inflight_.end()) {
                 entry = it->second;  // join an in-progress reconstruction
             } else {
-                entry = std::make_shared<Inflight>();
-                inflight_.emplace(i, entry);
+                // Bound distinct in-flight identities independently of the
+                // number of caller threads. Existing identities remain
+                // joinable even when the admission limit has been reached.
+                constexpr size_t kMaxInflightBlockDecodes = 64;
+                if (inflight_.size() >= kMaxInflightBlockDecodes) {
+                    error = "REAPSELF in-flight decode admission limit reached";
+                    return nullptr;
+                }
+                try {
+                    entry = std::make_shared<Inflight>();
+                    inflight_.emplace(i, entry);
+                } catch (...) {
+                    error = "REAPSELF in-flight registry allocation failed";
+                    return nullptr;
+                }
                 owner = true;
             }
         }
@@ -2457,6 +2563,7 @@ public:
     // G07: reconstruct an Entropy block directly into a device-resident lease
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         leaseOut = -1;
         if(!file_ || !gpuLeaseRelease_) return false;
         const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
@@ -3069,6 +3176,7 @@ public:
     std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0};
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
+    mutable std::shared_mutex lifecycleMutex_;
     FILE* file_ = nullptr; std::string path_, metadata_;
     std::shared_ptr<const uint8_t> fileGeneration_;
     std::vector<Tensor> tensors_;
@@ -3098,6 +3206,252 @@ public:
     std::unordered_set<uint64_t> seenBlocks_;
     std::unordered_set<uint64_t> decodedBlocks_;
     uint64_t accessClock_ = 0;
+};
+
+
+struct PackageTensorEntry {
+    std::string name;
+    uint64_t blockStart = 0;
+    uint64_t blockCount = 0;
+};
+
+// Canonical REAPSC v2 writer. It serializes the exact layout consumed by
+// PackageReader; the separate .idx/.bin StreamingEncoder remains a work-file
+// format and is not silently treated as a publishable .reapsc package.
+class PackageWriter {
+    static bool writeU32(FILE* f, uint32_t value) {
+        uint8_t b[4];
+        for (unsigned i = 0; i < 4; ++i) b[i] = static_cast<uint8_t>(value >> (8u * i));
+        return f && std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
+    }
+    static bool writeU64(FILE* f, uint64_t value) {
+        uint8_t b[8];
+        for (unsigned i = 0; i < 8; ++i) b[i] = static_cast<uint8_t>(value >> (8u * i));
+        return f && std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
+    }
+public:
+    static bool write(const std::string& path, const std::string& metadataJson,
+                      const std::vector<PackageTensorEntry>& tensors,
+                      const std::vector<uint8_t>& payload,
+                      const std::vector<BlockRec>& records,
+                      std::string& error) {
+        error.clear();
+        if (path.empty() || metadataJson.empty() || metadataJson.size() > (1ull << 30) ||
+            !ValidUtf8Text(metadataJson.data(), metadataJson.size()) ||
+            tensors.size() > (1u << 20) || records.size() > UINT32_MAX ||
+            payload.size() > static_cast<size_t>(INT64_MAX)) {
+            error = "REAPSELF writer input exceeds format limits";
+            return false;
+        }
+        std::error_code ec;
+        if (std::filesystem::exists(std::filesystem::path(path), ec) || ec) {
+            error = "REAPSELF output already exists or cannot be inspected";
+            return false;
+        }
+        const std::string staging = path + ".tmp";
+        ec.clear();
+        if (std::filesystem::exists(std::filesystem::path(staging), ec) || ec) {
+            error = "REAPSELF staging path already exists or cannot be inspected";
+            return false;
+        }
+
+        std::vector<PackageTensorEntry> canonicalTensors;
+        try {
+            canonicalTensors = tensors;
+            std::sort(canonicalTensors.begin(), canonicalTensors.end(),
+                [](const PackageTensorEntry& a, const PackageTensorEntry& b) {
+                    return a.name < b.name;
+                });
+            std::unordered_set<std::string> names;
+            names.reserve(canonicalTensors.size());
+            std::vector<std::pair<uint64_t,uint64_t>> owned;
+            owned.reserve(canonicalTensors.size());
+            for (const auto& tensor : canonicalTensors) {
+                if (tensor.name.empty() || tensor.name.size() > (1u << 20) ||
+                    !ValidUtf8Text(tensor.name.data(), tensor.name.size()) ||
+                    !names.insert(tensor.name).second ||
+                    tensor.blockStart > records.size() ||
+                    tensor.blockCount > records.size() - tensor.blockStart) {
+                    error = "REAPSELF tensor directory identity or range invalid";
+                    return false;
+                }
+                if (tensor.blockCount)
+                    owned.emplace_back(tensor.blockStart, tensor.blockStart + tensor.blockCount);
+            }
+            std::sort(owned.begin(), owned.end());
+            uint64_t nextOwned = 0;
+            for (const auto& range : owned) {
+                if (range.first != nextOwned || range.second < range.first) {
+                    error = "REAPSELF tensor directory has overlapping or unowned records";
+                    return false;
+                }
+                nextOwned = range.second;
+            }
+            if (nextOwned != records.size()) {
+                error = "REAPSELF tensor directory leaves records unowned";
+                return false;
+            }
+
+            std::vector<size_t> logicalOrder(records.size()), payloadOrder;
+            for (size_t i = 0; i < records.size(); ++i) logicalOrder[i] = i;
+            std::sort(logicalOrder.begin(), logicalOrder.end(), [&](size_t a, size_t b) {
+                return records[a].logicalOffset < records[b].logicalOffset;
+            });
+            uint64_t previousLogicalEnd = 0;
+            bool firstLogical = true;
+            for (size_t i : logicalOrder) {
+                const auto& r = records[i];
+                bool valid = r.decodedBytes != 0 &&
+                    r.logicalOffset <= UINT64_MAX - r.decodedBytes &&
+                    r.payloadOffset <= payload.size() &&
+                    r.encodedBytes <= payload.size() - r.payloadOffset;
+                switch (r.enc) {
+                case Enc::Raw: valid = valid && r.ref == 0 && r.encodedBytes == r.decodedBytes; break;
+                case Enc::Zero: valid = valid && r.ref == 0 && r.encodedBytes == 0; break;
+                case Enc::Constant: valid = valid && r.ref == 0 && r.encodedBytes == 1; break;
+                case Enc::Repeat: valid = valid && r.ref > 0 && r.ref <= r.decodedBytes && r.encodedBytes == r.ref; break;
+                case Enc::Dictionary:
+                    valid = valid && r.payloadOffset == 0 && r.encodedBytes == 0 && r.ref < i &&
+                        records[r.ref].enc == Enc::Raw &&
+                        records[r.ref].decodedBytes == r.decodedBytes &&
+                        records[r.ref].encodedBytes == r.decodedBytes;
+                    break;
+                case Enc::Delta: case Enc::Bitpack: {
+                    const bool delta = r.enc == Enc::Delta;
+                    const uint64_t count = uint64_t(r.decodedBytes) - (delta ? 1u : 0u);
+                    valid = valid && r.ref >= 1 && r.ref <= 8 &&
+                        r.encodedBytes == (count * r.ref + 7u) / 8u + (delta ? 1u : 0u);
+                    break;
+                }
+                case Enc::Entropy: case Enc::Rle: case Enc::Lz:
+                    valid = valid && r.ref == 0 && r.encodedBytes > 0;
+                    break;
+                default: valid = false; break;
+                }
+                if (!valid) {
+                    error = "REAPSELF writer record geometry or codec fields invalid";
+                    return false;
+                }
+                if (!firstLogical && r.logicalOffset < previousLogicalEnd) {
+                    error = "REAPSELF writer logical records overlap";
+                    return false;
+                }
+                previousLogicalEnd = r.logicalOffset + r.decodedBytes;
+                firstLogical = false;
+                if (r.encodedBytes) payloadOrder.push_back(i);
+            }
+            std::sort(payloadOrder.begin(), payloadOrder.end(), [&](size_t a, size_t b) {
+                return records[a].payloadOffset < records[b].payloadOffset;
+            });
+            uint64_t nextPayload = 0;
+            for (size_t i : payloadOrder) {
+                const auto& r = records[i];
+                if (r.payloadOffset != nextPayload ||
+                    r.encodedBytes > payload.size() - nextPayload) {
+                    error = "REAPSELF writer payload has gaps or overlaps";
+                    return false;
+                }
+                nextPayload += r.encodedBytes;
+            }
+            if (nextPayload != payload.size()) {
+                error = "REAPSELF writer payload contains unowned bytes";
+                return false;
+            }
+            uint64_t totalFileBytes = 18;
+            const auto addFileBytes = [&](uint64_t amount) {
+                if (totalFileBytes > static_cast<uint64_t>(INT64_MAX) ||
+                    amount > static_cast<uint64_t>(INT64_MAX) - totalFileBytes)
+                    return false;
+                totalFileBytes += amount;
+                return true;
+            };
+            if (!addFileBytes(metadataJson.size()) || !addFileBytes(sizeof(uint32_t)) ||
+                !addFileBytes(payload.size()) || !addFileBytes(sizeof(uint32_t)) ||
+                !addFileBytes(uint64_t(records.size()) * 29u) ||
+                !addFileBytes(sizeof(uint32_t))) {
+                error = "REAPSELF writer total file extent exceeds seekable format range";
+                return false;
+            }
+            for (const auto& tensor : canonicalTensors) {
+                if (!addFileBytes(sizeof(uint32_t)) ||
+                    !addFileBytes(tensor.name.size()) ||
+                    !addFileBytes(2u * sizeof(uint64_t))) {
+                    error = "REAPSELF writer tensor directory extent overflow";
+                    return false;
+                }
+            }
+        } catch (...) {
+            error = "REAPSELF writer validation allocation failed";
+            return false;
+        }
+
+        FILE* out = std::fopen(staging.c_str(), "wb");
+        if (!out) { error = "REAPSELF staging file open failed"; return false; }
+        bool ok = std::fwrite("REAPSC", 1, 6, out) == 6 &&
+                  writeU32(out, 2) &&
+                  writeU64(out, static_cast<uint64_t>(metadataJson.size())) &&
+                  (metadataJson.empty() ||
+                   std::fwrite(metadataJson.data(), 1, metadataJson.size(), out) == metadataJson.size()) &&
+                  writeU32(out, static_cast<uint32_t>(canonicalTensors.size()));
+        for (const auto& tensor : canonicalTensors) {
+            if (!ok) break;
+            ok = writeU32(out, static_cast<uint32_t>(tensor.name.size())) &&
+                 std::fwrite(tensor.name.data(), 1, tensor.name.size(), out) == tensor.name.size() &&
+                 writeU64(out, tensor.blockStart) && writeU64(out, tensor.blockCount);
+        }
+        if (ok && !payload.empty())
+            ok = std::fwrite(payload.data(), 1, payload.size(), out) == payload.size();
+        ok = ok && writeU32(out, static_cast<uint32_t>(records.size()));
+        for (const auto& r : records) {
+            if (!ok) break;
+            const uint8_t encoding = static_cast<uint8_t>(r.enc);
+            ok = writeU64(out, r.logicalOffset) && writeU64(out, r.payloadOffset) &&
+                 writeU32(out, r.decodedBytes) && writeU32(out, r.encodedBytes) &&
+                 writeU32(out, r.ref) && std::fwrite(&encoding, 1, 1, out) == 1;
+        }
+        ok = ok && writeU32(out, static_cast<uint32_t>(records.size()));
+        if (std::fflush(out) != 0) ok = false;
+        if (std::fclose(out) != 0) ok = false;
+        if (!ok) {
+            std::error_code cleanup;
+            std::filesystem::remove(std::filesystem::path(staging), cleanup);
+            error = "REAPSELF staging write or flush failed";
+            return false;
+        }
+
+        // A hard-link publication is atomic and fails if the destination
+        // appeared after the initial existence check; unlike POSIX rename it
+        // never replaces an existing package.
+        ec.clear();
+        std::filesystem::create_hard_link(std::filesystem::path(staging),
+                                          std::filesystem::path(path), ec);
+        if (ec) {
+            std::error_code cleanup;
+            std::filesystem::remove(std::filesystem::path(staging), cleanup);
+            error = "REAPSELF no-replace package publication failed: " + ec.message();
+            return false;
+        }
+        std::error_code cleanup;
+        std::filesystem::remove(std::filesystem::path(staging), cleanup);
+        if (cleanup) {
+            std::error_code removePublished;
+            std::filesystem::remove(std::filesystem::path(path), removePublished);
+            error = "REAPSELF staging cleanup failed after publication";
+            return false;
+        }
+
+        PackageReader verify;
+        if (!verify.setReconstructionLimits(1ull << 30, UINT32_MAX) ||
+            !verify.open(path, error) || verify.recordCount() != records.size()) {
+            verify.close();
+            std::error_code cleanup;
+            std::filesystem::remove(std::filesystem::path(path), cleanup);
+            if (error.empty()) error = "REAPSELF published package failed reader validation";
+            return false;
+        }
+        verify.close();
+        return true;
+    }
 };
 
 } // namespace ReapSelf
