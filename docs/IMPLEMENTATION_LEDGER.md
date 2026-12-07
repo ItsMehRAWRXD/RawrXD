@@ -175,7 +175,7 @@ attempt failed on a bad output path, `bundle_create_exit=128`, kept as
 | M08 | Bundle head list equals manifest | DONE | `git bundle list-heads` = 1219 lines = the 1218 manifest refs + `HEAD` (b5ff7a07); no other difference |
 | M09 | Restore test: fetch bundle into a fresh bare repo | DONE | `git init --bare` + `git fetch <bundle> '+refs/*:refs/*'` exit 0 |
 | M10 | Every restored ref sha equals manifest | DONE | 1218/1218, `diff` empty (`docs/b283/restore_diff.txt`, 0 bytes); 743/743 heads |
-| M11 | Restored repo object integrity | DONE (connectivity) | `fsck --connectivity-only` exit 0; full `fsck --full`: see M11 note below |
+| M11 | Restored repo object integrity | DONE | `git fsck --connectivity-only` exit 0; `git fsck --full` on the restored repo exit 0 (`restore_fsck_full_exit=0`, finished 2026-12-07 17:33 EST) |
 | M12 | 275 contained branches with tip-only code named | DONE | `docs/b283/contained_history_only_code_275.tsv` (275 rows, all 275 present in bundle with tip sha) |
 | M13 | B282 baselines preserved | DONE | tags `b282-baseline/main-b5ff7a07`, `b282-baseline/closure-2827d862` present on remote and in bundle |
 | M14 | Preservation policy recorded | DONE | No 743 preservation tags pushed to GitHub (by instruction). Preservation = bundle + manifest on the box. **Not immutable**: single copy on one box volume; an off-box copy is an owner decision. No branch or tag deleted. |
@@ -203,3 +203,61 @@ no conflicts, no deletions. Evidence: `docs/consolidation/evidence/b284/`.
 | M13 | Deep2 service lifecycle contract tests | PASS | `unittest` 4 tests OK |
 | M14 | REAP transfer exception-cleanup test | PASS (GCC) / UNVERIFIED (MSVC) | `c++ -std=c++17 -Wall -Wextra -Werror -pedantic` exit 0, binary exit 0; MSVC leg only in CI |
 | M15 | B281 Deep2 trace link fix compiles/links | UNVERIFIED (Windows CI) | `deep2_exec_trace` is inside the Vulkan/MSVC block; not built on Linux with Vulkan OFF |
+
+## B285 — Linux build blockers, Deep2 portability, thermal recovery
+
+Linux = GCC 13, `-DCMAKE_BUILD_TYPE=Release -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF`.
+Evidence: `docs/consolidation/evidence/b285/` (Vulkan-ON build rounds, ctest,
+thermal) and `docs/consolidation/evidence/b286/` (full re-verification at the
+B286 head, which contains every B285 commit).
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | `deep2_execution_trace.hpp` includes `<windows.h>` unguarded | FIXED | `2498742195` |
+| M02 | `quant_dot_dispatch` missing `<cstring>`; `deep2_bench_tps` RAM counters via `/proc` off-Windows | FIXED | `2498742195` |
+| M03 | `GGUFLoader.h` stored as UTF-16 (GCC cannot read it) | FIXED (UTF-8, content identical) | `2498742195` |
+| M04 | `VirtualAlloc`/`VirtualFree` in `vulkan_compute.cpp`, `deep2_strata_bench.cpp` | FIXED: new `src/deep2/PortablePageAlloc.hpp` (`rawrxd::PageAlloc/PageFree`: VirtualAlloc on Win32, mmap elsewhere) | `e7749bca4e` |
+| M05 | Remaining Linux Vulkan-ON compile errors | FIXED: `deep2_exec_trace.cpp` `QuantDot::BackendStats` (wrong qualifier, a bug on every compiler); `TensorView.hpp` aligned free; `universal_gguf.hpp` `::ggml_type`; both flight recorders CRT guards + `<functional>/<cstdlib>`; `RawrXD_Interfaces.h` HWND/UINT off-Windows; `streaming_gguf_loader.cpp` fopen/fseeko; strata_chat `fopen_s`; lifecycle_probe windows.h; agentic_repair popen; `<cstdarg>`/`<cfloat>` includes; `src/plugins/MemoryPlugin.hpp` UTF-16→UTF-8 | `e7749bca4e` |
+| M06 | Linux Vulkan-ON configure + build | PASS | configure exit 0, build exit 0 (`b285/vk-build3-build.log.gz`; rounds 1–2 exit 2 kept as evidence); again exit 0 at `09239594` (`b286/status.log`) |
+| M07 | `deep2_engine_lib` on Linux | **BLOCKED** | Excluded by platform isolation. Exact blockers: (1) `CMakeLists.txt` sets `/EHsc /std:c++20` on the target without `if(MSVC)`; (2) links `${_DEEP2_MASM_OBJECTS}` (ml64 output, no GAS port in tree); (3) `src/deep2/Deep2Engine.cpp` syntax probe: `HeapValidate`, `GetProcessHeap`, `_aligned_malloc/_aligned_free`, `FLT_MAX` (missing `<cfloat>`), `minv` undeclared; `src/deep2/vwa/PackagePhysicalBackend.hpp`: `LPCWSTR`, `HMODULE`, `GetModuleHandleExW`, `GetModuleFileNameW`, `_ReturnAddress`; `src/deep2/PolicyApply.hpp`: `std::min(const uint64_t&, unsigned long long)` type mismatch. (2) needs ml64 or a reviewed port; not stubbed. |
+| M08 | Thermal sources recovered (not skipped) | DONE | `b956eb796a`: `src/thermal/**` (except `metrics.json`, B282 copy kept), `src/core/thermal_plugin_loader.hpp`, `src/tool_registry_thermal.cpp` from `codex/source-sync-b9e61221/2026-02-12-nsh4`; clean-only thermal files from `work/v0-first-divergence` (21 files there carry conflict markers; their HEAD side equals nsh4, so nsh4 was used) |
+| M09 | `predictive_throttling.hpp` shared memory off-Windows | DONE | `eab137b0a3`: POSIX `shm_open/ftruncate/mmap`, `munmap/shm_unlink` on detach, `SOVEREIGN_SHM_POSIX_NAME`, owner flag |
+| M10 | `tests/thermal/CMakeLists.txt` | DONE | `eab137b0a3`: `thermal_system_unit` on all platforms; Windows hardware tests built but `DISABLED` with reason + labels `thermal-hardware`/`thermal-gpu`; harness only with Vulkan; `NOMINMAX` on WIN32 |
+| M11 | Thermal unit test (Linux) | PASS | standalone project configure/build/ctest exit 0, 14 cases (`b285/thermal.log`, `b286/subprojects.log`) |
+| M12 | Thermal hardware tests (NVMe/GPU sensors) | UNVERIFIED (Windows hardware) | registered DISABLED with reason; need a Windows host with the sensors |
+| M13 | Vulkan-ON CTest (Linux, no GPU) | PARTIAL | 77 run: 71 pass, 2 skipped (SAPI, exit 77). FAIL: `deep2_argmax_fixtures`, `deep2_vulkan_matvec_fixtures` (no physical GPU; lavapipe ICD tried, still fails) = NOT VERIFIED. NOT RUN: `deep2_vulkan_gdn_dispatch`, `rawr_reap_runtime_plan` (executables need `deep2_engine_lib`, M07) |
+| M14 | Other UTF-16 headers | NOT CONVERTED (not blocking) | Only blocking files converted. UTF-16 headers remain under `src/agentic/`, `include/`, `evidence/` |
+| M15 | MSVC / ml64 / Win32 IDE build of the above | UNVERIFIED (Windows CI) | all changes keep the Win32 path textually (`#ifdef _WIN32`); only CI can confirm |
+
+## B286 — Near-closure merges (52 branches)
+
+All 52 branch tips merged `--no-ff` on local integration branch `wip/b286`, then
+into `rawrxd/consolidation` as `8722c263ae` (no-ff). All 52 tips verified as
+ancestors of the result. Per-branch list: `evidence/b286/b286_list.txt`; every
+conflict resolution with its verification: `evidence/b286/b286_resolutions.tsv`.
+Add/add conflicts keep ours at the original path and theirs byte-for-byte
+under a suffixed name with references updated.
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | 33 branches merge cleanly | DONE | `b286_list.txt` |
+| M02 | wave26 parity capture (`39e44cc9`) | DONE | NativeLogitCapture formatting; wave26 validator triplet → `_source_bound` |
+| M03 | closure-wave23 b181-200 (`d0404999`), wave20 b181-200 | DONE | suffixes `crosswalk15`, `_wave20beacon`; validators updated |
+| M04 | closure-wave22 (`00e277a3`), closure-wave19 (`b43f9e9f`) | DONE | suffixes `sixledger`, `crosswalk` (an erroneous edit to ours' test file was reverted before commit) |
+| M05 | closure-wave16 launcher, wave18 portable release | DONE | workflow ours (superset); `verify_install.ps1` union; pwsh contract PASS, negative 11/11 PASS |
+| M06 | closure-wave15 elastic beaconism | DONE | theirs' `beaconism_placement_smoke` block placed before the isolation include; `ElasticResidencyManager` ours (10 hunks) |
+| M07 | wave15 b81-100 (`e1d35ad0`), ledger-evidence validation (`84a985b5`) | DONE | suffixes `b81_100`, `mandatory_gates` |
+| M08 | wave14 tokenizer | DONE | theirs AuditContract; CMake union; `model_provenance_regression` GCC fix (named local) |
+| M09 | wave13 backend / auto-failover, batches21-40 | DONE | ours (registrations already present / tree unchanged) |
+| M10 | closure-wave11 (`ed731e19`), closure-wave7 (`a5d08919`) | DONE | ours (stricter); ReapTensorBounds ours, test union 47/0 |
+| M11 | closure-wave9 (`f5b014ad`) | DONE | canonical `BeaconismResidency.h` kept (fail-closed `retireDecayed`); pre-existing duplicate declarations in `beaconism_completion_regression` renamed `pinnedRejected*` |
+| M12 | Pre-existing failing fileops contract | FIXED | `dfe4b8a6dc`: test checks comment-stripped code (failed on closure and B282 before) |
+| M13 | Linux build + CTest at `09239594` | PASS | Vulkan OFF: configure/build exit 0, CTest 73 run, 71 pass, 2 skipped (SAPI), 18 disabled (Windows-only), 0 fail. Vulkan ON: build exit 0, CTest as B285-M13 |
+| M14 | `tests/closure_wave` standalone project | PASS after fix | union left two duplicate targets (CMP0002, configure exit 1). `a1a85da9eb` removes them; configure/build exit 0, CTest 32/32. All 10 nested projects + thermal: 0/0/0 (`subprojects.log`) |
+| M15 | Regressions found by B286 verification | FIXED | `09239594aa`: `native_logit_parity_test` (independent-capture contract fc87a4c4 vs older same-path test) and `test_elastic_placement_contract` (comment text matched the call search). Workflow python steps: 74 OK / 27 fail; all 27 also fail at the B285 base `e7749bca` (`b285base-wfpy.log`: missing tools from other lineages, Windows-only shell syntax, PEP 668 pip) except the elastic contract, now fixed. `closure-branch-conflict-diagnostics` fails at base too (pre-existing, `ValueError: Expected SHA refers to uninspected ref`) |
+
+Review of the 216 unique-code branches: the 52 merged here are the
+near-closure set; Beaconism/Deep2/REAP families go to B287–B289, the IDE
+lineage to B290–B291 (path checkout only), Genesis to B292, Sunshine and
+ScreenPilot to B294, launcher/packaging to B295. Remaining families are listed
+in the B296 certification inventory.
