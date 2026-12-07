@@ -95,7 +95,7 @@ std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& na
     uint64_t epoch = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!initialized_ || sources_.find(name) == sources_.end()) {
+        if (!initialized_ || shutdownAdmissionClosed_ || sources_.find(name) == sources_.end()) {
             promise->set_value(ResidencyLease{});
             return result;
         }
@@ -137,7 +137,7 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
     uint64_t epoch = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!initialized_ || sources_.find(name) == sources_.end()) return false;
+        if (!initialized_ || shutdownAdmissionClosed_ || sources_.find(name) == sources_.end()) return false;
         epoch = lifecycleEpoch_;
     }
     std::lock_guard<std::mutex> lock(prefetchMutex_);
@@ -185,7 +185,7 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
 bool ResidencyManager::CancelQueuedAsync()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
+    if (!initialized_ || shutdownAdmissionClosed_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
     ++lifecycleEpoch_;
     return true;
 }
@@ -205,6 +205,7 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
     std::lock_guard<std::mutex> lock(mutex_);
     if (initialized_)
     {
+        if (shutdownAdmissionClosed_) return false;
         printf("[ResidencyManager] Already initialized\n");
         return true;
     }
@@ -213,6 +214,7 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
         config.maxResidentBytes == 0)
         return false;
     config_ = config;
+    shutdownAdmissionClosed_ = false;
     // Reopen asynchronous admissions only after a validated new initialization.
     {
         std::lock_guard<std::mutex> prefetchLock(prefetchMutex_);
@@ -234,6 +236,14 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
 
 void ResidencyManager::Shutdown()
 {
+    // Close admission before joining any workers. Never wait while mutex_
+    // is held because workers need that lock to retire their leases.
+    std::unique_lock<std::mutex> shutdownGuard(shutdownMutex_, std::try_to_lock);
+    if (!shutdownGuard.owns_lock()) return;
+    {
+        std::lock_guard<std::mutex> admissionGuard(mutex_);
+        shutdownAdmissionClosed_ = true;
+    }
     // Join manager-owned work before unmapping storage; do not hold mutex_
     // while futures wait for workers that require it.
     StopPrefetch();
@@ -253,6 +263,7 @@ void ResidencyManager::Shutdown()
     if (activeLeases > 0)
     {
         // A blocked explicit shutdown must leave the manager usable.
+        shutdownAdmissionClosed_ = false;
         {
             std::lock_guard<std::mutex> prefetchLock(prefetchMutex_);
             prefetchClosing_ = false;
@@ -290,7 +301,7 @@ void ResidencyManager::Reset()
 {
     DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_)
+    if (!initialized_ || shutdownAdmissionClosed_)
         return;
 
     for (const auto& kv : residents_)
@@ -351,7 +362,7 @@ bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOf
                                            std::shared_ptr<const void> sourceOwner)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_)
+    if (!initialized_ || shutdownAdmissionClosed_)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
         return false;
@@ -397,7 +408,7 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
                                            size_t fileOffset, size_t tensorBytes, uint32_t shardId)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_ || name.empty() || path.empty() || tensorBytes == 0 ||
+    if (!initialized_ || shutdownAdmissionClosed_ || name.empty() || path.empty() || tensorBytes == 0 ||
         sources_.find(name) != sources_.end() ||
         tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
         tensorBytes > (std::numeric_limits<size_t>::max)() - registeredBytes_ ||
@@ -450,7 +461,7 @@ bool ResidencyManager::UnregisterTensor(const std::string& name)
     SourceTensor removed;
     DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
+    if (!initialized_ || shutdownAdmissionClosed_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
     auto src = sources_.find(name);
     if (src == sources_.end() || src->second.tensorBytes > registeredBytes_) return false;
     auto res = residents_.find(name);
@@ -504,6 +515,7 @@ bool ResidencyManager::AcquireTensorImpl(const std::string& name, void*& outData
     outGeneration = 0;
 
     if (epoch && *epoch != lifecycleEpoch_) return false;
+    if (shutdownAdmissionClosed_) return false;
     if (!initialized_)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
