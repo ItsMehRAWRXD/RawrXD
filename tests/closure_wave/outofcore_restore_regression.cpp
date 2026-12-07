@@ -44,5 +44,14 @@ int main(){
     check(rt.removePatch(p)&&rt.execute(id)&&backend->observed==std::vector<uint8_t>{3,4,5,6},"removed restores base");
     check(!rt.installPatch(id,PatchKind::Replace,4,&replacement,1),"reject out-of-range patch");
     check(rt.evict(id)&&rt.ramUsed()==0,"eviction charge retired");
+    OutOfCoreRuntime tight(source,8,0);tight.setBackend(backend);
+    const auto tid=tight.registerFileTensor(d,2);
+    check(tid!=0,"tight tensor registration");
+    const auto tp=tight.installPatch(tid,PatchKind::Replace,1,&replacement,1);
+    check(tp!=0,"tight patch installation");
+    check(tight.registerFileTensor(d,0)==0,"registration accounts for retained patch");
+    check(!tight.setPatchEnabled(tp,false),"replay staging exceeds aggregate budget");
+    check(!tight.removePatch(tp),"removal retains patch charge until commit");
+    check(tight.execute(tid)&&backend->observed==std::vector<uint8_t>{3,99,5,6},"rejected replay preserves bytes");
     return failures?1:0;
 }
