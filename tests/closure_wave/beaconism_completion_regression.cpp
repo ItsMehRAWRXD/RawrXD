@@ -25,5 +25,18 @@ int main() {
     check(fresh.found && fresh.generation>old.generation,"new generation");
     check(!scheduler.completeGeneration(a,old.generation) && !scheduler.releaseGeneration(a,old.generation),"stale acknowledgements rejected");
     scheduler.releaseGeneration(a,fresh.generation);
+    ResidencyScheduler host;
+    check(host.configureHostBudget(4096),"host budget");
+    check(host.admit(a,4096,-1)==-1,"host temporary admission");
+    const auto generation=host.locate(a).generation;
+    check(!host.releaseTemporaryHost(a,0),"zero temporary generation rejected");
+    check(!host.releaseTemporaryHost(a,generation+1),"wrong temporary generation rejected");
+    check(host.retain(a),"second host reference");
+    check(host.releaseTemporaryHost(a,generation)&&host.hostResidentBytes()==4096,"shared charge retained");
+    check(host.releaseTemporaryHost(a,generation)&&host.hostResidentBytes()==0,"last host reference retires");
+    check(host.admit(a,4096,-1)==-1,"host readmission");
+    const auto freshHost=host.locate(a).generation;
+    check(!host.releaseTemporaryHost(a,generation),"stale host release rejected");
+    check(host.releaseTemporaryHost(a,freshHost),"fresh host release");
     return failures?1:0;
 }
