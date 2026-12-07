@@ -139,6 +139,7 @@ class Win32IDE_DAPServer
     void handleScopes(DAPClientState& client, const DAP::Request& req);
     void handleThreads(DAPClientState& client, const DAP::Request& req);
     void handleContinue(DAPClientState& client, const DAP::Request& req);
+    void handlePause(DAPClientState& client, const DAP::Request& req);
     void handleNext(DAPClientState& client, const DAP::Request& req);
     void handleStepIn(DAPClientState& client, const DAP::Request& req);
     void handleStepOut(DAPClientState& client, const DAP::Request& req);
@@ -372,6 +373,8 @@ void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& clie
         handleThreads(client, req);
     else if (req.command == "continue")
         handleContinue(client, req);
+    else if (req.command == "pause")
+        handlePause(client, req);
     else if (req.command == "next")
         handleNext(client, req);
     else if (req.command == "stepIn")
@@ -587,6 +590,17 @@ void Win32IDE_DAPServer::handleContinue(DAPClientState& client, const DAP::Reque
         body["allThreadsContinued"] = false;
         sendResponse(client, req.seq, false, body, "No active debug session");
     }
+}
+
+void Win32IDE_DAPServer::handlePause(DAPClientState& client, const DAP::Request& req)
+{
+    const int threadId = req.arguments.value("threadId", 0);
+    if (!dapThreadExists(m_parentIDE, threadId)) {
+        sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+        return;
+    }
+    m_parentIDE->pauseExecution();
+    sendResponse(client, req.seq, true, {});
 }
 
 void Win32IDE_DAPServer::handleNext(DAPClientState& client, const DAP::Request& req)
