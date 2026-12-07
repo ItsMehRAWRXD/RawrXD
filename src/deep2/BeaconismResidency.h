@@ -96,10 +96,10 @@ public:
             it->second.refcount++;                 // retained reservation
             return it->second.device;
         }
+        if (generation_ == std::numeric_limits<uint64_t>::max()) return -2;
         int dev = chooseDeviceLocked(bytes, preferredDevice);
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
-        if (generation_ == std::numeric_limits<uint64_t>::max()) return -2;
         lru_.push_front(id);
         try {
             resident_.emplace(id, ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin(), ++generation_});
