@@ -745,6 +745,11 @@ inline bool RU32(FILE* f, uint32_t& v) { v=0; for (int i=0;i<4;++i){ uint8_t b; 
 inline bool RU64(FILE* f, uint64_t& v) { v=0; for (int i=0;i<8;++i){ uint8_t b; if(std::fread(&b,1,1,f)!=1) return false; v|=(uint64_t)b<<(8*i);} return true; }
 
 struct StreamingEncoder {
+    StreamingEncoder() = default;
+    StreamingEncoder(const StreamingEncoder&) = delete;
+    StreamingEncoder& operator=(const StreamingEncoder&) = delete;
+    ~StreamingEncoder() { close(); }
+
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t logical = 0, payloadBytes = 0, recordCount = 0;
@@ -842,6 +847,11 @@ struct StreamingEncoder {
 };
 
 struct StreamingDecoder {
+    StreamingDecoder() = default;
+    StreamingDecoder(const StreamingDecoder&) = delete;
+    StreamingDecoder& operator=(const StreamingDecoder&) = delete;
+    ~StreamingDecoder() { close(); }
+
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
