@@ -1,0 +1,22 @@
+name: Release workflow truth and anti-promotion checks
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - '.github/workflows/release.yml'
+      - '.github/workflows/release-truth-contract.yml'
+      - 'scripts/closure/validate_release_workflow_truth.py'
+      - 'tests/closure_wave/test_release_workflow_truth.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workflow-truth-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify no false test, deployment or public release authority
+        run: python3 scripts/closure/validate_release_workflow_truth.py --workflow .github/workflows/release.yml
+      - name: Execute eleven positive and negative policy controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_release_workflow_truth.py -v
