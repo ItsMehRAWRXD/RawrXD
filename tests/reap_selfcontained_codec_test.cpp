@@ -73,6 +73,28 @@ int main() {
         Chk(!rejectedEmpty.parse(), "v2 empty record directory rejected");
     }
 
+    {
+        Encoder ordered;
+        const auto& random = blocks[3];
+        ordered.encodeBlock(random.data(), static_cast<uint32_t>(random.size()));
+        const auto offset=ordered.payload.size();
+        ordered.encodeBlock(blocks[0].data(), static_cast<uint32_t>(blocks[0].size()));
+        ordered.encodeBlock(random.data(), static_cast<uint32_t>(random.size()));
+        Chk(offset>0 && ordered.records.size()==3 && ordered.records[1].enc==Enc::Zero &&
+            ordered.records[1].payloadOffset==offset,"zero after payload uses canonical offset");
+        Chk(ordered.records.size()==3 && ordered.records[2].enc==Enc::Dictionary &&
+            ordered.records[2].payloadOffset==offset,"dictionary after payload uses canonical offset");
+        Container packed; packed.build(ordered);
+        const bool parsed=packed.parse();
+        Chk(parsed,"mixed zero and dictionary directory parses");
+        if(parsed) {
+            Decoder reader(packed.payload,packed.records);
+            std::vector<uint8_t> actual;
+            Chk(reader.resolve(1,actual)&&actual==blocks[0]&&reader.resolve(2,actual)&&actual==random,
+                "mixed records reconstruct exactly");
+        }
+    }
+
     Encoder enc;
     for (const auto& b : blocks) enc.encodeBlock(b.data(), (uint32_t)b.size());
 
