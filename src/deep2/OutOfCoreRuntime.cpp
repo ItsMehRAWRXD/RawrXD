@@ -246,4 +246,20 @@ bool OutOfCoreRuntime::aboveVramPressure(double t)const{return vramPressure()>t;
 size_t OutOfCoreRuntime::evictUntilRamPressure(double t){size_t n=0;while(aboveRamPressure(t)){if(!evictLeastRecentlyUsed(Residency::RAM))break;++n;}return n;}
 size_t OutOfCoreRuntime::evictUntilVramPressure(double t){size_t n=0;while(aboveVramPressure(t)){TensorId id=leastRecentlyUsed(Residency::VRAM);if(!id||!demoteToRAM(id))break;++n;}return n;}
 
+bool OutOfCoreRuntime::prefetchCPU(TensorId id){return acquire(id,Backend::CPU).valid();}
+bool OutOfCoreRuntime::prefetchGPU(TensorId id){return acquire(id,Backend::GPU).valid();}
+size_t OutOfCoreRuntime::prefetchCPU(const std::vector<TensorId>& ids){size_t n=0;for(auto id:ids)n+=prefetchCPU(id)?1:0;return n;}
+size_t OutOfCoreRuntime::prefetchGPU(const std::vector<TensorId>& ids){size_t n=0;for(auto id:ids)n+=prefetchGPU(id)?1:0;return n;}
+bool OutOfCoreRuntime::executeCPU(TensorId id){if(!prefetchCPU(id))return false;return execute(id);}
+bool OutOfCoreRuntime::executeGPU(TensorId id){if(!prefetchGPU(id))return false;return execute(id);}
+bool OutOfCoreRuntime::hasDeviceBuffer(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&bool(i->second.deviceBuffer);}
+size_t OutOfCoreRuntime::deviceBufferSize(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i==tensors_.end()||!i->second.deviceBuffer?0:i->second.deviceBuffer->size();}
+bool OutOfCoreRuntime::downloadDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!i->second.deviceBuffer||!backend_)return false;return backend_->download(i->second.deviceBuffer,i->second.data.data(),i->second.data.size());}
+bool OutOfCoreRuntime::uploadDevice(TensorId id){return prefetchGPU(id);}
+bool OutOfCoreRuntime::reloadStorageBacked(TensorId id){return loadTensor(id);}
+size_t OutOfCoreRuntime::reloadStorageBacked(const std::vector<TensorId>& ids){size_t n=0;for(auto id:ids)n+=reloadStorageBacked(id)?1:0;return n;}
+bool OutOfCoreRuntime::validateTensor(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);return i!=tensors_.end()&&i->second.data.size()==i->second.descriptor.size;}
+bool OutOfCoreRuntime::validateStorageRange(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!i->second.descriptor.hasStorageBacking||!storage_)return false;return i->second.descriptor.storageOffset<=storage_->size()&&i->second.descriptor.size<=storage_->size()-i->second.descriptor.storageOffset;}
+bool OutOfCoreRuntime::validateBudgets()const{std::lock_guard<std::mutex>l(mutex_);return (!ramBudgetBytes_||ramUsed_<=ramBudgetBytes_)&&(!vramBudgetBytes_||vramUsed_<=vramBudgetBytes_);}
+
 } // namespace rawrxd
