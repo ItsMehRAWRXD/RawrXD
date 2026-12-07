@@ -2473,6 +2473,7 @@ static int selfContained(int argc, char** argv) {
         else { std::cerr << "REAP_SELFCONTAINED_UNKNOWN_OPTION: " << option << "\n"; return 2; }
     }
     if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\n"; return 2; }
+    if (blockBytes == 0 || blockBytes > (64ull << 20) || blockBytes > UINT32_MAX) { std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\n"; return 2; }
     std::ifstream in(manifestPath, std::ios::binary);
     if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
     json manifest;
@@ -2489,7 +2490,8 @@ static int selfContained(int argc, char** argv) {
     const std::string source = resolve(manifest["source"].get<std::string>());
     std::ifstream src(source, std::ios::binary);
     if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
-    std::ofstream out(output, std::ios::binary | std::ios::trunc);
+    const std::string tempOutput = output + ".partial-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
 
     struct TensorOut { std::string name; uint64_t blockStart = 0; uint32_t blockCount = 0; };
@@ -2578,7 +2580,10 @@ static int selfContained(int argc, char** argv) {
     std::map<std::string, uint64_t> sourceOffsets;
     for (const auto& t : manifest["tensors"])
         sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
-    std::ifstream pkg(output, std::ios::binary);
+    out.flush();
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_FLUSH_FAILED\n"; return 5; }
+    out.close();
+    std::ifstream pkg(tempOutput, std::ios::binary);
     uint64_t verifiedBytes = 0;
     bool exact = true;
     for (const auto& t : index) {
@@ -2662,6 +2667,19 @@ static int selfContained(int argc, char** argv) {
               << ",\"block_bytes\":" << blockBytes
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
+    pkg.close();
+    if (exact) {
+        std::error_code publishError;
+        fs::rename(fs::path(tempOutput), fs::path(output), publishError);
+        if (publishError) {
+            std::cerr << "REAP_SELFCONTAINED_PUBLISH_FAILED: " << publishError.message() << "\\n";
+            exact = false;
+        }
+    }
+    if (!exact) {
+        std::error_code cleanupError;
+        fs::remove(fs::path(tempOutput), cleanupError);
+    }
     return exact ? 0 : 4;
 }
 
