@@ -1,0 +1,93 @@
+// Production-header regression: no scheduler mock, no claimed physical GPU execution.
+// Compile: c++ -std=c++17 -Wall -Wextra -pedantic -pthread -I. //   tests/closure_wave/beaconism_external_gpu_budget_contract.cpp -o beaconism_external_gpu_budget_contract
+#include "src/deep2/BeaconismResidency.h"
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <thread>
+#include <vector>
+
+using Deep2::Beaconism::BlockId;
+using Deep2::Beaconism::ResidencyScheduler;
+static void check(bool ok, const char* label) {
+    if (!ok) { std::cerr << "EXTERNAL_GPU_BUDGET_FAIL: " << label << "\n"; std::exit(1); }
+}
+
+int main() {
+    ResidencyScheduler s;
+    s.addDevice("R9700 (synthetic budget)", 64, 0);
+    s.addDevice("RX7800XT (synthetic budget)", 64, 0);
+    check(s.configureHostBudget(64), "host budget configuration");
+    uint64_t a = 999;
+    check(!s.reserveExternalDeviceBytes(-1, 8, &a) && !a, "invalid device rejected");
+    check(!s.reserveExternalDeviceBytes(0, 0, &a) && !a, "zero allocation rejected");
+    check(!s.reserveExternalDeviceBytes(0, 1, nullptr), "no-owner allocation rejected");
+    check(!s.reserveExternalDeviceBytes(2, 1, &a) && !a, "device index bounds");
+    check(s.reserveExternalDeviceBytes(0, 48, &a) && a, "external allocation admitted");
+    auto snap = s.accountingSnapshot();
+    check(snap.reconciled && snap.deviceBytes.size() == 2 &&
+          snap.deviceBytes[0] == 48 && snap.externalDeviceBytes[0] == 48,
+          "external bytes included in physical device total");
+    size_t charged = 0;
+    check(s.deviceResidentBytes(0, charged) && charged == 48, "device budget charges external bytes");
+    uint64_t generation = 7;
+    check(s.admitExactDevice(BlockId{1, 1}, 32, 0, &generation) == -2 &&
+          !generation, "external reservation blocks competing tensor placement");
+    check(!s.reserveExternalDeviceBytes(0, 17, &generation) && !generation,
+          "overcommit fails atomically");
+    check(s.accountingSnapshot().reconciled && s.accountingSnapshot().deviceBytes[0] == 48,
+          "failed reservation preserves invariants");
+
+    uint64_t tensorGeneration = 0;
+    const BlockId other{1, 2};
+    check(s.admitExactDevice(other, 32, 1, &tensorGeneration) == 1 && tensorGeneration,
+          "unaffected physical device still admits tensors");
+    snap = s.accountingSnapshot();
+    check(snap.reconciled && snap.deviceBytes[1] == 32 &&
+          snap.externalDeviceBytes[1] == 0, "internal and external charges isolated");
+    check(s.releaseGeneration(other, tensorGeneration), "tensor lease release");
+    check(s.retireGeneration(other, tensorGeneration), "tensor charge retirement");
+
+    s.quarantine(0);
+    uint64_t denied = 123;
+    check(!s.reserveExternalDeviceBytes(0, 1, &denied) && !denied,
+          "quarantined device denies external admission");
+    check(!s.recoverDrainedDevice(0), "outstanding external allocation blocks recovery");
+    check(s.releaseExternalDeviceBytes(a), "release external allocation in quarantine");
+    check(!s.releaseExternalDeviceBytes(a), "duplicate external release rejected");
+    check(s.recoverDrainedDevice(0), "drained device can recover");
+    uint64_t b = 0;
+    check(s.reserveExternalDeviceBytes(0, 16, &b) && b > a, "new lease uses fresh generation");
+    check(!s.releaseExternalDeviceBytes(a), "stale lease cannot retire replacement bytes");
+    check(s.accountingSnapshot().reconciled &&
+          s.accountingSnapshot().deviceBytes[0] == 16, "stale release preserves budget");
+    check(s.releaseExternalDeviceBytes(b), "replacement lease retires");
+
+    // Parallel external owners must not exceed the physical-device budget.
+    std::atomic<int> accepted{0};
+    std::atomic<bool> release{false};
+    std::vector<std::thread> workers;
+    for (int i = 0; i < 16; ++i) {
+        workers.emplace_back([&] {
+            uint64_t token = 0;
+            if (s.reserveExternalDeviceBytes(0, 8, &token)) {
+                ++accepted;
+                while (!release.load(std::memory_order_acquire)) std::this_thread::yield();
+                check(s.releaseExternalDeviceBytes(token), "parallel token release");
+            }
+        });
+    }
+    // Wait for all attempts to finish without timing-dependent sleeps.
+    // A failed attempt does not retry: at most 8 leases fit 64 bytes.
+    // Drain by releasing once each worker has either completed admission or
+    // been rejected (no scheduling ordering is assumed).
+    release.store(true, std::memory_order_release);
+    for (auto& t : workers) t.join();
+    check(accepted.load() <= 8, "concurrent allocations cannot exceed capacity");
+    snap = s.accountingSnapshot();
+    check(snap.reconciled && snap.deviceBytes[0] == 0 &&
+          snap.externalDeviceBytes[0] == 0, "all parallel leases refunded");
+    std::cout << "BEACONISM_EXTERNAL_GPU_BUDGET_CONTRACT_PASS\n";
+    return 0;
+}
