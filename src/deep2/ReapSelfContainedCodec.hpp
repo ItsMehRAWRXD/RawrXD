@@ -1027,7 +1027,8 @@ public:
         // count and contains no decoded payload bytes.
         records_.clear();
         const uint64_t recordStorage=recordCount_*(sizeof(Record)+sizeof(uint64_t));
-        if(recordStorage>directoryBudget_-directoryUsed||recordStorage>SIZE_MAX){
+        if(directoryUsed>directoryBudget_ ||
+           recordStorage>directoryBudget_-directoryUsed || recordStorage>SIZE_MAX){
             error="REAPSELF record directory budget exceeded";close();return false;
         }
         records_.resize(static_cast<size_t>(recordCount_));
