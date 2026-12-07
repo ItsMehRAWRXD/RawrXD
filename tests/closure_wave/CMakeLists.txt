@@ -54,3 +54,12 @@ add_test(NAME outofcore_restore_regression COMMAND outofcore_restore_regression)
 add_executable(native_logit_parity_test "${RAWRXD_REPO_ROOT}/tests/deep2/native_logit_parity_test.cpp")
 target_include_directories(native_logit_parity_test PRIVATE "${RAWRXD_REPO_ROOT}/src/deep2")
 add_test(NAME native_logit_parity_test COMMAND native_logit_parity_test)
+
+# Link actual residency implementation and exercise asynchronous lease ownership.
+find_package(Threads REQUIRED)
+add_executable(residency_async_regression residency_async_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/ResidencyManager.cpp")
+target_include_directories(residency_async_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_link_libraries(residency_async_regression PRIVATE Threads::Threads)
+add_test(NAME residency_async_regression COMMAND residency_async_regression)
+set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
