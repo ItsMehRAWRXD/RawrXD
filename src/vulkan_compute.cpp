@@ -1183,6 +1183,7 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
         return false;
     }
 
+    if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
     // Three storage buffers: packed weights (0), Q8 activations (1), output (2).
     VkDescriptorSetLayoutBinding binds[3] = {};
     for (uint32_t i = 0; i < 3; ++i) {
@@ -1196,7 +1197,7 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     dsl.bindingCount = 3;
     dsl.pBindings = binds;
-    if (vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
+    if (!quant_descriptor_set_layout_ && vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
         std::cerr << "Failed to create quant-dot descriptor set layout" << std::endl;
         return false;
     }
@@ -1224,13 +1225,14 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     quant_pool_max_sets_ = dp.maxSets;
     dp.poolSizeCount = 1;
     dp.pPoolSizes = &pool_size;
-    if (vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
+    if (!quant_descriptor_pool_ && vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
         ++gpu_counters_.descriptor_alloc_failures;
         std::cerr << "Failed to create quant-dot descriptor pool" << std::endl;
         return false;
     }
     ++gpu_counters_.descriptor_pool_creates;
 
+    }
     // pos, n_rot-style scalars: n_out, n_in, n_blocks, kind.
     VkPushConstantRange pc{};
     pc.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -1286,11 +1288,54 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
     // Lazily create it here so direct argmax callers cannot fail merely because
     // they are the first Vulkan operation in a fresh device instance.
     if (!quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
-        if (!EnsureQuantDotPipeline(kQuantDotShaderPath) ||
-            !quant_descriptor_set_layout_ || !quant_descriptor_pool_) {
-            std::cerr << "argmax: unable to initialize shared quant descriptor system\n";
-            return false;
-        }
+    // Three storage buffers: packed weights (0), Q8 activations (1), output (2).
+    VkDescriptorSetLayoutBinding binds[3] = {};
+    for (uint32_t i = 0; i < 3; ++i) {
+        binds[i].binding = i;
+        binds[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        binds[i].descriptorCount = 1;
+        binds[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+
+    VkDescriptorSetLayoutCreateInfo dsl{};
+    dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    dsl.bindingCount = 3;
+    dsl.pBindings = binds;
+    if (!quant_descriptor_set_layout_ && vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
+        std::cerr << "Failed to create quant-dot descriptor set layout" << std::endl;
+        return false;
+    }
+
+    // Pool capacity is derived from the shader's descriptor-set layout: 3
+    // storage-buffer bindings per set. 256 sets is ample for the recycled ring
+    // plus any future callers; an exhausted pool must surface as a counted
+    // failure, never a silent CPU fallback.
+    VkDescriptorPoolSize pool_size{};
+    pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    pool_size.descriptorCount = 3u * kQuantPoolSets;
+
+    VkDescriptorPoolCreateInfo dp{};
+    dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    // ExecuteQuantDot allocates one set per dispatch and recycles it with
+    // vkFreeDescriptorSets once the GPU work has completed. Without
+    // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT that free is invalid
+    // and returns an error, so no set was ever reclaimed and the fixed-size
+    // pool was exhausted after ~64 dispatches. Every subsequent quant-dot then
+    // failed with "Quant-dot descriptor allocation failed", which silently
+    // pushed the model onto CPU and broke the GPU-only certificate. The flag
+    // makes the recycle path actually reclaim sets.
+    dp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    dp.maxSets = kQuantPoolSets;
+    quant_pool_max_sets_ = dp.maxSets;
+    dp.poolSizeCount = 1;
+    dp.pPoolSizes = &pool_size;
+    if (!quant_descriptor_pool_ && vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
+        ++gpu_counters_.descriptor_alloc_failures;
+        std::cerr << "Failed to create quant-dot descriptor pool" << std::endl;
+        return false;
+    }
+    ++gpu_counters_.descriptor_pool_creates;
+
     }
     const char* path = (spirv_path && *spirv_path)
         ? spirv_path : "src/deep2/shaders/deep2_argmax.spv";
