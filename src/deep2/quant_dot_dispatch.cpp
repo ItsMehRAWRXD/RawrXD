@@ -662,6 +662,16 @@ bool DotBlocked(int kind,
                                    : (kind == 0 ? (n_in / 256u) * 144u : (n_in / 256u) * 210u);
     const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
 
+    // Validate the complete packed and activation spans before either CPU
+    // replay or deferred GPU execution can consume them.
+    if ((!legacy && n_in % 256u != 0) || !row_bytes ||
+        n_out > wBytesCount / row_bytes ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        (q8_interleaved && n_sb > q8_bytes / (273u * sizeof(float)))) {
+        g_receipt.fallback_reason = "quant-dot invalid packed or activation span";
+        return false;
+    }
+
     // ---- batched (deferred) mode -------------------------------------------
     // Inside a batch the dot is queued instead of executed: all queued dots run
     // in ONE submission behind ONE fence (see BeginBatch/EndBatch). The caller
