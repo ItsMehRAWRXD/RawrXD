@@ -620,17 +620,29 @@ PatchResult GGUFServerHotpatch::swapTensors(const QString& tensor1, const QStrin
 PatchResult GGUFServerHotpatch::applyMemoryPatch(const QHash<size_t, QByteArray>& patches)
 {
     QMutexLocker locker(&m_mutex);
-    
-    int totalBytes = 0;
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+
+    quint64 totalBytes = 0;
     for (auto it = patches.constBegin(); it != patches.constEnd(); ++it) {
-        totalBytes += it.value().size();
+        const size_t offset = it.key();
+        const size_t length = static_cast<size_t>(it.value().size());
+        if (offset > static_cast<size_t>(m_modelData.size()) ||
+            length > static_cast<size_t>(m_modelData.size()) - offset) {
+            return PatchResult::error(8003, "Memory patch range is out of bounds");
+        }
+        if (totalBytes > std::numeric_limits<quint64>::max() - length)
+            return PatchResult::error(8004, "Memory patch byte count overflow");
+        totalBytes += length;
     }
-    
-    m_stats.bytesPatched += totalBytes;
+
+    for (auto it = patches.constBegin(); it != patches.constEnd(); ++it) {
+        if (!it.value().isEmpty())
+            std::memcpy(m_modelData.data() + it.key(), it.value().constData(), static_cast<size_t>(it.value().size()));
+    }
+    m_stats.bytesPatched += static_cast<qint64>(totalBytes);
     m_stats.patchesApplied += patches.size();
-    
     qInfo() << "[GGUFServerHotpatch] Applied memory patches:" << patches.size() << "(" << totalBytes << "bytes)";
-    return PatchResult::ok("Memory patches applied successfully", totalBytes);
+    return PatchResult::ok("Memory patches applied successfully", static_cast<qint64>(totalBytes));
 }
 
 qint64 GGUFServerHotpatch::searchModelMemory(size_t startOffset, const QByteArray& pattern) const
