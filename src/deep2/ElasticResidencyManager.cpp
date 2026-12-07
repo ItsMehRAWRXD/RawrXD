@@ -676,6 +676,9 @@ ElasticResidencyManager::AcquireStatus ElasticResidencyManager::AcquireTensor(
         return AcquireStatus::NotFound;
 
     ResidencyState current = t->state.load();
+    // An urgent request with a nonzero GPU deadline explicitly requests
+    // Hot residency. WarmCompressed/WarmStaged is not an equivalent result.
+    const bool hotRequired = priority == 0 && deadlineTicks > 0;
 
     // Fast path: already Hot
     // G04 � hand-out is atomic (state re-check + pin + pointer capture) so a
@@ -687,14 +690,14 @@ ElasticResidencyManager::AcquireStatus ElasticResidencyManager::AcquireTensor(
     }
 
     // Fast path: WarmStaged (CPU-usable, can DMA)
-    if (current == ResidencyState::WarmStaged) {
+    if (current == ResidencyState::WarmStaged && !hotRequired) {
         if (TakeLeaseAtomic(t, ResidencyState::WarmStaged, outHandle))
             return AcquireStatus::Ready;
         current = t->state.load();
     }
 
     // Fast path: WarmCompressed (CPU-usable quantized)
-    if (current == ResidencyState::WarmCompressed) {
+    if (current == ResidencyState::WarmCompressed && !hotRequired) {
         if (TakeLeaseAtomic(t, ResidencyState::WarmCompressed, outHandle))
             return AcquireStatus::Ready;
     }
@@ -734,6 +737,12 @@ ElasticResidencyManager::AcquireStatus ElasticResidencyManager::AcquireTensor(
         auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - start).count();
         telemetry_.gpuWaitUs.fetch_add(elapsed);
+
+        // A caller that explicitly requested Hot cannot be handed a CPU-only
+        // fallback with status Ready. Reserve/upload failure is reported as
+        // Failed and the existing warm source remains resident for retry.
+        if (hotRequired && current != ResidencyState::Hot)
+            return AcquireStatus::Failed;
 
         // Return appropriate handle based on final state.
         // G04 � the same atomic hand-out as the fast paths: the staging steps
