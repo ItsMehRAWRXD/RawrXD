@@ -78,6 +78,8 @@ struct BeaconLedger {
     }
 
     void emit() const {
+        std::printf("BEACON_LEDGER_OVERFLOW=%u\n", overflow ? 1u : 0u);
+        std::printf("BEACON_LEDGER_INVALID_INPUT=%u\n", invalidInput ? 1u : 0u);
         for (uint32_t i = 0; i < count; ++i)
             std::printf("%s=%s\n", kv[i].key, kv[i].value);
     }
