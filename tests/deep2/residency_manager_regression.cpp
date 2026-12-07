@@ -67,8 +67,36 @@ static void generations() {
     check(!m.ValidateLease("a", g2), "K2 shutdown stale generation rejected");
 }
 
+static void eviction() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 8192;
+    cfg.oversizePolicy = ResidencyConfig::OversizePolicy::Fail;
+    check(m.Initialize(cfg), "K3 initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "K3 register a");
+    check(m.RegisterTensor("b", 4096, src.size(), src.data()), "K3 register b");
+    auto a = m.AcquireLease("a");
+    auto b = m.AcquireLease("b");
+    check(a.valid() && b.valid(), "K3 both acquired");
+    check(m.GetActiveLeaseCount() == 2, "K3 lease count");
+    check(m.GetTotalAcquires() == 2, "K3 acquisitions");
+    check(m.GetPeakResidentBytes() == 8192, "K3 peak");
+    b.release();
+    check(!m.EvictToMakeRoom(8192), "K3 preflight pinned failure");
+    check(m.GetTotalEvictions() == 0, "K3 no partial eviction");
+    check(m.GetCurrentResidentBytes() == 8192, "K3 failed request preserves accounting");
+    check(m.EvictToMakeRoom(4096), "K3 public eviction");
+    check(m.GetTotalEvictions() == 1, "K3 eviction count");
+    check(m.GetTensorState("b") == TensorResidencyState::Cold, "K3 unpinned victim");
+    check(m.ValidateLease("a", a.generation()), "K3 pinned survivor");
+    a.release();
+    check(m.GetTotalReleases() == 2 && m.GetActiveLeaseCount() == 0, "K3 reconciled releases");
+}
+
 int main() {
     budget();
     generations();
+    eviction();
     return failures ? 1 : 0;
 }
