@@ -5639,8 +5639,11 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_q8_0_end2
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_q8_0_end2end PRIVATE ${CMAKE_SOURCE_DIR})
-    target_compile_options(bench_q8_0_end2end PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-    target_compile_definitions(bench_q8_0_end2end PRIVATE __AVX2__=1)
+    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        target_compile_options(bench_q8_0_end2end PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(bench_q8_0_end2end PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
+    endif()
     set_target_properties(bench_q8_0_end2end PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -5654,8 +5657,11 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_att
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_flash_attn PRIVATE ${CMAKE_SOURCE_DIR})
-    target_compile_options(bench_flash_attn PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-    target_compile_definitions(bench_flash_attn PRIVATE __AVX2__=1)
+    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        target_compile_options(bench_flash_attn PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(bench_flash_attn PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
+    endif()
     set_target_properties(bench_flash_attn PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -5668,8 +5674,11 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_all
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_flash_all_quant PRIVATE ${CMAKE_SOURCE_DIR})
-    target_compile_options(bench_flash_all_quant PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-    target_compile_definitions(bench_flash_all_quant PRIVATE __AVX2__=1)
+    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        target_compile_options(bench_flash_all_quant PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(bench_flash_all_quant PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
+    endif()
     set_target_properties(bench_flash_all_quant PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -5697,8 +5706,11 @@ if(RAWRXD_BUILD_BENCHMARKS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_asm
         add_dependencies(bench_flash_asm_puppeteer flash_attn_asm_obj)
         target_sources(bench_flash_asm_puppeteer PRIVATE ${FLASH_ASM_OBJ})
         target_include_directories(bench_flash_asm_puppeteer PRIVATE ${CMAKE_SOURCE_DIR})
-        target_compile_options(bench_flash_asm_puppeteer PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
-        target_compile_definitions(bench_flash_asm_puppeteer PRIVATE __AVX2__=1)
+        if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+            target_compile_options(bench_flash_asm_puppeteer PRIVATE /arch:AVX2 $<$<CONFIG:Release>:/O2>)
+        else()
+            target_compile_options(bench_flash_asm_puppeteer PRIVATE -mavx2 -mfma $<$<CONFIG:Release>:-O2>)
+        endif()
         set_target_properties(bench_flash_asm_puppeteer PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
         )
