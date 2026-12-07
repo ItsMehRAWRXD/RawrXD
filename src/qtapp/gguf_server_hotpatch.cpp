@@ -560,9 +560,22 @@ PatchResult GGUFServerHotpatch::writeModelMemory(size_t offset, const QByteArray
 PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t indexOffset, const QByteArray& newValue)
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
+    if (!m_tensorOffsets.contains(tensorName))
+        return PatchResult::error(8005, "Unknown tensor: " + tensorName);
+    const size_t base = m_tensorOffsets.value(tensorName);
+    if (base > static_cast<size_t>(m_modelData.size()) ||
+        indexOffset > static_cast<size_t>(m_modelData.size()) - base)
+        return PatchResult::error(8006, "Tensor offset is out of bounds");
+    const size_t absolute = base + indexOffset;
+    const size_t length = static_cast<size_t>(newValue.size());
+    if (length > static_cast<size_t>(m_modelData.size()) - absolute)
+        return PatchResult::error(8007, "Weight write exceeds model bounds");
+    if (!newValue.isEmpty()) std::memcpy(m_modelData.data() + absolute, newValue.constData(), length);
+    m_stats.bytesPatched += static_cast<qint64>(length);
+    if (!newValue.isEmpty()) m_stats.patchesApplied++;
     qInfo() << "[GGUFServerHotpatch] Modified weight for tensor:" << tensorName << "at offset:" << indexOffset;
-    m_stats.patchesApplied++;
-    return PatchResult::ok("Weight modification completed");
+    return PatchResult::ok("Weight modification completed", static_cast<qint64>(length));
 }
 
 PatchResult GGUFServerHotpatch::modifyWeightsBatch(const QHash<QString, QHash<size_t, QByteArray>>& modifications)
