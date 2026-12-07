@@ -137,6 +137,23 @@ int main() {
     auto clonedReport = ownedReport;
     check(clonedReport.findings[0].code == "TEMPORARY_BEACON",
           "copied beacon report preserves source ownership");
+    check(owned.kv[0].key.empty() && owned.kv[0].value.empty(),
+          "ledger reset clears stored evidence strings");
+    check(clonedLedger.isTrue("TEMPORARY_EVIDENCE"),
+          "reset does not erase independent copied ledger");
+    ownedReport.blockedAt("BLOCKED", "phase", "blocked");
+    ownedReport.add(static_cast<rawrxd::BeaconKind>(255),"BAD","key","x","x");
+    check(!ownedReport.clean(),"invalid report fails closed before reset");
+    ownedReport.reset();
+    check(ownedReport.clean() && ownedReport.count==0 &&
+          !ownedReport.overflow && !ownedReport.invalidInput &&
+          ownedReport.missing==0 && ownedReport.illegal==0 && ownedReport.blocked==0,
+          "report reset clears counters and certification flags");
+    check(ownedReport.findings[0].code.empty() &&
+          ownedReport.findings[0].message.empty(),
+          "report reset releases owned textual evidence");
+    check(clonedReport.findings[0].code=="TEMPORARY_BEACON",
+          "reset preserves independent report copy");
     // Kicker B02: 15 bounded evidence-field and case-folded protocol checks.
     rawrxd::BeaconLedger bounded;
     const std::string key128(128,'K'), key129(129,'K');

@@ -31,7 +31,12 @@ struct BeaconLedger {
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
     void reset() noexcept {
-        // A new attestation must never inherit a prior request's evidence.
+        // Drop owned evidence storage, not just the logical entry count.
+        // The receipt must not retain stale values across model sessions.
+        for (auto& entry : kv) {
+            std::string{}.swap(entry.key);
+            std::string{}.swap(entry.value);
+        }
         count = 0;
         overflow = false;
         invalidInput = false;
@@ -147,6 +152,22 @@ struct BeaconReport {
 
     BeaconReport() : count(0), missing(0), illegal(0), blocked(0),
                      overflow(false), invalidInput(false) {}
+
+    void reset() noexcept {
+        for (auto& finding : findings) {
+            std::string{}.swap(finding.code);
+            std::string{}.swap(finding.key);
+            std::string{}.swap(finding.expected);
+            std::string{}.swap(finding.message);
+            finding.kind = BeaconKind::Info;
+        }
+        count = 0;
+        missing = 0;
+        illegal = 0;
+        blocked = 0;
+        overflow = false;
+        invalidInput = false;
+    }
 
     void add(
         BeaconKind kind,
