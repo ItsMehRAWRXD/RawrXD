@@ -42,7 +42,8 @@ inline bool LayerIndex(std::string_view name,uint32_t& layer) noexcept {
 }
 struct Range {uint64_t offset,bytes;};
 inline bool ValidRanges(std::vector<Range> ranges,uint64_t dataBytes,uint64_t alignment) {
-    if(!alignment||(alignment&(alignment-1)))return false;
+    // A zero-tensor directory cannot serve as a model reconstruction manifest.
+    if(ranges.empty()||!alignment||(alignment&(alignment-1)))return false;
     std::sort(ranges.begin(),ranges.end(),[](const Range& a,const Range& b){return a.offset<b.offset;});
     uint64_t end=0;
     for(const auto& r:ranges){
