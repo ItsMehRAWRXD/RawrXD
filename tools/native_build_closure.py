@@ -30,7 +30,7 @@ SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".c++", ".m", ".mm", ".s", ".asm
 def parse_link_log(text: str) -> list[dict[str, str]]:
     """Extract unique unresolved symbols while preserving first-seen order."""
     found: list[dict[str, str]] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[str] = set()
     for line in text.splitlines():
         match = MSVC_UNRESOLVED.search(line)
         if match:
@@ -50,7 +50,9 @@ def parse_link_log(text: str) -> list[dict[str, str]]:
                 "context": "",
                 "line": line.strip(),
             }
-        key = (item["code"], item["symbol"])
+        # One entry per unresolved symbol: MSVC reports the same symbol as both
+        # LNK2001 and LNK2019; the first-seen diagnostic is kept.
+        key = item["symbol"]
         if key not in seen:
             seen.add(key)
             found.append(item)
