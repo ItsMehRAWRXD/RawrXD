@@ -73,5 +73,33 @@ int main() {
     check(mismatches.load()==0,"2048 generation-qualified concurrent reservations");
     check(concurrent.hostResidentBytes()==0&&concurrent.residentBytes()==0,
           "no reservations after concurrent retirement");
+    // Kicker B05: 15 coherent host/GPU accounting snapshot assertions.
+    ResidencyScheduler observed;
+    observed.addDevice("snapshot gpu",4096,0);
+    check(observed.configureHostBudget(4096),"snapshot configure host");
+    auto before=observed.accountingSnapshot();
+    check(before.reconciled && before.blocks==0,"snapshot initial consistency");
+    check(before.hostBytes==0 && before.deviceBytes.size()==1,"snapshot initial tiers");
+    uint64_t hgen=0,ggen=0;
+    check(observed.admit(a,1024,-1,&hgen,true)==-1 && hgen!=0,"snapshot host admission");
+    auto residentHost=observed.accountingSnapshot();
+    check(residentHost.reconciled && residentHost.hostBytes==1024,"snapshot host bytes");
+    check(residentHost.blocks==1 && residentHost.retainedConsumers==1,"snapshot retained host");
+    check(observed.admit(b,2048,0,&ggen)==0 && ggen!=0,"snapshot GPU admission");
+    auto both=observed.accountingSnapshot();
+    check(both.reconciled && both.deviceBytes[0]==2048,"snapshot GPU bytes");
+    check(both.blocks==2 && both.retainedConsumers==2,"snapshot both retained");
+    check(observed.setPendingGeneration(b,ggen),"snapshot pending GPU transfer");
+    auto pending=observed.accountingSnapshot();
+    check(pending.pendingBlocks==1 && pending.reconciled,"snapshot pending reservation");
+    check(observed.releaseGeneration(b,ggen),"snapshot release GPU consumer");
+    check(observed.accountingSnapshot().retainedConsumers==1,"snapshot pending retains allocation");
+    check(observed.completeGeneration(b,ggen),"snapshot completion acknowledged");
+    check(observed.retireGeneration(b,ggen),"snapshot completed GPU retired");
+    check(observed.releaseTemporaryHost(a,hgen),"snapshot host retired");
+    auto empty=observed.accountingSnapshot();
+    check(empty.reconciled && empty.blocks==0 && empty.hostBytes==0 &&
+          empty.deviceBytes[0]==0 && empty.pendingBlocks==0 && empty.retainedConsumers==0,
+          "snapshot all charges reconciled");
     return failures?1:0;
 }
