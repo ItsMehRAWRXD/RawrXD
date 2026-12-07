@@ -16,6 +16,8 @@ on:
       - 'tests/deep2/native_logit_parity_test.cpp'
       - 'src/deep2/NativeLogit*.hpp'
       - 'src/deep2/OutOfCoreRuntime.*'
+      - 'src/deep2/ResidencyManager.*'
+      - 'src/deep2/ResidencyCounters.hpp'
       - 'Launch_RawrXD_IDE.bat'
       - 'scripts/test_startup_launcher.ps1'
       - 'STARTUP.ps1'
@@ -75,7 +77,7 @@ jobs:
       - name: Build contracts
         run: cmake --build build/closure-wave --config Release --parallel 2
       - name: Run contracts
-        run: ctest --test-dir build/closure-wave -C Release --output-on-failure --output-junit closure-results.xml
+        run: ctest --test-dir build/closure-wave -C Release --output-on-failure --no-tests=error --output-junit closure-results.xml
       - name: Retain revision-bound contract results
         if: always()
         uses: actions/upload-artifact@v4
@@ -84,7 +86,7 @@ jobs:
           path: |
             build/closure-wave/closure-results.xml
             build/closure-wave/Testing/Temporary/LastTest.log
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Verify historical startup launcher (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
