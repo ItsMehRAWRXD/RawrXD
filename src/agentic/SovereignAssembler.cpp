@@ -254,6 +254,20 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (mnem == "pop_rdx") { emit8(0x5A); continue; }
         if (mnem == "pop_rbx") { emit8(0x5B); continue; }
         if (mnem == "iretq") { emit8(0x48); emit8(0xCF); continue; }
+
+        if (mnem == "push") {
+            int id = regId(rest); if (id < 0) { errorMsg = "push: bad reg"; return false; }
+            if (id >= 8) emit8(0x41); emit8(static_cast<uint8_t>(0x50 + (id & 7))); continue;
+        }
+        if (mnem == "pop") {
+            int id = regId(rest); if (id < 0) { errorMsg = "pop: bad reg"; return false; }
+            if (id >= 8) emit8(0x41); emit8(static_cast<uint8_t>(0x58 + (id & 7))); continue;
+        }
+        if (mnem == "inc" || mnem == "dec") {
+            int id = regId(rest); if (id < 0) { errorMsg = mnem + ": bad reg"; return false; }
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xFF);
+            emit8(static_cast<uint8_t>(0xC0 | ((mnem == "dec" ? 1 : 0) << 3) | (id & 7))); continue;
+        }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -424,6 +438,20 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="pop_rdx"){ emit8(0x5A); continue;}
         if (mnem=="pop_rbx"){ emit8(0x5B); continue;}
         if (mnem=="iretq"){ emit8(0x48); emit8(0xCF); continue;}
+
+        if (mnem=="push"){
+            int id = regId(rest); if (id < 0){ errorMsg = "push: bad reg"; return false;}
+            if (id >= 8) emit8(0x41); emit8(static_cast<uint8_t>(0x50 + (id & 7))); continue;
+        }
+        if (mnem=="pop"){
+            int id = regId(rest); if (id < 0){ errorMsg = "pop: bad reg"; return false;}
+            if (id >= 8) emit8(0x41); emit8(static_cast<uint8_t>(0x58 + (id & 7))); continue;
+        }
+        if (mnem=="inc" || mnem=="dec"){
+            int id = regId(rest); if (id < 0){ errorMsg = mnem + ": bad reg"; return false;}
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xFF);
+            emit8(static_cast<uint8_t>(0xC0 | ((mnem=="dec" ? 1 : 0) << 3) | (id & 7))); continue;
+        }
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
