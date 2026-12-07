@@ -8189,6 +8189,22 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
     add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
 endif()
 
+# REAPSELF package-directory integrity and bounded-admission regression.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reapself_package_directory_regression.cpp")
+    add_executable(reapself_package_directory_regression
+        tests/reapself_package_directory_regression.cpp)
+    target_include_directories(reapself_package_directory_regression PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reapself_package_directory_regression PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(reapself_package_directory_regression PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(reapself_package_directory_regression PRIVATE -fexceptions)
+    endif()
+    add_test(NAME reapself_package_directory_regression
+        COMMAND reapself_package_directory_regression)
+endif()
+
 # Canonical REAP streaming/provider regression (no ggml dependency).
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_streaming_budget_regression.cpp")
     add_executable(reap_streaming_budget_regression tests/reap_streaming_budget_regression.cpp)
