@@ -69,6 +69,20 @@ try {
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'incorrect artifact length accepted' }
     $receipt.Remove('artifact_bytes')
+    $receipt.result = 'FAIL'
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'non-PASS evidence accepted' }
+    $receipt.result = $null
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'null receipt result accepted' }
+    $receipt.result = 'PASS'
+    $receipt.test = 'other'
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'wrong receipt identity accepted' }
+    $receipt.test = 'smoke'
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
