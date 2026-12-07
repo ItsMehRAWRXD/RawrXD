@@ -514,9 +514,12 @@ const void* ElasticResidencyManager::AcquireForCpu(const std::string& name,
 }
 
 void ElasticResidencyManager::ReleaseFromCpu(const std::string& name) {
+    // FindTensor takes tensorsMutex_; invoking it under an existing lock
+    // deadlocks a non-recursive std::mutex. Resolve directly under this lock.
     std::lock_guard<std::mutex> lock(tensorsMutex_);
-    auto t = FindTensor(name);
-    if (!t) return;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return;
+    auto t = it->second;
 
     // Release CPU-side staging buffer and reclaim RAM. The native quantized
     // compressedData is retained so the tensor can be re-staged without a
