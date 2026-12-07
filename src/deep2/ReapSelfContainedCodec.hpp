@@ -795,8 +795,7 @@ struct StreamingEncoder {
     }
     void encodeBlock(const uint8_t* data, uint32_t n) {
         if (!ok) return;
-        if (!idx || !bin || (!data && n) || logical > UINT64_MAX-n || recordCount==UINT64_MAX) { ok=false; return; }
-        if (!n) return;
+        if (!idx || !bin || !data || !n || logical > UINT64_MAX-n || recordCount==UINT64_MAX) { ok=false; return; }
         // Delegate to the canonical verified block codec (single source of truth).
         // Encode locally, then reuse an earlier raw block only after exact byte comparison.
         Encoder e;
