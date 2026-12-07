@@ -2676,7 +2676,8 @@ static int selfContained(int argc, char** argv) {
                 if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\\n"; return 5; }
             }
             const auto& r = blockEncoder.records[0];
-            if (offset > UINT64_MAX - tensorDecoded ||
+            if (tensorDecoded > UINT64_MAX - r.logicalOffset ||
+                offset > UINT64_MAX - (tensorDecoded + r.logicalOffset) ||
                 payloadBytes > UINT64_MAX - r.payloadOffset) {
                 std::cerr << "REAP_SELFCONTAINED_RECORD_OFFSET_OVERFLOW tensor=" << name << "\\n";
                 return 4;
@@ -2697,6 +2698,11 @@ static int selfContained(int argc, char** argv) {
                 return 4;
             }
             totalDecoded += chunk;
+        }
+        if (tensorDecoded != bytes) {
+            std::cerr << "REAP_SELFCONTAINED_TENSOR_BYTE_COUNT_MISMATCH tensor=" << name
+                      << " expected=" << bytes << " actual=" << tensorDecoded << "\\n";
+            return 4;
         }
         const std::streampos payloadEndPos = out.tellp();
         if (payloadEndPos == std::streampos(-1) || payloadEndPos < payloadStart) {
