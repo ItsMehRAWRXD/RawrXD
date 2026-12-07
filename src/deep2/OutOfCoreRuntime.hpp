@@ -348,7 +348,7 @@ public:
     size_t evictableBytes(Residency tier) const;
     size_t dirtyEvictableBytes(Residency tier) const;
     size_t cleanEvictableBytes(Residency tier) const;
-    bool quiesce();\n    size_t ramTargetBytes() const;
+    bool quiesce();    size_t ramTargetBytes() const;
     size_t vramTargetBytes() const;
     size_t ramOverTargetBytes() const;
     size_t vramOverTargetBytes() const;
@@ -493,7 +493,6 @@ public:
     size_t windowCleanBytes(const std::vector<TensorId>& ids) const;
     size_t windowDirtyBytesExact(const std::vector<TensorId>& ids) const;
     size_t windowPinnedBytesExact(const std::vector<TensorId>& ids) const;
-    size_t windowStorageBackedBytes(const std::vector<TensorId>& ids) const;
     size_t windowCoherentBytes(const std::vector<TensorId>& ids) const;
     size_t windowExecutableCount(const std::vector<TensorId>& ids, Backend backend) const;
     size_t windowAdmittedCount(const std::vector<TensorId>& ids, Backend backend) const;
