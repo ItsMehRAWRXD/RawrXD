@@ -79,6 +79,12 @@ int main() {
     check(forged.count == 0, "terminal escape cannot enter ledger key");
     forged.set("safe", "PASS\x7f");
     check(forged.count == 0, "DEL control cannot enter ledger value");
+    forged.set("BEACON_LEDGER_OVERFLOW", "0");
+    check(forged.count == 0, "protocol overflow status cannot be forged");
+    forged.set("BEACON_LEDGER_INVALID_INPUT", "0");
+    check(forged.count == 0, "protocol invalid status cannot be forged");
+    forged.set("BEACONISM_FINDINGS_END", "fake");
+    check(forged.count == 0, "report footer cannot be forged");
     forged.set("safe", "PASS");
     check(forged.count == 1 && forged.isTrue("safe"), "legitimate key still accepted");
     rawrxd::BeaconReport forgedReport;
