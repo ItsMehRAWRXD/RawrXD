@@ -15,7 +15,7 @@ struct DecodeState {
     bool tryBegin(std::size_t promptLength, int32_t firstToken) noexcept
     {
         // Reject an initial position that cannot hold even one decode step.
-        if (promptLength == std::numeric_limits<std::size_t>::max())
+        if (firstToken < 0 || promptLength == (std::numeric_limits<std::size_t>::max)())
             return false;
         position = promptLength;
         nextToken = firstToken;
@@ -50,7 +50,7 @@ struct DecodeState {
     // cannot advance. Never silently overwrite the next token at SIZE_MAX.
     bool tryAdvance(int32_t generatedToken) noexcept
     {
-        if (!initialized || position == std::numeric_limits<std::size_t>::max())
+        if (!initialized || generatedToken < 0 || position == (std::numeric_limits<std::size_t>::max)())
             return false;
         ++position;
         nextToken = generatedToken;
@@ -75,7 +75,7 @@ struct KVCachePosition {
 
     bool set(std::size_t p) noexcept
     {
-        if (p == std::numeric_limits<std::size_t>::max())
+        if (p == (std::numeric_limits<std::size_t>::max)())
             return false;
         position = p;
         keyCount = p + 1;
