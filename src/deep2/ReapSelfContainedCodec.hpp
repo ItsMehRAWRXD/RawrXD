@@ -70,7 +70,7 @@ inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
         case Enc::Raw:        return ref == 0 && encoded == decoded;
         case Enc::Zero:       return ref == 0 && encoded == 0;
         case Enc::Constant:   return ref == 0 && encoded == 1;
-        case Enc::Repeat:     return ref != 0 && ref <= decoded && encoded == ref;
+        case Enc::Repeat:     return ref != 0 && ref < decoded && decoded % ref == 0 && encoded == ref;
         case Enc::Dictionary: return encoded == 0;
         case Enc::Bitpack:
         case Enc::Delta: {
