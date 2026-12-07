@@ -1,0 +1,32 @@
+name: Deep2 unknown prompt metadata raw fallback
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/Deep2PromptTemplate.hpp'
+      - 'src/deep2/Deep2PromptTemplatePolicy.hpp'
+      - 'tests/closure_wave/deep2_prompt_fallback_regression.cpp'
+      - 'tests/closure_wave/prompt_fallback/**'
+      - '.github/workflows/deep2-prompt-fallback.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'src/deep2/Deep2PromptTemplate.hpp'
+      - 'src/deep2/Deep2PromptTemplatePolicy.hpp'
+      - 'tests/closure_wave/deep2_prompt_fallback_regression.cpp'
+      - 'tests/closure_wave/prompt_fallback/**'
+      - '.github/workflows/deep2-prompt-fallback.yml'
+jobs:
+  native-policy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure native prompt policy
+        run: cmake -S tests/closure_wave/prompt_fallback -B build/prompt-fallback -DCMAKE_BUILD_TYPE=Release
+      - name: Compile actual production ChatTemplate
+        run: cmake --build build/prompt-fallback --config Release --parallel
+      - name: Run prompt native regression
+        run: ctest --test-dir build/prompt-fallback -C Release --output-on-failure
