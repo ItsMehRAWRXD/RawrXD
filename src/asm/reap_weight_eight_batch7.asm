@@ -331,4 +331,81 @@ no_avx2:
     pop rbx
     ret
 reap_weight_avx2_supported ENDP
+; Caller must establish AVX2 support. Same output as scalar block.
+reap_weight_q4k_block_avx2 PROC FRAME PUBLIC
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    sub rsp,32
+    .allocstack 32
+    .endprolog
+    test rcx,rcx
+    jz vec_block_fail
+    test rdx,rdx
+    jz vec_block_fail
+    mov rsi,rcx
+    mov rdi,rdx
+    xor ebx,ebx
+vec_block_group:
+    mov rcx,rsi
+    mov edx,ebx
+    call weight_group_factors
+    mov r8,rax
+    vbroadcastss ymm2,xmm2
+    vbroadcastss ymm3,xmm3
+    mov eax,15
+    vmovd xmm4,eax
+    vpbroadcastd ymm4,xmm4
+    xor r9d,r9d
+vec_block_lane:
+    vpmovzxbd ymm0,QWORD PTR [r8+r9]
+    test ebx,1
+    jz vec_block_low
+    vpsrld ymm0,ymm0,4
+vec_block_low:
+    vpand ymm0,ymm0,ymm4
+    vcvtdq2ps ymm0,ymm0
+    vmulps ymm0,ymm0,ymm2
+    vsubps ymm0,ymm0,ymm3
+    vmovups YMMWORD PTR [rdi+r9*4],ymm0
+    add r9d,8
+    cmp r9d,32
+    jb vec_block_lane
+    vzeroupper
+    add rdi,128
+    inc ebx
+    cmp ebx,8
+    jb vec_block_group
+    mov eax,1
+    jmp vec_block_exit
+vec_block_fail:
+    xor eax,eax
+vec_block_exit:
+    add rsp,32
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+reap_weight_q4k_block_avx2 ENDP
+
+; ABI-safe automatic dispatch; restore original arguments after CPUID.
+reap_weight_q4k_block_auto PROC FRAME PUBLIC
+    sub rsp,56
+    .allocstack 56
+    .endprolog
+    mov QWORD PTR [rsp+32],rcx
+    mov QWORD PTR [rsp+40],rdx
+    call reap_weight_avx2_supported
+    mov rcx,QWORD PTR [rsp+32]
+    mov rdx,QWORD PTR [rsp+40]
+    add rsp,56
+    test eax,eax
+    jz auto_block_scalar
+    jmp reap_weight_q4k_block_avx2
+auto_block_scalar:
+    jmp reap_weight_q4k_block_scalar
+reap_weight_q4k_block_auto ENDP
 END
