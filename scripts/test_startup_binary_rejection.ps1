@@ -23,6 +23,23 @@ try {
     [IO.File]::WriteAllBytes($fake,[byte[]]::new(512))
     & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
     if ($LASTEXITCODE -ne 3) { throw "non-PE executable launch accepted: exit $LASTEXITCODE" }
+    $coff = [byte[]]::new(512)
+    $coff[0]=0x4d; $coff[1]=0x5a
+    [Array]::Copy([BitConverter]::GetBytes([int]128),0,$coff,0x3c,4)
+    [Array]::Copy([byte[]]@(0x50,0x45,0,0),0,$coff,128,4)
+    # Valid PE signature but inconsistent x64 + PE32 optional magic.
+    [Array]::Copy([BitConverter]::GetBytes([uint16]0x8664),0,$coff,132,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]0x10b),0,$coff,152,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]2),0,$coff,150,2)
+    [IO.File]::WriteAllBytes($fake,$coff)
+    & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 3) { throw "mismatched PE architecture was accepted: $LASTEXITCODE" }
+    # Valid machine and optional magic, but DLL image characteristics.
+    [Array]::Copy([BitConverter]::GetBytes([uint16]0x20b),0,$coff,152,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]0x2002),0,$coff,150,2)
+    [IO.File]::WriteAllBytes($fake,$coff)
+    & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 3) { throw "DLL substituted for EXE was accepted: $LASTEXITCODE" }
     Write-Host 'ORIGINAL_LAUNCHER_INVALID_BINARY=PASS'
     exit 0
 } finally {
