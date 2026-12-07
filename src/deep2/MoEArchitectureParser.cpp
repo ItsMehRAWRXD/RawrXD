@@ -7,8 +7,12 @@
 #include <sstream>
 #include <regex>
 #include <algorithm>
+#include <mutex>
+#include <limits>
 
 namespace Deep2 {
+
+namespace { std::mutex& RegistryMutex() { static std::mutex m; return m; } }
 
 // ============================================================================
 // ArchitectureFactory Implementation
@@ -23,41 +27,42 @@ ArchitectureFactory::GetRegistry() {
 
 void ArchitectureFactory::Register(const std::string& archName,
                                     std::function<std::unique_ptr<IArchitectureParser>()> creator) {
+    if (archName.empty() || !creator) return;
+    std::lock_guard<std::mutex> lock(RegistryMutex());
     GetRegistry()[archName] = std::move(creator);
 }
 
 std::unique_ptr<IArchitectureParser> ArchitectureFactory::Create(const std::string& archName) {
-    auto& registry = GetRegistry();
-    auto it = registry.find(archName);
-    if (it != registry.end()) {
-        return it->second();
+    std::function<std::unique_ptr<IArchitectureParser>()> creator;
+    {
+        std::lock_guard<std::mutex> lock(RegistryMutex());
+        auto& registry = GetRegistry();
+        auto it = registry.find(archName);
+        if (it == registry.end()) it = registry.find("generic_moe");
+        if (it != registry.end()) creator = it->second;
     }
-    // Fallback to generic
-    it = registry.find("generic_moe");
-    if (it != registry.end()) {
-        return it->second();
-    }
-    return nullptr;
+    return creator ? creator() : nullptr;
 }
 
 std::vector<std::string> ArchitectureFactory::GetRegisteredArchitectures() {
+    std::lock_guard<std::mutex> lock(RegistryMutex());
     std::vector<std::string> names;
     for (const auto& [name, _] : GetRegistry()) {
         names.push_back(name);
     }
+    std::sort(names.begin(), names.end());
     return names;
 }
 
 void ArchitectureFactory::RegisterBuiltins() {
-    static bool registered = false;
-    if (registered) return;
-    registered = true;
-    
+    static std::once_flag registered;
+    std::call_once(registered, [] {
     Register("deepseek2", []() { return std::make_unique<DeepSeekArchitectureParser>(); });
     Register("mixtral", []() { return std::make_unique<MixtralArchitectureParser>(); });
     Register("qwen3", []() { return std::make_unique<Qwen3MoEArchitectureParser>(); });
     Register("phi3", []() { return std::make_unique<Phi3MoEArchitectureParser>(); });
     Register("generic_moe", []() { return std::make_unique<GenericMoEArchitectureParser>(); });
+    });
 }
 
 // ============================================================================
@@ -409,6 +414,10 @@ bool MetadataValidator::ValidateTensorCount(const MoEModelConfig& config,
                                              std::string& error) {
     // Expected: per layer: 3 expert tensors (gate/up/down) + 1 router + attention tensors
     // Minimum: numHiddenLayers * (3 + 1) = numHiddenLayers * 4
+    if (config.numHiddenLayers > (std::numeric_limits<size_t>::max)() / 4) {
+        error = "Layer tensor count overflow";
+        return false;
+    }
     size_t minExpected = config.numHiddenLayers * 4;
     if (actualTensorCount < minExpected) {
         std::ostringstream oss;
