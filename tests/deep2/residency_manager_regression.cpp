@@ -888,7 +888,30 @@ static void sustained_residency_contract() {
     check(m.GetCurrentResidentBytes()==0&&m.GetRegisteredBytes()==0,"SOAK shutdown reconciliation");
 }
 
+static void pinned_budget_recovery_contract() {
+    std::array<unsigned char,4096> a{}, b{};
+    ResidencyManager manager;
+    ResidencyConfig cfg; cfg.maxResidentBytes=4096;
+    check(manager.Initialize(cfg),"PIN_BUDGET initialize");
+    check(manager.RegisterTensor("pinA",0,a.size(),a.data()),"PIN_BUDGET register A");
+    check(manager.RegisterTensor("pinB",0,b.size(),b.data()),"PIN_BUDGET register B");
+    auto held=manager.AcquireLease("pinA");
+    check(held.valid(),"PIN_BUDGET pinned first tensor");
+    auto denied=manager.AcquireLease("pinB");
+    check(!denied.valid(),"PIN_BUDGET rejects second tensor while pinned");
+    check(manager.GetCurrentResidentBytes()==4096&&manager.GetActiveLeaseCount()==1,
+          "PIN_BUDGET failed admission leaves memory and pin unchanged");
+    held.release();
+    auto accepted=manager.AcquireLease("pinB");
+    check(accepted.valid(),"PIN_BUDGET succeeds after release");
+    accepted.release();
+    manager.Shutdown();
+    check(manager.GetActiveLeaseCount()==0&&manager.GetCurrentResidentBytes()==0,
+          "PIN_BUDGET shutdown has no outstanding leases");
+}
+
 int main() {
+    pinned_budget_recovery_contract();
     sustained_residency_contract();
     prefetch_coalescing_contract();
     shutdown_owner_reentry();
