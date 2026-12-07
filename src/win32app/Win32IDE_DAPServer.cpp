@@ -82,7 +82,7 @@ namespace DAP
         bool supportsStepInTargetsRequest = false;
         bool supportsClipboardContext = false;
         bool supportsLaunchUnequalDebugee = false;
-        bool supportsVariablePaging = false;
+        bool supportsVariablePaging = true;
         bool supportsTerminateDebuggee = true;
         bool supportsDelayedStackTraceLoading = false;
         bool supportsLoadedSourcesRequest = false;
@@ -402,6 +402,7 @@ void Win32IDE_DAPServer::handleInitialize(DAPClientState& client, const DAP::Req
     responseBody["supportsSetVariable"] = caps.supportsSetVariable;
     responseBody["supportsTerminateDebuggee"] = caps.supportsTerminateDebuggee;
     responseBody["supportsDelayedStackTraceLoading"] = caps.supportsDelayedStackTraceLoading;
+    responseBody["supportsVariablePaging"] = caps.supportsVariablePaging;
 
     sendResponse(client, req.seq, true, responseBody);
     broadcastOutput("DAP debugger initialized - press F5 to launch", "console");
