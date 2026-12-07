@@ -831,7 +831,15 @@ void ElasticResidencyManager::UnbindFromGpuCompute(const std::string& name) {
     if (it == tensors_.end()) return;
     auto& t = *it->second;
 
-    // Only evict if currently Hot (in VRAM); other states need no GPU unbinding.
+    // Never reclaim a pointer that an active generation lease, a
+    // transfer, or explicit placement policy still owns. The raw gpuData
+    // handle is borrowed by the compute kernel until its lease retires.
+    if (t.policyPinned ||
+        t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) {
+        telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     ResidencyState expected = ResidencyState::Hot;
     if (!t.state.compare_exchange_strong(expected, ResidencyState::WarmCompressed)) {
         // Not Hot or transition blocked (e.g., in-flight op) — nothing to unbind.
