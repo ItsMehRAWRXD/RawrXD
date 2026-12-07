@@ -1540,13 +1540,14 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
 
 bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& outToken,
                                  float& outValue) {
-    if (!hostIn || vocab == 0) return false;
+    if (!device_ || !hostIn || vocab == 0 || uint64_t(vocab) * sizeof(float) > SIZE_MAX) return false;
     std::lock_guard<std::recursive_mutex> lk(quant_mu_);
     VkBuffer inBuf = VK_NULL_HANDLE, idxBuf = VK_NULL_HANDLE, valBuf = VK_NULL_HANDLE;
     VkDeviceMemory inMem = VK_NULL_HANDLE, idxMem = VK_NULL_HANDLE, valMem = VK_NULL_HANDLE;
     void* inMap = nullptr; void* idxMap = nullptr; void* valMap = nullptr;
     size_t inSz = 0, idxSz = 0, valSz = 0;
     const size_t inBytes = (size_t)vocab * sizeof(float);
+    if (inBytes > device_info_.properties.limits.maxStorageBufferRange) return false;
     if (!EnsureHostVisible(inBytes, inBuf, inMem, inSz, inMap) ||
         !EnsureHostVisible(sizeof(uint32_t), idxBuf, idxMem, idxSz, idxMap) ||
         !EnsureHostVisible(sizeof(float), valBuf, valMem, valSz, valMap)) {
@@ -1557,6 +1558,10 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
         return false;
     }
     std::memcpy(inMap, hostIn, inBytes);
+    const uint32_t unwritten = UINT32_MAX;
+    std::memcpy(idxMap, &unwritten, sizeof(unwritten));
+    const float unwrittenValue = 0.0f;
+    std::memcpy(valMap, &unwrittenValue, sizeof(unwrittenValue));
     const bool ok = DispatchArgmax(inBuf, vocab, idxBuf, valBuf, 1);
     uint32_t token = UINT32_MAX;
     float value = 0.0f;
@@ -1564,7 +1569,8 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
         std::memcpy(&token, idxMap, sizeof(token));
         std::memcpy(&value, valMap, sizeof(value));
     }
-    const bool valid = ok && token < vocab;
+    const bool valid = ok && token < vocab && value == hostIn[token];
+    if (ok && !valid) std::cerr << "argmax: invalid readback token=" << token << " value=" << value << " vocab=" << vocab << std::endl;
     if (valid) { outToken = token; outValue = value; }
     if (inMap) vkUnmapMemory(device_, inMem);
     vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr);
