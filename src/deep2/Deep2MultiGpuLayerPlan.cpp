@@ -1,6 +1,8 @@
-// Deep2MultiGpuLayerPlan.cpp — contiguous partition + planned CPU + exec marks
+// Deep2MultiGpuLayerPlan.cpp â€” contiguous partition + planned CPU + exec marks
 #include "Deep2MultiGpuLayerPlan.hpp"
 #include <cstring>
+#include <algorithm>
+#include <limits>
 
 namespace Deep2 {
 
@@ -17,7 +19,10 @@ bool Deep2MultiGpu_BuildContiguousPlan(
 
     unsigned n = 0;
     double scoreSum = 0.0;
-    for (unsigned i = 0; i < snap.plan.openCount && n < 8; ++i) {
+    // Never plan more accelerator slots than model layers; otherwise
+    // an empty slot can be assigned an overlapping borrowed layer.
+    const unsigned requestedSlots = (std::min)(8u, numLayers);
+    for (unsigned i = 0; i < snap.plan.openCount && n < requestedSlots; ++i) {
         const int idx = snap.plan.openIndexes[i];
         if (idx < 0 || idx >= (int)snap.deviceCount) continue;
         const DeviceIdentity& d = snap.devices[idx];
@@ -36,54 +41,38 @@ bool Deep2MultiGpu_BuildContiguousPlan(
     out.gpuSlotCount = n;
     out.openedCount = n;
 
+    // Assign each layer exactly once, preserving a nonempty contiguous
+    // range per GPU. Quota is capped to reserve at least one layer for
+    // every remaining slot; rounding cannot create phantom overlapping
+    // layer ranges when numLayers is small.
     unsigned cursor = 0;
-    for (unsigned s = 0; s < n; ++s) {
-        unsigned share = (n == 1)
-            ? numLayers
-            : (unsigned)((double)numLayers * ((double)out.score[s] / scoreSum) + 0.5);
-        if (share == 0) share = 1;
-        if (s == n - 1) share = numLayers - cursor;
-        if (cursor + share > numLayers) share = numLayers - cursor;
-        out.rangeLo[s] = cursor;
-        out.rangeHi[s] = (share == 0) ? cursor : (cursor + share - 1);
-        if (share == 0 && cursor < numLayers) {
-            out.rangeLo[s] = cursor;
-            out.rangeHi[s] = cursor;
-            share = 1;
-        }
+    for (unsigned slot = 0; slot < n; ++slot) {
+        const unsigned remaining = numLayers - cursor;
+        const unsigned slotsLeft = n - slot;
+        const unsigned maximum = remaining - (slotsLeft - 1);
+        const double ideal = double(numLayers) * double(out.score[slot]) / scoreSum;
+        const unsigned rounded = ideal >= double(numLayers)
+            ? numLayers : static_cast<unsigned>(ideal + 0.5);
+        const unsigned share = slot + 1 == n
+            ? remaining : (std::max)(1u, (std::min)(maximum, rounded));
+        out.rangeLo[slot] = cursor;
+        out.rangeHi[slot] = cursor + share - 1;
         cursor += share;
-        if (cursor >= numLayers && s + 1 < n) {
-            for (unsigned t = s + 1; t < n; ++t) {
-                if (out.rangeHi[s] > out.rangeLo[s]) {
-                    out.rangeHi[s]--;
-                    out.rangeLo[t] = out.rangeHi[s] + 1;
-                    out.rangeHi[t] = out.rangeLo[t];
-                } else {
-                    out.rangeLo[t] = out.rangeHi[s];
-                    out.rangeHi[t] = out.rangeHi[s];
-                }
-            }
-            break;
-        }
     }
-    if (out.rangeHi[n - 1] + 1 < numLayers)
-        out.rangeHi[n - 1] = numLayers - 1;
+    if (cursor != numLayers) return false;
 
+    // An estimate is not evidence of GPU memory residency. Refuse an
+    // impossible plan rather than shifting overlapping ranges or allowing
+    // uint64 multiplication to wrap and appear to fit in device VRAM.
     if (bytesPerLayerEstimate > 0) {
-        for (unsigned s = 0; s < n; ++s) {
-            const uint64_t need =
-                bytesPerLayerEstimate *
-                (uint64_t)(out.rangeHi[s] - out.rangeLo[s] + 1);
-            const uint64_t budget = (out.vramBytes[s] / 4) * 3;
-            while (need > budget && out.rangeHi[s] > out.rangeLo[s]) {
-                if (s + 1 < n) {
-                    out.rangeHi[s]--;
-                    out.rangeLo[s + 1] = out.rangeHi[s] + 1;
-                } else if (s > 0) {
-                    out.rangeLo[s]++;
-                    out.rangeHi[s - 1] = out.rangeLo[s] - 1;
-                } else break;
-            }
+        for (unsigned slot = 0; slot < n; ++slot) {
+            const uint64_t layers =
+                uint64_t(out.rangeHi[slot]) - out.rangeLo[slot] + 1;
+            if (layers > std::numeric_limits<uint64_t>::max() / bytesPerLayerEstimate)
+                return false;
+            const uint64_t need = layers * bytesPerLayerEstimate;
+            const uint64_t budget = (out.vramBytes[slot] / 4) * 3;
+            if (need > budget) return false;
         }
     }
 
@@ -149,9 +138,16 @@ bool Deep2MultiGpu_AttachPlannedCpu(
 }
 
 int Deep2MultiGpu_SlotForLayer(const MultiGpuLayerPlan& plan, unsigned layer) noexcept {
-    if (!plan.active || plan.numLayers == 0) return 0;
-    if (layer >= plan.numLayers) return plan.layerDevice[plan.numLayers - 1];
-    return plan.layerDevice[layer];
+    // Returning GPU0 on an invalid lookup silently schedules work on a device
+    // that was never assigned the requested layer.
+    if (!plan.active || plan.numLayers == 0 || plan.numLayers > 256 ||
+        layer >= plan.numLayers) return -1;
+    const int slot = plan.layerDevice[layer];
+    if (slot < 0 || slot >= static_cast<int>(plan.plannedCount) || slot >= 8)
+        return -1;
+    if (layer < plan.rangeLo[slot] || layer > plan.rangeHi[slot])
+        return -1;
+    return slot;
 }
 
 bool Deep2MultiGpu_SlotIsCpu(const MultiGpuLayerPlan& plan, int slot) noexcept {
