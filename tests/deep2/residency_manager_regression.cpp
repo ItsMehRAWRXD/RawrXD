@@ -359,7 +359,39 @@ static void lifecycle_unmap_telemetry() {
     C::Reset();
 }
 
+static void async_session_contract() {
+    std::array<unsigned char, 4096> src{};
+    src.fill(17);
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    check(!m.AcquireAsync("a").get().valid(), "ASYNC uninitialized");
+    check(m.Initialize(cfg), "ASYNC initialize");
+    check(!m.AcquireAsync("missing").get().valid(), "ASYNC unknown");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "ASYNC register");
+    auto first=m.AcquireAsync("a").get();
+    check(first.valid(), "ASYNC acquire");
+    check(first.valid() && first.bytes()==src.size(), "ASYNC bytes");
+    check(first.valid() && std::memcmp(first.data(), src.data(), src.size())==0, "ASYNC content");
+    const auto gen=first.generation();
+    m.Reset();
+    check(m.ValidateLease("a", gen), "ASYNC pinned reset refused");
+    first.release();
+    m.Reset();
+    check(m.GetCurrentResidentBytes()==0, "ASYNC reset");
+    auto second=m.AcquireAsync("a").get();
+    check(second.valid() && second.generation()>gen, "ASYNC new generation");
+    check(!m.ReleaseTensor("a", gen), "ASYNC stale release refused");
+    second.release();
+    check(m.GetActiveLeaseCount()==0, "ASYNC pins reconciled");
+    m.Shutdown();
+    check(!m.AcquireAsync("a").get().valid(), "ASYNC shutdown");
+    check(m.Initialize(cfg), "ASYNC reinitialize");
+    check(!m.AcquireAsync("a").get().valid(), "ASYNC no old source");
+}
+
 int main() {
+    async_session_contract();
     budget();
     generations();
     eviction();
