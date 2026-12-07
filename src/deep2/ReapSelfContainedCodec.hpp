@@ -1073,9 +1073,18 @@ public:
                 error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
             }
         }
+        std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
+        tensorBlockRanges.reserve(tensors_.size());
         for(const auto& t:tensors_){
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
                 error="REAPSELF tensor block range invalid";close();return false;
+            }
+            if(t.blockCount) tensorBlockRanges.emplace_back(t.blockStart,t.blockStart+t.blockCount);
+        }
+        std::sort(tensorBlockRanges.begin(),tensorBlockRanges.end());
+        for(size_t i=1;i<tensorBlockRanges.size();++i){
+            if(tensorBlockRanges[i].first<tensorBlockRanges[i-1].second){
+                error="REAPSELF overlapping tensor block ownership";close();return false;
             }
         }
         recordOrder_.resize(static_cast<size_t>(recordCount_));
