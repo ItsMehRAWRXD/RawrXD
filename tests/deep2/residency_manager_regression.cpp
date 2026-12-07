@@ -554,7 +554,57 @@ static void escaped_leases() {
     check(!a.valid() && a.data()==nullptr, "ESC moved from invalid");
 }
 
+static void owned_source_lifetime() {
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    ResidencyManager m;
+    check(m.Initialize(cfg), "OWN initialize");
+    auto owner = std::make_shared<std::array<unsigned char, 4096>>();
+    owner->fill(91);
+    std::weak_ptr<std::array<unsigned char, 4096>> weak = owner;
+    check(!m.RegisterOwnedTensor("null", 0, 4096, {}), "OWN reject null");
+    check(m.RegisterOwnedTensor("a", 0, owner->size(), owner), "OWN register");
+    owner.reset();
+    check(!weak.expired(), "OWN registry retains source");
+    auto lease = m.AcquireLease("a");
+    check(lease.valid() && lease.bytes() == 4096, "OWN acquire");
+    if (lease.valid()) {
+        const auto* bytes = static_cast<const unsigned char*>(lease.data());
+        check(std::all_of(bytes, bytes + lease.bytes(), [](unsigned char b){ return b == 91; }),
+              "OWN retained source contents");
+    }
+    lease.release();
+    m.Reset();
+    check(!weak.expired(), "OWN reset retains source");
+    auto again = m.AcquireLease("a");
+    check(again.valid(), "OWN remap");
+    again.release();
+    m.Shutdown();
+    check(weak.expired(), "OWN shutdown releases source");
+}
+
+static void escaped_lease_lifetime() {
+    std::array<unsigned char, 4096> source{};
+    ResidencyLease escaped;
+    {
+        ResidencyManager m;
+        ResidencyConfig cfg;
+        cfg.maxResidentBytes = 4096;
+        check(m.Initialize(cfg), "ESC initialize");
+        check(m.RegisterTensor("a", 0, source.size(), source.data()), "ESC register");
+        escaped = m.AcquireLease("a");
+        check(escaped.valid(), "ESC live lease");
+    }
+    check(!escaped.valid(), "ESC invalid after manager destruction");
+    check(escaped.data() == nullptr, "ESC no stale pointer");
+    escaped.release();
+    check(escaped.bytes() == 0 && escaped.generation() == 0, "ESC cleared metadata");
+    escaped.release();
+}
+
 int main() {
+    owned_source_lifetime();
+    escaped_lease_lifetime();
     escaped_leases();
     session_accounting();
     reentrant_lease_release();
