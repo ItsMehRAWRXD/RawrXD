@@ -1,4 +1,4 @@
-# RawrXD — six production-closure ledgers, first 3/15 each
+# RawrXD — six production-closure ledgers, at least 3/15 each
 
 Branch: `codex/reap-batch3-beaconism`  |  PR: https://github.com/ItsMehRAWRXD/RawrXD/pull/135
 
@@ -10,7 +10,7 @@ Branch: `codex/reap-batch3-beaconism`  |  PR: https://github.com/ItsMehRAWRXD/Ra
 - Regression source: `tests/reap_selfcontained_codec_test.cpp`, `tests/deep2_multi_gpu_plan_invariants.cpp`, `tests/elastic_device_range_ownership_test.cpp`, `tests/arch_cert_authority_gate_test.cpp`, `tests/release_integrity_fixture_test.ps1`.
 - CMake registers native Deep2/architecture tests and the PowerShell release fixtures when the host is available; CTest/build results have not been observed for this branch.
 - IDE edits require Windows/MSVC and real file-system acceptance, not a Linux-only compilation claim.
-- Production release must not treat source edits, placeholder CI logs, or an unsigned manifest as certification.
+- Production release must not treat source edits, placeholder CI logs, or an unsigned manifest as certification. The release workflow now requires same-commit CI evidence and CTest, produces a draft release, and refuses echo-only staging/production deployment (`31467c60`, `16d934d7`). Real deployment remains P14 PENDING.
 
 ## REAPSELF — 3 source-committed / 15 targets
 
@@ -112,14 +112,14 @@ Branch: `codex/reap-batch3-beaconism`  |  PR: https://github.com/ItsMehRAWRXD/Ra
 | I14 | Run IDE end-to-end acceptance on clean Windows installs | PENDING | — |
 | I15 | Produce Cursor/VS Code feature-parity evidence ledger | PENDING | — |
 
-## PRODUCTION_RELEASE — 3 source-committed / 15 targets
+## PRODUCTION_RELEASE — 4 source-committed / 15 targets
 
 | ID | Production implementation / acceptance target | Status | Receipt |
 |---|---|---|---|
 | P01 | Remove F:-specific paths from release-integrity defaults | SOURCE_COMMITTED | `7ccf5fdd` |
 | P02 | Fail closed on empty/malformed artifacts and SHA-unpinned receipts | SOURCE_COMMITTED | `7ccf5fdd` |
 | P03 | Reject incomplete portable installations and build-tree smoke shortcuts | SOURCE_COMMITTED | `3f733696` |
-| P04 | Make CI block release when required build/test jobs have not passed | PENDING | — |
+| P04 | Make CI block release when required build/test jobs have not passed | SOURCE_COMMITTED | `31467c60` |
 | P05 | Generate hash-pinned release manifest from the actual package | PENDING | — |
 | P06 | Attach same-run acceptance receipts to the release artifact | PENDING | — |
 | P07 | Verify executable, shaders, model registries and dependencies | PENDING | — |
@@ -141,7 +141,7 @@ Branch: `codex/reap-batch3-beaconism`  |  PR: https://github.com/ItsMehRAWRXD/Ra
 | BEACONISM | 3 | 12 | 0 verified here |
 | ORIGINAL_ARCH | 3 | 12 | 0 verified here |
 | EXPANDED_IDE | 3 | 12 | 0 verified here |
-| PRODUCTION_RELEASE | 3 | 12 | 0 verified here |
-| **Total** | **18** | **72** | **0 verified here** |
+| PRODUCTION_RELEASE | 4 | 11 | 0 verified here |
+| **Total** | **19** | **71** | **0 verified here** |
 
 **Next mandatory hinge:** obtain a build/CTest run on the feature branch, review the independently advancing base, and validate device runtime parity. Do not promote PR draft or release tags before those gates return real passing evidence.
