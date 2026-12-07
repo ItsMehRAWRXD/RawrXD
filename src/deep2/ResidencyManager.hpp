@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <optional>
 #include <atomic>
+#include <deque>
 
 namespace Deep2 {
 
@@ -308,10 +309,18 @@ private:
     // Thread safety
     mutable std::mutex mutex_;
     std::mutex prefetchMutex_;
-    std::vector<std::future<void>> prefetchFutures_;
+
+    // Instance-owned prefetch futures. Teardown drains these before releasing
+    // mappings so in-flight async acquisitions cannot publish to a destroyed manager.
+    std::deque<std::future<void>> pendingPrefetches_;
+    std::deque<std::shared_future<ResidencyLease>> pendingAcquires_;
+
+    // Prefetch control
     bool prefetchClosing_ = false;
     static constexpr size_t MaxPrefetchTasks = 64;
-    void StopPrefetch() noexcept;
+
+    // Teardown flag: set during Shutdown/Reset to reject new acquisitions.
+    std::atomic<bool> shuttingDown_{false};
 
     // Counter callbacks (optional, for ResidencyCounters integration)
     std::function<void(size_t)> cbOnAcquire_;
@@ -322,6 +331,7 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
+    // Internal helpers (mutex_ held by caller)
     bool RegisterTensorImpl(const std::string& name, size_t fileOffset, size_t tensorBytes,
                             const void* sourceData, uint32_t shardId,
                             std::shared_ptr<const void> sourceOwner);
@@ -329,8 +339,6 @@ private:
                            uint64_t& outGeneration, std::optional<uint64_t> epoch);
     ResidencyLease AcquireLeaseForEpoch(const std::string& name, uint64_t epoch);
     bool ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation);
-
-    // Internal helpers (mutex_ held by caller)
     bool EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers);
     bool MapTensor(const std::string& name, ResidentTensor& entry);
     bool UnmapTensor(const std::string& name, ResidentTensor& entry);
@@ -339,6 +347,12 @@ private:
     size_t AlignedOffset(size_t offset) const;
     void UpdatePeakBytes();
     void InvokeCounterCallbacks();
+
+    // Drain all pending async prefetch/acquire futures. Called during teardown.
+    void DrainPendingPrefetches();
+
+    // Stop and wait for all prefetch workers.
+    void StopPrefetch() noexcept;
 };
 
 // ============================================================================
@@ -377,78 +391,5 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
     }
     return *this;
 }
-
-inline void ResidencyLease::release() {
-    // Invalidate before notifying release observers; a callback may re-enter
-    // release() on this very lease.
-    auto* manager = mgr_;
-    auto lifetime = std::move(lifetime_);
-    const auto generation = generation_;
-    std::string name = std::move(name_);
-    mgr_ = nullptr;
-    data_ = nullptr;
-    bytes_ = 0;
-    generation_ = 0;
-    if (manager && lifetime && !name.empty()) {
-        std::lock_guard<std::recursive_mutex> guard(lifetime->mutex);
-        if (lifetime->alive.load()) manager->ReleaseTensor(name, generation);
-    }
-}
-
-// ============================================================================
-// ResidencyManager inline helpers (header-only implementation)
-// ============================================================================
-inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
-    std::string ownedName(name); // allocate before acquiring a pin
-    void* data = nullptr;
-    size_t bytes = 0;
-    uint64_t generation = 0;
-    if (AcquireTensor(ownedName, data, bytes, generation)) {
-        return ResidencyLease(this, std::move(ownedName), data, bytes, generation);
-    }
-    return ResidencyLease();
-}
-
-inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name) {
-    auto promise = std::make_shared<std::promise<ResidencyLease>>();
-    auto result = promise->get_future();
-    uint64_t epoch = 0;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!initialized_ || sources_.find(name) == sources_.end()) {
-            promise->set_value(ResidencyLease{});
-            return result;
-        }
-        epoch = lifecycleEpoch_;
-    }
-    std::lock_guard<std::mutex> lock(prefetchMutex_);
-    prefetchFutures_.erase(
-        std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
-            [](std::future<void>& task) {
-                return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-            }), prefetchFutures_.end());
-    if (prefetchClosing_ || prefetchFutures_.size() >= MaxPrefetchTasks) {
-        promise->set_value(ResidencyLease{});
-        return result;
-    }
-    try {
-        prefetchFutures_.reserve(prefetchFutures_.size() + 1);
-        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, promise, epoch]() mutable {
-            try {
-                promise->set_value(AcquireLeaseForEpoch(name, epoch));
-            } catch (...) {
-                promise->set_exception(std::current_exception());
-            }
-            // Do not retain a lease in a completed worker's shared state.
-            promise.reset();
-        }));
-    } catch (...) {
-        promise->set_exception(std::current_exception());
-    }
-    return result;
-}
-
-
-} // namespace Deep2
 
 #endif // RESIDENCY_MANAGER_HPP
