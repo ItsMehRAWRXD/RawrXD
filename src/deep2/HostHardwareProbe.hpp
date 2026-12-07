@@ -15,6 +15,8 @@
 #define RAWRXD_HOST_HARDWARE_PROBE_HPP
 
 #include <cstdint>
+#include <cmath>
+#include <limits>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -92,10 +94,11 @@ struct GpuDeviceInfo {
     // number placement planning may allocate model bytes against.
     uint64_t budgetBytes(double residentFraction = kDefaultResidentFraction) const {
         const uint64_t cap = capacityBytes();
-        if (!cap) return 0;
-        const uint64_t v = static_cast<uint64_t>(
-            static_cast<double>(cap) * residentFraction);
-        return v;
+        if (!cap || !std::isfinite(residentFraction) || residentFraction <= 0.0 || residentFraction > 1.0) return 0;
+        if (residentFraction == 1.0) return cap;
+        const long double scaled = static_cast<long double>(cap) * residentFraction;
+        if (scaled >= static_cast<long double>(cap)) return cap;
+        return static_cast<uint64_t>(scaled);
     }
 };
 
@@ -119,14 +122,23 @@ struct HostHardwareSnapshot {
     uint64_t combinedVramBytes() const {
         uint64_t n = 0;
         for (const auto& g : gpus) {
-            if (deviceLocalFits(g)) n += g.deviceLocalBytes;
+            if (deviceLocalFits(g)) {
+                const auto max = (std::numeric_limits<uint64_t>::max)();
+                if (g.deviceLocalBytes > max - n) return max;
+                n += g.deviceLocalBytes;
+            }
         }
         return n;
     }
     uint64_t combinedBudgetBytes(double f = kDefaultResidentFraction) const {
         uint64_t n = 0;
         for (const auto& g : gpus) {
-            if (deviceLocalFits(g)) n += g.budgetBytes(f);
+            if (deviceLocalFits(g)) {
+                const auto bytes = g.budgetBytes(f);
+                const auto max = (std::numeric_limits<uint64_t>::max)();
+                if (bytes > max - n) return max;
+                n += bytes;
+            }
         }
         return n;
     }
@@ -136,7 +148,7 @@ struct HostHardwareSnapshot {
     uint64_t hostBudgetBytes(uint64_t kvReserveBytes,
                              uint64_t scratchReserveBytes,
                              uint64_t stagingReserveBytes) const {
-        uint64_t b = totalSystemRamBytes;
+        uint64_t b = availableSystemRamBytes < totalSystemRamBytes ? availableSystemRamBytes : totalSystemRamBytes;
         if (b < kvReserveBytes) return 0;
         b -= kvReserveBytes;
         if (b < scratchReserveBytes) return 0;
