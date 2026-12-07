@@ -1,8 +1,11 @@
 // Standalone production-header contract: no mocked scheduler or GPU claims.
-// Build: c++ -std=c++17 -Wall -Wextra -pedantic -I. tests/closure_wave/beaconism_generation_contract.cpp -o beaconism_generation_contract
+// Build: c++ -std=c++17 -pthread -Wall -Wextra -pedantic -I. tests/closure_wave/beaconism_generation_contract.cpp -o beaconism_generation_contract
 #include "src/deep2/BeaconismResidency.h"
 #include <cstdlib>
 #include <iostream>
+#include <array>
+#include <thread>
+#include <atomic>
 using Deep2::Beaconism::BlockId;
 using Deep2::Beaconism::ResidencyScheduler;
 static void require(bool ok, const char* why) {
@@ -53,6 +56,51 @@ int main() {
     require(s.memorylessAccessTracking(), "memoryless mode enabled");
     require(s.recordAccess(id) == 0, "memoryless mode disables predictions");
     require(s.speculativeHistoryEntries() == 0, "memoryless mode keeps no prediction history");
+    // Actual concurrent consumers, held simultaneously until all workers join.
+    ResidencyScheduler concurrent;
+    require(concurrent.configureHostBudget(32), "concurrent host budget");
+    constexpr size_t workers = 8;
+    std::array<std::thread, workers> threads;
+    std::array<uint64_t, workers> epochs{};
+    std::array<int, workers> placements{};
+    std::atomic<size_t> ready{0};
+    std::atomic<bool> start{false};
+    for (size_t i=0; i<workers; ++i) {
+        threads[i] = std::thread([&,i] {
+            ready.fetch_add(1);
+            while (!start.load()) std::this_thread::yield();
+            placements[i] = concurrent.admit(id, 32, -1, &epochs[i], true);
+        });
+    }
+    while (ready.load() != workers) std::this_thread::yield();
+    start.store(true);
+    for (auto& worker : threads) worker.join();
+    for (size_t i=0; i<workers; ++i)
+        require(placements[i] == -1 && epochs[i] != 0 && epochs[i] == epochs[0],
+                "concurrent admission shares one generation");
+    auto snapshot = concurrent.accountingSnapshot();
+    require(snapshot.reconciled && snapshot.blocks == 1 &&
+            snapshot.hostBytes == 32 && snapshot.retainedConsumers == workers,
+            "concurrent admission charges one physical reservation and eight owners");
+    uint64_t rejected = 99;
+    require(concurrent.admit(BlockId{0x1234, 8}, 1, -1, &rejected, true) == -2 &&
+            rejected == 0, "full host budget rejects distinct block");
+    require(!concurrent.retireGeneration(id, epochs[0]), "concurrent pins prevent retirement");
+    std::atomic<size_t> released{0};
+    for (size_t i=0; i<workers; ++i)
+        threads[i] = std::thread([&,i] {
+            if (concurrent.releaseGeneration(id, epochs[i])) released.fetch_add(1);
+        });
+    for (auto& worker : threads) worker.join();
+    require(released.load() == workers, "all concurrent releases succeed");
+    snapshot = concurrent.accountingSnapshot();
+    require(snapshot.reconciled && snapshot.retainedConsumers == 0 &&
+            snapshot.hostBytes == 32, "idle accounting remains until owner retirement");
+    require(!concurrent.releaseGeneration(id, epochs[0]), "extra release rejected after drain");
+    require(concurrent.retireGeneration(id, epochs[0]), "drained generation retires");
+    snapshot = concurrent.accountingSnapshot();
+    require(snapshot.reconciled && snapshot.blocks == 0 && snapshot.hostBytes == 0,
+            "concurrent lifecycle leaves no reservation");
     std::cout << "BEACONISM_GENERATION_CONTRACT_PASS\n";
     return 0;
 }

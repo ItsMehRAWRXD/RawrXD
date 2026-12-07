@@ -19,7 +19,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          c++ -std=c++17 -Wall -Wextra -pedantic -I. tests/closure_wave/beaconism_generation_contract.cpp -o beaconism_generation_contract
+          c++ -std=c++17 -pthread -Wall -Wextra -pedantic -I. tests/closure_wave/beaconism_generation_contract.cpp -o beaconism_generation_contract
           ./beaconism_generation_contract
       - name: Compile and run production Beaconism header contract (Windows)
         if: runner.os == 'Windows'
