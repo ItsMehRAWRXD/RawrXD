@@ -1047,6 +1047,47 @@ private:
 class PackageReader {
     friend struct PackageReaderSha256Fixture;
 public:
+    // Test-facing, bounded entropy-record view.  The returned bytes are a
+    // caller-owned copy of one encoded record; package payload storage never
+    // escapes the reader and no decoded cache is populated.
+    bool readEntropyRecord(uint64_t index, std::vector<uint8_t>& encoded,
+                           uint32_t& decodedBytes) {
+        encoded.clear();
+        decodedBytes = 0;
+        Record r{};
+        if (!readRecord(index, r) || r.enc != Enc::Entropy ||
+            r.encodedBytes < 5 || r.decodedBytes == 0 ||
+            recordStart_ < payloadStart_ ||
+            r.payloadOffset > recordStart_ - payloadStart_ ||
+            r.encodedBytes > recordStart_ - payloadStart_ - r.payloadOffset) {
+            return false;
+        }
+        FILE* f = threadFile();
+        if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
+        try { encoded.resize(r.encodedBytes); }
+        catch (...) { encoded.clear(); return false; }
+        if (std::fread(encoded.data(), 1, encoded.size(), f) != encoded.size()) {
+            encoded.clear(); return false;
+        }
+        decodedBytes = r.decodedBytes;
+        return true;
+    }
+
+    // Exact CPU codec oracle for one entropy record.  This deliberately
+    // bypasses GPU callbacks, caches and device leases.
+    bool decodeEntropyRecordCpu(uint64_t index, std::vector<uint8_t>& decoded) {
+        std::vector<uint8_t> encoded;
+        uint32_t decodedBytes = 0;
+        if (!readEntropyRecord(index, encoded, decodedBytes)) return false;
+        try { decoded.resize(decodedBytes); }
+        catch (...) { decoded.clear(); return false; }
+        if (!DecodeEntropy(encoded.data(), static_cast<uint32_t>(encoded.size()),
+                           decoded.data(), decodedBytes)) {
+            decoded.clear(); return false;
+        }
+        return true;
+    }
+
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
         if(isOpen()||!bytes||totalTransientBytes_->load()>bytes)return false;

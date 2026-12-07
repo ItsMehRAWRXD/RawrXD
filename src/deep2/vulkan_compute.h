@@ -2236,6 +2236,10 @@ public:
     int  AcquireDeviceLease(DeviceBuf&& buf);   // moves buf into a lease; id or -1
     bool RetainDeviceLease(int id);             // refcount++ (shared consumer)
     void ReleaseDeviceLease(int id);            // refcount--; destroy at 0
+    // Read back a validated lease while holding a temporary reference.  The
+    // caller's ownership is unchanged; the temporary reference is retired on
+    // every return path.
+    bool ReadbackDeviceLease(int id, void* dst, size_t bytes);
     // C491/C492: lookup and retain are atomic relative to named replacement.
     bool RetainNamedDeviceLease(const std::string& name, int& lease, DeviceBuf& buffer);
     // C494: uncertain standalone submissions retain ownership until device idle.
