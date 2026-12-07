@@ -1032,6 +1032,7 @@ public:
            recordStorage>directoryBudget_-directoryUsed || recordStorage>SIZE_MAX){
             error="REAPSELF record directory budget exceeded";close();return false;
         }
+        directoryUsed += recordStorage;
         records_.resize(static_cast<size_t>(recordCount_));
         if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
