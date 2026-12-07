@@ -8142,3 +8142,20 @@ if(RAWRXD_BUILD_TESTS)
     add_test(NAME reapself_package_integrity_test COMMAND reapself_package_integrity_test)
     set_tests_properties(reapself_package_integrity_test PROPERTIES TIMEOUT 30)
 endif()
+
+# REAPSELF entropy differential and zero-fallback certification gate.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(reapself_entropy_cert_test
+        tests/reapself_entropy_cert_test.cpp)
+    target_include_directories(reapself_entropy_cert_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(reapself_entropy_cert_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(reapself_entropy_cert_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(reapself_entropy_cert_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME reapself_entropy_cert_test COMMAND reapself_entropy_cert_test)
+    set_tests_properties(reapself_entropy_cert_test PROPERTIES TIMEOUT 30)
+endif()
