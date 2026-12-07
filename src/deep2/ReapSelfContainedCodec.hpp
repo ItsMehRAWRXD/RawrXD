@@ -1118,6 +1118,7 @@ private:
 // Only one decoded block is materialized per request.
 class PackageReader {
     friend struct PackageReaderSha256Fixture;
+    friend struct PackageReaderAdmissionFixture; // CPU-only cache-admission regression
 public:
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
