@@ -450,6 +450,19 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             if(mnem=="ror1"||mnem=="rcl1"||mnem=="rcr1"||mnem=="sal1"||mnem=="dec1"){int ext=mnem=="ror1"?1:mnem=="rcl1"?2:mnem=="rcr1"?3:mnem=="sal1"?4:1;emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(mnem=="dec1"?0xFF:0xD1);emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;}
             if(c==std::string::npos){errorMsg=mnem+": missing ','";return false;}long v=std::strtol(rest.substr(c+1).c_str(),nullptr,0);int ext=mnem=="add_imm8"?0:mnem=="or_imm8"?1:mnem=="adc_imm8"?2:mnem=="sbb_imm8"?3:mnem=="and_imm8"?4:mnem=="sub_imm8"?5:mnem=="xor_imm8"?6:7;emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(0x83);emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));emit8((uint8_t)v);continue;
         }
+
+        if (mnem == "lock_xadd" || mnem == "lock_cmpxchg" || mnem == "lock_add" || mnem == "lock_sub" ||
+            mnem == "lock_and" || mnem == "lock_or" || mnem == "lock_xor" || mnem == "lock_inc" ||
+            mnem == "lock_dec" || mnem == "lock_bts" || mnem == "lock_btr" || mnem == "lock_btc" ||
+            mnem == "xchg_atomic" || mnem == "mfence2" || mnem == "sfence2") {
+            if(mnem=="mfence2"){emit8(0x0F);emit8(0xAE);emit8(0xF0);continue;}if(mnem=="sfence2"){emit8(0x0F);emit8(0xAE);emit8(0xF8);continue;}
+            size_t c=rest.find(',');int d=regId(c==std::string::npos?rest:rest.substr(0,c));int r=c==std::string::npos?-1:regId(rest.substr(c+1));if(d<0||(c!=std::string::npos&&r<0)){errorMsg=mnem+": bad reg";return false;}
+            if(mnem!="xchg_atomic")emit8(0xF0);emit8(static_cast<uint8_t>(0x48|(r>=8?4:0)|(d>=8?1:0)));
+            if(mnem=="lock_inc"||mnem=="lock_dec"){emit8(0xFF);emit8(static_cast<uint8_t>(0xC0|((mnem=="lock_dec")?8:0)|(d&7)));continue;}
+            if(mnem=="lock_xadd"||mnem=="lock_cmpxchg"||mnem=="lock_bts"||mnem=="lock_btr"||mnem=="lock_btc"){emit8(0x0F);emit8(mnem=="lock_xadd"?0xC1:mnem=="lock_cmpxchg"?0xB1:mnem=="lock_bts"?0xAB:mnem=="lock_btr"?0xB3:0xBB);}
+            else emit8(mnem=="xchg_atomic"?0x87:mnem=="lock_add"?0x01:mnem=="lock_sub"?0x29:mnem=="lock_and"?0x21:mnem=="lock_or"?0x09:0x31);
+            emit8(static_cast<uint8_t>(0xC0|((r&7)<<3)|(d&7)));continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -801,6 +814,19 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             size_t c=rest.find(',');std::string rs=c==std::string::npos?rest:rest.substr(0,c);int id=regId(rs);if(id<0){errorMsg=mnem+": bad reg";return false;}
             if(mnem=="ror1"||mnem=="rcl1"||mnem=="rcr1"||mnem=="sal1"||mnem=="dec1"){int ext=mnem=="ror1"?1:mnem=="rcl1"?2:mnem=="rcr1"?3:mnem=="sal1"?4:1;emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(mnem=="dec1"?0xFF:0xD1);emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;}
             if(c==std::string::npos){errorMsg=mnem+": missing ','";return false;}long v=std::strtol(rest.substr(c+1).c_str(),nullptr,0);int ext=mnem=="add_imm8"?0:mnem=="or_imm8"?1:mnem=="adc_imm8"?2:mnem=="sbb_imm8"?3:mnem=="and_imm8"?4:mnem=="sub_imm8"?5:mnem=="xor_imm8"?6:7;emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(0x83);emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));emit8((uint8_t)v);continue;
+        }
+
+        if (mnem=="lock_xadd" || mnem=="lock_cmpxchg" || mnem=="lock_add" || mnem=="lock_sub" ||
+            mnem=="lock_and" || mnem=="lock_or" || mnem=="lock_xor" || mnem=="lock_inc" ||
+            mnem=="lock_dec" || mnem=="lock_bts" || mnem=="lock_btr" || mnem=="lock_btc" ||
+            mnem=="xchg_atomic" || mnem=="mfence2" || mnem=="sfence2"){
+            if(mnem=="mfence2"){emit8(0x0F);emit8(0xAE);emit8(0xF0);continue;}if(mnem=="sfence2"){emit8(0x0F);emit8(0xAE);emit8(0xF8);continue;}
+            size_t c=rest.find(',');int d=regId(c==std::string::npos?rest:rest.substr(0,c));int r=c==std::string::npos?-1:regId(rest.substr(c+1));if(d<0||(c!=std::string::npos&&r<0)){errorMsg=mnem+": bad reg";return false;}
+            if(mnem!="xchg_atomic")emit8(0xF0);emit8(static_cast<uint8_t>(0x48|(r>=8?4:0)|(d>=8?1:0)));
+            if(mnem=="lock_inc"||mnem=="lock_dec"){emit8(0xFF);emit8(static_cast<uint8_t>(0xC0|((mnem=="lock_dec")?8:0)|(d&7)));continue;}
+            if(mnem=="lock_xadd"||mnem=="lock_cmpxchg"||mnem=="lock_bts"||mnem=="lock_btr"||mnem=="lock_btc"){emit8(0x0F);emit8(mnem=="lock_xadd"?0xC1:mnem=="lock_cmpxchg"?0xB1:mnem=="lock_bts"?0xAB:mnem=="lock_btr"?0xB3:0xBB);}
+            else emit8(mnem=="xchg_atomic"?0x87:mnem=="lock_add"?0x01:mnem=="lock_sub"?0x29:mnem=="lock_and"?0x21:mnem=="lock_or"?0x09:0x31);
+            emit8(static_cast<uint8_t>(0xC0|((r&7)<<3)|(d&7)));continue;
         }
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
