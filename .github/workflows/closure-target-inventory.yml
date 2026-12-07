@@ -6,6 +6,10 @@ on:
     paths:
       - 'docs/closure/31_batch_465_target_ledger_20261207.md'
       - 'scripts/closure/validate_target_evidence.py'
+      - 'scripts/closure/validate_action_overlay.py'
+      - 'tests/closure_wave/test_action_overlay_inventory.py'
+      - 'docs/closure/batches_41_60_300_execution_checks_20261207.md'
+      - 'docs/closure/complete_ide_subsystem_and_backend_exit_matrix_20261207.md'
       - 'tests/closure_wave/test_target_evidence_validator.py'
       - '.github/workflows/closure-target-inventory.yml'
   workflow_dispatch:
@@ -19,3 +23,7 @@ jobs:
         run: python3 scripts/closure/validate_target_evidence.py --ledger docs/closure/31_batch_465_target_ledger_20261207.md
       - name: Validate fail-closed evidence contracts
         run: python3 -m unittest discover -s tests/closure_wave -p test_target_evidence_validator.py -v
+      - name: Verify 300 closure action IDs and 48 Beaconism obligations
+        run: python3 scripts/closure/validate_action_overlay.py --batches docs/closure/batches_41_60_300_execution_checks_20261207.md --beaconism docs/closure/complete_ide_subsystem_and_backend_exit_matrix_20261207.md
+      - name: Run closure action inventory negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_action_overlay_inventory.py -v

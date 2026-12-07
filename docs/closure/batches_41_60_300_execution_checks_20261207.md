@@ -393,3 +393,20 @@
 5. Certify reproducible installer and all required hardware and software logs before marking a release complete.
 
 **Expected initial status:** 0/300 verification checks certified by this *document*. Existing validated work can later be mapped with specific evidence; this file does not revoke independent real past receipts, and it does not manufacture new ones.
+
+## Closure wave implementation overlay — source contributions, NOT acceptance passes
+
+This wave reconciled the existing 300 checks instead of creating another duplicate 300-item requirement set. The following source and regression contributions are assigned to the six ledgers. All numbered checkboxes above remain unchecked; actual Windows/AMD acceptance and fixed-revision CI receipts remain mandatory.
+
+| Ledger | Source contribution 1 | Source contribution 2 | Source contribution 3 | Related batch checks | Status |
+|---|---|---|---|---|---|
+| REAPSELF | Container encoder-directory preflight before serialization | Reject cyclic/self dictionary references and inconsistent byte offsets | Negative serialization tests preserve valid subsequent builds | W41.08, W52.04, W52.07 | SOURCE_COMMITTED; native codec test pending |
+| Deep2 | No overlapping/phantom dual-GPU ranges | VRAM-estimate gate and bounded recut, CPU-tail integrity | Immutable-source restore exception and patch rollback handling | W53.06, W53.12, W42.15 | SOURCE_COMMITTED; numerical/GPU tests pending |
+| Beaconism | Saturating eviction telemetry | Validated idle eviction device index | Quarantine reroutes demand and refuses premature device recovery | W43.04, W53.10, W53.11 | SOURCE_COMMITTED; real hardware stress pending |
+| Original architecture | Reject incorrect PE architecture | Reject DLL masquerading as IDE executable | Negative launcher process tests for malformed candidates | W44.03, W44.05, W44.11 | SOURCE_COMMITTED; real GUI launch pending |
+| Expanded IDE | Preserve multiple pending source breakpoints per file | Deduplicate invalid/duplicate lines and support exact erase | Register CTest and pass 11 portable assertions on exact Git blobs | W54.02, W45.08, W54.14 | SOURCE_COMMITTED; source breakpoint installation/100-session tests pending |
+| Production release | Verify exactly 20 × 15 W41–W60 action IDs | Verify 48 separate Beaconism BEA-01..BEA-48 obligations | Add malformed/missing/duplicate/premature-completion negative controls to push CI | W46.06, W59.09, W59.15 | SOURCE_COMMITTED; complete release gate pending |
+
+Portable local evidence for the expanded IDE: three fetched Git blobs SHA-1 matched compiled local files. `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror` passed the pending-breakpoint regression with `DAP_PENDING_BREAKPOINTS_FAIL=0` (11 checks). This is not native debuggee execution, symbol resolution or installed source breakpoint parity.
+
+For complete scope use [the 48 Beaconism obligations](./complete_ide_subsystem_and_backend_exit_matrix_20261207.md), [the 36-area release definition of done](./36_subsystem_backend_definition_of_done_20261207.md), and [the 465-target certification ledger](./31_batch_465_target_ledger_20261207.md). No feature or subsystem is released by the presence of these documents alone.
