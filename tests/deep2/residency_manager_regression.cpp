@@ -806,7 +806,32 @@ static void snapshot_contract() {
     check(!s.initialized && s.registeredTensors==0 && s.residentBytes==0,"SNAP shutdown");
 }
 
+static void shutdown_owner_reentry() {
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg), "DELETER initialize");
+    bool released=false;
+    size_t registered=4096, resident=4096;
+    auto owner=std::shared_ptr<const void>(new unsigned char[4096]{}, [&](const void* p) {
+        registered=m.GetRegisteredBytes();
+        resident=m.GetCurrentResidentBytes();
+        released=true;
+        delete[] static_cast<const unsigned char*>(p);
+    });
+    check(m.RegisterOwnedTensor("a",0,4096,owner), "DELETER register");
+    owner.reset();
+    auto lease=m.AcquireLease("a");
+    check(lease.valid(), "DELETER acquire");
+    lease.release();
+    m.Shutdown();
+    check(released, "DELETER invoked");
+    check(registered==0, "DELETER observes empty registry");
+    check(resident==0, "DELETER observes empty residency");
+}
+
 int main() {
+    shutdown_owner_reentry();
     snapshot_contract();
     unregister_contract();
     shared_file_streams();
