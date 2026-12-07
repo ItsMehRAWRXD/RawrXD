@@ -486,7 +486,14 @@ rawrxd::ModelFitPlan Deep2Engine::estimateModelFit(const std::string& ggufPath,
             if (d.tier == rawrxd::FitTier::HOST_RAM) continue; // host RAM, not VRAM
             auto it = luidByStable.find(d.stableId);
             const uint64_t key = (it != luidByStable.end()) ? it->second : 0;
-            reqs.push_back({key, d.weightBytes + d.kvBytes + d.arenaBytes});
+            uint64_t required = 0;
+            if (!key || !d.checkedUsedBytes(required) || !required) {
+                plan.accepted = false;
+                plan.lane = rawrxd::FitExecutionLane::REJECTED;
+                plan.rejectReason = "invalid GPU reservation identity or byte requirement";
+                return plan;
+            }
+            reqs.push_back({key, required});
         }
         // Single transactional reserve across all GPU placements: either every
         // device holds the requirement or none does (no partial overcommit).
