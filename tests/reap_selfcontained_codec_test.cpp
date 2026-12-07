@@ -7,6 +7,7 @@
 #include <cstring>
 #include <vector>
 #include <random>
+#include <filesystem>
 
 using namespace Deep2::ReapSelf;
 
@@ -88,13 +89,14 @@ int main() {
     }
 
     // ---- Streaming (disk-backed) round-trip: source unavailable after encode ----
-    const std::string base = (std::getenv("TEMP") ? std::getenv("TEMP") : ".") + std::string("\\reap_stream_test");
+    const std::string base = (std::filesystem::temp_directory_path() / "reap_stream_test").string();
     std::remove((base + ".idx").c_str()); std::remove((base + ".bin").c_str());
+    std::vector<std::vector<uint8_t>> expectedStreamBlocks;
     {
         StreamingEncoder se;
         Chk(se.open(base), "stream open");
         std::mt19937 rng2(99);
-        std::vector<std::vector<uint8_t>> src;
+        expectedStreamBlocks.reserve(2000);
         for (int t = 0; t < 2000; ++t) {
             std::vector<uint8_t> b(4096);
             int kind = t % 5;
@@ -102,7 +104,7 @@ int main() {
             else if (kind == 1) std::memset(b.data(), 0x5A, b.size());
             else if (kind == 2) for (size_t i=0;i<b.size();++i) b[i]=(uint8_t)(i%32);
             else for (auto& x : b) x = (uint8_t)rng2();
-            src.push_back(b);
+            expectedStreamBlocks.push_back(b);
             se.encodeBlock(b.data(), (uint32_t)b.size());
         }
         Chk(se.finalize(), "stream finalize");
@@ -112,18 +114,20 @@ int main() {
         StreamingDecoder sd;
         Chk(sd.open(base), "stream decoder open");
         bool exact = true;
+        size_t verified = 0;
+        size_t randomVerified = 0;
         std::vector<uint8_t> out;
-        for (size_t i = 0; i < 2000; ++i) {
-            // regenerate expected deterministically
-            std::vector<uint8_t> b(4096); int kind=(int)(i%5);
-            std::mt19937 rng2(99);
-            // advance rng2 to i-th random draw is complex; instead just check decode succeeds + zero/const/repeat exact
-            if(!sd.resolve((uint64_t)i,out)) { exact=false; break; }
-            if (kind==0) { for(auto v:out) if(v) {exact=false;break;} }
-            else if (kind==1) { for(auto v:out) if(v!=0x5A){exact=false;break;} }
-            else if (kind==2) { for(size_t k=0;k<out.size();++k) if(out[k]!=(uint8_t)(k%32)){exact=false;break;} }
+        for (size_t i = 0; i < expectedStreamBlocks.size(); ++i) {
+            if (!sd.resolve(static_cast<uint64_t>(i), out) || out != expectedStreamBlocks[i]) {
+                exact = false;
+                break;
+            }
+            ++verified;
+            if (i % 5 >= 3) ++randomVerified;
         }
-        Chk(exact, "stream byte-exact (zero/const/repeat)");
+        Chk(exact, "stream byte-exact all 2000 blocks");
+        Chk(verified == 2000, "stream verified every block");
+        Chk(randomVerified == 800, "stream verified all random blocks");
         Chk(sd.recordCount==2000, "stream record count");
         sd.close();
     }
