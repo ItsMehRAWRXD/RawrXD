@@ -748,6 +748,14 @@ PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName
     if (base > static_cast<size_t>(m_modelData.size()) || extent > static_cast<size_t>(m_modelData.size()) - base ||
         extent > static_cast<size_t>(std::numeric_limits<int>::max()))
         return PatchResult::error(8007, "Indexed tensor range exceeds addressable model bounds");
+    if (extent != 0) {
+        const size_t tensorEnd = base + extent;
+        for (const auto& region : m_lockedRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (base < regionEnd && region.first < tensorEnd)
+                return PatchResult::error(8019, "Tensor transform intersects a locked model memory region");
+        }
+    }
     const QByteArray original(m_modelData.constData() + base, static_cast<int>(extent));
     const QByteArray transformed = transform(original);
     if (static_cast<size_t>(transformed.size()) != extent)
