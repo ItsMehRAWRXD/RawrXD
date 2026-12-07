@@ -2494,8 +2494,20 @@ static int selfContained(int argc, char** argv) {
     json manifest;
     try { in >> manifest; }
     catch (const std::exception& ex) { std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n"; return 4; }
-    if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array() || manifest["tensors"].empty() || manifest["tensors"].size() > UINT32_MAX) {
+    if (manifest.value("format", std::string{}) != "REAP-ROM" ||
+        !manifest.contains("source") || !manifest["source"].is_string() ||
+        manifest["source"].get<std::string>().empty() ||
+        !manifest["tensors"].is_array() || manifest["tensors"].empty() ||
+        manifest["tensors"].size() > UINT32_MAX) {
         std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
+    }
+    for (const auto& tensor : manifest["tensors"]) {
+        if (!tensor.is_object() || !tensor.contains("name") || !tensor["name"].is_string() ||
+            !tensor.contains("offset") || !tensor["offset"].is_number_unsigned() ||
+            !tensor.contains("bytes") || !tensor["bytes"].is_number_unsigned()) {
+            std::cerr << "REAP_ROM_TENSOR_METADATA_INVALID\n";
+            return 4;
+        }
     }
     const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
     const auto resolve = [&](const std::string& value) {
