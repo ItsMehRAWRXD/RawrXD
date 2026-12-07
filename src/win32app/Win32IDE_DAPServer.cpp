@@ -583,6 +583,10 @@ void Win32IDE_DAPServer::handleNext(DAPClientState& client, const DAP::Request& 
         sendResponse(client, req.seq, false, {}, "Unknown debug thread");
         return;
     }
+    if (req.arguments.contains("granularity")) {
+        sendResponse(client, req.seq, false, {}, "Stepping granularity is not supported");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepOver();
         sendResponse(client, req.seq, true, {});
@@ -598,6 +602,10 @@ void Win32IDE_DAPServer::handleStepIn(DAPClientState& client, const DAP::Request
         sendResponse(client, req.seq, false, {}, "Unknown debug thread");
         return;
     }
+    if (req.arguments.contains("granularity")) {
+        sendResponse(client, req.seq, false, {}, "Stepping granularity is not supported");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepInto();
         sendResponse(client, req.seq, true, {});
@@ -611,6 +619,10 @@ void Win32IDE_DAPServer::handleStepOut(DAPClientState& client, const DAP::Reques
     const int threadId = req.arguments.value("threadId", 0);
     if (!dapThreadExists(m_parentIDE, threadId)) {
         sendResponse(client, req.seq, false, {}, "Unknown debug thread");
+        return;
+    }
+    if (req.arguments.contains("granularity")) {
+        sendResponse(client, req.seq, false, {}, "Stepping granularity is not supported");
         return;
     }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
