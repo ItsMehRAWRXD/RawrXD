@@ -397,20 +397,31 @@ private:
         if (preferred >= 0 && preferred < (int)devices_.size() && fits(preferred)) return preferred;
         for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
         if (fits(-1)) return -1;
-        // Do not retire existing blocks for an intrinsically impossible request.
-        bool possible = bytes <= hostBudget_.ramBytes;
-        for (const auto& d : devices_) possible = possible || (!d.quarantined && bytes <= d.vramBytes);
-        if (!possible) return -2;
-        // Evict cold VRAM/RAM then retry.
-        evictLocked(bytes);
-        for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
-        if (fits(-1)) return -1;
+        auto reclaim = [&](int d) {
+            auto& slot = d < 0 ? hostBudget_ : devices_[d];
+            const size_t cap = d < 0 ? slot.ramBytes : slot.vramBytes;
+            const size_t used = d < 0 ? slot.ramUsed : slot.vramUsed;
+            if ((d >= 0 && slot.quarantined) || bytes > cap || used > cap) return false;
+            const size_t need = used > cap - bytes ? used - (cap - bytes) : 0;
+            size_t available = 0;
+            for (const auto& kv : resident_) {
+                const auto& e = kv.second;
+                if (e.device == d && !e.refcount && !e.pending)
+                    available += (std::min)(e.bytes, need - available);
+            }
+            if (available < need) return false;
+            evictLocked(need, d);
+            return fits(d);
+        };
+        if (preferred >= 0 && preferred < (int)devices_.size() && reclaim(preferred)) return preferred;
+        for (int d = 0; d < (int)devices_.size(); ++d) if (d != preferred && reclaim(d)) return d;
+        if (reclaim(-1)) return -1;
         return -2;
     }
-    void evictLocked(size_t need) {
+    void evictLocked(size_t need, int device) {
         for (auto it = lru_.rbegin(); it != lru_.rend() && need > 0; ) {
             auto rit = resident_.find(*it);
-            if (rit != resident_.end() && rit->second.refcount == 0 && !rit->second.pending) {
+            if (rit != resident_.end() && rit->second.device == device && rit->second.refcount == 0 && !rit->second.pending) {
                 auto& slot = (rit->second.device == -1) ? hostBudget_ : devices_[rit->second.device];
                 if (rit->second.device == -1) slot.ramUsed -= rit->second.bytes; else slot.vramUsed -= rit->second.bytes;
                 need -= (rit->second.bytes > need) ? need : rit->second.bytes;
