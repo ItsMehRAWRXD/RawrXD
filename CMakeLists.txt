@@ -8141,6 +8141,8 @@ if(RAWRXD_BUILD_TESTS)
     target_include_directories(arch_cert_authority_gate_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_features(arch_cert_authority_gate_test PRIVATE cxx_std_17)
+    find_package(Threads REQUIRED)
+    target_link_libraries(arch_cert_authority_gate_test PRIVATE Threads::Threads)
     add_test(NAME arch_cert_authority_gate_test
              COMMAND arch_cert_authority_gate_test)
     set_tests_properties(arch_cert_authority_gate_test PROPERTIES TIMEOUT 30)
