@@ -519,18 +519,26 @@ void* GGUFServerHotpatch::attachToModelMemory(const QString& modelPath)
     }
     const auto tensorIndex = indexer.GetTensorIndex();
     QHash<QString, size_t> offsets;
+    QHash<QString, size_t> sizes;
     offsets.reserve(tensorIndex.size());
+    sizes.reserve(tensorIndex.size());
     for (auto it = tensorIndex.constBegin(); it != tensorIndex.constEnd(); ++it) {
         if (it.value().absolute_offset > static_cast<quint64>(std::numeric_limits<size_t>::max())) {
             emit errorOccurred("Tensor offset exceeds host addressability: " + it.key());
             return nullptr;
         }
+        if (it.value().size_bytes > static_cast<quint64>(std::numeric_limits<size_t>::max())) {
+            emit errorOccurred("Tensor size exceeds host addressability: " + it.key());
+            return nullptr;
+        }
         offsets.insert(it.key(), static_cast<size_t>(it.value().absolute_offset));
+        sizes.insert(it.key(), static_cast<size_t>(it.value().size_bytes));
     }
 
     m_modelData = data;
     m_modelPath = modelPath;
     m_tensorOffsets = offsets;
+    m_tensorSizes = sizes;
     qInfo() << "[GGUFServerHotpatch] Attached model buffer:" << modelPath << "(" << size
             << "bytes," << m_tensorOffsets.size() << "indexed tensors)";
     return m_modelData.data();
@@ -545,6 +553,7 @@ PatchResult GGUFServerHotpatch::detachFromModelMemory()
     m_modelData.squeeze();
     m_modelPath.clear();
     m_tensorOffsets.clear();
+    m_tensorSizes.clear();
     m_tensorDependencies.clear();
     qInfo() << "[GGUFServerHotpatch] Detached from model memory";
     return PatchResult::ok("Detached successfully");
