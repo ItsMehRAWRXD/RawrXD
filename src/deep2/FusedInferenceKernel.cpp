@@ -103,3 +103,62 @@ uint32_t DetraMedusa::VerifyTree(const uint32_t* draft_tokens,
 }
 
 } // namespace Deep2
+
+// ---- FusedLayerKernel: initialization + ownership (Batch 212 increment 2) ---
+namespace Deep2 {
+
+bool FusedLayerKernel::Initialize(const LayerConfig& cfg, const GpuTopology& topology) {
+    if (cfg.hidden_dim == 0 || cfg.num_heads == 0 || cfg.head_dim == 0 ||
+        cfg.intermediate_dim == 0)
+        return false;
+    cfg_ = cfg;
+    topology_ = topology;
+    if (cfg_.use_rope) {
+        RoPEConfig rc;
+        rc.head_dim = cfg_.head_dim;
+        rope_.Initialize(rc);
+    }
+    if (cfg_.use_medusa)
+        medusa_.Initialize(4, cfg_.hidden_dim);
+    // Bounded KV cache: [max_seq][num_kv_heads*head_dim].
+    const uint32_t max_seq = 4096;
+    const size_t kvDim = static_cast<size_t>(cfg_.num_kv_heads) * cfg_.head_dim;
+    k_cache_.assign(static_cast<size_t>(max_seq) * kvDim, 0.0f);
+    v_cache_.assign(static_cast<size_t>(max_seq) * kvDim, 0.0f);
+    kv_len_ = 0;
+    // Reusable scratch.
+    scratch_q_.assign(cfg_.hidden_dim, 0.0f);
+    scratch_attn_.assign(cfg_.hidden_dim, 0.0f);
+    scratch_hidden_.assign(cfg_.hidden_dim, 0.0f);
+    scratch_ffn_.assign(cfg_.intermediate_dim, 0.0f);
+    layer_weights_.clear();
+    ResetTpsStats();
+    return true;
+}
+
+void FusedLayerKernel::ResetKvCache() noexcept {
+    std::fill(k_cache_.begin(), k_cache_.end(), 0.0f);
+    std::fill(v_cache_.begin(), v_cache_.end(), 0.0f);
+    kv_len_ = 0;
+}
+
+const FusedLayerKernel::TpsStats& FusedLayerKernel::GetTpsStats() const noexcept {
+    return stats_;
+}
+
+void FusedLayerKernel::ResetTpsStats() noexcept {
+    stats_.tokens_generated.store(0);
+    stats_.tokens_accepted.store(0);
+    stats_.tokens_drafted.store(0);
+    stats_.total_cycles.store(0);
+    stats_.peak_tps = 0.0;
+    stats_.avg_tps = 0.0;
+    stats_.last_report_time = 0;
+}
+
+void FusedLayerKernel::RecordTokenGenerated(uint64_t cycles) noexcept {
+    stats_.tokens_generated.fetch_add(1, std::memory_order_relaxed);
+    stats_.total_cycles.fetch_add(cycles, std::memory_order_relaxed);
+}
+
+} // namespace Deep2
