@@ -624,10 +624,8 @@ void Win32IDE_DAPServer::handleSetVariable(DAPClientState& client, const DAP::Re
         return;
     }
     m_parentIDE->debuggerSetVariable(name, value);
-    json body;
-    body["value"] = value;
-    body["variablesReference"] = 0;
-    sendResponse(client, req.seq, true, body);
+    sendResponse(client, req.seq, false, {},
+                 "Native debugger does not support target-process variable writes");
 }
 
 void Win32IDE_DAPServer::handleSource(DAPClientState& client, const DAP::Request& req)

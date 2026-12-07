@@ -1189,13 +1189,20 @@ void Win32IDE::debuggerSetVariable(const std::string& name, const std::string& v
     auto it = std::find_if(m_localVariables.begin(), m_localVariables.end(),
         [&](const Variable& var) { return var.name == name; });
 
-    if (it != m_localVariables.end()) {
-        it->value = value;
-        updateVariables();
-        
-        std::string msg = " Set " + name + " = " + value;
-        appendToOutput(msg, "Output", OutputSeverity::Info);
+    if (it == m_localVariables.end()) {
+        appendToOutput("Variable not found: " + name, "Output", OutputSeverity::Warning);
+        return;
     }
+    ensureNativeDebugBackend();
+    if (!m_nativeDebug || !m_nativeDebug->isActive()) {
+        appendToOutput("Cannot set variable without an active native debug session", "Output", OutputSeverity::Warning);
+        return;
+    }
+    // Keep the UI truthful: native backend currently exposes expression reads,
+    // not arbitrary process writes. Do not mutate the cached value as if the
+    // target process changed.
+    appendToOutput("Native debugger variable writes are unsupported for: " + name,
+                   "Output", OutputSeverity::Warning);
 }
 
 void Win32IDE::debuggerInspectMemory(uint64_t address, size_t bytes)
