@@ -20,6 +20,25 @@ try {
     Copy-Item -LiteralPath $cmd -Destination (Join-Path $bin 'rawr.exe')
     & $launcher -BuildDir $tmp -Mode cli -Arguments @('/c','exit','29')
     if ($LASTEXITCODE -ne 29) { throw "CLI exit was not propagated: $LASTEXITCODE" }
+    # Exercise the documented batch entry point in an isolated repository layout.
+    $batchRoot = Join-Path $tmp 'batch-fixture'
+    New-Item -ItemType Directory -Path $batchRoot | Out-Null
+    $batch = Join-Path $batchRoot 'Launch_RawrXD_IDE.bat'
+    Copy-Item -LiteralPath (Join-Path $root 'Launch_RawrXD_IDE.bat') -Destination $batch
+    & $batch
+    if ($LASTEXITCODE -ne 2) { throw 'batch launcher did not reject missing executable' }
+    $historical = Join-Path $batchRoot 'build_ide/bin'
+    New-Item -ItemType Directory -Path $historical -Force | Out-Null
+    Copy-Item -LiteralPath $cmd -Destination (Join-Path $historical 'RawrXD-Win32IDE.exe')
+    & $batch /c exit 31
+    if ($LASTEXITCODE -ne 31) { throw 'historical batch fallback or exit propagation failed' }
+    $native = Join-Path $batchRoot 'build_native/bin/Release'
+    New-Item -ItemType Directory -Path $native -Force | Out-Null
+    Copy-Item -LiteralPath $cmd -Destination (Join-Path $native 'RawrXD-Win32IDE-Native.exe')
+    Remove-Item -LiteralPath (Join-Path $historical 'RawrXD-Win32IDE.exe')
+    & $batch /c exit 37
+    if ($LASTEXITCODE -ne 37) { throw 'native batch launcher resolution failed' }
+    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=3'
     Write-Host 'RAWRXD_STARTUP_LAUNCHER=PASS'
     exit 0
 } finally {
