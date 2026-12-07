@@ -133,8 +133,10 @@ void ElasticResidencyManager::ApplyDynamicCaps(const ElasticResidencyConfig& cap
 void ElasticResidencyManager::Shutdown() {
     if (!initialized_.load()) return;
 
-    shutdownRequested_.store(true);
+    shutdownRequested_.store(true, std::memory_order_release);
     queueCv_.notify_all();
+    // A failed or torn-down GPU residency can never become Hot again.
+    stateCv_.notify_all();
 
     if (schedulerThread_.joinable()) {
         schedulerThread_.join();
@@ -380,10 +382,19 @@ ResidencyState ElasticResidencyManager::GetTensorState(const std::string& name) 
 }
 
 bool ElasticResidencyManager::IsTensorReadyForCompute(const std::string& name) const {
-    ResidencyState s = GetTensorState(name);
-    return (s == ResidencyState::Hot ||
-            s == ResidencyState::WarmStaged ||
-            s == ResidencyState::WarmCompressed);
+    // Residency state alone is not proof that its allocation still exists.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto& t = *it->second;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot: return t.gpuData && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged: return t.stagedData && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed: return t.compressedData && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 // ============================================================================
@@ -1705,26 +1716,32 @@ void ElasticResidencyManager::ExecuteUnifiedAsyncMove(ElasticResidentTensor& t) 
 
 bool ElasticResidencyManager::WaitHotReady(const std::string& name,
                                            uint32_t timeoutMs) {
-    auto t = FindTensor(name);
-    if (!t) return false;
-    if (t->state.load() == ResidencyState::Hot) return true;
     const auto t0 = std::chrono::steady_clock::now();
     const auto deadline = t0 + std::chrono::milliseconds(timeoutMs);
     std::unique_lock<std::mutex> lock(tensorsMutex_);
-    while (t->state.load() != ResidencyState::Hot) {
-        if (stateCv_.wait_until(lock, deadline) == std::cv_status::timeout) {
-            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                std::chrono::steady_clock::now() - t0)
-                                .count();
-            future::NoteStallNs((uint64_t)ns);
-            return t->state.load() == ResidencyState::Hot;
-        }
-    }
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto t = it->second;
+    const auto terminal = [&] {
+        const auto state = t->state.load(std::memory_order_acquire);
+        return state == ResidencyState::Hot ||
+               state == ResidencyState::Failed ||
+               shutdownRequested_.load(std::memory_order_acquire) ||
+               !initialized_.load(std::memory_order_acquire);
+    };
+    if (!terminal()) stateCv_.wait_until(lock, deadline, terminal);
+    const bool ready =
+        t->state.load(std::memory_order_acquire) == ResidencyState::Hot &&
+        t->gpuData != nullptr && t->gpuBytes != 0 &&
+        initialized_.load(std::memory_order_acquire) &&
+        !shutdownRequested_.load(std::memory_order_acquire);
+    lock.unlock();
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    if (ns > 0) future::NoteStallNs((uint64_t)ns);
-    return true;
+                        std::chrono::steady_clock::now() - t0).count();
+    if (ns > 0) future::NoteStallNs(static_cast<uint64_t>(ns));
+    return ready;
 }
 
 // ============================================================================
