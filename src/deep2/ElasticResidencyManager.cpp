@@ -135,6 +135,7 @@ void ElasticResidencyManager::Shutdown() {
 
     shutdownRequested_.store(true);
     queueCv_.notify_all();
+    stateCv_.notify_all(); // unblock waiters on shutdown
 
     if (schedulerThread_.joinable()) {
         schedulerThread_.join();
@@ -1737,24 +1738,27 @@ bool ElasticResidencyManager::WaitHotReady(const std::string& name,
                                            uint32_t timeoutMs) {
     auto t = FindTensor(name);
     if (!t) return false;
-    if (t->state.load() == ResidencyState::Hot) return true;
     const auto t0 = std::chrono::steady_clock::now();
     const auto deadline = t0 + std::chrono::milliseconds(timeoutMs);
     std::unique_lock<std::mutex> lock(tensorsMutex_);
-    while (t->state.load() != ResidencyState::Hot) {
-        if (stateCv_.wait_until(lock, deadline) == std::cv_status::timeout) {
-            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                std::chrono::steady_clock::now() - t0)
-                                .count();
-            future::NoteStallNs((uint64_t)ns);
-            return t->state.load() == ResidencyState::Hot;
-        }
-    }
+    const auto terminal = [&] {
+        const auto state = t->state.load(std::memory_order_acquire);
+        return state == ResidencyState::Hot ||
+               state == ResidencyState::Failed ||
+               shutdownRequested_.load(std::memory_order_acquire) ||
+               !initialized_.load(std::memory_order_acquire);
+    };
+    if (!terminal()) stateCv_.wait_until(lock, deadline, terminal);
+    const bool ready =
+        t->state.load(std::memory_order_acquire) == ResidencyState::Hot &&
+        t->gpuData != nullptr && t->gpuBytes != 0 &&
+        initialized_.load(std::memory_order_acquire) &&
+        !shutdownRequested_.load(std::memory_order_acquire);
+    lock.unlock();
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    if (ns > 0) future::NoteStallNs((uint64_t)ns);
-    return true;
+                        std::chrono::steady_clock::now() - t0).count();
+    if (ns > 0) future::NoteStallNs(static_cast<uint64_t>(ns));
+    return ready;
 }
 
 // ============================================================================
