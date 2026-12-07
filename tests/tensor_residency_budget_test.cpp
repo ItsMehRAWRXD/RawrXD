@@ -120,6 +120,33 @@ int main() {
         check(c.resident_count() == 0, "K2_CLEAR_COUNT");
     }
 
+    // Residency admission/accounting regression: exercise real mapped views.
+    {
+        check(!cache->register_shard(0, path.string()), "R2_DUPLICATE_SHARD");
+        check(cache->acquire(0, 0, 0) == nullptr, "R2_ZERO_LENGTH");
+        check(cache->acquire(0, 256 * 1024, 1) == nullptr, "R2_RANGE_END");
+        const auto before = cache->diagnostics().acquisitions;
+        auto* a = cache->acquire(0, 0, 4096);
+        check(a != nullptr, "R2_FIRST_ACQUIRE");
+        if (a) {
+            auto* b = cache->acquire(0, 0, 4096);
+            check(b == a, "R2_REUSE_MAPPING");
+            check(cache->diagnostics().acquisitions == before + 2, "R2_REUSE_COUNT");
+            const auto bytes = cache->resident_bytes();
+            check(!cache->clear(), "R2_PINNED_CLEAR_REJECT");
+            check(cache->resident_bytes() == bytes, "R2_PINNED_BYTES_PRESERVED");
+            if (b) cache->release(b);
+            cache->release(a);
+        }
+        check(cache->clear(), "R2_UNPINNED_CLEAR");
+        check(cache->resident_bytes() == 0, "R2_CLEAR_ACCOUNTING");
+        check(cache->reserve_external(4096), "R2_RESERVE");
+        check(!cache->release_external(4097), "R2_UNDERFLOW_REJECT");
+        check(cache->external_resident_bytes() == 4096, "R2_UNDERFLOW_PRESERVES_CHARGE");
+        check(cache->release_external(4096), "R2_EXACT_RELEASE");
+        check(cache->resident_bytes() == 0, "R2_FINAL_ACCOUNTING");
+    }
+
     // KICKER_INSERT
     cache.reset();
     fs::remove(path);
