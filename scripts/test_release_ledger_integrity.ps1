@@ -73,8 +73,18 @@ try {
     $entries[1].sha256 = (Get-FileHash -LiteralPath (Join-Path $package $entries[1].path) -Algorithm SHA256).Hash
     Write-Json $packageManifest $pkg
     Assert-Exit $portable $pArgs 0 'portable inventory restored'
+    $pkg.files = $null; Write-Json $packageManifest $pkg
+    Assert-Exit $portable $pArgs 1 'null inventory'
+    $pkg.files = $entries; Write-Json $packageManifest $pkg
+    $fixture = Join-Path $package $entries[1].path
+    $original = [IO.File]::ReadAllBytes($fixture)
+    Remove-Item -LiteralPath $fixture
+    Assert-Exit $portable $pArgs 1 'missing package artifact'
+    [IO.File]::WriteAllBytes($fixture,[byte[]](0))
+    Assert-Exit $portable $pArgs 1 'changed artifact length'
+    [IO.File]::WriteAllBytes($fixture,$original)
     Write-Host "RELEASE_LEDGER_ASSERTIONS=$count"
-    if ($count -ne 15) { throw 'wrong test count' }
+    if ($count -ne 18) { throw 'wrong test count' }
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
