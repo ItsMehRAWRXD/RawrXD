@@ -1127,7 +1127,7 @@ bool Deep2Engine::forwardLayerGpuResident(
                     }
                     auto markPending = [&]() {
                         if (!beaconism_ || !beaconReservation.valid()) return;
-                        if (!beaconism_->beginPending(bid)) {
+                        if (!beaconism_->beginPending(beaconReservation)) {
                             gpuForwardTrace("stage=beaconism_completion_ticket_rejected");
                             return; // token remains outstanding: fail safe
                         }

@@ -15,14 +15,23 @@ int main() {
     ResidencyScheduler pending;
     pending.addDevice("gpu", 100, 0);
     const BlockId pa{10,1}, pb{10,2};
-    check("pending-source-admitted", pending.admit(pa,100,0)==0);
-    check("pending-one-start", pending.beginPending(pa));
-    check("pending-two-start", pending.beginPending(pa));
-    pending.release(pa);
+    // Consolidation (B287): canonical BeaconismResidency.h fails closed on
+    // generation-free setPending()/complete(); completion tickets are bound to
+    // a generation-carrying admission token instead.
+    auto lease = pending.admitLease(pa,100,0);
+    check("pending-source-admitted", lease.valid() && lease.device==0 && lease.generation!=0);
+    check("pending-one-start", pending.beginPending(lease));
+    check("pending-two-start", pending.beginPending(lease));
+    check("legacy-generation-free-pending-rejected", !pending.setPending(pa,true));
+    check("lease-with-open-tickets-not-released", !pending.releaseLease(lease) && lease.valid());
     check("pending-block-protected-from-eviction", pending.admit(pb,1,0)==-2);
-    pending.complete(pa);
+    pending.complete(pa); // legacy generation-free completion must not retire a ticket
+    check("legacy-completion-ignored", pending.admit(pb,1,0)==-2);
+    check("one-completion", pending.completePending(lease));
     check("one-completion-does-not-clear-other", pending.admit(pb,1,0)==-2);
-    pending.complete(pa);
+    check("second-completion", pending.completePending(lease));
+    check("no-extra-completion", !pending.completePending(lease));
+    check("lease-released-after-completions", pending.releaseLease(lease));
     check("all-completions-release-pending-protection", pending.admit(pb,1,0)==0);
 
     // Per-device eviction, quarantine, and package-local lookahead.
@@ -32,17 +41,22 @@ int main() {
     const BlockId a{1,1}, c{1,3}, d{1,4};
     check("zero-byte-admission-rejected",s.admit(a,0,0)==-2);
     {
+        // Separate instance: canonical placement spills to a free device before
+        // evicting on the preferred one, so a resident 16-byte block on gpu0
+        // would move the exact-capacity admission below to gpu1.
+        ResidencyScheduler ls;
+        ls.addDevice("gpu0",100,0);
         const BlockId leased{8,1};
-        auto first=s.admitLease(leased,16,0);
-        auto second=s.admitLease(leased,16,0);
+        auto first=ls.admitLease(leased,16,0);
+        auto second=ls.admitLease(leased,16,0);
         check("tokenized-admission-valid",first.valid() && second.valid());
         check("tokenized-admissions-unique",first.leaseId!=second.leaseId);
-        check("active-lease-count-two",s.activeLeaseCount()==2);
-        check("first-token-releases",s.releaseLease(first));
-        check("first-token-idempotent",!s.releaseLease(first));
-        check("second-token-still-owns-reference",s.contains(leased) && s.activeLeaseCount()==1);
-        check("second-token-releases",s.releaseLease(second));
-        check("all-tokenized-leases-released",s.activeLeaseCount()==0);
+        check("active-lease-count-two",ls.activeLeaseCount()==2);
+        check("first-token-releases",ls.releaseLease(first));
+        check("first-token-idempotent",!ls.releaseLease(first));
+        check("second-token-still-owns-reference",ls.contains(leased) && ls.activeLeaseCount()==1);
+        check("second-token-releases",ls.releaseLease(second));
+        check("all-tokenized-leases-released",ls.activeLeaseCount()==0);
     }
     check("exact-device-capacity-admitted",s.admit(a,100,0)==0);
     check("same-identity-size-mismatch-rejected",s.admit(a,99,0)==-2);

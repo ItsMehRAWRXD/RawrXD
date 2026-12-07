@@ -15461,7 +15461,7 @@ void Deep2Engine::CompleteBeaconismBids()
     }
     if (!beaconism_) return;
     for (auto& reservation : completedReservations) {
-        beaconism_->complete(reservation.id); // retire this dispatch's GPU ticket
+        beaconism_->completePending(reservation); // retire this dispatch's generation-bound GPU ticket
         beaconism_->releaseLease(reservation); // release this exact admission token
     }
 }
