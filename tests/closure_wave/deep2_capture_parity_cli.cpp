@@ -35,6 +35,18 @@ static int CompareFiles(const std::filesystem::path& a,
         std::cout << "none";
     else
         std::cout << result.firstFailure;
+    // Attribute a numerical failure to an actual vocabulary index. A
+    // malformed capture header/frame has no meaningful failed logit.
+    const auto emitIndex = [](const char* key, std::size_t index) {
+        std::cout << ' ' << key << '=';
+        if (index == (std::numeric_limits<std::size_t>::max)())
+            std::cout << "none";
+        else
+            std::cout << index;
+    };
+    emitIndex("first_failure_token", result.firstFailureToken);
+    emitIndex("worst_position", result.worstPosition);
+    emitIndex("worst_token", result.worstToken);
     std::cout << " valid=" << (result.valid ? 1 : 0) << '\n';
     return result.valid && result.passed ? 0 : 1;
 }
