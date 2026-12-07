@@ -46,7 +46,7 @@ static void usage() {
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap reapself <pkg.reapsc>\n"
-                 "rawr-reap reapself verify <pkg.reapsc>\n"
+                 "rawr-reap reapself verify <pkg.reapsc> [--expected-sha256 HEX]\n"
                  "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>] [--gpu] [--memoryless]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
@@ -2899,16 +2899,32 @@ static int codecSelfTest(int, char**) {
 // package as an IPhysicalBackend and resolves a real tensor range through it,
 // proving on-demand weight supply without a GGUF or external backing.
 static int reapSelfVerify(int argc, char** argv) {
-    if (argc != 4) { usage(); return 2; }
+    if (argc != 4 && argc != 6) { usage(); return 2; }
+    std::string expected;
+    if (argc == 6) {
+        if (std::string(argv[4]) != "--expected-sha256") return 2;
+        expected = argv[5];
+        if (expected.size() != 64 || expected.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) return 2;
+        for (char& ch : expected) if (ch >= 'A' && ch <= 'F') ch = char(ch - 'A' + 'a');
+    }
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
     uint64_t verified = 0, decoded = 0;
     const bool opened = reader.open(argv[3], error);
     if (opened) reader.setCacheBudgetBytes(0);
-    const bool ok = opened && reader.verifyAllRecords(verified, decoded, error);
+    std::string digest;
+    bool ok = opened && reader.verifyAllRecords(verified, decoded, error, &digest);
+    const bool matched = ok && !expected.empty() && expected == digest;
+    if (ok && !expected.empty() && !matched) {
+        error = "REAPSELF reconstructed record SHA256 mismatch";
+        ok = false;
+    }
     std::cout << "{\"status\":\"" << (ok ? "REAPSELF_VERIFY_OK" : "REAPSELF_VERIFY_FAIL")
               << "\",\"records_verified\":" << verified
               << ",\"decoded_bytes\":" << decoded
+              << ",\"record_stream_sha256\":" << json_quote(digest)
+              << ",\"expected_digest_supplied\":" << (expected.empty() ? "false" : "true")
+              << ",\"digest_matched\":" << (matched ? "true" : "false")
               << ",\"error\":" << json_quote(error) << "}\n";
     return ok ? 0 : 4;
 }
