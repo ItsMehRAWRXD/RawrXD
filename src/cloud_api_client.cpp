@@ -156,8 +156,24 @@ std::string CloudApiClient::generate(const std::string& prompt, const ModelConfi
         return "";
     }
 
-    // Parse response using the appropriate parser
-    std::string content = parseOpenAIResponse(response.raw_body);
+    // Parse response using the provider's wire format.
+    std::string content;
+    if (config.backend == ModelBackend::ANTHROPIC) {
+        try {
+            const auto json = nlohmann::json::parse(response.raw_body);
+            if (json.contains("content") && json["content"].is_array()) {
+                for (const auto& part : json["content"]) {
+                    if (part.is_object() && part.value("type", "") == "text" &&
+                        part.contains("text") && part["text"].is_string()) {
+                        content += part["text"].get<std::string>();
+                    }
+                }
+            }
+        } catch (...) {
+        }
+    } else {
+        content = parseOpenAIResponse(response.raw_body);
+    }
 
     // If parser didn't extract content, use raw body
     if (content.empty() && !response.raw_body.empty()) {
