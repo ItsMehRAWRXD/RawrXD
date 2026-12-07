@@ -36,6 +36,7 @@ bool writeFixture(const std::filesystem::path& p, uint8_t value) {
     b.insert(b.end(),{'r','a','w'});
     u64(b,0); u64(b,1); // tensor first record, record count
     for (unsigned i=0;i<8;++i) b.push_back(static_cast<uint8_t>(value+i));
+    u32(b,1); // record directory count prefix (PackageWriter layout)
     u64(b,0); u64(b,0); // logical offset, raw payload offset
     u32(b,8); u32(b,8); u32(b,0); b.push_back(0); // Raw record
     u32(b,1); // record footer count
@@ -54,6 +55,7 @@ bool writeTwoRecordFixture(const std::filesystem::path& p) {
     b.insert(b.end(), {'r','a','w'});
     u64(b,0); u64(b,2);
     for (unsigned i=0;i<16;++i) b.push_back(static_cast<uint8_t>(i+17));
+    u32(b,2); // record directory count prefix (PackageWriter layout)
     for (unsigned i=0;i<2;++i) {
         u64(b,uint64_t(i)*8); u64(b,uint64_t(i)*8);
         u32(b,8); u32(b,8); u32(b,0); b.push_back(0);
@@ -126,7 +128,7 @@ int main() {
         PackageReader cached;
         std::string err;
         if (!cached.open(first.string(),err)) {
-            ++failures;std::fprintf(stderr,"FAIL open cached package: %s\\n",err.c_str());
+            ++failures;std::fprintf(stderr,"FAIL open cached package: %s\n",err.c_str());
         } else {
             std::vector<uint8_t> output(8,0);
             check(cached.readLogicalRange(0,8,output.data(),err)&&output[0]==11,
