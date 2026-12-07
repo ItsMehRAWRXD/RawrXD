@@ -115,6 +115,7 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
 
 void ResidencyManager::Shutdown()
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
         return;
@@ -137,7 +138,12 @@ void ResidencyManager::Shutdown()
         if (kv.second.state == TensorResidencyState::Warm || kv.second.state == TensorResidencyState::Computing ||
             kv.second.state == TensorResidencyState::EvictPending)
         {
+            const auto bytes = kv.second.data ? kv.second.mappedBytes : 0;
             UnmapTensor(kv.first, kv.second);
+            if (bytes != 0) {
+                ResidencyCounters::OnUnmap(bytes);
+                observers.add(cbOnUnmap_, bytes);
+            }
         }
     }
     residents_.clear();
@@ -152,6 +158,7 @@ void ResidencyManager::Shutdown()
 
 void ResidencyManager::Reset()
 {
+    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
         return;
@@ -170,7 +177,12 @@ void ResidencyManager::Reset()
         if (kv.second.state == TensorResidencyState::Warm || kv.second.state == TensorResidencyState::Computing ||
             kv.second.state == TensorResidencyState::EvictPending)
         {
+            const auto bytes = kv.second.data ? kv.second.mappedBytes : 0;
             UnmapTensor(kv.first, kv.second);
+            if (bytes != 0) {
+                ResidencyCounters::OnUnmap(bytes);
+                observers.add(cbOnUnmap_, bytes);
+            }
         }
     }
     residents_.clear();
