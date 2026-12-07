@@ -64,6 +64,12 @@ inline AdapterMatch matchAdapter(uint64_t dxgiLuid,
             matching = &v;
         }
         if (matching) {
+            // Identity alone cannot admit a GPU with no compute capability or
+            // unknown local memory into the strict Deep2 residency budget.
+            if (!matching->compute || matching->deviceLocalBytes == 0) {
+                m.ambiguous = true;
+                return m;
+            }
             m.exact = true;
             m.compute = matching->compute;
             m.discrete = matching->discrete;

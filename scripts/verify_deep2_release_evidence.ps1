@@ -64,7 +64,8 @@ try {
             }
             $artifact = [string]$receipt.artifact
             if ($artifact -cnotmatch '^[a-zA-Z0-9_.-]+$' -or
-                $artifact -eq '.' -or $artifact -eq '..') {
+                $artifact -eq '.' -or $artifact -eq '..' -or
+                $artifact -imatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$') {
                 throw 'unsafe or missing artifact basename'
             }
             $artifactPath = Join-Path $EvidenceDir $artifact
@@ -73,12 +74,13 @@ try {
             }
             $item = Get-Item -LiteralPath $artifactPath
             if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'empty or redirected receipt artifact' }
-            if ($null -ne $receipt.PSObject.Properties['artifact_bytes']) {
-                $declaredBytes = [string]$receipt.artifact_bytes
-                if ($declaredBytes -cnotmatch '^(0|[1-9][0-9]*)$' -or
-                    [uint64]$declaredBytes -ne [uint64]$item.Length) {
-                    throw 'receipt artifact byte count mismatch'
-                }
+            if ($null -eq $receipt.PSObject.Properties['artifact_bytes']) {
+                throw 'receipt missing explicit artifact byte count'
+            }
+            $declaredBytes = [string]$receipt.artifact_bytes
+            if ($declaredBytes -cnotmatch '^[1-9][0-9]*$' -or
+                [uint64]$declaredBytes -ne [uint64]$item.Length) {
+                throw 'receipt artifact byte count mismatch'
             }
             $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
             if ($actualHash -ine $expectedHash) {

@@ -18,6 +18,16 @@ int main() {
     auto unknownDevice=matchAdapter(primary.luid,primary.vendorId,0,{primary});
     check(!unknownDevice.exact&&unknownDevice.ambiguous&&!unknownDevice.deviceLocalBytes,
           "zero device cannot authorize residency");
+    AdapterRef noncompute = primary;
+    noncompute.compute = false;
+    check(!matchAdapter(primary.luid,primary.vendorId,primary.deviceId,{noncompute}).exact,
+          "exact LUID without compute never authorizes GPU");
+    AdapterRef unbudgeted = primary;
+    unbudgeted.deviceLocalBytes = 0;
+    auto rejectedBudget = matchAdapter(primary.luid,primary.vendorId,primary.deviceId,{unbudgeted});
+    check(!rejectedBudget.exact && rejectedBudget.ambiguous &&
+          rejectedBudget.deviceLocalBytes == 0,
+          "exact LUID with zero VRAM cannot authorize strict admission");
     auto mismatch=matchAdapter(primary.luid,0x10de,primary.deviceId,{primary});
     check(!mismatch.exact&&mismatch.ambiguous,"mismatched vendor rejected");
     auto wrongDevice=matchAdapter(primary.luid,primary.vendorId,0xffff,{primary});

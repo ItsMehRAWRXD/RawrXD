@@ -109,6 +109,34 @@ int main() {
     forged.set("NEXT_SESSION", "PASS");
     check(forged.count == 1 && forged.isTrue("NEXT_SESSION"),
           "reused ledger accepts fresh independent evidence");
+    rawrxd::BeaconLedger owned;
+    {
+        std::string dynamicKey = "TEMPORARY_EVIDENCE";
+        std::string dynamicValue = "PASS";
+        owned.set(dynamicKey.c_str(), dynamicValue.c_str());
+        dynamicKey.assign(4096, 'k');
+        dynamicValue.assign(4096, 'v');
+    }
+    check(owned.isTrue("TEMPORARY_EVIDENCE"),
+          "ledger owns temporary key and value after caller mutation");
+    auto clonedLedger = owned;
+    owned.reset();
+    check(clonedLedger.isTrue("TEMPORARY_EVIDENCE"),
+          "copied ledger preserves independent owned evidence");
+    rawrxd::BeaconReport ownedReport;
+    {
+        std::string temporary = "TEMPORARY_BEACON";
+        ownedReport.add(rawrxd::BeaconKind::Info, temporary.c_str(),
+                        "KEY", "YES", temporary.c_str());
+        temporary.assign(4096, 'z');
+    }
+    check(ownedReport.count == 1 &&
+          ownedReport.findings[0].code == "TEMPORARY_BEACON" &&
+          ownedReport.findings[0].message == "TEMPORARY_BEACON",
+          "finding stores copies of temporary source strings");
+    auto clonedReport = ownedReport;
+    check(clonedReport.findings[0].code == "TEMPORARY_BEACON",
+          "copied beacon report preserves source ownership");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }

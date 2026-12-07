@@ -50,6 +50,31 @@ int main() {
     kv.reset();
     check(kv.position == 0 && kv.keyCount == 0,
           "KV cache unload clears stale key count");
+    DecodeState paired{};
+    KVCachePosition pairedKV{};
+    check(rawrxd::deep2::BeginDecodeWithKV(paired,pairedKV,8,123),"paired begin");
+    check(paired.position==8 && pairedKV.keyCount==9,"paired key count");
+    check(rawrxd::deep2::AdvanceDecodeWithKV(paired,pairedKV,124),"paired advance");
+    check(paired.position==9 && pairedKV.position==9 &&
+          pairedKV.keyCount==10 && paired.nextToken==124,"paired state parity");
+    pairedKV.set(1);
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired,pairedKV,125),"stale KV rejected");
+    check(paired.position==9 && paired.nextToken==124,"stale KV retains decode");
+    pairedKV.set(9);
+    check(!rawrxd::deep2::BeginDecodeWithKV(paired,pairedKV,limit,126),"overflow paired begin");
+    check(!rawrxd::deep2::BeginDecodeWithKV(paired,pairedKV,10,-1),"negative begin rejected");
+    check(paired.position==9 && pairedKV.position==9,"failed paired begin atomic");
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired,pairedKV,-1),"negative advance rejected");
+    check(paired.position==9 && pairedKV.position==9,"failed paired advance atomic");
+    check(rawrxd::deep2::BeginDecodeWithKV(paired,pairedKV,limit-1,127),"last valid paired begin");
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired,pairedKV,128),"KV overflow blocked");
+    check(paired.position==limit-1 && pairedKV.keyCount==limit,"overflow preserves state");
+    rawrxd::deep2::RetireDecodeWithKV(paired,pairedKV);
+    check(!paired.initialized && paired.position==0 && pairedKV.keyCount==0,
+          "paired session retired");
+    check(!rawrxd::deep2::AdvanceDecodeWithKV(paired,pairedKV,1),
+          "retired session cannot advance");
+
     std::printf("DEEP2_GENERATION_STATE_FAIL=%d\n", fail);
     return fail ? 1 : 0;
 }
