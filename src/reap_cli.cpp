@@ -2720,10 +2720,15 @@ static int selfContained(int argc, char** argv) {
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
     pkg.close();
     if (exact) {
-        std::error_code publishError;
-        fs::rename(fs::path(tempOutput), fs::path(output), publishError);
-        if (publishError) {
-            std::cerr << "REAP_SELFCONTAINED_PUBLISH_FAILED: " << publishError.message() << "\\n";
+        // Windows rename() does not replace an existing destination. Use the
+        // native same-volume replacement primitive so publication is atomic
+        // for both first creation and replacement of an earlier package.
+        const BOOL moved = ::MoveFileExW(
+            fs::path(tempOutput).c_str(), fs::path(output).c_str(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        if (!moved) {
+            const DWORD winError = ::GetLastError();
+            std::cerr << "REAP_SELFCONTAINED_PUBLISH_FAILED: win32=" << winError << "\\n";
             exact = false;
         } else {
             tempCleanup.published = true;
