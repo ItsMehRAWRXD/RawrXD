@@ -629,7 +629,42 @@ static void cancellation_contract() {
     check(!m.AcquireAsync("a").get().valid(), "CANCEL shutdown submission");
 }
 
+static void owned_source_contract() {
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg), "OWN initialize");
+    auto source=std::make_shared<std::array<unsigned char,4096>>();
+    source->fill(73);
+    std::weak_ptr<std::array<unsigned char,4096>> weak=source;
+    std::shared_ptr<const void> view(source,source->data());
+    check(!m.RegisterOwnedTensor("null",0,4096,{}), "OWN null rejected");
+    check(m.RegisterOwnedTensor("a",0,4096,view), "OWN register");
+    check(!m.RegisterOwnedTensor("a",0,4096,view), "OWN duplicate rejected");
+    check(m.GetRegisteredBytes()==4096, "OWN accounting");
+    view.reset();
+    source.reset();
+    check(!weak.expired(), "OWN registry retains source");
+    auto first=m.AcquireAsync("a").get();
+    check(first.valid(), "OWN async acquire");
+    check(first.valid() && static_cast<const unsigned char*>(first.data())[4095]==73, "OWN source content");
+    first.release();
+    m.Reset();
+    check(!weak.expired(), "OWN reset retains source");
+    auto second=m.AcquireLease("a");
+    check(second.valid(), "OWN remap");
+    check(second.valid() && static_cast<const unsigned char*>(second.data())[0]==73, "OWN remap content");
+    m.Shutdown();
+    check(!weak.expired() && second.valid(), "OWN pinned shutdown retains source");
+    second.release();
+    m.Shutdown();
+    check(weak.expired(), "OWN source freed");
+    check(m.GetRegisteredBytes()==0, "OWN registry cleared");
+    check(m.GetCurrentResidentBytes()==0, "OWN residency cleared");
+}
+
 int main() {
+    owned_source_contract();
     cancellation_contract();
     owned_source_lifetime();
     escaped_lease_lifetime();
