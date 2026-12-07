@@ -352,6 +352,33 @@ int main() {
         Chk(decoder.idx==nullptr && decoder.bin==nullptr,"empty decoder handles closed");
     }
 
+    {
+        const std::string bounded=base+"_workspace";
+        std::vector<uint8_t> source(4096,0), decoded{7,8};
+        StreamingEncoder writer;
+        Chk(writer.open(bounded),"workspace writer open");
+        writer.encodeBlock(source.data(),static_cast<uint32_t>(source.size()));
+        Chk(writer.finalize(),"workspace writer finalize");
+        StreamingDecoder reader;
+        Chk(!reader.ok,"workspace closed initial state");
+        Chk(!reader.setBlockWorkspaceLimit(0),"workspace zero limit rejected");
+        Chk(reader.setBlockWorkspaceLimit(4095),"workspace configured below block");
+        Chk(!reader.open(bounded),"workspace undersized rejected");
+        Chk(!reader.ok && reader.recordCount==0,"workspace failure closes reader");
+        Chk(!reader.resolve(0,decoded),"workspace closed resolve rejected");
+        Chk(decoded==std::vector<uint8_t>({7,8}),"workspace failed resolve preserves output");
+        Chk(reader.setBlockWorkspaceLimit(4096),"workspace exact bound configured");
+        Chk(reader.open(bounded),"workspace exact zero block admitted");
+        Chk(!reader.setBlockWorkspaceLimit(8192),"workspace live change rejected");
+        Chk(reader.resolve(0,decoded) && decoded==source,"workspace exact decode");
+        reader.close();
+        Chk(reader.setBlockWorkspaceLimit(8192),"workspace reconfiguration after close");
+        Chk(reader.open(bounded) && reader.resolve(0,decoded) && decoded==source,"workspace reopen exact");
+        reader.close();
+        std::remove((bounded+".idx").c_str());
+        std::remove((bounded+".bin").c_str());
+    }
+
     // Resource-owning stream handles must never be copied or leaked.
     static_assert(!std::is_copy_constructible<StreamingEncoder>::value, "encoder ownership must be unique");
     static_assert(!std::is_copy_assignable<StreamingEncoder>::value, "encoder ownership must be unique");
