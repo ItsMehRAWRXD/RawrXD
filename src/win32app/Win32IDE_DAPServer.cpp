@@ -681,7 +681,9 @@ void Win32IDE_DAPServer::handleScopes(DAPClientState& client, const DAP::Request
     (void)req.arguments.value("frameId", 0);
     json scopes = json::array();
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
-        json localScope; localScope["name"] = "Locals"; localScope["variablesReference"] = 1; localScope["expensive"] = false; scopes.push_back(localScope);
+        json localScope; localScope["name"] = "Locals"; localScope["variablesReference"] = 1; localScope["expensive"] = false;
+        localScope["namedVariables"] = static_cast<int>(m_parentIDE->getDebugVariables().size());
+        scopes.push_back(localScope);
         // Registers are intentionally not advertised until the DAP variables
         // path exposes a real register snapshot; never publish an empty fake scope.
     }
