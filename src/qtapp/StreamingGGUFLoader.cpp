@@ -77,26 +77,46 @@ bool StreamingGGUFLoader::Open(const QString& filePath) {
 bool StreamingGGUFLoader::BuildTensorIndex() {
     QElapsedTimer timer;
     timer.start();
-    
-    QJsonObject logEntry;
-    logEntry["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
-    logEntry["level"] = "INFO";
-    logEntry["component"] = "StreamingGGUFLoader";
-    logEntry["event"] = "building_tensor_index";
-    
-    qInfo().noquote() << QJsonDocument(logEntry).toJson(QJsonDocument::Compact);
-    
-    // TODO: Parse GGUF header and populate m_tensorIndex
-    // For now, this is a stub implementation
-    // In production, this would:
-    // 1. Read GGUF magic number and version
-    // 2. Parse metadata section
-    // 3. Build tensor index with offsets and zones
-    // 4. Assign tensors to zones based on layer/block structure
-    
-    // Stub: Create dummy tensor entries for demonstration
-    // In real implementation, parse actual GGUF format
-    
+
+    if (!m_file.isOpen() || m_totalSize < 24) {
+        emit ErrorOccurred("GGUF file is not open or is too small");
+        return false;
+    }
+    m_tensorIndex.clear();
+
+    auto readU32 = [this](quint32& value) -> bool {
+        const QByteArray bytes = m_file.read(4);
+        if (bytes.size() != 4) return false;
+        const auto* p = reinterpret_cast<const unsigned char*>(bytes.constData());
+        value = quint32(p[0]) | (quint32(p[1]) << 8) | (quint32(p[2]) << 16) | (quint32(p[3]) << 24);
+        return true;
+    };
+    auto readU64 = [this](quint64& value) -> bool {
+        const QByteArray bytes = m_file.read(8);
+        if (bytes.size() != 8) return false;
+        value = 0;
+        for (int i = 0; i < 8; ++i)
+            value |= quint64(static_cast<unsigned char>(bytes[i])) << (8 * i);
+        return true;
+    };
+
+    if (!m_file.seek(0)) return false;
+    quint32 magic = 0, version = 0;
+    quint64 tensorCount = 0, metadataCount = 0;
+    if (!readU32(magic) || !readU32(version) || !readU64(tensorCount) || !readU64(metadataCount) ||
+        magic != 0x46554747u || version < 2 || version > 3 || tensorCount > 10000000ull ||
+        metadataCount > 10000000ull) {
+        emit ErrorOccurred("Invalid or unsupported GGUF header");
+        return false;
+    }
+
+    // Metadata values are variably typed; parsing them correctly is required to
+    // locate tensor descriptors. Until that parser is present, fail closed rather
+    // than reporting an empty index as successfully built.
+    emit ErrorOccurred(QString("GGUF metadata parser required before indexing %1 tensors (%2 metadata entries)")
+                       .arg(tensorCount).arg(metadataCount));
+    return false;
+
     qint64 index_time_ms = timer.elapsed();
     
     QJsonObject resultLog;
