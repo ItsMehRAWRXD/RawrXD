@@ -1396,6 +1396,8 @@ bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer o
     *outSet = VK_NULL_HANDLE;
     if (!cmd || !input || !outputIndex || !outputValue || rows == 0 || batch == 0)
         return false;
+    if (batch > device_info_.properties.limits.maxComputeWorkGroupCount[0] ||
+        uint64_t(rows) * batch > UINT32_MAX) return false;
     if (!EnsureArgmaxPipeline(nullptr)) return false;
     // D03-E: allocate from the canonical quant-dot descriptor pool (created with
     // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT) instead of the
@@ -1450,6 +1452,13 @@ bool VulkanCompute::RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer o
     vkCmdPushConstants(cmd, shaders_["argmax"].layout, VK_SHADER_STAGE_COMPUTE_BIT,
                        0, sizeof(pc), &pc);
     vkCmdDispatch(cmd, batch, 1, 1);
+    VkMemoryBarrier visibility{};
+    visibility.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    visibility.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    visibility.dstAccessMask = VK_ACCESS_HOST_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0, 1, &visibility, 0, nullptr, 0, nullptr);
     *outSet = set;
     return true;
 }
@@ -1549,14 +1558,21 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
     }
     std::memcpy(inMap, hostIn, inBytes);
     const bool ok = DispatchArgmax(inBuf, vocab, idxBuf, valBuf, 1);
-    if (ok) { outToken = *static_cast<uint32_t*>(idxMap); outValue = *static_cast<float*>(valMap); }
+    uint32_t token = UINT32_MAX;
+    float value = 0.0f;
+    if (ok) {
+        std::memcpy(&token, idxMap, sizeof(token));
+        std::memcpy(&value, valMap, sizeof(value));
+    }
+    const bool valid = ok && token < vocab;
+    if (valid) { outToken = token; outValue = value; }
     if (inMap) vkUnmapMemory(device_, inMem);
     vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr);
     if (idxMap) vkUnmapMemory(device_, idxMem);
     vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr);
     if (valMap) vkUnmapMemory(device_, valMem);
     vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr);
-    return ok;
+    return valid;
 }
 
 // RAWRXD_GATE7_TPS_001: a two-timestamp pool used to measure TRUE device-side
