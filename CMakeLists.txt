@@ -8205,6 +8205,9 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reapself_package_directory_regressi
     endif()
     add_test(NAME reapself_package_directory_regression
         COMMAND reapself_package_directory_regression)
+    set_tests_properties(reapself_package_directory_regression PROPERTIES
+        LABELS "REAP;REAPSELF;memoryless"
+        TIMEOUT 60)
 endif()
 
 # Canonical REAP streaming/provider regression (no ggml dependency).
