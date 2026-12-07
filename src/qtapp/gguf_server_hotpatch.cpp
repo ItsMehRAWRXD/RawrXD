@@ -726,11 +726,18 @@ PatchResult GGUFServerHotpatch::transformTensorWeights(const QString& tensorName
     const QByteArray transformed = transform(original);
     if (static_cast<size_t>(transformed.size()) != extent)
         return PatchResult::error(8009, "Tensor transform must preserve byte extent");
-    if (extent) std::memcpy(m_modelData.data() + base, transformed.constData(), extent);
-    m_stats.bytesPatched += static_cast<qint64>(extent);
+    quint64 changedBytes = 0;
+    for (size_t i = 0; i < extent; ++i)
+        if (original.at(static_cast<int>(i)) != transformed.at(static_cast<int>(i))) ++changedBytes;
+    if (changedBytes == 0)
+        return PatchResult::ok("Tensor transformation produced no changes");
+
+    std::memcpy(m_modelData.data() + base, transformed.constData(), extent);
+    m_stats.bytesPatched += changedBytes;
     m_stats.patchesApplied++;
-    qInfo() << "[GGUFServerHotpatch] Transformed tensor weights:" << tensorName;
-    return PatchResult::ok("Tensor transformation completed", static_cast<qint64>(extent));
+    qInfo() << "[GGUFServerHotpatch] Transformed tensor weights:" << tensorName
+            << "changed bytes:" << changedBytes;
+    return PatchResult::ok("Tensor transformation completed", static_cast<qint64>(changedBytes));
 }
 
 PatchResult GGUFServerHotpatch::cloneTensor(const QString& sourceTensor, const QString& destTensor)
