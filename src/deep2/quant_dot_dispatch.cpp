@@ -1032,7 +1032,14 @@ bool DispatchLmHeadBatchQ4K(
     // Use the canonical VulkanCompute's fused Q4_K/Q6_K batch GEMV via its
     // scratch system. The caller supplies the real GGUF type so a Q6_K output
     // head is not silently routed through a Q4-only kernel.
-    auto& gpu = Gpu();
+    std::lock_guard<std::mutex> lock(g_gpu_mutex);
+    VulkanCompute* selected = nullptr;
+    try { selected = &GpuFor(g_active_device); }
+    catch (const std::exception&) {
+        g_receipt.fallback_reason = "lmhead-batch: device initialization failed";
+        return false;
+    }
+    auto& gpu = *selected;
     const size_t in_bytes = batch * cols * sizeof(float);
     const size_t out_bytes = batch * rows * sizeof(float);
 
