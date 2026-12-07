@@ -42,7 +42,7 @@ function Invoke-Gate([byte[]]$bytes, [bool]$expectSuccess, [switch]$requireGui) 
     [IO.File]::WriteAllBytes($path,$bytes)
     $argsForChild = @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$gate,'-ExePath',$path,'-Arch','x64')
     if ($requireGui) { $argsForChild += '-RequireGui' }
-    $output = @(& $hostExe @argsForChild 2>&1)
+    $output = @(& $hostExe @argsForChild 2>$null)
     $code = $LASTEXITCODE
     if ($expectSuccess) {
         if ($code -ne 0 -or -not ($output -match 'RAWRXD_NATIVE_BINARY=PASS')) {
