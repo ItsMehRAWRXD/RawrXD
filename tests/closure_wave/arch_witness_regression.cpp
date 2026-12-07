@@ -18,6 +18,7 @@ int main() {
     check(!ProductSealPass(ArchClass::HYBRID),"attention-only cannot certify hybrid");
     check(!NoteRecurrentStateComplete(nullptr,2) && !ProductSealPass(ArchClass::HYBRID),
           "null recurrent output cannot certify hybrid");
+    check(!W().productionDecodePath.load(), "invalid recurrent state revokes path evidence immediately");
     check(!NoteRecurrentStateComplete(bad,2) && !ProductSealPass(ArchClass::HYBRID),
           "nonfinite recurrent output cannot certify hybrid");
     // Once a recurrent kernel fails, later finite data cannot retroactively
@@ -25,12 +26,18 @@ int main() {
     check(NoteRecurrentStateComplete(good,2) &&
           !ProductSealPass(ArchClass::HYBRID) && W().unsafeUsed.load(),
           "invalid recurrent state poisons this pass despite later valid data");
+    check(!W().productionDecodePath.load(), "later valid recurrent data cannot restore failed path evidence");
+    NoteForwardEntered();
+    NoteAttentionComplete(good,2);
+    check(NoteRecurrentStateComplete(good,2) && !W().productionDecodePath.load() &&
+          !ProductSealPass(ArchClass::HYBRID), "new forward without request reset cannot erase recurrent failure");
     Reset();
     NoteForwardEntered();
     NoteAttentionComplete(good,2);
     check(NoteRecurrentStateComplete(good,2) &&
           ProductSealPass(ArchClass::HYBRID),
           "fresh forward with real finite recurrent output earns hybrid seal");
+    check(W().productionDecodePath.load(), "explicit reset restores path evidence only after valid forward");
     check(!ProductSealPass(static_cast<ArchClass>(255)),
           "unknown architecture enum cannot inherit a valid attention witness");
     check(W().productionDecodePath.load()==1,"valid path recorded");
