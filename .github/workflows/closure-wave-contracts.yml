@@ -16,6 +16,8 @@ on:
       - 'tests/reap_tensor_bounds_test.cpp'
       - 'scripts/verify_deep2_release_evidence.ps1'
       - 'scripts/check_ide_source_encoding.ps1'
+      - 'scripts/test_ide_source_encoding.ps1'
+      - 'scripts/test_deep2_release_evidence.ps1'
       - '.github/workflows/closure-wave-contracts.yml'
   pull_request:
     paths:
@@ -45,6 +47,12 @@ jobs:
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
+      - name: Exercise IDE encoding negative controls
+        shell: pwsh
+        run: ./scripts/test_ide_source_encoding.ps1
+      - name: Exercise release evidence positive and negative controls
+        shell: pwsh
+        run: ./scripts/test_deep2_release_evidence.ps1
       - name: Verify certification remains held without receipts
         shell: pwsh
         run: |
