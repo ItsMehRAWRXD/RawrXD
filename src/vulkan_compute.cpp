@@ -1420,17 +1420,25 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     ai.commandPool = command_pool_;
     ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     ai.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(device_, &ai, &cmd) != VK_SUCCESS) return false;
+    const VkResult allocResult = vkAllocateCommandBuffers(device_, &ai, &cmd);
+    if (allocResult != VK_SUCCESS) {
+        std::cerr << "argmax: command allocation failed res=" << static_cast<int>(allocResult) << std::endl;
+        return false;
+    }
     VkCommandBufferBeginInfo bi{};
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+    const VkResult beginResult = vkBeginCommandBuffer(cmd, &bi);
+    if (beginResult != VK_SUCCESS) {
+        std::cerr << "argmax: command begin failed res=" << static_cast<int>(beginResult) << std::endl;
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
         return false;
     }
     VkDescriptorSet set = VK_NULL_HANDLE;
-    if (!RecordArgmax(cmd, input, outputIndex, outputValue, rows, batch, &set) ||
-        vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+    const bool recorded = RecordArgmax(cmd, input, outputIndex, outputValue, rows, batch, &set);
+    const VkResult endResult = recorded ? vkEndCommandBuffer(cmd) : VK_ERROR_INITIALIZATION_FAILED;
+    if (!recorded || endResult != VK_SUCCESS) {
+        std::cerr << "argmax: recorded=" << recorded << " command end res=" << static_cast<int>(endResult) << std::endl;
         if (set) vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set);
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
         return false;
@@ -1444,6 +1452,7 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
     VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     const bool haveFence = (vkCreateFence(device_, &fi, nullptr, &fence) == VK_SUCCESS);
     if (!haveFence) {
+        std::cerr << "argmax: fence creation failed" << std::endl;
         if (vkFreeDescriptorSets(device_, quant_descriptor_pool_, 1, &set) == VK_SUCCESS)
             --gpu_counters_.descriptor_sets_in_flight;
         vkFreeCommandBuffers(device_, command_pool_, 1, &cmd);
@@ -1456,6 +1465,8 @@ bool VulkanCompute::DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outpu
         std::cerr << "argmax: vkQueueSubmit failed: " << static_cast<int>(sr) << std::endl;
     const VkResult completion = sr == VK_SUCCESS
         ? vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) : sr;
+    if (completion != VK_SUCCESS)
+        std::cerr << "argmax: completion failed res=" << static_cast<int>(completion) << std::endl;
     if (haveFence) vkDestroyFence(device_, fence, nullptr);
     if (set) {
         // D03-R01: decrement the in-flight count only after a confirmed
@@ -1485,6 +1496,7 @@ bool VulkanCompute::ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& 
     if (!EnsureHostVisible(inBytes, inBuf, inMem, inSz, inMap) ||
         !EnsureHostVisible(sizeof(uint32_t), idxBuf, idxMem, idxSz, idxMap) ||
         !EnsureHostVisible(sizeof(float), valBuf, valMem, valSz, valMap)) {
+        std::cerr << "argmax: host-visible allocation failed vocab=" << vocab << std::endl;
         if (inBuf) { if (inMap) vkUnmapMemory(device_, inMem); vkDestroyBuffer(device_, inBuf, nullptr); vkFreeMemory(device_, inMem, nullptr); }
         if (idxBuf) { if (idxMap) vkUnmapMemory(device_, idxMem); vkDestroyBuffer(device_, idxBuf, nullptr); vkFreeMemory(device_, idxMem, nullptr); }
         if (valBuf) { if (valMap) vkUnmapMemory(device_, valMem); vkDestroyBuffer(device_, valBuf, nullptr); vkFreeMemory(device_, valMem, nullptr); }
