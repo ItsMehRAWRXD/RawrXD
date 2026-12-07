@@ -588,7 +588,15 @@ PatchResult GGUFServerHotpatch::writeModelMemory(size_t offset, const QByteArray
         length > static_cast<size_t>(m_modelData.size()) - offset) {
         return PatchResult::error(8001, "Write out of bounds");
     }
-    if (!data.isEmpty()) std::memcpy(m_modelData.data() + offset, data.constData(), length);
+    if (length != 0) {
+        const size_t writeEnd = offset + length;
+        for (const auto& region : m_lockedRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (offset < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8019, "Write intersects a locked model memory region");
+        }
+        std::memcpy(m_modelData.data() + offset, data.constData(), length);
+    }
     m_stats.bytesPatched += static_cast<qint64>(length);
     if (!data.isEmpty()) m_stats.patchesApplied++;
     return PatchResult::ok("Model memory write completed", static_cast<qint64>(length));
