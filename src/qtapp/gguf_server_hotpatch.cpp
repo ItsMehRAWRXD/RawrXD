@@ -866,7 +866,15 @@ PatchResult GGUFServerHotpatch::applyMemoryPatch(const QHash<size_t, QByteArray>
         if (totalBytes > std::numeric_limits<quint64>::max() - length)
             return PatchResult::error(8004, "Memory patch byte count overflow");
         totalBytes += length;
-        if (length != 0) ranges.push_back(qMakePair(offset, length));
+        if (length != 0) {
+            const size_t patchEnd = offset + length;
+            for (const auto& region : m_lockedRegions) {
+                const size_t regionEnd = region.first + region.second;
+                if (offset < regionEnd && region.first < patchEnd)
+                    return PatchResult::error(8019, "Memory patch intersects a locked model memory region");
+            }
+            ranges.push_back(qMakePair(offset, length));
+        }
     }
 
     std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
