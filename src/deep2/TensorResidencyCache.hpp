@@ -171,6 +171,7 @@ public:
         uint64_t accounting_errors = 0;
         uint64_t unmaps = 0;
         uint64_t clear_rejections = 0;
+        uint64_t refcount_overflow_rejections = 0;
     };
 
     TensorResidencyCache() : TensorResidencyCache(Config{}) {}
@@ -265,7 +266,13 @@ public:
             if (it->first.shard != shard_idx || it->first.aligned_offset != aligned_off ||
                 it->first.tensor_offset != offset || delta + bytes > it->second.map_len)
                 continue;
-            it->second.refcount++;
+            // A wrapped refcount becomes zero, allowing LRU to evict a
+            // pointer that is still borrowed by billions of live readers.
+            if (it->second.refcount == (std::numeric_limits<uint32_t>::max)()) {
+                ++diagnostics_.refcount_overflow_rejections;
+                return nullptr;
+            }
+            ++it->second.refcount;
             it->second.last_use = ++tick_;
             ++diagnostics_.cache_hits;
             ++diagnostics_.acquisitions;
@@ -315,6 +322,12 @@ public:
         m.tensor_bytes = bytes;
         m.last_use = ++tick_;
         m.refcount = 1;
+        // Allocation IDs are used for diagnostic ownership correlation.
+        // Never silently wrap one into a previous live mapping identity.
+        if (next_allocation_id_ == (std::numeric_limits<uint64_t>::max)()) {
+            ++diagnostics_.budget_rejections;
+            return nullptr;
+        }
         m.allocation_id = ++next_allocation_id_;
         m.generation = generation_;
 
@@ -412,12 +425,12 @@ public:
             ++diagnostics_.invalid_releases;
             return;
         }
-        ++diagnostics_.releases;
         if (it->second.refcount == 0) {
             ++diagnostics_.underflow_releases;
             return;
         }
         --it->second.refcount;
+        ++diagnostics_.releases;
     }
 
     // Explicit cache clearing must preserve the lifetime of borrowed tensor
