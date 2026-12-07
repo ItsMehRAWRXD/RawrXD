@@ -1671,7 +1671,7 @@ bool ElasticResidencyManager::ReserveWarmCompressed(size_t bytes) {
     constexpr int kMaxCasRetries = 64;
     size_t current = warmCompressedUsed_.load();
     for (int i = 0; i < kMaxCasRetries; ++i) {
-        if (current + bytes > config_.maxWarmCompressedBytes) return false;
+        if (bytes > config_.maxWarmCompressedBytes || current > config_.maxWarmCompressedBytes - bytes) return false;
         if (warmCompressedUsed_.compare_exchange_weak(current, current + bytes)) {
             return true;
         }
@@ -1684,7 +1684,7 @@ bool ElasticResidencyManager::ReserveWarmStaged(size_t bytes) {
     constexpr int kMaxCasRetries = 64;
     size_t current = warmStagedUsed_.load();
     for (int i = 0; i < kMaxCasRetries; ++i) {
-        if (current + bytes > config_.maxWarmStagedBytes) return false;
+        if (bytes > config_.maxWarmStagedBytes || current > config_.maxWarmStagedBytes - bytes) return false;
         if (warmStagedUsed_.compare_exchange_weak(current, current + bytes)) {
             return true;
         }
@@ -1701,7 +1701,7 @@ bool ElasticResidencyManager::ReserveHot(size_t bytes) {
     constexpr int kMaxCasRetries = 64;
     size_t current = hotUsed_.load();
     for (int i = 0; i < kMaxCasRetries; ++i) {
-        if (current + bytes > config_.maxHotBytes) return false;
+        if (bytes > config_.maxHotBytes || current > config_.maxHotBytes - bytes) return false;
         if (hotUsed_.compare_exchange_weak(current, current + bytes)) {
             return true;
         }
