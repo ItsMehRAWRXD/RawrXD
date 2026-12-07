@@ -1,0 +1,138 @@
+OPTION CASEMAP:NONE
+
+; Expand binary16 bits in EAX into binary32 bits in EAX.
+; Clobbers R10D/R11D only. No F16C dependency.
+HALF_BITS MACRO
+    LOCAL normal_half, special_half, sub_loop, half_done, half_zero
+    mov r10d,eax
+    and r10d,8000h
+    shl r10d,16
+    mov r11d,eax
+    shr r11d,10
+    and r11d,31
+    and eax,03ffh
+    cmp r11d,31
+    je special_half
+    test r11d,r11d
+    jnz normal_half
+    test eax,eax
+    jz half_zero
+    mov r11d,113
+sub_loop:
+    test eax,0400h
+    jnz half_done
+    shl eax,1
+    dec r11d
+    jmp sub_loop
+normal_half:
+    add r11d,112
+    jmp half_done
+special_half:
+    mov r11d,255
+half_done:
+    and eax,03ffh
+    shl eax,13
+    shl r11d,23
+    or eax,r11d
+half_zero:
+    or eax,r10d
+ENDM
+
+.CODE
+; Private convention: RCX block, EDX group 0..7.
+; Returns RAX packed pair pointer, XMM2 effective scale, XMM3 minimum.
+; Preserves EDX; uses only volatile registers, no allocation.
+weight_group_factors PROC
+    cmp edx,4
+    jae factors_upper
+    movzx r8d,BYTE PTR [rcx+rdx+4]
+    and r8d,63
+    movzx r9d,BYTE PTR [rcx+rdx+8]
+    and r9d,63
+    jmp factors_convert
+factors_upper:
+    movzx r8d,BYTE PTR [rcx+rdx+8]
+    mov r9d,r8d
+    and r8d,15
+    shr r9d,4
+    movzx eax,BYTE PTR [rcx+rdx]
+    shr eax,6
+    shl eax,4
+    or r8d,eax
+    movzx eax,BYTE PTR [rcx+rdx+4]
+    shr eax,6
+    shl eax,4
+    or r9d,eax
+factors_convert:
+    movzx eax,WORD PTR [rcx]
+    HALF_BITS
+    movd xmm2,eax
+    cvtsi2ss xmm0,r8d
+    mulss xmm2,xmm0
+    movzx eax,WORD PTR [rcx+2]
+    HALF_BITS
+    movd xmm3,eax
+    cvtsi2ss xmm0,r9d
+    mulss xmm3,xmm0
+    mov eax,edx
+    shr eax,1
+    shl eax,5
+    lea rax,[rcx+rax+16]
+    ret
+weight_group_factors ENDP
+
+; RCX = 144-byte Q4_K block, RDX = 256 FP32 output.
+; Caller owns nonoverlapping buffers. Returns 1 or 0 (null).
+reap_weight_q4k_block_scalar PROC FRAME PUBLIC
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    sub rsp,32
+    .allocstack 32
+    .endprolog
+    test rcx,rcx
+    jz block_fail
+    test rdx,rdx
+    jz block_fail
+    mov rsi,rcx
+    mov rdi,rdx
+    xor ebx,ebx
+block_group:
+    mov rcx,rsi
+    mov edx,ebx
+    call weight_group_factors
+    mov r8,rax
+    xor r9d,r9d
+block_lane:
+    movzx eax,BYTE PTR [r8+r9]
+    test ebx,1
+    jz block_low
+    shr eax,4
+block_low:
+    and eax,15
+    cvtsi2ss xmm0,eax
+    mulss xmm0,xmm2
+    subss xmm0,xmm3
+    movss DWORD PTR [rdi+r9*4],xmm0
+    inc r9d
+    cmp r9d,32
+    jb block_lane
+    add rdi,128
+    inc ebx
+    cmp ebx,8
+    jb block_group
+    mov eax,1
+    jmp block_exit
+block_fail:
+    xor eax,eax
+block_exit:
+    add rsp,32
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+reap_weight_q4k_block_scalar ENDP
+END
