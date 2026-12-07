@@ -350,6 +350,21 @@ public:
     bool pinWindow(const std::vector<TensorId>& ids);
     bool unpinWindow(const std::vector<TensorId>& ids);
     bool prepareWindow(const std::vector<TensorId>& ids, Backend backend);
+    bool retireWindow(const std::vector<TensorId>& ids, Residency target);
+    bool executeWindow(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    bool touchWindow(const std::vector<TensorId>& ids);
+    bool validateWindow(const std::vector<TensorId>& ids) const;
+    bool windowCoherent(const std::vector<TensorId>& ids) const;
+    size_t windowResidentBytes(const std::vector<TensorId>& ids, Residency tier) const;
+    size_t windowDirtyBytes(const std::vector<TensorId>& ids) const;
+    size_t windowPinnedBytes(const std::vector<TensorId>& ids) const;
+    size_t windowStorageBackedBytes(const std::vector<TensorId>& ids) const;
+    bool flushWindow(const std::vector<TensorId>& ids);
+    bool patchWindow(const std::vector<TensorId>& ids);
+    bool reloadWindow(const std::vector<TensorId>& ids);
+    bool ensureWindowRAM(const std::vector<TensorId>& ids);
+    bool ensureWindowVRAM(const std::vector<TensorId>& ids);
+    bool ensureWindowNVMe(const std::vector<TensorId>& ids);
 
 private:
     struct TensorEntry {
