@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
+#include <utility>
 #include <memory>
 #include <mutex>
 #include <functional>
@@ -310,6 +312,7 @@ private:
     mutable std::mutex mutex_;
     std::mutex prefetchMutex_;
     std::vector<std::future<void>> prefetchFutures_;
+    std::set<std::pair<std::string, uint64_t>> pendingPrefetchKeys_; // prefetchMutex_ held
     bool prefetchClosing_ = false;
     static constexpr size_t MaxPrefetchTasks = 64;
     void StopPrefetch() noexcept;
