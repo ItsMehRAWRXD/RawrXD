@@ -2829,9 +2829,11 @@ static int selfContained(int argc, char** argv) {
               << ",\"payload_bytes\":" << payloadBytes
               << ",\"package_bytes_estimate\":" << packageBytes
               << ",\"block_bytes\":" << blockBytes
+              << ",\"verification_window_bytes\":" << decodedWindow.size()
+              << ",\"verification_peak_scratch_bytes\":" << verificationPeakScratch
+              << ",\"verification_cache_budget_bytes\":" << verificationCacheBudget
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
-    pkg.close();
     if (exact) {
         // Windows rename() does not replace an existing destination. Use the
         // native same-volume replacement primitive so publication is atomic
