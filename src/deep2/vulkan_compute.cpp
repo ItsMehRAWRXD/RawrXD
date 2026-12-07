@@ -5805,7 +5805,8 @@ bool VulkanCompute::TrimUnpinnedWeightCache(uint32_t completedBlock) {
 bool VulkanCompute::evictWeightCacheUntil(size_t incomingBytes) {
     if (weightBudgetBytes_ && incomingBytes > weightBudgetBytes_) return false;
 
-    while (weightBudgetBytes_ && weightCacheBytes_ + incomingBytes > weightBudgetBytes_) {
+    while (weightBudgetBytes_ && (incomingBytes > weightBudgetBytes_ ||
+           weightCacheBytes_ > weightBudgetBytes_ - incomingBytes)) {
         auto victim = weightCache_.end();
         for (auto it = weightCache_.begin(); it != weightCache_.end(); ++it) {
             if (it->second.pinned) continue;
@@ -5966,13 +5967,14 @@ bool VulkanCompute::ensureWeightQuant(
         fprintf(stderr,"[EWB_Q4K] FAIL1 weights=%p bytes=%zu\n",weights,bytes);
         return false;
     }
-    if(weightBudgetBytes_ && bytes>weightBudgetBytes_) {
+    const size_t padded=(bytes+3u)&~size_t(3u);
+    if(weightBudgetBytes_ && padded>weightBudgetBytes_) {
         fprintf(stderr,"[EWB_Q4K] FAIL2 budget=%zu bytes=%zu\n",weightBudgetBytes_,bytes);
         return false;
     }
 
     size_t headroom_before = deviceLocalHeapHeadroom();
-    bool evict_ok = evictWeightCacheUntil(bytes);
+    bool evict_ok = evictWeightCacheUntil(padded);
     if(!evict_ok) {
         size_t headroom_after = deviceLocalHeapHeadroom();
         fprintf(stderr,
@@ -5989,7 +5991,7 @@ bool VulkanCompute::ensureWeightQuant(
             weightBudgetBytes_, (int)memoryBudgetAvailable_);
         return false;
     }
-    if (!checkLiveHeapAdmission(bytes)) {
+    if (!checkLiveHeapAdmission(padded)) {
         size_t headroom_after = deviceLocalHeapHeadroom();
         fprintf(stderr,
             "Q4K_ADMISSION_FAIL"
@@ -6012,10 +6014,9 @@ bool VulkanCompute::ensureWeightQuant(
     // of the quantized allocation (mirrors ensureWeightF32). Released on every
     // exit path (rollback on failure); on success weightCacheBytes_ += bytes
     // commits before the guard releases, so no transient A+W double count.
-    AllocReservation reservation(allocReservedBytes_, bytes);
+    AllocReservation reservation(allocReservedBytes_, padded);
 
     WeightCacheEntry e{};
-    size_t padded=(bytes+3u)&~size_t(3u);
     std::vector<unsigned char> tmp;
     try { tmp.resize(padded,0); } catch (...) { return false; }
     std::memcpy(tmp.data(),weights,bytes);
@@ -6032,7 +6033,7 @@ bool VulkanCompute::ensureWeightQuant(
         fprintf(stderr,"[EWB_Q4K] FAIL5 uploadToBuffer padded=%zu\n",padded);
         destroyBuffer(e.buffer); return false;
     }
-    e.bytes=bytes; e.type=type; e.lastUse=weightUseClock_++;
+    e.bytes=padded; e.type=type; e.lastUse=weightUseClock_++;
 
     decltype(weightCache_)::iterator ins;
     try {
@@ -6048,7 +6049,7 @@ bool VulkanCompute::ensureWeightQuant(
     }
     ins->second = std::move(e);
     reservation.release();
-    weightCacheBytes_+=bytes;
+    weightCacheBytes_+=padded;
     ++weightUploads_;
     out=&ins->second.buffer;
     return true;
