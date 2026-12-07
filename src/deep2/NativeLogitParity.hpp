@@ -203,7 +203,8 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
 inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& candidate,
                                      const Thresholds& limits={}) {
     SequenceResult result;
-    if(!reference.Ready()||!candidate.Ready()||reference.Vocabulary()!=candidate.Vocabulary()||
+    if(&reference==&candidate||reference.FramesRead()!=0||candidate.FramesRead()!=0||
+       !reference.Ready()||!candidate.Ready()||reference.Vocabulary()!=candidate.Vocabulary()||
        reference.Positions()!=candidate.Positions()||!ValidThresholds(limits,reference.Vocabulary()))return result;
     result.valid=true;result.passed=true;
     LogitFrame a,b;
@@ -217,6 +218,10 @@ inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& ca
         result.worstAbs=(std::max)(result.worstAbs,r.maxAbs);
         if(!r.valid)result.valid=false;
         if(!r.valid||!r.passed){result.passed=false;if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=i;}
+    }
+    if(!reference.Complete()||!candidate.Complete()) {
+        result.valid=false;result.passed=false;
+        if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=result.positions;
     }
     return result;
 }
