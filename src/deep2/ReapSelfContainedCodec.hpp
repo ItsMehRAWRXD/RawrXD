@@ -1268,6 +1268,11 @@ public:
                 }
                 const uint64_t ud = uniqueDecodes_.load(std::memory_order_relaxed);
                 const uint64_t de = decodeEvents_.load(std::memory_order_relaxed);
+                uint64_t cacheBytesSnapshot = 0;
+                {
+                    std::lock_guard<std::mutex> cacheLock(cacheMutex_);
+                    cacheBytesSnapshot = cacheBytes_;
+                }
                 std::fprintf(stderr,
                     "[REAPSELF_STATS] block_requests=%llu repeated=%llu cache_hits=%llu "
                     "unique_decodes=%llu decode_events=%llu redecode=%llu amp=%.2fx decoded_bytes=%llu "
@@ -1284,7 +1289,7 @@ public:
                     (unsigned long long)entropyAttempts_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyCompletions_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyFallbacks_.load(std::memory_order_relaxed),
-                    (unsigned long long)cacheBytes_,
+                    (unsigned long long)cacheBytesSnapshot,
                     (unsigned long long)cacheBudgetBytes_.load(std::memory_order_relaxed));
                 std::fflush(stderr);
             }
