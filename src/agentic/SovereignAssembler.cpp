@@ -321,6 +321,18 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             emit8(static_cast<uint8_t>(0xC0|((dst&7)<<3)|(src&7))); continue;
         }
         if (mnem == "cmc") { emit8(0xF5); continue; }
+
+        if (mnem == "je" || mnem == "jz" || mnem == "jne" || mnem == "jnz" ||
+            mnem == "ja" || mnem == "jae" || mnem == "jb" || mnem == "jbe" ||
+            mnem == "jg" || mnem == "jge" || mnem == "jl" || mnem == "jle" ||
+            mnem == "jo" || mnem == "jno" || mnem == "js") {
+            static const std::map<std::string,uint8_t> cc = {
+                {"je",0x84},{"jz",0x84},{"jne",0x85},{"jnz",0x85},{"ja",0x87},{"jae",0x83},
+                {"jb",0x82},{"jbe",0x86},{"jg",0x8F},{"jge",0x8D},{"jl",0x8C},{"jle",0x8E},
+                {"jo",0x80},{"jno",0x81},{"js",0x88}};
+            auto it=labels.find(rest); if(it==labels.end()){errorMsg="conditional jump requires an already-defined label: "+rest;return false;}
+            emit8(0x0F); emit8(cc.at(mnem)); int32_t rel=static_cast<int32_t>(it->second)-static_cast<int32_t>(code.size()+4); emit32(rel); continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -554,6 +566,18 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             emit8(static_cast<uint8_t>(0xC0|((dst&7)<<3)|(src&7))); continue;
         }
         if (mnem=="cmc"){ emit8(0xF5); continue;}
+
+        if (mnem=="je" || mnem=="jz" || mnem=="jne" || mnem=="jnz" ||
+            mnem=="ja" || mnem=="jae" || mnem=="jb" || mnem=="jbe" ||
+            mnem=="jg" || mnem=="jge" || mnem=="jl" || mnem=="jle" ||
+            mnem=="jo" || mnem=="jno" || mnem=="js"){
+            static const std::map<std::string,uint8_t> cc = {
+                {"je",0x84},{"jz",0x84},{"jne",0x85},{"jnz",0x85},{"ja",0x87},{"jae",0x83},
+                {"jb",0x82},{"jbe",0x86},{"jg",0x8F},{"jge",0x8D},{"jl",0x8C},{"jle",0x8E},
+                {"jo",0x80},{"jno",0x81},{"js",0x88}};
+            auto it=labels.find(rest); if(it==labels.end()){errorMsg="conditional jump requires an already-defined label: "+rest;return false;}
+            emit8(0x0F); emit8(cc.at(mnem)); int32_t rel=static_cast<int32_t>(it->second)-static_cast<int32_t>(code.size()+4); emit32(rel); continue;
+        }
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
             int id=regId(rest.substr(0,cm)); if(id<0){errorMsg="mov: bad reg";return false;}
