@@ -263,6 +263,21 @@ public:
     size_t prefetchAfter(TensorId id, size_t count, Backend backend);
     bool canExecute(TensorId id, Backend backend) const;
     Residency preferredResidency(Backend backend) const;
+    bool applyPressurePolicy(double ramHigh, double vramHigh);
+    size_t spillCleanToNVMe(size_t targetBytes);
+    size_t demoteGPUToRAM(size_t targetBytes);
+    size_t freeRAMBytes() const;
+    size_t freeVRAMBytes() const;
+    bool reserveRAM(size_t bytes) const;
+    bool reserveVRAM(size_t bytes) const;
+    bool admit(TensorId id, Backend backend) const;
+    bool admitWindow(const std::vector<TensorId>& ids, Backend backend) const;
+    size_t windowBytes(const std::vector<TensorId>& ids) const;
+    std::vector<TensorId> lruOrder(Residency tier) const;
+    std::vector<TensorId> dirtyTensorIds() const;
+    std::vector<TensorId> cleanTensorIds() const;
+    size_t cleanResidentBytes(Residency tier) const;
+    size_t dirtyResidentBytes(Residency tier) const;
 
 private:
     struct TensorEntry {
