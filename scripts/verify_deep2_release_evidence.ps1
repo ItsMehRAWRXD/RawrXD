@@ -1,4 +1,5 @@
-# Fail-closed Deep2 release evidence admission. No certification is synthesized.
+# Fail-closed, revision-bound Deep2 release evidence verification.
+# This script verifies provided receipts; it never manufactures PASS evidence.
 [CmdletBinding()]
 param(
     [string]$Manifest = (Join-Path $PSScriptRoot '../src/deep2/Deep2ProductionManifest.json'),
@@ -9,17 +10,26 @@ $ErrorActionPreference = 'Stop'
 $errors = [System.Collections.Generic.List[string]]::new()
 
 try {
-    if ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or $ExpectedCommitSha -match '^0+$') {
-        throw 'expected source revision must be a full 40-character SHA'
+    # A caller MUST select the exact source revision being certified.
+    if ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or
+        $ExpectedCommitSha -match '^0+$') {
+        throw 'expected source revision must be a nonzero, full 40-character SHA'
     }
     if (-not (Test-Path -LiteralPath $Manifest -PathType Leaf)) {
         throw "missing production manifest: $Manifest"
     }
-    $manifestItem=Get-Item -LiteralPath $Manifest
-    if ($manifestItem.Length -le 0 -or $manifestItem.Length -gt 16777216 -or ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'invalid production manifest file' }
+    $manifestItem = Get-Item -LiteralPath $Manifest
+    if ($manifestItem.Length -le 0 -or $manifestItem.Length -gt 16777216 -or
+        ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'invalid production manifest file'
+    }
     $config = Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json
+    if ($null -eq $config.certification -or $null -eq $config.certification.tests) {
+        throw 'missing certification test inventory'
+    }
     $required = @($config.certification.tests)
-    if ($required.Count -eq 0 -or [int]$config.certification.required_pass -ne $required.Count) {
+    if ($required.Count -eq 0 -or
+        [int]$config.certification.required_pass -ne $required.Count) {
         throw 'certification test count and required_pass do not match'
     }
     if (@($required | Sort-Object -Unique).Count -ne $required.Count) {
@@ -28,8 +38,11 @@ try {
     if (-not (Test-Path -LiteralPath $EvidenceDir -PathType Container)) {
         throw "missing evidence directory: $EvidenceDir"
     }
-    if ((Get-Item -LiteralPath $EvidenceDir).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'redirected evidence directory' }
-    $sourceRevision = $null
+    $evidenceItem = Get-Item -LiteralPath $EvidenceDir
+    if ($evidenceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'redirected evidence directory'
+    }
+
     foreach ($name in $required) {
         if ($name -cnotmatch '^[a-zA-Z0-9_-]+$') {
             $errors.Add("unsafe certification test name: $name")
@@ -42,29 +55,28 @@ try {
         }
         try {
             $receiptItem = Get-Item -LiteralPath $receiptPath
-            if ($receiptItem.Length -le 0 -or $receiptItem.Length -gt 1048576 -or ($receiptItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'invalid receipt file' }
+            if ($receiptItem.Length -le 0 -or $receiptItem.Length -gt 1048576 -or
+                ($receiptItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'invalid receipt file'
+            }
             $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
             if ($receipt.test -cne $name -or $receipt.result -cne 'PASS') {
                 throw 'wrong test name or non-PASS result'
             }
             $revision = [string]$receipt.commit_sha
-            if ($revision -cnotmatch '^[0-9a-fA-F]{40}$' -or $revision -match '^0+$') {
-                throw 'missing full source revision'
-            }
-            if ($ExpectedCommitSha -and $revision -ine $ExpectedCommitSha) {
+            if ($revision -cnotmatch '^[0-9a-fA-F]{40}$' -or
+                $revision -match '^0+$' -or $revision -ine $ExpectedCommitSha) {
                 throw 'receipt source revision does not match expected commit'
             }
-            if ($null -eq $sourceRevision) { $sourceRevision = $revision.ToLowerInvariant() }
-            elseif ($sourceRevision -cne $revision.ToLowerInvariant()) {
-                throw 'mixed source revisions in certification receipts'
-            }
             $expectedHash = [string]$receipt.artifact_sha256
-            if ($expectedHash -cnotmatch '^[0-9a-fA-F]{64}$' -or $expectedHash -match '^0+$') {
+            if ($expectedHash -cnotmatch '^[0-9a-fA-F]{64}$' -or
+                $expectedHash -match '^0+$') {
                 throw 'invalid artifact SHA-256'
             }
             $artifact = [string]$receipt.artifact
             if ($artifact -cnotmatch '^[a-zA-Z0-9_.-]+$' -or
-                $artifact.EndsWith('.') -or $artifact -eq '.' -or $artifact -eq '..' -or
+                $artifact -eq '.' -or $artifact -eq '..' -or
+                $artifact.EndsWith('.') -or
                 $artifact -imatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$') {
                 throw 'unsafe or missing artifact basename'
             }
@@ -73,7 +85,10 @@ try {
                 throw 'receipt artifact missing'
             }
             $item = Get-Item -LiteralPath $artifactPath
-            if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'empty or redirected receipt artifact' }
+            if ($item.Length -le 0 -or
+                ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'empty or redirected receipt artifact'
+            }
             if ($null -eq $receipt.PSObject.Properties['artifact_bytes']) {
                 throw 'receipt missing explicit artifact byte count'
             }
@@ -82,7 +97,15 @@ try {
                 [uint64]$declaredBytes -ne [uint64]$item.Length) {
                 throw 'receipt artifact byte count mismatch'
             }
+            $previousLength = $item.Length
+            $previousWrite = $item.LastWriteTimeUtc
             $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
+            $after = Get-Item -LiteralPath $artifactPath
+            if ($after.Length -ne $previousLength -or
+                $after.LastWriteTimeUtc -ne $previousWrite -or
+                ($after.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'artifact changed during verification'
+            }
             if ($actualHash -ine $expectedHash) {
                 throw 'receipt artifact hash mismatch'
             }

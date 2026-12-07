@@ -16,11 +16,17 @@ on:
       - 'tests/deep2/native_logit_parity_test.cpp'
       - 'src/deep2/NativeLogit*.hpp'
       - 'src/deep2/OutOfCoreRuntime.*'
+      - 'src/deep2/ResidencyManager.*'
+      - 'src/deep2/ResidencyCounters.hpp'
       - 'Launch_RawrXD_IDE.bat'
       - 'scripts/test_startup_launcher.ps1'
       - 'STARTUP.ps1'
       - 'scripts/test_startup_fallback.ps1'
       - 'src/deep2/ModelFit.hpp'
+      - 'src/deep2/HostHardwareProbe.hpp'
+      - 'src/deep2/MlaCertAuthority.hpp'
+      - 'tests/reap_selfcontained_codec_test.cpp'
+      - 'tests/deep2/residency_manager_regression.cpp'
       - 'src/deep2/BeaconismResidency.h'
       - 'STARTUP.bat'
       - 'Launch-RawrXD.ps1'
@@ -31,6 +37,8 @@ on:
       - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_launcher_compatibility.ps1'
+      - 'scripts/gui_acceptance.ps1'
+      - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -40,7 +48,12 @@ on:
       - 'scripts/check_ide_source_encoding.ps1'
       - 'scripts/test_ide_source_encoding.ps1'
       - 'scripts/test_deep2_release_evidence.ps1'
+      - 'scripts/test_release_integrity_revision.ps1'
+      - 'scripts/release_integrity.ps1'
+      - 'src/ide_window.cpp'
       - '.github/workflows/closure-wave-contracts.yml'
+  workflow_dispatch:
+    # Deliberate, immutable-SHA verification independent of rapid branch pushes.
   pull_request:
     paths:
       - 'src/deep2/**'
@@ -52,6 +65,10 @@ on:
       - 'STARTUP.ps1'
       - 'scripts/test_startup_fallback.ps1'
       - 'src/deep2/ModelFit.hpp'
+      - 'src/deep2/HostHardwareProbe.hpp'
+      - 'src/deep2/MlaCertAuthority.hpp'
+      - 'tests/reap_selfcontained_codec_test.cpp'
+      - 'tests/deep2/residency_manager_regression.cpp'
       - 'src/deep2/BeaconismResidency.h'
       - 'STARTUP.bat'
       - 'Launch-RawrXD.ps1'
@@ -62,6 +79,8 @@ on:
       - 'scripts/test_startup_default_fallback.ps1'
       - 'scripts/test_canonical_launcher.ps1'
       - 'scripts/test_launcher_compatibility.ps1'
+      - 'scripts/gui_acceptance.ps1'
+      - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -69,6 +88,12 @@ on:
       - 'tests/reap_tensor_bounds_test.cpp'
       - 'scripts/verify_deep2_release_evidence.ps1'
       - 'scripts/check_ide_source_encoding.ps1'
+# Preserve explicitly requested release verification, even if newer
+# commits land. Push/PR supersession can still cancel obsolete runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   native-contracts:
     strategy:
@@ -83,7 +108,7 @@ jobs:
       - name: Build contracts
         run: cmake --build build/closure-wave --config Release --parallel 2
       - name: Run contracts
-        run: ctest --test-dir build/closure-wave -C Release --output-on-failure --output-junit closure-results.xml
+        run: ctest --test-dir build/closure-wave -C Release --output-on-failure --no-tests=error --output-junit closure-results.xml
       - name: Retain revision-bound contract results
         if: always()
         uses: actions/upload-artifact@v4
@@ -92,7 +117,7 @@ jobs:
           path: |
             build/closure-wave/closure-results.xml
             build/closure-wave/Testing/Temporary/LastTest.log
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Verify historical startup launcher (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -109,15 +134,43 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test_launcher_compatibility.ps1
+      - name: Verify interactive GUI acceptance cannot falsely certify skipped tests
+        shell: pwsh
+        run: ./scripts/test_gui_acceptance_gate.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
       - name: Exercise IDE encoding negative controls
         shell: pwsh
         run: ./scripts/test_ide_source_encoding.ps1
+      - name: Parse critical release and launcher PowerShell scripts
+        shell: pwsh
+        run: |
+          foreach ($script in @(
+            './scripts/verify_deep2_release_evidence.ps1',
+            './scripts/release_integrity.ps1',
+            './scripts/test_deep2_release_evidence.ps1',
+            './scripts/test_release_integrity_revision.ps1',
+            './scripts/test_startup_launcher.ps1',
+            './scripts/test_canonical_launcher.ps1',
+            './STARTUP.ps1'
+          )) {
+            $tokens = $null
+            $parseErrors = $null
+            $file = (Resolve-Path -LiteralPath $script).ProviderPath
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $file, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($null -ne $parseErrors -and $parseErrors.Count -gt 0) {
+              throw ("PowerShell parse failure in " + $script + ": " +
+                ($parseErrors | ForEach-Object { $_.Message } | Out-String))
+            }
+          }
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Exercise source-bound release artifact and receipt controls
+        shell: pwsh
+        run: ./scripts/test_release_integrity_revision.ps1
       - name: Exercise historical fallback precedence
         shell: pwsh
         run: ./scripts/test_startup_fallback.ps1

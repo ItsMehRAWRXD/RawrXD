@@ -27,6 +27,9 @@ foreach(test_name IN ITEMS
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
 
+find_package(Threads REQUIRED)
+target_link_libraries(reap_selfcontained_codec_test PRIVATE Threads::Threads)
+
 add_executable(arch_witness_regression
     arch_witness_regression.cpp
     "${RAWRXD_REPO_ROOT}/src/deep2/ArchCertAuthority.cpp"
@@ -34,7 +37,7 @@ add_executable(arch_witness_regression
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
 
-foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression)
+foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression beaconism_prediction_regression)
     add_executable(${test_name} "${CMAKE_CURRENT_LIST_DIR}/${test_name}.cpp")
     target_include_directories(${test_name} PRIVATE "${RAWRXD_REPO_ROOT}/src")
     add_test(NAME ${test_name} COMMAND ${test_name})
@@ -54,9 +57,17 @@ add_test(NAME outofcore_restore_regression COMMAND outofcore_restore_regression)
 add_executable(native_logit_parity_test "${RAWRXD_REPO_ROOT}/tests/deep2/native_logit_parity_test.cpp")
 target_include_directories(native_logit_parity_test PRIVATE "${RAWRXD_REPO_ROOT}/src/deep2")
 add_test(NAME native_logit_parity_test COMMAND native_logit_parity_test)
+# Independent, executable CPU/native logit comparison probe.
+add_executable(deep2_capture_parity_cli deep2_capture_parity_cli.cpp)
+target_include_directories(deep2_capture_parity_cli PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_capture_parity_cli_selftest
+    COMMAND deep2_capture_parity_cli --selftest)
+
 
 # Real residency manager lifecycle, coalescing, and concurrent lease contracts.
 find_package(Threads REQUIRED)
+target_link_libraries(beaconism_completion_regression PRIVATE Threads::Threads)
+set_tests_properties(beaconism_completion_regression PROPERTIES TIMEOUT 60)
 add_executable(deep2_residency_manager_regression
     "${RAWRXD_REPO_ROOT}/tests/deep2/residency_manager_regression.cpp"
     "${RAWRXD_REPO_ROOT}/src/deep2/ResidencyManager.cpp")
@@ -67,3 +78,31 @@ if(MSVC)
 endif()
 add_test(NAME deep2_residency_manager_regression COMMAND deep2_residency_manager_regression)
 set_tests_properties(deep2_residency_manager_regression PROPERTIES TIMEOUT 60)
+
+# Exercise the new bounded, epoch-qualified asynchronous lease API.
+add_executable(residency_async_regression residency_async_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/ResidencyManager.cpp")
+target_include_directories(residency_async_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_link_libraries(residency_async_regression PRIVATE Threads::Threads)
+if(MSVC)
+    target_compile_options(residency_async_regression PRIVATE /EHsc)
+endif()
+add_test(NAME residency_async_regression COMMAND residency_async_regression)
+set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
+
+# Native debugger exception policy is portable; Win32 continues faults as NOT_HANDLED.
+add_executable(debug_exception_policy_regression debug_exception_policy_regression.cpp)
+target_include_directories(debug_exception_policy_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME debug_exception_policy_regression COMMAND debug_exception_policy_regression)
+
+# SSM certification evidence must fail visibly rather than silently truncate.
+add_executable(ssm_probe_overflow_regression
+    ssm_probe_overflow_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/SsmCertProbe.cpp")
+target_include_directories(ssm_probe_overflow_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regression)
+
+# Compile/ODR guard: no competing inline AcquireAsync implementation.
+add_test(NAME residency_one_definition
+    COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")

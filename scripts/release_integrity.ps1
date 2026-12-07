@@ -6,10 +6,14 @@
 param(
   [string]$Manifest = (Join-Path $PSScriptRoot "..\evidence\release_manifest.json"),
   [string]$ArtifactsDir = (Join-Path $PSScriptRoot "..\build\bin\Release"),
-  [string]$ReceiptsDir = (Join-Path $PSScriptRoot "..\evidence\RECEIPTS_2026-11-25")
+  [string]$ReceiptsDir = (Join-Path $PSScriptRoot "..\evidence\RECEIPTS_2026-11-25"),
+  [string]$ExpectedCommitSha = $env:GITHUB_SHA
 )
 $ErrorActionPreference = 'Stop'
 $fail = @()
+if ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or $ExpectedCommitSha -match '^0+$') {
+  $fail += 'Missing or invalid source revision binding'
+}
 foreach ($root in @($ArtifactsDir, $ReceiptsDir)) {
   if (!(Test-Path -LiteralPath $root -PathType Container)) { $fail += "MISSING directory: $root"; continue }
   if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { $fail += "REDIRECTED directory: $root" }
@@ -21,6 +25,10 @@ if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
   if ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected release manifest' }
   if ($manifestItem.Length -le 0 -or $manifestItem.Length -gt 16777216) { throw 'Invalid release manifest size' }
   $m = Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json
+  $revision = [string]$m.commit_sha
+  if ($revision -cnotmatch '^[0-9a-fA-F]{40}$' -or $revision -ine $ExpectedCommitSha) {
+    $fail += 'RELEASE manifest revision does not match expected commit'
+  }
   if ($null -eq $m.artifacts -or @($m.artifacts).Count -eq 0) { $fail += 'EMPTY artifact inventory' }
   $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
   foreach ($a in $m.artifacts) {
@@ -63,7 +71,7 @@ $certified = 0   # authoritative: no gate promoted
 if ($certified -ne 0) { $fail += "CERTIFIED != 0 without evidence" }
 
 # 4) Result.
-if ($fail.Count -eq 0) { Write-Host "RELEASE_INTEGRITY: PASS (hashes+receipts OK; CERTIFIED=0 HELD)"; exit 0 }
+if ($fail.Count -eq 0) { Write-Host "RELEASE_INTEGRITY: EVIDENCE_VALID_CERTIFICATION_HELD (CERTIFIED=0)"; exit 0 }
 else {
   Write-Host "RELEASE_INTEGRITY: FAIL (fail-closed)"
   $fail | ForEach-Object { Write-Host "  - $_" }

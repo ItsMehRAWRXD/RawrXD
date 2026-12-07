@@ -31,10 +31,11 @@ struct BeaconLedger {
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
     void reset() noexcept {
-        // Drop owned buffers as well as the logical session entries.
-        for (uint32_t i=0; i<256; ++i) {
-            std::string{}.swap(kv[i].key);
-            std::string{}.swap(kv[i].value);
+        // Drop owned evidence storage, not just the logical entry count.
+        // The receipt must not retain stale values across model sessions.
+        for (auto& entry : kv) {
+            std::string{}.swap(entry.key);
+            std::string{}.swap(entry.value);
         }
         count = 0;
         overflow = false;
@@ -43,20 +44,35 @@ struct BeaconLedger {
 
     static bool validField(const char* value, bool keyField) noexcept {
         if (!value || (keyField && !*value)) return false;
+        std::size_t length = 0;
         for (const unsigned char* p =
                  reinterpret_cast<const unsigned char*>(value); *p; ++p) {
-            if (*p < 0x20 || *p == 0x7f || (keyField && *p == '='))
+            if (++length > (keyField ? 128u : 4096u) ||
+                *p < 0x20 || *p == 0x7f || (keyField && *p == '='))
                 return false;
         }
         return true;
+    }
+
+    static bool reservedField(const char* key) noexcept {
+        if (!key) return false;
+        const auto prefix = [key](const char* reserved) {
+            for (std::size_t i = 0; reserved[i]; ++i) {
+                const auto c = static_cast<unsigned char>(key[i]);
+                if (!c) return false;
+                const auto folded = (c >= 'a' && c <= 'z') ? c - ('a'-'A') : c;
+                if (folded != static_cast<unsigned char>(reserved[i])) return false;
+            }
+            return true;
+        };
+        return prefix("BEACON_LEDGER_") || prefix("BEACONISM_FINDINGS_");
     }
 
     void set(const char* key, const char* value) {
         // Emit() is a line-oriented evidence protocol. Forbid all C0/DEL
         // controls and separator-injected names, not just newline variants.
         if (!validField(key, true) || !validField(value, false) ||
-            std::strncmp(key, "BEACON_LEDGER_", 14) == 0 ||
-            std::strncmp(key, "BEACONISM_FINDINGS_", 19) == 0) {
+            reservedField(key)) {
             // These names are emitted by the attestation protocol itself.
             // Callers cannot forge/overwrite their integrity or footer lines.
             invalidInput = true;
@@ -138,15 +154,19 @@ struct BeaconReport {
                      overflow(false), invalidInput(false) {}
 
     void reset() noexcept {
-        for (uint32_t i=0; i<256; ++i) {
-            std::string{}.swap(findings[i].code);
-            std::string{}.swap(findings[i].key);
-            std::string{}.swap(findings[i].expected);
-            std::string{}.swap(findings[i].message);
-            findings[i].kind=BeaconKind::Info;
+        for (auto& finding : findings) {
+            std::string{}.swap(finding.code);
+            std::string{}.swap(finding.key);
+            std::string{}.swap(finding.expected);
+            std::string{}.swap(finding.message);
+            finding.kind = BeaconKind::Info;
         }
-        count=missing=illegal=blocked=0;
-        overflow=invalidInput=false;
+        count = 0;
+        missing = 0;
+        illegal = 0;
+        blocked = 0;
+        overflow = false;
+        invalidInput = false;
     }
 
     void add(

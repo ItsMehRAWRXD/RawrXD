@@ -1,5 +1,8 @@
 #include "deep2/BeaconismResidency.h"
 #include <cstdio>
+#include <thread>
+#include <vector>
+#include <atomic>
 int main() {
     using namespace Deep2::Beaconism;
     ResidencyScheduler scheduler;
@@ -7,6 +10,22 @@ int main() {
     BlockId a{1,0}, b{1,1};
     int failures=0;
     auto check=[&](bool ok,const char* n){if(!ok){std::fprintf(stderr,"FAIL %s\n",n);++failures;}};
+    // BEA-01 / BEA-02: unbound source/package identities may not alias
+    // another model's resident data or predictor history.
+    ResidencyScheduler unbound;
+    check(unbound.configureHostBudget(4096),"unbound budget");
+    const BlockId invalid{0,77};
+    uint64_t rejectedGeneration=1234;
+    check(unbound.admit(invalid,128,-1,&rejectedGeneration,true)==-2 &&
+          rejectedGeneration==0,"unbound package identity rejected");
+    check(unbound.hostResidentBytes()==0 && unbound.residentBytes()==0,
+          "unbound identity leaves no residency accounting");
+    check(!unbound.locate(invalid).found,"unbound identity never becomes observable");
+    check(unbound.recordAccess(invalid)==0,"unbound predictor cannot retain transition");
+    check(unbound.admit(a,128,-1,&rejectedGeneration,true)==-1 &&
+          rejectedGeneration!=0,"bound package identity admitted");
+    check(unbound.releaseTemporaryHost(a,rejectedGeneration),
+          "bound package identity fully released");
     check(scheduler.admit(a,4096,0)==0,"initial admission");
     auto old=scheduler.locate(a);
     check(old.found && old.generation!=0,"generation observed");
@@ -52,5 +71,84 @@ int main() {
     check(mixed.admit(b,4096,0)==0,"normal GPU admission remains available");
     check(mixed.admit(b,4096,-1,&rejected,true)==-2&&rejected==0,"host-only cannot retain GPU identity");
     mixed.releaseGeneration(b,mixed.locate(b).generation);
+    ResidencyScheduler concurrent;
+    check(concurrent.configureHostBudget(256),"concurrent reservation budget");
+    std::atomic<int> mismatches{0};
+    std::vector<std::thread> workers;
+    for(int worker=0;worker<4;++worker){
+        workers.emplace_back([&,worker]{
+            for(int iteration=0;iteration<512;++iteration){
+                const BlockId id{static_cast<uint64_t>(100+worker),0};
+                uint64_t epoch=0;
+                if(concurrent.admit(id,64,-1,&epoch,true)!=-1||epoch==0||
+                   !concurrent.releaseTemporaryHost(id,epoch))++mismatches;
+            }
+        });
+    }
+    for(auto& thread:workers)thread.join();
+    check(mismatches.load()==0,"2048 generation-qualified concurrent reservations");
+    check(concurrent.hostResidentBytes()==0&&concurrent.residentBytes()==0,
+          "no reservations after concurrent retirement");
+    // Kicker B05: 15 coherent host/GPU accounting snapshot assertions.
+    ResidencyScheduler observed;
+    observed.addDevice("snapshot gpu",4096,0);
+    check(observed.configureHostBudget(4096),"snapshot configure host");
+    auto before=observed.accountingSnapshot();
+    check(before.reconciled && before.blocks==0,"snapshot initial consistency");
+    check(before.hostBytes==0 && before.deviceBytes.size()==1,"snapshot initial tiers");
+    uint64_t hgen=0,ggen=0;
+    check(observed.admit(a,1024,-1,&hgen,true)==-1 && hgen!=0,"snapshot host admission");
+    auto residentHost=observed.accountingSnapshot();
+    check(residentHost.reconciled && residentHost.hostBytes==1024,"snapshot host bytes");
+    check(residentHost.blocks==1 && residentHost.retainedConsumers==1,"snapshot retained host");
+    check(observed.admit(b,2048,0,&ggen)==0 && ggen!=0,"snapshot GPU admission");
+    auto both=observed.accountingSnapshot();
+    check(both.reconciled && both.deviceBytes[0]==2048,"snapshot GPU bytes");
+    check(both.blocks==2 && both.retainedConsumers==2,"snapshot both retained");
+    check(observed.setPendingGeneration(b,ggen),"snapshot pending GPU transfer");
+    auto pending=observed.accountingSnapshot();
+    check(pending.pendingBlocks==1 && pending.reconciled,"snapshot pending reservation");
+    check(observed.releaseGeneration(b,ggen),"snapshot release GPU consumer");
+    check(observed.accountingSnapshot().retainedConsumers==1,"snapshot pending retains allocation");
+    check(observed.completeGeneration(b,ggen),"snapshot completion acknowledged");
+    check(observed.retireGeneration(b,ggen),"snapshot completed GPU retired");
+    check(observed.releaseTemporaryHost(a,hgen),"snapshot host retired");
+    auto empty=observed.accountingSnapshot();
+    check(empty.reconciled && empty.blocks==0 && empty.hostBytes==0 &&
+          empty.deviceBytes[0]==0 && empty.pendingBlocks==0 && empty.retainedConsumers==0,
+          "snapshot all charges reconciled");
+    ResidencyScheduler decayed;
+    check(decayed.configureHostBudget(128),"decay configure host");
+    uint64_t first=0,second=0;
+    const BlockId reused{55,9};
+    check(decayed.admit(reused,64,-1,&first,true)==-1&&first!=0,"decay first generation");
+    check(decayed.releaseGeneration(reused,first),"decay first release");
+    check(!decayed.retireDecayedGeneration(reused,first,UINT64_MAX,false),"decay requires physical retirement");
+    check(decayed.retireDecayedGeneration(reused,first,UINT64_MAX,true),"decay first generation retirement");
+    check(decayed.admit(reused,64,-1,&second,true)==-1&&second>first,"decay re-admit generation");
+    check(decayed.releaseGeneration(reused,second),"decay second release");
+    check(!decayed.retireDecayedGeneration(reused,first,UINT64_MAX,true)&&
+          decayed.hostResidentBytes()==64,"stale decay receipt cannot retire new generation");
+    check(decayed.retireDecayedGeneration(reused,second,UINT64_MAX,true)&&
+          decayed.hostResidentBytes()==0,"current decay receipt retires exactly one reservation");
+    ResidencyScheduler batch;
+    check(batch.configureHostBudget(256),"batch host budget");
+    uint64_t gA=0,gB=0;
+    check(batch.admit(a,64,-1,&gA,true)==-1,"batch first admission");
+    check(batch.admit(b,64,-1,&gB,true)==-1,"batch second admission");
+    check(batch.releaseGeneration(a,gA)&&batch.releaseGeneration(b,gB),
+          "batch retired references but retained residency");
+    const std::vector<ResidencyScheduler::RetiredFragment> duplicate{
+        {a,gA},{a,gA}
+    };
+    check(!batch.collapseRetired({}),"empty batch cannot claim a retirement");
+    check(!batch.collapseRetired(duplicate),"duplicate batch identifiers rejected");
+    check(batch.hostResidentBytes()==128,"duplicate rejection changes no accounting");
+    check(!batch.collapseRetired({{a,gA},{b,gB+1}}),
+          "wrong-generation batch rejected transactionally");
+    check(batch.hostResidentBytes()==128,"wrong generation leaves both reservations intact");
+    check(batch.collapseRetired({{a,gA},{b,gB}}),"two valid retirements committed");
+    check(batch.hostResidentBytes()==0&&batch.residentBytes()==0,
+          "batch retirement clears complete accounting");
     return failures?1:0;
 }

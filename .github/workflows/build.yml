@@ -23,6 +23,12 @@ on:
           - linux
           - all
 
+# Keep pinned manual release-build campaigns running even as teammates
+# continue pushing to the closure branch. Only obsolete push/PR runs cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   # ============================================================
   # Windows Build (MSVC) + Smoke Tests
@@ -120,7 +126,7 @@ jobs:
         run: |
           $failed = @()
           if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
-          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
+          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_startup_default_fallback.ps1','scripts/test_verify_native_binary.ps1','scripts/test_deep2_release_evidence.ps1','scripts/test_release_ledger_integrity.ps1')) {
             pwsh -NoProfile -File $script
             if ($LASTEXITCODE -ne 0) { $failed += $script }
           }
@@ -157,6 +163,13 @@ jobs:
             exit 1
           }
       
+
+      - name: Verify real launcher-selected native PE
+        if: matrix.config == 'Release' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/test_real_launcher_binary.ps1 -BuildDir "build_${{ matrix.config }}_${{ matrix.arch }}" -Arch x64 -Mode ide
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Build Artifact
         if: matrix.config == 'Release'

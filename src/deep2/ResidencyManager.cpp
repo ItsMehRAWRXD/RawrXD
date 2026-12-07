@@ -88,6 +88,50 @@ void ResidencyManager::StopPrefetch() noexcept
     pendingPrefetchKeys_.clear();
 }
 
+std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name)
+{
+    auto promise = std::make_shared<std::promise<ResidencyLease>>();
+    auto result = promise->get_future();
+    uint64_t epoch = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!initialized_ || sources_.find(name) == sources_.end()) {
+            promise->set_value(ResidencyLease{});
+            return result;
+        }
+        epoch = lifecycleEpoch_;
+    }
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    prefetchFutures_.erase(
+        std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
+            [](std::future<void>& task) {
+                if (!task.valid()) return true;
+                if (task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+                try { task.get(); }
+                catch (...) { ResidencyCounters::OnResidencyError(); }
+                return true;
+            }), prefetchFutures_.end());
+    if (prefetchClosing_ || prefetchFutures_.size() >= MaxPrefetchTasks) {
+        promise->set_value(ResidencyLease{});
+        return result;
+    }
+    try {
+        prefetchFutures_.reserve(prefetchFutures_.size() + 1);
+        prefetchFutures_.push_back(std::async(std::launch::async,
+            [this, name, epoch, promise] {
+                try { promise->set_value(AcquireLeaseForEpoch(name, epoch)); }
+                catch (...) {
+                    ResidencyCounters::OnResidencyError();
+                    promise->set_exception(std::current_exception());
+                }
+            }));
+    } catch (...) {
+        ResidencyCounters::OnResidencyError();
+        promise->set_exception(std::current_exception());
+    }
+    return result;
+}
+
 bool ResidencyManager::PrefetchAsync(const std::string& name)
 {
     uint64_t epoch = 0;
@@ -169,6 +213,11 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
         config.maxResidentBytes == 0)
         return false;
     config_ = config;
+    // Reopen asynchronous admissions only after a validated new initialization.
+    {
+        std::lock_guard<std::mutex> prefetchLock(prefetchMutex_);
+        prefetchClosing_ = false;
+    }
     // A new initialization starts a fresh accounting session.
     currentResidentBytes_ = 0;
     peakResidentBytes_ = 0;
@@ -185,6 +234,9 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
 
 void ResidencyManager::Shutdown()
 {
+    // Join manager-owned work before unmapping storage; do not hold mutex_
+    // while futures wait for workers that require it.
+    StopPrefetch();
     // Destroy external source owners only after the manager mutex is released.
     decltype(sources_) removedSources;
     DeferredResidencyCallbacks observers;
@@ -200,6 +252,11 @@ void ResidencyManager::Shutdown()
     }
     if (activeLeases > 0)
     {
+        // A blocked explicit shutdown must leave the manager usable.
+        {
+            std::lock_guard<std::mutex> prefetchLock(prefetchMutex_);
+            prefetchClosing_ = false;
+        }
         fprintf(stderr, "[ResidencyManager] SHUTDOWN_BLOCKED: %zu active leases\n", activeLeases);
         return;
     }

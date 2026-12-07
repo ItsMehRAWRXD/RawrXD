@@ -94,7 +94,8 @@ inline Result Compare(const std::vector<float>& reference,
         const double a = reference[i];
         const double b = candidate[i];
         if (!std::isfinite(a) || !std::isfinite(b)) {
-            // Invalid input must not expose a partial distribution metric.
+            // Do not leak partial RMS or absolute-error metrics into an
+            // invalid parity receipt after a late nonfinite logit.
             Result invalid{};
             invalid.count = result.count;
             invalid.worstToken = i;
@@ -171,6 +172,11 @@ struct SequenceResult {
     bool passed = false;
     std::size_t positions = 0;
     std::size_t firstFailure = (std::numeric_limits<std::size_t>::max)();
+    // First failing token and the location of the largest finite difference.
+    // A malformed frame/shape has no attributable token (max sentinel).
+    std::size_t firstFailureToken = (std::numeric_limits<std::size_t>::max)();
+    std::size_t worstPosition = (std::numeric_limits<std::size_t>::max)();
+    std::size_t worstToken = (std::numeric_limits<std::size_t>::max)();
     double worstAbs = 0.0;
 };
 
@@ -192,11 +198,19 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
     for (std::size_t i = 0; i < reference.size(); ++i) {
         const auto r = Compare(reference[i], candidate[i], limits);
         ++result.positions;
-        result.worstAbs = (std::max)(result.worstAbs, r.maxAbs);
+        if (result.worstPosition == (std::numeric_limits<std::size_t>::max)() ||
+            r.maxAbs > result.worstAbs) {
+            result.worstAbs = r.maxAbs;
+            result.worstPosition = i;
+            result.worstToken = r.worstToken;
+        }
         if (!r.valid || reference[i].size() != vocabulary) result.valid = false;
         if (!r.passed || !r.valid || reference[i].size() != vocabulary) {
             result.passed = false;
-            if (result.firstFailure == (std::numeric_limits<std::size_t>::max)()) result.firstFailure = i;
+            if (result.firstFailure == (std::numeric_limits<std::size_t>::max)()) {
+                result.firstFailure = i;
+                result.firstFailureToken = r.worstToken;
+            }
         }
     }
     return result;
@@ -218,9 +232,20 @@ inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& ca
             return result;
         }
         const auto r=Compare(a.values,b.values,limits);++result.positions;
-        result.worstAbs=(std::max)(result.worstAbs,r.maxAbs);
+        if(result.worstPosition==(std::numeric_limits<std::size_t>::max)() ||
+           r.maxAbs>result.worstAbs) {
+            result.worstAbs=r.maxAbs;
+            result.worstPosition=i;
+            result.worstToken=r.worstToken;
+        }
         if(!r.valid)result.valid=false;
-        if(!r.valid||!r.passed){result.passed=false;if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=i;}
+        if(!r.valid||!r.passed) {
+            result.passed=false;
+            if(result.firstFailure==(std::numeric_limits<std::size_t>::max)()) {
+                result.firstFailure=i;
+                result.firstFailureToken=r.worstToken;
+            }
+        }
     }
     if(!reference.Complete()||!candidate.Complete()) {
         result.valid=false;result.passed=false;

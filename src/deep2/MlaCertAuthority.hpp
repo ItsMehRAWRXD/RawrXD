@@ -97,13 +97,12 @@ inline void NoteCompleteSuccess(const MlaCompleteStats& st, const float* out,
         finite = 0;
     }
     W().outputFinite = finite;
-    W().outputShapeValid = (n > 0) ? 1 : 0;
-    if (st.ropeApplied && st.softmaxFinite && st.kvCacheWrite && st.kvCacheRead &&
-        finite && n > 0 && W().unsafeMlaUsed.load() == 0 &&
-        W().fallbackAttentionUsed.load() == 0) {
-        W().mlaCertified = 1;
-        W().productionDecodePath = 1;
-    }
+    W().outputShapeValid = (out && n > 0) ? 1 : 0;
+    const int complete = st.ropeApplied && st.softmaxFinite && st.kvCacheWrite &&
+        st.kvCacheRead && finite && out && n > 0 && !W().unsafeMlaUsed.load() &&
+        !W().fallbackAttentionUsed.load();
+    W().mlaCertified = complete;
+    W().productionDecodePath = complete;
 }
 
 inline bool ProductSealPass() {
@@ -179,10 +178,8 @@ inline void NoteExecCompleteSuccess(bool outputFinite, bool outputShapeValid,
     w.residualMetrics = residual ? 1 : 0;
     w.outputFinite = outputFinite ? 1 : 0;
     w.outputShapeValid = outputShapeValid ? 1 : 0;
-    if (outputFinite && outputShapeValid && !w.fallbackUsed.load() &&
-        !w.unsafeUsed.load()) {
-        w.productionDecodePath = 1;
-    }
+    w.productionDecodePath = (outputFinite && outputShapeValid && kvWrite && kvRead &&
+        route && residual && !w.fallbackUsed.load() && !w.unsafeUsed.load()) ? 1 : 0;
 }
 
 // Architecture-aware execution seal.  MLA architectures must earn the strict

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <limits>
 
 namespace Deep2 {
 namespace SsmCert {
@@ -15,6 +16,10 @@ std::mutex& mutex() {
 bool& enabledFlag() {
     static bool e = false;
     return e;
+}
+bool& overflowFlag() {
+    static bool flagged = false;
+    return flagged;
 }
 std::uint32_t& seqCounter() {
     static std::uint32_t s = 0;
@@ -95,6 +100,11 @@ bool enabled() {
 void clear() {
     std::lock_guard<std::mutex> lock(mutex());
     frames().clear();
+    overflowFlag() = false;
+}
+bool overflowed() {
+    std::lock_guard<std::mutex> lock(mutex());
+    return overflowFlag();
 }
 
 void resetSeq() {
@@ -109,6 +119,10 @@ std::uint32_t seqStep() {
 
 std::uint32_t bumpSeq() {
     std::lock_guard<std::mutex> lock(mutex());
+    if (seqCounter() == (std::numeric_limits<std::uint32_t>::max)()) {
+        overflowFlag() = true;
+        return 0;
+    }
     return ++seqCounter();
 }
 
@@ -131,6 +145,11 @@ void record(Stage stage, std::uint32_t layer, std::uint32_t position,
     f.layer = layer;
     f.position = position;
     f.aux = aux;
+    if (n > (std::numeric_limits<std::uint32_t>::max)()) {
+        std::lock_guard<std::mutex> lock(mutex());
+        overflowFlag() = true;
+        return;
+    }
     if (data && n > 0) {
         digest(data, n, f);
     } else {
@@ -139,7 +158,11 @@ void record(Stage stage, std::uint32_t layer, std::uint32_t position,
 
     std::lock_guard<std::mutex> lock(mutex());
     if (!enabledFlag()) return;
-    if (frames().size() < 8192) frames().push_back(f);
+    if (n > (std::numeric_limits<std::uint32_t>::max)() || frames().size() >= 8192) {
+        overflowFlag() = true;
+        return;
+    }
+    frames().push_back(f);
 }
 
 const char* stageName(Stage s) {

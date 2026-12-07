@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <type_traits>
+#include <thread>
+#include <array>
 
 using namespace Deep2::ReapSelf;
 
@@ -17,6 +19,15 @@ static int g_fail = 0;
 static void Chk(bool c, const char* n) { if (!c) { std::printf("FAIL: %s\n", n); ++g_fail; } else std::printf("PASS: %s\n", n); }
 
 int main() {
+    {
+        PackageReader unopened;
+        std::vector<PackageReader::DeviceSpan> spans;
+        std::string error;
+        Chk(!unopened.readLogicalRange(0,0,nullptr,error),"unopened host range rejected");
+        Chk(!unopened.decodeRangeToDevice(0,0,spans),"unopened device range rejected");
+        Chk(!unopened.decodeRangeToDevice(UINT64_MAX,2,spans)&&spans.empty(),"invalid range returns no device leases");
+        Chk(unopened.prefetchRange(UINT64_MAX,2)==0,"invalid prefetch range returns no blocks");
+    }
     Chk(!ValidBlockEncoding(Enc::Entropy,16,0,0),"minimum entropy zero");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,1,0),"minimum entropy one");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,2,0),"minimum entropy two");
@@ -44,7 +55,29 @@ int main() {
             auto damaged=entropy.payload; damaged[0]=1;
             Chk(!DecodeEntropy(damaged.data(),static_cast<uint32_t>(damaged.size()),decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects noncanonical first byte");
             Chk(!DecodeEntropy(entropy.payload.data(),4,decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects truncated header");
+            std::vector<uint8_t> overlap((std::max)(entropy.payload.size(),source.size())+1,0);
+            std::memcpy(overlap.data(),entropy.payload.data(),entropy.payload.size());
+            const auto original=overlap;
+            Chk(!DecodeEntropy(overlap.data(),static_cast<uint32_t>(entropy.payload.size()),
+                               overlap.data(),static_cast<uint32_t>(source.size())) &&
+                overlap==original,"entropy rejects exact input/output alias without mutation");
+            Chk(!DecodeEntropy(overlap.data(),static_cast<uint32_t>(entropy.payload.size()),
+                               overlap.data()+1,static_cast<uint32_t>(source.size())) &&
+                overlap==original,"entropy rejects shifted overlap without mutation");
         }
+    }
+    // Exact entropy decoding across boundaries and data distributions.
+    for (uint32_t n : {uint32_t{1},uint32_t{2},uint32_t{3},uint32_t{5},
+                       uint32_t{31},uint32_t{256},uint32_t{4096},uint32_t{65536}}) {
+        std::vector<uint8_t> original(n);
+        for(uint32_t i=0;i<n;++i) original[i]=static_cast<uint8_t>((i*37u+(i>>3))&255u);
+        Encoder e;
+        const bool accepted=EncodeForced(Enc::Entropy,original.data(),n,e);
+        std::vector<uint8_t> output(n,0);
+        const bool exact=accepted&&e.records.size()==1&&
+            DecodeEntropy(e.payload.data(),static_cast<uint32_t>(e.payload.size()),
+                          output.data(),n)&&output==original;
+        Chk(exact,"forced entropy varied-length byte exact");
     }
     std::mt19937 rng(1234);
     std::vector<std::vector<uint8_t>> blocks;
@@ -106,6 +139,32 @@ int main() {
             std::vector<uint8_t> actual;
             Chk(reader.resolve(1,actual)&&actual==blocks[0]&&reader.resolve(2,actual)&&actual==random,
                 "mixed records reconstruct exactly");
+        }
+    }
+
+    // Inject a candidate hash collision: never reuse the wrong source bytes,
+    // then allow a duplicate of the new RAW block to reference its own record.
+    {
+        std::vector<uint8_t> candidate(4096), alternate(4096);
+        std::mt19937 collisionRng(7109);
+        for (auto& v : candidate) v = static_cast<uint8_t>(collisionRng());
+        for (auto& v : alternate) v = static_cast<uint8_t>(collisionRng());
+        Encoder collision;
+        collision.encodeBlock(candidate.data(),static_cast<uint32_t>(candidate.size()));
+        Chk(collision.records.size()==1&&collision.records[0].enc==Enc::Raw,"collision fixture raw candidate");
+        collision.dict[BlockHash(alternate.data(),alternate.size())]=0;
+        collision.encodeBlock(alternate.data(),static_cast<uint32_t>(alternate.size()));
+        Chk(collision.records.size()==2&&collision.records[1].enc==Enc::Raw,"hash collision does not reuse wrong bytes");
+        collision.encodeBlock(alternate.data(),static_cast<uint32_t>(alternate.size()));
+        Chk(collision.records.size()==3&&collision.records[2].enc==Enc::Dictionary&&collision.records[2].ref==1,
+            "collision recovery uses latest exact raw candidate");
+        Container package; package.build(collision);
+        const bool parsed=package.parse();
+        Chk(parsed,"collision recovery package parses");
+        if (parsed) {
+            Decoder loader(package.payload,package.records);
+            std::vector<uint8_t> restored;
+            Chk(loader.resolve(2,restored)&&restored==alternate,"collision recovery is byte exact");
         }
     }
 
@@ -289,7 +348,51 @@ int main() {
         Chk(verified == 2000, "stream verified every block");
         Chk(randomVerified == 800, "stream verified all random blocks");
         Chk(sd.recordCount==2000, "stream record count");
+        // Fifteen concurrent readers share one pair of seekable file streams.
+        // Each worker tests independent block indices against the original bytes.
+        std::array<unsigned char,15> workerOk{};
+        std::vector<std::thread> readers;
+        readers.reserve(workerOk.size());
+        for (std::size_t t=0;t<workerOk.size();++t) {
+            readers.emplace_back([&,t]() {
+                bool pass=true;
+                std::vector<uint8_t> actual;
+                for (std::size_t n=0;n<60;++n) {
+                    const auto idx=(t*131+n*199)%expectedStreamBlocks.size();
+                    if (!sd.resolve(idx,actual) || actual!=expectedStreamBlocks[idx]) {
+                        pass=false;break;
+                    }
+                }
+                workerOk[t] = pass ? 1 : 0;
+            });
+        }
+        for(auto& reader:readers) reader.join();
+        for (std::size_t t=0;t<workerOk.size();++t)
+            Chk(workerOk[t]==1, "stream concurrent worker exact reconstruction");
         sd.close();
+    }
+    // Kicker B10: 15 stream-directory boundaries and output preservation checks.
+    {
+        StreamingDecoder index;
+        Chk(index.open(base),"directory indexed open");
+        Chk(index.recordCount==2000,"directory expected record count");
+        uint64_t lo=0,po=0;uint32_t dec=0,eb=0,ref=0;Enc enc{};
+        Chk(index.readRecord(0,lo,po,dec,eb,ref,enc),"directory first record readable");
+        Chk(lo==0,"directory first logical offset");
+        Chk(dec==4096,"directory first decoded bytes");
+        Chk(index.readRecord(1,lo,po,dec,eb,ref,enc),"directory second record readable");
+        Chk(lo==4096,"directory next logical offset");
+        Chk(dec==4096,"directory next decoded bytes");
+        Chk(index.readRecord(1999,lo,po,dec,eb,ref,enc),"directory last record readable");
+        Chk(lo==uint64_t(1999)*4096,"directory last logical offset");
+        Chk(!index.readRecord(2000,lo,po,dec,eb,ref,enc),"directory first out-of-range rejected");
+        std::vector<uint8_t> sentinel{1,2,3,4};
+        Chk(!index.resolve(2000,sentinel),"directory invalid resolution rejected");
+        Chk(sentinel==std::vector<uint8_t>({1,2,3,4}),"directory invalid resolution preserves output");
+        Chk(!index.resolve(UINT64_MAX,sentinel),"directory max identifier rejected");
+        index.close();
+        Chk(!index.resolve(0,sentinel) && sentinel==std::vector<uint8_t>({1,2,3,4}),
+            "directory closed resolution rejected without output mutation");
     }
     // Reject a forged disk directory encoding before decoding any payload.
     {
@@ -324,7 +427,7 @@ int main() {
         }
     }
 
-    // Dictionary-chain admission and actual resolution must agree at the depth limit.
+    // Dictionary-chain admission and resolution have identical depth limits.
     {
         const std::string chain = base + "_chain";
         auto writeChain = [&](uint32_t count) {
@@ -347,13 +450,14 @@ int main() {
             StreamingDecoder decoder;
             std::vector<uint8_t> out{42};
             Chk(decoder.open(chain) && decoder.resolve(64,out) &&
-                out==std::vector<uint8_t>(4,0),"64-hop dictionary accepted and resolved");
+                out==std::vector<uint8_t>(4,0),"64-hop dictionary admitted and resolved");
         }
         Chk(writeChain(66),"write 65-hop dictionary fixture");
         {
             StreamingDecoder decoder;
-            Chk(!decoder.open(chain),"unresolvable dictionary depth rejected on admission");
-            Chk(!decoder.ok && !decoder.idx && !decoder.bin,"failed admission closes both files");
+            Chk(!decoder.open(chain),"65-hop dictionary rejected on admission");
+            Chk(!decoder.ok && !decoder.idx && !decoder.bin,
+                "failed dictionary admission closes both package files");
         }
         std::remove((chain+".idx").c_str());
         std::remove((chain+".bin").c_str());
@@ -385,6 +489,33 @@ int main() {
         StreamingDecoder decoder;
         Chk(!decoder.open(""),"empty decoder base rejected");
         Chk(decoder.idx==nullptr && decoder.bin==nullptr,"empty decoder handles closed");
+    }
+
+    {
+        const std::string bounded=base+"_workspace";
+        std::vector<uint8_t> source(4096,0), decoded{7,8};
+        StreamingEncoder writer;
+        Chk(writer.open(bounded),"workspace writer open");
+        writer.encodeBlock(source.data(),static_cast<uint32_t>(source.size()));
+        Chk(writer.finalize(),"workspace writer finalize");
+        StreamingDecoder reader;
+        Chk(!reader.ok,"workspace closed initial state");
+        Chk(!reader.setBlockWorkspaceLimit(0),"workspace zero limit rejected");
+        Chk(reader.setBlockWorkspaceLimit(4095),"workspace configured below block");
+        Chk(!reader.open(bounded),"workspace undersized rejected");
+        Chk(!reader.ok && reader.recordCount==0,"workspace failure closes reader");
+        Chk(!reader.resolve(0,decoded),"workspace closed resolve rejected");
+        Chk(decoded==std::vector<uint8_t>({7,8}),"workspace failed resolve preserves output");
+        Chk(reader.setBlockWorkspaceLimit(4096),"workspace exact bound configured");
+        Chk(reader.open(bounded),"workspace exact zero block admitted");
+        Chk(!reader.setBlockWorkspaceLimit(8192),"workspace live change rejected");
+        Chk(reader.resolve(0,decoded) && decoded==source,"workspace exact decode");
+        reader.close();
+        Chk(reader.setBlockWorkspaceLimit(8192),"workspace reconfiguration after close");
+        Chk(reader.open(bounded) && reader.resolve(0,decoded) && decoded==source,"workspace reopen exact");
+        reader.close();
+        std::remove((bounded+".idx").c_str());
+        std::remove((bounded+".bin").c_str());
     }
 
     // Resource-owning stream handles must never be copied or leaked.

@@ -11,6 +11,7 @@
 #include <list>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -105,7 +106,8 @@ public:
     int admit(const BlockId& id, size_t bytes, int preferredDevice, uint64_t* generationOut=nullptr, bool hostOnly=false) {
         std::lock_guard<std::mutex> lk(mu_);
         if(generationOut)*generationOut=0;
-        if (!bytes) return -2;
+        // Zero is the unbound package sentinel, not a legitimate shared model identity.
+        if (!bytes || !id.packageId) return -2;
         auto it = resident_.find(id);
         if (it != resident_.end()) {
             if ((hostOnly&&it->second.device!=-1)||it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
@@ -217,16 +219,67 @@ public:
         enforceBudgetsLocked();
     }
 
-    // G08: predictive prefetch — record an access and return predicted next block.
-    uint64_t recordAccess(const BlockId& id) {
+    // In memoryless inference, do not persist per-token speculative
+    // access history across calls. Resident allocations and live leases are
+    // intentionally unaffected by this metadata-only switch.
+    void setMemorylessAccessTracking(bool enabled) {
         std::lock_guard<std::mutex> lk(mu_);
-        // History is speculative metadata, not a residency reservation.
+        memorylessAccessTracking_ = enabled;
+        if (enabled) {
+            history_.clear();
+            packageTrace_.clear();
+        }
+    }
+
+    bool memorylessAccessTracking() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return memorylessAccessTracking_;
+    }
+
+    size_t speculativeHistoryEntries() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return history_.size() + packageTrace_.size();
+    }
+
+    // G08: per-package speculative next-block prediction. The earlier
+    // implementation always returned id.recordIndex (the block just read),
+    // making predictive prefetch ineffective. No prediction reserves memory.
+    // Zero means "no prediction"; positive strides up to 16 are bounded.
+    uint64_t recordAccess(const BlockId& id) {
+        // Never keep speculative model history without an immutable package key.
+        if (!id.packageId) return 0;
+        std::lock_guard<std::mutex> lk(mu_);
+        if (memorylessAccessTracking_) return 0;
         if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)
             history_.erase(history_.begin());
         auto& hist = history_[id];
         hist.push_back(id.recordIndex);
         if (hist.size() > 16) hist.pop_front();
-        return hist.empty() ? 0 : hist.back();
+
+        if (packageTrace_.find(id.packageId) == packageTrace_.end() &&
+            packageTrace_.size() >= MaxHistoryEntries)
+            packageTrace_.erase(packageTrace_.begin());
+        auto& trace = packageTrace_[id.packageId];
+        uint64_t predicted = 0;
+        if (!trace.empty() && id.recordIndex > trace.back()) {
+            const uint64_t stride = id.recordIndex - trace.back();
+            if (stride <= 16 && id.recordIndex <= UINT64_MAX - stride)
+                predicted = id.recordIndex + stride;
+        }
+        trace.push_back(id.recordIndex);
+        if (trace.size() > 16) trace.pop_front();
+        return predicted;
+    }
+
+    // Removing one package's model must also retire speculative history, not
+    // allow an unrelated future session to inherit stale access transitions.
+    void forgetPackagePrediction(uint64_t packageId) {
+        std::lock_guard<std::mutex> lk(mu_);
+        packageTrace_.erase(packageId);
+        for (auto it = history_.begin(); it != history_.end(); ) {
+            if (it->first.packageId == packageId) it = history_.erase(it);
+            else ++it;
+        }
     }
 
     // Query only; dormant identities need no resident entry or periodic polling.
@@ -267,6 +320,30 @@ public:
         resident_.erase(it);
         history_.erase(id);
         ++evictions_;
+        return true;
+    }
+
+    // A physical owner must identify the exact residency generation it retired.
+    // The legacy decay method lacks this proof and must not be used by new
+    // package/GPU owners: a delayed acknowledgement could target a new block.
+    bool retireDecayedGeneration(const BlockId& id, uint64_t generation,
+                                 uint64_t elapsedEpochs, bool physicalRetired) {
+        if (!physicalRetired || generation == 0) return false;
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return false;
+        const auto& e = it->second;
+        if (e.generation != generation || e.refcount || e.pending ||
+            elapsedEpochs < e.hits) return false;
+        auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if ((e.device == -1 && slot.ramUsed < e.bytes) ||
+            (e.device != -1 && slot.vramUsed < e.bytes)) return false;
+        if (e.device == -1) slot.ramUsed -= e.bytes;
+        else slot.vramUsed -= e.bytes;
+        lru_.erase(e.lru);
+        resident_.erase(it);
+        history_.erase(id);
+        if (evictions_ != UINT64_MAX) ++evictions_;
         return true;
     }
 
@@ -351,15 +428,24 @@ public:
     struct RetiredFragment { BlockId id; uint64_t generation; };
     bool collapseRetired(const std::vector<RetiredFragment>& fragments) {
         std::lock_guard<std::mutex> lk(mu_);
+        if (fragments.empty()) return false;
+        std::unordered_set<BlockId, BlockIdHash> seen;
+        // Validate the entire batch before retiring anything. Duplicate
+        // identities and inconsistent accounting are errors, not no-ops.
         for (const auto& f : fragments) {
+            if (!seen.insert(f.id).second) return false;
             auto it = resident_.find(f.id);
             if (it == resident_.end() || !f.generation ||
                 it->second.generation != f.generation ||
                 it->second.refcount || it->second.pending) return false;
+            const auto& entry = it->second;
+            const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
+            if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
+                return false;
         }
         for (const auto& f : fragments) {
             auto it = resident_.find(f.id);
-            if (it == resident_.end()) continue; // duplicate acknowledgement
+            // First-pass validation guarantees one live identity per fragment.
             const auto& e = it->second;
             auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
             if (e.device == -1) slot.ramUsed -= e.bytes;
@@ -438,6 +524,48 @@ public:
             const auto& e = it->second;
             if (!e.refcount && !e.pending && elapsedEpochs >= e.hits)
                 out.push_back({e.id, e.generation});
+        }
+        return out;
+    }
+
+    struct AccountingSnapshot {
+        size_t blocks = 0;
+        size_t hostBytes = 0;
+        std::vector<size_t> deviceBytes;
+        uint64_t retainedConsumers = 0;
+        size_t pendingBlocks = 0;
+        size_t quarantinedDevices = 0;
+        bool reconciled = true;
+    };
+
+    AccountingSnapshot accountingSnapshot() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        AccountingSnapshot out;
+        out.deviceBytes.resize(devices_.size(), 0);
+        for (const auto& d : devices_) if (d.quarantined) ++out.quarantinedDevices;
+        const auto add = [&out](size_t& dst, size_t bytes) {
+            if (bytes > (std::numeric_limits<size_t>::max)() - dst) {
+                out.reconciled = false;
+                dst = (std::numeric_limits<size_t>::max)();
+            } else dst += bytes;
+        };
+        for (const auto& kv : resident_) {
+            const auto& e = kv.second;
+            ++out.blocks;
+            if (e.pending) ++out.pendingBlocks;
+            const auto max = (std::numeric_limits<uint64_t>::max)();
+            if (e.refcount > max - out.retainedConsumers) {
+                out.retainedConsumers = max;
+                out.reconciled = false;
+            } else out.retainedConsumers += e.refcount;
+            if (e.device == -1) add(out.hostBytes, e.bytes);
+            else if (e.device >= 0 && static_cast<size_t>(e.device) < out.deviceBytes.size())
+                add(out.deviceBytes[static_cast<size_t>(e.device)], e.bytes);
+            else out.reconciled = false;
+        }
+        if (out.hostBytes != hostBudget_.ramUsed) out.reconciled = false;
+        for (size_t i = 0; i < devices_.size(); ++i) {
+            if (out.deviceBytes[i] != devices_[i].vramUsed) out.reconciled = false;
         }
         return out;
     }
@@ -540,6 +668,8 @@ private:
     std::list<BlockId> lru_;
     static constexpr size_t MaxHistoryEntries = 4096;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
+    std::unordered_map<uint64_t, std::list<uint64_t>> packageTrace_;
+    bool memorylessAccessTracking_ = false;
     uint64_t generation_ = 0;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;

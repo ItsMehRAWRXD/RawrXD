@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -120,13 +122,19 @@ private:
 
     Callbacks callbacks_;
     LaunchConfig config_;
-    DapState state_ = DapState::Disconnected;
+    std::atomic<DapState> state_{DapState::Disconnected};
     bool initialized_ = false;
     PROCESS_INFORMATION pi_{};
     HANDLE hProcess_ = nullptr;
     HANDLE hThread_ = nullptr;
     std::thread dbgThread_;
     std::atomic<bool> running_{false};
+    // Win32 debug events must remain outstanding until an explicit resume.
+    std::mutex controlMutex_;
+    std::condition_variable controlCv_;
+    bool eventPaused_ = false;
+    bool eventResume_ = false;
+    uint32_t eventThreadId_ = 0;
     std::map<std::string, uint32_t> breakpoints_;
     uint32_t attachedProcessId_ = 0;
     std::string lastError_;

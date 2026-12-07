@@ -56,6 +56,37 @@ try {
     if ($LASTEXITCODE -ne 2) { throw 'Debug fixture incorrectly selected for Release' }
     $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir $spaceRoot -Configuration Debug
     if ($LASTEXITCODE -ne 2) { throw 'IDE fixture incorrectly selected for CLI' }
+    Remove-Item -LiteralPath $legacy
+    $crashRoot = Join-Path $fixtureRoot 'build_crashfix_verify'
+    $generic = Join-Path $crashRoot 'bin/RawrXD-Win32IDE-Native.exe'
+    $configured = Join-Path $crashRoot 'bin/Release/RawrXD-Win32IDE-Native.exe'
+    $msvc = Join-Path $crashRoot 'bin-msvc/Release/RawrXD-Win32IDE-Native.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $configured),(Split-Path -Parent $msvc) -Force | Out-Null
+    foreach ($p in @($generic,$configured,$msvc)) { [IO.File]::WriteAllText($p,'resolution-only') }
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $configured) { throw 'configured crashfix build should precede generic executable' }
+    Remove-Item -LiteralPath $configured
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $msvc) { throw 'configured historical MSVC build should precede generic executable' }
+    # Same-directory native names must take precedence over historical aliases.
+    $nativeFirst = Join-Path $fixtureRoot 'build_ide/bin/Release/RawrXD-Win32IDE-Native-Ext.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $nativeFirst) -Force | Out-Null
+    [IO.File]::WriteAllText($nativeFirst, 'resolution-only')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $nativeFirst) { throw 'native executable precedence failed' }
+    $cliResolved = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($cliResolved -join '').Trim()) -ne [IO.Path]::GetFullPath($cli)) {
+        throw 'IDE/CLI selection isolation failed'
+    }
+    # Confirm CLI discovery succeeds only with a real CLI-named executable.
+    $debugCli = Join-Path $spaceRoot 'bin/Debug/RawrXD-CLI-V2.exe'
+    [IO.File]::WriteAllText($debugCli, 'resolution-only')
+    $cliResolved = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir $spaceRoot -Configuration Debug
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($cliResolved -join '').Trim()) -ne [IO.Path]::GetFullPath($debugCli)) {
+        throw 'CLI-specific executable discovery failed in space-containing Debug directory'
+    }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {

@@ -42,12 +42,17 @@ int main() {
     candidate[4]=std::numeric_limits<float>::infinity();
     result=Compare(reference,candidate,exact);
     Check(!result.valid && !result.passed && result.worstToken==4 &&
-          result.maxAbs==0.0 && result.rms==0.0,"invalid tail discards partial metrics");
+          result.maxAbs==0.0 && result.rms==0.0 && result.topKMatches==0,
+          "late invalid logit does not expose partial parity metrics");
     candidate=reference;
-    auto invalidLimits=exact; invalidLimits.maxAbs=-1.0;
-    Check(!Compare(reference,candidate,invalidLimits).valid,"negative tolerance rejected");
-    invalidLimits=exact; invalidLimits.minCosine=std::numeric_limits<double>::quiet_NaN();
-    Check(!Compare(reference,candidate,invalidLimits).valid,"nonfinite tolerance rejected");
+    auto invalidLimits=exact;
+    invalidLimits.maxAbs=-1.0;
+    Check(!Compare(reference,candidate,invalidLimits).valid,
+          "negative parity threshold rejected");
+    invalidLimits=exact;
+    invalidLimits.minCosine=std::numeric_limits<double>::quiet_NaN();
+    Check(!Compare(reference,candidate,invalidLimits).valid,
+          "nonfinite parity threshold rejected");
 
     Check(TopK({2.0f, 3.0f, 3.0f, 1.0f, 4.0f}, 3) ==
           std::vector<std::size_t>{4, 1, 2}, "bounded top-k deterministic ties");
@@ -61,11 +66,20 @@ int main() {
         auto drift=ref;
         drift[1][0]+=1.0f;
         const auto late=CompareSequence(ref,drift,exact);
-        Check(late.valid&&!late.passed&&late.positions==3&&late.firstFailure==1&&late.worstAbs==1.0,
-              "multi-position drift identifies first failed token");
+        Check(late.valid&&!late.passed&&late.positions==3&&late.firstFailure==1&&late.worstAbs==1.0 &&
+              late.firstFailureToken==0 && late.worstPosition==1 && late.worstToken==0,
+              "multi-position drift identifies exact first failed logit");
+        drift=ref; drift[1][0]+=1.0f; drift[2][4]+=3.0f;
+        const auto distinct=CompareSequence(ref,drift,exact);
+        Check(distinct.valid&&!distinct.passed && distinct.firstFailure==1 &&
+              distinct.firstFailureToken==0 && distinct.worstPosition==2 &&
+              distinct.worstToken==4 && distinct.worstAbs==3.0,
+              "first failing logit differs from later globally worst logit");
         drift=ref; drift[2].pop_back();
         const auto shape=CompareSequence(ref,drift,exact);
-        Check(!shape.valid&&!shape.passed&&shape.firstFailure==2,"sequence geometry mismatch rejected");
+        Check(!shape.valid&&!shape.passed&&shape.firstFailure==2 &&
+              shape.firstFailureToken==(std::numeric_limits<std::size_t>::max)(),
+              "malformed sequence has no fabricated first failing token");
         drift=ref; drift[2][1]=std::numeric_limits<float>::infinity();
         const auto invalid=CompareSequence(ref,drift,exact);
         Check(!invalid.valid&&!invalid.passed&&invalid.firstFailure==2,"late nonfinite logits rejected");
@@ -73,8 +87,11 @@ int main() {
 
     const auto goodPath = root / "good.rxl";
     CaptureWriter writer(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
+    Check(!std::filesystem::exists(goodPath), "unfinished capture is not published");
     Check(writer.Append(0, 4, reference), "capture append");
+    Check(!std::filesystem::exists(goodPath), "appended frame is still private");
     Check(writer.Finish(), "capture finish");
+    Check(std::filesystem::exists(goodPath), "finished capture published");
     CaptureReader reader(goodPath);
     Check(reader.Ready() && reader.Vocabulary() == reference.size() && reader.Positions() == 1,
           "capture reader geometry");
@@ -82,6 +99,22 @@ int main() {
     Check(reader.Next(frame) && frame.position == 0 && frame.inputToken == 4 &&
               frame.values == reference,
           "capture round trip");
+
+    // Existing immutable reference evidence cannot be truncated or replaced,
+    // even by a writer that happens to choose exactly the same final path.
+    const auto goodBytes = std::filesystem::file_size(goodPath);
+    {
+        CaptureWriter collision(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
+        Check(!collision.Append(0, 4, reference) && !collision.Finish(),
+              "existing capture cannot be replaced");
+    }
+    Check(std::filesystem::file_size(goodPath) == goodBytes,
+          "existing capture survives attempted overwrite");
+    CaptureReader retainedGood(goodPath);
+    LogitFrame retainedGoodFrame;
+    Check(retainedGood.Ready() && retainedGood.Next(retainedGoodFrame) &&
+              retainedGoodFrame.values == reference,
+          "existing capture stays readable and exact");
 
     {
         CaptureReader a(goodPath),b(goodPath);
@@ -97,7 +130,24 @@ int main() {
         Check(w.Append(0,0,reference)&&w.Finish(),"wrong token fixture");
         CaptureReader c(goodPath),d(wrongPath);
         const auto wrong=CompareCaptures(c,d,exact);
-        Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0,"streaming token identity mismatch");
+        Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0 &&
+              wrong.firstFailureToken==(std::numeric_limits<std::size_t>::max)(),
+              "mismatched streaming token has no fabricated logit index");
+    }
+    {
+        const auto aPath=root/"seq-reference.rxl",bPath=root/"seq-candidate.rxl";
+        CaptureWriter a(aPath,static_cast<uint32_t>(reference.size()),3);
+        CaptureWriter b(bPath,static_cast<uint32_t>(reference.size()),3);
+        auto divergent=reference;divergent[0]+=1.0f;
+        Check(a.Append(0,1,reference)&&a.Append(1,2,reference)&&
+              a.Append(2,3,reference)&&a.Finish(),"three-frame reference capture");
+        Check(b.Append(0,1,reference)&&b.Append(1,2,divergent)&&
+              b.Append(2,3,reference)&&b.Finish(),"three-frame candidate capture");
+        CaptureReader src(aPath),dst(bPath);
+        const auto compared=CompareCaptures(src,dst,exact);
+        Check(compared.valid&&!compared.passed&&compared.positions==3&&
+              compared.firstFailure==1,"streaming first divergent frame");
+        Check(src.Complete()&&dst.Complete(),"streaming comparison consumes both captures");
     }
     const auto badPath = root / "truncated.rxl";
     {
@@ -132,6 +182,62 @@ int main() {
         Check(exhausted.Next(kept)&&exhausted.Next(kept),"read both frames with reused scratch");
         Check(!exhausted.Next(kept)&&kept.values==wide&&kept.position==1,"reused scratch preserves output");
     }
+    // Kicker B03: 15 incomplete-capture lifecycle and publication checks.
+    const auto abandoned=root/"abandoned.rxl";
+    {
+        CaptureWriter w(abandoned,static_cast<uint32_t>(reference.size()),2);
+        Check(!std::filesystem::exists(abandoned),"incomplete capture not published");
+        Check(w.Append(0,0,reference),"incomplete first frame");
+        Check(!std::filesystem::exists(abandoned),"incomplete first frame remains private");
+    }
+    Check(!std::filesystem::exists(abandoned),"incomplete capture deleted at scope exit");
+    const auto partial=root/"partial.rxl";
+    {
+        CaptureWriter w(partial,static_cast<uint32_t>(reference.size()),2);
+        Check(w.Append(0,0,reference),"partial first append");
+        Check(!std::filesystem::exists(partial),"partial evidence is never visible");
+        Check(!w.Finish(),"partial finish refused");
+    }
+    Check(!std::filesystem::exists(partial),"partial finish artifact removed");
+    const auto invalidPath=root/"invalid-constructor.rxl";
+    {
+        CaptureWriter w(invalidPath,0,2);
+        Check(!w.Finish(),"invalid constructor refuses finish");
+    }
+    Check(!std::filesystem::exists(invalidPath),"invalid constructor creates no file");
+    const auto faulty=root/"nonfinite.rxl";
+    {
+        CaptureWriter w(faulty,static_cast<uint32_t>(reference.size()),1);
+        auto bad=reference;bad[0]=std::numeric_limits<float>::quiet_NaN();
+        Check(!w.Append(0,0,bad),"nonfinite frame rejected before writing");
+    }
+    Check(!std::filesystem::exists(faulty),"unfinalized nonfinite artifact removed");
+
+    // Two active writers cannot both certify the same final filename.
+    const auto competing=root/"competing.rxl";
+    {
+        CaptureWriter a(competing, static_cast<uint32_t>(reference.size()), 1);
+        CaptureWriter b(competing, static_cast<uint32_t>(reference.size()), 1);
+        Check(a.Append(0,0,reference)&&b.Append(0,0,reference),
+              "competing writers can stage independently");
+        Check(!std::filesystem::exists(competing),"concurrent staging is private");
+        Check(a.Finish(),"first competing capture atomically publishes");
+        Check(!b.Finish(),"second competing capture fails without replacement");
+    }
+    CaptureReader competingReader(competing); LogitFrame competingFrame;
+    Check(competingReader.Ready() && competingReader.Next(competingFrame) &&
+          competingFrame.values==reference,"winning capture remains exact");
+
+    const auto retained=root/"retained.rxl";
+    {
+        CaptureWriter w(retained,static_cast<uint32_t>(reference.size()),1);
+        Check(w.Append(0,0,reference)&&w.Finish(),"complete capture publishes");
+    }
+    Check(std::filesystem::exists(retained),"published capture survives destruction");
+    CaptureReader retainedReader(retained);LogitFrame retainedFrame;
+    Check(retainedReader.Ready(),"published capture readable");
+    Check(retainedReader.Next(retainedFrame)&&retainedFrame.values==reference,
+          "published capture byte-exact");
     std::filesystem::remove_all(root, ec);
     if (failures != 0) return 1;
     std::cout << "NATIVE_LOGIT_PARITY_TEST=PASS\n";

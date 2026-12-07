@@ -56,6 +56,10 @@ inline ArchClass Classify(const std::string& architecture) {
     // Hybrid / recurrent-state first (minimax, mamba, qwen35 gdn).
     if (a.find("minimax") != std::string::npos ||
         a.find("mamba") != std::string::npos ||
+        a.find("nemotron_h") != std::string::npos ||
+        a.find("nemotron-h") != std::string::npos ||
+        a.find("qwen35") != std::string::npos ||
+        a.find("qwen3_5") != std::string::npos ||
         a.find("gdn") != std::string::npos ||
         a.find("hybrid") != std::string::npos)
         return ArchClass::HYBRID;
@@ -64,6 +68,9 @@ inline ArchClass Classify(const std::string& architecture) {
         a.find("kimi") != std::string::npos)
         return ArchClass::MLA;
     if (a.find("sliding") != std::string::npos ||
+        a.find("gpt-oss") != std::string::npos ||
+        a.find("gpt_oss") != std::string::npos ||
+        a.find("gptoss") != std::string::npos ||
         a.find("swa") != std::string::npos)
         return ArchClass::SLIDING_WINDOW;
     if (a.find("gqa") != std::string::npos ||

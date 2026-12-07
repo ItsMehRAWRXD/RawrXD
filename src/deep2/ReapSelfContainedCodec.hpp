@@ -343,7 +343,14 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
 }
 
 inline bool DecodeEntropy(const uint8_t* enc, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
-    if (!enc && encBytes) return false;
+    if (!enc || !out || !encBytes || !decodedBytes) return false;
+    // This decoder is forward-streaming. Overlapping output would overwrite
+    // unread range-coded input and silently corrupt reconstructed model bytes.
+    // Compare integer pointer differences to avoid forming overflowing end pointers.
+    const uintptr_t input = reinterpret_cast<uintptr_t>(enc);
+    const uintptr_t output = reinterpret_cast<uintptr_t>(out);
+    if ((output >= input && output - input < encBytes) ||
+        (input > output && input - output < decodedBytes)) return false;
     uint32_t pos=0;
     return DecodeEntropySource([&](uint8_t& v) { v=enc[pos++]; return true; },encBytes,out,decodedBytes);
 }
@@ -501,7 +508,9 @@ struct Encoder {
         // RAW fallback (incompressible) + register in dictionary.
         r.enc = Enc::Raw; r.payloadOffset = payload.size();
         payload.insert(payload.end(), data, data + n); r.encodedBytes = n;
-        dict.emplace(h, static_cast<uint32_t>(records.size()));
+        // A hash collision must never cause incorrect reuse, but the most recent
+        // byte-verified RAW record must remain discoverable for later identical blocks.
+        dict[h] = static_cast<uint32_t>(records.size());
         records.push_back(r); logical += n;
     }
 };
@@ -894,12 +903,14 @@ struct StreamingDecoder {
     // Bound the combined live encoded and decoded allocation per resolution.
     // Configure while closed; the default permits all uint32-sized records.
     bool setBlockWorkspaceLimit(uint64_t bytes) noexcept {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if (idx || bin || !bytes) return false;
         workspaceLimit_ = bytes;
         return true;
     }
 
     bool open(const std::string& base) {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         close();
         ok = false;
         if (base.empty()) return false;
@@ -950,6 +961,9 @@ struct StreamingDecoder {
                 uint64_t baseLo=0, basePo=0;
                 uint32_t baseDec=0, baseEb=0, baseRef=0;
                 Enc baseEnc{};
+                // Admission must enforce the same 64-hop dictionary bound
+                // as resolve(), rather than accepting packages no reader can
+                // reconstruct. Every hop points to an earlier record.
                 uint64_t target = ref;
                 unsigned hops = 1;
                 for (;;) {
@@ -969,6 +983,7 @@ struct StreamingDecoder {
     }
     bool readRecord(uint64_t i, uint64_t& logicalOff, uint64_t& payloadOff,
                     uint32_t& decoded, uint32_t& encBytes, uint32_t& ref, Enc& e) const {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if(!ok || !idx || !bin || i>=recordCount) return false;
         if (i > (uint64_t(INT64_MAX)-12)/32) return false;
 #ifdef _WIN32
@@ -982,6 +997,7 @@ struct StreamingDecoder {
         return true;
     }
     bool resolve(uint64_t i, std::vector<uint8_t>& out, int depth=0) const {
+        std::lock_guard<std::recursive_mutex> lock(ioMutex_);
         if(depth<0 || depth>64) return false;
         uint64_t lo=0,po=0; uint32_t dec=0,eb=0,ref=0; Enc e{};
         if(!readRecord(i,lo,po,dec,eb,ref,e) || !dec) return false;
@@ -1016,8 +1032,9 @@ struct StreamingDecoder {
         out.swap(decoded);
         return true;
     }
-    void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
+    void close(){ std::lock_guard<std::recursive_mutex> lock(ioMutex_); if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
 private:
+    mutable std::recursive_mutex ioMutex_; // seek/read pairs are indivisible across threads
     uint64_t workspaceLimit_ = uint64_t(UINT32_MAX)*2;
 };
 
@@ -1178,6 +1195,9 @@ public:
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
+        // Keep the residency scheduler's speculative metadata policy
+        // consistent with package-only memoryless reconstruction.
+        beaconism_.setMemorylessAccessTracking(memoryless_);
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = !memoryless_ && dc[0] == '1' && dc[1] == '\0';
@@ -1195,6 +1215,9 @@ public:
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
+        // This reader's scheduler uses record keys scoped to its own package.
+        // Retire the prior package's speculation before another file is opened.
+        beaconism_.forgetPackagePrediction(0);
         if (fileGeneration_) {
             auto& slot=threadPackageSlot();
             if (slot.generation.lock()==fileGeneration_) slot.reset();
@@ -1317,14 +1340,20 @@ public:
                 }
                 return covered==rangeEnd;
             };
-            if(!walk(false)||!walk(true)){if(error.empty())error="REAPSELF memoryless range failed";return false;}
+            if(!walk(false)||!walk(true)){
+                // Never let callers mistake a partially reconstructed tensor
+                // range for successfully decoded model weights.
+                std::memset(out,0,static_cast<size_t>(bytes));
+                if(error.empty())error="REAPSELF memoryless range failed";
+                return false;
+            }
             return true;
         }
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
-            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) { error = "REAPSELF record range overflow"; return false; }
             const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
@@ -1455,8 +1484,7 @@ public:
                                 (unsigned long long)offset, (unsigned long long)bytes);
         uint64_t prefetched = 0;
         std::string error;
-        const uint64_t rangeEnd = offset > UINT64_MAX - bytes
-            ? UINT64_MAX : offset + bytes;
+        const uint64_t rangeEnd = offset + bytes; // checked before prefetch
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
@@ -1465,9 +1493,9 @@ public:
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
             Record r{};
-            if (!readRecord(i, r)) break;
-            const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
-                ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
+            if (!readRecord(i, r) || !r.decodedBytes ||
+                r.logicalOffset > UINT64_MAX - r.decodedBytes) break;
+            const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
                 continue;
@@ -2220,6 +2248,7 @@ public:
                              (unsigned long long)offset, (unsigned long long)bytes, why,
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
+        if (!file_) { drtTrace("reader_not_open"); return false; }
         if (bytes == 0) return true;
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
@@ -2238,9 +2267,9 @@ public:
         bool mixedCodec = false;
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
-            Record r{}; if (!readRecord(i, r)) return false;
-            const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
-                ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
+            Record r{}; if (!readRecord(i, r) || !r.decodedBytes ||
+                r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (!r.decodedBytes || recordEnd <= offset) continue;
             const uint64_t begin = (std::max)(offset, r.logicalOffset);

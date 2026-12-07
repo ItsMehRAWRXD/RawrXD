@@ -1,0 +1,28 @@
+name: REAPSELF Vulkan Entropy ABI Contract
+
+on:
+  push:
+    branches: [codex/reap-production-closure, main]
+    paths:
+      - src/deep2/shaders/deep2_entropy_decode.comp
+      - src/deep2/vulkan_compute.cpp
+      - src/deep2/vulkan_compute.h
+      - scripts/verify_entropy_shader_abi.py
+      - .github/workflows/reapself-entropy-abi.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shader-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GLSL and SPIR-V validators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y glslang-tools spirv-tools
+      - name: Verify shader ABI, compilation and SPIR-V
+        run: python3 scripts/verify_entropy_shader_abi.py
