@@ -16,7 +16,10 @@ foreach ($dir in $dirs) {
             $candidate = (Resolve-Path -LiteralPath $candidate).ProviderPath
             $LASTEXITCODE = 0
             Push-Location $PSScriptRoot
-            try { & $candidate @Arguments; $code = $LASTEXITCODE }
+            try {
+                & $candidate @Arguments | Out-Default
+                $code = $LASTEXITCODE
+            }
             finally { Pop-Location }
             if ($null -eq $code) { $code = 0 }
             exit $code
