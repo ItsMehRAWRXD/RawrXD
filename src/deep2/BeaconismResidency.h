@@ -56,6 +56,20 @@ struct ResidentEntry {
 
 class ResidencyScheduler {
 public:
+    // Budget reductions never invalidate pinned or in-flight reservations.
+    bool configureHostBudget(size_t bytes) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(bytes<hostBudget_.ramUsed)return false;
+        hostBudget_.ramBytes=bytes;return true;
+    }
+    bool configureDeviceBudget(int dev,size_t bytes) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(dev<0||static_cast<size_t>(dev)>=devices_.size()||bytes<devices_[dev].vramUsed)return false;
+        devices_[dev].vramBytes=bytes;return true;
+    }
+    size_t hostResidentBytes() const {
+        std::lock_guard<std::mutex> lk(mu_);return hostBudget_.ramUsed;
+    }
     void addDevice(const std::string& name, size_t vramBytes, size_t ramBytes) {
         std::lock_guard<std::mutex> lk(mu_);
         DeviceBudget d; d.name = name; d.vramBytes = vramBytes; d.ramBytes = ramBytes;
