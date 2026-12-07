@@ -172,9 +172,7 @@ bool packageWriterRoundTrip(const std::filesystem::path& path) {
         source[i] = static_cast<uint8_t>((i * 73u + i / 7u + 19u) & 0xffu);
     Deep2::ReapSelf::Encoder encoder;
     encoder.encodeBlock(source.data(), static_cast<uint32_t>(source.size()));
-    const std::string metadata =
-        "{\\"tensors\\":[{\\"name\\":\\"tensor\\",\\"offset\\":0,"
-        "\\"bytes\\":4096,\\"type\\":0,\\"dimensions\\":[4096]}]}";
+    const std::string metadata = R"({"tensors":[{"name":"tensor","offset":0,"bytes":4096,"type":0,"dimensions":[4096]}]})";
     std::string error;
     const std::vector<Deep2::ReapSelf::PackageTensorEntry> tensors{{"tensor", 0, 1}};
     if (!Deep2::ReapSelf::PackageWriter::write(path.string(), metadata, tensors,
