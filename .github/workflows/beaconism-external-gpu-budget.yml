@@ -1,0 +1,36 @@
+name: Beaconism external VRAM budget contract
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/BeaconismResidency.h'
+      - 'tests/closure_wave/beaconism_external_gpu_budget_contract.cpp'
+      - '.github/workflows/beaconism-external-gpu-budget.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scheduler-contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux production header compile and run
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          c++ -std=c++17 -Wall -Wextra -pedantic -pthread -I. tests/closure_wave/beaconism_external_gpu_budget_contract.cpp -o beaconism_external_gpu_budget_contract
+          ./beaconism_external_gpu_budget_contract
+      - name: Windows production header compile and run
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /I. tests\closure_wave\beaconism_external_gpu_budget_contract.cpp /Fe:beaconism_external_gpu_budget_contract.exe
+          if errorlevel 1 exit /b 1
+          beaconism_external_gpu_budget_contract.exe
+          if errorlevel 1 exit /b 1
