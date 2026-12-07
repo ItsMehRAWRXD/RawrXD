@@ -1011,7 +1011,6 @@ bool DispatchLmHeadBatchQ4K(
         // PrefillBatch) runs its serial per-token OpLinear path, which is the
         // exact arithmetic reference. Returning false here routes it there.
         g_receipt.used_gpu = false;
-        g_receipt.cpu_rows = batch * rows;
         g_receipt.fallback_reason = "force_cpu; caller uses serial per-token path";
         return false;
     }
