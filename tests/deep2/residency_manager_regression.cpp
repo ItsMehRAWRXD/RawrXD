@@ -7,6 +7,9 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <filesystem>
+#include <fstream>
+#include <chrono>
 
 using namespace Deep2;
 static int failures = 0;
@@ -467,6 +470,58 @@ static void session_accounting() {
           m.GetTotalEvictions()==0, "SESSION fresh counters");
 }
 
+static void file_backed_residency() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto root = fs::temp_directory_path(ec);
+    if (ec) { check(false, "FILE temp root"); return; }
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = root / ("rawrxd-residency-" + std::to_string(stamp));
+    if (!fs::create_directory(dir, ec)) { check(false, "FILE temp directory"); return; }
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() { std::error_code error; fs::remove_all(dir, error); }
+    } cleanup{dir};
+    const auto path = dir / "weights.bin";
+    std::array<unsigned char, 8192> bytes{};
+    for (size_t i = 0; i < bytes.size(); ++i)
+        bytes[i] = static_cast<unsigned char>((i * 13 + i / 251) & 255);
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        if (!out) { check(false, "FILE fixture write"); return; }
+    }
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    cfg.oversizePolicy = ResidencyConfig::OversizePolicy::Fail;
+    check(!m.RegisterFileTensor("early", path.string(), 0, 1), "FILE reject before initialize");
+    check(m.Initialize(cfg), "FILE initialize");
+    check(!m.RegisterFileTensor("missing", (dir / "missing.bin").string(), 0, 1), "FILE missing source");
+    check(!m.RegisterFileTensor("empty", path.string(), 0, 0), "FILE empty tensor");
+    check(!m.RegisterFileTensor("eof", path.string(), 8192, 1), "FILE beyond EOF");
+    check(!m.RegisterFileTensor("overflow", path.string(), (std::numeric_limits<size_t>::max)(), 2),
+          "FILE overflow");
+    check(m.RegisterFileTensor("a", path.string(), 17, 2048), "FILE unaligned range");
+    check(!m.RegisterFileTensor("a", path.string(), 0, 1), "FILE duplicate");
+    check(m.RegisterFileTensor("b", path.string(), 4096, 4096), "FILE second range");
+    auto a = m.AcquireLease("a");
+    check(a.valid() && a.bytes() == 2048 && std::memcmp(a.data(), bytes.data() + 17, 2048) == 0,
+          "FILE first range bytes");
+    check(m.GetCurrentResidentBytes() == 4096 && !m.AcquireLease("b").valid(), "FILE aligned budget and pin");
+    a.release();
+    auto b = m.AcquireLease("b");
+    check(b.valid() && std::memcmp(b.data(), bytes.data() + 4096, 4096) == 0, "FILE second range bytes");
+    b.release();
+    m.Reset();
+    auto again = m.AcquireLease("a");
+    check(again.valid() && std::memcmp(again.data(), bytes.data() + 17, 2048) == 0, "FILE remap after reset");
+    again.release();
+    check(m.GetRegisteredBytes() == 6144, "FILE descriptor charge");
+    m.Shutdown();
+    check(m.GetRegisteredBytes() == 0 && m.GetCurrentResidentBytes() == 0, "FILE shutdown cleanup");
+}
+
 int main() {
     session_accounting();
     reentrant_lease_release();
@@ -481,5 +536,6 @@ int main() {
     telemetry_counters();
     concurrent_telemetry();
     lifecycle_unmap_telemetry();
+    file_backed_residency();
     return failures ? 1 : 0;
 }
