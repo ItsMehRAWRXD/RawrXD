@@ -40,6 +40,13 @@ int main() {
     Check(result.valid && !result.passed, "different vectors fail strict thresholds");
     Check(result.worstToken == 0, "worst token is reported");
 
+    Check(TopK({2.0f, 3.0f, 3.0f, 1.0f, 4.0f}, 3) ==
+          std::vector<std::size_t>{4, 1, 2}, "bounded top-k deterministic ties");
+    Check(TopK(reference, 0).empty(), "zero-rank request");
+    Check(TopK(reference, 99).size() == reference.size(), "rank clamps to vocabulary");
+    Check(TopK({1.0f, std::numeric_limits<float>::infinity()}, 1).empty(),
+          "top-k rejects nonfinite values");
+
     const auto goodPath = root / "good.rxl";
     CaptureWriter writer(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
     Check(writer.Append(0, 4, reference), "capture append");
