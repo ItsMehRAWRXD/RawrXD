@@ -954,12 +954,13 @@ class PackageReader {
 public:
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
-        if(isOpen()||!bytes)return false;
+        if(isOpen()||!bytes||totalTransientBytes_->load()>bytes)return false;
         scratchBudget_=bytes;return true;
     }
     uint64_t peakScratchBytes() const noexcept {return scratchPeak_.load();}
     uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
     uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
+    uint64_t activeTransientBytes() const noexcept {return totalTransientBytes_->load();}
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
@@ -1510,21 +1511,24 @@ private:
                     // The counter outlives the reader if a consumer retains a block.
                     auto accounting = liveBlockBytes_;
                     const uint64_t bytes = r.decodedBytes;
-                    auto used = accounting->load();
+                    auto total = totalTransientBytes_;
+                    auto used = total->load();
                     bool admitted = false;
                     while (used <= scratchBudget_ && bytes <= scratchBudget_ - used) {
-                        if (accounting->compare_exchange_weak(used, used + bytes)) {
+                        if (total->compare_exchange_weak(used, used + bytes)) {
                             admitted = true;
                             break;
                         }
                     }
                     if (admitted) {
+                        accounting->fetch_add(bytes);
                         Block* raw = nullptr;
                         try { raw = new Block(r.decodedBytes); }
-                        catch (...) { accounting->fetch_sub(bytes); throw; }
-                        block = std::shared_ptr<Block>(raw, [accounting, bytes](Block* p) noexcept {
+                        catch (...) { accounting->fetch_sub(bytes); total->fetch_sub(bytes); throw; }
+                        block = std::shared_ptr<Block>(raw, [accounting, total, bytes](Block* p) noexcept {
                             delete p;
                             accounting->fetch_sub(bytes);
+                            total->fetch_sub(bytes);
                         });
                         ok = decodeInto(i, block->data(), block->size(), 0);
                     }
@@ -2278,20 +2282,21 @@ public:
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
     public:
         ScratchLease(PackageReader& p,uint64_t n):p_(p){
-            auto used=p_.scratchUsed_.load();
+            auto used=p_.totalTransientBytes_->load();
             for(;;){
                 if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
                     p_.scratchRejected_.fetch_add(1);return;
                 }
-                if(p_.scratchUsed_.compare_exchange_weak(used,used+n))break;
+                if(p_.totalTransientBytes_->compare_exchange_weak(used,used+n))break;
             }
+            p_.scratchUsed_.fetch_add(n);
             bytes_=n;ok_=true;
             auto peak=p_.scratchPeak_.load();
             while(peak<used+n&&!p_.scratchPeak_.compare_exchange_weak(peak,used+n)){}
         }
         ScratchLease(const ScratchLease&)=delete;
         ScratchLease& operator=(const ScratchLease&)=delete;
-        ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
+        ~ScratchLease(){if(ok_){p_.scratchUsed_.fetch_sub(bytes_);p_.totalTransientBytes_->fetch_sub(bytes_);}}
         explicit operator bool() const noexcept{return ok_;}
     };
     // Decode token streams directly from the bounded payload into final output.
@@ -2475,6 +2480,8 @@ public:
     }
 
     uint64_t scratchBudget_=256ull*1024*1024;
+    std::shared_ptr<std::atomic<uint64_t>> totalTransientBytes_ =
+        std::make_shared<std::atomic<uint64_t>>(0);
     std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0};
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
