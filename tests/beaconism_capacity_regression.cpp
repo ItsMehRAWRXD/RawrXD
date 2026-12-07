@@ -102,6 +102,13 @@ int main() {
     rawrxd::BeaconReport acceptedInfo;
     acceptedInfo.add(rawrxd::BeaconKind::Info, "GOOD", "key", "yes", "informational");
     check(acceptedInfo.clean() && acceptedInfo.count == 1, "valid info finding remains clean");
+    forged.reset();
+    check(!forged.invalidInput && !forged.overflow && forged.count == 0,
+          "new beacon session clears invalidity and evidence");
+    check(!forged.has("safe"), "reset removes previous beacon keys");
+    forged.set("NEXT_SESSION", "PASS");
+    check(forged.count == 1 && forged.isTrue("NEXT_SESSION"),
+          "reused ledger accepts fresh independent evidence");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }
