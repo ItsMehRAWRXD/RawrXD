@@ -66,5 +66,21 @@ int main() {
     M::NoteExecCompleteSuccess(true,true,true,true,true,true);
     M::NoteExecFallback();
     check(!M::ExecutionSealPass(),"generic fallback");
+    // Kicker B06: 15 architecture-key classification acceptance checks.
+    check(Classify("nemotron_h")==ArchClass::HYBRID,"Nemotron H hybrid");
+    check(Classify("nemotron-h")==ArchClass::HYBRID,"Nemotron hyphen hybrid");
+    check(Classify("NEMOTRON_H")==ArchClass::HYBRID,"Nemotron case-insensitive");
+    check(Classify("qwen35")==ArchClass::HYBRID,"Qwen35 recurrent hybrid");
+    check(Classify("qwen3_5")==ArchClass::HYBRID,"Qwen3_5 recurrent hybrid");
+    check(Classify("QWEN35")==ArchClass::HYBRID,"Qwen35 case-insensitive");
+    check(Classify("gdn")==ArchClass::HYBRID,"GDN hybrid");
+    check(Classify("mamba")==ArchClass::HYBRID,"Mamba hybrid");
+    check(Classify("gpt_oss")==ArchClass::SLIDING_WINDOW,"GPT-OSS underscore");
+    check(Classify("gpt-oss")==ArchClass::SLIDING_WINDOW,"GPT-OSS hyphen");
+    check(Classify("gptoss")==ArchClass::SLIDING_WINDOW,"GPT-OSS compact");
+    check(Classify("GPTOSS")==ArchClass::SLIDING_WINDOW,"GPT-OSS case-insensitive");
+    check(Classify("llama")==ArchClass::MHA,"Llama attention family");
+    check(Classify("deepseek2")==ArchClass::MLA,"DeepSeek MLA");
+    check(Classify("unsupported_xyz")==ArchClass::UNSUPPORTED,"unknown architecture rejected");
     return failures?1:0;
 }
