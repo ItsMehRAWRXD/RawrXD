@@ -129,3 +129,13 @@ target_link_libraries(reap_package_beaconism_scope_regression PRIVATE Threads::T
 add_test(NAME reap_package_beaconism_scope_regression
     COMMAND reap_package_beaconism_scope_regression)
 set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)
+
+# Backend policy acceptance: no phantom failover or malformed saved choice.
+add_executable(backend_auto_route_regression backend_auto_route_regression.cpp)
+target_include_directories(backend_auto_route_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME backend_auto_route_regression COMMAND backend_auto_route_regression)
+
+# Backend policy acceptance: no phantom failover or malformed saved choice.
+add_executable(backend_registry_persistence_regression backend_registry_persistence_regression.cpp)
+target_include_directories(backend_registry_persistence_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME backend_registry_persistence_regression COMMAND backend_registry_persistence_regression)
