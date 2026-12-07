@@ -1992,7 +1992,8 @@ public:
         try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
-        const int lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes);
+        int lease=-1;
+        try { lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes); } catch (...) { return false; }
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_end record=%llu lease=%d\n",
                                 (unsigned long long)i, lease);
         if (lease < 0) return false;
