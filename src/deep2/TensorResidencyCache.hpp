@@ -70,14 +70,20 @@ struct ShardHandle {
                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) return false;
         LARGE_INTEGER sz;
-        if (!GetFileSizeEx(h, &sz)) { close(); return false; }
-        size = (uint64_t)sz.QuadPart;
+        if (!GetFileSizeEx(h, &sz) || sz.QuadPart < 0) {
+            close();
+            return false;
+        }
+        size = static_cast<uint64_t>(sz.QuadPart);
 #else
         fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0) return false;
         struct stat st;
-        if (::fstat(fd, &st) != 0) { close(); return false; }
-        size = (uint64_t)st.st_size;
+        if (::fstat(fd, &st) != 0 || st.st_size < 0) {
+            close();
+            return false;
+        }
+        size = static_cast<uint64_t>(st.st_size);
 #endif
         return true;
     }
@@ -331,9 +337,17 @@ public:
         m.data = (char*)base + delta;
         m.map_len = map_len;
 #else
+        // mmap receives an off_t (signed on supported POSIX systems). Do not
+        // truncate a larger uint64 offset into a negative/wrapped OS value.
+        if (aligned_off > static_cast<uint64_t>(
+                (std::numeric_limits<off_t>::max)())) {
+            ++diagnostics_.map_failures;
+            return nullptr;
+        }
         int fd = shard.fd;
-        void* base = ::mmap(nullptr, (size_t)map_len, PROT_READ, MAP_PRIVATE,
-                            fd, (off_t)aligned_off);
+        void* base = ::mmap(nullptr, static_cast<size_t>(map_len),
+                            PROT_READ, MAP_PRIVATE,
+                            fd, static_cast<off_t>(aligned_off));
         if (base == MAP_FAILED) {
             ++diagnostics_.map_failures;
             return nullptr;
