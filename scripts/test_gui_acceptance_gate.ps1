@@ -16,6 +16,8 @@ $required = @(
     "RAWRXD_GUI_ACCEPTANCE=FAIL",
     "RAWRXD_GUI_ACCEPTANCE=PASS",
     "source commit SHA",
+    "source commit does not match checkout HEAD",
+    "checkout source commit SHA",
     "process alive but no top-level GUI window"
 )
 foreach ($contract in $required) {
