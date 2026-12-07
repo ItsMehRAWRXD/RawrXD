@@ -57,5 +57,34 @@ int main() {
     check(hw.hostBudgetBytes(41,0,0)==0,"host exhaustion");
     hw.availableSystemRamBytes=0;
     check(hw.hostBudgetBytes(0,0,0)==0,"unknown host free not fabricated");
+    // Kicker B04: 15 saturated long-running dispatch accounting assertions.
+    rawrxd::ModelFitPlan plan;
+    check(plan.actualGpuDispatches==0,"execution GPU initially zero");
+    check(plan.actualCpuOperations==0,"execution CPU initially zero");
+    check(plan.actualLane()==rawrxd::FitExecutionLane::REJECTED,"execution no actual operations");
+    plan.recordActualGpuDispatch(0);
+    check(plan.actualGpuDispatches==0,"execution zero GPU increment");
+    plan.recordActualGpuDispatch(max-1);
+    check(plan.actualGpuDispatches==max-1,"execution GPU near maximum");
+    plan.recordActualGpuDispatch(1);
+    check(plan.actualGpuDispatches==max,"execution GPU exact maximum");
+    plan.recordActualGpuDispatch(20);
+    check(plan.actualGpuDispatches==max,"execution GPU overflow saturated");
+    plan.recordActualCpuOp(1);
+    check(plan.actualCpuOperations==1,"execution CPU first operation");
+    check(plan.actualLane()==rawrxd::FitExecutionLane::GPU_HOST_HYBRID,"execution hybrid lane");
+    plan.recordActualCpuOp(max);
+    check(plan.actualCpuOperations==max,"execution CPU overflow saturated");
+    plan.recordActualCpuOp(max);
+    check(plan.actualCpuOperations==max,"execution CPU repeated overflow saturated");
+    plan.accepted=true;plan.lane=rawrxd::FitExecutionLane::GPU_HOST_HYBRID;
+    check(plan.planHonored(),"execution accepted hybrid plan");
+    plan.lane=rawrxd::FitExecutionLane::GPU_SINGLE;
+    check(!plan.planHonored(),"execution mismatched lane rejected");
+    plan.lane=rawrxd::FitExecutionLane::GPU_HOST_HYBRID;plan.accepted=false;
+    check(!plan.planHonored(),"execution unaccepted plan rejected");
+    plan.recordActualGpuDispatch(0);plan.recordActualCpuOp(0);
+    check(plan.actualGpuDispatches==max&&plan.actualCpuOperations==max,
+          "execution zero updates preserve saturation");
     return failures?1:0;
 }
