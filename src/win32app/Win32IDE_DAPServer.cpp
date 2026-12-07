@@ -591,6 +591,10 @@ void Win32IDE_DAPServer::handleNext(DAPClientState& client, const DAP::Request& 
         sendResponse(client, req.seq, false, {}, "Stepping granularity is not supported");
         return;
     }
+    if (req.arguments.value("singleThread", false)) {
+        sendResponse(client, req.seq, false, {}, "Native debugger does not expose single-thread stepping");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepOver();
         sendResponse(client, req.seq, true, {});
@@ -610,6 +614,10 @@ void Win32IDE_DAPServer::handleStepIn(DAPClientState& client, const DAP::Request
         sendResponse(client, req.seq, false, {}, "Stepping granularity is not supported");
         return;
     }
+    if (req.arguments.value("singleThread", false)) {
+        sendResponse(client, req.seq, false, {}, "Native debugger does not expose single-thread stepping");
+        return;
+    }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
         m_parentIDE->stepInto();
         sendResponse(client, req.seq, true, {});
@@ -627,6 +635,10 @@ void Win32IDE_DAPServer::handleStepOut(DAPClientState& client, const DAP::Reques
     }
     if (req.arguments.contains("granularity")) {
         sendResponse(client, req.seq, false, {}, "Stepping granularity is not supported");
+        return;
+    }
+    if (req.arguments.value("singleThread", false)) {
+        sendResponse(client, req.seq, false, {}, "Native debugger does not expose single-thread stepping");
         return;
     }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
