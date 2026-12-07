@@ -6,13 +6,14 @@
 
 namespace Deep2 { namespace ReapBounds {
 inline bool Mul(uint64_t a,uint64_t b,uint64_t& out) noexcept {
-    if (a && b>UINT64_MAX/a) return false;
+    if (a && b>UINT64_MAX/a) { out=0; return false; }
     out=a*b;return true;
 }
 // Persisted GGUF rows contain whole quantization blocks. No implicit padding
 // or division of packed blocks into independently addressable scalar weights.
 inline bool ByteSize(const std::vector<uint64_t>& dims,uint64_t blockElems,
                      uint64_t blockBytes,uint64_t& bytes) noexcept {
+    bytes=0; // failure cannot leave previous model geometry in caller storage
     if(dims.empty()||!blockElems||!blockBytes||!dims.front()||dims.front()%blockElems)return false;
     uint64_t n=0;
     if(!Mul(dims.front()/blockElems,blockBytes,n))return false;
@@ -21,12 +22,14 @@ inline bool ByteSize(const std::vector<uint64_t>& dims,uint64_t blockElems,
 }
 inline bool SliceStride(const std::vector<uint64_t>& dims,uint64_t blockElems,
                         uint64_t blockBytes,uint64_t storedBytes,uint64_t& stride) noexcept {
+    stride=0; // failed slice cannot retain a prior source stride
     uint64_t expected=0;
     if(!ByteSize(dims,blockElems,blockBytes,expected)||expected!=storedBytes)return false;
     if(dims.size()==1){if(blockElems!=1)return false;stride=blockBytes;return true;}
     stride=expected/dims.back();return stride!=0;
 }
 inline bool LayerIndex(std::string_view name,uint32_t& layer) noexcept {
+    layer=0; // malformed tensor names must not route to the prior layer
     if(name.substr(0,4)!="blk.")return false;
     const auto end=name.find('.',4);
     if(end==std::string_view::npos||end==4||end+1==name.size())return false;

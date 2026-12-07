@@ -90,6 +90,8 @@ inline ArchClass Classify(const std::string& architecture) {
 struct Witness {
     std::atomic<int> forwardEntered{0};
     std::atomic<int> attentionComplete{0};
+    // Hybrid models must complete an independent recurrent-state path.
+    std::atomic<int> recurrentStateComplete{0};
     std::atomic<int> outputFinite{0};
     std::atomic<int> outputShapeValid{0};
     std::atomic<int> productionDecodePath{0};
@@ -104,6 +106,7 @@ inline void Reset() {
     auto& w = W();
     w.forwardEntered = 0;
     w.attentionComplete = 0;
+    w.recurrentStateComplete = 0;
     w.outputFinite = 0;
     w.outputShapeValid = 0;
     w.productionDecodePath = 0;
@@ -135,15 +138,30 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
         w.unsafeUsed.load() == 0 && w.fallbackUsed.load() == 0) ? 1 : 0;
 }
 
+// Called only from a real recurrent-state kernel after its output exists.
+// This witness does not replace SSM kernel parity or full hybrid certification.
+inline bool NoteRecurrentStateComplete(const float* state, std::size_t n) {
+    bool valid = state != nullptr && n > 0;
+    if (valid) for (std::size_t i = 0; i < n; ++i)
+        if (!std::isfinite(state[i])) { valid = false; break; }
+    W().recurrentStateComplete = valid ? 1 : 0;
+    return valid;
+}
+
 // Architecture-aware product seal. Never returns true for UNSUPPORTED, and
 // never treats NOT_APPLICABLE as PASS.
 inline bool ProductSealPass(ArchClass cls) {
-    if (cls == ArchClass::MLA)
-        return MlaCertAuthority::ProductSealPass();
-    if (cls == ArchClass::UNSUPPORTED)
-        return false;  // fail closed
+    switch (cls) {
+        case ArchClass::MLA: return MlaCertAuthority::ProductSealPass();
+        case ArchClass::GQA:
+        case ArchClass::MHA:
+        case ArchClass::SLIDING_WINDOW:
+        case ArchClass::HYBRID: break;
+        default: return false; // unknown enum values never inherit a valid witness
+    }
     auto& w = W();
     return w.forwardEntered.load() && w.attentionComplete.load() &&
+           (cls != ArchClass::HYBRID || w.recurrentStateComplete.load()) &&
            w.outputFinite.load() && w.outputShapeValid.load() &&
            w.productionDecodePath.load() && !w.unsafeUsed.load() &&
            !w.fallbackUsed.load();

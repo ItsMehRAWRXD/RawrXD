@@ -1,0 +1,16 @@
+name: Closure branch conflict diagnostic tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/closure/inspect_concurrent_branches.py'
+      - 'tests/closure_wave/test_concurrent_branch_diagnostic.py'
+      - '.github/workflows/closure-branch-conflict-diagnostics.yml'
+  workflow_dispatch:
+jobs:
+  read-only-conflict-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run independent git overlap and stale-base regressions
+        run: python3 -m unittest discover -s tests/closure_wave -p test_concurrent_branch_diagnostic.py -v

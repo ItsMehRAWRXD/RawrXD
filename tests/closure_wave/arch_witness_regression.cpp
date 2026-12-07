@@ -13,6 +13,15 @@ int main() {
     check(Classify("unknown")==ArchClass::UNSUPPORTED,"unknown classification");
     NoteAttentionComplete(good,2);
     check(ProductSealPass(ArchClass::MHA),"valid attention witness");
+    check(!ProductSealPass(ArchClass::HYBRID),"attention-only cannot certify hybrid");
+    check(!NoteRecurrentStateComplete(nullptr,2) && !ProductSealPass(ArchClass::HYBRID),
+          "null recurrent output cannot certify hybrid");
+    check(!NoteRecurrentStateComplete(bad,2) && !ProductSealPass(ArchClass::HYBRID),
+          "nonfinite recurrent output cannot certify hybrid");
+    check(NoteRecurrentStateComplete(good,2) && ProductSealPass(ArchClass::HYBRID),
+          "hybrid requires independent recurrent and attention witnesses");
+    check(!ProductSealPass(static_cast<ArchClass>(255)),
+          "unknown architecture enum cannot inherit a valid attention witness");
     check(W().productionDecodePath.load()==1,"valid path recorded");
     check(!ProductSealPass(ArchClass::UNSUPPORTED),"unsupported never sealed");
     NoteAttentionComplete(nullptr,2);
@@ -24,7 +33,11 @@ int main() {
     check(!W().outputFinite.load() && !W().productionDecodePath.load(),"nonfinite invalidates path");
     check(!ProductSealPass(ArchClass::MHA),"nonfinite fails");
     Reset();
+    check(W().recurrentStateComplete.load()==0 && !ProductSealPass(ArchClass::HYBRID),
+          "reset revokes prior hybrid recurrent witness");
     NoteFallback(); NoteAttentionComplete(good,2);
+    check(NoteRecurrentStateComplete(good,2) && !ProductSealPass(ArchClass::HYBRID),
+          "CPU fallback invalidates hybrid seal despite finite recurrent data");
     check(!ProductSealPass(ArchClass::MHA),"fallback rejected");
     Reset();
     NoteUnsafe(); NoteAttentionComplete(good,2);

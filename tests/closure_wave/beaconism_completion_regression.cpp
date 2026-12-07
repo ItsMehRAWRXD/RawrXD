@@ -217,5 +217,34 @@ int main() {
     const auto settled=crossTier.accountingSnapshot();
     check(settled.reconciled&&settled.blocks==0&&settled.hostBytes==0&&
           settled.deviceBytes[0]==0,"cross-tier final accounting reconciles");
+    // B25 aggregate retirement: reclaim idle host storage only when every
+    // released owner has retired; pinned allocations keep their charge.
+    ResidencyScheduler pressure;
+    check(pressure.configureHostBudget(128),"pressure host budget configured");
+    const BlockId idleA{66,1}, idleB{66,2}, mandatory{66,3};
+    uint64_t ia=0,ib=0,mg=0;
+    check(pressure.admit(idleA,64,-1,&ia,true)==-1&&ia!=0,
+          "pressure first idle host admission");
+    check(pressure.admit(idleB,64,-1,&ib,true)==-1&&ib!=0,
+          "pressure second idle host admission");
+    check(pressure.releaseGeneration(idleA,ia)&&pressure.releaseGeneration(idleB,ib),
+          "pressure idle leases released");
+    check(pressure.admit(mandatory,128,-1,&mg,true)==-1&&mg!=0,
+          "mandatory demand reclaims only unpinned idle storage");
+    auto pr=pressure.accountingSnapshot();
+    check(pr.reconciled&&pr.blocks==1&&pr.hostBytes==128,
+          "pressure reclaim reconciles exact host accounting");
+    check(!pressure.locate(idleA).found&&!pressure.locate(idleB).found,
+          "reclaimed idle generations not observable");
+    const BlockId rejected{66,4};
+    uint64_t rejectedGeneration=999;
+    check(pressure.admit(rejected,1,-1,&rejectedGeneration,true)==-2 &&
+          rejectedGeneration==0 && pressure.hostResidentBytes()==128,
+          "pinned demand cannot overcommit host RAM");
+    check(pressure.releaseTemporaryHost(mandatory,mg),
+          "retire mandatory reservation after demand");
+    auto drained=pressure.accountingSnapshot();
+    check(drained.reconciled&&drained.blocks==0&&drained.hostBytes==0,
+          "post-pressure accounting fully drained");
     return failures?1:0;
 }
