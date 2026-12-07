@@ -134,33 +134,33 @@ void ElasticResidencyManager::ApplyDynamicCaps(const ElasticResidencyConfig& cap
 void ElasticResidencyManager::Shutdown() {
     if (!initialized_.load()) return;
 
-    shutdownRequested_.store(true, std::memory_order_release);
-    queueCv_.notify_all();
-
-    if (schedulerThread_.joinable()) {
-        schedulerThread_.join();
+    // Admission and shutdown must share the same serialization point.
+    // Refuse teardown before stopping the scheduler: a rejected shutdown
+    // must leave a fully operational manager, not an initialized instance
+    // with a dead scheduler thread.
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        size_t liveTensorLeases = 0;
+        size_t inFlightOps = 0;
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            liveTensorLeases += t.leaseCount.load(std::memory_order_acquire);
+            inFlightOps += t.inFlightOps.load(std::memory_order_acquire);
+        }
+        if (liveTensorLeases != 0 || inFlightOps != 0 || !rangeLeases_.empty()) {
+            fprintf(stderr,
+                    "[ElasticResidencyManager] ERROR: refusing shutdown: tensor_leases=%zu "
+                    "in_flight=%zu range_leases=%zu\n",
+                    liveTensorLeases, inFlightOps, rangeLeases_.size());
+            return;
+        }
+        shutdownRequested_.store(true, std::memory_order_release);
     }
+    queueCv_.notify_all();
+    if (schedulerThread_.joinable()) schedulerThread_.join();
 
     std::lock_guard<std::mutex> lock(tensorsMutex_);
-
-    size_t liveTensorLeases = 0;
-    size_t inFlightOps = 0;
-    for (auto& kv : tensors_) {
-        auto& t = *kv.second;
-        liveTensorLeases += t.leaseCount.load(std::memory_order_acquire);
-        inFlightOps += t.inFlightOps.load(std::memory_order_acquire);
-    }
-    if (liveTensorLeases != 0 || inFlightOps != 0 || !rangeLeases_.empty()) {
-        // Fail closed. Freeing any of these buffers would invalidate a caller,
-        // transfer, command buffer, or native device lease that still owns it.
-        fprintf(stderr,
-                "[ElasticResidencyManager] ERROR: refusing shutdown: tensor_leases=%zu "
-                "in_flight=%zu range_leases=%zu\n",
-                liveTensorLeases, inFlightOps, rangeLeases_.size());
-        shutdownRequested_.store(false, std::memory_order_release);
-        return;
-    }
-
+    // The scheduler is joined and new acquisitions have been disabled.
     for (auto& kv : tensors_) {
         auto& t = *kv.second;
         if (t.compressedData) {
@@ -209,8 +209,9 @@ bool ElasticResidencyManager::RegisterTensor(
     uint32_t shardId)
 {
     std::lock_guard<std::mutex> lock(tensorsMutex_);
-    if (!initialized_.load()) {
-        fprintf(stderr, "[ElasticResidencyManager] ERROR: not initialized\n");
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) {
+        fprintf(stderr, "[ElasticResidencyManager] ERROR: not initialized or shutting down\n");
         return false;
     }
     if (tensors_.find(name) != tensors_.end()) {
@@ -244,6 +245,9 @@ void ElasticResidencyManager::SetPhysicalBackend(vwa::IPhysicalBackend* backend)
 ElasticResidencyManager::AcquireStatus
 ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& out) {
     out = {};
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire))
+        return AcquireStatus::Failed;
     if (request.byteLength == 0 || request.alignment == 0) return AcquireStatus::Failed;
     auto tensor = FindTensor(request.tensorName);
     if (!tensor || request.byteOffset > tensor->compressedBytes ||
