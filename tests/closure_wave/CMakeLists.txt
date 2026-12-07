@@ -90,3 +90,8 @@ add_executable(ssm_probe_overflow_regression
     "${RAWRXD_REPO_ROOT}/src/deep2/SsmCertProbe.cpp")
 target_include_directories(ssm_probe_overflow_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regression)
+
+# Compile/ODR guard: no competing inline AcquireAsync implementation.
+add_test(NAME residency_one_definition
+    COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")
