@@ -7,6 +7,7 @@
 #include <queue>
 #include <limits>
 #include <vector>
+#include "NativeLogitCapture.hpp"
 
 namespace RawrXD::Deep2::Parity {
 
@@ -194,6 +195,28 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
             result.passed = false;
             if (result.firstFailure == (std::numeric_limits<std::size_t>::max)()) result.firstFailure = i;
         }
+    }
+    return result;
+}
+
+// Compare captured CPU/GPU sequences without retaining either full logits matrix.
+inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& candidate,
+                                     const Thresholds& limits={}) {
+    SequenceResult result;
+    if(!reference.Ready()||!candidate.Ready()||reference.Vocabulary()!=candidate.Vocabulary()||
+       reference.Positions()!=candidate.Positions()||!ValidThresholds(limits,reference.Vocabulary()))return result;
+    result.valid=true;result.passed=true;
+    LogitFrame a,b;
+    for(std::size_t i=0;i<reference.Positions();++i){
+        if(!reference.Next(a)||!candidate.Next(b)||a.position!=i||b.position!=i||a.inputToken!=b.inputToken){
+            result.valid=false;result.passed=false;
+            if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=i;
+            return result;
+        }
+        const auto r=Compare(a.values,b.values,limits);++result.positions;
+        result.worstAbs=(std::max)(result.worstAbs,r.maxAbs);
+        if(!r.valid)result.valid=false;
+        if(!r.valid||!r.passed){result.passed=false;if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=i;}
     }
     return result;
 }
