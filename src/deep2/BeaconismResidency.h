@@ -385,13 +385,17 @@ public:
         const auto& e = it->second;
         if (!generation || e.generation != generation || e.refcount || e.pending)
             return false;
+        if (e.device < -1 || (e.device >= 0 && static_cast<size_t>(e.device) >= devices_.size()))
+            return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if ((e.device == -1 && e.bytes > slot.ramUsed) ||
+            (e.device >= 0 && e.bytes > slot.vramUsed)) return false;
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
         resident_.erase(it);
         history_.erase(id);
-        ++evictions_;
+        if (evictions_ != UINT64_MAX) ++evictions_;
         return true;
     }
 
