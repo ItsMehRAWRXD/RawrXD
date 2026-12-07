@@ -2473,13 +2473,18 @@ static int selfContained(int argc, char** argv) {
         else if (option == "--block" && i + 1 < argc) blockBytes = std::stoull(argv[++i]) << 20;
         else { std::cerr << "REAP_SELFCONTAINED_UNKNOWN_OPTION: " << option << "\n"; return 2; }
     }
-    if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\n"; return 2; }
+    if (output.empty()) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_REQUIRED\\n"; return 2; }
+    if (blockBytes == 0 || blockBytes > (64ull << 20) ||
+        blockBytes > static_cast<uint64_t>(UINT32_MAX)) {
+        std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
+        return 2;
+    }
     std::ifstream in(manifestPath, std::ios::binary);
     if (!in) { std::cerr << "REAP_ROM_MANIFEST_OPEN_FAILED\n"; return 4; }
     json manifest;
     try { in >> manifest; }
     catch (const std::exception& ex) { std::cerr << "REAP_ROM_MANIFEST_PARSE_FAILED: " << ex.what() << "\n"; return 4; }
-    if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array()) {
+    if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array() || manifest["tensors"].empty() || manifest["tensors"].size() > UINT32_MAX) {
         std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
     }
     const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
@@ -2490,8 +2495,24 @@ static int selfContained(int argc, char** argv) {
     const std::string source = resolve(manifest["source"].get<std::string>());
     std::ifstream src(source, std::ios::binary);
     if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
-    std::ofstream out(output, std::ios::binary | std::ios::trunc);
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
+    src.seekg(0, std::ios::end);
+    const std::streamoff sourceSize = src.tellg();
+    if (sourceSize < 0) { std::cerr << "REAP_ROM_SOURCE_SIZE_FAILED\n"; return 4; }
+    src.clear();
+    const std::string tempOutput = output + ".partial-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    struct PartialPackageCleanup {
+        std::string path;
+        bool published = false;
+        ~PartialPackageCleanup() {
+            if (!published) {
+                std::error_code ec;
+                fs::remove(fs::path(path), ec);
+            }
+        }
+    } partialCleanup{tempOutput};
+    std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\\n"; return 5; }
 
     struct TensorOut { std::string name; uint64_t blockStart = 0; uint32_t blockCount = 0; };
     struct RecOut { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; uint8_t enc = 0; };
@@ -2514,7 +2535,7 @@ static int selfContained(int argc, char** argv) {
     for (const auto& tensor : manifest["tensors"]) {
         const uint64_t offset = tensor.value("offset", uint64_t{0});
         const uint64_t bytes = tensor.value("bytes", uint64_t{0});
-        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > uint64_t(INT64_MAX)) {
+        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > uint64_t(INT64_MAX) || offset + bytes > static_cast<uint64_t>(sourceSize)) {
             std::cerr << "REAP_SOURCE_RANGE_INVALID\n"; return 4;
         }
         sourceRanges.emplace_back(offset, bytes);
@@ -2547,6 +2568,7 @@ static int selfContained(int argc, char** argv) {
 
     for (const auto& tensor : manifest["tensors"]) {
         const std::string name = tensor.value("name", std::string{});
+        if (name.empty() || name.size() > UINT32_MAX) { std::cerr << "REAP_TENSOR_NAME_INVALID\n"; return 4; }
         const uint64_t offset = tensor.value("offset", uint64_t{0});
         const uint64_t bytes = tensor.value("bytes", uint64_t{0});
         src.seekg(static_cast<std::streamoff>(offset));
@@ -2607,7 +2629,7 @@ static int selfContained(int argc, char** argv) {
     std::map<std::string, uint64_t> sourceOffsets;
     for (const auto& t : manifest["tensors"])
         sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
-    std::ifstream pkg(output, std::ios::binary);
+    std::ifstream pkg(tempOutput, std::ios::binary);
     uint64_t verifiedBytes = 0;
     bool exact = true;
     for (const auto& t : index) {
@@ -2691,6 +2713,24 @@ static int selfContained(int argc, char** argv) {
               << ",\"block_bytes\":" << blockBytes
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
+    out.flush();
+    const bool outputFlushed = static_cast<bool>(out);
+    out.close();
+    if (!outputFlushed || !out) exact = false;
+    if (exact) {
+        std::error_code publishError;
+        fs::rename(fs::path(tempOutput), fs::path(output), publishError);
+        if (publishError) {
+            std::cerr << "REAP_SELFCONTAINED_ATOMIC_PUBLISH_FAILED: " << publishError.message() << "\\n";
+            exact = false;
+        } else {
+            partialCleanup.published = true;
+        }
+    }
+    if (!exact) {
+        std::error_code cleanupError;
+        fs::remove(fs::path(tempOutput), cleanupError);
+    }
     return exact ? 0 : 4;
 }
 

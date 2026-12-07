@@ -8315,6 +8315,13 @@ if(RAWRXD_BUILD_TESTS)
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
 
+# REAPSELF integrity primitive regression (independent SHA-256 known-answer tests).
+if(BUILD_TESTING OR RAWRXD_BUILD_TESTS)
+    add_executable(reapself_sha256_regression tests/reapself_sha256_regression.cpp)
+    target_include_directories(reapself_sha256_regression PRIVATE "${CMAKE_SOURCE_DIR}/src/deep2")
+    add_test(NAME reapself_sha256_regression COMMAND reapself_sha256_regression)
+endif()
+
 # Explicit build prerequisites for the REAP runtime regression group.
 add_custom_target(reap_runtime_regressions
     COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure -C "$<CONFIG>"
@@ -8360,7 +8367,7 @@ foreach(_reap_runtime_target IN ITEMS
     reap_gguf_independent_reader_test
     reap-floor-audit
     reap_activation_score reap_activation_score_fixture reap_selection_plan
-    reap_logit_quality reap_tensor_bounds_test reap_production_contracts rawr-reap)
+    reap_logit_quality reap_tensor_bounds_test reap_production_contracts rawr-reap reapself_sha256_regression)
     if(TARGET ${_reap_runtime_target})
         add_dependencies(reap_runtime_regressions ${_reap_runtime_target})
     endif()
