@@ -1,4 +1,5 @@
 #include "deep2/TensorResidencyCache.hpp"
+#include "deep2/ResidencyBudget.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -251,6 +252,27 @@ int main() {
         }
         check(c.clear(), "K5_FINAL_CLEAR");
         check(c.resident_bytes() == 0, "K5_FINAL_BYTES_ZERO");
+    }
+
+    {
+        using Deep2::ResidencyBudget;
+        using Deep2::admitMeasuredModel;
+        check(!admitMeasuredModel(ResidencyBudget{},1,0,0,0),"MEASURED_UNKNOWN");
+        check(!admitMeasuredModel(ResidencyBudget{100,0,0,0,0},1,0,0,0),"MEASURED_NO_DRIVER_BUDGET");
+        check(!admitMeasuredModel(ResidencyBudget{0,100,0,0,0},1,0,0,0),"MEASURED_NO_PHYSICAL");
+        const ResidencyBudget b{100,90,20,5,5};
+        check(Deep2::usableVRAM(b)==60,"MEASURED_USABLE");
+        check(!admitMeasuredModel(b,0,0,0,0),"MEASURED_NO_WEIGHTS");
+        check(admitMeasuredModel(b,40,10,5,5),"MEASURED_EXACT_FIT");
+        check(!admitMeasuredModel(b,41,10,5,5),"MEASURED_OVERFLOW_ONE");
+        check(!admitMeasuredModel(b,60,1,0,0),"MEASURED_KV");
+        check(!admitMeasuredModel(b,59,0,2,0),"MEASURED_SCRATCH");
+        check(!admitMeasuredModel(b,59,0,0,2),"MEASURED_STAGING");
+        check(!admitMeasuredModel(b,UINT64_MAX,1,0,0),"MEASURED_NO_WRAP");
+        check(!admitMeasuredModel(ResidencyBudget{100,90,91,0,0},1,0,0,0),"MEASURED_OVERUSED");
+        check(!admitMeasuredModel(ResidencyBudget{100,90,0,90,0},1,0,0,0),"MEASURED_PENDING");
+        check(!admitMeasuredModel(ResidencyBudget{100,90,0,0,90},1,0,0,0),"MEASURED_MARGIN");
+        check(admitMeasuredModel(ResidencyBudget{90,100,0,0,0},90,0,0,0),"MEASURED_PHYSICAL_CAP");
     }
 
     cache.reset();
