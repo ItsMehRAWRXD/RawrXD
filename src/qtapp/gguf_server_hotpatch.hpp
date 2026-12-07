@@ -10,6 +10,8 @@
 #include <QMutex>
 #include <QHash>
 #include <QDateTime>
+#include <QVector>
+#include <QPair>
 #include <functional>
 #include "model_memory_hotpatch.hpp"
 
@@ -166,6 +168,7 @@ private:
     QHash<QString, size_t> m_tensorOffsets;  // Tensor name -> offset mapping
     QHash<QString, size_t> m_tensorSizes;    // Tensor name -> exact byte extent
     QHash<QString, QStringList> m_tensorDependencies;  // Tensor name -> list of dependencies
+    QVector<QPair<size_t, size_t>> m_lockedRegions;    // Protected [offset, length] model ranges
     
     Stats m_stats;
     bool m_enabled = true;
