@@ -2376,7 +2376,9 @@ public:
         for (const Item& item : items) {
             int lease = -1;
             if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
-            out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
+            // B120-01: sequential lease publication cannot leak on allocation failure.
+            try { out.push_back({lease,item.record.logicalOffset,item.record.decodedBytes}); }
+            catch (...) { try { gpuLeaseRelease_(lease); } catch (...) {} releaseAcquired(); return false; }
         }
         drtTrace("ok");
         return true;
@@ -2395,20 +2397,31 @@ public:
     bool assembleRangeDevice(uint64_t offset, uint64_t bytes, AssembleFn fn,
                              int& leaseOut) {
         leaseOut = -1;
-        if (!fn) return false;
-        if (!bytes) return false;
+        // B120-02: assembly needs both a consumer and a way to release source spans.
+        if (!fn || !gpuLeaseRelease_) return false;
+        if (!bytes || bytes>UINT32_MAX || offset>UINT64_MAX-bytes) return false;
         std::vector<DeviceSpan> spans;
-        static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+        static const bool s_asmTrace = [] {
+            const char* e=std::getenv("RAWRXD_PKG_TRACE");
+            return e&&e[0]=='1'&&e[1]=='\0';
+        }();
         if (!decodeRangeToDevice(offset, bytes, spans)) {
             if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=decode_range_failed\n",
                                          (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
         if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return bytes == 0; }
-        leaseOut = fn(bytes, offset, spans);
+        // B120-03: the assembled buffer transaction owns no source-span leases.
+        try { leaseOut = fn(bytes, offset, spans); } catch (...) { leaseOut=-1; }
+        // B120-04: always release every source lease after the assembly callback returns.
+        bool releaseOk=true;
+        for(const auto& span:spans) if(span.lease>=0) {
+            try { gpuLeaseRelease_(span.lease); } catch (...) { releaseOk=false; }
+        }
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
                                      (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
-        return leaseOut >= 0;
+        // B120-05: a cleanup failure makes assembly fail closed.
+        return leaseOut >= 0 && releaseOk;
     }
     class ScratchLease {
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
@@ -2417,7 +2430,10 @@ public:
             auto used=p_.scratchUsed_.load();
             for(;;){
                 if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
-                    p_.scratchRejected_.fetch_add(1);return;
+                    // B120-06: scratch rejection telemetry saturates.
+                    uint64_t r=p_.scratchRejected_.load(std::memory_order_relaxed);
+                    while(r!=UINT64_MAX&&!p_.scratchRejected_.compare_exchange_weak(r,r+1,std::memory_order_relaxed)){}
+                    return;
                 }
                 if(p_.scratchUsed_.compare_exchange_weak(used,used+n))break;
             }
@@ -2427,13 +2443,24 @@ public:
         }
         ScratchLease(const ScratchLease&)=delete;
         ScratchLease& operator=(const ScratchLease&)=delete;
-        ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
+        ~ScratchLease(){
+            if(ok_) {
+                // B120-07: defensive release cannot wrap accounting below zero.
+                uint64_t used=p_.scratchUsed_.load(std::memory_order_relaxed);
+                while(true) {
+                    const uint64_t next=bytes_>used?0:used-bytes_;
+                    if(p_.scratchUsed_.compare_exchange_weak(used,next,std::memory_order_relaxed)) break;
+                }
+            }
+        }
         explicit operator bool() const noexcept{return ok_;}
     };
     // Decode token streams directly from the bounded payload into final output.
     static bool decodeFileTokens(FILE* f, const Record& r, uint8_t* out) {
         if (!f || !out || !r.encodedBytes || !r.decodedBytes ||
             (r.enc!=Enc::Rle && r.enc!=Enc::Lz)) return false;
+        // B120-08: minimum token-stream geometry is enforced at decode time too.
+        if(r.encodedBytes<2) return false;
         uint32_t remaining=r.encodedBytes, at=0;
         const auto byte=[&](uint8_t& v) {
             if (!remaining || std::fread(&v,1,1,f)!=1) return false;
@@ -2450,10 +2477,14 @@ public:
                 if(count>remaining || std::fread(out+at,1,count,f)!=count) return false;
                 remaining-=count;
             } else if(r.enc==Enc::Rle) {
+                // B120-09: RLE run tokens always require their value byte.
+                if(remaining<1) return false;
                 uint8_t value=0;
                 if(!byte(value)) return false;
                 std::memset(out+at,value,count);
             } else {
+                // B120-10: LZ match tokens always require a 16-bit distance.
+                if(remaining<2) return false;
                 uint8_t lo=0,hi=0;
                 if(!byte(lo)||!byte(hi)) return false;
                 const uint32_t distance=uint32_t(lo)|(uint32_t(hi)<<8);
@@ -2542,24 +2573,44 @@ public:
         if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
         switch (r.enc) {
         case Enc::Zero: if(r.encodedBytes!=0) return false; std::memset(out,0,outBytes); return true;
-        case Enc::Constant: { uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true; }
+        case Enc::Constant: {
+            // B120-11: constant blocks are exactly one encoded byte.
+            if(r.encodedBytes!=1) return false;
+            uint8_t v=0; if(std::fread(&v,1,1,f)!=1) return false; std::memset(out,v,outBytes); return true;
+        }
         case Enc::Repeat: { if(!r.ref || r.ref>r.decodedBytes || r.encodedBytes!=r.ref) return false; if(std::fread(out,1,r.ref,f)!=r.ref) return false; size_t filled=r.ref; while(filled<outBytes) { const size_t chunk=std::min(filled,outBytes-filled); std::memcpy(out+filled,out,chunk); filled+=chunk; } return true; }
         case Enc::Raw: if(r.encodedBytes!=outBytes||std::fread(out,1,r.encodedBytes,f) != r.encodedBytes) return false; return true;
         case Enc::Rle: return decodeFileTokens(f,r,out);
         case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
         case Enc::Entropy: {
+            // B120-12: the range decoder requires its five-byte initialization window.
+            if(r.encodedBytes<5) return false;
             if (!gpuDecoder_) return DecodeEntropySource([&](uint8_t& v) { return std::fread(&v,1,1,f)==1; },r.encodedBytes,out,r.decodedBytes);
-            std::vector<uint8_t> encoded(r.encodedBytes); if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
+            std::vector<uint8_t> encoded;
+            // B120-13: entropy staging allocation failure is recoverable.
+            try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
+            if(std::fread(encoded.data(),1,r.encodedBytes,f) != r.encodedBytes) return false;
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
-                entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
-                if (gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes)) {
-                    entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
+                uint64_t ea=entropyAttempts_.load(std::memory_order_relaxed);
+                while(ea!=UINT64_MAX&&!entropyAttempts_.compare_exchange_weak(ea,ea+1,std::memory_order_relaxed)){}
+                bool gpuOk=false;
+                // B120-14: synchronous GPU decoder exceptions are contained.
+                try { gpuOk=gpuDecoder_(encoded.data(),r.encodedBytes,out,r.decodedBytes); } catch (...) { gpuOk=false; }
+                if (gpuOk) {
+                    // B120-16 folded into final milestone: completion telemetry saturates.
+                    uint64_t ec=entropyCompletions_.load(std::memory_order_relaxed);
+                    while(ec!=UINT64_MAX&&!entropyCompletions_.compare_exchange_weak(ec,ec+1,std::memory_order_relaxed)){}
                     entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
                     // D10-G: optional byte-exact validation vs CPU reference.
                     static const bool validate = std::getenv("RAWRXD_ENTROPY_VALIDATE") != nullptr;
                     if (validate) {
-                        std::vector<uint8_t> ref(r.decodedBytes);
+                        std::vector<uint8_t> ref;
+                        // B120-15: parity-reference allocation failure rejects the GPU result.
+                        try { ref.resize(r.decodedBytes); } catch (...) {
+                            entropyFallbacks_.fetch_add(1,std::memory_order_relaxed);
+                            return DecodeEntropy(encoded.data(),r.encodedBytes,out,r.decodedBytes);
+                        }
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes) ||
                             std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
                             std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
