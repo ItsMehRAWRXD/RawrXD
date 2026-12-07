@@ -252,6 +252,9 @@ public:
             return nullptr;  // pinned entries or hard budget prevent admission
         }
 
+        if (map_len > (std::numeric_limits<uint64_t>::max)() - resident_bytes_ ||
+            next_allocation_id_ == (std::numeric_limits<uint64_t>::max)()) return nullptr;
+
         // Create new mapping
         Mapping m;
         m.shard = shard_idx;
@@ -285,22 +288,32 @@ public:
 #endif
 
         MappingKey key{shard_idx, aligned_off, map_len, offset};
-        auto lru_it = lru_.insert(lru_.begin(), key);
-        auto ins = map_.emplace(key, std::move(m));
-        if (!ins.second) {
-            // The new view has not been charged to resident_bytes_.
+        // A failed metadata allocation must not leak the uncharged OS view.
+        const auto discard_view = [&]() {
 #if defined(_WIN32)
             UnmapViewOfFile(base);
 #else
             ::munmap(base, static_cast<size_t>(map_len));
 #endif
-            lru_.erase(lru_it);
-            return nullptr;
+        };
+        auto lru_it = lru_.end();
+        try {
+            lru_it = lru_.insert(lru_.begin(), key);
+            auto ins = map_.emplace(key, std::move(m));
+            if (!ins.second) {
+                lru_.erase(lru_it);
+                discard_view();
+                return nullptr;
+            }
+            ++diagnostics_.acquisitions;
+            resident_bytes_ += ins.first->second.map_len;
+            ins.first->second.lru_it = lru_it;
+            return &ins.first->second;
+        } catch (...) {
+            if (lru_it != lru_.end()) lru_.erase(lru_it);
+            discard_view();
+            throw;
         }
-        ++diagnostics_.acquisitions;
-        resident_bytes_ += ins.first->second.map_len;
-        ins.first->second.lru_it = lru_it;
-        return &ins.first->second;
     }
 
     // Release a mapping (decrement refcount). If refcount hits 0, the mapping
