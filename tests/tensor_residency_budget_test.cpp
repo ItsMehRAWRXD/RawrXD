@@ -58,9 +58,44 @@ int main() {
         return 5;
     }
 
-    cache->clear();
+    cache->release(second);
+    if (!cache->clear()) return 6;
+    int failures = 0;
+    const auto check = [&](bool ok, const char* name) {
+        if (!ok) { ++failures; std::cerr << name << '\n'; }
+    };
+
+    // K1: shard ownership and lifecycle regression checks.
+    {
+        using gguf_shard_cache::ShardHandle;
+        ShardHandle h;
+        const auto empty = path.string() + ".empty";
+        { std::ofstream file(empty, std::ios::binary | std::ios::trunc); }
+        check(!h.open(""), "K1_EMPTY_PATH");
+        check(h.size == 0, "K1_EMPTY_PATH_SIZE");
+        check(!h.open(empty), "K1_EMPTY_FILE");
+        check(h.size == 0, "K1_EMPTY_FILE_SIZE");
+        check(!h.open(fs::temp_directory_path().string()), "K1_DIRECTORY");
+        check(h.size == 0, "K1_DIRECTORY_SIZE");
+        check(h.open(path.string()), "K1_OPEN_VALID");
+        check(h.size == 256 * 1024, "K1_VALID_SIZE");
+        check(!h.open(path.string()), "K1_DOUBLE_OPEN");
+        check(h.size == 256 * 1024, "K1_DOUBLE_OPEN_PRESERVES_SIZE");
+        ShardHandle moved(std::move(h));
+        check(h.size == 0, "K1_MOVED_FROM_SIZE");
+        check(moved.size == 256 * 1024, "K1_MOVED_TO_SIZE");
+        moved.close();
+        check(moved.size == 0, "K1_CLOSE_RESETS_SIZE");
+        check(moved.open(path.string()), "K1_REOPEN");
+        moved.close();
+        check(moved.size == 0, "K1_RECLOSE");
+        fs::remove(empty);
+    }
+
+    // KICKER_INSERT
     cache.reset();
     fs::remove(path);
+    if (failures != 0) return 7;
     std::cout << "TENSOR_RESIDENCY_BUDGET_TEST_PASS\n";
     return 0;
 }
