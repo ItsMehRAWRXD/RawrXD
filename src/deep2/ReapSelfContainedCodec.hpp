@@ -1295,7 +1295,7 @@ public:
             const uint64_t i = *it;
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
-            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) { error = "REAPSELF record range overflow"; return false; }
             const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
@@ -1426,8 +1426,7 @@ public:
                                 (unsigned long long)offset, (unsigned long long)bytes);
         uint64_t prefetched = 0;
         std::string error;
-        const uint64_t rangeEnd = offset > UINT64_MAX - bytes
-            ? UINT64_MAX : offset + bytes;
+        const uint64_t rangeEnd = offset + bytes; // checked before prefetch
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
@@ -1436,9 +1435,9 @@ public:
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
             Record r{};
-            if (!readRecord(i, r)) break;
-            const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
-                ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
+            if (!readRecord(i, r) || !r.decodedBytes ||
+                r.logicalOffset > UINT64_MAX - r.decodedBytes) break;
+            const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
                 continue;
@@ -2191,6 +2190,7 @@ public:
                              (unsigned long long)offset, (unsigned long long)bytes, why,
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
+        if (!file_) { drtTrace("reader_not_open"); return false; }
         if (bytes == 0) return true;
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
@@ -2209,9 +2209,9 @@ public:
         bool mixedCodec = false;
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
-            Record r{}; if (!readRecord(i, r)) return false;
-            const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
-                ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
+            Record r{}; if (!readRecord(i, r) || !r.decodedBytes ||
+                r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (!r.decodedBytes || recordEnd <= offset) continue;
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
