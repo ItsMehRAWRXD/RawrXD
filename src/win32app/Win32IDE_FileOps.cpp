@@ -145,12 +145,15 @@ bool readBinaryFile(const std::string& path, std::string& bytes, std::string& er
         error = "size query failed";
         return false;
     }
-    if (static_cast<unsigned long long>(end) >
-        static_cast<unsigned long long>(std::numeric_limits<size_t>::max())) {
-        error = "file is too large for this process";
+    const unsigned long long length = static_cast<unsigned long long>(end);
+    // istream::read takes signed streamsize. Size_t alone is not enough
+    // to establish that the requested read can be represented correctly.
+    if (length > static_cast<unsigned long long>(std::numeric_limits<size_t>::max()) ||
+        length > static_cast<unsigned long long>(std::numeric_limits<std::streamsize>::max())) {
+        error = "file too large for supported stream read";
         return false;
     }
-    const size_t size = static_cast<size_t>(end);
+    const size_t size = static_cast<size_t>(length);
     file.seekg(0, std::ios::beg);
     bytes.assign(size, '\0');
     if (size != 0) {
