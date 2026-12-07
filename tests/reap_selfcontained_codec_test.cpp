@@ -17,6 +17,15 @@ static int g_fail = 0;
 static void Chk(bool c, const char* n) { if (!c) { std::printf("FAIL: %s\n", n); ++g_fail; } else std::printf("PASS: %s\n", n); }
 
 int main() {
+    {
+        PackageReader unopened;
+        std::vector<PackageReader::DeviceSpan> spans;
+        std::string error;
+        Chk(!unopened.readLogicalRange(0,0,nullptr,error),"unopened host range rejected");
+        Chk(!unopened.decodeRangeToDevice(0,0,spans),"unopened device range rejected");
+        Chk(!unopened.decodeRangeToDevice(UINT64_MAX,2,spans)&&spans.empty(),"invalid range returns no device leases");
+        Chk(unopened.prefetchRange(UINT64_MAX,2)==0,"invalid prefetch range returns no blocks");
+    }
     Chk(!ValidBlockEncoding(Enc::Entropy,16,0,0),"minimum entropy zero");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,1,0),"minimum entropy one");
     Chk(!ValidBlockEncoding(Enc::Entropy,16,2,0),"minimum entropy two");
