@@ -2591,21 +2591,61 @@ public:
                                          (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
-        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
+        if (spans.empty()) {
+            if (s_asmTrace) std::fprintf(stderr,
+                "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",
+                (unsigned long long)offset, (unsigned long long)bytes);
+            return false;
+        }
+        auto releaseUnique = [&]() noexcept {
+            for (size_t i = 0; i < spans.size(); ++i) {
+                if (spans[i].lease < 0) continue;
+                bool seen = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (spans[j].lease == spans[i].lease) { seen = true; break; }
+                if (!seen) releaseDeviceLease(spans[i].lease);
+            }
+        };
+        // Do not hand a stale, duplicated, or discontinuous device span to
+        // the assembler. Verify exact coverage before invoking its callback.
+        uint64_t cursor = offset;
+        bool valid = true;
+        for (size_t i = 0; i < spans.size(); ++i) {
+            const auto& span = spans[i];
+            if (span.lease < 0 || !span.decodedBytes ||
+                span.logicalOffset > UINT64_MAX - span.decodedBytes) {
+                valid = false; break;
+            }
+            for (size_t j = 0; j < i; ++j)
+                if (spans[j].lease == span.lease) valid = false;
+            if (!valid) break;
+            const uint64_t begin = (std::max)(offset, span.logicalOffset);
+            const uint64_t end = (std::min)(offset + bytes,
+                                           span.logicalOffset + span.decodedBytes);
+            if (begin != cursor || end <= begin) { valid = false; break; }
+            cursor = end;
+        }
+        if (!valid || cursor != offset + bytes) {
+            releaseUnique();
+            return false;
+        }
         int assembled=-1;
         // On failed assembly the input leases remain reader-owned.
         // Successful callbacks retain their existing ownership-transfer contract.
         try { assembled=fn(bytes,offset,spans); } catch (...) { assembled=-1; }
-        if(assembled<0) {
+        if (assembled < 0) {
+            releaseUnique();
+            return false;
+        }
+        // One fragment may be returned as-is for zero-copy. Combining
+        // multiple fragments must never alias a source fragment's lease.
+        if (spans.size() > 1) {
             for (const auto& span : spans) {
-                if (span.lease >= 0) {
-                    try { gpuLeaseRelease_(span.lease); }
-                    catch (...) {
-                        std::fprintf(stderr, "[PKG_ASSEMBLE] lease retirement failed: %d\n", span.lease);
-                    }
+                if (span.lease == assembled) {
+                    releaseUnique();
+                    return false;
                 }
             }
-            return false;
         }
         leaseOut=assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
