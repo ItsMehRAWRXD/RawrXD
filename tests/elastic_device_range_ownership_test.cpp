@@ -229,6 +229,55 @@ int main() {
                     Deep2::ElasticResidencyManager::AcquireStatus::Failed,
                 "clean shutdown rejects new range acquisition");
 
+    // Compressed data is allocated in page-sized blocks. After an eviction,
+    // the exact reserved allocation must be refunded, not the logical 33
+    // bytes. A second admission with the full 4096-byte cap proves this.
+    Deep2::ElasticResidencyConfig narrow = config;
+    narrow.maxWarmCompressedBytes = 4096;
+    narrow.pageAlignment = 4096;
+    narrow.suppressHostVramMoves = true;
+    std::vector<uint8_t> small(33, 0x5a);
+    Deep2::ElasticResidencyManager budgetManager;
+    ok &= check(budgetManager.Initialize(narrow),
+                "initialize exact-alignment accounting manager");
+    ok &= check(budgetManager.RegisterTensor(
+                    "budget.short", 0, ~0u, 0, small.size(),
+                    Deep2::TensorFormat::Q4_0, small.data(), 0),
+                "register non-page-aligned compressed source");
+    const void* first = budgetManager.AcquireForCpu(
+        "budget.short", Deep2::TensorFormat::Q4_0);
+    ok &= check(first != nullptr, "first compressed admission");
+    if (first) ok &= check(*static_cast<const uint8_t*>(first) == 0x5a,
+                            "first read has original tensor contents");
+    budgetManager.EvictLeastRecentlyUsed(4096);
+    ok &= check(budgetManager.GetTensorState("budget.short") ==
+                    Deep2::ResidencyState::Cold,
+                "evicted compressed allocation becomes cold");
+    const void* second = budgetManager.AcquireForCpu(
+        "budget.short", Deep2::TensorFormat::Q4_0);
+    ok &= check(second != nullptr,
+                "second page-sized admission after exact budget refund");
+    if (second) ok &= check(*static_cast<const uint8_t*>(second) == 0x5a,
+                             "remapped tensor preserves its contents");
+    budgetManager.Shutdown();
+
+    // Invalid allocator alignment cannot publish WarmCompressed state.
+    narrow.pageAlignment = 3;
+    Deep2::ElasticResidencyManager invalidManager;
+    ok &= check(invalidManager.Initialize(narrow),
+                "initialize invalid-alignment manager for failure path");
+    ok &= check(invalidManager.RegisterTensor(
+                    "budget.invalid", 0, ~0u, 0, small.size(),
+                    Deep2::TensorFormat::Q4_0, small.data(), 0),
+                "register invalid-alignment test tensor");
+    ok &= check(invalidManager.AcquireForCpu(
+                    "budget.invalid", Deep2::TensorFormat::Q4_0) == nullptr,
+                "invalid alignment fails without returning mapped bytes");
+    ok &= check(invalidManager.GetTensorState("budget.invalid") ==
+                    Deep2::ResidencyState::Failed,
+                "invalid alignment never advertises warm tensor state");
+    invalidManager.Shutdown();
+
     if (ok) std::cout << "ELASTIC_DEVICE_RANGE_OWNERSHIP_GATE=PASS\n";
     return ok ? 0 : 1;
 }
