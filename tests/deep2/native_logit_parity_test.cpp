@@ -59,6 +59,17 @@ int main() {
               frame.values == reference,
           "capture round trip");
 
+    {
+        CaptureReader a(goodPath),b(goodPath);
+        const auto same=CompareCaptures(a,b,exact);
+        Check(same.valid&&same.passed&&same.positions==1,"streaming capture parity");
+        const auto wrongPath=root/"wrong-token.rxl";
+        CaptureWriter w(wrongPath,static_cast<uint32_t>(reference.size()),1);
+        Check(w.Append(0,0,reference)&&w.Finish(),"wrong token fixture");
+        CaptureReader c(goodPath),d(wrongPath);
+        const auto wrong=CompareCaptures(c,d,exact);
+        Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0,"streaming token identity mismatch");
+    }
     const auto badPath = root / "truncated.rxl";
     {
         std::ifstream in(goodPath, std::ios::binary);
