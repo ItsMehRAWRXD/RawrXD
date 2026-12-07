@@ -66,6 +66,37 @@ try {
             if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
                 throw 'receipt artifact missing'
             }
+            $artifactItem = Get-Item -LiteralPath $artifactPath
+            if (($artifactItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw 'linked artifact is not an immutable release file'
+            }
+            if ($null -ne $receipt.PSObject.Properties['artifact_bytes']) {
+                $declaredBytes = [string]$receipt.artifact_bytes
+                if ($declaredBytes -cnotmatch '^(0|[1-9][0-9]*)
+            if ($actualHash -ine $expectedHash) {
+                throw 'receipt artifact hash mismatch'
+            }
+        } catch {
+            $errors.Add("invalid receipt $name : $($_.Exception.Message)")
+        }
+    }
+} catch {
+    $errors.Add($_.Exception.Message)
+}
+
+if ($errors.Count -gt 0) {
+    Write-Host 'DEEP2_RELEASE_EVIDENCE=HELD'
+    $errors | ForEach-Object { Write-Host "BLOCKED: $_" }
+    exit 3
+}
+Write-Host 'DEEP2_RELEASE_EVIDENCE=PASS'
+Write-Host "DEEP2_CERTIFIED_TEST_COUNT=$($required.Count)"
+exit 0
+ -or
+                    [uint64]$declaredBytes -ne [uint64]$artifactItem.Length) {
+                    throw 'receipt artifact byte count mismatch'
+                }
+            }
             $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
             if ($actualHash -ine $expectedHash) {
                 throw 'receipt artifact hash mismatch'
