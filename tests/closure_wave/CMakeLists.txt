@@ -29,14 +29,14 @@ endforeach()
 
 find_package(Threads REQUIRED)
 target_link_libraries(reap_selfcontained_codec_test PRIVATE Threads::Threads)
-# Architecture witness isolation regression spawns an independent native thread.
-target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
 
 add_executable(arch_witness_regression
     arch_witness_regression.cpp
     "${RAWRXD_REPO_ROOT}/src/deep2/ArchCertAuthority.cpp"
     "${RAWRXD_REPO_ROOT}/src/deep2/MlaCertAuthority.cpp")
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+# Thread-local architecture/MLA witnesses must not leak across workers.
+target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
 
 foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression beaconism_prediction_regression)
@@ -104,6 +104,10 @@ add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regress
 add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME win32_command_line_regression COMMAND win32_command_line_regression)
+
+add_executable(dap_breakpoint_validation_regression dap_breakpoint_validation_regression.cpp)
+target_include_directories(dap_breakpoint_validation_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME dap_breakpoint_validation_regression COMMAND dap_breakpoint_validation_regression)
 
 add_executable(debug_exception_policy_regression debug_exception_policy_regression.cpp)
 target_include_directories(debug_exception_policy_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
