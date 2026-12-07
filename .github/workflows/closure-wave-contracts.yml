@@ -50,6 +50,8 @@ on:
       - 'scripts/release_integrity.ps1'
       - 'src/ide_window.cpp'
       - '.github/workflows/closure-wave-contracts.yml'
+  workflow_dispatch:
+    # Deliberate, immutable-SHA verification independent of rapid branch pushes.
   pull_request:
     paths:
       - 'src/deep2/**'
@@ -82,10 +84,11 @@ on:
       - 'tests/reap_tensor_bounds_test.cpp'
       - 'scripts/verify_deep2_release_evidence.ps1'
       - 'scripts/check_ide_source_encoding.ps1'
-# Superseded branch pushes should not queue obsolete expensive validation runs.
+# Preserve explicitly requested release verification, even if newer
+# commits land. Push/PR supersession can still cancel obsolete runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   native-contracts:
