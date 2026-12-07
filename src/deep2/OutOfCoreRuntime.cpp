@@ -632,7 +632,7 @@ bool OutOfCoreRuntime::canReclaimVRAM(size_t n)const{return reclaimableVRAMBytes
 size_t OutOfCoreRuntime::reclaimRAMCandidates(size_t n,bool c){size_t freed=0;for(auto id:reclaimCandidates(Residency::RAM,c)){if(freed>=n)break;auto z=tensorSize(id);if(persistAndDemote(id,Residency::NVMe))freed+=z;}return freed;}
 size_t OutOfCoreRuntime::reclaimVRAMCandidates(size_t n,bool c){size_t freed=0;for(auto id:reclaimCandidates(Residency::VRAM,c)){if(freed>=n)break;auto z=tensorSize(id);const auto dst=z<=freeRAMBytes()?Residency::RAM:Residency::NVMe;if(persistAndDemote(id,dst)){if(z>SIZE_MAX-freed)return SIZE_MAX;freed+=z;}}return freed;}
 bool OutOfCoreRuntime::pressurePolicyCanSatisfyTargets()const{return reclaimableRAMBytes(true)>=ramOverTargetBytes()&&reclaimableVRAMBytes(true)>=vramOverTargetBytes();}
-size_t OutOfCoreRuntime::pressurePolicyBlockedBytes()const{const auto rr=ramOverTargetBytes(),vr=vramOverTargetBytes(),rc=reclaimableRAMBytes(true),vc=reclaimableVRAMBytes(true);return (rr>rc?rr-rc:0)+(vr>vc?vr-vc:0);}
+size_t OutOfCoreRuntime::pressurePolicyBlockedBytes()const{const auto rr=ramOverTargetBytes(),vr=vramOverTargetBytes(),rc=reclaimableRAMBytes(true),vc=reclaimableVRAMBytes(true);const auto rb=rr>rc?rr-rc:0,vb=vr>vc?vr-vc:0;return vb>SIZE_MAX-rb?SIZE_MAX:rb+vb;}
 
 size_t OutOfCoreRuntime::windowInvalidStorageCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(!hasTensor(id)||(isStorageBacked(id)&&!validateStorageRange(id)))++n;return n;}
 size_t OutOfCoreRuntime::windowOrphanDeviceCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&hasDeviceBuffer(id)&&residency(id)!=Residency::VRAM)++n;return n;}
