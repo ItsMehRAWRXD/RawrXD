@@ -79,8 +79,11 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
     std::lock_guard<std::mutex> lock(mutex_);
 
     const auto target = tensors_.find(tensor);
-    if (target == tensors_.end() || !data || !size ||
+    if (target == tensors_.end() || !data || !size || kind != PatchKind::Replace || nextPatchId_ == 0 ||
         offset > target->second.descriptor.size || size > target->second.descriptor.size - offset) return 0;
+    // A partial write cannot initialize unknown tensor bytes.
+    if (target->second.data.size() != target->second.descriptor.size &&
+        (offset != 0 || size != target->second.descriptor.size)) return 0;
     PatchEntry entry;
     entry.id = nextPatchId_++;
     entry.tensor = tensor;
@@ -156,7 +159,11 @@ bool OutOfCoreRuntime::evict(TensorId id) {
     if (it == tensors_.end()) {
         return false;
     }
+    if (it->second.descriptor.size > ramUsed_) return false;
     ramUsed_ -= it->second.descriptor.size;
+    for (auto p = patches_.begin(); p != patches_.end(); ) {
+        if (p->second.tensor == id) p = patches_.erase(p); else ++p;
+    }
     tensors_.erase(it);
     return true;
 }
