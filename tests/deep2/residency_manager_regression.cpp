@@ -1,4 +1,7 @@
 #include "deep2/ResidencyManager.hpp"
+#include "deep2/ResidencyCounters.hpp"
+#include <thread>
+#include <vector>
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -231,6 +234,50 @@ static void prefetch_lifetime() {
     }
 }
 
+static void concurrent_telemetry() {
+    using C = ResidencyCounters;
+    C::Reset();
+    constexpr unsigned workers = 4, iterations = 1000;
+    constexpr uint64_t n = workers * iterations;
+    std::vector<std::thread> threads;
+    for (unsigned w = 0; w < workers; ++w) {
+        threads.emplace_back([] {
+            for (unsigned i = 0; i < iterations; ++i) {
+                C::OnAcquire(64);
+                C::OnMap(64);
+                C::OnRemap(64);
+                C::OnEvict(64);
+                C::OnUnmap(64);
+                C::OnRelease(64);
+                C::OnWeightLookup();
+                C::OnMatMul();
+                C::OnBatchedMatMul();
+                C::OnStaleLease();
+                C::RecordLayerTime(0, 0.25);
+            }
+        });
+    }
+    for (auto& t : threads) t.join();
+    check(C::acquireCount.load() == n, "TELEM acquire");
+    check(C::mapCount.load() == n, "TELEM map");
+    check(C::remapCount.load() == n, "TELEM remap count");
+    check(C::remapBytes.load() == n * 64, "TELEM cumulative remap bytes");
+    check(C::evictedBytes.load() == n * 64, "TELEM eviction traffic");
+    check(C::unmappedBytes.load() == n * 64, "TELEM unmap traffic");
+    check(C::releaseCount.load() == n, "TELEM release");
+    check(C::weightLookupCount.load() == n, "TELEM lookup");
+    check(C::matMulCount.load() == n, "TELEM matmul");
+    check(C::batchedMatMulCount.load() == n, "TELEM batched matmul");
+    check(C::staleLeaseCount.load() == n, "TELEM stale");
+    check(C::layerCount.load() == n, "TELEM layer count");
+    check(C::totalLayerMs.load() == n * 0.25, "TELEM exact duration");
+    C::Reset();
+    check(C::remapBytes.load() == 0 && C::evictedBytes.load() == 0 &&
+          C::unmappedBytes.load() == 0, "TELEM reset traffic");
+    check(C::layerCount.load() == 0 && C::totalLayerMs.load() == 0.0,
+          "TELEM reset timing");
+}
+
 int main() {
     budget();
     generations();
@@ -239,5 +286,6 @@ int main() {
     observers();
     checked_release();
     prefetch_lifetime();
+    concurrent_telemetry();
     return failures ? 1 : 0;
 }
