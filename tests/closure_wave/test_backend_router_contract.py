@@ -43,9 +43,10 @@ class BackendSelectionContract(unittest.TestCase):
                 self.assertNotIn("GetBackendPtr(BackendKind::Ollama)", request)
                 self.assertNotIn("did_failover =", request)
                 self.assertIn("if (!backend)", request)
+                self.assertLess(request.index("if (failover_info)"),
+                                request.index("if (!m_initialized.load())"))
     def test_auto_selector_checks_both_health_and_unavailable(self):
         code = SOURCE.read_text(encoding="utf-8-sig")
-        select = body(code, "SelectBackendForRequest") if False else None
         start = code.index("BackendKind BackendRouter::SelectBackendForRequest(")
         end = code.index("void BackendRouter::RouteToBackend(", start)
         chooser = code[start:end]
