@@ -149,6 +149,21 @@ try {
         $native.Dispose()
     }
     if ($powerShell) {
+        # If the parent spawned a native IDE but its top-level window never
+        # appeared, still find and reap only its exact executable child.
+        try {
+            $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($powerShell.Id)" -ErrorAction Stop)
+            foreach ($entry in $remaining) {
+                if (-not $entry.ExecutablePath) { continue }
+                if ([IO.Path]::GetFullPath([string]$entry.ExecutablePath) -ine $exe) { continue }
+                $orphan = Get-Process -Id ([int]$entry.ProcessId) -ErrorAction SilentlyContinue
+                if ($orphan) {
+                    try {
+                        if (-not $orphan.HasExited) { $orphan.Kill(); [void]$orphan.WaitForExit(5000) }
+                    } finally { $orphan.Dispose() }
+                }
+            }
+        } catch { Write-Warning "Undetected IDE child cleanup failed: $_" }
         try {
             if (-not $powerShell.HasExited) { $powerShell.Kill(); [void]$powerShell.WaitForExit(5000) }
         } catch { Write-Warning "Launcher cleanup failed: $_" }
