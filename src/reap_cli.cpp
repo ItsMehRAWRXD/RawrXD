@@ -2539,6 +2539,7 @@ static int selfContained(int argc, char** argv) {
             if (src.gcount() != static_cast<std::streamsize>(chunk)) { std::cerr << "REAP_ROM_READ_FAILED: " << name << "\n"; return 4; }
             enc.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
             remaining -= chunk;
+            if (totalDecoded > UINT64_MAX - chunk) { std::cerr << "REAP_DECODED_SIZE_OVERFLOW\\n"; return 4; }
             totalDecoded += chunk;
         }
         if (!enc.payload.empty()) {
@@ -2558,6 +2559,7 @@ static int selfContained(int argc, char** argv) {
         }
         const std::streampos payloadEndPos = out.tellp();
         payloadBytes = static_cast<uint64_t>(payloadEndPos - payloadStart);
+        if (enc.records.size() > UINT32_MAX || records.size() > UINT32_MAX - enc.records.size()) { std::cerr << "REAP_RECORD_COUNT_OVERFLOW\\n"; return 4; }
         t.blockCount = static_cast<uint32_t>(enc.records.size());
         index.push_back(t);
     }
