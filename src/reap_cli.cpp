@@ -2823,22 +2823,41 @@ static int selfContained(int argc, char** argv) {
                           << t.name << " bytes=" << r.decodedBytes << " limit=" << blockBytes << "\\n";
                 exact = false; break;
             }
-            std::vector<uint8_t> original(r.decodedBytes);
-            if (!src || !src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes))) {
-                std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name << " local=" << b << "\n";
-                exact = false; break;
+            std::array<uint8_t, 64 * 1024> sourceChunk{};
+            uint64_t compared = 0;
+            bool bytesMatch = true;
+            uint64_t firstDiff = UINT64_MAX;
+            int expectedByte = -1, actualByte = -1;
+            while (compared < r.decodedBytes) {
+                const size_t take = static_cast<size_t>((std::min)(
+                    uint64_t(sourceChunk.size()), uint64_t(r.decodedBytes) - compared));
+                if (!src.read(reinterpret_cast<char*>(sourceChunk.data()), static_cast<std::streamsize>(take))) {
+                    std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name
+                              << " local=" << b << "\n";
+                    exact = false; bytesMatch = false; break;
+                }
+                for (size_t k = 0; k < take; ++k) {
+                    if (sourceChunk[k] != decoded[static_cast<size_t>(compared) + k]) {
+                        bytesMatch = false;
+                        firstDiff = compared + k;
+                        expectedByte = sourceChunk[k];
+                        actualByte = decoded[static_cast<size_t>(compared) + k];
+                        break;
+                    }
+                }
+                if (!bytesMatch) break;
+                compared += take;
             }
-            if (original != decoded) {
-                size_t fd = 0; for (size_t k = 0; k < original.size(); ++k) if (original[k] != decoded[k]) { fd = k; break; }
+            if (!exact) break;
+            if (!bytesMatch) {
                 std::cerr << "[RC04_FAIL] reason=BYTE_MISMATCH tensor=" << t.name
                           << " local=" << b << " global=" << (t.blockStart + b)
                           << " enc=" << static_cast<int>(r.enc) << " logical=" << r.logicalOffset
                           << " payload=" << r.payloadOffset << " rel=" << (r.payloadOffset - pStart)
                           << " decoded=" << r.decodedBytes << " encoded=" << r.encodedBytes
                           << " ref=" << r.ref << " slice=" << payload.size()
-                          << " firstDiff=" << fd
-                          << " expected=" << (fd < original.size() ? (int)original[fd] : -1)
-                          << " actual=" << (fd < decoded.size() ? (int)decoded[fd] : -1) << "\n";
+                          << " firstDiff=" << firstDiff
+                          << " expected=" << expectedByte << " actual=" << actualByte << "\n";
                 exact = false; break;
             }
             verifiedBytes += r.decodedBytes;
