@@ -14,6 +14,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <limits>
 
 namespace Deep2 { namespace Beaconism {
 
@@ -59,6 +60,23 @@ public:
         devices_.push_back(d);
     }
 
+    // A zero-strength heartbeat retires idle accounting reservations only.
+    // Physical buffer owners must retire their leases separately.
+    bool vegetate(const BlockId& id) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return true;
+        if (it->second.refcount || it->second.pending) return false;
+        auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
+        if (it->second.device == -1) slot.ramUsed -= it->second.bytes;
+        else slot.vramUsed -= it->second.bytes;
+        lru_.erase(it->second.lru);
+        resident_.erase(it);
+        history_.erase(id);
+        ++evictions_;
+        return true;
+    }
+
     // G12: enforced admission. Reserve `bytes` for a block on a device (or host)
     // and RETURN A VALID RETAINED RESERVATION (refcount >= 1). The caller owns
     // that reference and must release() it (completion-driven). Returns the
@@ -67,6 +85,8 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         auto it = resident_.find(id);
         if (it != resident_.end()) {
+            if (it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
+            if (it->second.device >= 0 && devices_[it->second.device].quarantined) return -2;
             it->second.hits++; it->second.lastTouch = ++clock_;
             it->second.refcount++;                 // retained reservation
             return it->second.device;
@@ -142,9 +162,9 @@ private:
     int chooseDeviceLocked(size_t bytes, int preferred) {
         // Prefer the requested device if it has budget and is not quarantined.
         auto fits = [&](int d) {
-            if (d < 0) return hostBudget_.ramUsed + bytes <= hostBudget_.ramBytes;
+            if (d < 0) return hostBudget_.ramUsed <= hostBudget_.ramBytes && bytes <= hostBudget_.ramBytes - hostBudget_.ramUsed;
             const DeviceBudget& b = devices_[d];
-            return !b.quarantined && b.vramUsed + bytes <= b.vramBytes;
+            return !b.quarantined && b.vramUsed <= b.vramBytes && bytes <= b.vramBytes - b.vramUsed;
         };
         if (preferred >= 0 && preferred < (int)devices_.size() && fits(preferred)) return preferred;
         for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
@@ -162,9 +182,11 @@ private:
                 auto& slot = (rit->second.device == -1) ? hostBudget_ : devices_[rit->second.device];
                 if (rit->second.device == -1) slot.ramUsed -= rit->second.bytes; else slot.vramUsed -= rit->second.bytes;
                 need -= (rit->second.bytes > need) ? need : rit->second.bytes;
-                lru_.erase(rit->second.lru);
+                auto next = lru_.erase(rit->second.lru);
                 resident_.erase(rit);
                 evictions_++;
+                it = std::make_reverse_iterator(next);
+                continue;
             }
             ++it;
         }
@@ -180,6 +202,7 @@ private:
                     auto r = resident_.find(*it);
                     if (r != resident_.end() && r->second.refcount == 0 && !r->second.pending && r->second.device == d) {
                         used -= r->second.bytes;
+                        if (d == -1) slot.ramUsed = used; else slot.vramUsed = used;
                         lru_.erase(r->second.lru); resident_.erase(r); evictions_++; evicted = true; break;
                     }
                 }
