@@ -457,6 +457,21 @@ public:
     double plannedReuseRatio(const std::vector<TensorId>& ids, Backend backend) const;
     bool planRequiresReclaim(const std::vector<TensorId>& ids, Backend backend) const;
     size_t planReclaimBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    bool abortWindow(const std::vector<TensorId>& ids);
+    bool prepareWindowChecked(const std::vector<TensorId>& ids, Backend backend);
+    bool executeWindowChecked(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    bool validateWindowPlan(const std::vector<TensorId>& ids, Backend backend) const;
+    bool windowHasDuplicates(const std::vector<TensorId>& ids) const;
+    std::vector<TensorId> uniqueWindow(const std::vector<TensorId>& ids) const;
+    size_t uniqueWindowBytes(const std::vector<TensorId>& ids) const;
+    size_t uniqueWindowAdditionalBytes(const std::vector<TensorId>& ids, Backend backend) const;
+    bool uniqueWindowFits(const std::vector<TensorId>& ids, Backend backend) const;
+    bool windowPinnedExactly(const std::vector<TensorId>& ids) const;
+    bool windowReadyForExecution(const std::vector<TensorId>& ids, Backend backend) const;
+    bool windowRetiredTo(const std::vector<TensorId>& ids, Residency target) const;
+    size_t windowInvalidTensorCount(const std::vector<TensorId>& ids) const;
+    std::vector<TensorId> windowInvalidTensorIds(const std::vector<TensorId>& ids) const;
+    bool certifyWindowState(const std::vector<TensorId>& ids, Backend backend) const;
 
 private:
     struct TensorEntry {
