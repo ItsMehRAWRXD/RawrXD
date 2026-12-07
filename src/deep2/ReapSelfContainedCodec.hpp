@@ -1108,10 +1108,18 @@ public:
             if(t.blockCount) tensorBlockRanges.emplace_back(t.blockStart,t.blockStart+t.blockCount);
         }
         std::sort(tensorBlockRanges.begin(),tensorBlockRanges.end());
-        for(size_t i=1;i<tensorBlockRanges.size();++i){
-            if(tensorBlockRanges[i].first<tensorBlockRanges[i-1].second){
+        uint64_t nextOwnedBlock=0;
+        for(const auto& range:tensorBlockRanges){
+            if(range.first<nextOwnedBlock){
                 error="REAPSELF overlapping tensor block ownership";close();return false;
             }
+            if(range.first!=nextOwnedBlock){
+                error="REAPSELF unowned record directory entry";close();return false;
+            }
+            nextOwnedBlock=range.second;
+        }
+        if(nextOwnedBlock!=recordCount_){
+            error="REAPSELF unowned record directory entry";close();return false;
         }
         // recordStorage above reserves both Record objects and the uint64_t
         // logical-order index, so do not charge the index a second time.
