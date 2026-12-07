@@ -557,22 +557,14 @@ void Win32IDE_DAPServer::handleSetExceptionBreakpoints(DAPClientState& client, c
 
 void Win32IDE_DAPServer::handleThreads(DAPClientState& client, const DAP::Request& req)
 {
+    (void)req;
     json threads = json::array();
-    
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
-        json thread;
-        thread["id"] = 1000;
-        thread["name"] = "Main Thread";
-        threads.push_back(thread);
-    } else {
-        json thread;
-        thread["id"] = 1000;
-        thread["name"] = "Main Thread (no debug session)";
-        threads.push_back(thread);
+        for (const auto& t : m_parentIDE->getDebugThreads()) {
+            json item; item["id"] = t.first; item["name"] = t.second; threads.push_back(item);
+        }
     }
-
-    json body;
-    body["threads"] = threads;
+    json body; body["threads"] = threads;
     sendResponse(client, req.seq, true, body);
 }
 
