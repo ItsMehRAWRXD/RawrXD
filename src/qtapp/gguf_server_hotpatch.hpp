@@ -164,6 +164,7 @@ private:
     QByteArray m_modelData;         // Model data for direct memory operations
     QString m_modelPath;            // Current model path
     QHash<QString, size_t> m_tensorOffsets;  // Tensor name -> offset mapping
+    QHash<QString, size_t> m_tensorSizes;    // Tensor name -> exact byte extent
     QHash<QString, QStringList> m_tensorDependencies;  // Tensor name -> list of dependencies
     
     Stats m_stats;
