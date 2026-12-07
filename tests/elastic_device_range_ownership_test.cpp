@@ -48,6 +48,12 @@ public:
             outstanding_.erase(b.lease);
             b.lease = a.lease;
         }
+        if (gapNext_) {
+            gapNext_ = false;
+            // Simulate a provider returning two valid native leases that do
+            // not cover a byte in the middle of the requested logical range.
+            ++b.logicalOffset;
+        }
         spans.push_back(b);
         return true;
     }
@@ -62,6 +68,7 @@ public:
 
     void FailAfterFirstSpan() { failAfterFirst_ = true; }
     void DuplicateNextSpan() { duplicateNext_ = true; }
+    void GapNextSpan() { gapNext_ = true; }
     size_t outstanding() const { return outstanding_.size(); }
     size_t released() const { return released_; }
 
@@ -69,6 +76,7 @@ private:
     int nextLease_ = 100;
     bool failAfterFirst_ = false;
     bool duplicateNext_ = false;
+    bool gapNext_ = false;
     size_t released_ = 0;
     std::unordered_set<int> outstanding_;
 };
@@ -131,6 +139,13 @@ int main() {
     ok &= check(backend.outstanding() == 0,
                 "duplicate device span retires the lease exactly once");
 
+    backend.GapNextSpan();
+    ok &= check(manager.AcquireRange(request, rejected) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "native spans with a missing logical byte are rejected");
+    ok &= check(backend.outstanding() == 0,
+                "gap coverage failure retires both native device leases");
+
     Deep2::ElasticResidencyManager::RangeHandle handle{};
     const auto status = manager.AcquireRange(request, handle);
     ok &= check(status == Deep2::ElasticResidencyManager::AcquireStatus::Ready,
@@ -163,7 +178,7 @@ int main() {
 
     ok &= check(manager.ReleaseRange(handle.leaseId),
                 "release range retires backend device leases");
-    ok &= check(backend.outstanding() == 0 && backend.released() == 6,
+    ok &= check(backend.outstanding() == 0 && backend.released() == 8,
                 "all native device leases retired exactly once");
 
     // Two callers racing to release a single native range must not each
@@ -191,7 +206,7 @@ int main() {
     b.join();
     ok &= check(releasedA != releasedB,
                 "concurrent double release has exactly one winner");
-    ok &= check(backend.outstanding() == 0 && backend.released() == 8,
+    ok &= check(backend.outstanding() == 0 && backend.released() == 10,
                 "concurrent retirement releases each native lease once");
 
     // Once no acquisition/range ownership remains, a new backend may become
