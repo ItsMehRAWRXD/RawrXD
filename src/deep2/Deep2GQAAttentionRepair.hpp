@@ -129,11 +129,15 @@ struct GQAConfig {
     std::size_t maxSeqLen = 0;
 
     std::size_t kvDim() const noexcept {
+        if (headDim == 0 ||
+            numKVHeads > (std::numeric_limits<std::size_t>::max)() / headDim)
+            return 0;
         return numKVHeads * headDim;
     }
 
     std::size_t queryGroupSize() const noexcept {
-        return numKVHeads == 0
+        // Never provide a truncated group size for invalid GQA geometry.
+        return numKVHeads == 0 || numHeads % numKVHeads != 0
             ? 0
             : numHeads / numKVHeads;
     }
