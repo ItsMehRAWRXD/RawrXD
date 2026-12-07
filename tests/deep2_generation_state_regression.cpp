@@ -20,9 +20,15 @@ int main() {
     check(d.tryAdvance(101), "valid advance");
     check(d.currentToken() == 101 && d.currentPosition() == 5, "increment exactly once");
     const auto limit = (std::numeric_limits<std::size_t>::max)();
+    check(!d.tryBegin(limit, 99), "invalid begin rejected");
+    check(d.currentPosition() == 5 && d.currentToken() == 101,
+          "invalid begin leaves active decode state intact");
+    d.begin(limit - 1, 99);
+    check(d.currentPosition() == limit - 1, "last decodable prompt position accepted");
+    check(d.tryAdvance(100), "last decodable prompt advances once");
     d.begin(limit, 99);
     check(!d.tryAdvance(102), "reject position overflow");
-    check(d.currentToken() == 99 && d.currentPosition() == limit, "overflow leaves decode state intact");
+    check(d.currentToken() == 100 && d.currentPosition() == limit, "overflow leaves decode state intact");
 
     KVCachePosition kv{};
     check(kv.set(0), "zero position is valid");
