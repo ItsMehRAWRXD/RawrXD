@@ -83,3 +83,10 @@ if(MSVC)
 endif()
 add_test(NAME residency_async_regression COMMAND residency_async_regression)
 set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
+
+# SSM certification evidence must fail visibly rather than silently truncate.
+add_executable(ssm_probe_overflow_regression
+    ssm_probe_overflow_regression.cpp
+    "${RAWRXD_REPO_ROOT}/src/deep2/SsmCertProbe.cpp")
+target_include_directories(ssm_probe_overflow_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regression)
