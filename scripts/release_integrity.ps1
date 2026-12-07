@@ -18,9 +18,10 @@ function Resolve-ReleasePath([string]$Root, [string]$Relative) {
     }
     $base = [IO.Path]::GetFullPath($Root)
     $candidate = [IO.Path]::GetFullPath((Join-Path $base $Relative))
-    $prefix = $base.TrimEnd([IO.Path]::DirectorySeparatorChar,
-                             [IO.Path]::AltDirectorySeparatorChar) +
-              [IO.Path]::DirectorySeparatorChar
+    $prefix = $base.TrimEnd([char[]]@(
+        [IO.Path]::DirectorySeparatorChar,
+        [IO.Path]::AltDirectorySeparatorChar
+    )) + [IO.Path]::DirectorySeparatorChar
     if (-not $candidate.StartsWith($prefix,
             [StringComparison]::OrdinalIgnoreCase)) {
         throw "Release path escapes root: $Relative"
