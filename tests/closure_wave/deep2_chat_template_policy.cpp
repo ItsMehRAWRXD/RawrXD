@@ -27,6 +27,17 @@ int main() {
     ChatTemplateConfig yi{}; yi.type=ChatTemplateType::YI;
     ChatTemplate yiFormatter(yi);
     check(!yiFormatter.isEndOfTurn("the im_end label")&&yiFormatter.isEndOfTurn("<|im_end|>"),"Yi shares exact marker logic");
+    ChatTemplate reused;
+    const std::string qwenTemplate = std::string("<") + "|im_start|>";
+    check(reused.initFromMetadata("qwen", "", qwenTemplate, "", "") &&
+          reused.getConfig().templateStr == qwenTemplate, "explicit model template recorded");
+    check(reused.initFromMetadata("llama-3", "", "", "", "") &&
+          reused.getType() == ChatTemplateType::LLAMA3 &&
+          reused.getConfig().templateStr.empty(), "architecture fallback clears prior model template");
+    check(reused.initFromMetadata("qwen", "", qwenTemplate, "", ""), "explicit template reload");
+    check(!reused.initFromMetadata("", "", "", "", "") &&
+          reused.getType() == ChatTemplateType::UNKNOWN &&
+          reused.getConfig().templateStr.empty(), "unknown metadata clears prior model template");
     std::printf("DEEP2_CHAT_TEMPLATE_POLICY_FAILURES=%d\n",failures);
     return failures?1:0;
 }

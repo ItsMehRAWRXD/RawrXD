@@ -412,6 +412,8 @@ bool ChatTemplate::initFromMetadata(const std::string& architecture,
     config_.eosToken = eosToken.empty()
                            ? (gemmaFamily ? std::string("<eos>") : std::string("</s>"))
                            : eosToken;
+    // Reinitialization must not retain the previous model's template metadata.
+    config_.templateStr.clear();
     config_.systemPrompt.clear();
     config_.addGenerationPrompt = true;
 
