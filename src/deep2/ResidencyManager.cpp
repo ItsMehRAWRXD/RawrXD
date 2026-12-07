@@ -25,6 +25,7 @@ namespace Deep2
 ResidencyManager::~ResidencyManager()
 {
     Shutdown();
+    lifetime_->store(false, std::memory_order_release);
 }
 
 bool ResidencyManager::Initialize(const ResidencyConfig& config)
@@ -44,25 +45,36 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
 
 void ResidencyManager::Shutdown()
 {
+    // Never hold mutex_ while waiting: prefetch workers acquire the same
+    // manager lock. Drain them first so no async task can race teardown.
+    DrainPrefetchFutures(true);
+
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
         return;
 
-    // Count leases without re-entering mutex_ (GetActiveLeaseCount also locks).
     size_t activeLeases = 0;
     for (const auto& kv : residents_)
-    {
         activeLeases += kv.second.leaseCount;
-    }
+
     if (activeLeases > 0)
     {
-        fprintf(stderr, "[ResidencyManager] WARNING: %zu active leases at shutdown\n", activeLeases);
+        // Fail closed: freeing these mappings would invalidate live callers.
+        // If this is destructor-driven the lifetime token prevents late lease
+        // destructors from calling through the destroyed manager; the mapping
+        // is deliberately leaked rather than turned into a use-after-free.
+        fprintf(stderr,
+                "[ResidencyManager] ERROR: refusing shutdown with %zu active leases\n",
+                activeLeases);
+        if (cbOnResidencyError_) cbOnResidencyError_();
+        ResidencyCounters::OnResidencyError();
+        return;
     }
 
-    // Unmap all residents
     for (auto& kv : residents_)
     {
-        if (kv.second.state == TensorResidencyState::Warm || kv.second.state == TensorResidencyState::Computing ||
+        if (kv.second.state == TensorResidencyState::Warm ||
+            kv.second.state == TensorResidencyState::Computing ||
             kv.second.state == TensorResidencyState::EvictPending)
         {
             UnmapTensor(kv.first, kv.second);
@@ -78,13 +90,29 @@ void ResidencyManager::Shutdown()
 
 void ResidencyManager::Reset()
 {
+    DrainPrefetchFutures(true);
+
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
         return;
 
+    size_t activeLeases = 0;
+    for (const auto& kv : residents_)
+        activeLeases += kv.second.leaseCount;
+    if (activeLeases > 0)
+    {
+        fprintf(stderr,
+                "[ResidencyManager] ERROR: refusing reset with %zu active leases\n",
+                activeLeases);
+        if (cbOnResidencyError_) cbOnResidencyError_();
+        ResidencyCounters::OnResidencyError();
+        return;
+    }
+
     for (auto& kv : residents_)
     {
-        if (kv.second.state == TensorResidencyState::Warm || kv.second.state == TensorResidencyState::Computing ||
+        if (kv.second.state == TensorResidencyState::Warm ||
+            kv.second.state == TensorResidencyState::Computing ||
             kv.second.state == TensorResidencyState::EvictPending)
         {
             UnmapTensor(kv.first, kv.second);
@@ -288,6 +316,40 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
 // ============================================================================
 // Release
 // ============================================================================
+bool ResidencyManager::ReleaseTensorLease(const std::string& name, uint64_t generation)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!initialized_) return false;
+
+    auto resIt = residents_.find(name);
+    if (resIt == residents_.end())
+    {
+        ResidencyCounters::OnReleaseError();
+        return false;
+    }
+
+    ResidentTensor& entry = resIt->second;
+    if (entry.generation != generation)
+    {
+        if (cbOnStaleLease_) cbOnStaleLease_();
+        ResidencyCounters::OnStaleLease();
+        return false;
+    }
+    if (entry.leaseCount == 0)
+    {
+        ResidencyCounters::OnReleaseError();
+        return false;
+    }
+
+    --entry.leaseCount;
+    ++totalReleases_;
+    if (cbOnRelease_) cbOnRelease_(entry.mappedBytes);
+    ResidencyCounters::OnRelease(entry.mappedBytes);
+    if (entry.leaseCount == 0)
+        entry.state = TensorResidencyState::EvictPending;
+    return true;
+}
+
 bool ResidencyManager::ReleaseTensor(const std::string& name)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -562,6 +624,36 @@ void ResidencyManager::DumpResidentTensors() const
                (unsigned long long)e.lastUseSequence);
     }
     printf("------------------------\n");
+}
+
+// ============================================================================
+// Async prefetch lifetime
+// ============================================================================
+void ResidencyManager::DrainPrefetchFutures(bool waitAll)
+{
+    std::vector<std::future<void>> pending;
+    {
+        std::lock_guard<std::mutex> lock(prefetchMutex_);
+        if (waitAll)
+            pending.swap(prefetchFutures_);
+        else
+        {
+            auto it = prefetchFutures_.begin();
+            while (it != prefetchFutures_.end())
+            {
+                if (it->valid() &&
+                    it->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                {
+                    pending.push_back(std::move(*it));
+                    it = prefetchFutures_.erase(it);
+                }
+                else
+                    ++it;
+            }
+        }
+    }
+    for (auto& f : pending)
+        if (f.valid()) f.wait();
 }
 
 // ============================================================================

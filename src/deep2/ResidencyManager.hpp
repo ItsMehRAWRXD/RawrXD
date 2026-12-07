@@ -17,6 +17,7 @@
 #include <future>
 #include <chrono>
 #include <algorithm>
+#include <atomic>
 
 namespace Deep2 {
 
@@ -30,7 +31,8 @@ class ResidencyLease {
 public:
     ResidencyLease() = default;
     ResidencyLease(ResidencyManager* mgr, const std::string& name,
-                   void* data, size_t bytes, uint64_t generation);
+                   void* data, size_t bytes, uint64_t generation,
+                   std::shared_ptr<std::atomic<bool>> lifetime);
     ~ResidencyLease();
 
     // Move-only
@@ -53,6 +55,7 @@ private:
     void* data_ = nullptr;
     size_t bytes_ = 0;
     uint64_t generation_ = 0;
+    std::shared_ptr<std::atomic<bool>> lifetime_;
 };
 
 // ============================================================================
@@ -167,6 +170,10 @@ public:
     // Release one lease on a tensor.
     bool ReleaseTensor(const std::string& name);
 
+    // Generation-aware release used by RAII leases. A stale lease must never
+    // decrement the pin count of a remapped tensor.
+    bool ReleaseTensorLease(const std::string& name, uint64_t generation);
+
     // ── Validation ───────────────────────────────────────────────────
     // Validate that a pointer + generation is still valid.
     bool ValidateLease(const std::string& name,
@@ -234,6 +241,18 @@ private:
     // Thread safety
     mutable std::mutex mutex_;
 
+    // Manager-lifetime token prevents a late RAII lease destructor from
+    // calling through a destroyed ResidencyManager. Clean shutdown requires
+    // zero live leases; if the owner is destroyed incorrectly, mappings are
+    // intentionally left allocated rather than creating a use-after-free.
+    std::shared_ptr<std::atomic<bool>> lifetime_ =
+        std::make_shared<std::atomic<bool>>(true);
+
+    // Per-manager async prefetch ownership. Futures are drained before reset
+    // or shutdown so no worker can race a destroyed manager.
+    mutable std::mutex prefetchMutex_;
+    std::vector<std::future<void>> prefetchFutures_;
+
     // Counter callbacks (optional, for ResidencyCounters integration)
     std::function<void(size_t)> cbOnAcquire_;
     std::function<void(size_t)> cbOnRelease_;
@@ -251,14 +270,17 @@ private:
     size_t AlignedOffset(size_t offset) const;
     void UpdatePeakBytes();
     void InvokeCounterCallbacks();
+    void DrainPrefetchFutures(bool waitAll);
 };
 
 // ============================================================================
 // ResidencyLease inline implementation
 // ============================================================================
 inline ResidencyLease::ResidencyLease(ResidencyManager* mgr, const std::string& name,
-                                       void* data, size_t bytes, uint64_t generation)
-    : mgr_(mgr), name_(name), data_(data), bytes_(bytes), generation_(generation) {}
+                                       void* data, size_t bytes, uint64_t generation,
+                                       std::shared_ptr<std::atomic<bool>> lifetime)
+    : mgr_(mgr), name_(name), data_(data), bytes_(bytes), generation_(generation),
+      lifetime_(std::move(lifetime)) {}
 
 inline ResidencyLease::~ResidencyLease() {
     release();
@@ -266,7 +288,8 @@ inline ResidencyLease::~ResidencyLease() {
 
 inline ResidencyLease::ResidencyLease(ResidencyLease&& other) noexcept
     : mgr_(other.mgr_), name_(std::move(other.name_)),
-      data_(other.data_), bytes_(other.bytes_), generation_(other.generation_) {
+      data_(other.data_), bytes_(other.bytes_), generation_(other.generation_),
+      lifetime_(std::move(other.lifetime_)) {
     other.mgr_ = nullptr;
     other.data_ = nullptr;
     other.bytes_ = 0;
@@ -281,6 +304,7 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
         data_ = other.data_;
         bytes_ = other.bytes_;
         generation_ = other.generation_;
+        lifetime_ = std::move(other.lifetime_);
         other.mgr_ = nullptr;
         other.data_ = nullptr;
         other.bytes_ = 0;
@@ -291,11 +315,13 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
 
 inline void ResidencyLease::release() {
     if (mgr_ && !name_.empty()) {
-        mgr_->ReleaseTensor(name_);
+        if (lifetime_ && lifetime_->load(std::memory_order_acquire))
+            mgr_->ReleaseTensorLease(name_, generation_);
         mgr_ = nullptr;
         data_ = nullptr;
         bytes_ = 0;
         generation_ = 0;
+        lifetime_.reset();
     }
 }
 
@@ -307,7 +333,7 @@ inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
     size_t bytes = 0;
     uint64_t generation = 0;
     if (AcquireTensor(name, data, bytes, generation)) {
-        return ResidencyLease(this, name, data, bytes, generation);
+        return ResidencyLease(this, name, data, bytes, generation, lifetime_);
     }
     return ResidencyLease();
 }
@@ -319,20 +345,22 @@ inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::str
 }
 
 inline bool ResidencyManager::PrefetchAsync(const std::string& name) {
-    // Fire-and-forget: launch async acquisition but don't wait
-    auto fut = std::async(std::launch::async, [this, name]() {
-        AcquireLease(name);
+    if (name.empty() || !lifetime_->load(std::memory_order_acquire)) return false;
+    auto fut = std::async(std::launch::async, [this, name]() -> void {
+        auto lease = AcquireLease(name);
+        // Prefetch proves/remaps the bytes and then releases the lease. The
+        // resident mapping remains warm/evictable under the manager's LRU.
+        (void)lease;
     });
-    // Detach by moving to a static storage (simplified; production would use a thread pool)
-    static std::vector<std::future<void>> s_prefetchFutures;
-    s_prefetchFutures.push_back(std::move(fut));
-    // Prune completed futures occasionally
-    if (s_prefetchFutures.size() > 64) {
-        s_prefetchFutures.erase(
-            std::remove_if(s_prefetchFutures.begin(), s_prefetchFutures.end(),
-                [](const std::future<void>& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }),
-            s_prefetchFutures.end());
-    }
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    prefetchFutures_.erase(
+        std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
+            [](std::future<void>& f) {
+                return f.valid() &&
+                       f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+            }),
+        prefetchFutures_.end());
+    prefetchFutures_.push_back(std::move(fut));
     return true;
 }
 

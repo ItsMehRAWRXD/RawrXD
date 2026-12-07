@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
+#include <stdexcept>
+#include <limits>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -133,31 +135,42 @@ void ElasticResidencyManager::ApplyDynamicCaps(const ElasticResidencyConfig& cap
 void ElasticResidencyManager::Shutdown() {
     if (!initialized_.load()) return;
 
-    shutdownRequested_.store(true);
-    queueCv_.notify_all();
-
-    if (schedulerThread_.joinable()) {
-        schedulerThread_.join();
+    // Admission and shutdown must share the same serialization point.
+    // Refuse teardown before stopping the scheduler: a rejected shutdown
+    // must leave a fully operational manager, not an initialized instance
+    // with a dead scheduler thread.
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        size_t liveTensorLeases = 0;
+        size_t inFlightOps = 0;
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            liveTensorLeases += t.leaseCount.load(std::memory_order_acquire);
+            inFlightOps += t.inFlightOps.load(std::memory_order_acquire);
+        }
+        if (liveTensorLeases != 0 || inFlightOps != 0 || !rangeLeases_.empty()) {
+            fprintf(stderr,
+                    "[ElasticResidencyManager] ERROR: refusing shutdown: tensor_leases=%zu "
+                    "in_flight=%zu range_leases=%zu\n",
+                    liveTensorLeases, inFlightOps, rangeLeases_.size());
+            return;
+        }
+        shutdownRequested_.store(true, std::memory_order_release);
     }
+    queueCv_.notify_all();
+    if (schedulerThread_.joinable()) schedulerThread_.join();
 
     std::lock_guard<std::mutex> lock(tensorsMutex_);
-
-    // Assert clean state: no in-flight ops
+    // The scheduler is joined and new acquisitions have been disabled.
     for (auto& kv : tensors_) {
         auto& t = *kv.second;
-        uint32_t inFlight = t.inFlightOps.load();
-        if (inFlight > 0) {
-            fprintf(stderr, "[ElasticResidencyManager] WARNING: tensor '%s' has %u in-flight ops at shutdown\n",
-                    t.name.c_str(), inFlight);
-        }
-
-        // Free all buffers
         if (t.compressedData) {
 #ifdef _WIN32
             VirtualFree(t.compressedData, 0, MEM_RELEASE);
 #else
             free(t.compressedData);
 #endif
+            t.compressedData = nullptr;
         }
         if (t.stagedData) {
 #ifdef _WIN32
@@ -165,8 +178,10 @@ void ElasticResidencyManager::Shutdown() {
 #else
             free(t.stagedData);
 #endif
+            t.stagedData = nullptr;
         }
-        // gpuData is owned by the GPU backend; just null it
+        // gpuData remains backend-owned; shutdown only forgets a pointer after
+        // proving no live Elastic lease or transfer can still reference it.
         t.gpuData = nullptr;
     }
 
@@ -174,8 +189,9 @@ void ElasticResidencyManager::Shutdown() {
     warmCompressedUsed_ = 0;
     warmStagedUsed_ = 0;
     hotUsed_ = 0;
+    tickDrivenWarmupAccepted_.store(false, std::memory_order_release);
     freetoken::Shutdown();
-    initialized_.store(false);
+    initialized_.store(false, std::memory_order_release);
 
     printf("[ElasticResidencyManager] Shutdown complete\n");
 }
@@ -194,8 +210,9 @@ bool ElasticResidencyManager::RegisterTensor(
     uint32_t shardId)
 {
     std::lock_guard<std::mutex> lock(tensorsMutex_);
-    if (!initialized_.load()) {
-        fprintf(stderr, "[ElasticResidencyManager] ERROR: not initialized\n");
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) {
+        fprintf(stderr, "[ElasticResidencyManager] ERROR: not initialized or shutting down\n");
         return false;
     }
     if (tensors_.find(name) != tensors_.end()) {
@@ -229,13 +246,31 @@ void ElasticResidencyManager::SetPhysicalBackend(vwa::IPhysicalBackend* backend)
 ElasticResidencyManager::AcquireStatus
 ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& out) {
     out = {};
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire))
+        return AcquireStatus::Failed;
     if (request.byteLength == 0 || request.alignment == 0) return AcquireStatus::Failed;
     auto tensor = FindTensor(request.tensorName);
     if (!tensor || request.byteOffset > tensor->compressedBytes ||
         request.byteLength > tensor->compressedBytes - request.byteOffset)
         return tensor ? AcquireStatus::Failed : AcquireStatus::NotFound;
 
+    // Validate the complete logical address before either host allocation or
+    // native device reconstruction. Both the physical offset addition and
+    // round-up to the allocation granularity can otherwise wrap.
+    if (request.byteLength > static_cast<uint64_t>(std::numeric_limits<size_t>::max()) ||
+        static_cast<uint64_t>(tensor->fileOffset) >
+            std::numeric_limits<uint64_t>::max() - request.byteOffset)
+        return AcquireStatus::Failed;
+    const uint64_t absoluteOffset =
+        static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset;
     const size_t alignment = request.alignment;
+    if ((alignment & (alignment - 1)) != 0)
+        return AcquireStatus::Failed;
+    const size_t requestedBytes = static_cast<size_t>(request.byteLength);
+    if (requestedBytes > std::numeric_limits<size_t>::max() - (alignment - 1))
+        return AcquireStatus::Failed;
+
     // BOT12 ER11/ER13: device-native acquisition BEFORE host allocation. A
     // device request never allocates host memory or reads back; it publishes a
     // device-backed handle from ReadDeviceSpans. Strict-native fails closed when
@@ -244,30 +279,52 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         if (!physicalBackend_ || !physicalBackend_->HasNativeDeviceAcquisition())
             return AcquireStatus::Failed;
         std::vector<vwa::IPhysicalBackend::DeviceSpan> spans;
-        if (!physicalBackend_->ReadDeviceSpans(
-                tensor->shardId,
-                static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset,
-                request.byteLength, spans) || spans.empty())
+        const bool acquired = physicalBackend_->ReadDeviceSpans(
+            tensor->shardId, absoluteOffset, request.byteLength, spans);
+        if (!acquired || spans.empty()) {
+            // Backends may have produced a partial owned span set before
+            // reporting failure. Release anything already acquired.
+            for (const auto& span : spans)
+                if (span.lease >= 0) physicalBackend_->ReleaseDeviceLease(span.lease);
             return AcquireStatus::Failed;
-        const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
-        out.leaseId = lease;
-        out.cpuPtr = nullptr;
-        out.storageDomain = StorageDomain::Device;
-        out.deviceId = request.deviceId;
-        out.byteOffset = request.byteOffset;
-        out.byteLength = request.byteLength;
-        out.deviceSpans.reserve(spans.size());
-        for (const auto& s : spans) {
-            DeviceSpanRef r;
-            r.lease = s.lease;
-            r.logicalOffset = s.logicalOffset;
-            r.decodedBytes = s.decodedBytes;
-            out.deviceSpans.push_back(r);
         }
+        const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
+        RangeLease owned;
+        owned.bytes = static_cast<size_t>(request.byteLength);
+        owned.storageDomain = StorageDomain::Device;
+        owned.backend = physicalBackend_;
+        owned.deviceLeases.reserve(spans.size());
+
+        try {
+            out.leaseId = lease;
+            out.cpuPtr = nullptr;
+            out.storageDomain = StorageDomain::Device;
+            out.deviceId = request.deviceId;
+            out.byteOffset = request.byteOffset;
+            out.byteLength = request.byteLength;
+            out.deviceSpans.reserve(spans.size());
+            for (const auto& s : spans) {
+                if (s.lease < 0) throw std::runtime_error("invalid device lease");
+                DeviceSpanRef r;
+                r.lease = s.lease;
+                r.logicalOffset = s.logicalOffset;
+                r.decodedBytes = s.decodedBytes;
+                out.deviceSpans.push_back(r);
+                owned.deviceLeases.push_back(s.lease);
+            }
+            std::lock_guard<std::mutex> lock(tensorsMutex_);
+            rangeLeases_.emplace(lease, std::move(owned));
+        } catch (...) {
+            for (const auto& s : spans)
+                if (s.lease >= 0) physicalBackend_->ReleaseDeviceLease(s.lease);
+            out = {};
+            return AcquireStatus::Failed;
+        }
+
         out.ready = true;
         return AcquireStatus::Ready;
     }
-    const size_t reserved = (static_cast<size_t>(request.byteLength) + alignment - 1) /
+    const size_t reserved = (requestedBytes + alignment - 1) /
                             alignment * alignment;
     if (reserved == 0 || !ReserveWarmCompressed(reserved)) {
         EvictLeastRecentlyUsed(reserved);
@@ -287,7 +344,7 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         ok = true;
     } else if (physicalBackend_) {
         ok = physicalBackend_->Read(tensor->shardId,
-                                    static_cast<uint64_t>(tensor->fileOffset) + request.byteOffset,
+                                    absoluteOffset,
                                     request.byteLength, data);
     }
     if (!ok) {
@@ -302,7 +359,12 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
     const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(tensorsMutex_);
-        rangeLeases_.emplace(lease, RangeLease{data, static_cast<size_t>(request.byteLength), reserved});
+        RangeLease owned;
+        owned.data = data;
+        owned.bytes = static_cast<size_t>(request.byteLength);
+        owned.reserved = reserved;
+        owned.storageDomain = StorageDomain::Host;
+        rangeLeases_.emplace(lease, std::move(owned));
     }
     out.leaseId = lease;
     out.cpuPtr = data;
@@ -319,6 +381,33 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
         auto it = rangeLeases_.find(leaseId);
         if (it == rangeLeases_.end()) return false;
         lease = it->second;
+    }
+
+    if (lease.storageDomain == StorageDomain::Device) {
+        if (!lease.backend || lease.deviceLeases.empty()) return false;
+        std::vector<int> failed;
+        failed.reserve(lease.deviceLeases.size());
+        for (int deviceLease : lease.deviceLeases) {
+            if (!lease.backend->ReleaseDeviceLease(deviceLease))
+                failed.push_back(deviceLease);
+        }
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        auto it = rangeLeases_.find(leaseId);
+        if (it == rangeLeases_.end()) return failed.empty();
+        if (!failed.empty()) {
+            // Preserve unreleased ownership so a caller can retry and shutdown
+            // continues to fail closed instead of forgetting leaked VRAM.
+            it->second.deviceLeases = std::move(failed);
+            return false;
+        }
+        rangeLeases_.erase(it);
+        return true;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        auto it = rangeLeases_.find(leaseId);
+        if (it == rangeLeases_.end()) return false;
         rangeLeases_.erase(it);
     }
 #ifdef _WIN32
@@ -425,9 +514,12 @@ const void* ElasticResidencyManager::AcquireForCpu(const std::string& name,
 }
 
 void ElasticResidencyManager::ReleaseFromCpu(const std::string& name) {
+    // FindTensor takes tensorsMutex_; invoking it under an existing lock
+    // deadlocks a non-recursive std::mutex. Resolve directly under this lock.
     std::lock_guard<std::mutex> lock(tensorsMutex_);
-    auto t = FindTensor(name);
-    if (!t) return;
+    auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return;
+    auto t = it->second;
 
     // Release CPU-side staging buffer and reclaim RAM. The native quantized
     // compressedData is retained so the tensor can be re-staged without a
@@ -1101,15 +1193,32 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
 }
 
 void ElasticResidencyManager::EvictAllHot() {
-    std::lock_guard<std::mutex> lock(tensorsMutex_);
-    for (auto& kv : tensors_) {
-        auto& t = *kv.second;
-        if (t.state.load() == ResidencyState::Hot) {
-            if (TryTransition(t.name, ResidencyState::Hot, ResidencyState::Evicting)) {
-                EnqueueRequest(TransferRequest::Type::VramToRam, t.name, 100);
+    // A non-recursive tensorsMutex_ is already held. The string-based
+    // TryTransition calls FindTensor and reenters that mutex; use the
+    // lock-aware variant and honor in-flight compute leases before evicting.
+    std::vector<std::string> victims;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            if (t.state.load(std::memory_order_acquire) != ResidencyState::Hot)
+                continue;
+            const bool pinned =
+                t.leaseCount.load(std::memory_order_acquire) != 0 &&
+                t.leasedGeneration.load(std::memory_order_acquire) ==
+                    t.generation.load(std::memory_order_acquire);
+            if (pinned || t.inFlightOps.load(std::memory_order_acquire) != 0) {
+                telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+                continue;
             }
+            if (TryTransitionLocked(t, ResidencyState::Hot, ResidencyState::Evicting))
+                victims.push_back(t.name);
         }
     }
+    // Enqueue transfers outside tensorsMutex_: a completion path may need to
+    // acquire it, and the scheduler's queue mutex has its own lock order.
+    for (const auto& name : victims)
+        EnqueueRequest(TransferRequest::Type::VramToRam, name, 100);
 }
 
 // ============================================================================
@@ -1402,7 +1511,7 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
     // RAWRXD_TICKLATCH_001 � the ONLY place the latch is set true: an NVMe?RAM
     // load has genuinely completed. Everything before this point is a scheduled
     // or failed transfer, which must not open the prefetch gate.
-    tickDrivenWarmupAccepted_ = true;
+    tickDrivenWarmupAccepted_.store(true, std::memory_order_release);
 }
 
 void ElasticResidencyManager::ExecuteDequantStage(ElasticResidentTensor& t) {
@@ -1562,7 +1671,7 @@ bool ElasticResidencyManager::ReserveWarmCompressed(size_t bytes) {
     constexpr int kMaxCasRetries = 64;
     size_t current = warmCompressedUsed_.load();
     for (int i = 0; i < kMaxCasRetries; ++i) {
-        if (current + bytes > config_.maxWarmCompressedBytes) return false;
+        if (bytes > config_.maxWarmCompressedBytes || current > config_.maxWarmCompressedBytes - bytes) return false;
         if (warmCompressedUsed_.compare_exchange_weak(current, current + bytes)) {
             return true;
         }
@@ -1575,7 +1684,7 @@ bool ElasticResidencyManager::ReserveWarmStaged(size_t bytes) {
     constexpr int kMaxCasRetries = 64;
     size_t current = warmStagedUsed_.load();
     for (int i = 0; i < kMaxCasRetries; ++i) {
-        if (current + bytes > config_.maxWarmStagedBytes) return false;
+        if (bytes > config_.maxWarmStagedBytes || current > config_.maxWarmStagedBytes - bytes) return false;
         if (warmStagedUsed_.compare_exchange_weak(current, current + bytes)) {
             return true;
         }
@@ -1592,7 +1701,7 @@ bool ElasticResidencyManager::ReserveHot(size_t bytes) {
     constexpr int kMaxCasRetries = 64;
     size_t current = hotUsed_.load();
     for (int i = 0; i < kMaxCasRetries; ++i) {
-        if (current + bytes > config_.maxHotBytes) return false;
+        if (bytes > config_.maxHotBytes || current > config_.maxHotBytes - bytes) return false;
         if (hotUsed_.compare_exchange_weak(current, current + bytes)) {
             return true;
         }
@@ -1664,7 +1773,7 @@ bool ElasticResidencyManager::EnqueueLatchGatedPrefetch(const std::string& name,
      * warm-up sink has proven it accepts tick-driven loads (one completed
      * NVMe?RAM). Before the latch opens, the request is DEFERRED and counted;
      * it is never allowed to enter the staging path. */
-    if (!tickDrivenWarmupAccepted_) {
+    if (!tickDrivenWarmupAccepted_.load(std::memory_order_acquire)) {
         telemetry_.prefetchDeferredBeforeWarmup.fetch_add(1, std::memory_order_relaxed);
         return false;
     }

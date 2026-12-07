@@ -150,6 +150,8 @@ struct ResidencyTelemetry {
         ghostHits = 0; ghostMisses = 0;
         staleLeaseRejected = 0; leasePinsIssued = 0; evictionLeaseSkips = 0;
         evictionsDeferred = 0;
+        prefetchRequests = 0;
+        prefetchDeferredBeforeWarmup = 0;
     }
 
     void Initialize(int /*numLayers*/, int /*numExperts*/) {
@@ -442,7 +444,9 @@ public:
 
     /* RAWRXD_TICKLATCH_001 — one-time latch: true once an NVMe→RAM load has
      * actually completed. Prefetch enqueue honours this latch. */
-    bool TickDrivenWarmupAccepted() const { return tickDrivenWarmupAccepted_; }
+    bool TickDrivenWarmupAccepted() const {
+        return tickDrivenWarmupAccepted_.load(std::memory_order_acquire);
+    }
 
     // ── Internal: Scheduler Thread ───────────────────────────────────
     void SchedulerThreadBody();
@@ -548,16 +552,21 @@ private:
     // LRU sequence counter
     std::atomic<uint64_t> useSequence_{0};
 
-    struct RangeLease { void* data = nullptr; size_t bytes = 0; size_t reserved = 0; };
+    struct RangeLease {
+        void* data = nullptr;
+        size_t bytes = 0;
+        size_t reserved = 0;
+        StorageDomain storageDomain = StorageDomain::Host;
+        vwa::IPhysicalBackend* backend = nullptr;
+        std::vector<int> deviceLeases;
+    };
     std::map<uint64_t, RangeLease> rangeLeases_;
     std::atomic<uint64_t> nextRangeLease_{1};
 
     // RAWRXD_TICKLATCH_001 — set true ONLY on the first ExecuteNvmeToRam
-    // completion. Written once from the transfer path and read on every prefetch
-    // enqueue; plain bool is sufficient because it is monotonic false→true and
-    // never reset, so a stale read can only defer one prefetch, never advance
-    // the gate before warm-up has actually proven it accepts tick-driven loads.
-    bool tickDrivenWarmupAccepted_ = false;
+    // completion. This is read by caller threads and written by the scheduler
+    // thread, so it must be atomic even though the transition is monotonic.
+    std::atomic<bool> tickDrivenWarmupAccepted_{false};
 
     // Telemetry
     ResidencyTelemetry telemetry_;

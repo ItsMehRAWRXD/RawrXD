@@ -8106,3 +8106,65 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+
+# Beaconism/REAP mapped-residency regression. This test is standalone:
+# it exercises the production header on the host without requiring Vulkan.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(tensor_residency_cache_test
+        tests/tensor_residency_cache_test.cpp)
+    target_include_directories(tensor_residency_cache_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(tensor_residency_cache_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(tensor_residency_cache_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(tensor_residency_cache_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME tensor_residency_cache_test COMMAND tensor_residency_cache_test)
+    set_tests_properties(tensor_residency_cache_test PROPERTIES TIMEOUT 30)
+endif()
+
+
+# Legacy ResidencyManager lifetime/generation regression. The manager remains in
+# the production tree while ownership is consolidated into ElasticResidencyManager,
+# so its teardown and lease semantics must remain fail-closed.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(residency_manager_lifetime_test
+        tests/residency_manager_lifetime_test.cpp
+        src/deep2/ResidencyManager.cpp)
+    target_include_directories(residency_manager_lifetime_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(residency_manager_lifetime_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(residency_manager_lifetime_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(residency_manager_lifetime_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME residency_manager_lifetime_test COMMAND residency_manager_lifetime_test)
+    set_tests_properties(residency_manager_lifetime_test PROPERTIES TIMEOUT 30)
+endif()
+
+
+# Elastic/Beaconism native-device range ownership gate. This uses the production
+# ElasticResidencyManager through deep2_engine_lib and a fake physical backend;
+# no GPU hardware is required to prove device-lease lifetime semantics.
+if(RAWRXD_BUILD_TESTS AND TARGET deep2_engine_lib)
+    add_executable(elastic_device_range_ownership_test
+        tests/elastic_device_range_ownership_test.cpp)
+    target_include_directories(elastic_device_range_ownership_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_link_libraries(elastic_device_range_ownership_test PRIVATE deep2_engine_lib)
+    target_compile_features(elastic_device_range_ownership_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(elastic_device_range_ownership_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(elastic_device_range_ownership_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME elastic_device_range_ownership_test
+             COMMAND elastic_device_range_ownership_test)
+    set_tests_properties(elastic_device_range_ownership_test PROPERTIES TIMEOUT 30)
+endif()

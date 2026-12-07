@@ -40,6 +40,13 @@ struct IPhysicalBackend {
         (void)shard; (void)off; (void)n; (void)leaseOut;
         return false;
     }
+    // Device acquisitions carry ownership. Backends that expose native device
+    // leases must also expose the matching retirement operation; callers fail
+    // closed when a backend cannot release a lease it handed out.
+    virtual bool ReleaseDeviceLease(int lease) {
+        (void)lease;
+        return false;
+    }
 };
 
 // In-process shard image — cert / no-disk path ("regardless physical read").
