@@ -217,16 +217,42 @@ public:
         enforceBudgetsLocked();
     }
 
-    // G08: predictive prefetch — record an access and return predicted next block.
+    // G08: per-package speculative next-block prediction. The earlier
+    // implementation always returned id.recordIndex (the block just read),
+    // making predictive prefetch ineffective. No prediction reserves memory.
+    // Zero means "no prediction"; positive strides up to 16 are bounded.
     uint64_t recordAccess(const BlockId& id) {
         std::lock_guard<std::mutex> lk(mu_);
-        // History is speculative metadata, not a residency reservation.
         if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)
             history_.erase(history_.begin());
         auto& hist = history_[id];
         hist.push_back(id.recordIndex);
         if (hist.size() > 16) hist.pop_front();
-        return hist.empty() ? 0 : hist.back();
+
+        if (packageTrace_.find(id.packageId) == packageTrace_.end() &&
+            packageTrace_.size() >= MaxHistoryEntries)
+            packageTrace_.erase(packageTrace_.begin());
+        auto& trace = packageTrace_[id.packageId];
+        uint64_t predicted = 0;
+        if (!trace.empty() && id.recordIndex > trace.back()) {
+            const uint64_t stride = id.recordIndex - trace.back();
+            if (stride <= 16 && id.recordIndex <= UINT64_MAX - stride)
+                predicted = id.recordIndex + stride;
+        }
+        trace.push_back(id.recordIndex);
+        if (trace.size() > 16) trace.pop_front();
+        return predicted;
+    }
+
+    // Removing one package's model must also retire speculative history, not
+    // allow an unrelated future session to inherit stale access transitions.
+    void forgetPackagePrediction(uint64_t packageId) {
+        std::lock_guard<std::mutex> lk(mu_);
+        packageTrace_.erase(packageId);
+        for (auto it = history_.begin(); it != history_.end(); ) {
+            if (it->first.packageId == packageId) it = history_.erase(it);
+            else ++it;
+        }
     }
 
     // Query only; dormant identities need no resident entry or periodic polling.
@@ -540,6 +566,7 @@ private:
     std::list<BlockId> lru_;
     static constexpr size_t MaxHistoryEntries = 4096;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
+    std::unordered_map<uint64_t, std::list<uint64_t>> packageTrace_;
     uint64_t generation_ = 0;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;
