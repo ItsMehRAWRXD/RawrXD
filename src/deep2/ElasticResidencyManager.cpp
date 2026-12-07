@@ -1505,7 +1505,11 @@ bool ElasticResidencyManager::TakeLeaseAtomic(
     // Pin the live mapping. Eviction's candidate scan observes this under the
     // same mutex, so a pinned tensor is never selected as a victim.
     t->leasedGeneration.store(leaseGen, std::memory_order_release);
-    t->leaseCount.store(pins + 1, std::memory_order_release);
+    // Releases may decrement concurrently without taking tensorsMutex_:
+    // fetch_add must not be replaced by a store based on an earlier snapshot.
+    // No other acquire can increment under this lock, so pins < UINT32_MAX
+    // above guarantees this addition cannot wrap.
+    t->leaseCount.fetch_add(1, std::memory_order_acq_rel);
     t->lastUseSequence.fetch_add(1, std::memory_order_relaxed);
     telemetry_.leasePinsIssued.fetch_add(1, std::memory_order_relaxed);
 
