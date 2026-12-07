@@ -44,7 +44,7 @@ def verify_pe(path, arch='x64'):
             raise ValueError('Invalid PE header offset')
         stream.seek(pe_offset)
         coff = stream.read(24)
-        if len(coff) != 24 or coff[:4] != b'PE\\x00\\x00':
+        if len(coff) != 24 or coff[:4] != b'PE\x00\x00':
             raise ValueError('Invalid PE signature')
         machine, sections = struct.unpack_from('<HH', coff, 4)
         optional_bytes = struct.unpack_from('<H', coff, 20)[0]
