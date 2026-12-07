@@ -275,5 +275,31 @@ int main() {
           afterDual.deviceBytes[1]==0,"DUAL retirement releases all three tiers");
     check(!dual.collapseRetired({{dHost,hGen}}),
           "DUAL repeated retirement cannot double charge");
+    // Exact multi-GPU quarantine: failed device cannot be recovered while
+    // allocations still belong to it; mandatory work can use healthy GPU.
+    ResidencyScheduler quarantinePlan;
+    quarantinePlan.addDevice("r9700-fixture",128,0);
+    quarantinePlan.addDevice("rx7800-fixture",128,0);
+    const BlockId oldGpu{2007,1}, redirected{2007,2};
+    uint64_t oldEpoch=0,newEpoch=0;
+    check(quarantinePlan.admit(oldGpu,64,0,&oldEpoch)==0 && oldEpoch,
+          "QUARANTINE first device admitted");
+    quarantinePlan.quarantine(0);
+    check(!quarantinePlan.recoverDrainedDevice(0),
+          "QUARANTINE cannot resurrect device with live reservation");
+    check(quarantinePlan.admit(redirected,64,0,&newEpoch)==1 && newEpoch,
+          "QUARANTINE diverts new demand to healthy adapter");
+    check(quarantinePlan.releaseGeneration(oldGpu,oldEpoch) &&
+          quarantinePlan.retireGeneration(oldGpu,oldEpoch) &&
+          quarantinePlan.recoverDrainedDevice(0),
+          "QUARANTINE recover only after old GPU owner retirement");
+    check(quarantinePlan.releaseGeneration(redirected,newEpoch) &&
+          quarantinePlan.retireGeneration(redirected,newEpoch),
+          "QUARANTINE healthy alternate owner retirement");
+    const auto afterRecovery=quarantinePlan.accountingSnapshot();
+    check(afterRecovery.reconciled && afterRecovery.blocks==0 &&
+          afterRecovery.deviceBytes.size()==2 &&
+          afterRecovery.deviceBytes[0]==0 && afterRecovery.deviceBytes[1]==0,
+          "QUARANTINE both device budgets fully reconciled");
     return failures?1:0;
 }
