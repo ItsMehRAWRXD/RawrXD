@@ -147,4 +147,106 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
     return true;
 }
 
+// ---- AssembleToCOFF: real AMD64 COFF object emitter (Batch 213) -----------
+bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath,
+                    std::string& errorMsg) {
+    errorMsg.clear();
+    struct Fixup { size_t pos; std::string label; };
+    std::map<std::string, size_t> labels;
+    std::vector<Fixup> fixups;
+    std::vector<uint8_t> code;
+    auto regId = [](const std::string& r) -> int {
+        static const char* names[] = {"rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi"};
+        for (int i = 0; i < 8; ++i) if (r == names[i]) return i;
+        if (r.size() == 3 && r[0]=='r' && isdigit((unsigned char)r[1])) {
+            int n = atoi(r.c_str()+1); if (n>=8 && n<=15) return n;
+        }
+        return -1;
+    };
+    auto emit8 = [&](uint8_t b){ code.push_back(b); };
+    auto emit32 = [&](int32_t v){ for(int i=0;i<4;++i) code.push_back((uint8_t)((uint32_t)v>>(8*i))); };
+    size_t pos = 0; const size_t n = source.size();
+    while (pos < n) {
+        size_t eol = source.find('\n', pos); if (eol==std::string::npos) eol=n;
+        std::string line = source.substr(pos, eol-pos); pos = eol+1;
+        size_t c = line.find(';'); if (c!=std::string::npos) line=line.substr(0,c);
+        c = line.find("//"); if (c!=std::string::npos) line=line.substr(0,c);
+        size_t a = line.find_first_not_of(" \t\r"); if (a==std::string::npos) continue;
+        size_t b = line.find_last_not_of(" \t\r"); line = line.substr(a, b-a+1);
+        if (line.empty()) continue;
+        if (line.back()==':') { labels[line.substr(0,line.size()-1)] = code.size(); continue; }
+        size_t sp = line.find_first_of(" \t");
+        std::string mnem = (sp==std::string::npos)?line:line.substr(0,sp);
+        std::string rest = (sp==std::string::npos)?"":line.substr(sp+1);
+        if (mnem=="ret") { emit8(0xC3); continue; }
+        if (mnem=="jmp"||mnem=="call") {
+            emit8(mnem=="call"?0xE8:0xE9);
+            fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
+        }
+        if (mnem=="mov") {
+            size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
+            int id=regId(rest.substr(0,cm)); if(id<0){errorMsg="mov: bad reg";return false;}
+            emit8(id>=8?0x49:0x48); emit8(0xC7); emit8(0xC0|(id&7));
+            emit32((int32_t)atoll(rest.substr(cm+1).c_str())); continue;
+        }
+        if (mnem=="xor") {
+            size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="xor: missing ','";return false;}
+            int a1=regId(rest.substr(0,cm)), b1=regId(rest.substr(cm+1));
+            if(a1<0||b1<0){errorMsg="xor: bad reg";return false;}
+            emit8(0x48); emit8(0x31); emit8(0xC0|((a1&7)<<3)|(b1&7)); continue;
+        }
+        errorMsg="unknown mnemonic: "+mnem; return false;
+    }
+    // Symbol table: [0]=.text, then labels (sorted by name for determinism).
+    std::vector<std::string> symNames{".text"};
+    std::map<std::string,uint32_t> symIdx;
+    for (auto& kv : labels) { symIdx[kv.first]=symNames.size(); symNames.push_back(kv.first); }
+    // Relocations (IMAGE_REL_AMD64_REL32 = 0x0004).
+    struct Reloc { uint32_t addr; uint32_t sym; uint16_t type; };
+    std::vector<Reloc> relocs;
+    for (const Fixup& f : fixups) {
+        auto it = labels.find(f.label);
+        if (it==labels.end()) { errorMsg="undefined label: "+f.label; return false; }
+        relocs.push_back(Reloc{(uint32_t)f.pos, symIdx[f.label], 0x0004});
+    }
+    // Layout: headers(20+40) + raw + relocs + symtab + strtab.
+    const uint32_t hdrSize = 20 + 40;
+    const uint32_t rawSize = (uint32_t)code.size();
+    const uint32_t relocOff = hdrSize + rawSize;
+    const uint32_t relocSize = (uint32_t)(relocs.size() * 10);
+    const uint32_t symOff = relocOff + relocSize;
+    const uint32_t symCount = (uint32_t)symNames.size();
+    const uint32_t symSize = symCount * 18;
+    const uint32_t strOff = symOff + symSize;
+    std::vector<uint8_t> out;
+    auto w16=[&](uint16_t v){ out.push_back((uint8_t)v); out.push_back((uint8_t)(v>>8)); };
+    auto w32=[&](uint32_t v){ for(int i=0;i<4;++i) out.push_back((uint8_t)(v>>(8*i))); };
+    // File header.
+    w16(0x8664); w16(1); w32(0); w32(symOff); w32(symCount); w16(0); w16(0);
+    // Section header.
+    const char secName[8] = {'.','t','e','x','t',0,0,0};
+    for(int i=0;i<8;++i) out.push_back((uint8_t)secName[i]);
+    w32(0); w32(0); w32(rawSize); w32(hdrSize); w32(relocOff); w32(0); w16(0); w16(0);
+    w32(0x60500020);
+    // Raw.
+    for (uint8_t b : code) out.push_back(b);
+    // Relocs.
+    for (const Reloc& r : relocs) { w32(r.addr); w32(r.sym); w16(r.type); }
+    // Symbol table.
+    for (const std::string& nm : symNames) {
+        for (int i=0;i<8;++i) out.push_back(i<(int)nm.size()?(uint8_t)nm[i]:0);
+        w32(0); w16(0); w16(1); w16(0); w16((nm==".text")?3:2); w16(0);
+    }
+    // String table (length only; names fit in 8 bytes).
+    w32(4);
+    // Write.
+    std::string narrow(outputObjPath.begin(), outputObjPath.end());
+    FILE* fp = std::fopen(narrow.c_str(), "wb");
+    if (!fp) { errorMsg="cannot open output"; return false; }
+    bool ok = std::fwrite(out.data(),1,out.size(),fp)==out.size();
+    if (std::fclose(fp)!=0) ok=false;
+    if (!ok) errorMsg="write failed";
+    return ok;
+}
+
 } // namespace SovereignAssembler
