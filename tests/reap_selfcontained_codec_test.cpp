@@ -122,6 +122,32 @@ int main() {
         }
     }
 
+    // Inject a candidate hash collision: never reuse the wrong source bytes,
+    // then allow a duplicate of the new RAW block to reference its own record.
+    {
+        std::vector<uint8_t> candidate(4096), alternate(4096);
+        std::mt19937 collisionRng(7109);
+        for (auto& v : candidate) v = static_cast<uint8_t>(collisionRng());
+        for (auto& v : alternate) v = static_cast<uint8_t>(collisionRng());
+        Encoder collision;
+        collision.encodeBlock(candidate.data(),static_cast<uint32_t>(candidate.size()));
+        Chk(collision.records.size()==1&&collision.records[0].enc==Enc::Raw,"collision fixture raw candidate");
+        collision.dict[BlockHash(alternate.data(),alternate.size())]=0;
+        collision.encodeBlock(alternate.data(),static_cast<uint32_t>(alternate.size()));
+        Chk(collision.records.size()==2&&collision.records[1].enc==Enc::Raw,"hash collision does not reuse wrong bytes");
+        collision.encodeBlock(alternate.data(),static_cast<uint32_t>(alternate.size()));
+        Chk(collision.records.size()==3&&collision.records[2].enc==Enc::Dictionary&&collision.records[2].ref==1,
+            "collision recovery uses latest exact raw candidate");
+        Container package; package.build(collision);
+        const bool parsed=package.parse();
+        Chk(parsed,"collision recovery package parses");
+        if (parsed) {
+            Decoder loader(package.payload,package.records);
+            std::vector<uint8_t> restored;
+            Chk(loader.resolve(2,restored)&&restored==alternate,"collision recovery is byte exact");
+        }
+    }
+
     Encoder enc;
     for (const auto& b : blocks) enc.encodeBlock(b.data(), (uint32_t)b.size());
 
