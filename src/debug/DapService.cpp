@@ -1,4 +1,5 @@
 #include "DapService.hpp"
+#include "DebugExceptionPolicy.hpp"
 
 #include <atomic>
 #include <thread>
@@ -98,6 +99,7 @@ void DapService::runDebugLoop() {
     DEBUG_EVENT ev{};
     while (running_) {
         if (!WaitForDebugEvent(&ev, 100)) continue;
+        DWORD continueStatus = DBG_CONTINUE;
         switch (ev.dwDebugEventCode) {
             case CREATE_PROCESS_DEBUG_EVENT:
                 if (ev.u.CreateProcessInfo.hFile) CloseHandle(ev.u.CreateProcessInfo.hFile);
@@ -107,11 +109,17 @@ void DapService::runDebugLoop() {
                 if (ev.u.LoadDll.hFile) CloseHandle(ev.u.LoadDll.hFile);
                 break;
             case EXCEPTION_DEBUG_EVENT: {
-                const bool first = ev.u.Exception.dwFirstChance != 0;
-                if (first) {
+                const uint32_t exceptionCode = ev.u.Exception.ExceptionRecord.ExceptionCode;
+                if (ClassifyDebugException(exceptionCode) == DebugExceptionDisposition::HandleTrap) {
                     setState(DapState::Stopped);
                     if (callbacks_.onStopped)
-                        callbacks_.onStopped("entry", ev.dwThreadId, "first-chance breakpoint");
+                        callbacks_.onStopped(exceptionCode == EXCEPTION_SINGLE_STEP ? "step" : "breakpoint",
+                                             ev.dwThreadId, "debug trap");
+                } else {
+                    // DBG_CONTINUE here would swallow the application's actual fault.
+                    continueStatus = DBG_EXCEPTION_NOT_HANDLED;
+                    if (!ev.u.Exception.dwFirstChance && callbacks_.onError)
+                        callbacks_.onError("second-chance debuggee exception", false);
                 }
                 break;
             }
@@ -123,7 +131,7 @@ void DapService::runDebugLoop() {
             default:
                 break;
         }
-        ContinueDebugEvent(ev.dwProcessId, ev.dwThreadId, DBG_CONTINUE);
+        ContinueDebugEvent(ev.dwProcessId, ev.dwThreadId, continueStatus);
     }
 }
 
