@@ -162,6 +162,8 @@ public:
     int ExactlyOnceFirstCount() const { return m_exactlyOnce.FirstCount(); }
     int ExactlyOnceDupCount() const { return m_exactlyOnce.DupCount(); }
     int ExactlyOnceEmptyRejectCount() const { return m_exactlyOnce.EmptyRejectCount(); }
+    int ExactlyOnceCapacityRejectCount() const { return m_exactlyOnce.CapacityRejectCount(); }
+    int ExactlyOnceOversizeRejectCount() const { return m_exactlyOnce.OversizeRejectCount(); }
 
     rawrxd::agentic::MotdAuthorization::TurnGuard GuardUserTurn() {
         std::lock_guard<std::mutex> lock(m_turnMutex);
@@ -474,6 +476,14 @@ inline ToolResultMessage ToolCallBridge::ExecuteToolCallImpl(const ToolCall& cal
         }
         if (admit == ExactlyOnceAdmit::Duplicate) {
             result_msg.content = "EXACTLY_ONCE_DUP: tool_call_id already executed this turn";
+            return result_msg;
+        }
+        if (admit == ExactlyOnceAdmit::RejectCapacity) {
+            result_msg.content = "EXACTLY_ONCE_REJECT: per-turn tool ID budget exhausted";
+            return result_msg;
+        }
+        if (admit == ExactlyOnceAdmit::RejectOversizeId) {
+            result_msg.content = "EXACTLY_ONCE_REJECT: tool_call_id exceeds size limit";
             return result_msg;
         }
     }
