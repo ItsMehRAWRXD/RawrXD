@@ -2,6 +2,7 @@
 // BackendRouter.cpp — Inference Backend Router Implementation
 // =============================================================================
 #include "BackendRouter.h"
+#include "BackendAutoRoute.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -225,34 +226,41 @@ std::vector<std::string> BackendRouter::ListModels(BackendKind preferred) {
 }
 
 BackendKind BackendRouter::SelectBackendForRequest(FailoverInfo* failover_info) {
-    BackendMode mode = m_mode.load();
+    // A caller can reuse its observation struct across requests. Never report
+    // the previous request's failover as having happened on the next request.
+    if (failover_info) *failover_info = FailoverInfo{};
+    const BackendMode mode = m_mode.load();
 
-    if (mode == BackendMode::Ollama) {
-        return BackendKind::Ollama;
-    }
-    if (mode == BackendMode::Deep2) {
-        return BackendKind::Deep2;
-    }
+    if (mode == BackendMode::Ollama) return BackendKind::Ollama;
+    if (mode == BackendMode::Deep2) return BackendKind::Deep2;
     if (mode == BackendMode::Manual) {
-        // Use active backend
         std::lock_guard<std::mutex> lock(m_active_mtx);
         return m_active_kind;
     }
+    if (mode != BackendMode::Auto) return BackendKind::Unknown;
 
-    // Auto mode: Deep2 first, Ollama fallback
-    bool deep2_ok = m_deep2 && m_deep2->CheckHealth();
-    if (deep2_ok) {
-        return BackendKind::Deep2;
+    // In Auto mode, a constructed backend object is not proof of a reachable
+    // model endpoint. Verify secondary health BEFORE recording failover.
+    const bool primaryHealthy = m_deep2 && m_deep2->CheckHealth();
+    const bool fallbackHealthy =
+        !primaryHealthy && m_ollama && m_ollama->CheckHealth();
+    switch (ChooseAutoBackend(primaryHealthy, fallbackHealthy)) {
+        case AutoRouteChoice::Primary:
+            return BackendKind::Deep2;
+        case AutoRouteChoice::Fallback:
+            if (failover_info) {
+                failover_info->did_failover = true;
+                failover_info->original_backend = BackendKind::Deep2;
+                failover_info->failover_backend = BackendKind::Ollama;
+                failover_info->failover_reason =
+                    "Deep2 primary unavailable; healthy Ollama backup selected";
+            }
+            m_failovers.fetch_add(1);
+            return BackendKind::Ollama;
+        case AutoRouteChoice::Unavailable:
+        default:
+            return BackendKind::Unknown;
     }
-
-    if (failover_info) {
-        failover_info->did_failover     = true;
-        failover_info->original_backend = BackendKind::Deep2;
-        failover_info->failover_backend = BackendKind::Ollama;
-        failover_info->failover_reason  = "Deep2 primary backend unavailable; routing to Ollama backup";
-    }
-    m_failovers.fetch_add(1);
-    return BackendKind::Ollama;
 }
 
 void BackendRouter::RouteToBackend(BackendKind kind, const std::string& /*model*/) {
