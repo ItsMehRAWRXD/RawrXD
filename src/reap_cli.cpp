@@ -46,6 +46,7 @@ static void usage() {
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap reapself <pkg.reapsc>\n"
+                 "rawr-reap reapself verify <pkg.reapsc>\n"
                  "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>] [--gpu] [--memoryless]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
@@ -2897,6 +2898,21 @@ static int codecSelfTest(int, char**) {
 // RS01: native REAPSELF package execution substrate.  Opens a compiled .reapsc
 // package as an IPhysicalBackend and resolves a real tensor range through it,
 // proving on-demand weight supply without a GGUF or external backing.
+static int reapSelfVerify(int argc, char** argv) {
+    if (argc != 4) { usage(); return 2; }
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    uint64_t verified = 0, decoded = 0;
+    const bool opened = reader.open(argv[3], error);
+    if (opened) reader.setCacheBudgetBytes(0);
+    const bool ok = opened && reader.verifyAllRecords(verified, decoded, error);
+    std::cout << "{\"status\":\"" << (ok ? "REAPSELF_VERIFY_OK" : "REAPSELF_VERIFY_FAIL")
+              << "\",\"records_verified\":" << verified
+              << ",\"decoded_bytes\":" << decoded
+              << ",\"error\":" << json_quote(error) << "}\n";
+    return ok ? 0 : 4;
+}
+
 static int reapSelfInfo(int argc, char** argv) {
     if (argc < 3) { usage(); return 2; }
     const std::string pkg = argv[2];
@@ -3190,6 +3206,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "codec-selftest") return codecSelfTest(argc, argv);
     if (argc >= 3 && std::string(argv[1]) == "reapself") {
         if (std::string(argv[2]) == "forward") return reapSelfForward(argc, argv);
+        if (std::string(argv[2]) == "verify") return reapSelfVerify(argc, argv);
         return reapSelfInfo(argc, argv);
     }
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
