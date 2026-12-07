@@ -802,6 +802,10 @@ static void snapshot_contract() {
     check(m.EvictTensor("a"),"SNAP eviction");
     s=m.GetSnapshot();
     check(s.residentBytes==4096 && s.activeLeases==0 && s.evictions==1 && s.releases==2,"SNAP reconciled");
+    m.Reset(); s=m.GetSnapshot();
+    check(s.initialized && s.registeredBytes==8192 && s.registeredTensors==2,"SNAP reset retains registry");
+    check(s.residentBytes==0 && s.peakBytes==0 && s.activeLeases==0,"SNAP reset resident accounting");
+    check(s.acquires==0 && s.remaps==0 && s.releases==0 && s.evictions==0,"SNAP reset event accounting");
     m.Shutdown(); s=m.GetSnapshot();
     check(!s.initialized && s.registeredTensors==0 && s.residentBytes==0,"SNAP shutdown");
 }
