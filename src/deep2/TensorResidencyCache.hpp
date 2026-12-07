@@ -157,6 +157,10 @@ public:
         uint64_t budget_rejections = 0;
         uint64_t external_reservations = 0;
         uint64_t external_releases = 0;
+        uint64_t external_reservations_active = 0;
+        uint64_t external_reservations_high_water = 0;
+        uint64_t resident_high_water_bytes = 0;
+        uint64_t pinned_pressure_rejections = 0;
         uint64_t shard_registrations = 0;
         uint64_t shard_registration_idempotent = 0;
         uint64_t shard_replacement_rejections = 0;
@@ -388,6 +392,14 @@ public:
             (cfg_.max_resident_bytes != 0 &&
              over_budget())) {
             ++diagnostics_.budget_rejections;
+            bool any_unpinned = false;
+            for (const auto& entry : map_) {
+                if (entry.second.refcount == 0) {
+                    any_unpinned = true;
+                    break;
+                }
+            }
+            if (!map_.empty() && !any_unpinned) ++diagnostics_.pinned_pressure_rejections;
             return nullptr;  // pinned entries or hard budget prevent admission
         }
 
@@ -443,6 +455,8 @@ public:
         resident_bytes_ += ins.first->second.map_len;
         ins.first->second.lru_it = lru_it;
         ++diagnostics_.acquisitions;
+        diagnostics_.resident_high_water_bytes =
+            (std::max)(diagnostics_.resident_high_water_bytes, total_resident_bytes_locked());
         return &ins.first->second;
     }
 
@@ -519,6 +533,12 @@ public:
         }
         external_resident_bytes_ += bytes;
         ++diagnostics_.external_reservations;
+        ++diagnostics_.external_reservations_active;
+        diagnostics_.external_reservations_high_water =
+            (std::max)(diagnostics_.external_reservations_high_water,
+                       diagnostics_.external_reservations_active);
+        diagnostics_.resident_high_water_bytes =
+            (std::max)(diagnostics_.resident_high_water_bytes, total_resident_bytes_locked());
         return true;
     }
 
@@ -535,6 +555,10 @@ public:
         if (bytes > external_resident_bytes_) return false;
         external_resident_bytes_ -= bytes;
         ++diagnostics_.external_releases;
+        if (diagnostics_.external_reservations_active != 0)
+            --diagnostics_.external_reservations_active;
+        else
+            ++diagnostics_.accounting_errors;
         return true;
     }
 
@@ -546,6 +570,20 @@ public:
     uint64_t resident_budget_bytes() const {
         std::lock_guard<std::mutex> lk(m_);
         return cfg_.max_resident_bytes;
+    }
+
+    size_t open_shard_count() const {
+        std::lock_guard<std::mutex> lk(m_);
+        return static_cast<size_t>(std::count_if(
+            shards_.begin(), shards_.end(),
+            [](const ShardHandle& shard) { return shard.is_open(); }));
+    }
+
+    double cache_hit_ratio() const {
+        std::lock_guard<std::mutex> lk(m_);
+        const uint64_t total = diagnostics_.cache_hits + diagnostics_.cache_misses;
+        return total == 0 ? 0.0 :
+            static_cast<double>(diagnostics_.cache_hits) / static_cast<double>(total);
     }
 
     Diagnostics diagnostics() const {
