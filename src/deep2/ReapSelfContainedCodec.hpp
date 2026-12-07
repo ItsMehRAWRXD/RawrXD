@@ -2118,7 +2118,13 @@ public:
                              (unsigned long long)offset, (unsigned long long)bytes, why,
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
-        if (bytes == 0) return true;
+        // Device acquisition must always produce at least one owned span.
+        // Returning success for an empty range (even on a closed reader)
+        // incorrectly advertises a valid GPU lease to callers.
+        if (bytes == 0 || !file_) {
+            drtTrace("empty_range_or_closed_reader");
+            return false;
+        }
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
