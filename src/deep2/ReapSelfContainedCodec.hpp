@@ -1183,7 +1183,7 @@ public:
     uint64_t entropyParityFailures() const noexcept { return entropyParityFails_.load(std::memory_order_relaxed); }
     // Configure before starting reconstruction workers. Strict mode applies to
     // host-visible entropy decoding, not the separate device lease API.
-    void setStrictHostEntropyGpu(bool enabled) noexcept { strictHostEntropyGpu_ = enabled; }
+    void setStrictHostEntropyGpu(bool enabled) noexcept { strictHostEntropyGpu_.store(enabled); }
 
     // D10-E: optional native GPU entropy decoder (byte-exact vs CPU). When set,
     // Entropy (0x07) blocks are reconstructed on GPU first; on failure the
@@ -1456,7 +1456,7 @@ private:
     mutable std::atomic<uint64_t> entropyFallbacks_{0};
     mutable std::atomic<uint64_t> entropyBytes_{0};
     mutable std::atomic<uint64_t> entropyParityFails_{0};
-    bool strictHostEntropyGpu_ = false;
+    std::atomic<bool> strictHostEntropyGpu_{false};
     bool memoryless_ = false;
 
     using Block = std::vector<uint8_t>;
