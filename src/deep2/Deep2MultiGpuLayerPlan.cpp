@@ -177,8 +177,22 @@ void Deep2MultiGpu_EmitPlanWitnesses(FILE* f, const MultiGpuLayerPlan& plan) noe
         fprintf(o, "DEEP2_DEVICE_PLANNED_COUNT=%u\n", plan.plannedCount);
         fprintf(o, "DEEP2_DEVICE_EXECUTING_COUNT=%u\n", plan.executingCount);
         fprintf(o, "DEEP2_LAYERS_EXECUTED=%u\n", plan.layersExecuted);
+        unsigned completedGpu = 0;
+        unsigned completedCpu = 0;
+        for (unsigned slot = 0; slot < plan.plannedCount && slot < 8; ++slot) {
+            if (plan.isCpuSlot[slot]) {
+                completedCpu += plan.slotLayerExecs[slot];
+            } else if (plan.slotDispatchesCompleted[slot] > 0 &&
+                       plan.slotLayersCompleted[slot] > 0 &&
+                       plan.slotWeightBytesActual[slot] > 0) {
+                completedGpu += plan.slotLayersCompleted[slot];
+            }
+        }
+        // A CPU forwardLayer call, a queued GPU dispatch or an empty GPU
+        // weight allocation cannot be reported as witnessed GPU execution.
         fprintf(o, "DEEP2_REAL_GPU_LAYER_EXEC=%u\n",
-                (plan.layersExecuted > 0) ? 1u : 0u);
+                completedGpu > 0 ? 1u : 0u);
+        fprintf(o, "DEEP2_CPU_LAYER_EXEC=%u\n", completedCpu);
         fprintf(o, "DEEP2_REAL_GPU_LAYER_COVERAGE=%u\n",
                 (plan.layersExecuted >= plan.numLayers && plan.numLayers > 0) ? 1u : 0u);
         fprintf(o, "DEEP2_PLAN_DEVICE_COUNT=%u\n", plan.plannedCount);
