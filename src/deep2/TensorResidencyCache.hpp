@@ -333,12 +333,13 @@ public:
             ++diagnostics_.invalid_releases;
             return;
         }
-        ++diagnostics_.releases;
         if (it->second.refcount == 0) {
+            // Failed releases are diagnostic errors, not completed releases.
             ++diagnostics_.underflow_releases;
             return;
         }
         --it->second.refcount;
+        ++diagnostics_.releases;
     }
 
     // Clear only when no mapping is pinned. Preserve all state on rejection.
