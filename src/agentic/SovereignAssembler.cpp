@@ -458,7 +458,11 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         size_t a = line.find_first_not_of(" \t\r"); if (a==std::string::npos) continue;
         size_t b = line.find_last_not_of(" \t\r"); line = line.substr(a, b-a+1);
         if (line.empty()) continue;
-        if (line.back()==':') { labels[line.substr(0,line.size()-1)] = code.size(); continue; }
+        if (line.back()==':') {
+            const std::string label=line.substr(0,line.size()-1);
+            if(labels.find(label)!=labels.end()){errorMsg="duplicate label: "+label;return false;}
+            labels[label]=code.size(); continue;
+        }
         size_t sp = line.find_first_of(" \t");
         std::string mnem = (sp==std::string::npos)?line:line.substr(0,sp);
         std::string rest = (sp==std::string::npos)?"":line.substr(sp+1);
@@ -716,7 +720,7 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
     // Section header.
     const char secName[8] = {'.','t','e','x','t',0,0,0};
     for(int i=0;i<8;++i) out.push_back((uint8_t)secName[i]);
-    w32(0); w32(0); w32(rawSize); w32(hdrSize); w32(relocOff); w32(0); w16(0); w16(0);
+    w32(0); w32(0); w32(rawSize); w32(hdrSize); w32(relocOff); w32(0); w16(static_cast<uint16_t>(relocs.size())); w16(0);
     w32(0x60500020);
     // Raw.
     for (uint8_t b : code) out.push_back(b);
@@ -725,7 +729,11 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
     // Symbol table.
     for (const std::string& nm : symNames) {
         for (int i=0;i<8;++i) out.push_back(i<(int)nm.size()?(uint8_t)nm[i]:0);
-        w32(0); w16(0); w16(1); w16(0); w16((nm==".text")?3:2); w16(0);
+        w32(0);                         // Value
+        w16((nm==".text") ? 1 : 1);        // SectionNumber (.text)
+        w16(0);                             // Type
+        out.push_back((nm==".text") ? 3 : 2); // StorageClass: STATIC/EXTERNAL
+        out.push_back(0);                   // NumberOfAuxSymbols
     }
     // String table (length only; names fit in 8 bytes).
     w32(4);
