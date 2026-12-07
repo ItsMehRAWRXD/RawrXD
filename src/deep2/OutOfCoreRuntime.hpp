@@ -233,6 +233,21 @@ public:
     bool validateTensor(TensorId id) const;
     bool validateStorageRange(TensorId id) const;
     bool validateBudgets() const;
+    size_t storageBackedCount() const;
+    size_t dirtyCount() const;
+    size_t cpuResidentCount() const;
+    size_t gpuResidentCount() const;
+    size_t nvmeResidentCount() const;
+    bool setResidency(TensorId id, Residency tier);
+    bool markNVMe(TensorId id);
+    bool restoreFromNVMe(TensorId id);
+    size_t restoreAllFromNVMe();
+    size_t promoteManyToGPU(const std::vector<TensorId>& ids);
+    size_t demoteManyToRAM(const std::vector<TensorId>& ids);
+    size_t totalTensorBytes() const;
+    size_t largestTensorBytes() const;
+    TensorId largestTensor() const;
+    RuntimeStats recomputeStats() const;
 
 private:
     struct TensorEntry {
