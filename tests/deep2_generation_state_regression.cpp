@@ -30,6 +30,11 @@ int main() {
     check(!d.tryAdvance(102), "reject position overflow");
     check(d.currentToken() == 100 && d.currentPosition() == limit, "overflow leaves decode state intact");
 
+    d.reset();
+    check(!d.initialized && d.currentPosition() == 0 && d.currentToken() == 0,
+          "reset clears both token and request state");
+    check(!d.tryAdvance(17), "reset state refuses stale decode continuation");
+
     KVCachePosition kv{};
     check(kv.set(0), "zero position is valid");
     check(kv.position == 0 && kv.keyCount == 1, "first key at zero");
