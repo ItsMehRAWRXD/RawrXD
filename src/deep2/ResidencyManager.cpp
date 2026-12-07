@@ -266,6 +266,36 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
     return true;
 }
 
+bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::string& path,
+                                           size_t fileOffset, size_t tensorBytes, uint32_t shardId)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!initialized_ || name.empty() || path.empty() || tensorBytes == 0 ||
+        sources_.find(name) != sources_.end() ||
+        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
+        tensorBytes > (std::numeric_limits<size_t>::max)() - registeredBytes_ ||
+        fileOffset > (std::numeric_limits<size_t>::max)() - tensorBytes)
+        return false;
+    const auto streamMax = static_cast<uintmax_t>((std::numeric_limits<std::streamoff>::max)());
+    if (static_cast<uintmax_t>(fileOffset) + static_cast<uintmax_t>(tensorBytes) > streamMax)
+        return false;
+    auto file = std::make_shared<std::ifstream>(path, std::ios::binary | std::ios::ate);
+    if (!*file) return false;
+    const auto length = file->tellg();
+    if (length < std::streampos(0) ||
+        static_cast<uintmax_t>(static_cast<std::streamoff>(length)) <
+            static_cast<uintmax_t>(fileOffset) + tensorBytes)
+        return false;
+    SourceTensor src;
+    src.fileOffset = fileOffset;
+    src.tensorBytes = tensorBytes;
+    src.shardId = shardId;
+    src.backingFile = std::move(file);
+    sources_.emplace(name, std::move(src));
+    registeredBytes_ += tensorBytes;
+    return true;
+}
+
 // ============================================================================
 // Acquisition
 // ============================================================================
@@ -743,8 +773,7 @@ bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
     }
 
     const SourceTensor& src = srcIt->second;
-    // No backing file descriptor is carried by SourceTensor. Never fabricate weights.
-    if (!src.sourceData) return false;
+    if (!src.sourceData && !src.backingFile) return false;
 
 #ifdef _WIN32
     entry.data = _aligned_malloc(entry.mappedBytes, config_.pageAlignment);
@@ -752,7 +781,28 @@ bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
     entry.data = aligned_alloc(config_.pageAlignment, entry.mappedBytes);
 #endif
     if (!entry.data) return false;
-    memcpy(entry.data, src.sourceData, entry.tensorBytes);
+    if (src.sourceData) {
+        memcpy(entry.data, src.sourceData, entry.tensorBytes);
+    } else {
+        auto& file = *src.backingFile;
+        file.clear();
+        file.seekg(static_cast<std::streamoff>(src.fileOffset), std::ios::beg);
+        if (!file) {
+            UnmapTensor(name, entry);
+            return false;
+        }
+        size_t done = 0;
+        constexpr size_t chunkLimit = 1024 * 1024;
+        while (done < entry.tensorBytes) {
+            const size_t chunk = (std::min)(chunkLimit, entry.tensorBytes - done);
+            file.read(static_cast<char*>(entry.data) + done, static_cast<std::streamsize>(chunk));
+            if (file.gcount() != static_cast<std::streamsize>(chunk) || !file) {
+                UnmapTensor(name, entry);
+                return false;
+            }
+            done += chunk;
+        }
+    }
     if (entry.mappedBytes > entry.tensorBytes)
         memset(static_cast<uint8_t*>(entry.data) + entry.tensorBytes, 0,
                entry.mappedBytes - entry.tensorBytes);

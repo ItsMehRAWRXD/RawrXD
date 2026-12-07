@@ -15,6 +15,7 @@
 #include <mutex>
 #include <functional>
 #include <future>
+#include <fstream>
 #include <exception>
 #include <chrono>
 #include <algorithm>
@@ -155,6 +156,11 @@ public:
                         const void* sourceData,
                         uint32_t shardId = 0);
 
+    // Register a file-backed tensor. The open read-only stream is retained
+    // until shutdown; the caller must not modify its backing file.
+    bool RegisterFileTensor(const std::string& name, const std::string& path,
+                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0);
+
     // ── Acquisition ──────────────────────────────────────────────────
     // Acquire a lease on a tensor. May trigger eviction/remap.
     // Returns true on success; caller receives data pointer + generation.
@@ -233,6 +239,7 @@ private:
         size_t tensorBytes = 0;
         const void* sourceData = nullptr;
         uint32_t shardId = 0;
+        std::shared_ptr<std::ifstream> backingFile;
     };
     std::map<std::string, SourceTensor> sources_;
 
