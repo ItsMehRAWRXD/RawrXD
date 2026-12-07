@@ -48,6 +48,9 @@ int main() {
         auto* releasable = cache.acquire(0, 65536, 32);
         ok &= check(pinned && releasable, "admit initial mappings");
         if (pinned && releasable) {
+            auto* pinned_again = cache.acquire(0, 0, 32);
+            ok &= check(pinned_again == pinned, "resident tensor acquisition hits cache");
+            cache.release(pinned_again);
             ok &= check(*static_cast<const char*>(pinned->data) == 'A',
                         "first mapping contents");
             ok &= check(*static_cast<const char*>(releasable->data) == 'B',
@@ -101,7 +104,7 @@ int main() {
                     "external reservation fully released");
 
         const auto diag = cache.diagnostics();
-        ok &= check(diag.cache_hits >= 0, "diagnostics expose cache hits");
+        ok &= check(diag.cache_hits >= 1, "diagnostics count cache hits");
         ok &= check(diag.cache_misses >= 3, "diagnostics count cache misses");
         ok &= check(diag.acquisitions >= 3, "diagnostics count successful acquisitions");
         ok &= check(diag.external_reservations >= 2,
