@@ -178,6 +178,14 @@ bool runDapServiceTest() {
     std::cout << "[PASS] Singleton works" << std::endl;
     std::cout << std::endl;
     
+    // Initialization must not launch a process.
+    if (service.initialize(LaunchConfig{}) || service.isInitialized() ||
+        service.state() != DapState::Disconnected) return false;
+    if (!service.initialize(config) || !service.isInitialized() ||
+        service.state() != DapState::Ready) return false;
+    service.stop();
+    if (service.isInitialized() || service.state() != DapState::Disconnected) return false;
+
     // Summary
     std::cout << "========================================" << std::endl;
     std::cout << "All DapService Tests PASSED!" << std::endl;
