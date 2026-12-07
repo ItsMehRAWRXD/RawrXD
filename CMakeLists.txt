@@ -8215,6 +8215,21 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reapself_package_directory_regressi
         TIMEOUT 60)
 endif()
 
+# Standalone REAPSELF completion contracts: tensor, entropy and device-lease invariants.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reapself_completion_contracts.cpp")
+    add_executable(reapself_completion_contracts
+        tests/reapself_completion_contracts.cpp)
+    target_include_directories(reapself_completion_contracts PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reapself_completion_contracts PRIVATE cxx_std_20)
+    find_package(Threads REQUIRED)
+    target_link_libraries(reapself_completion_contracts PRIVATE Threads::Threads)
+    add_test(NAME reapself_completion_contracts COMMAND reapself_completion_contracts)
+    set_tests_properties(reapself_completion_contracts PROPERTIES
+        LABELS "REAP;REAPSELF;contracts"
+        TIMEOUT 30)
+endif()
+
 # Canonical REAP streaming/provider regression (no ggml dependency).
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_streaming_budget_regression.cpp")
     add_executable(reap_streaming_budget_regression tests/reap_streaming_budget_regression.cpp)
