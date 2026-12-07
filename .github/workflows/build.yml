@@ -111,6 +111,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Run launcher and release ledger regressions
+        if: matrix.config == 'Release' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          foreach ($script in @('scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
+            pwsh -NoProfile -File $script
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Run residency regression
         if: matrix.config == 'Release' && matrix.arch == 'x64'
         shell: pwsh
