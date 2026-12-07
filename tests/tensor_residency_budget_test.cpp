@@ -92,6 +92,34 @@ int main() {
         fs::remove(empty);
     }
 
+    // K2: admission, accounting and pinned mapping regression checks.
+    {
+        using Cache = gguf_shard_cache::TensorResidencyCache;
+        Cache::Config cfg;
+        cfg.max_active = 2;
+        cfg.max_resident_bytes = 128 * 1024;
+        Cache c(cfg);
+        check(!c.register_shard(0, ""), "K2_INVALID_REGISTER");
+        check(c.register_shard(0, path.string()), "K2_REGISTER_RETRY");
+        check(!c.register_shard(0, path.string()), "K2_DUPLICATE_REGISTER");
+        check(c.acquire(1, 0, 1) == nullptr, "K2_UNKNOWN_SHARD");
+        check(c.acquire(0, 0, 0) == nullptr, "K2_ZERO_LENGTH");
+        check(c.acquire(0, 256 * 1024, 1) == nullptr, "K2_EOF");
+        check(c.acquire(0, 1, UINT64_MAX) == nullptr, "K2_OVERFLOW");
+        auto* a = c.acquire(0, 0, 64 * 1024);
+        check(a != nullptr, "K2_VALID_ACQUIRE");
+        check(c.resident_bytes() == 64 * 1024, "K2_INITIAL_CHARGE");
+        auto* same = c.acquire(0, 0, 32 * 1024);
+        check(a != nullptr && same == a, "K2_REUSE");
+        check(c.resident_count() == 1, "K2_REUSE_COUNT");
+        check(!c.clear(), "K2_PINNED_CLEAR");
+        c.release(same);
+        c.release(a);
+        check(c.clear(), "K2_CLEAR_AFTER_RELEASE");
+        check(c.resident_bytes() == 0, "K2_CLEAR_BYTES");
+        check(c.resident_count() == 0, "K2_CLEAR_COUNT");
+    }
+
     // KICKER_INSERT
     cache.reset();
     fs::remove(path);
