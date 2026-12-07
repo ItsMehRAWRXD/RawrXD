@@ -206,6 +206,9 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (mnem == "lodsw") { emit8(0x66); emit8(0xAD); continue; }
         if (mnem == "lodsd") { emit8(0xAD); continue; }
         if (mnem == "lodsq") { emit8(0x48); emit8(0xAD); continue; }
+        if (mnem == "rep_movsb") { emit8(0xF3); emit8(0xA4); continue; }
+        if (mnem == "rep_stosb") { emit8(0xF3); emit8(0xAA); continue; }
+        if (mnem == "rep_movsq") { emit8(0xF3); emit8(0x48); emit8(0xA5); continue; }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -328,6 +331,9 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="lodsw"){ emit8(0x66); emit8(0xAD); continue;}
         if (mnem=="lodsd"){ emit8(0xAD); continue;}
         if (mnem=="lodsq"){ emit8(0x48); emit8(0xAD); continue;}
+        if (mnem=="rep_movsb"){ emit8(0xF3); emit8(0xA4); continue;}
+        if (mnem=="rep_stosb"){ emit8(0xF3); emit8(0xAA); continue;}
+        if (mnem=="rep_movsq"){ emit8(0xF3); emit8(0x48); emit8(0xA5); continue;}
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
