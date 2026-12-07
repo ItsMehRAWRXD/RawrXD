@@ -136,6 +136,8 @@ def check_receipt(checkout, receipt_path, source_sha, arch='x64'):
         raise ValueError('Malformed observation timestamp') from exc
     if seen.tzinfo is None or seen.utcoffset() != datetime.timedelta(0):
         raise ValueError('GUI smoke observation timestamp must be UTC')
+    if seen > datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=5):
+        raise ValueError('GUI smoke observation timestamp is in the future')
     return {'source_sha': source_sha, 'executable_sha256': actual.hexdigest(),
             'executable_bytes': size, 'result': 'GUI_RECEIPT_INTEGRITY_PASS',
             'certification': 'smoke_only'}
