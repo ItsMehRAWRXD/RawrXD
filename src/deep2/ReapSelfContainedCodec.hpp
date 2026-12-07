@@ -994,7 +994,8 @@ public:
         }
         tensors_.clear();
         const uint64_t tensorStorage=uint64_t(tensorCount)*sizeof(Tensor);
-        if(tensorStorage>directoryBudget_-directoryUsed){error="REAPSELF tensor directory budget exceeded";close();return false;}
+        if(directoryUsed>directoryBudget_ ||
+           tensorStorage>directoryBudget_-directoryUsed){error="REAPSELF tensor directory budget exceeded";close();return false;}
         directoryUsed+=tensorStorage;
         tensors_.reserve(tensorCount);
         std::unordered_set<std::string> tensorNames;
