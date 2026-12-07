@@ -2471,8 +2471,10 @@ static int selfContained(int argc, char** argv) {
         if (option == "--output" && i + 1 < argc) output = argv[++i];
         else if (option == "--block" && i + 1 < argc) {
             try {
-                const uint64_t mib = std::stoull(argv[++i]);
-                if (mib == 0 || mib > 64) {
+                const std::string value = argv[++i];
+                size_t parsed = 0;
+                const uint64_t mib = std::stoull(value, &parsed);
+                if (parsed != value.size() || mib == 0 || mib > 64) {
                     std::cerr << "REAP_SELFCONTAINED_BLOCK_SIZE_INVALID\\n";
                     return 2;
                 }
