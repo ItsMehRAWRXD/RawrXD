@@ -23,6 +23,8 @@ int main() {
           "source tensor registered");
     check(!m.IsTensorReadyForCompute("placement.source"),
           "cold tensor is not compute-ready");
+    check(!m.WaitHotReady("placement.source", 0),
+          "cold tensor cannot be reported Hot with zero wait");
     check(m.GetPlannedGpu("placement.source") == -2,
           "placement initially unset");
     check(!m.SetPlannedPlacement("placement.source", -3, false) &&
@@ -37,6 +39,8 @@ int main() {
           "compressed representation admitted to RAM");
     check(m.IsTensorReadyForCompute("placement.source"),
           "ready state matches actual compressed buffer");
+    check(!m.WaitHotReady("placement.source", 0),
+          "warm CPU backing is not falsely advertised as Hot GPU residency");
     ElasticResidencyManager::ResidencyHandle h{};
     const auto status = m.AcquireTensor("placement.source", 20, 0, h);
     check(status == ElasticResidencyManager::AcquireStatus::Ready && h.ready,
@@ -60,8 +64,9 @@ int main() {
           "unborrowed mapping accepts host placement");
     m.Shutdown();
     check(!m.IsTensorReadyForCompute("placement.source") &&
-          m.GetPlannedGpu("placement.source") == -2,
-          "teardown invalidates readiness and placement queries");
+          m.GetPlannedGpu("placement.source") == -2 &&
+          !m.WaitHotReady("placement.source", 0),
+          "teardown invalidates readiness, Hot wait and placement queries");
     if (ok) std::puts("BEACONISM_PLACEMENT_GATE=PASS");
     return ok ? 0 : 1;
 }
