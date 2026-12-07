@@ -106,19 +106,23 @@ jobs:
         shell: pwsh
         run: |
           $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
+          $failed = @()
           foreach ($test in @('reap_quant_range_test','rawr_tensor_residency_budget','DapService_test','native_logit_parity_test')) {
             ctest --test-dir $BuildDir -C Release --output-on-failure --no-tests=error -R ('^' + $test + '$')
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($LASTEXITCODE -ne 0) { $failed += $test }
           }
+          if ($failed.Count -ne 0) { throw "Failed regressions: $($failed -join ', ')" }
 
       - name: Run launcher and release ledger regressions
         if: matrix.config == 'Release' && matrix.arch == 'x64'
         shell: pwsh
         run: |
+          $failed = @()
           foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
             pwsh -NoProfile -File $script
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($LASTEXITCODE -ne 0) { $failed += $script }
           }
+          if ($failed.Count -ne 0) { throw "Failed regressions: $($failed -join ', ')" }
 
       - name: Run residency regression
         if: matrix.config == 'Release' && matrix.arch == 'x64'
