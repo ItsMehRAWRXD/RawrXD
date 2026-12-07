@@ -2512,6 +2512,8 @@ static int selfContained(int argc, char** argv) {
     // Validate the complete tensor directory before creating any package output.
     // Duplicate names would make the package unreadable and ambiguous to callers.
     std::unordered_set<std::string> tensorNames;
+    std::vector<std::pair<uint64_t, uint64_t>> tensorRanges;
+    tensorRanges.reserve(manifest["tensors"].size());
     for (const auto& tensor : manifest["tensors"]) {
         const std::string name = tensor.value("name", std::string{});
         const uint64_t offset = tensor.value("offset", uint64_t{0});
@@ -2521,6 +2523,18 @@ static int selfContained(int argc, char** argv) {
             offset > UINT64_MAX - bytes ||
             offset + bytes > static_cast<uint64_t>(sourceSize)) {
             std::cerr << "REAP_SELFCONTAINED_TENSOR_DIRECTORY_INVALID: " << name << "\n";
+            return 4;
+        }
+        if (offset > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
+            std::cerr << "REAP_SELFCONTAINED_SOURCE_OFFSET_UNREPRESENTABLE: " << name << "\n";
+            return 4;
+        }
+        tensorRanges.emplace_back(offset, offset + bytes);
+    }
+    std::sort(tensorRanges.begin(), tensorRanges.end());
+    for (size_t i = 1; i < tensorRanges.size(); ++i) {
+        if (tensorRanges[i].first < tensorRanges[i - 1].second) {
+            std::cerr << "REAP_SELFCONTAINED_OVERLAPPING_TENSOR_RANGES\n";
             return 4;
         }
     }
