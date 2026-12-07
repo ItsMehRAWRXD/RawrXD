@@ -1068,6 +1068,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         src/utils/input_sanitizer.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
     )
+    target_compile_definitions(deep2_argmax_fixtures PRIVATE
+        DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders")
     target_include_directories(deep2_argmax_fixtures PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
