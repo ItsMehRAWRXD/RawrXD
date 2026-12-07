@@ -411,10 +411,14 @@ void Win32IDE_DAPServer::handleLaunch(DAPClientState& client, const DAP::Request
 
 void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP::Request& req)
 {
-    std::string source = req.arguments["source"].value("path", "");
-    auto breakpoints = req.arguments["breakpoints"];
+    const std::string source = req.arguments.value("source", json::object()).value("path", "");
+    const auto breakpoints = req.arguments.value("breakpoints", json::array());
 
     json responseBreakpoints = json::array();
+    if (source.empty()) {
+        sendResponse(client, req.seq, false, {}, "setBreakpoints requires source.path");
+        return;
+    }
 
     for (const auto& bp : breakpoints)
     {
