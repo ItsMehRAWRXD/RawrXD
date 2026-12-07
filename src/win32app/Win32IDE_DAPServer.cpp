@@ -352,7 +352,12 @@ void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& clie
 
 void Win32IDE_DAPServer::handleInitialize(DAPClientState& client, const DAP::Request& req)
 {
+    if (client.initialized) {
+        sendResponse(client, req.seq, false, {}, "DAP session already initialized");
+        return;
+    }
     client.initialized = true;
+    client.configurationDone = false;
 
     DAP::Capabilities caps;
 
