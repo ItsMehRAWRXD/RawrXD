@@ -249,4 +249,68 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
     return ok;
 }
 
+// ---- AssembleAndLink: real minimal PE64 emitter (Batch 213) ---------------
+bool AssembleAndLink(const std::string& source, const std::wstring& outputExePath,
+                     std::string& errorMsg) {
+    AssemblyResult ar;
+    if (!AssembleToBuffer(source, ar, errorMsg)) return false;
+    const std::vector<uint8_t>& code = ar.code;
+    const uint32_t textRva = 0x1000;
+    const uint32_t rawPtr = 0x400;
+    const uint32_t optSize = 240;  // PE32+
+    const uint32_t numSec = 1;
+    const uint32_t hdrSize = 0x80 + 4 + 20 + optSize + numSec * 40;
+    uint32_t rawSize = (uint32_t)code.size();
+    rawSize = (rawSize + 0x1FF) & ~0x1FFu;
+    uint32_t imageSize = (textRva + rawSize + 0xFFF) & ~0xFFFu;
+    std::vector<uint8_t> out;
+    auto w8=[&](uint8_t v){ out.push_back(v); };
+    auto w16=[&](uint16_t v){ out.push_back((uint8_t)v); out.push_back((uint8_t)(v>>8)); };
+    auto w32=[&](uint32_t v){ for(int i=0;i<4;++i) out.push_back((uint8_t)(v>>(8*i))); };
+    auto w64=[&](uint64_t v){ for(int i=0;i<8;++i) out.push_back((uint8_t)(v>>(8*i))); };
+    out.push_back('M'); out.push_back('Z');
+    for (int i=0;i<0x3A;++i) w8(0);
+    w32(0x80);
+    for (int i=0;i<0x40;++i) w8(0);
+    out.push_back('P'); out.push_back('E'); w16(0);
+    w16(0x8664); w16(numSec); w32(0); w32(0); w32(0); w16(optSize); w16(0x0022);
+    w16(0x20B); w8(0); w8(0);
+    w32(rawSize); w32(0); w32(0); w32(textRva); w32(textRva);
+    w64(0x140000000ull); w32(0x1000); w32(0x200);
+    w16(6); w16(0); w32(0); w32(rawSize); w32(0);
+    w32(imageSize); w32(hdrSize); w32(0); w16(3); w16(0);
+    w64(0); w32(0); w32(0); w32(0); w32(0); w32(0);
+    for (int i=0;i<16;++i) { w32(0); w32(0); }
+    const char sn[8]={'.','t','e','x','t',0,0,0};
+    for(int i=0;i<8;++i) w8((uint8_t)sn[i]);
+    w32(rawSize); w32(textRva); w32(rawSize); w32(rawPtr); w32(0); w32(0); w16(0); w16(0); w32(0x60500020);
+    while (out.size() < rawPtr) w8(0);
+    for (uint8_t b : code) w8(b);
+    while (out.size() < rawPtr + rawSize) w8(0);
+    std::string narrow(outputExePath.begin(), outputExePath.end());
+    FILE* fp = std::fopen(narrow.c_str(), "wb");
+    if (!fp) { errorMsg="cannot open output"; return false; }
+    bool ok = std::fwrite(out.data(),1,out.size(),fp)==out.size();
+    if (std::fclose(fp)!=0) ok=false;
+    if (!ok) errorMsg="write failed";
+    return ok;
+}
+
+// ---- C exports (Tool Registry) --------------------------------------------
+extern "C" __declspec(dllexport) int AssembleSovereign(const char* source, const wchar_t* outputPath,
+                                                       char* errorBuf, size_t errorBufSize) {
+    std::string err;
+    bool ok = AssembleAndLink(source ? source : "", outputPath ? outputPath : L"", err);
+    if (!ok && errorBuf && errorBufSize) std::snprintf(errorBuf, errorBufSize, "%s", err.c_str());
+    return ok ? 0 : 1;
+}
+
+extern "C" __declspec(dllexport) int AssembleSovereignCOFF(const char* source, const wchar_t* outputObjPath,
+                                                           char* errorBuf, size_t errorBufSize) {
+    std::string err;
+    bool ok = AssembleToCOFF(source ? source : "", outputObjPath ? outputObjPath : L"", err);
+    if (!ok && errorBuf && errorBufSize) std::snprintf(errorBuf, errorBufSize, "%s", err.c_str());
+    return ok ? 0 : 1;
+}
+
 } // namespace SovereignAssembler
