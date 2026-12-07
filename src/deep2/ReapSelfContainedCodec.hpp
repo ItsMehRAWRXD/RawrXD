@@ -352,10 +352,12 @@ struct Encoder {
     void reset() { payload.clear(); records.clear(); dict.clear(); logical = 0; }
 
     void encodeBlock(const uint8_t* data, uint32_t n) {
+        // Invalid input cannot create a zero-length directory record, dereference
+        // a null buffer, or wrap the logical tensor coordinate space.
+        if (n == 0 || data == nullptr || logical > UINT64_MAX - n) return;
         BlockRec r;
         r.logicalOffset = logical;
         r.decodedBytes = n;
-        if (n == 0) { r.enc = Enc::Zero; records.push_back(r); return; }
 
         bool allZero = true;
         for (uint32_t i = 0; i < n; ++i) if (data[i]) { allZero = false; break; }

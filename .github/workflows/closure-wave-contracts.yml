@@ -1,0 +1,60 @@
+name: Closure wave native contract regression
+on:
+  push:
+    branches: [codex/reap-production-closure, codex/closure-wave-six-ledgers-20261207]
+    paths:
+      - 'src/deep2/Deep2DetokenUtf8.hpp'
+      - 'src/deep2/AdapterIdentity.hpp'
+      - 'src/deep2/Beaconism.hpp'
+      - 'src/deep2/ReapTensorBounds.hpp'
+      - 'src/deep2/Deep2IDEIntegration.hpp'
+      - 'src/deep2/Deep2ProductionManifest.json'
+      - 'tests/closure_wave/**'
+      - 'tests/deep2_utf8_scalar_regression.cpp'
+      - 'tests/deep2_adapter_identity_regression.cpp'
+      - 'tests/beaconism_capacity_regression.cpp'
+      - 'tests/reap_tensor_bounds_test.cpp'
+      - 'scripts/verify_deep2_release_evidence.ps1'
+      - 'scripts/check_ide_source_encoding.ps1'
+      - 'scripts/test_ide_source_encoding.ps1'
+      - 'scripts/test_deep2_release_evidence.ps1'
+      - '.github/workflows/closure-wave-contracts.yml'
+  pull_request:
+    paths:
+      - 'src/deep2/**'
+      - 'tests/closure_wave/**'
+      - 'tests/deep2_utf8_scalar_regression.cpp'
+      - 'tests/deep2_adapter_identity_regression.cpp'
+      - 'tests/beaconism_capacity_regression.cpp'
+      - 'tests/reap_tensor_bounds_test.cpp'
+      - 'scripts/verify_deep2_release_evidence.ps1'
+      - 'scripts/check_ide_source_encoding.ps1'
+jobs:
+  native-contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure native C++17 regressions
+        run: cmake -S tests/closure_wave -B build/closure-wave
+      - name: Build contracts
+        run: cmake --build build/closure-wave --config Release --parallel 2
+      - name: Run contracts
+        run: ctest --test-dir build/closure-wave -C Release --output-on-failure
+      - name: Check IDE source encoding
+        shell: pwsh
+        run: ./scripts/check_ide_source_encoding.ps1
+      - name: Exercise IDE encoding negative controls
+        shell: pwsh
+        run: ./scripts/test_ide_source_encoding.ps1
+      - name: Exercise release evidence positive and negative controls
+        shell: pwsh
+        run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Verify certification remains held without receipts
+        shell: pwsh
+        run: |
+          & ./scripts/verify_deep2_release_evidence.ps1 -EvidenceDir ./nonexistent-cert-receipts
+          if ($LASTEXITCODE -ne 3) { throw "missing certification evidence did not fail closed" }
