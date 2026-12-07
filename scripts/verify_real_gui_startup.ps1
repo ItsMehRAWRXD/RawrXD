@@ -11,6 +11,7 @@ not an end-to-end IDE/Deep2 or GPU certification.
 param(
     [string]$BuildDir,
     [ValidateSet('Debug','Release','RelWithDebInfo','MinSizeRel')][string]$Configuration = 'Release',
+    [ValidateSet('x64','Win32')][string]$Arch = 'x64',
     [ValidateRange(5,120)][int]$TimeoutSeconds = 30,
     [switch]$LeaveRunning,
     [string]$ReceiptPath
@@ -34,6 +35,18 @@ if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw "IDE binary m
 if ([IO.Path]::GetExtension($exePath) -ine '.exe') { throw 'Resolved candidate is not a Windows executable' }
 if ([IO.Path]::GetFileName($exePath) -notmatch '^RawrXD(-Win32IDE(-Native(-Ext)?)?|-Chromatic)?\.exe$') {
     throw "Resolved candidate has unexpected IDE executable name: $exePath"
+}
+# Verify a real PE32/PE32+ executable before spawning it, not just a
+# filename matching a RawrXD pattern. Run verifier in a child process because
+# its explicit exit code must not terminate this acceptance harness.
+$binaryGate = Join-Path $PSScriptRoot 'verify_native_binary.ps1'
+if (-not (Test-Path -LiteralPath $binaryGate -PathType Leaf)) {
+    throw "Native executable verifier missing: $binaryGate"
+}
+$hostExe = (Get-Process -Id $PID).Path
+& $hostExe -NoProfile -File $binaryGate -ExePath $exePath -Arch $Arch | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw 'Resolved IDE executable failed PE architecture and integrity admission'
 }
 if ($ReceiptPath -and (Test-Path -LiteralPath $ReceiptPath)) { throw 'Refusing to overwrite an existing GUI receipt' }
 $sourceSha = (& git -C $root rev-parse --verify HEAD 2>$null)

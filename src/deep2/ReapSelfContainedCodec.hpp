@@ -1183,6 +1183,9 @@ public:
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
+        // Keep the residency scheduler's speculative metadata policy
+        // consistent with package-only memoryless reconstruction.
+        beaconism_.setMemorylessAccessTracking(memoryless_);
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = !memoryless_ && dc[0] == '1' && dc[1] == '\0';
@@ -1200,6 +1203,9 @@ public:
         // Stop workers BEFORE taking cacheMutex_: a worker mid-acquireBlock may
         // need cacheMutex_ to publish, so joining under the lock would deadlock.
         if (pool_) { pool_->stop(); pool_.reset(); }
+        // This reader's scheduler uses record keys scoped to its own package.
+        // Retire the prior package's speculation before another file is opened.
+        beaconism_.forgetPackagePrediction(0);
         if (fileGeneration_) {
             auto& slot=threadPackageSlot();
             if (slot.generation.lock()==fileGeneration_) slot.reset();

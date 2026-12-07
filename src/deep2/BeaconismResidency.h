@@ -218,12 +218,35 @@ public:
         enforceBudgetsLocked();
     }
 
+    // In memoryless inference, do not persist per-token speculative
+    // access history across calls. Resident allocations and live leases are
+    // intentionally unaffected by this metadata-only switch.
+    void setMemorylessAccessTracking(bool enabled) {
+        std::lock_guard<std::mutex> lk(mu_);
+        memorylessAccessTracking_ = enabled;
+        if (enabled) {
+            history_.clear();
+            packageTrace_.clear();
+        }
+    }
+
+    bool memorylessAccessTracking() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return memorylessAccessTracking_;
+    }
+
+    size_t speculativeHistoryEntries() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return history_.size() + packageTrace_.size();
+    }
+
     // G08: per-package speculative next-block prediction. The earlier
     // implementation always returned id.recordIndex (the block just read),
     // making predictive prefetch ineffective. No prediction reserves memory.
     // Zero means "no prediction"; positive strides up to 16 are bounded.
     uint64_t recordAccess(const BlockId& id) {
         std::lock_guard<std::mutex> lk(mu_);
+        if (memorylessAccessTracking_) return 0;
         if (history_.find(id) == history_.end() && history_.size() >= MaxHistoryEntries)
             history_.erase(history_.begin());
         auto& hist = history_[id];
@@ -643,6 +666,7 @@ private:
     static constexpr size_t MaxHistoryEntries = 4096;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
     std::unordered_map<uint64_t, std::list<uint64_t>> packageTrace_;
+    bool memorylessAccessTracking_ = false;
     uint64_t generation_ = 0;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;
