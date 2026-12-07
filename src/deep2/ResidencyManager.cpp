@@ -348,6 +348,38 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     return true;
 }
 
+bool ResidencyManager::UnregisterTensor(const std::string& name)
+{
+    // Keep the removed source alive until after releasing mutex_, because an
+    // externally supplied shared owner can have a user-defined deleter.
+    SourceTensor removed;
+    DeferredResidencyCallbacks observers;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
+    auto src = sources_.find(name);
+    if (src == sources_.end()) return false;
+    auto res = residents_.find(name);
+    if (res != residents_.end()) {
+        auto& entry = res->second;
+        if (entry.leaseCount != 0 || entry.state == TensorResidencyState::Computing) return false;
+        if (entry.data) {
+            const auto bytes = entry.mappedBytes;
+            if (bytes > currentResidentBytes_) return false;
+            UnmapTensor(name, entry);
+            currentResidentBytes_ -= bytes;
+            ResidencyCounters::OnUnmap(bytes);
+            observers.add(cbOnUnmap_, bytes);
+        }
+        residents_.erase(res);
+    }
+    registeredBytes_ -= src->second.tensorBytes;
+    removed = std::move(src->second);
+    sources_.erase(src);
+    // Pending requests must not accidentally acquire a re-registered name.
+    ++lifecycleEpoch_;
+    return true;
+}
+
 // ============================================================================
 // Acquisition
 // ============================================================================

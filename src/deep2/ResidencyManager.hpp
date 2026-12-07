@@ -165,6 +165,9 @@ public:
     bool RegisterFileTensor(const std::string& name, const std::string& path,
                             size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0);
 
+    // Remove an unpinned descriptor and its resident allocation, if any.
+    bool UnregisterTensor(const std::string& name);
+
     // ── Acquisition ──────────────────────────────────────────────────
     // Acquire a lease on a tensor. May trigger eviction/remap.
     // Returns true on success; caller receives data pointer + generation.
