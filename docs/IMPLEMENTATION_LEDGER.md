@@ -135,3 +135,71 @@ List: `docs/b282/ci_cancelled_superseded_runs.tsv`.
 38 `codex/closure-*-20261207` branches (not ~60): all share history with
 closure; 12 are fully contained in closure `2827d862`; 26 carry 2–14
 unmerged commits each. Not merged in B282 (`docs/b282/sibling_closure_branches.tsv`).
+
+---
+
+# Consolidation campaign B283–B297
+
+Branch: `rawrxd/consolidation`, created from B282 head
+`682b66a6756c8bf8f1215ef07a00f50d297f2c72` (PR #258 branch, not modified).
+Executed on the Linux box (Debian 13, GCC 14.2). Windows/MSVC/ml64/Win32
+targets cannot be built here; every such item is **UNVERIFIED (Windows CI)**.
+B297 (main promotion) and any branch archival/deletion require explicit owner
+approval and are not started.
+
+Standard local verification command (per batch):
+
+```
+CC=gcc CXX=g++ cmake -S . -B b -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+  -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+cmake --build b --parallel 7
+(cd b && ctest -j4 --timeout 300)
+```
+
+## B283 — Repository preservation
+
+Snapshot time 2026-12-07 17:29 EST. Box path `/workspace/rawrxd-preserve/`.
+Script and log: `docs/b283/preserve.sh`, `docs/b283/preserve.log` (first
+attempt failed on a bad output path, `bundle_create_exit=128`, kept as
+`preserve_attempt1_failed.log`; the exit-code checks caught it).
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Full-object mirror of every remote ref | DONE | `git clone --mirror https://github.com/ItsMehRAWRXD/RawrXD.git rawrxd.git` exit 0; 4.1 GB |
+| M02 | Mirror covers all live branch heads | DONE | `git ls-remote 'refs/heads/*'` after the mirror: 743 heads; mirror: 743 heads; `diff` empty (no branch moved during capture) |
+| M03 | Refs manifest (ref, sha) | DONE | `docs/b283/refs_manifest.tsv`: 1218 refs = 743 heads + 119 tags + 356 `refs/pull/*` |
+| M04 | Source mirror connectivity check | DONE | `git fsck --connectivity-only` exit 0 |
+| M05 | Bundle of all refs | DONE | `git bundle create rawrxd_all_refs.bundle --all` exit 0; 4,277,047,266 bytes |
+| M06 | Bundle SHA-256 | DONE | `077dd3a8fbcd9cd5aa9a9a8ba8887aae1849efd8f373a8106f4f1cef7e40e295` (`docs/b283/rawrxd_all_refs.bundle.sha256`) |
+| M07 | `git bundle verify` | DONE | exit 0, "The bundle records a complete history" |
+| M08 | Bundle head list equals manifest | DONE | `git bundle list-heads` = 1219 lines = the 1218 manifest refs + `HEAD` (b5ff7a07); no other difference |
+| M09 | Restore test: fetch bundle into a fresh bare repo | DONE | `git init --bare` + `git fetch <bundle> '+refs/*:refs/*'` exit 0 |
+| M10 | Every restored ref sha equals manifest | DONE | 1218/1218, `diff` empty (`docs/b283/restore_diff.txt`, 0 bytes); 743/743 heads |
+| M11 | Restored repo object integrity | DONE (connectivity) | `fsck --connectivity-only` exit 0; full `fsck --full`: see M11 note below |
+| M12 | 275 contained branches with tip-only code named | DONE | `docs/b283/contained_history_only_code_275.tsv` (275 rows, all 275 present in bundle with tip sha) |
+| M13 | B282 baselines preserved | DONE | tags `b282-baseline/main-b5ff7a07`, `b282-baseline/closure-2827d862` present on remote and in bundle |
+| M14 | Preservation policy recorded | DONE | No 743 preservation tags pushed to GitHub (by instruction). Preservation = bundle + manifest on the box. **Not immutable**: single copy on one box volume; an off-box copy is an owner decision. No branch or tag deleted. |
+| M15 | Local-only RAMF/RGIE/Genesis Curriculum source | NOT DONE HERE | On no branch; handled by the separate job on the owner's PC (Lane A/E). Not in this bundle. |
+
+## B284 — B281 and Wave 27
+
+All merges are `--no-ff` merges of the remote tips onto `rawrxd/consolidation`;
+no conflicts, no deletions. Evidence: `docs/consolidation/evidence/b284/`.
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Create consolidation branch from B282 head | DONE | `rawrxd/consolidation` @ `682b66a6` |
+| M02 | Merge `codex/b281-trace-link-recovery` (`af25ea6da8`) | DONE | merge `55c24a64` (+4 CMake lines: Deep2 trace sources + `rawrxd_compression_core` link) |
+| M03 | Merge `codex/wave27-transfer-record-cleanup-b261-b280` (`f7ea66af06`) | DONE | merge `226378c3` |
+| M04 | Merge `codex/wave27-b261-280-master-complement-20261207` (`8b63cd7809`) | DONE | merge `39ed3ef7` |
+| M05 | Merge `codex/wave27-deep2-service-lifecycle-lock-20261207` (`e7226fb470`) | DONE | merge `2b2fcac9` |
+| M06 | Merge `codex/wave27-b261-280-closure-20261207` (`cb6983ed00`) | DONE | merge `14a34ab2` |
+| M07 | No regression by merge | DONE | all five merges conflict-free, insertions only except 1 line in transfer code (`git diff --stat` per merge) |
+| M08 | Configure (GCC, Vulkan OFF) | PASS | exit 0 at `14a34ab2` |
+| M09 | Build | PASS | `cmake --build b --parallel 7` exit 0 |
+| M10 | CTest | PASS (Linux) | 91 registered: 71 passed, 2 skipped (SAPI, exit 77), 18 disabled (Windows-only targets), 0 failed |
+| M11 | Wave 27 master-complement validator + unit tests | PASS | validator exit 0; `unittest` 10 tests OK |
+| M12 | Wave 27 master-links validator + unit tests | PASS | validator exit 0; `unittest` 8 tests OK |
+| M13 | Deep2 service lifecycle contract tests | PASS | `unittest` 4 tests OK |
+| M14 | REAP transfer exception-cleanup test | PASS (GCC) / UNVERIFIED (MSVC) | `c++ -std=c++17 -Wall -Wextra -Werror -pedantic` exit 0, binary exit 0; MSVC leg only in CI |
+| M15 | B281 Deep2 trace link fix compiles/links | UNVERIFIED (Windows CI) | `deep2_exec_trace` is inside the Vulkan/MSVC block; not built on Linux with Vulkan OFF |
