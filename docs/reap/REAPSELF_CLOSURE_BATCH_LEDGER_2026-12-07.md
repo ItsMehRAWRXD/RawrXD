@@ -92,3 +92,56 @@ These are executable work packages, not completed claims. Existing source and te
 - No branch promotion or release is authorized by this ledger.
 
 Current disposition: `PROMOTE=0 CERTIFIED=0 RELEASE=HELD`.
+
+## Follow-on batch checkpoint — 2026-12-07
+
+Execution branch remains `codex/reap-standalone-completion`. This checkpoint records source publication separately from CI/runtime verification.
+
+### Core finisher trio — published
+
+| Core | Implementation | Commit |
+|---|---|---|
+| C01 | Range reads decode, copy and release one block at a time instead of retaining all decoded blocks for the request | `4ee43dc1e4e0d965b032043096b3ccf3d38068e3` |
+| C02 | Reject metadata extents that leave no room for the required tensor-count field before allocating metadata | `fe1ac2422c2f333bc56704974ddf55c4014cca81` |
+| C03 | Add the production REAPSC v2 writer, record/tensor/payload validation, canonical tensor-directory order and no-replace staged publication | `d6f2e8ad6f4ca64f028bce9fde0392d385c6f9d1` |
+
+### Kicker K1 — package format and reconstruction integrity
+
+Published implementation and regression work includes:
+
+- Writer/reader REAPSC v2 layout agreement; directory entries are serialized in canonical name order.
+- Overflow-safe total serialized-file extent calculation and metadata pre-allocation bounds.
+- UTF-8 and embedded-NUL rejection for metadata and tensor names.
+- Codec-specific field validation for RAW, ZERO, CONSTANT, REPEAT, DICTIONARY, DELTA, BITPACK, ENTROPY, RLE and LZ.
+- Exact payload ownership, record ownership, logical overlap/gap checks, dictionary target restrictions and checked range reads.
+- Regression coverage for package writer/reader round-trip, no-overwrite behavior, canonical tensor ordering, invalid metadata/names, malformed codec fields, truncated header/metadata/tensor directory/payload/footer, exact-boundary reads, zero-length reads, logical gaps and multi-block reads under a bounded scratch budget.
+
+**K1 is not certified complete.** Remaining closure includes a built and registered source-GGUF/package byte-equivalence oracle, per-block and whole-package integrity evidence, and exact corruption/fail-closed coverage for every codec. No checksum guarantee is inferred from structural validation alone.
+
+### Kicker K2 — bounded memoryless execution and ownership
+
+Published implementation work includes:
+
+- Strict worker-count override parsing and bounded worker defaults.
+- Serialized lazy worker-pool initialization.
+- Wake-all completion notification for concurrent pool callers.
+- A 64-entry bound on distinct in-flight block identities while preserving joins to existing identities.
+- Stop-token cancellation for logical range reads.
+- Shared lifecycle leases for range reads, prefetch, device decode and worker-pool operations; close waits for active operations.
+- Regression coverage for concurrent pool callers, cancelled reads and close during a deliberately delayed entropy decode.
+
+**K2 remains in progress.** Sustained bounded-memory measurements, allocator-failure injection, worker shutdown stress and full cache/in-flight resource accounting still require verification.
+
+### Kicker K3 — production inference integration and certification
+
+Not promoted by this checkpoint. The package writer/reader round-trip is not evidence that the package-backed tensor provider is connected to the production Deep2 model-load path, nor does it prove Q4_K/Q6_K, KV, Vulkan, multi-GPU, zero-copy or sustained inference parity.
+
+### Verification state at this checkpoint
+
+- Branch HEAD: `83157ba63138dcafcba28ae4d08f91c390b83f70`.
+- REAPSELF standalone regression workflow: queued at publication time.
+- Native Win32 no-dependency workflow: queued at publication time.
+- No build or CTest result is claimed for this HEAD.
+- `PROMOTE=0 CERTIFIED=0 RELEASE=HELD`.
+
+The next action is to let the exact-HEAD GCC/Clang workflow run, fix any compile or regression failures, and then continue K1/K2/K3 without treating publication as acceptance.
