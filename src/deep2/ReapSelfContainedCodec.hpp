@@ -1494,9 +1494,17 @@ private:
             std::shared_ptr<Block> block;
             bool ok = false;
             bool decodedThisIdentity = false;
-            if (readRecord(i, r)) {
-                block = std::make_shared<Block>(r.decodedBytes);
-                ok = decodeInto(i, block->data(), block->size(), 0);
+            try {
+                if (readRecord(i, r)) {
+                    ScratchLease allocation(*this, r.decodedBytes);
+                    if (allocation) {
+                        block = std::make_shared<Block>(r.decodedBytes);
+                        ok = decodeInto(i, block->data(), block->size(), 0);
+                    }
+                }
+            } catch (...) {
+                ok = false;
+                block.reset();
             }
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
