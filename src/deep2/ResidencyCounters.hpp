@@ -33,6 +33,9 @@ struct ResidencyCounters {
     static inline std::atomic<uint64_t> batchedMatMulCount{0};
 
     // ΓöÇΓöÇ Event tracking counters (real accounting, replacing empty stubs).
+    static inline std::atomic<uint64_t> acquiredBytes{0};
+    static inline std::atomic<uint64_t> mappedBytesTotal{0};
+    static inline std::atomic<uint64_t> releasedBytes{0};
     static inline std::atomic<uint64_t> acquireCount{0};
     static inline std::atomic<uint64_t> mapCount{0};
     static inline std::atomic<uint64_t> releaseCount{0};
@@ -85,6 +88,9 @@ struct ResidencyCounters {
         totalLogitsMs = 0.0;
         totalAttnMs = 0.0;
         totalFfnMs = 0.0;
+        acquiredBytes = 0;
+        mappedBytesTotal = 0;
+        releasedBytes = 0;
         acquireCount = 0;
         mapCount = 0;
         releaseCount = 0;
@@ -135,17 +141,17 @@ struct ResidencyCounters {
 
     static void OnAcquire(size_t bytes) {
         acquireCount++;
-        (void)bytes;
+        acquiredBytes.fetch_add(bytes, std::memory_order_relaxed);
     }
 
     static void OnMap(size_t bytes) {
         mapCount++;
-        (void)bytes;
+        mappedBytesTotal.fetch_add(bytes, std::memory_order_relaxed);
     }
 
     static void OnRelease(size_t bytes) {
         releaseCount++;
-        (void)bytes;
+        releasedBytes.fetch_add(bytes, std::memory_order_relaxed);
     }
 
     static void OnReleaseError() {
@@ -242,6 +248,9 @@ struct ResidencyCounters {
         printf("totalLogitsMs      = %.3f\n", totalLogitsMs.load(std::memory_order_relaxed));
         printf("totalAttnMs        = %.3f\n", totalAttnMs.load(std::memory_order_relaxed));
         printf("totalFfnMs         = %.3f\n", totalFfnMs.load(std::memory_order_relaxed));
+        printf("acquiredBytes      = %llu\n", (unsigned long long)acquiredBytes.load(std::memory_order_relaxed));
+        printf("mappedBytesTotal   = %llu\n", (unsigned long long)mappedBytesTotal.load(std::memory_order_relaxed));
+        printf("releasedBytes      = %llu\n", (unsigned long long)releasedBytes.load(std::memory_order_relaxed));
         printf("acquireCount       = %llu\n", (unsigned long long)acquireCount);
         printf("mapCount           = %llu\n", (unsigned long long)mapCount);
         printf("releaseCount       = %llu\n", (unsigned long long)releaseCount);
