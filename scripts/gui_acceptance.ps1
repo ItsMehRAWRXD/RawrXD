@@ -8,8 +8,8 @@
 # Usage:
 #   pwsh -File scripts/gui_acceptance.ps1 -Exe <path-to-RawrXD-Win32IDE-Native.exe>
 #
-# Exit 0 only if every executed assertion passes (NOT_IMPLEMENTED is not a pass
-# but does not fail the run; it is reported for the interactive campaign).
+# Exit 0 only when all required assertions pass and none are NOT_IMPLEMENTED.
+# Incomplete interactive coverage is held (exit 3), never promoted.
 
 [CmdletBinding()]
 param(
