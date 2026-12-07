@@ -2614,9 +2614,22 @@ static int selfContained(int argc, char** argv) {
             const RecOut& r = records[t.blockStart + b];
             pEnd = (std::max)(pEnd, r.payloadOffset + r.encodedBytes);
         }
-        std::vector<uint8_t> payload(static_cast<size_t>(pEnd - pStart));
-        pkg.seekg(payloadStart + static_cast<std::streamoff>(pStart));
-        pkg.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        if (pEnd < pStart || pEnd - pStart > static_cast<uint64_t>((std::numeric_limits<size_t>::max)()) ||
+            pStart > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
+            payloadStart > (std::numeric_limits<std::streamoff>::max)() - static_cast<std::streamoff>(pStart)) {
+            std::cerr << "[RC04_FAIL] reason=PAYLOAD_RANGE_OVERFLOW tensor=" << t.name << "\\n";
+            exact = false; break;
+        }
+        const size_t payloadSize = static_cast<size_t>(pEnd - pStart);
+        std::vector<uint8_t> payload(payloadSize);
+        pkg.clear();
+        pkg.seekg(static_cast<std::streamoff>(payloadStart) + static_cast<std::streamoff>(pStart));
+        if (!pkg || (payloadSize && (!pkg.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payloadSize)) ||
+            pkg.gcount() != static_cast<std::streamsize>(payloadSize)))) {
+            std::cerr << "[RC04_FAIL] reason=PACKAGE_PAYLOAD_TRUNCATED tensor=" << t.name
+                      << " expected=" << payloadSize << " actual=" << pkg.gcount() << "\\n";
+            exact = false; break;
+        }
         std::vector<Deep2::ReapSelf::BlockRec> recs;
         for (uint32_t b = 0; b < t.blockCount; ++b) {
             const RecOut& r = records[t.blockStart + b];
@@ -2649,10 +2662,15 @@ static int selfContained(int argc, char** argv) {
             }
             // ro.logicalOffset is already the global source offset (offset + local);
             // do not add the tensor source base a second time (RC04 double-count fix).
+            if (r.logicalOffset > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
+                r.decodedBytes > static_cast<uint32_t>((std::numeric_limits<std::streamsize>::max)())) {
+                std::cerr << "[RC04_FAIL] reason=SOURCE_RANGE_OVERFLOW tensor=" << t.name << "\\n";
+                exact = false; break;
+            }
+            src.clear();
             src.seekg(static_cast<std::streamoff>(r.logicalOffset));
             std::vector<uint8_t> original(r.decodedBytes);
-            src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes));
-            if (src.gcount() != static_cast<std::streamsize>(r.decodedBytes)) {
+            if (!src || !src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes))) {
                 std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name << " local=" << b << "\n";
                 exact = false; break;
             }
