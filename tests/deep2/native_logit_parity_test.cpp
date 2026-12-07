@@ -111,7 +111,9 @@ int main() {
         CaptureReader rd(widePath);LogitFrame f;
         Check(rd.Ready()&&rd.Next(f)&&f.values==wide&&f.position==0,"large vocabulary frame zero exact");
         Check(rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999,"large vocabulary tail exact");
+        Check(rd.Complete()&&rd.FramesRead()==2,"complete capture records progress");
         Check(!rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999,"EOF preserves prior frame");
+        Check(rd.Complete(),"EOF does not invalidate completed capture");
         CaptureReader exhausted(widePath);LogitFrame kept;
         Check(exhausted.Next(kept)&&exhausted.Next(kept),"read both frames with reused scratch");
         Check(!exhausted.Next(kept)&&kept.values==wide&&kept.position==1,"reused scratch preserves output");
