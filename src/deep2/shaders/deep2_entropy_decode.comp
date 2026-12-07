@@ -25,7 +25,7 @@ uint encByte(uint i) {
 void main() {
     if (gl_LocalInvocationID.x != 0u) return;  // single serial decoder per block
     decodeStatus[0] = 0u;
-    // Host byte-exact parity validation remains mandatory; this ABI has no status word.
+    // Completion status reports decode validity; host byte-exact parity remains mandatory.
     if (pc.encodedBytes < 5u || pc.decodedBytes == 0u || encByte(0u) != 0u) { decodeStatus[0] = 2u; return; }
 
     uint freq[256];
