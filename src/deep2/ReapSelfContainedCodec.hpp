@@ -1059,6 +1059,8 @@ public:
             case Enc::Constant: valid=valid&&r.encodedBytes==1;break;
             case Enc::Repeat: valid=valid&&r.ref>0&&r.ref<=r.decodedBytes&&r.encodedBytes==r.ref;break;
             case Enc::Dictionary: valid=valid&&r.encodedBytes==0&&r.ref<i&&
+                records_[r.ref].enc==Enc::Raw&&
+                records_[r.ref].encodedBytes==records_[r.ref].decodedBytes&&
                 records_[r.ref].decodedBytes==r.decodedBytes;break;
             case Enc::Delta: case Enc::Bitpack: {
                 const bool delta=r.enc==Enc::Delta;
