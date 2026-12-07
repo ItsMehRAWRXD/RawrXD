@@ -1974,7 +1974,7 @@ public:
             if(!outputScratch)return false;
             std::vector<uint8_t> decoded;
             try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
-            if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
+            try { if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false; } catch (...) { return false; }
             int acquired=-1;
             try { acquired=gpuUpload_(decoded.data(),decoded.size()); } catch (...) { return false; }
             if(acquired<0) return false;
