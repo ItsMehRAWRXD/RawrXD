@@ -2509,6 +2509,34 @@ static int selfContained(int argc, char** argv) {
     // package can describe architecture, tokenizer, tensor geometry and
     // quantization without reopening the source GGUF.
     put32(2);
+    // Hash original tensor bytes in logical order before encoding.
+    std::vector<std::pair<uint64_t, uint64_t>> sourceRanges;
+    for (const auto& tensor : manifest["tensors"]) {
+        const uint64_t offset = tensor.value("offset", uint64_t{0});
+        const uint64_t bytes = tensor.value("bytes", uint64_t{0});
+        if (!bytes || offset > UINT64_MAX - bytes || offset + bytes > uint64_t(INT64_MAX)) {
+            std::cerr << "REAP_SOURCE_RANGE_INVALID\n"; return 4;
+        }
+        sourceRanges.emplace_back(offset, bytes);
+    }
+    std::sort(sourceRanges.begin(), sourceRanges.end());
+    ::deep2::Sha256 sourceHash;
+    uint64_t previousEnd = 0;
+    for (const auto& range : sourceRanges) {
+        if (range.first < previousEnd) { std::cerr << "REAP_SOURCE_RANGE_OVERLAP\n"; return 4; }
+        previousEnd = range.first + range.second;
+        src.seekg(static_cast<std::streamoff>(range.first));
+        if (!src) return 4;
+        uint64_t left = range.second;
+        while (left) {
+            const size_t n = static_cast<size_t>((std::min)(left, uint64_t(buffer.size())));
+            src.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(n));
+            if (!src || src.gcount() != static_cast<std::streamsize>(n)) return 4;
+            sourceHash.update(buffer.data(), n);
+            left -= n;
+        }
+    }
+    manifest["record_stream_sha256"] = ::deep2::hex32(sourceHash.finish());
     const std::string embeddedMetadata = manifest.dump();
     put64(static_cast<uint64_t>(embeddedMetadata.size()));
     out.write(embeddedMetadata.data(), static_cast<std::streamsize>(embeddedMetadata.size()));
