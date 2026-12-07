@@ -1093,6 +1093,8 @@ public:
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
+        const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
+        memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
@@ -1453,6 +1455,7 @@ private:
     mutable std::atomic<uint64_t> entropyBytes_{0};
     mutable std::atomic<uint64_t> entropyParityFails_{0};
     bool strictHostEntropyGpu_ = false;
+    bool memoryless_ = false;
 
     using Block = std::vector<uint8_t>;
     // BC02: per-block single-flight reconstruction registry. An owner decodes
@@ -1474,7 +1477,7 @@ private:
         {
             std::lock_guard<std::mutex> lock(cacheMutex_);
             auto cached = blockCache_.find(i);
-            if (cached != blockCache_.end()) {
+            if (!memoryless_ && !strictHostEntropyGpu_ && cached != blockCache_.end()) {
                 cached->second.hits = cached->second.hits == UINT64_MAX
                     ? UINT64_MAX : cached->second.hits + 1;
                 cached->second.lastTouch = ++accessClock_;
@@ -1505,7 +1508,7 @@ private:
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
                 inflight_.erase(i);
-                if (ok && block && cacheBudgetBytes_.load(std::memory_order_relaxed) >= block->size()) {
+                if (ok && block && !memoryless_ && !strictHostEntropyGpu_ && cacheBudgetBytes_.load(std::memory_order_relaxed) >= block->size()) {
                     CacheEntry ce;
                     ce.block = block;
                     ce.hits = 1;
@@ -1925,7 +1928,7 @@ public:
         beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
         // Strict validation bypasses caches, but must still obey residency admission.
-        const bool allowCache = !strictHostEntropyGpu_;
+        const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
         if (allowCache && recordCacheGet(i, out, outBytes)) return true;
         bool diskHit=false;
         if(allowCache && recordDiskCacheEnabled_) {
