@@ -13089,6 +13089,40 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         memset(ssmMambaState, 0, modelWeights.numLayers * dInner * dState * sizeof(float));
     }
 
+    // B304: A failed Mamba-2 layer must not advance either recurrent buffer.
+    // The engine's existing state is the committed state; the guard restores
+    // exactly the prior token's values if conv, scan, norm or output fails.
+    // Native device state will use the equivalent fence-gated publication rule.
+    if (dConv > std::numeric_limits<size_t>::max() / dConvDim ||
+        dInner > std::numeric_limits<size_t>::max() / dState)
+        throw std::runtime_error("SSM state geometry overflow");
+    const size_t convStateCount = dConv * dConvDim;
+    const size_t scanStateCount = dInner * dState;
+    float* const committedConv = ssmMambaConvState + layer * convStateCount;
+    float* const committedScan = ssmMambaState + layer * scanStateCount;
+    struct SsmStateTransaction {
+        float* conv;
+        float* scan;
+        std::vector<float> previousConv;
+        std::vector<float> previousScan;
+        bool published = false;
+        SsmStateTransaction(float* c, size_t nc, float* s, size_t ns)
+            : conv(c), scan(s), previousConv(c, c + nc),
+              previousScan(s, s + ns) {}
+        SsmStateTransaction(const SsmStateTransaction&) = delete;
+        SsmStateTransaction& operator=(const SsmStateTransaction&) = delete;
+        ~SsmStateTransaction() noexcept {
+            if (!published) {
+                std::memcpy(conv, previousConv.data(),
+                            previousConv.size() * sizeof(float));
+                std::memcpy(scan, previousScan.data(),
+                            previousScan.size() * sizeof(float));
+            }
+        }
+        void publish() noexcept { published = true; }
+    } stateTransaction(committedConv, convStateCount,
+                       committedScan, scanStateCount);
+
     // ── Step 1: Project input via ssm_in ──
     // proj = ssm_in @ input → [d_inner + d_conv_dim + d_dt]
     float* proj = ssmMambaProj;
@@ -13363,6 +13397,8 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
 
     if (layer == 86)
         traceActivation("L86.residual_out", output, hiddenDim);
+    // No state is published until every operation (including validation) passes.
+    stateTransaction.publish();
 }
 
 // ============================================================================
