@@ -83,6 +83,9 @@ void ResidencyManager::StopPrefetch() noexcept
             fprintf(stderr, "[ResidencyManager] asynchronous worker failed during drain\n");
         }
     }
+    // All workers have joined; no in-flight identity may outlive the drain.
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    pendingPrefetchKeys_.clear();
 }
 
 bool ResidencyManager::PrefetchAsync(const std::string& name)
@@ -392,7 +395,7 @@ bool ResidencyManager::UnregisterTensor(const std::string& name)
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
     auto src = sources_.find(name);
-    if (src == sources_.end()) return false;
+    if (src == sources_.end() || src->second.tensorBytes > registeredBytes_) return false;
     auto res = residents_.find(name);
     if (res != residents_.end()) {
         auto& entry = res->second;
