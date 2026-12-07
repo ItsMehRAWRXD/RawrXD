@@ -2112,7 +2112,9 @@ public:
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
         leaseOut = -1;
-        const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+        // B119-01: tracing is explicit, not enabled by arbitrary environment text.
+        const char* traceEnv=std::getenv("RAWRXD_PKG_TRACE");
+        const bool trace = traceEnv && traceEnv[0]=='1' && traceEnv[1]=='\0';
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] begin record=%llu\n", (unsigned long long)i);
         Record r{}; if (!readRecord(i,r)) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] record=%llu codec=%u enc=%llu dec=%llu payload=%llu\n",
@@ -2135,7 +2137,9 @@ public:
             std::vector<uint8_t> decoded;
             try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
             if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
-            leaseOut = gpuUpload_(decoded.data(), decoded.size());
+            // B119-02: provider exceptions never escape package reconstruction.
+            try { leaseOut = gpuUpload_(decoded.data(), decoded.size()); }
+            catch (...) { leaseOut=-1; }
             return leaseOut >= 0;
         }
         if (!gpuDecoderAsync_ || r.encodedBytes<5 || !r.decodedBytes ||
@@ -2149,7 +2153,10 @@ public:
         try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
-        const int lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes);
+        int lease=-1;
+        // B119-03: async provider submission failure is a normal decode failure.
+        try { lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes); }
+        catch (...) { lease=-1; }
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_end record=%llu lease=%d\n",
                                 (unsigned long long)i, lease);
         if (lease < 0) return false;
@@ -2165,7 +2172,10 @@ public:
         // Never silently discard caller-owned device leases.
         if (!out.empty()) return false;
         // PDR02: bounded, env-gated device-range-resolution tracing.
-        static const bool s_drtTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+        static const bool s_drtTrace = [] {
+            const char* e=std::getenv("RAWRXD_PKG_TRACE");
+            return e&&e[0]=='1'&&e[1]=='\0';
+        }();
         auto drtTrace = [&](const char* why) {
             if (s_drtTrace)
                 std::fprintf(stderr, "[PKG_DRT] off=%llu n=%llu why=%s gpuDecAsync=%d gpuUpload=%d\n",
@@ -2178,7 +2188,8 @@ public:
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
             bytes > static_cast<uint64_t>(UINT32_MAX))
             { drtTrace("no_decoder_or_oversize"); return false; }
-        if(!file_||offset>UINT64_MAX-bytes){drtTrace("invalid_range");return false;}
+        // B119-04: device range requires a live logical directory as well as an open file.
+        if(!file_||recordOrder_.empty()||records_.empty()||offset>UINT64_MAX-bytes){drtTrace("invalid_range");return false;}
         const uint64_t rangeEnd=offset+bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
@@ -2203,9 +2214,15 @@ public:
             catch (...) { return false; }
         }
         if (items.empty()) {
+            // B119-16 folded into B119-05: never report success for an unmapped device range.
             if (s_drtTrace) {
                 uint64_t mn = UINT64_MAX, mx = 0;
-                for (uint64_t idx : recordOrder_) { mn = (std::min)(mn, records_[idx].logicalOffset); mx = (std::max)(mx, records_[idx].logicalOffset + records_[idx].decodedBytes); }
+                for (uint64_t idx : recordOrder_) {
+                    // B119-05: diagnostic traversal cannot index outside the resident directory.
+                    if(idx>=records_.size()) continue;
+                    mn=(std::min)(mn,records_[idx].logicalOffset);
+                    mx=(std::max)(mx,records_[idx].logicalOffset+records_[idx].decodedBytes);
+                }
                 std::fprintf(stderr, "[PKG_DRT] off=%llu n=%llu why=items_empty catMin=%llu catMax=%llu cov=%s\n",
                              (unsigned long long)offset, (unsigned long long)bytes,
                              (unsigned long long)mn, (unsigned long long)mx,
@@ -2230,10 +2247,12 @@ public:
                              (unsigned long long)item.record.decodedBytes);
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
-        auto releaseAcquired = [&]() {
-            if (!gpuLeaseRelease_) return;
-            for (const auto& span : out)
-                if (span.lease >= 0) gpuLeaseRelease_(span.lease);
+        auto releaseAcquired = [&]() noexcept {
+            if (!gpuLeaseRelease_) { out.clear(); return; }
+            for (const auto& span : out) if (span.lease >= 0) {
+                // B119-06: lease cleanup is best-effort and exception-contained.
+                try { gpuLeaseRelease_(span.lease); } catch (...) { }
+            }
             out.clear();
         };
         try {
@@ -2255,7 +2274,8 @@ public:
                 }
                 const bool direct=terminal.enc==Enc::Entropy && bool(gpuDecoderAsync_);
                 if(!direct && !gpuUpload_) { drtTrace("mixedcodec_no_upload"); return false; }
-                useEntropy.push_back(direct);
+                // B119-07: codec dispatch table growth is recoverable.
+                try { useEntropy.push_back(direct); } catch (...) { releaseAcquired(); return false; }
             }
             for(size_t k=0;k<items.size();++k) {
                 const Item& item=items[k];
@@ -2265,8 +2285,9 @@ public:
                         releaseAcquired();
                         drtTrace("mixed_entropy_gpu_fail"); return false;
                     }
-                    out.push_back({lease, item.record.logicalOffset,
-                                   item.record.decodedBytes});
+                    // B119-08: if span publication fails, release the newly-owned lease.
+                    try { out.push_back({lease, item.record.logicalOffset,item.record.decodedBytes}); }
+                    catch (...) { try { gpuLeaseRelease_(lease); } catch (...) {} releaseAcquired(); return false; }
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch) { releaseAcquired(); return false; }
@@ -2277,9 +2298,13 @@ public:
                     }
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
                     const size_t len = static_cast<size_t>(item.end - item.begin);
-                    const int lease = gpuUpload_(decoded.data()+srcOff, len);
+                    int lease=-1;
+                    // B119-09: upload provider exceptions are contained.
+                    try { lease = gpuUpload_(decoded.data()+srcOff, len); } catch (...) { lease=-1; }
                     if (lease < 0) { releaseAcquired(); return false; }
-                    out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
+                    // B119-10: publication failure cannot leak an uploaded lease.
+                    try { out.push_back({lease, item.begin, static_cast<uint32_t>(len)}); }
+                    catch (...) { try { gpuLeaseRelease_(lease); } catch (...) {} releaseAcquired(); return false; }
                 }
             }
             drtTrace("ok_mixed_perrecord");
@@ -2323,17 +2348,29 @@ public:
                 if (std::fread(encoded.back().data(), 1, item.record.encodedBytes, f) != item.record.encodedBytes) {
                     releaseAcquired(); return false;
                 }
-                decodedBytes.push_back(item.record.decodedBytes);
+                // B119-11: batch geometry allocation failure is recoverable.
+                try { decodedBytes.push_back(item.record.decodedBytes); }
+                catch (...) { releaseAcquired(); return false; }
             }
-            const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
+            std::vector<int> leases;
+            // B119-12: batch provider exceptions are contained.
+            try { leases = gpuDecoderBatch_(encoded, decodedBytes); }
+            catch (...) { releaseAcquired(); return false; }
             bool complete=leases.size()==items.size();
             for(size_t k=0;k<leases.size();++k) {
                 if(leases[k]<0) { complete=false; continue; }
-                if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
-                else if (gpuLeaseRelease_) gpuLeaseRelease_(leases[k]);
+                if(k<items.size()) {
+                    // B119-13: lease publication cannot leak on allocation failure.
+                    try { out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes}); }
+                    catch (...) { try { gpuLeaseRelease_(leases[k]); } catch (...) {} complete=false; }
+                } else if (gpuLeaseRelease_) {
+                    // B119-14: surplus provider leases are always reclaimed safely.
+                    try { gpuLeaseRelease_(leases[k]); } catch (...) { complete=false; }
+                }
             }
-            if (!complete) releaseAcquired();
-            return complete;
+            // B119-15: partial batch results are transactionally rolled back.
+            if (!complete) { releaseAcquired(); return false; }
+            return true;
         }
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
