@@ -33,7 +33,8 @@ def positive_integer(value, key):
         raise ValueError(key + ' must be a positive integer')
 
 
-def verify_pe(path):
+def verify_pe(path, arch='x64'):
+    """Admit a minimally consistent *GUI* PE, never a console or DLL fixture."""
     with path.open('rb') as stream:
         header = stream.read(64)
         if len(header) != 64 or header[:2] != b'MZ':
@@ -42,17 +43,34 @@ def verify_pe(path):
         if pe_offset < 64 or pe_offset > 1024 * 1024:
             raise ValueError('Invalid PE header offset')
         stream.seek(pe_offset)
-        pe = stream.read(26)
-        if len(pe) != 26 or pe[:4] != b'PE\x00\x00':
+        coff = stream.read(24)
+        if len(coff) != 24 or coff[:4] != b'PE\x00\x00':
             raise ValueError('Invalid PE signature')
-        machine = struct.unpack_from('<H', pe, 4)[0]
-        optional_magic = struct.unpack_from('<H', pe, 24)[0]
+        machine, sections = struct.unpack_from('<HH', coff, 4)
+        optional_bytes = struct.unpack_from('<H', coff, 20)[0]
+        characteristics = struct.unpack_from('<H', coff, 22)[0]
+        if not (1 <= sections <= 96) or optional_bytes < 70 or optional_bytes > 4096:
+            raise ValueError('Invalid PE section count or optional header size')
+        if characteristics & 0x0002 == 0 or characteristics & 0x2000:
+            raise ValueError('PE must be an executable image rather than a DLL')
+        optional = stream.read(optional_bytes)
+        if len(optional) != optional_bytes:
+            raise ValueError('Truncated PE optional header')
+        optional_magic = struct.unpack_from('<H', optional, 0)[0]
         if (machine, optional_magic) not in ((0x8664, 0x20b), (0x14c, 0x10b)):
             raise ValueError('Unrecognized or mismatched PE architecture')
+        expected = {'x64': 0x8664, 'Win32': 0x14c}
+        if arch not in expected or machine != expected[arch]:
+            raise ValueError('PE architecture does not match requested GUI architecture')
+        if struct.unpack_from('<H', optional, 68)[0] != 2:
+            raise ValueError('PE subsystem must be Windows GUI, not console')
+        table_end = pe_offset + 24 + optional_bytes + 40 * sections
+        if table_end > path.stat().st_size:
+            raise ValueError('Truncated PE section table')
         return machine
 
 
-def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None):
+def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None, arch='x64'):
     checkout = Path(checkout).resolve(strict=True)
     if not checkout.is_dir():
         raise ValueError('Checkout is not a directory')
@@ -112,7 +130,7 @@ def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None):
             actual.update(block)
     if actual.hexdigest() != raw['executable_sha256']:
         raise ValueError('Executable SHA-256 changed since GUI smoke')
-    verify_pe(exe)
+    verify_pe(exe, arch)
     positive_integer(raw['process_id'], 'process_id')
     positive_integer(raw['main_window_handle'], 'main_window_handle')
     elapsed = raw['elapsed_ms']
@@ -126,6 +144,8 @@ def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None):
         raise ValueError('Malformed observation timestamp') from exc
     if seen.tzinfo is None or seen.utcoffset() != datetime.timedelta(0):
         raise ValueError('GUI smoke observation timestamp must be UTC')
+    if seen > datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=5):
+        raise ValueError('GUI smoke observation timestamp is in the future')
     return {'source_sha': source_sha, 'executable_sha256': actual.hexdigest(),
             'executable_bytes': size, 'result': 'GUI_RECEIPT_INTEGRITY_PASS',
             'certification': 'smoke_only'}
@@ -137,9 +157,10 @@ def main(argv=None):
     p.add_argument('--receipt', required=True)
     p.add_argument('--source-sha', required=True)
     p.add_argument('--build-root', help='Explicitly authorize an out-of-checkout native build tree')
+    p.add_argument('--arch', choices=('x64', 'Win32'), default='x64')
     a = p.parse_args(argv)
     try:
-        print(json.dumps(check_receipt(a.checkout, a.receipt, a.source_sha, a.build_root), sort_keys=True))
+        print(json.dumps(check_receipt(a.checkout, a.receipt, a.source_sha, a.build_root, a.arch), sort_keys=True))
         return 0
     except (OSError, ValueError, TypeError, subprocess.CalledProcessError) as exc:
         print('GUI_RECEIPT_REJECTED: ' + str(exc), file=sys.stderr)
