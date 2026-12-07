@@ -709,7 +709,7 @@ struct Container {
         for (int i = 0; i < 8; ++i) if (bytes[i] != magic[i]) return false;
         size_t o = 8; uint32_t ver = 0, n = 0; uint64_t psz = 0;
         if (!GetU32(bytes, o, ver) || ver != 2) return false; // RC03B: reject legacy v1 (LSB BITPACK/DELTA) explicitly
-        if (!GetU32(bytes, o, n)) return false;
+        if (!GetU32(bytes, o, n) || n == 0) return false;
         if (!GetU64(bytes, o, psz)) return false;
         constexpr size_t wireRecordBytes=29;
         if (o>bytes.size() || n>(bytes.size()-o)/wireRecordBytes) return false;
@@ -900,7 +900,8 @@ struct StreamingDecoder {
         if (indexSize<36 || actualBinSize<0 || (indexSize-36)%32!=0) return fail();
         if (std::fseek(idx,-24,SEEK_END)!=0 ||
             !RU64(idx,recordCount) || !RU64(idx,payloadBytes) || !RU64(idx,binSize)) return fail();
-        if (recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
+        if (recordCount == 0 ||
+            recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
             payloadBytes!=binSize || binSize!=static_cast<uint64_t>(actualBinSize)) return fail();
         ok = true;
         uint64_t expectedLogical=0, expectedPayload=0;
