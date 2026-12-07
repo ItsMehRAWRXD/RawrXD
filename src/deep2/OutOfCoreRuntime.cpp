@@ -634,4 +634,20 @@ size_t OutOfCoreRuntime::reclaimVRAMCandidates(size_t n,bool c){size_t freed=0;f
 bool OutOfCoreRuntime::pressurePolicyCanSatisfyTargets()const{return reclaimableRAMBytes(true)>=ramOverTargetBytes()&&reclaimableVRAMBytes(true)>=vramOverTargetBytes();}
 size_t OutOfCoreRuntime::pressurePolicyBlockedBytes()const{const auto rr=ramOverTargetBytes(),vr=vramOverTargetBytes(),rc=reclaimableRAMBytes(true),vc=reclaimableVRAMBytes(true);return (rr>rc?rr-rc:0)+(vr>vc?vr-vc:0);}
 
+size_t OutOfCoreRuntime::windowInvalidStorageCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(!hasTensor(id)||(isStorageBacked(id)&&!validateStorageRange(id)))++n;return n;}
+size_t OutOfCoreRuntime::windowOrphanDeviceCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&hasDeviceBuffer(id)&&residency(id)!=Residency::VRAM)++n;return n;}
+size_t OutOfCoreRuntime::windowUnbackedDirtyCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isDirty(id)&&!isStorageBacked(id))++n;return n;}
+size_t OutOfCoreRuntime::windowBackedDirtyCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto id:v)if(hasTensor(id)&&isDirty(id)&&isStorageBacked(id))++n;return n;}
+size_t OutOfCoreRuntime::windowInvalidPatchCount(const std::vector<TensorId>&v)const{size_t n=0;for(auto p:patchIds()){auto t=patchTensor(p);if(std::find(v.begin(),v.end(),t)!=v.end()&&!hasTensor(t))++n;}return n;}
+bool OutOfCoreRuntime::windowCanRetire(const std::vector<TensorId>&v,Residency r)const{return !v.empty()&&!windowHasDuplicates(v)&&canRetireWindow(v,r);}
+size_t OutOfCoreRuntime::windowRetirementBlockedCount(const std::vector<TensorId>&v,Residency r)const{return retirementBlockedCount(v,r);}
+size_t OutOfCoreRuntime::windowRetirementPersistBytes(const std::vector<TensorId>&v,Residency r)const{return retirementPersistBytes(v,r);}
+bool OutOfCoreRuntime::windowCanAbortSafely(const std::vector<TensorId>&v)const{return !windowHasDuplicates(v)&&canAbortWithoutLoss(v);}
+bool OutOfCoreRuntime::windowCanExecuteSafely(const std::vector<TensorId>&v,Backend b)const{return !v.empty()&&!windowHasDuplicates(v)&&windowAllPresent(v)&&windowFullyExecutable(v,b)&&windowAdmissionConsistent(v,b);}
+bool OutOfCoreRuntime::windowCanPersistSafely(const std::vector<TensorId>&v)const{return windowPersistenceReady(v)&&windowInvalidStorageCount(v)==0;}
+bool OutOfCoreRuntime::windowCanReclaimSafely(const std::vector<TensorId>&v)const{for(auto id:v)if(!canEvictSafely(id))return false;return !v.empty()&&!windowHasDuplicates(v);}
+bool OutOfCoreRuntime::validateRuntimeBeforeExecution(const std::vector<TensorId>&v,Backend b)const{return validateWindowPlan(v,b)&&windowCanExecuteSafely(v,b)&&runtimeCoherent();}
+bool OutOfCoreRuntime::validateRuntimeAfterExecution(const std::vector<TensorId>&v,Residency r)const{return certifyRetirement(v,r)&&runtimeCoherent();}
+bool OutOfCoreRuntime::validateRuntimeForShutdown()const{return certifyRuntimeState()&&dirtyCount()==0&&pinnedCount()==0;}
+
 } // namespace rawrxd
