@@ -26,13 +26,15 @@ void OutOfCoreRuntime::setBackend(std::shared_ptr<ExecutionBackend> backend) {
 
 void OutOfCoreRuntime::registerTensor(const TensorDescriptor& descriptor) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!descriptor.size || descriptor.name.empty() || ramUsed_ > ramBudgetBytes_ ||
+        descriptor.size > ramBudgetBytes_ - ramUsed_ || nextTensorId_ == 0) return;
     TensorId id = nextTensorId_++;
     TensorEntry entry;
     entry.descriptor = descriptor;
     entry.descriptor.id = id;
     entry.residency = Residency::RAM;
+    if (!tensors_.emplace(id, std::move(entry)).second) return;
     ramUsed_ += descriptor.size;
-    tensors_[id] = std::move(entry);
 }
 
 bool OutOfCoreRuntime::hasTensor(TensorId id) const {
@@ -40,12 +42,14 @@ bool OutOfCoreRuntime::hasTensor(TensorId id) const {
     return tensors_.find(id) != tensors_.end();
 }
 
-ResidencyLease OutOfCoreRuntime::acquire(TensorId id, Backend /*backend*/) {
+ResidencyLease OutOfCoreRuntime::acquire(TensorId id, Backend backend) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = tensors_.find(id);
     if (it == tensors_.end()) {
         return ResidencyLease{};
     }
+    if (backend != Backend::CPU || it->second.data.empty() ||
+        it->second.data.size() != it->second.descriptor.size) return ResidencyLease{};
     it->second.residency = Residency::RAM;
     return ResidencyLease{id};
 }
