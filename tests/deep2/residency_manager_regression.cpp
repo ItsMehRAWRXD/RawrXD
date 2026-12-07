@@ -663,6 +663,57 @@ static void owned_source_contract() {
     check(m.GetCurrentResidentBytes()==0, "OWN residency cleared");
 }
 
+static void backing_path_identity() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto root = fs::temp_directory_path(ec);
+    if (ec) { check(false, "SHARD temp root"); return; }
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = root / ("rawrxd-shard-identity-" + std::to_string(stamp));
+    if (!fs::create_directory(dir, ec)) { check(false, "SHARD temp dir"); return; }
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() { std::error_code error; fs::remove_all(dir, error); }
+    } cleanup{dir};
+    const auto path = dir / "weights.bin";
+    const auto alias = dir / "." / "weights.bin";
+    const auto second = dir / "second.bin";
+    std::array<unsigned char, 8192> bytes{};
+    bytes.fill(19);
+    for (const auto& p : {path, second}) {
+        std::ofstream out(p, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        if (!out) { check(false, "SHARD fixture write"); return; }
+    }
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 8192;
+    check(m.Initialize(cfg), "SHARD initialize");
+    check(m.GetOpenBackingFileCount() == 0, "SHARD no initial streams");
+    check(!m.RegisterFileTensor("dir", dir.string(), 0, 1), "SHARD reject directory");
+    check(!m.RegisterFileTensor("bad", path.string(), 8192, 1), "SHARD reject invalid range");
+    check(m.GetOpenBackingFileCount() == 0, "SHARD rejection no stream retained");
+    check(m.RegisterFileTensor("a", path.string(), 0, 4096), "SHARD first file");
+    check(m.RegisterFileTensor("b", alias.string(), 4096, 4096), "SHARD_ALIAS_PATH");
+    check(m.GetOpenBackingFileCount() == 1, "SHARD alias shares stream");
+    check(m.RegisterFileTensor("c", second.string(), 0, 4096), "SHARD second file");
+    check(m.GetOpenBackingFileCount() == 2, "SHARD distinct stream");
+    auto a = m.AcquireLease("a");
+    auto b = m.AcquireLease("b");
+    check(a.valid() && b.valid() &&
+          std::memcmp(a.data(), bytes.data(), 4096) == 0 &&
+          std::memcmp(b.data(), bytes.data() + 4096, 4096) == 0, "SHARD byte identity");
+    a.release(); b.release();
+    m.Reset();
+    check(m.GetOpenBackingFileCount() == 2, "SHARD reset retains streams");
+    check(m.GetRegisteredBytes() == 12288, "SHARD descriptor accounting");
+    auto c = m.AcquireLease("c");
+    check(c.valid() && std::memcmp(c.data(), bytes.data(), 4096) == 0, "SHARD second file content");
+    c.release();
+    m.Shutdown();
+    check(m.GetOpenBackingFileCount() == 0 && m.GetRegisteredBytes() == 0, "SHARD shutdown releases streams");
+}
+
 int main() {
     owned_source_contract();
     cancellation_contract();
@@ -683,5 +734,6 @@ int main() {
     concurrent_telemetry();
     lifecycle_unmap_telemetry();
     file_backed_residency();
+    backing_path_identity();
     return failures ? 1 : 0;
 }
