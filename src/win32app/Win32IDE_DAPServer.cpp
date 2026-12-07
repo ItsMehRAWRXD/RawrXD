@@ -423,6 +423,12 @@ void Win32IDE_DAPServer::handleInitialize(DAPClientState& client, const DAP::Req
     responseBody["supportsTerminateDebuggee"] = caps.supportsTerminateDebuggee;
     responseBody["supportsDelayedStackTraceLoading"] = caps.supportsDelayedStackTraceLoading;
     responseBody["supportsVariablePaging"] = caps.supportsVariablePaging;
+    responseBody["supportsSteppingGranularity"] = caps.supportsSteppingGranularity;
+    responseBody["supportsStepBack"] = caps.supportsStepBack;
+    responseBody["supportsRestartFrame"] = caps.supportsRestartFrame;
+    responseBody["supportsGotoTargetsRequest"] = caps.supportsGotoTargetsRequest;
+    responseBody["supportsStepInTargetsRequest"] = caps.supportsStepInTargetsRequest;
+    responseBody["supportsLoadedSourcesRequest"] = caps.supportsLoadedSourcesRequest;
 
     sendResponse(client, req.seq, true, responseBody);
     sendEvent(client, "initialized", {});
