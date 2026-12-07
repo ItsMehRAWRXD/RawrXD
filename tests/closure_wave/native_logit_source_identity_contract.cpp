@@ -75,8 +75,8 @@ int main() {
         check(!result.valid && !result.passed, "reject partial capture");
     }
     {
-        CaptureReader a(cpu), b(gpu);
-        fs::remove(gpu, ec);
+        CaptureReader a(cpu), b(dir / "missing.rxl");
+        check(!b.Ready(), "missing capture cannot be read");
         check(a.SharesSourceWith(b), "identity lookup failure rejects unverifiable source");
     }
     fs::remove_all(dir, ec);
