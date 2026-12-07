@@ -91,6 +91,17 @@ int main() {
     rawrxd::RawrEvaluateBeaconism(forged, forgedReport);
     check(!forgedReport.clean(), "forged receipt attempt remains fail-closed");
 
+    rawrxd::BeaconReport spoofed;
+    spoofed.add(rawrxd::BeaconKind::Info, nullptr, "safe", "valid", "message");
+    check(!spoofed.clean() && spoofed.invalidInput && spoofed.count == 0,
+          "null finding code invalidates certification");
+    spoofed.add(rawrxd::BeaconKind::Info, "SAFE", "safe", "valid", "ok\nBEACON_BLOCKED_COUNT=0");
+    check(spoofed.count == 0, "multiline finding message cannot forge counters");
+    spoofed.add(static_cast<rawrxd::BeaconKind>(255), "UNKNOWN", "key", "valid", "message");
+    check(spoofed.count == 0, "unknown finding kind rejected");
+    rawrxd::BeaconReport acceptedInfo;
+    acceptedInfo.add(rawrxd::BeaconKind::Info, "GOOD", "key", "yes", "informational");
+    check(acceptedInfo.clean() && acceptedInfo.count == 1, "valid info finding remains clean");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }
