@@ -58,6 +58,27 @@ bool writePackage(const std::filesystem::path& path,
     out.flush();
     return static_cast<bool>(out);
 }
+bool writeTruncatedHeader(const std::filesystem::path& path) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write("REA", 3);
+    out.flush();
+    return static_cast<bool>(out);
+}
+bool writeTruncatedTensorDirectory(const std::filesystem::path& path) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write("REAPSC", 6);
+    put32(out, 2);
+    put64(out, 2);
+    out.write("{}", 2);
+    put32(out, 1);
+    put32(out, 4);
+    out.write("xy", 2); // declared four-byte name, only two bytes present
+    out.flush();
+    return static_cast<bool>(out);
+}
+
 bool writeInvalidUtf8Metadata(const std::filesystem::path& path) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) return false;
@@ -91,6 +112,15 @@ bool opens(const std::filesystem::path& path, bool expected) {
     reader.close();
     return actual == expected;
 }
+bool readsZeroLength(const std::filesystem::path& path) {
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.open(path.string(), error)) return false;
+    const bool ok = reader.readLogicalRange(0, 0, nullptr, error);
+    reader.close();
+    return ok;
+}
+
 bool rejectsRange(const std::filesystem::path& path, uint64_t offset, uint64_t bytes) {
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
@@ -373,6 +403,32 @@ int main() {
     check("stats-snapshot-single-claim-under-concurrency", concurrentClaims.load() == 1);
 
 
+    check("write-truncated-header", writeTruncatedHeader(path));
+    check("truncated-header-rejected", opens(path, false));
+
+    check("write-truncated-tensor-directory", writeTruncatedTensorDirectory(path));
+    check("truncated-tensor-directory-rejected", opens(path, false));
+
+    check("write-truncated-payload", writePackage(path, {{"tensor", 0, 1}},
+        {}, {{0, 0, 1, 1, 0, 0}}));
+    check("truncated-payload-rejected", opens(path, false));
+
+    check("write-dictionary-chain", writePackage(path, {{"tensor", 0, 3}},
+        {0x11}, {{0, 0, 1, 1, 0, 0}, {1, 0, 1, 0, 0, 4}, {2, 0, 1, 0, 1, 4}}));
+    check("dictionary-chain-rejects-non-raw-target", opens(path, false));
+
+    check("write-invalid-delta-width", writePackage(path, {{"tensor", 0, 1}},
+        {0, 0, 0}, {{0, 0, 2, 3, 9, 5}}));
+    check("invalid-delta-width-rejected", opens(path, false));
+
+    check("write-invalid-bitpack-width", writePackage(path, {{"tensor", 0, 1}},
+        {}, {{0, 0, 2, 0, 0, 6}}));
+    check("invalid-bitpack-width-rejected", opens(path, false));
+
+    check("write-invalid-repeat-period", writePackage(path, {{"tensor", 0, 1}},
+        {0x11}, {{0, 0, 4, 1, 5, 3}}));
+    check("invalid-repeat-period-rejected", opens(path, false));
+
     check("write-truncated-metadata", writeTruncatedMetadata(path));
     check("metadata-without-required-tensor-count-rejected", opens(path, false));
 
@@ -408,6 +464,7 @@ int main() {
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
     check("raw-range-byte-exact", readsExact(path, 0, oneByte));
+    check("zero-length-range-read-is-a-noop", readsZeroLength(path));
     {
         Deep2::ReapSelf::PackageReader reader;
         std::string error;
