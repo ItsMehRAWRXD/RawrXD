@@ -133,7 +133,7 @@ void ElasticResidencyManager::ApplyDynamicCaps(const ElasticResidencyConfig& cap
 void ElasticResidencyManager::Shutdown() {
     if (!initialized_.load()) return;
 
-    shutdownRequested_.store(true);
+    shutdownRequested_.store(true, std::memory_order_release);
     queueCv_.notify_all();
 
     if (schedulerThread_.joinable()) {
@@ -142,22 +142,33 @@ void ElasticResidencyManager::Shutdown() {
 
     std::lock_guard<std::mutex> lock(tensorsMutex_);
 
-    // Assert clean state: no in-flight ops
+    size_t liveTensorLeases = 0;
+    size_t inFlightOps = 0;
     for (auto& kv : tensors_) {
         auto& t = *kv.second;
-        uint32_t inFlight = t.inFlightOps.load();
-        if (inFlight > 0) {
-            fprintf(stderr, "[ElasticResidencyManager] WARNING: tensor '%s' has %u in-flight ops at shutdown\n",
-                    t.name.c_str(), inFlight);
-        }
+        liveTensorLeases += t.leaseCount.load(std::memory_order_acquire);
+        inFlightOps += t.inFlightOps.load(std::memory_order_acquire);
+    }
+    if (liveTensorLeases != 0 || inFlightOps != 0 || !rangeLeases_.empty()) {
+        // Fail closed. Freeing any of these buffers would invalidate a caller,
+        // transfer, command buffer, or native device lease that still owns it.
+        fprintf(stderr,
+                "[ElasticResidencyManager] ERROR: refusing shutdown: tensor_leases=%zu "
+                "in_flight=%zu range_leases=%zu\n",
+                liveTensorLeases, inFlightOps, rangeLeases_.size());
+        shutdownRequested_.store(false, std::memory_order_release);
+        return;
+    }
 
-        // Free all buffers
+    for (auto& kv : tensors_) {
+        auto& t = *kv.second;
         if (t.compressedData) {
 #ifdef _WIN32
             VirtualFree(t.compressedData, 0, MEM_RELEASE);
 #else
             free(t.compressedData);
 #endif
+            t.compressedData = nullptr;
         }
         if (t.stagedData) {
 #ifdef _WIN32
@@ -165,8 +176,10 @@ void ElasticResidencyManager::Shutdown() {
 #else
             free(t.stagedData);
 #endif
+            t.stagedData = nullptr;
         }
-        // gpuData is owned by the GPU backend; just null it
+        // gpuData remains backend-owned; shutdown only forgets a pointer after
+        // proving no live Elastic lease or transfer can still reference it.
         t.gpuData = nullptr;
     }
 
@@ -174,8 +187,9 @@ void ElasticResidencyManager::Shutdown() {
     warmCompressedUsed_ = 0;
     warmStagedUsed_ = 0;
     hotUsed_ = 0;
+    tickDrivenWarmupAccepted_.store(false, std::memory_order_release);
     freetoken::Shutdown();
-    initialized_.store(false);
+    initialized_.store(false, std::memory_order_release);
 
     printf("[ElasticResidencyManager] Shutdown complete\n");
 }
@@ -250,20 +264,38 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
                 request.byteLength, spans) || spans.empty())
             return AcquireStatus::Failed;
         const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
-        out.leaseId = lease;
-        out.cpuPtr = nullptr;
-        out.storageDomain = StorageDomain::Device;
-        out.deviceId = request.deviceId;
-        out.byteOffset = request.byteOffset;
-        out.byteLength = request.byteLength;
-        out.deviceSpans.reserve(spans.size());
-        for (const auto& s : spans) {
-            DeviceSpanRef r;
-            r.lease = s.lease;
-            r.logicalOffset = s.logicalOffset;
-            r.decodedBytes = s.decodedBytes;
-            out.deviceSpans.push_back(r);
+        RangeLease owned;
+        owned.bytes = static_cast<size_t>(request.byteLength);
+        owned.storageDomain = StorageDomain::Device;
+        owned.backend = physicalBackend_;
+        owned.deviceLeases.reserve(spans.size());
+
+        try {
+            out.leaseId = lease;
+            out.cpuPtr = nullptr;
+            out.storageDomain = StorageDomain::Device;
+            out.deviceId = request.deviceId;
+            out.byteOffset = request.byteOffset;
+            out.byteLength = request.byteLength;
+            out.deviceSpans.reserve(spans.size());
+            for (const auto& s : spans) {
+                if (s.lease < 0) throw std::runtime_error("invalid device lease");
+                DeviceSpanRef r;
+                r.lease = s.lease;
+                r.logicalOffset = s.logicalOffset;
+                r.decodedBytes = s.decodedBytes;
+                out.deviceSpans.push_back(r);
+                owned.deviceLeases.push_back(s.lease);
+            }
+            std::lock_guard<std::mutex> lock(tensorsMutex_);
+            rangeLeases_.emplace(lease, std::move(owned));
+        } catch (...) {
+            for (const auto& s : spans)
+                if (s.lease >= 0) physicalBackend_->ReleaseDeviceLease(s.lease);
+            out = {};
+            return AcquireStatus::Failed;
         }
+
         out.ready = true;
         return AcquireStatus::Ready;
     }
@@ -302,7 +334,12 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
     const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(tensorsMutex_);
-        rangeLeases_.emplace(lease, RangeLease{data, static_cast<size_t>(request.byteLength), reserved});
+        RangeLease owned;
+        owned.data = data;
+        owned.bytes = static_cast<size_t>(request.byteLength);
+        owned.reserved = reserved;
+        owned.storageDomain = StorageDomain::Host;
+        rangeLeases_.emplace(lease, std::move(owned));
     }
     out.leaseId = lease;
     out.cpuPtr = data;
@@ -319,6 +356,33 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
         auto it = rangeLeases_.find(leaseId);
         if (it == rangeLeases_.end()) return false;
         lease = it->second;
+    }
+
+    if (lease.storageDomain == StorageDomain::Device) {
+        if (!lease.backend || lease.deviceLeases.empty()) return false;
+        std::vector<int> failed;
+        failed.reserve(lease.deviceLeases.size());
+        for (int deviceLease : lease.deviceLeases) {
+            if (!lease.backend->ReleaseDeviceLease(deviceLease))
+                failed.push_back(deviceLease);
+        }
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        auto it = rangeLeases_.find(leaseId);
+        if (it == rangeLeases_.end()) return failed.empty();
+        if (!failed.empty()) {
+            // Preserve unreleased ownership so a caller can retry and shutdown
+            // continues to fail closed instead of forgetting leaked VRAM.
+            it->second.deviceLeases = std::move(failed);
+            return false;
+        }
+        rangeLeases_.erase(it);
+        return true;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        auto it = rangeLeases_.find(leaseId);
+        if (it == rangeLeases_.end()) return false;
         rangeLeases_.erase(it);
     }
 #ifdef _WIN32
@@ -1402,7 +1466,7 @@ void ElasticResidencyManager::ExecuteNvmeToRam(ElasticResidentTensor& t) {
     // RAWRXD_TICKLATCH_001 � the ONLY place the latch is set true: an NVMe?RAM
     // load has genuinely completed. Everything before this point is a scheduled
     // or failed transfer, which must not open the prefetch gate.
-    tickDrivenWarmupAccepted_ = true;
+    tickDrivenWarmupAccepted_.store(true, std::memory_order_release);
 }
 
 void ElasticResidencyManager::ExecuteDequantStage(ElasticResidentTensor& t) {
@@ -1664,7 +1728,7 @@ bool ElasticResidencyManager::EnqueueLatchGatedPrefetch(const std::string& name,
      * warm-up sink has proven it accepts tick-driven loads (one completed
      * NVMe?RAM). Before the latch opens, the request is DEFERRED and counted;
      * it is never allowed to enter the staging path. */
-    if (!tickDrivenWarmupAccepted_) {
+    if (!tickDrivenWarmupAccepted_.load(std::memory_order_acquire)) {
         telemetry_.prefetchDeferredBeforeWarmup.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
