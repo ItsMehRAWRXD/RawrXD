@@ -47,7 +47,19 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'STARTUP.bat resolution failed' }
     & $original -Mode ide -BuildDir (Join-Path $batchRoot 'build_native') /c exit 41
     if ($LASTEXITCODE -ne 41) { throw "STARTUP.bat exit propagation failed: $LASTEXITCODE" }
-    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=6'
+    Remove-Item -LiteralPath (Join-Path $native 'RawrXD-Win32IDE-Native.exe')
+    $msvc=Join-Path $batchRoot 'build_native/bin-msvc/Release'
+    New-Item -ItemType Directory -Path $msvc -Force | Out-Null
+    Copy-Item -LiteralPath $cmd -Destination (Join-Path $msvc 'RawrXD-Win32IDE-Native.exe')
+    & $batch /c exit 43
+    if ($LASTEXITCODE -ne 43) { throw 'MSVC batch launcher resolution failed' }
+    Remove-Item -LiteralPath (Join-Path $msvc 'RawrXD-Win32IDE-Native.exe')
+    $clang=Join-Path $batchRoot 'build_native/bin-clang/Release'
+    New-Item -ItemType Directory -Path $clang -Force | Out-Null
+    Copy-Item -LiteralPath $cmd -Destination (Join-Path $clang 'RawrXD-Win32IDE-Native.exe')
+    & $batch /c exit 47
+    if ($LASTEXITCODE -ne 47) { throw 'Clang batch launcher resolution failed' }
+    Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=8'
     Write-Host 'RAWRXD_STARTUP_LAUNCHER=PASS'
     exit 0
 } finally {
