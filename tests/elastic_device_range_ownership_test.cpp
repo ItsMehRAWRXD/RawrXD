@@ -93,8 +93,9 @@ int main() {
     manager.Shutdown();
     ok &= check(backend.outstanding() == 2,
                 "refused shutdown does not free live device spans");
-    ok &= check(manager.GetTensorState("device.range") != Deep2::ResidencyState::Cold,
-                "refused shutdown leaves manager state intact");
+    ok &= check(manager.RegisterTensor("still.open", 0, ~0u, 4096, 256,
+                                       Deep2::TensorFormat::Q4_0, nullptr, 0),
+                "refused shutdown keeps manager initialized");
 
     ok &= check(manager.ReleaseRange(handle.leaseId),
                 "release range retires backend device leases");
