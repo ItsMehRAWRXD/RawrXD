@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <cmath>
 
 namespace Deep2 {
 
@@ -37,13 +38,21 @@ bool Deep2MultiGpu_ApplyCostWeightedCut(MultiGpuLayerPlan& plan) noexcept {
     // N-way planner. Running it on 3+ devices leaves stale overlapping
     // ranges while still advertising all of them as participating.
     if (nG > 2 || (nG == 2 && nL < 2)) return false;
+    if (nG == 2 && (plan.rangeLo[0] != 0 ||
+        plan.rangeHi[0] + 1 != plan.rangeLo[1] ||
+        plan.rangeHi[1] + 1 != nL)) return false;
     for (unsigned slot = 0; slot < nG; ++slot) {
         if (plan.isCpuSlot[slot] || plan.rangeLo[slot] > plan.rangeHi[slot] ||
             plan.rangeHi[slot] >= nL) return false;
     }
     double boundary = 2.0;
-    if (const char* b = std::getenv("RAWRXD_BOUNDARY_LAYERS"))
-        boundary = std::atof(b);
+    if (const char* b = std::getenv("RAWRXD_BOUNDARY_LAYERS")) {
+        char* end = nullptr;
+        const double parsed = std::strtod(b, &end);
+        if (end == b || !end || *end != '\0' ||
+            !std::isfinite(parsed) || parsed < 0.0) return false;
+        boundary = parsed;
+    }
 
     /* Single slot: nothing to braid. */
     if (nG < 2) {
@@ -76,9 +85,12 @@ bool Deep2MultiGpu_ApplyCostWeightedCut(MultiGpuLayerPlan& plan) noexcept {
     }
 
     if (const char* force = std::getenv("RAWRXD_LAYER_CUT")) {
-        bestCut = (unsigned)std::atoi(force);
-        if (bestCut < 1) bestCut = 1;
-        if (bestCut >= nL) bestCut = nL - 1;
+        char* end = nullptr;
+        const unsigned long requested = std::strtoul(force, &end, 10);
+        // A malformed override is not evidence of a valid layer placement.
+        if (end == force || !end || *end != '\0' ||
+            requested < 1 || requested >= nL) return false;
+        bestCut = static_cast<unsigned>(requested);
     }
 
     // A re-cut is not authorized to invalidate the original placement's
