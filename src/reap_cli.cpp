@@ -3011,7 +3011,7 @@ static int reapSelfForward(int argc, char** argv) {
     // Run generation.
     std::string generated = engine.generateText(prompt, maxTokens);
 
-    bool ok = !generated.empty();
+    bool ok = !generated.empty() && engine.lastGeneratedTextTokens() > 0;
 
     // RS04: derive backing/materialization facts from the actual engine state
     // rather than emitting hardcoded booleans. A tensor is "materialized" only
@@ -3068,11 +3068,21 @@ static int reapSelfForward(int argc, char** argv) {
     uint64_t entAttempts = 0, entCompletions = 0, entFallbacks = 0, entBytes = 0;
     engine.getEntropyTelemetry(entAttempts, entCompletions, entFallbacks, entBytes);
 
+    if (memoryless && (fullModelMaterialized || pkgCacheHits != 0)) {
+        std::cerr << "REAPSELF_MEMORYLESS_CONTRACT_FAILED\n";
+        ok = false;
+    }
+    if (useGpu && gpuSubmits == 0) {
+        std::cerr << "REAPSELF_GPU_NO_SUBMISSIONS\n";
+        ok = false;
+    }
     // Print JSON receipt.
     std::cout << "{\"status\":\"REAPSELF_FORWARD_" << (ok ? "OK" : "FAIL") << "\""
               << ",\"package\":" << json_quote(pkg)
+              << ",\"memoryless_requested\":" << (memoryless ? "true" : "false")
+              << ",\"gpu_requested\":" << (useGpu ? "true" : "false")
               << ",\"tokens_requested\":" << maxTokens
-              << ",\"tokens_generated\":" << (ok ? engine.lastGeneratedTextTokens() : 0)
+              << ",\"tokens_generated\":" << engine.lastGeneratedTextTokens()
               << ",\"total_tensors\":" << totalTensors
               << ",\"deferred_tensors\":" << deferredTensors
               << ",\"materialized_tensors\":" << materializedTensors
