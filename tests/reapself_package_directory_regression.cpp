@@ -56,6 +56,20 @@ bool writePackage(const std::filesystem::path& path,
     out.flush();
     return static_cast<bool>(out);
 }
+bool writeInvalidUtf8Metadata(const std::filesystem::path& path) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write("REAPSC", 6);
+    put32(out, 2);
+    put64(out, 1);
+    out.put(static_cast<char>(0xff));
+    put32(out, 0); // tensor count
+    put32(out, 0); // record directory count
+    put32(out, 0); // footer count
+    out.flush();
+    return static_cast<bool>(out);
+}
+
 bool writeTruncatedMetadata(const std::filesystem::path& path) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) return false;
@@ -232,6 +246,22 @@ int main() {
 
     check("write-truncated-metadata", writeTruncatedMetadata(path));
     check("metadata-without-required-tensor-count-rejected", opens(path, false));
+
+    check("write-invalid-utf8-metadata", writeInvalidUtf8Metadata(path));
+    check("invalid-utf8-metadata-rejected", opens(path, false));
+
+    const std::string invalidUtf8Name(1, static_cast<char>(0xff));
+    check("write-invalid-utf8-tensor-name", writePackage(path,
+        {{invalidUtf8Name, 0, 1}}, oneByte, oneRecord));
+    check("invalid-utf8-tensor-name-rejected", opens(path, false));
+
+    const std::string nulName("a\\0b", 3);
+    check("write-nul-tensor-name", writePackage(path,
+        {{nulName, 0, 1}}, oneByte, oneRecord));
+    check("embedded-nul-tensor-name-rejected", opens(path, false));
+
+    check("valid-utf8-tensor-name-accepted", writePackage(path,
+        {{"t\xc3\xa9nso", 0, 1}}, oneByte, oneRecord) && opens(path, true));
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
