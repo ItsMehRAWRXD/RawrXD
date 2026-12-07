@@ -472,4 +472,20 @@ size_t OutOfCoreRuntime::prepareMany(const std::vector<TensorId>&v,Backend b){si
 size_t OutOfCoreRuntime::executePreparedMany(const std::vector<TensorId>&v){size_t n=0;for(auto id:v)n+=executePrepared(id)?1:0;return n;}
 size_t OutOfCoreRuntime::retireMany(const std::vector<TensorId>&v,Residency r){size_t n=0;for(auto id:v)n+=retireAfterExecution(id,r)?1:0;return n;}
 
+bool OutOfCoreRuntime::pinWorkingSet(const std::vector<TensorId>&v){return pinWindow(v);}
+bool OutOfCoreRuntime::unpinWorkingSet(const std::vector<TensorId>&v){return unpinWindow(v);}
+bool OutOfCoreRuntime::prepareWorkingSet(const std::vector<TensorId>&v,Backend b){return prepareWindow(v,b);}
+bool OutOfCoreRuntime::retireWorkingSet(const std::vector<TensorId>&v,Residency r){return retireWindow(v,r);}
+bool OutOfCoreRuntime::workingSetResident(const std::vector<TensorId>&v,Residency r)const{for(auto id:v)if(residency(id)!=r)return false;return true;}
+bool OutOfCoreRuntime::workingSetCoherent(const std::vector<TensorId>&v)const{return windowCoherent(v);}
+size_t OutOfCoreRuntime::workingSetBytes(const std::vector<TensorId>&v)const{return windowBytes(v);}
+size_t OutOfCoreRuntime::workingSetPinnedBytes(const std::vector<TensorId>&v)const{return windowPinnedBytes(v);}
+size_t OutOfCoreRuntime::workingSetDirtyBytes(const std::vector<TensorId>&v)const{return windowDirtyBytes(v);}
+bool OutOfCoreRuntime::flushWorkingSet(const std::vector<TensorId>&v){return flushWindow(v);}
+bool OutOfCoreRuntime::patchWorkingSet(const std::vector<TensorId>&v){return patchWindow(v);}
+bool OutOfCoreRuntime::reloadWorkingSet(const std::vector<TensorId>&v){return reloadWindow(v);}
+bool OutOfCoreRuntime::executeWorkingSet(const std::vector<TensorId>&v,Backend b,Residency r){return executeWindow(v,b,r);}
+bool OutOfCoreRuntime::canAdmitWorkingSet(const std::vector<TensorId>&v,Backend b)const{return admitWindow(v,b);}
+double OutOfCoreRuntime::workingSetPressure(const std::vector<TensorId>&v,Backend b)const{auto cap=b==Backend::CPU?ramBudget():vramBudget();return cap?double(windowBytes(v))/double(cap):0.0;}
+
 } // namespace rawrxd
