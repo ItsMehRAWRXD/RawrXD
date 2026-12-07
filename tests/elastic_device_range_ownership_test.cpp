@@ -41,6 +41,13 @@ public:
             outstanding_.erase(b.lease);
             return false;
         }
+        if (duplicateNext_) {
+            duplicateNext_ = false;
+            // The backend acquired one lease but incorrectly advertises it
+            // twice. Admission must reject without retiring it twice.
+            outstanding_.erase(b.lease);
+            b.lease = a.lease;
+        }
         spans.push_back(b);
         return true;
     }
@@ -54,12 +61,14 @@ public:
     }
 
     void FailAfterFirstSpan() { failAfterFirst_ = true; }
+    void DuplicateNextSpan() { duplicateNext_ = true; }
     size_t outstanding() const { return outstanding_.size(); }
     size_t released() const { return released_; }
 
 private:
     int nextLease_ = 100;
     bool failAfterFirst_ = false;
+    bool duplicateNext_ = false;
     size_t released_ = 0;
     std::unordered_set<int> outstanding_;
 };
@@ -115,6 +124,13 @@ int main() {
     ok &= check(backend.outstanding() == 0,
                 "partial device-span acquisition retires all ownership");
 
+    backend.DuplicateNextSpan();
+    ok &= check(manager.AcquireRange(request, rejected) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Failed,
+                "duplicate native device lease is rejected");
+    ok &= check(backend.outstanding() == 0,
+                "duplicate device span retires the lease exactly once");
+
     Deep2::ElasticResidencyManager::RangeHandle handle{};
     const auto status = manager.AcquireRange(request, handle);
     ok &= check(status == Deep2::ElasticResidencyManager::AcquireStatus::Ready,
@@ -125,6 +141,11 @@ int main() {
                 "device range exposes owned spans");
     ok &= check(backend.outstanding() == 2,
                 "backend owns two live device leases");
+    FakeDeviceBackend alternateBackend;
+    manager.SetPhysicalBackend(&alternateBackend);
+    ok &= check(backend.outstanding() == 2 &&
+                alternateBackend.outstanding() == 0,
+                "backend replacement refused with live native leases");
 
     // Must fail closed while the range handle is still live.
     manager.Shutdown();
@@ -142,7 +163,7 @@ int main() {
 
     ok &= check(manager.ReleaseRange(handle.leaseId),
                 "release range retires backend device leases");
-    ok &= check(backend.outstanding() == 0 && backend.released() == 5,
+    ok &= check(backend.outstanding() == 0 && backend.released() == 6,
                 "all native device leases retired exactly once");
 
     // Two callers racing to release a single native range must not each
@@ -170,8 +191,22 @@ int main() {
     b.join();
     ok &= check(releasedA != releasedB,
                 "concurrent double release has exactly one winner");
-    ok &= check(backend.outstanding() == 0 && backend.released() == 7,
+    ok &= check(backend.outstanding() == 0 && backend.released() == 8,
                 "concurrent retirement releases each native lease once");
+
+    // Once no acquisition/range ownership remains, a new backend may become
+    // authoritative and its leases must be tracked to that instance.
+    manager.SetPhysicalBackend(&alternateBackend);
+    Deep2::ElasticResidencyManager::RangeHandle switched{};
+    ok &= check(manager.AcquireRange(request, switched) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Ready,
+                "backend replacement admitted after all leases retired");
+    ok &= check(alternateBackend.outstanding() == 2,
+                "new backend now owns the acquired native spans");
+    ok &= check(manager.ReleaseRange(switched.leaseId) &&
+                alternateBackend.outstanding() == 0 &&
+                alternateBackend.released() == 2,
+                "new backend exactly retires its own spans");
 
     manager.Shutdown();
     Deep2::ElasticResidencyManager::RangeHandle after{};
