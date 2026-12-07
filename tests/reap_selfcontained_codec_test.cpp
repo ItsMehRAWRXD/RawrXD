@@ -50,6 +50,41 @@ int main() {
     std::printf("raw=%zu payload=%zu records=%zu failures=%d\n",
                 raw, c2.payload.size(), c2.records.size(), g_fail);
 
+    // REAPSELF LZ format: malformed input must fail without reading past the stream.
+    {
+        uint8_t decoded[16] = {};
+        const uint8_t tokenOnly[] = {0x80};
+        const uint8_t oneDistanceByte[] = {0x80, 0x01};
+        const uint8_t zeroDistance[] = {0x80, 0x00, 0x00};
+        const uint8_t forwardReference[] = {0x80, 0x01, 0x00};
+        const uint8_t literalOnly[] = {0x02, 'a', 'b', 'c'};
+        const uint8_t shortLiteral[] = {0x02, 'a', 'b'};
+        const uint8_t overlapping[] = {0x00, 'A', 0x80, 0x01, 0x00};
+        const uint8_t trailing[] = {0x00, 'A', 0x00, 'B'};
+        Chk(!DecodeLz(tokenOnly, 1, decoded, 3), "LZ truncated match token");
+        Chk(!DecodeLz(oneDistanceByte, 2, decoded, 3), "LZ truncated match distance");
+        Chk(!DecodeLz(zeroDistance, 3, decoded, 3), "LZ zero back-reference rejected");
+        Chk(!DecodeLz(forwardReference, 3, decoded, 3), "LZ forward reference rejected");
+        Chk(!DecodeLz(shortLiteral, 3, decoded, 3), "LZ truncated literal rejected");
+        Chk(!DecodeLz(literalOnly, 4, decoded, 2), "LZ oversized literal rejected");
+        Chk(DecodeLz(literalOnly, 4, decoded, 3), "LZ exact literal accepted");
+        Chk(decoded[0] == 'a' && decoded[2] == 'c', "LZ literal bytes exact");
+        Chk(DecodeLz(overlapping, 5, decoded, 4), "LZ overlapping match accepted");
+        Chk(decoded[0] == 'A' && decoded[1] == 'A' &&
+            decoded[2] == 'A' && decoded[3] == 'A', "LZ overlap bytes exact");
+        Chk(!DecodeLz(trailing, 4, decoded, 1), "LZ trailing input rejected");
+        Chk(!DecodeLz(nullptr, 1, decoded, 1), "LZ null nonempty input rejected");
+        Chk(!DecodeLz(literalOnly, 4, nullptr, 3), "LZ null nonempty output rejected");
+        std::vector<uint8_t> lzEncoded;
+        std::vector<uint8_t> repeating(4096, 'R');
+        Chk(EncodeLz(repeating.data(), static_cast<uint32_t>(repeating.size()), lzEncoded),
+            "LZ repetitive data compressible");
+        Chk(!lzEncoded.empty() &&
+            DecodeLz(lzEncoded.data(), static_cast<uint32_t>(lzEncoded.size()),
+                     repeating.data(), static_cast<uint32_t>(repeating.size())),
+            "LZ compressed data decodes");
+    }
+
     // ---- Streaming (disk-backed) round-trip: source unavailable after encode ----
     const std::string base = (std::getenv("TEMP") ? std::getenv("TEMP") : ".") + std::string("\\reap_stream_test");
     std::remove((base + ".idx").c_str()); std::remove((base + ".bin").c_str());
