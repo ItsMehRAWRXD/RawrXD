@@ -222,6 +222,9 @@ void Win32IDE_DAPServer::stopServer()
     {
         closesocket(m_client.socket);
         m_client.socket = INVALID_SOCKET;
+        m_client.initialized = false;
+        m_client.configurationDone = false;
+        m_client.nextSeq = 1;
     }
     if (m_serverSocket != INVALID_SOCKET)
     {
