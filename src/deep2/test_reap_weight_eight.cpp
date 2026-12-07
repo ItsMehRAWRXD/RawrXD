@@ -11,10 +11,11 @@ int main() {
        ReapWeightHalf(0xc000)!=-2.0f) return 5;
     uint8_t rows[2*22*144]={};
     float activation[5632], output[2]={};
-    for(auto& v:activation) v=1.0f;
+    for(unsigned i=0;i<5632;++i) activation[i]=float(int(i%13)-6)*0.125f;
     for(unsigned j=0;j<44;++j) {
         auto* p=rows+j*144;
         p[1]=0x3c;
+        p[3]=0x38;
         for(unsigned i=0;i<12;++i) p[4+i]=0x11;
         for(unsigned i=0;i<128;++i) p[16+i]=j<22?0x11:0x22;
     }
@@ -22,8 +23,15 @@ int main() {
     for(unsigned r=0;r<2;++r) {
         for(unsigned k=0;k<22;++k) {
             const auto* p=rows+(r*22+k)*144;
-            float f[3]={1.0f,0.0f,expected[r]};
-            expected[r]=ReapWeightBlock(p+4,p+16,activation+k*256,f);
+            for(unsigned g=0;g<8;++g) {
+                const auto* s=p+4;
+                unsigned d=g<4?s[g]&63:(s[g+4]&15)|((s[g-4]>>6)<<4);
+                unsigned m=g<4?s[g+4]&63:(s[g+4]>>4)|((s[g]>>6)<<4);
+                for(unsigned i=0;i<32;++i) {
+                    unsigned v=(p[16+(g/2)*32+i]>>((g%2)*4))&15;
+                    expected[r]+=(float(v)*float(d)-0.5f*float(m))*activation[k*256+g*32+i];
+                }
+            }
         }
         if(ReapWeightRow(rows+r*22*144,activation,22)!=expected[r]) return 6;
     }
