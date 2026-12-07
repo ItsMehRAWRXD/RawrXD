@@ -78,7 +78,7 @@ namespace DAP
         bool supportsSetVariable = false;
         bool supportsRestartFrame = false;
         bool supportsGotoTargetsRequest = false;
-        bool supportsSteppingGranularity = true;
+        bool supportsSteppingGranularity = false;
         bool supportsStepInTargetsRequest = false;
         bool supportsClipboardContext = false;
         bool supportsLaunchUnequalDebugee = false;
