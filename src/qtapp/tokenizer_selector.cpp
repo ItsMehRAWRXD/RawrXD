@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QStandardPaths>
+#include <QSignalBlocker>
 #include <algorithm>
 #include <cctype>
 
@@ -418,7 +419,37 @@ void TokenizerSelector::setupConnections()
 
 void TokenizerSelector::updateAvailableTokenizers()
 {
-    qDebug() << "[TokenizerSelector] Updating available tokenizers";
+    if (!m_languageCombo || !m_tokenizerTypeCombo) return;
+    const Language language = static_cast<Language>(m_languageCombo->currentData().toInt());
+    const auto it = m_availableTokenizers.find(language);
+    const int previousType = static_cast<int>(m_config.tokenizerType);
+
+    const QSignalBlocker blocker(m_tokenizerTypeCombo);
+    m_tokenizerTypeCombo->clear();
+    if (it == m_availableTokenizers.end()) return;
+
+    auto typeName = [](TokenizerType type) -> QString {
+        switch (type) {
+            case TokenizerType::WordPiece: return "WordPiece (BERT)";
+            case TokenizerType::BPE: return "BPE (GPT)";
+            case TokenizerType::SentencePiece: return "SentencePiece";
+            case TokenizerType::CharacterBased: return "Character-based";
+            case TokenizerType::Janome: return "Janome";
+            case TokenizerType::MeCab: return "MeCab";
+            case TokenizerType::Custom: return "Custom";
+        }
+        return "Unknown";
+    };
+    for (TokenizerType type : it->second)
+        m_tokenizerTypeCombo->addItem(typeName(type), static_cast<int>(type));
+
+    int selected = m_tokenizerTypeCombo->findData(previousType);
+    if (selected < 0 && m_tokenizerTypeCombo->count() > 0) selected = 0;
+    if (selected >= 0) {
+        m_tokenizerTypeCombo->setCurrentIndex(selected);
+        m_config.tokenizerType = static_cast<TokenizerType>(
+            m_tokenizerTypeCombo->itemData(selected).toInt());
+    }
 }
 
 void TokenizerSelector::updateMetricsDisplay()
