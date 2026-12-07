@@ -472,6 +472,21 @@ public:
     size_t windowInvalidTensorCount(const std::vector<TensorId>& ids) const;
     std::vector<TensorId> windowInvalidTensorIds(const std::vector<TensorId>& ids) const;
     bool certifyWindowState(const std::vector<TensorId>& ids, Backend backend) const;
+    bool canRetire(TensorId id, Residency target) const;
+    bool canRetireWindow(const std::vector<TensorId>& ids, Residency target) const;
+    size_t retirementPersistBytes(const std::vector<TensorId>& ids, Residency target) const;
+    size_t retirementBlockedCount(const std::vector<TensorId>& ids, Residency target) const;
+    std::vector<TensorId> retirementBlockedIds(const std::vector<TensorId>& ids, Residency target) const;
+    bool persistWindowForRetirement(const std::vector<TensorId>& ids, Residency target);
+    bool retireWindowChecked(const std::vector<TensorId>& ids, Residency target);
+    bool windowCleanForNVMe(const std::vector<TensorId>& ids) const;
+    bool windowStorageReadyForNVMe(const std::vector<TensorId>& ids) const;
+    size_t windowUnbackedDirtyBytes(const std::vector<TensorId>& ids) const;
+    size_t windowBackedDirtyBytes(const std::vector<TensorId>& ids) const;
+    bool canAbortWithoutLoss(const std::vector<TensorId>& ids) const;
+    bool abortWindowChecked(const std::vector<TensorId>& ids);
+    bool executeWindowDurable(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
+    bool certifyRetirement(const std::vector<TensorId>& ids, Residency target) const;
 
 private:
     struct TensorEntry {
