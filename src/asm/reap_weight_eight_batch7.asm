@@ -291,4 +291,44 @@ gemv_exit:
     pop rbx
     ret
 reap_weight_q4k_gemv_scalar ENDP
+; Public binary16 bit expansion, including signed zero and NaN payload.
+; ECX low 16 bits input, EAX raw binary32 bits output.
+reap_weight_half_bits PROC PUBLIC
+    movzx eax,cx
+    HALF_BITS
+    ret
+reap_weight_half_bits ENDP
+
+; CPUID and OS state check. No AVX instructions before successful check.
+reap_weight_avx2_supported PROC FRAME PUBLIC
+    push rbx
+    .pushreg rbx
+    .endprolog
+    xor eax,eax
+    cpuid
+    cmp eax,7
+    jb no_avx2
+    mov eax,1
+    cpuid
+    and ecx,18000000h
+    cmp ecx,18000000h
+    jne no_avx2
+    xor ecx,ecx
+    xgetbv
+    and eax,6
+    cmp eax,6
+    jne no_avx2
+    mov eax,7
+    xor ecx,ecx
+    cpuid
+    bt ebx,5
+    jnc no_avx2
+    mov eax,1
+    pop rbx
+    ret
+no_avx2:
+    xor eax,eax
+    pop rbx
+    ret
+reap_weight_avx2_supported ENDP
 END
