@@ -637,7 +637,7 @@ void Win32IDE_DAPServer::handleSetVariable(DAPClientState& client, const DAP::Re
         sendResponse(client, req.seq, false, {}, "No active debug session or variable name");
         return;
     }
-    m_parentIDE->debuggerSetVariable(name, value);
+    (void)value;
     sendResponse(client, req.seq, false, {},
                  "Native debugger does not support target-process variable writes");
 }
