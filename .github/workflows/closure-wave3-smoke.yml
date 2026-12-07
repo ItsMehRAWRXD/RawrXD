@@ -1,0 +1,51 @@
+name: Closure Wave 3 — source acceptance
+on:
+  push:
+    branches:
+      - codex/six-ledger-wave3-launcher-deep2-20261207
+  pull_request:
+    branches:
+      - codex/reap-production-closure
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deep2-architecture-contracts:
+    name: Deep2 and architecture C++ acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and execute actual Deep2 partitioner
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror -Isrc \
+            tests/deep2_multi_gpu_plan_invariants.cpp \
+            src/deep2/Deep2MultiGpuLayerPlan.cpp \
+            -o /tmp/deep2_multi_gpu_plan_invariants
+          /tmp/deep2_multi_gpu_plan_invariants
+      - name: Compile and execute architecture seal negative controls
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Isrc \
+            tests/arch_cert_authority_gate_test.cpp \
+            src/deep2/ArchCertAuthority.cpp \
+            src/deep2/MlaCertAuthority.cpp \
+            -o /tmp/arch_cert_authority_gate_test
+          /tmp/arch_cert_authority_gate_test
+  launcher-release-contracts:
+    name: Native launcher and release-integrity smoke
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original GUI launcher and strict IDE/CLI discovery
+        shell: powershell
+        run: |
+          & .\tests\launcher_original_compat_smoke.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify SHA-pinned release integrity negative controls
+        shell: powershell
+        run: |
+          & .\tests\release_integrity_fixture_test.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
