@@ -57,6 +57,8 @@ add_test(NAME native_logit_parity_test COMMAND native_logit_parity_test)
 
 # Real residency manager lifecycle, coalescing, and concurrent lease contracts.
 find_package(Threads REQUIRED)
+target_link_libraries(beaconism_completion_regression PRIVATE Threads::Threads)
+set_tests_properties(beaconism_completion_regression PROPERTIES TIMEOUT 60)
 add_executable(deep2_residency_manager_regression
     "${RAWRXD_REPO_ROOT}/tests/deep2/residency_manager_regression.cpp"
     "${RAWRXD_REPO_ROOT}/src/deep2/ResidencyManager.cpp")
