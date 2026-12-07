@@ -2939,9 +2939,29 @@ static int reapSelfVerify(int argc, char** argv) {
     std::string error;
     uint64_t verified = 0, decoded = 0;
     const bool opened = reader.open(argv[3], error);
-    if (opened) reader.setCacheBudgetBytes(0);
+    bool metadataValid = true;
+    bool embeddedDigestPresent = false;
+    if (opened) {
+        reader.setCacheBudgetBytes(0);
+        try {
+            const auto meta = nlohmann::json::parse(reader.metadataJson());
+            if (meta.contains("record_stream_sha256")) {
+                embeddedDigestPresent = true;
+                auto embedded = meta.at("record_stream_sha256").get<std::string>();
+                if (embedded.size() != 64 || embedded.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+                    throw std::runtime_error("invalid embedded digest");
+                for (char& ch : embedded) if (ch >= 'A' && ch <= 'F') ch = char(ch - 'A' + 'a');
+                if (!expected.empty() && expected != embedded)
+                    throw std::runtime_error("external and embedded digests disagree");
+                expected = embedded;
+            }
+        } catch (const std::exception& ex) {
+            metadataValid = false;
+            error = ex.what();
+        }
+    }
     std::string digest;
-    bool ok = opened && reader.verifyAllRecords(verified, decoded, error, &digest);
+    bool ok = opened && metadataValid && reader.verifyAllRecords(verified, decoded, error, &digest);
     const bool matched = ok && !expected.empty() && expected == digest;
     if (ok && !expected.empty() && !matched) {
         error = "REAPSELF reconstructed record SHA256 mismatch";
@@ -2952,6 +2972,7 @@ static int reapSelfVerify(int argc, char** argv) {
               << ",\"decoded_bytes\":" << decoded
               << ",\"record_stream_sha256\":" << json_quote(digest)
               << ",\"expected_digest_supplied\":" << (expected.empty() ? "false" : "true")
+              << ",\"embedded_digest_present\":" << (embeddedDigestPresent ? "true" : "false")
               << ",\"digest_matched\":" << (matched ? "true" : "false")
               << ",\"error\":" << json_quote(error) << "}\n";
     return ok ? 0 : 4;
