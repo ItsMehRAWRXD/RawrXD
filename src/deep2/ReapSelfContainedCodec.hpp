@@ -286,7 +286,7 @@ inline void EncodeEntropy(const uint8_t* data, uint32_t n, std::vector<uint8_t>&
 
 template<class ReadByte>
 inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* out, uint32_t decodedBytes) {
-    if ((!out && decodedBytes) || encBytes<5) return false;
+    if (!out || !decodedBytes || encBytes<5) return false;
     uint32_t freq[256]; for (int i = 0; i < 256; ++i) freq[i] = 1;
     uint32_t total = 256;
     uint32_t range = 0xFFFFFFFFu;
@@ -314,7 +314,7 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
         sumOut = v - remaining;
         return idx;
     };
-    for (int k = 0; k < 5; ++k) { uint8_t v=0; if(!nextByte(v)) return false; code=(code<<8)|v; }
+    for (int k = 0; k < 5; ++k) { uint8_t v=0; if(!nextByte(v) || (k==0 && v!=0)) return false; code=(code<<8)|v; }
     for (uint32_t i = 0; i < decodedBytes; ++i) {
         range /= total;
         if (!range) return false;
@@ -587,7 +587,9 @@ private:
     bool resolveUnchecked(uint32_t idx, std::vector<uint8_t>& out) const {
         if (idx >= records.size()) return false;
         const uint32_t requestedBytes=records[idx].decodedBytes;
+        unsigned depth=0;
         while (records[idx].enc==Enc::Dictionary) {
+            if (++depth>64) return false;
             const auto& alias=records[idx];
             if (alias.ref>=idx || alias.encodedBytes!=0 ||
                 alias.decodedBytes!=requestedBytes ||
