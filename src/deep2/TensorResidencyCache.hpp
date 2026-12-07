@@ -151,16 +151,33 @@ public:
 
     struct Diagnostics {
         uint64_t acquisitions = 0;
+        uint64_t cache_hits = 0;
+        uint64_t cache_misses = 0;
+        uint64_t map_failures = 0;
+        uint64_t budget_rejections = 0;
+        uint64_t external_reservations = 0;
+        uint64_t external_releases = 0;
         uint64_t releases = 0;
         uint64_t invalid_releases = 0;
         uint64_t underflow_releases = 0;
         uint64_t evictions = 0;
+        uint64_t stale_lru_entries = 0;
+        uint64_t accounting_errors = 0;
         uint64_t unmaps = 0;
     };
 
     TensorResidencyCache() : TensorResidencyCache(Config{}) {}
 
     explicit TensorResidencyCache(Config cfg) : cfg_(cfg), tick_(0) {
+#if !defined(_WIN32)
+        // Bit-mask alignment requires a non-zero power-of-two page size.
+        // Recover invalid caller configuration to the host page size instead
+        // of producing wrapped offsets or undefined admission behavior.
+        if (cfg_.page_size == 0 || (cfg_.page_size & (cfg_.page_size - 1)) != 0) {
+            const long host_page = ::sysconf(_SC_PAGESIZE);
+            cfg_.page_size = host_page > 0 ? static_cast<uint64_t>(host_page) : 4096u;
+        }
+#endif
 #if defined(_WIN32)
         // MapViewOfFile requires alignment to the system allocation granularity
         // (typically 64 KiB), not the 4 KiB page size. Using page_size for
@@ -191,10 +208,12 @@ public:
     Mapping* acquire(uint32_t shard_idx, uint64_t offset, uint64_t bytes) {
         std::lock_guard<std::mutex> lk(m_);
 
-        // Validate shard exists and is registered
-        if (shard_idx >= shards_.size() || !shards_[shard_idx].size) {
+        // Validate shard exists and is registered. A zero-length file can be
+        // successfully opened, so descriptor state—not file size—is authoritative.
+        if (shard_idx >= shards_.size() || !shards_[shard_idx].is_open()) {
             return nullptr;
         }
+        if (bytes == 0) return nullptr;
 
         // Bounds check: requested range must be within shard file (no overflow)
         if (offset > shards_[shard_idx].size ||
@@ -224,9 +243,12 @@ public:
                 continue;
             it->second.refcount++;
             it->second.last_use = ++tick_;
+            ++diagnostics_.cache_hits;
+            ++diagnostics_.acquisitions;
             lru_.splice(lru_.begin(), lru_, it->second.lru_it);
             return &it->second;
         }
+        ++diagnostics_.cache_misses;
         // Enforce both the entry count and the optional byte budget before
         // creating a new mapping. The mapped length includes the alignment
         // delta, so this is the exact resident charge, not tensor_bytes alone.
@@ -251,6 +273,7 @@ public:
         if (map_.size() >= cfg_.max_active ||
             (cfg_.max_resident_bytes != 0 &&
              over_budget())) {
+            ++diagnostics_.budget_rejections;
             return nullptr;  // pinned entries or hard budget prevent admission
         }
 
@@ -263,17 +286,22 @@ public:
         m.refcount = 1;
         m.allocation_id = ++next_allocation_id_;
         m.generation = generation_;
-        ++diagnostics_.acquisitions;
 
 #if defined(_WIN32)
         HANDLE fh = shards_[shard_idx].h;
         DWORD hi = (DWORD)(aligned_off >> 32);
         DWORD lo = (DWORD)(aligned_off & 0xFFFFFFFFu);
         HANDLE fm = CreateFileMapping(fh, nullptr, PAGE_READONLY, 0, 0, nullptr);
-        if (!fm) return nullptr;
+        if (!fm) {
+            ++diagnostics_.map_failures;
+            return nullptr;
+        }
         void* base = MapViewOfFile(fm, FILE_MAP_READ, hi, lo, (SIZE_T)map_len);
         CloseHandle(fm);
-        if (!base) return nullptr;
+        if (!base) {
+            ++diagnostics_.map_failures;
+            return nullptr;
+        }
         m.base = base;
         m.data = (char*)base + delta;
         m.map_len = map_len;
@@ -281,7 +309,10 @@ public:
         int fd = shards_[shard_idx].fd;
         void* base = ::mmap(nullptr, (size_t)map_len, PROT_READ, MAP_PRIVATE,
                             fd, (off_t)aligned_off);
-        if (base == MAP_FAILED) return nullptr;
+        if (base == MAP_FAILED) {
+            ++diagnostics_.map_failures;
+            return nullptr;
+        }
         m.base = base;
         m.data = (char*)base + delta;
         m.map_len = map_len;
@@ -297,6 +328,7 @@ public:
         }
         resident_bytes_ += ins.first->second.map_len;
         ins.first->second.lru_it = lru_it;
+        ++diagnostics_.acquisitions;
         return &ins.first->second;
     }
 
@@ -327,6 +359,9 @@ public:
         }
         map_.clear();
         lru_.clear();
+        ++generation_;
+        if (generation_ == 0) generation_ = 1;
+        tick_ = 0;
     }
 
     size_t resident_count() const {
@@ -348,12 +383,24 @@ public:
         if (bytes == 0) return false;
         std::lock_guard<std::mutex> lk(m_);
         if (cfg_.max_resident_bytes == 0) return false;
-        const uint64_t resident = total_resident_bytes_locked();
-        if (bytes > cfg_.max_resident_bytes ||
-            resident > cfg_.max_resident_bytes - bytes) {
+        if (bytes > cfg_.max_resident_bytes) {
+            ++diagnostics_.budget_rejections;
+            return false;
+        }
+        auto fits = [&]() {
+            const uint64_t resident = total_resident_bytes_locked();
+            return resident <= cfg_.max_resident_bytes - bytes;
+        };
+        size_t attempts = map_.size();
+        while (!fits() && attempts-- > 0) {
+            if (!evict_lru()) break;
+        }
+        if (!fits()) {
+            ++diagnostics_.budget_rejections;
             return false;
         }
         external_resident_bytes_ += bytes;
+        ++diagnostics_.external_reservations;
         return true;
     }
 
@@ -364,6 +411,7 @@ public:
         // outstanding external reservation.
         if (bytes > external_resident_bytes_) return false;
         external_resident_bytes_ -= bytes;
+        ++diagnostics_.external_releases;
         return true;
     }
 
@@ -421,8 +469,12 @@ private:
 #else
         ::munmap(m.base, (size_t)m.map_len);
 #endif
-        if (m.map_len <= resident_bytes_) resident_bytes_ -= m.map_len;
-        else resident_bytes_ = 0;
+        if (m.map_len <= resident_bytes_) {
+            resident_bytes_ -= m.map_len;
+        } else {
+            resident_bytes_ = 0;
+            ++diagnostics_.accounting_errors;
+        }
         m.base = nullptr;
         m.data = nullptr;
         m.map_len = 0;
@@ -440,6 +492,7 @@ private:
             auto mapIt = map_.find(*lruIt);
             if (mapIt == map_.end()) {
                 lruIt = lru_.erase(lruIt);
+                ++diagnostics_.stale_lru_entries;
                 return true;
             }
             if (mapIt->second.refcount != 0) continue;
