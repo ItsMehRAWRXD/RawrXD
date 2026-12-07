@@ -408,4 +408,87 @@ reap_weight_q4k_block_auto PROC FRAME PUBLIC
 auto_block_scalar:
     jmp reap_weight_q4k_block_scalar
 reap_weight_q4k_block_auto ENDP
+; RCX block, RDX activation vector, R8 output. AVX2 required.
+; Vectorize weights/products but accumulate lanes in original scalar order.
+reap_weight_q4k_dot_avx2 PROC FRAME PUBLIC
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    sub rsp,40
+    .allocstack 40
+    .endprolog
+    test rcx,rcx
+    jz vec_dot_fail
+    test rdx,rdx
+    jz vec_dot_fail
+    test r8,r8
+    jz vec_dot_fail
+    mov rsi,rcx
+    mov rdi,rdx
+    mov r12,r8
+    xor ebx,ebx
+    xorps xmm5,xmm5
+vec_dot_group:
+    mov rcx,rsi
+    mov edx,ebx
+    call weight_group_factors
+    mov r8,rax
+    vbroadcastss ymm2,xmm2
+    vbroadcastss ymm3,xmm3
+    mov eax,15
+    vmovd xmm4,eax
+    vpbroadcastd ymm4,xmm4
+    xor r9d,r9d
+vec_dot_lane:
+    vpmovzxbd ymm0,QWORD PTR [r8+r9]
+    test ebx,1
+    jz vec_dot_low
+    vpsrld ymm0,ymm0,4
+vec_dot_low:
+    vpand ymm0,ymm0,ymm4
+    vcvtdq2ps ymm0,ymm0
+    vmulps ymm0,ymm0,ymm2
+    vsubps ymm0,ymm0,ymm3
+    vmulps ymm0,ymm0,YMMWORD PTR [rdi+r9*4]
+    vextractf128 xmm1,ymm0,1
+    vaddss xmm5,xmm5,xmm0
+    vshufps xmm0,xmm0,xmm0,39h
+    vaddss xmm5,xmm5,xmm0
+    vshufps xmm0,xmm0,xmm0,39h
+    vaddss xmm5,xmm5,xmm0
+    vshufps xmm0,xmm0,xmm0,39h
+    vaddss xmm5,xmm5,xmm0
+    vaddss xmm5,xmm5,xmm1
+    vshufps xmm1,xmm1,xmm1,39h
+    vaddss xmm5,xmm5,xmm1
+    vshufps xmm1,xmm1,xmm1,39h
+    vaddss xmm5,xmm5,xmm1
+    vshufps xmm1,xmm1,xmm1,39h
+    vaddss xmm5,xmm5,xmm1
+    add r9d,8
+    cmp r9d,32
+    jb vec_dot_lane
+    vzeroupper
+    add rdi,128
+    inc ebx
+    cmp ebx,8
+    jb vec_dot_group
+    movss DWORD PTR [r12],xmm5
+    mov eax,1
+    jmp vec_dot_exit
+vec_dot_fail:
+    xor eax,eax
+vec_dot_exit:
+    add rsp,40
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+reap_weight_q4k_dot_avx2 ENDP
 END
