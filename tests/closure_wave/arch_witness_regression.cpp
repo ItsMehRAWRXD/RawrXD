@@ -20,8 +20,17 @@ int main() {
           "null recurrent output cannot certify hybrid");
     check(!NoteRecurrentStateComplete(bad,2) && !ProductSealPass(ArchClass::HYBRID),
           "nonfinite recurrent output cannot certify hybrid");
-    check(NoteRecurrentStateComplete(good,2) && ProductSealPass(ArchClass::HYBRID),
-          "hybrid requires independent recurrent and attention witnesses");
+    // Once a recurrent kernel fails, later finite data cannot retroactively
+    // certify the same pass. An explicit new request Reset is mandatory.
+    check(NoteRecurrentStateComplete(good,2) &&
+          !ProductSealPass(ArchClass::HYBRID) && W().unsafeUsed.load(),
+          "invalid recurrent state poisons this pass despite later valid data");
+    Reset();
+    NoteForwardEntered();
+    NoteAttentionComplete(good,2);
+    check(NoteRecurrentStateComplete(good,2) &&
+          ProductSealPass(ArchClass::HYBRID),
+          "fresh forward with real finite recurrent output earns hybrid seal");
     check(!ProductSealPass(static_cast<ArchClass>(255)),
           "unknown architecture enum cannot inherit a valid attention witness");
     check(W().productionDecodePath.load()==1,"valid path recorded");
