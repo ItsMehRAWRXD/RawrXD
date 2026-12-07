@@ -602,7 +602,35 @@ static void escaped_lease_lifetime() {
     escaped.release();
 }
 
+static void cancellation_contract() {
+    std::array<unsigned char,4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    check(!m.CancelQueuedAsync(), "CANCEL uninitialized");
+    check(m.GetPendingAsyncCount()==0, "CANCEL no workers");
+    check(m.Initialize(cfg), "CANCEL initialize");
+    check(m.RegisterTensor("a",0,src.size(),src.data()), "CANCEL register");
+    auto held=m.AcquireLease("a");
+    check(held.valid(), "CANCEL acquire");
+    check(m.CancelQueuedAsync(), "CANCEL advance epoch");
+    check(m.ValidateLease("a",held.generation()), "CANCEL preserves pin");
+    check(m.GetRegisteredBytes()==4096, "CANCEL preserves registry");
+    check(m.GetCurrentResidentBytes()==4096, "CANCEL preserves resident");
+    auto next=m.AcquireAsync("a").get();
+    check(next.valid(), "CANCEL new epoch accepted");
+    check(m.GetActiveLeaseCount()==2, "CANCEL both pins");
+    check(m.GetPendingAsyncCount()<=64, "CANCEL bounded tasks");
+    next.release();
+    held.release();
+    check(m.GetActiveLeaseCount()==0, "CANCEL balanced pins");
+    m.Shutdown();
+    check(!m.CancelQueuedAsync(), "CANCEL shutdown");
+    check(!m.AcquireAsync("a").get().valid(), "CANCEL shutdown submission");
+}
+
 int main() {
+    cancellation_contract();
     owned_source_lifetime();
     escaped_lease_lifetime();
     escaped_leases();
