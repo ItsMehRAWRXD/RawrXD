@@ -59,7 +59,10 @@ struct AllocReservation {
     // Release the reservation without a rollback (used at the commit point so the
     // bytes are counted once, under the authoritative apiMu_ lock, with no
     // transient A+W double count observable to admission).
-    void release() noexcept { n = 0; }
+    void release() noexcept {
+        counter.fetch_sub(n, std::memory_order_relaxed);
+        n = 0;
+    }
     AllocReservation(const AllocReservation&) = delete;
     AllocReservation& operator=(const AllocReservation&) = delete;
 };
