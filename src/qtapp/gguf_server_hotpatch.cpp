@@ -825,6 +825,14 @@ PatchResult GGUFServerHotpatch::swapTensors(const QString& tensor1, const QStrin
     if (off1 > modelSize || size1 > modelSize - off1 || off2 > modelSize || size2 > modelSize - off2)
         return PatchResult::error(8007, "Indexed tensor range exceeds model bounds");
     if (off1 == off2 || size1 == 0) return PatchResult::ok("Tensors already share identical storage");
+    const size_t end1 = off1 + size1;
+    const size_t end2 = off2 + size2;
+    for (const auto& region : m_lockedRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if ((off1 < regionEnd && region.first < end1) ||
+            (off2 < regionEnd && region.first < end2))
+            return PatchResult::error(8019, "Tensor swap intersects a locked model memory region");
+    }
     const QByteArray first(m_modelData.constData() + off1, static_cast<int>(size1));
     const QByteArray second(m_modelData.constData() + off2, static_cast<int>(size2));
     std::memcpy(m_modelData.data() + off1, second.constData(), size1);
