@@ -116,6 +116,18 @@ int main() {
                 "overflowing file-backed tensor registration rejected");
     ok &= check(!manager.TickDrivenWarmupAccepted(),
                 "warmup latch begins closed");
+    ok &= check(!manager.IsTensorReadyForCompute("device.range"),
+                "registered cold tensor is not falsely compute-ready");
+    ok &= check(manager.GetPlannedGpu("device.range") == -2,
+                "new tensor starts without an invented GPU placement");
+    ok &= check(!manager.SetPlannedPlacement("device.range", 8, false) &&
+                !manager.SetPlannedPlacement("device.range", -3, false),
+                "GPU slot outside valid physical bounds is rejected");
+    ok &= check(manager.SetPlannedPlacement("device.range", 1, true) &&
+                manager.GetPlannedGpu("device.range") == 1,
+                "valid placement is stored and read consistently");
+    ok &= check(manager.SetPlannedPlacement("device.range", 0, false),
+                "placement can be revised before tensor is borrowed");
     // ReleaseFromCpu previously acquired tensorsMutex_ and then called
     // FindTensor, which reacquired the same non-recursive mutex. Exercise
     // both unknown and registered names so neither path may deadlock.
@@ -404,6 +416,10 @@ int main() {
     ok &= check(hotManager.IsLeasePinned("hot.short") &&
                 hotManager.ValidateLease("hot.short", hotHandle.generation),
                 "Hot generation with two outstanding pins validates");
+    ok &= check(hotManager.IsTensorReadyForCompute("hot.short"),
+                "real host-backed Hot mapping passes allocation-aware readiness");
+    ok &= check(!hotManager.SetPlannedPlacement("hot.short", 1, false),
+                "active GPU compute pin prevents placement mutation");
     hotManager.UnbindFromGpuCompute("hot.short");
     hotManager.EvictAllHot();
     ok &= check(hotManager.GetTensorState("hot.short") ==
@@ -449,6 +465,9 @@ int main() {
     ok &= check(!hotManager.WaitHotReady("hot.short", 0),
                 "non-Hot resident tensor cannot pass Hot readiness");
     hotManager.Shutdown();
+    ok &= check(!hotManager.IsTensorReadyForCompute("hot.short") &&
+                hotManager.GetPlannedGpu("hot.short") == -2,
+                "shutdown invalidates readiness and placement queries");
 
     // An urgent GPU request must not silently return a CPU-only Ready lease.
     // The budget here is smaller than one host-backed Hot allocation page.
