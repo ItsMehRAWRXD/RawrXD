@@ -136,10 +136,13 @@ public:
     bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
                          std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
         (void)shard;
-        if (!open_) return false;
+        // Preserve caller-owned leases.  The reader's range API is
+        // intentionally fail-closed for a non-empty output vector; mirror
+        // that contract here instead of clearing spans and silently
+        // discarding ownership from a prior acquisition.
+        if (!open_ || !spans.empty()) return false;
         std::vector<DeviceSpan> internal;
         if (!reader_.decodeRangeToDevice(off, n, internal)) return false;
-        spans.clear();
         spans.reserve(internal.size());
         for (const auto& s : internal) {
             IPhysicalBackend::DeviceSpan o;
