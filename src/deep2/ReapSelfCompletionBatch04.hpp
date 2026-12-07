@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <vector>
 #include <stop_token>
+#include <numeric>
+#include <limits>
 
 namespace Deep2::ReapSelf::Completion {
 // N031: checked logical and physical extents.
@@ -116,5 +118,131 @@ inline bool exactPackageAccepted(const PackageEvidence& e) {
 inline bool packageOnlyAccepted(const PackageEvidence& e) {
     return exactPackageAccepted(e)&&e.packageOnlyExecution&&
         !e.originalReadsDuringInference&&!e.externalInferenceCalls;
+}
+
+// Package-integrity closure helpers. These operate only on canonical catalog
+// and block metadata; they do not introduce another package format.
+struct PackageLayoutReceipt {
+    uint64_t tensorBytes=0;
+    uint64_t decodedBlockBytes=0;
+    uint64_t encodedBlockBytes=0;
+    size_t tensors=0;
+    size_t blocks=0;
+    bool tensorRangesValid=false;
+    bool payloadRangesValid=false;
+    bool deterministicOrder=false;
+    bool integrityVerified=false;
+};
+
+inline std::vector<size_t> deterministicTensorOrder(std::span<const TensorView> tensors) {
+    std::vector<size_t> order(tensors.size());
+    std::iota(order.begin(),order.end(),size_t{0});
+    std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b){
+        const auto& x=tensors[a]; const auto& y=tensors[b];
+        if(x.logicalOffset!=y.logicalOffset)return x.logicalOffset<y.logicalOffset;
+        return x.name<y.name;
+    });
+    return order;
+}
+
+inline bool validateTensorRanges(std::span<const TensorView> tensors,uint64_t logicalBytes,
+                                 uint64_t* totalBytes=nullptr) {
+    if(tensors.empty())return false;
+    const auto order=deterministicTensorOrder(tensors);
+    uint64_t total=0,previousEnd=0;
+    bool first=true;
+    for(size_t index:order) {
+        const auto& t=tensors[index];
+        if(t.name.empty()||!t.bytes||!within(t.logicalOffset,t.bytes,logicalBytes))return false;
+        if(!first&&t.logicalOffset<previousEnd)return false;
+        if(total>(std::numeric_limits<uint64_t>::max)()-t.bytes)return false;
+        total+=t.bytes;
+        previousEnd=t.logicalOffset+t.bytes;
+        first=false;
+    }
+    if(totalBytes)*totalBytes=total;
+    return true;
+}
+
+inline bool validatePayloadRanges(std::span<const BlockView> blocks,uint64_t payloadBytes,
+                                  uint64_t* encodedBytes=nullptr,
+                                  uint64_t* decodedBytes=nullptr) {
+    if(blocks.empty())return false;
+    std::vector<size_t> order(blocks.size());
+    std::iota(order.begin(),order.end(),size_t{0});
+    std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b){
+        const auto& x=blocks[a]; const auto& y=blocks[b];
+        if(x.payloadOffset!=y.payloadOffset)return x.payloadOffset<y.payloadOffset;
+        return x.logicalOffset<y.logicalOffset;
+    });
+    uint64_t encoded=0,decoded=0,previousEnd=0;
+    bool first=true;
+    for(size_t index:order) {
+        const auto& b=blocks[index];
+        if(!b.encodedBytes||!b.decodedBytes||
+           !within(b.payloadOffset,b.encodedBytes,payloadBytes))return false;
+        if(!first&&b.payloadOffset<previousEnd)return false;
+        if(encoded>(std::numeric_limits<uint64_t>::max)()-b.encodedBytes||
+           decoded>(std::numeric_limits<uint64_t>::max)()-b.decodedBytes)return false;
+        encoded+=b.encodedBytes; decoded+=b.decodedBytes;
+        previousEnd=b.payloadOffset+b.encodedBytes;
+        first=false;
+    }
+    if(encodedBytes)*encodedBytes=encoded;
+    if(decodedBytes)*decodedBytes=decoded;
+    return true;
+}
+
+template<class VerifyIntegrity>
+PackageLayoutReceipt inspectPackageLayout(std::span<const TensorView> tensors,
+                                          std::span<const BlockView> blocks,
+                                          uint64_t logicalBytes,
+                                          uint64_t payloadBytes,
+                                          VerifyIntegrity&& verifyIntegrity) {
+    PackageLayoutReceipt r;
+    r.tensors=tensors.size(); r.blocks=blocks.size();
+    r.tensorRangesValid=validateTensorRanges(tensors,logicalBytes,&r.tensorBytes);
+    r.payloadRangesValid=validatePayloadRanges(blocks,payloadBytes,
+                                               &r.encodedBlockBytes,
+                                               &r.decodedBlockBytes);
+    const auto order=deterministicTensorOrder(tensors);
+    r.deterministicOrder=order.size()==tensors.size();
+    r.integrityVerified=!blocks.empty();
+    if(r.integrityVerified) {
+        for(size_t i=0;i<blocks.size();++i) {
+            if(!verifyIntegrity(i,blocks[i])) { r.integrityVerified=false; break; }
+        }
+    }
+    return r;
+}
+
+struct ReconstructionReceipt {
+    uint64_t expectedBytes=0;
+    uint64_t reconstructedBytes=0;
+    uint64_t tensorsCompleted=0;
+    bool cancelled=false;
+    bool complete=false;
+};
+
+template<class ReconstructTensor>
+ReconstructionReceipt reconstructDeterministic(std::span<const TensorView> tensors,
+                                                uint64_t logicalBytes,
+                                                std::stop_token stop,
+                                                ReconstructTensor&& reconstruct) {
+    ReconstructionReceipt r;
+    if(!validateTensorRanges(tensors,logicalBytes,&r.expectedBytes))return r;
+    const auto order=deterministicTensorOrder(tensors);
+    for(size_t index:order) {
+        if(stop.stop_requested()){r.cancelled=true;return r;}
+        const auto& tensor=tensors[index];
+        uint64_t produced=0;
+        if(!reconstruct(tensor,produced)||produced!=tensor.bytes)return r;
+        if(r.reconstructedBytes>(std::numeric_limits<uint64_t>::max)()-produced)return r;
+        r.reconstructedBytes+=produced;
+        ++r.tensorsCompleted;
+    }
+    r.complete=r.reconstructedBytes==r.expectedBytes&&
+               r.tensorsCompleted==tensors.size()&&!stop.stop_requested();
+    return r;
 }
 }
