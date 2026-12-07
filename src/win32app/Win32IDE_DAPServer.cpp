@@ -98,7 +98,7 @@ struct DAPClientState
     SOCKET socket = INVALID_SOCKET;
     bool initialized = false;
     bool configurationDone = false;
-    int nextSeq = 1;
+    int nextSeq = 0;
     int nextThreadId = 1000;
     
     std::queue<std::string> outgoing;  // Response queue
@@ -247,7 +247,7 @@ void Win32IDE_DAPServer::stopServer()
         m_client.socket = INVALID_SOCKET;
         m_client.initialized = false;
         m_client.configurationDone = false;
-        m_client.nextSeq = 1;
+        m_client.nextSeq = 0;
     }
     if (m_serverSocket != INVALID_SOCKET)
     {
@@ -284,7 +284,7 @@ void Win32IDE_DAPServer::serverLoop()
         }
 
         m_client.socket = clientSocket;
-        m_client.nextSeq = 1;
+        m_client.nextSeq = 0;
         m_client.initialized = false;
         m_client.configurationDone = false;
 
