@@ -78,9 +78,9 @@ inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
             const uint64_t count = uint64_t(decoded) - (enc == Enc::Delta ? 1u : 0u);
             return ((count * ref + 7u) / 8u + (enc == Enc::Delta ? 1u : 0u)) == encoded;
         }
-        case Enc::Entropy:
+        case Enc::Entropy:    return encoded >= 5;
         case Enc::Rle:
-        case Enc::Lz:         return encoded != 0;
+        case Enc::Lz:         return encoded >= 2;
         default:              return false;
     }
 }
