@@ -3439,6 +3439,7 @@ bool VulkanCompute::DispatchGemvQ4KBatch(
 bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
                                       VkDeviceMemory& mem, size_t& size,
                                       void*& mapped) {
+    if (!bytes) return false;
     if (buf && size < bytes && (&buf == &upload_staging_ || &buf == &readback_buffer_)) {
         auto plans = g_quant_command_plans.find(this);
         if (plans != g_quant_command_plans.end()) {
@@ -3475,8 +3476,18 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
     VkMemoryAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    const VkMemoryPropertyFlags required = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    uint32_t memoryType = 0;
+    for (; memoryType < device_info_.memory_props.memoryTypeCount; ++memoryType) {
+        if ((req.memoryTypeBits & (uint32_t(1) << memoryType)) &&
+            (device_info_.memory_props.memoryTypes[memoryType].propertyFlags & required) == required) break;
+    }
+    if (memoryType == device_info_.memory_props.memoryTypeCount) {
+        vkDestroyBuffer(device_, buf, nullptr);
+        buf = VK_NULL_HANDLE;
+        return false;
+    }
+    ai.memoryTypeIndex = memoryType;
     if (vkAllocateMemory(device_, &ai, nullptr, &mem) != VK_SUCCESS) {
         vkDestroyBuffer(device_, buf, nullptr);
         buf = nullptr;
@@ -3484,8 +3495,8 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
     }
     if (vkBindBufferMemory(device_, buf, mem, 0) != VK_SUCCESS ||
         vkMapMemory(device_, mem, 0, req.size, 0, &mapped) != VK_SUCCESS) {
-        vkFreeMemory(device_, mem, nullptr);
         vkDestroyBuffer(device_, buf, nullptr);
+        vkFreeMemory(device_, mem, nullptr);
         buf = nullptr; mem = nullptr;
         return false;
     }
