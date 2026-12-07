@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <cmath>
 
 extern "C" int reap_weight_q4k_unpack_exact(const uint8_t*, uint8_t*);
 extern "C" int reap_weight_q4k_reverse_exact(const uint8_t*, const uint8_t*, uint8_t*);
@@ -11,6 +12,13 @@ extern "C" const uint8_t* reap_weight_group_compute_address(const uint8_t*, uint
 extern "C" int reap_weight_q4k_block_scalar(const uint8_t*, float*);
 extern "C" int reap_weight_q4k_dot_scalar(const uint8_t*, const float*, float*);
 extern "C" int reap_weight_q4k_gemv_scalar(const uint8_t*, const float*, uint32_t, uint32_t, float*);
+
+extern "C" uint32_t reap_weight_half_bits(uint32_t);
+extern "C" int reap_weight_avx2_supported();
+extern "C" int reap_weight_q4k_block_auto(const uint8_t*, float*);
+extern "C" int reap_weight_q4k_dot_auto(const uint8_t*, const float*, float*);
+extern "C" int reap_weight_q4k_block_avx2(const uint8_t*, float*);
+extern "C" int reap_weight_q4k_dot_avx2(const uint8_t*, const float*, float*);
 
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
@@ -73,6 +81,41 @@ int main() {
     CHECK(!reap_weight_q4k_gemv_scalar(matrix.data(),vec.data(),UINT32_MAX,UINT32_MAX,out.data()));
     CHECK(!reap_weight_q4k_block_scalar(nullptr,weights.data()));
     CHECK(!reap_weight_q4k_dot_scalar(block.data(),nullptr,&result));
+    // Independently derive every binary16 encoding, including subnormals.
+    for(uint32_t h=0;h<65536;++h) {
+        uint32_t sign=(h&0x8000u)<<16, exp=(h>>10)&31, frac=h&1023;
+        uint32_t expected_bits;
+        if(exp==31) expected_bits=sign|0x7f800000u|(frac<<13);
+        else {
+            float v=exp?std::ldexp(float(1024+frac),int(exp)-25):std::ldexp(float(frac),-24);
+            std::memcpy(&expected_bits,&v,4);
+            expected_bits|=sign;
+        }
+        CHECK(reap_weight_half_bits(h)==expected_bits);
+    }
+    std::array<float,256> simd{};
+    const bool avx2=reap_weight_avx2_supported()!=0;
+    for(unsigned pass=0;pass<512;++pass) {
+        for(auto& b:block) { state=state*1664525u+1013904223u; b=uint8_t(state>>24); }
+        // Exclude Inf/NaN metadata from numerical parity.
+        if((block[1]&0x7c)==0x7c) block[1]&=0xfb;
+        if((block[3]&0x7c)==0x7c) block[3]&=0xfb;
+        for(auto& a:activation) { state=state*1664525u+1013904223u; a=float(int(state>>24)-128)/128.f; }
+        CHECK(reap_weight_q4k_block_scalar(block.data(),weights.data()));
+        CHECK(reap_weight_q4k_block_auto(block.data(),simd.data()));
+        CHECK(std::memcmp(weights.data(),simd.data(),sizeof(weights))==0);
+        float a=0,b=0;
+        CHECK(reap_weight_q4k_dot_scalar(block.data(),activation.data(),&a));
+        CHECK(reap_weight_q4k_dot_auto(block.data(),activation.data(),&b));
+        CHECK(std::memcmp(&a,&b,4)==0);
+        if(avx2) {
+            CHECK(reap_weight_q4k_block_avx2(block.data(),simd.data()));
+            CHECK(std::memcmp(weights.data(),simd.data(),sizeof(weights))==0);
+            CHECK(reap_weight_q4k_dot_avx2(block.data(),activation.data(),&b));
+            CHECK(std::memcmp(&a,&b,4)==0);
+        }
+    }
+    std::printf("AVX2_DIRECT=%s\n",avx2?"EXERCISED":"UNSUPPORTED");
     std::puts("W+EIGHT roundtrip, metadata, block, dot and GEMV PASS");
     return 0;
 }
