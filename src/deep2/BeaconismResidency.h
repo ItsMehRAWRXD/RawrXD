@@ -15,6 +15,7 @@
 #include <string>
 #include <algorithm>
 #include <limits>
+#include <iterator>
 
 namespace Deep2 { namespace Beaconism {
 
@@ -65,7 +66,7 @@ public:
     bool vegetate(const BlockId& id) {
         std::lock_guard<std::mutex> lk(mu_);
         auto it = resident_.find(id);
-        if (it == resident_.end()) return true;
+        if (it == resident_.end()) { history_.erase(id); return true; }
         if (it->second.refcount || it->second.pending) return false;
         auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
         if (it->second.device == -1) slot.ramUsed -= it->second.bytes;
@@ -87,16 +88,23 @@ public:
         if (it != resident_.end()) {
             if (it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
             if (it->second.device >= 0 && devices_[it->second.device].quarantined) return -2;
-            it->second.hits++; it->second.lastTouch = ++clock_;
+            if (it->second.hits != std::numeric_limits<uint64_t>::max()) ++it->second.hits;
+            it->second.lastTouch = ++clock_;
+            lru_.splice(lru_.begin(), lru_, it->second.lru);
             it->second.refcount++;                 // retained reservation
             return it->second.device;
         }
         int dev = chooseDeviceLocked(bytes, preferredDevice);
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
-        if (dev == -1) slot.ramUsed += bytes; else slot.vramUsed += bytes;
         lru_.push_front(id);
-        resident_[id] = ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin()};
+        try {
+            resident_.emplace(id, ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin()});
+        } catch (...) {
+            lru_.pop_front();
+            throw;
+        }
+        if (dev == -1) slot.ramUsed += bytes; else slot.vramUsed += bytes;
         return dev;
     }
 
@@ -104,7 +112,9 @@ public:
     bool retain(const BlockId& id) {
         std::lock_guard<std::mutex> lk(mu_);
         auto it = resident_.find(id);
-        if (it == resident_.end() || it->second.refcount == 0) return false;
+        if (it == resident_.end() || it->second.refcount == 0 ||
+            it->second.refcount == std::numeric_limits<uint64_t>::max()) return false;
+        if (it->second.device >= 0 && devices_[it->second.device].quarantined) return false;
         it->second.refcount++;
         return true;
     }
@@ -148,6 +158,17 @@ public:
         hist.push_back(id.recordIndex);
         if (hist.size() > 16) hist.pop_front();
         return hist.empty() ? 0 : hist.back();
+    }
+
+    // Query only; dormant identities need no resident entry or periodic polling.
+    enum class HeartbeatState { Vegetative, Idle, Active, Quarantined };
+    HeartbeatState heartbeat(const BlockId& id) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return HeartbeatState::Vegetative;
+        const auto& e = it->second;
+        if (e.device >= 0 && devices_[e.device].quarantined) return HeartbeatState::Quarantined;
+        return e.refcount || e.pending ? HeartbeatState::Active : HeartbeatState::Idle;
     }
 
     size_t residentBytes() const {
