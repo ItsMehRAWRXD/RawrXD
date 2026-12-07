@@ -64,6 +64,8 @@ inline std::vector<std::size_t> TopK(const std::vector<float>& values, std::size
 
 inline double LogSumExp(const std::vector<float>& values) {
     if (values.empty()) return -std::numeric_limits<double>::infinity();
+    if (std::any_of(values.begin(), values.end(), [](float v){return !std::isfinite(v);}))
+        return std::numeric_limits<double>::quiet_NaN();
     const double maximum = *std::max_element(values.begin(), values.end());
     double sum = 0.0;
     for (float value : values) sum += std::exp(static_cast<double>(value) - maximum);
@@ -125,13 +127,12 @@ inline Result Compare(const std::vector<float>& reference,
 
     const auto referenceTop = TopK(reference, limits.topK);
     const auto candidateTop = TopK(candidate, limits.topK);
+    if (referenceTop.size() != limits.topK || candidateTop.size() != limits.topK) return result;
     result.referenceTop1 = referenceTop.front();
     result.candidateTop1 = candidateTop.front();
-    for (std::size_t id : referenceTop) {
-        if (std::find(candidateTop.begin(), candidateTop.end(), id) != candidateTop.end()) {
-            ++result.topKMatches;
-        }
-    }
+    std::vector<unsigned char> membership(result.count, 0);
+    for (auto id : candidateTop) membership[id] = 1;
+    for (auto id : referenceTop) result.topKMatches += membership[id];
 
     const double maxA = *std::max_element(reference.begin(), reference.end());
     const double maxB = *std::max_element(candidate.begin(), candidate.end());
