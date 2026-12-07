@@ -1,7 +1,7 @@
 # Windows: exercise the original canonical CMD entrypoint without launching a model.
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ('rawrxd-canonical-launch-' + [guid]::NewGuid().ToString('N'))
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('rawrxd canonical launch with spaces ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     Copy-Item (Join-Path $repo 'STARTUP.ps1') (Join-Path $tmp 'STARTUP.ps1')
@@ -28,6 +28,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $tmp 'STARTUP.ps1')
     $null = & $env:ComSpec /d /c $invoke
     if ($LASTEXITCODE -ne 2) { throw 'canonical launcher missing-script error not forwarded' }
+    Write-Host 'CANONICAL_LAUNCHER_SPACED_CHECKOUT=EXERCISED'
     Write-Host 'CANONICAL_LAUNCHER=PASS'
     exit 0
 } finally {
