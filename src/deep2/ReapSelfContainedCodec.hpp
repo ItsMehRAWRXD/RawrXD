@@ -1179,15 +1179,20 @@ public:
                              records_[static_cast<size_t>(b)].payloadOffset;
                   });
         uint64_t previousPayloadEnd=0;
-        bool firstPayload=true;
         for(auto idx:recordOrder_){
             const auto& r=records_[static_cast<size_t>(idx)];
             if(!r.encodedBytes) continue;
-            if(!firstPayload && r.payloadOffset<previousPayloadEnd){
+            if(r.payloadOffset<previousPayloadEnd){
                 error="REAPSELF overlapping encoded payload records";close();return false;
             }
+            if(r.payloadOffset!=previousPayloadEnd){
+                error="REAPSELF unowned encoded payload bytes";close();return false;
+            }
             previousPayloadEnd=r.payloadOffset+r.encodedBytes;
-            firstPayload=false;
+        }
+        const uint64_t payloadBytes=recordStart_-payloadStart_;
+        if(previousPayloadEnd!=payloadBytes){
+            error="REAPSELF unowned encoded payload bytes";close();return false;
         }
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
