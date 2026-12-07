@@ -273,6 +273,9 @@ int main() {
         check(!admitMeasuredModel(ResidencyBudget{100,90,0,90,0},1,0,0,0),"MEASURED_PENDING");
         check(!admitMeasuredModel(ResidencyBudget{100,90,0,0,90},1,0,0,0),"MEASURED_MARGIN");
         check(admitMeasuredModel(ResidencyBudget{90,100,0,0,0},90,0,0,0),"MEASURED_PHYSICAL_CAP");
+        check(Deep2::usableVRAM(ResidencyBudget{100,100,40,40,21})==0,"MEASURED_COMBINED_SATURATION");
+        check(Deep2::usableVRAM(ResidencyBudget{UINT64_MAX,UINT64_MAX,UINT64_MAX-2,1,1})==0,"MEASURED_MAX_BOUNDARY");
+        check(!admitMeasuredModel(ResidencyBudget{100,100,0,0,0},1,UINT64_MAX,UINT64_MAX,UINT64_MAX),"MEASURED_REQUIREMENT_SUM_NO_WRAP");
     }
 
     cache.reset();
