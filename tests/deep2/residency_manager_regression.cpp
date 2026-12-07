@@ -169,6 +169,16 @@ static void descriptor_accounting() {
     check(!m.RegisterTensor("", 0, 1, src.data()), "K4 empty name");
     check(!m.RegisterTensor("zero", 0, 0, src.data()), "K4 empty bytes");
     check(!m.RegisterTensor("null", 0, 1, nullptr), "K4 null source");
+    check(!m.RegisterTensor("range-overflow", (std::numeric_limits<size_t>::max)() - 31,
+                            64, src.data()), "K4 reject wrapped source range");
+    check(m.GetRegisteredTensorCount() == 0, "K4 rejected range not registered");
+    check(m.GetRegisteredBytes() == 0, "K4 rejected range not charged");
+    check(m.RegisterTensor("last-byte", (std::numeric_limits<size_t>::max)() - 1,
+                           1, src.data()), "K4 last representable source range");
+    check(m.GetRegisteredBytes() == 1, "K4 exact boundary charge");
+    // Restore fresh registry before the cumulative-accounting assertions.
+    m.Shutdown();
+    check(m.Initialize(cfg), "K4 reinitialize after boundary probe");
     check(m.GetRegisteredBytes() == 0, "K4 rejected registrations leave zero");
     check(m.RegisterTensor("small", 0, 4096, src.data()), "K4 valid registration");
     check(m.GetRegisteredBytes() == 4096, "K4 exact cumulative charge");
