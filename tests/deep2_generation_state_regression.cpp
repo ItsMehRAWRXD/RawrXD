@@ -75,6 +75,22 @@ int main() {
     check(!rawrxd::deep2::AdvanceDecodeWithKV(paired,pairedKV,1),
           "retired session cannot advance");
 
+    for (int session=0; session<100; ++session) {
+        DecodeState recurring{};
+        KVCachePosition cache{};
+        check(rawrxd::deep2::BeginDecodeWithKV(recurring,cache,4,101),"repeated paired begin");
+        for (int step=0; step<32; ++step) {
+            check(rawrxd::deep2::AdvanceDecodeWithKV(recurring,cache,200+step),"repeated paired advance");
+            check(cache.position==recurring.position&&cache.keyCount==recurring.position+1,
+                  "repeated position and key count parity");
+        }
+        const auto before=recurring.position;
+        cache.keyCount=0;
+        check(!rawrxd::deep2::AdvanceDecodeWithKV(recurring,cache,300),"missing KV metadata denied");
+        check(recurring.position==before,"missing KV does not move decode state");
+        rawrxd::deep2::RetireDecodeWithKV(recurring,cache);
+        check(!recurring.initialized&&cache.keyCount==0,"repeated session retirement");
+    }
     std::printf("DEEP2_GENERATION_STATE_FAIL=%d\n", fail);
     return fail ? 1 : 0;
 }
