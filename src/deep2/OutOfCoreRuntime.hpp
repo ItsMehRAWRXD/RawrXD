@@ -487,6 +487,21 @@ public:
     bool abortWindowChecked(const std::vector<TensorId>& ids);
     bool executeWindowDurable(const std::vector<TensorId>& ids, Backend backend, Residency retireTarget);
     bool certifyRetirement(const std::vector<TensorId>& ids, Residency target) const;
+    size_t prefetchMaterializationWindow(const std::vector<TensorId>& ids, Backend backend);
+    size_t prefetchReuseWindow(const std::vector<TensorId>& ids, Backend backend);
+    bool prefetchWindowChecked(const std::vector<TensorId>& ids, Backend backend);
+    std::vector<TensorId> nextWindow(const std::vector<TensorId>& order, size_t position, size_t count) const;
+    std::vector<TensorId> lookaheadWindow(const std::vector<TensorId>& order, size_t position, size_t lookahead) const;
+    bool prepareLookahead(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend);
+    size_t materializedLookaheadBytes(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
+    size_t reusableLookaheadBytes(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
+    double lookaheadReuseRatio(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
+    bool lookaheadFits(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
+    size_t lookaheadReclaimBytes(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
+    size_t adaptiveLookahead(const std::vector<TensorId>& order, size_t position, size_t requested, Backend backend) const;
+    bool prepareAdaptiveLookahead(const std::vector<TensorId>& order, size_t position, size_t requested, Backend backend);
+    size_t advanceSequentialWindow(const std::vector<TensorId>& order, size_t position, size_t requested, Backend backend, Residency retireTarget);
+    bool certifyLookahead(const std::vector<TensorId>& order, size_t position, size_t lookahead, Backend backend) const;
 
 private:
     struct TensorEntry {
