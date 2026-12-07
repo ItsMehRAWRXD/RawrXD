@@ -160,5 +160,24 @@ class GitOverlapTest(unittest.TestCase):
         self.assertEqual(module.main(['--repo', str(self.repo), '--base', 'base',
                           '--head', 'proposed', '--require-clean-worktree']), 0)
 
+
+    def test_reserved_peer_aliases_rejected(self):
+        for peer in ('base', 'head'):
+            with self.subTest(peer=peer):
+                with self.assertRaisesRegex(ValueError, 'reserved'):
+                    module.inspect(self.repo, 'base', 'proposed', [peer])
+
+    def test_repeated_peer_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'Duplicate peer'):
+            module.inspect(self.repo, 'base', 'proposed', ['peer', 'peer'])
+
+    def test_head_cannot_duplicate_peer_ref(self):
+        with self.assertRaisesRegex(ValueError, 'must be distinct'):
+            module.inspect(self.repo, 'base', 'proposed', ['proposed'])
+
+    def test_base_cannot_duplicate_head_ref(self):
+        with self.assertRaisesRegex(ValueError, 'must be distinct'):
+            module.inspect(self.repo, 'base', 'base', [])
+
 if __name__ == '__main__':
     unittest.main()
