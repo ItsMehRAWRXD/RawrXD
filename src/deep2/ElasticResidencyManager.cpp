@@ -712,9 +712,10 @@ ElasticResidencyManager::AcquireStatus ElasticResidencyManager::AcquireTensor(
                 current = t->state.load();
             }
             if (current == ResidencyState::WarmStaged || current == ResidencyState::WarmCompressed) {
-                if (!ReserveHot(t->gpuBytes)) {
-                    EvictLeastRecentlyUsed(t->gpuBytes);
-                }
+                // ExecuteRamToVram owns exact-size admission/rollback. A
+                // separate ReserveHot(gpuBytes) here double-charged an
+                // existing allocation or reserved zero for an uninitialized
+                // tensor without ever releasing that pre-reservation.
                 ExecuteRamToVram(*t);
                 current = t->state.load();
             }
@@ -1736,42 +1737,45 @@ void ElasticResidencyManager::ExecuteRamToVram(ElasticResidentTensor& t) {
         return;
     }
 
-    if (!ReserveHot(uploadBytes)) {
-        EvictLeastRecentlyUsed(uploadBytes);
-        if (!ReserveHot(uploadBytes)) {
+    // This legacy path creates a HOST-backed staging copy, not a Vulkan
+    // device allocation. Charge the exact aligned allocation, rather than
+    // logical bytes, and fail before reservation on invalid geometry.
+    const size_t page = config_.pageAlignment;
+    if (page < alignof(void*) || (page & (page - 1)) != 0 ||
+        uploadBytes > std::numeric_limits<size_t>::max() - (page - 1)) {
+        t.state.store(srcState, std::memory_order_release);
+        t.inFlightOps.fetch_sub(1);
+        return;
+    }
+    const size_t reserved = (uploadBytes + page - 1) & ~(page - 1);
+    if (!ReserveHot(reserved)) {
+        EvictLeastRecentlyUsed(reserved);
+        if (!ReserveHot(reserved)) {
             fprintf(stderr, "[ElasticResidencyManager] FATAL: cannot reserve VRAM for '%s'\n",
                     t.name.c_str());
-            t.state.store(srcState);
+            t.state.store(srcState, std::memory_order_release);
             t.inFlightOps.fetch_sub(1);
             return;
         }
     }
 
-    // Host-side staging copy � NOT proven GPU DMA / vkCmdCopyBuffer.
-    // B7 VWA_GPU_STAGE_001 must not PASS on this path (witness HOST_STAGING_HOT).
-    // Real device upload binds later via Vulkan transfer; null-Hot remains forbidden.
+    // Host-side staging copy — NOT GPU DMA/vkCmdCopyBuffer. It must never
+    // satisfy a native-device residency certification gate.
 #ifdef _WIN32
-    t.gpuData = VirtualAlloc(nullptr, uploadBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    void* gpuStaging = VirtualAlloc(nullptr, reserved, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 #else
-    t.gpuData = aligned_alloc(config_.pageAlignment, uploadBytes);
+    void* gpuStaging = aligned_alloc(page, reserved);
 #endif
-    if (!t.gpuData) {
+    if (!gpuStaging) {
         g_vwaHotWithNullGpu.fetch_add(1, std::memory_order_relaxed);
-        ReleaseHot(uploadBytes);
-        t.state.store(srcState);
+        ReleaseHot(reserved);
+        t.state.store(srcState, std::memory_order_release);
         t.inFlightOps.fetch_sub(1);
         return;
     }
-    memcpy(t.gpuData, src, uploadBytes);
-    t.gpuBytes = uploadBytes;
-    if (!t.gpuData) {
-        // Defense in depth: never publish Hot with null device object.
-        g_vwaHotWithNullGpu.fetch_add(1, std::memory_order_relaxed);
-        ReleaseHot(uploadBytes);
-        t.state.store(srcState);
-        t.inFlightOps.fetch_sub(1);
-        return;
-    }
+    std::memcpy(gpuStaging, src, uploadBytes);
+    t.gpuData = gpuStaging;
+    t.gpuBytes = reserved;  // host staging allocation charge, not tensor length
     g_vwaHostStagingHot.fetch_add(1, std::memory_order_relaxed);
     t.state.store(ResidencyState::Hot);
     t.inFlightOps.fetch_sub(1);
