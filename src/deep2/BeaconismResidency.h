@@ -325,6 +325,36 @@ public:
         return {e.refcount, strength, e.pending, q};
     }
 
+    // Observe a logical subtree by package and record interval. No dormant
+    // descendants are instantiated. Only existing reservations are examined.
+    struct SubtreePulse {
+        size_t reservations = 0;
+        size_t bytes = 0;
+        bool mandatory = false;
+        bool quarantined = false;
+        uint64_t strength = 0;
+    };
+    SubtreePulse subtreePulse(uint64_t packageId, uint64_t first,
+                              uint64_t count, uint64_t elapsedEpochs) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        SubtreePulse out;
+        for (const auto& kv : resident_) {
+            const auto& id = kv.first;
+            const auto& e = kv.second;
+            if (id.packageId != packageId || id.recordIndex < first ||
+                id.recordIndex - first >= count) continue;
+            ++out.reservations;
+            out.bytes += std::min(e.bytes, std::numeric_limits<size_t>::max() - out.bytes);
+            out.mandatory = out.mandatory || e.refcount || e.pending;
+            out.quarantined = out.quarantined ||
+                (e.device >= 0 && devices_[e.device].quarantined);
+            const auto strength = elapsedEpochs >= e.hits ? 0 : e.hits - elapsedEpochs;
+            out.strength = std::max(out.strength, strength);
+        }
+        if (out.mandatory) out.strength = std::numeric_limits<uint64_t>::max();
+        return out;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
