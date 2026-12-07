@@ -222,9 +222,7 @@ bool Win32TerminalManager::startConPTY(ShellType shell,
         CloseHandle(inputWrite);
         CloseHandle(outputRead);
         const DWORD error = GetLastError();
-        std::ofstream errLog("F:\\rawrxd\\terminal_start_errors.log", std::ios::app);
-        if (errLog) errLog << "ConPTY CreateProcess error=" << error
-                           << " command=" << cmd << '\n';
+        traceLine("ConPTY CreateProcess error=" + std::to_string(error));
         return false;
     }
 
@@ -292,15 +290,14 @@ bool Win32TerminalManager::startPipe(ShellType shell,
         cmd = "cmd.exe";
     }
 
-    traceLine(std::string("PIPE start cmd=") + cmd);
-    std::wstring wideCommand(cmd.begin(), cmd.end());
+    traceLine("PIPE start");
+    std::wstring wideCommand = toWide(cmd);
     std::vector<wchar_t> mutablePipeCmd(wideCommand.begin(), wideCommand.end());
     mutablePipeCmd.push_back(L'\0');
     if (!CreateProcessW(nullptr, mutablePipeCmd.data(), nullptr, nullptr,
                        TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
         const DWORD error = GetLastError();
-        std::ofstream errLog("F:\\rawrxd\\terminal_start_errors.log", std::ios::app);
-        if (errLog) errLog << "CreateProcess error=" << error << " command=" << cmd << '\n';
+        traceLine("CreateProcess error=" + std::to_string(error));
         std::cerr << "Failed to create process: " << error << std::endl;
         stop();
         return false;
@@ -522,36 +519,19 @@ void Win32TerminalManager::monitorProcessThread()
     // before Finished (Problems insert runs on UI thread via PostMessage).
     Sleep(50);
 
-    DWORD exitCode = 0;
-    GetExitCodeProcess(m_hProcess, &exitCode);
+    DWORD exitCode = 1;
+    if (!GetExitCodeProcess(m_hProcess, &exitCode) || waitRc == WAIT_FAILED)
+        exitCode = 1;
     if (disposition == "timeout") {
         exitCode = 259;
     }
+    if (exitCode != 0 && disposition == "success") disposition = "failure";
     m_lastExitCode.store(static_cast<int>(exitCode), std::memory_order_relaxed);
 
-    {
-        std::ofstream trace("F:\\rawrxd\\terminal_start_trace.log", std::ios::app);
-        if (trace) {
-            trace << "finished pid=" << m_processId << " exit=" << exitCode
-                  << " disposition=" << disposition
-                  << " transport=" << static_cast<int>(m_transport)
-                  << " stdout_bytes=" << m_stdoutBytes.load()
-                  << " stderr_bytes=" << m_stderrBytes.load() << '\n';
-        }
-        std::ofstream receipt(
-            "F:\\rawrxd\\evidence\\FULL_FEATURE_FINAL_COMPLETION_001\\artifacts\\"
-            "COMPILER_CAPTURE_RECEIPT.txt",
-            std::ios::app);
-        if (receipt) {
-            receipt << "PROCESS_EXIT pid=" << m_processId
-                    << " exit=" << exitCode
-                    << " disposition=" << disposition
-                    << " transport=" << static_cast<int>(m_transport)
-                    << " stdout_bytes=" << m_stdoutBytes.load()
-                    << " stderr_bytes=" << m_stderrBytes.load() << '\n'
-                    << "BUILD_RESULT=" << disposition << '\n';
-        }
-    }
+    traceLine("finished pid=" + std::to_string(m_processId) +
+              " exit=" + std::to_string(exitCode) + " disposition=" + disposition +
+              " stdout_bytes=" + std::to_string(m_stdoutBytes.load()) +
+              " stderr_bytes=" + std::to_string(m_stderrBytes.load()));
 
     if (onFinished) {
         onFinished(static_cast<int>(exitCode));
