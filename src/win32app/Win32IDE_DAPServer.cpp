@@ -411,13 +411,14 @@ void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP:
         int column = bp.value("column", 0);
         std::string condition = bp.value("condition", "");
 
-        // Wire to debugger engine via parent IDE
-        if (m_parentIDE) {
+        const bool valid = m_parentIDE && !source.empty() && line > 0;
+        if (valid) {
             m_parentIDE->setBreakpoint(source, line);
+            if (!condition.empty()) m_parentIDE->setBreakpointCondition(source, line, condition);
         }
 
         json bpResponse;
-        bpResponse["verified"] = true;
+        bpResponse["verified"] = valid;
         bpResponse["line"] = line;
         bpResponse["column"] = column;
         responseBreakpoints.push_back(bpResponse);
