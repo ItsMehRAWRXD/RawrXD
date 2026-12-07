@@ -150,5 +150,31 @@ int main() {
     check(batch.collapseRetired({{a,gA},{b,gB}}),"two valid retirements committed");
     check(batch.hostResidentBytes()==0&&batch.residentBytes()==0,
           "batch retirement clears complete accounting");
+    ResidencyScheduler transactional;
+    transactional.addDevice("budget",64,0);
+    uint64_t firstEpoch=0,secondEpoch=0;
+    BlockId firstBlock{901,1},blockedBlock{901,2};
+    check(transactional.admit(firstBlock,64,0,&firstEpoch)==0 && firstEpoch>0,
+          "transactional first reservation");
+    check(transactional.admit(blockedBlock,64,0,&secondEpoch)==-2 && secondEpoch==0,
+          "denied admission never publishes a generation");
+    check(transactional.accountingSnapshot().reconciled,
+          "denied admission leaves residency accounting reconciled");
+    check(!transactional.vegetate(firstBlock),
+          "pinned reservation cannot be retired by idle heartbeat");
+    check(transactional.releaseGeneration(firstBlock,firstEpoch),
+          "release active generation");
+    check(transactional.retireGeneration(firstBlock,firstEpoch),
+          "retire exact generation");
+    check(transactional.admit(blockedBlock,64,0,&secondEpoch)==0 &&
+          secondEpoch==firstEpoch+1,
+          "recovered admission uses next epoch without a gap");
+    check(transactional.releaseGeneration(blockedBlock,secondEpoch),
+          "release recovered generation");
+    check(transactional.vegetate(blockedBlock),
+          "unreferenced idle reservation can retire");
+    check(transactional.accountingSnapshot().reconciled &&
+          transactional.residentBytes()==0,
+          "idle retirement is fully reconciled");
     return failures?1:0;
 }
