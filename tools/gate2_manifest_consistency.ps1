@@ -55,9 +55,9 @@ function Resolve-BuildExecutable([string]$Name) {
             return (Resolve-Path -LiteralPath $candidate).Path
         }
     }
-    $fallback = Get-ChildItem -LiteralPath $BuildDir -Recurse -Filter ($Name + ".exe") -File -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($fallback) { return $fallback.FullName }
+    $matches = @(Get-ChildItem -LiteralPath $BuildDir -Recurse -Filter ($Name + ".exe") -File -ErrorAction SilentlyContinue)
+    if ($matches.Count -gt 1) { Fail "Ambiguous build executable: $Name" }
+    if ($matches.Count -eq 1) { return $matches[0].FullName }
     return $null
 }
 
@@ -119,7 +119,7 @@ foreach ($q in $verified) {
     }
 }
 $kq = Resolve-BuildExecutable "kquant_dot_parity"
-if (-not $kq) { $kq = (Get-ChildItem $RepoRoot -Recurse -Filter kquant_dot_parity.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+# Never certify an executable from a different build tree.
 if (-not $kq) { Fail "kquant_dot_parity.exe not found" }
 & $kq | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "kquant_dot_parity exited $LASTEXITCODE (Q4_K/Q6_K/Q8_K dot parity)" }
