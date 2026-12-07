@@ -1228,15 +1228,20 @@ public:
     }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
+        // B116-01: callers never inherit a stale error after a successful retry.
+        error.clear();
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
+        // B116-02: open packages serving bytes must own a logical index.
+        if(recordOrder_.empty() || records_.empty()) { error="REAPSELF logical index empty"; return false; }
         uint8_t* out = static_cast<uint8_t*>(dst);
         // Collect overlapping blocks first, then reconstruct them concurrently
         // on the persistent worker pool. Dictionary dependencies recurse inside
         // a single worker (no task submission), so the pool cannot starve.
         struct Item { uint64_t idx; Record r; };
         std::vector<Item> items;
-        items.reserve(16);
+        // B116-03: even the small candidate reservation is recoverable.
+        try { items.reserve(16); } catch (...) { error="REAPSELF range candidate allocation failed"; return false; }
         if(bytes>SIZE_MAX||offset>UINT64_MAX-bytes){error="REAPSELF logical range overflow";return false;}
         const uint64_t rangeEnd = offset + bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
@@ -1262,8 +1267,12 @@ public:
                 if (!seenBlocks_.insert(i).second)
                     repeatedBlockRequests_.fetch_add(1, std::memory_order_relaxed);
             }
-            items.push_back({i, r});
+            // B116-04: range expansion cannot terminate the process on allocation failure.
+            try { items.push_back({i, r}); }
+            catch (...) { error="REAPSELF range candidate growth failed"; return false; }
         }
+        // B116-05: a non-empty read must resolve at least one production block.
+        if(items.empty()) { error="REAPSELF logical range unmapped"; return false; }
         uint64_t covered=offset;
         for(const auto& item:items){
             const auto begin=(std::max)(offset,item.r.logicalOffset);
@@ -1273,11 +1282,20 @@ public:
         }
         if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
         // D10-C: acquire shared immutable blocks (no per-item payload buffers).
-        std::vector<std::shared_ptr<const Block>> blocks(items.size());
-        std::vector<std::string> errs(items.size());
-        parallelFor(items.size(), [&](size_t k) {
-            blocks[k] = acquireBlock(items[k].idx, errs[k]);
-        });
+        std::vector<std::shared_ptr<const Block>> blocks;
+        std::vector<std::string> errs;
+        // B116-06: worker result allocation is recoverable.
+        try { blocks.resize(items.size()); }
+        catch (...) { error="REAPSELF block result allocation failed"; return false; }
+        // B116-07: worker error allocation is recoverable.
+        try { errs.resize(items.size()); }
+        catch (...) { error="REAPSELF block error allocation failed"; return false; }
+        // B116-08: worker-pool exceptions become a deterministic read failure.
+        try {
+            parallelFor(items.size(), [&](size_t k) {
+                blocks[k] = acquireBlock(items[k].idx, errs[k]);
+            });
+        } catch (...) { error="REAPSELF parallel reconstruction failed"; return false; }
         // 085: bounded, env-gated fine-grained reconstruction profiling. Emits a
         // one-line counter snapshot every ~20 block requests so a bounded run
         // reveals unique vs repeated reconstruction, cache hits, decoded bytes,
@@ -1286,7 +1304,8 @@ public:
             const uint64_t reqs = blockRequests_.load(std::memory_order_relaxed);
             static std::atomic<uint64_t> s_last{0};
             const uint64_t prev = s_last.load(std::memory_order_relaxed);
-            if (reqs / 1ull != prev / 1ull) {
+            // B116-13: bounded observability; emit once per 20 requests, not every request.
+            if (reqs / 20ull != prev / 20ull) {
                 s_last.store(reqs, std::memory_order_relaxed);
                 // ZA10: one-shot codec histogram (non-Entropy codecs explain CPU decode cost).
                 static std::atomic<bool> s_hist{false};
@@ -1334,12 +1353,25 @@ public:
                 error = errs[k].empty() ? "REAPSELF block decode failed" : errs[k];
                 return false;
             }
+            // B116-09: cache publication must preserve immutable block geometry.
+            if(!blocks[k] || blocks[k]->size()!=r.decodedBytes) {
+                error="REAPSELF decoded block geometry mismatch"; return false;
+            }
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
+            // B116-10: defend the final copy even if a future record validator regresses.
+            if(srcOff>blocks[k]->size() || len>blocks[k]->size()-srcOff) {
+                error="REAPSELF block copy bounds invalid"; return false;
+            }
             // D10-D: direct nonoverlapping write from the shared block.
-            std::memcpy(out + (begin - offset), blocks[k]->data() + srcOff, len);
+            const uint64_t dstOff=begin-offset;
+            // B116-11: destination range remains inside the caller-declared span.
+            if(dstOff>bytes || len>bytes-dstOff) { error="REAPSELF destination bounds invalid"; return false; }
+            std::memcpy(out + static_cast<size_t>(dstOff), blocks[k]->data() + srcOff, len);
+            // B116-12: copied-byte accounting is overflow-safe.
+            if(copied>UINT64_MAX-len){error="REAPSELF copied byte overflow";return false;}
             copied += len;
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
@@ -1363,15 +1395,17 @@ public:
     // single-flight (joins an in-progress reconstruction rather than
     // duplicating it). Returns the number of blocks that are now resident.
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
-        if (!file_ || bytes == 0 || offset>UINT64_MAX-bytes) return 0;
+        // B116-14: prefetch obeys address-space bounds just like demand reads.
+        if (!file_ || bytes == 0 || bytes>SIZE_MAX || offset>UINT64_MAX-bytes ||
+            recordOrder_.empty()) return 0;
         const bool trace = [] { const char* e = std::getenv("RAWRXD_PREFETCH_TRACE");
             return e && e[0] == '1' && e[1] == '\0'; }();
         if (trace) std::fprintf(stderr, "[REAP_PREFETCH] begin offset=%llu bytes=%llu\n",
                                 (unsigned long long)offset, (unsigned long long)bytes);
         uint64_t prefetched = 0;
         std::string error;
-        const uint64_t rangeEnd = offset > UINT64_MAX - bytes
-            ? UINT64_MAX : offset + bytes;
+        // B116-15: overflow is rejected above, so the production range is exact.
+        const uint64_t rangeEnd = offset + bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
@@ -1380,7 +1414,8 @@ public:
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
             Record r{};
-            if (!readRecord(i, r)) break;
+            // B116-16: malformed directory state aborts prefetch instead of returning a partial success.
+            if (!readRecord(i, r)) return 0;
             const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
                 ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
@@ -1393,13 +1428,22 @@ public:
             if (trace) std::fprintf(stderr, "[REAP_PREFETCH] acquire_begin record=%llu logical=%llu encoded=%llu decoded=%llu\n",
                                     (unsigned long long)i, (unsigned long long)r.logicalOffset,
                                     (unsigned long long)r.encodedBytes, (unsigned long long)r.decodedBytes);
+            // B116-17: do not decode a block that can never fit the configured cache.
+            const uint64_t budget=cacheBudgetBytes_.load(std::memory_order_relaxed);
+            if(!budget || r.decodedBytes>budget) continue;
+            error.clear();
             const auto acquired = acquireBlock(i, error);
             if (acquired) ++prefetched;
             if (trace) std::fprintf(stderr, "[REAP_PREFETCH] acquire_end record=%llu ok=%d error=%s\n",
                                     (unsigned long long)i, acquired ? 1 : 0,
                                     error.c_str());
         }
-        prefetchRequests_.fetch_add(prefetched, std::memory_order_relaxed);
+        // B116-18: saturate long-lived telemetry instead of wrapping.
+        uint64_t cur=prefetchRequests_.load(std::memory_order_relaxed);
+        while(cur!=UINT64_MAX) {
+            const uint64_t add=(prefetched>UINT64_MAX-cur)?UINT64_MAX-cur:prefetched;
+            if(prefetchRequests_.compare_exchange_weak(cur,cur+add,std::memory_order_relaxed)) break;
+        }
         if (trace) std::fprintf(stderr, "[REAP_PREFETCH] end resident=%llu\n",
                                 (unsigned long long)prefetched);
         return prefetched;
