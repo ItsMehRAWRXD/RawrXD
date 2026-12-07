@@ -90,6 +90,11 @@ endif()
 add_test(NAME residency_async_regression COMMAND residency_async_regression)
 set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
 
+# Native debugger exception policy is portable; Win32 continues faults as NOT_HANDLED.
+add_executable(debug_exception_policy_regression debug_exception_policy_regression.cpp)
+target_include_directories(debug_exception_policy_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME debug_exception_policy_regression COMMAND debug_exception_policy_regression)
+
 # SSM certification evidence must fail visibly rather than silently truncate.
 add_executable(ssm_probe_overflow_regression
     ssm_probe_overflow_regression.cpp
