@@ -365,7 +365,9 @@ std::string ChatTemplate::formatWithSystem(const std::vector<ChatMessage>& messa
         rewritten.push_back(std::move(sys));
     }
     for (const auto& m : messages) {
-        if (m.role == "system") continue;  // avoid duplicating the system turn
+        // Preserve existing system turns when no replacement was supplied.
+        // Only a nonempty override authorizes replacing system instructions.
+        if (!systemPrompt.empty() && m.role == "system") continue;
         rewritten.push_back(m);
     }
     return format(rewritten);
@@ -527,8 +529,10 @@ bool ChatTemplate::isEndOfTurn(const std::string& text) const {
         case ChatTemplateType::QWEN2:
         case ChatTemplateType::CHATML:
         case ChatTemplateType::YI:
-            return text == S_IM_END ||
-                   text.find("im_end") != std::string::npos;
+            // A bare "im_end" substring in prose is not a ChatML EOS token.
+            // Match only the complete sentinel, including when it is part
+            // of a decoded streaming output chunk.
+            return text.find(S_IM_END) != std::string::npos;
         case ChatTemplateType::GEMMA2:
             return text == S_END_TURN;
         case ChatTemplateType::NEMO:
