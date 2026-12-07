@@ -1,5 +1,6 @@
 // gguf_server_hotpatch.cpp - Implementation of server-side hotpatcher
 #include "gguf_server_hotpatch.hpp"
+#include "StreamingGGUFLoader.hpp"
 #include <QJsonDocument>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
@@ -510,10 +511,28 @@ void* GGUFServerHotpatch::attachToModelMemory(const QString& modelPath)
         emit errorOccurred("Short read while attaching model: " + modelPath);
         return nullptr;
     }
+
+    StreamingGGUFLoader indexer;
+    if (!indexer.Open(modelPath) || !indexer.BuildTensorIndex()) {
+        emit errorOccurred("Cannot attach model: GGUF tensor index validation failed");
+        return nullptr;
+    }
+    const auto tensorIndex = indexer.GetTensorIndex();
+    QHash<QString, size_t> offsets;
+    offsets.reserve(tensorIndex.size());
+    for (auto it = tensorIndex.constBegin(); it != tensorIndex.constEnd(); ++it) {
+        if (it.value().absolute_offset > static_cast<quint64>(std::numeric_limits<size_t>::max())) {
+            emit errorOccurred("Tensor offset exceeds host addressability: " + it.key());
+            return nullptr;
+        }
+        offsets.insert(it.key(), static_cast<size_t>(it.value().absolute_offset));
+    }
+
     m_modelData = data;
     m_modelPath = modelPath;
-    m_tensorOffsets.clear();
-    qInfo() << "[GGUFServerHotpatch] Attached model buffer:" << modelPath << "(" << size << "bytes)";
+    m_tensorOffsets = offsets;
+    qInfo() << "[GGUFServerHotpatch] Attached model buffer:" << modelPath << "(" << size
+            << "bytes," << m_tensorOffsets.size() << "indexed tensors)";
     return m_modelData.data();
 }
 
