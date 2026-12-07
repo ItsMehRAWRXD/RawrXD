@@ -2591,7 +2591,20 @@ static int selfContained(int argc, char** argv) {
     struct TensorOut { std::string name; uint64_t blockStart = 0; uint32_t blockCount = 0; };
     struct RecOut { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; uint8_t enc = 0; };
     std::vector<TensorOut> index;
-    std::vector<RecOut> records;
+    uint64_t recordCount = 0;
+    const std::string recordSpoolPath = tempOutput + ".records";
+    struct SpoolCleanup {
+        fs::path path;
+        ~SpoolCleanup() { std::error_code ec; fs::remove(path, ec); }
+    } spoolCleanup{fs::path(recordSpoolPath)};
+    std::ofstream recordSpool(recordSpoolPath, std::ios::binary | std::ios::trunc);
+    if (!recordSpool) { std::cerr << "REAP_SELFCONTAINED_RECORD_SPOOL_OPEN_FAILED\\n"; return 5; }
+    auto spoolPut32 = [&](uint32_t v) {
+        for (int i = 0; i < 4; ++i) recordSpool.put(static_cast<char>(v >> (8 * i)));
+    };
+    auto spoolPut64 = [&](uint64_t v) {
+        for (int i = 0; i < 8; ++i) recordSpool.put(static_cast<char>(v >> (8 * i)));
+    };
     std::vector<uint8_t> buffer;
     try {
         buffer.resize(static_cast<size_t>(blockBytes));
