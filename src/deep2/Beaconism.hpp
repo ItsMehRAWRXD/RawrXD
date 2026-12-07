@@ -93,8 +93,9 @@ struct BeaconReport {
     uint32_t missing;
     uint32_t illegal;
     uint32_t blocked;
+    bool overflow;
 
-    BeaconReport() : count(0), missing(0), illegal(0), blocked(0) {}
+    BeaconReport() : count(0), missing(0), illegal(0), blocked(0), overflow(false) {}
 
     void add(
         BeaconKind kind,
@@ -103,7 +104,10 @@ struct BeaconReport {
         const char* expected,
         const char* message
     ) {
-        if (count >= 256) return;
+        if (count >= 256) {
+            overflow = true;
+            return;
+        }
 
         findings[count].kind = kind;
         findings[count].code = code;
@@ -139,6 +143,7 @@ struct BeaconReport {
         std::printf("BEACON_MISSING_COUNT=%u\n", missing);
         std::printf("BEACON_ILLEGAL_COUNT=%u\n", illegal);
         std::printf("BEACON_BLOCKED_COUNT=%u\n", blocked);
+        std::printf("BEACON_REPORT_OVERFLOW=%u\n", overflow ? 1u : 0u);
 
         for (uint32_t i = 0; i < count; ++i) {
             const BeaconFinding& f = findings[i];
@@ -163,7 +168,7 @@ struct BeaconReport {
     }
 
     bool clean() const {
-        return missing == 0 && illegal == 0 && blocked == 0;
+        return !overflow && missing == 0 && illegal == 0 && blocked == 0;
     }
 };
 
