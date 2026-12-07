@@ -602,4 +602,20 @@ bool OutOfCoreRuntime::runtimeCoherent()const{return invariantDeviceResidency()&
 bool OutOfCoreRuntime::runtimeDurable()const{return dirtyCount()==0&&invariantNoDirtyNVMe()&&invariantStorageRanges();}
 bool OutOfCoreRuntime::certifyRuntimeState()const{return runtimeCoherent()&&runtimeDurable()&&overBudgetBytes()==0;}
 
+size_t OutOfCoreRuntime::dirtyBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isDirty(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::pinnedCount(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))n+=isPinned(id)?1:0;return n;}
+size_t OutOfCoreRuntime::storageBackedCount(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))n+=isStorageBacked(id)?1:0;return n;}
+size_t OutOfCoreRuntime::storageBackedBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isStorageBacked(id)){auto z=tensorSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::invalidTensorCount()const{return invalidTensorIds().size();}
+std::vector<TensorId> OutOfCoreRuntime::invalidTensorIds()const{std::vector<TensorId>v;for(auto id:tensorIds())if(!validateTensor(id))v.push_back(id);return v;}
+std::vector<TensorId> OutOfCoreRuntime::nonExecutableTensorIds(Backend b)const{std::vector<TensorId>v;for(auto id:tensorIds())if(!canExecute(id,b))v.push_back(id);return v;}
+std::vector<TensorId> OutOfCoreRuntime::incoherentTensorIds()const{std::vector<TensorId>v;for(auto id:tensorIds())if(!coherent(id))v.push_back(id);return v;}
+std::vector<TensorId> OutOfCoreRuntime::unbackedDirtyTensorIds()const{std::vector<TensorId>v;for(auto id:dirtyTensorIds())if(!isStorageBacked(id))v.push_back(id);return v;}
+std::vector<TensorId> OutOfCoreRuntime::backedDirtyTensorIds()const{std::vector<TensorId>v;for(auto id:dirtyTensorIds())if(isStorageBacked(id))v.push_back(id);return v;}
+std::vector<TensorId> OutOfCoreRuntime::orphanDeviceBufferIds()const{std::vector<TensorId>v;for(auto id:tensorIds())if(hasDeviceBuffer(id)&&residency(id)!=Residency::VRAM)v.push_back(id);return v;}
+std::vector<PatchId> OutOfCoreRuntime::orphanPatchIds()const{std::vector<PatchId>v;for(auto id:patchIds())if(!hasTensor(patchTensor(id)))v.push_back(id);return v;}
+size_t OutOfCoreRuntime::patchBytes()const{size_t n=0;for(auto id:patchIds()){auto z=patchSize(id);if(z>SIZE_MAX-n)return SIZE_MAX;n+=z;}return n;}
+size_t OutOfCoreRuntime::dirtyStorageBackedBytes()const{return windowBackedDirtyBytes(dirtyTensorIds());}
+size_t OutOfCoreRuntime::dirtyUnbackedBytes()const{return windowUnbackedDirtyBytes(dirtyTensorIds());}
+
 } // namespace rawrxd
