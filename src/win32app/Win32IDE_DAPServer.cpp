@@ -334,6 +334,13 @@ void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& clie
         sendResponse(client, req.seq, false, {}, "DAP initialize request required first");
         return;
     }
+    if ((req.command == "continue" || req.command == "next" || req.command == "stepIn" ||
+         req.command == "stepOut" || req.command == "stackTrace" || req.command == "variables" ||
+         req.command == "scopes" || req.command == "threads" || req.command == "evaluate") &&
+        !client.configurationDone) {
+        sendResponse(client, req.seq, false, {}, "DAP configurationDone required before execution requests");
+        return;
+    }
     if (req.command == "initialize")
         handleInitialize(client, req);
     else if (req.command == "launch")
