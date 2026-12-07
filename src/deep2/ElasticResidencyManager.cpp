@@ -1136,15 +1136,28 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
 }
 
 void ElasticResidencyManager::EvictAllHot() {
-    std::lock_guard<std::mutex> lock(tensorsMutex_);
-    for (auto& kv : tensors_) {
-        auto& t = *kv.second;
-        if (t.state.load() == ResidencyState::Hot) {
-            if (TryTransition(t.name, ResidencyState::Hot, ResidencyState::Evicting)) {
-                EnqueueRequest(TransferRequest::Type::VramToRam, t.name, 100);
+    std::vector<std::string> victims;
+    {
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        for (auto& kv : tensors_) {
+            auto& t = *kv.second;
+            if (t.state.load(std::memory_order_acquire) != ResidencyState::Hot)
+                continue;
+            if (t.policyPinned ||
+                t.leaseCount.load(std::memory_order_acquire) != 0 ||
+                t.inFlightOps.load(std::memory_order_acquire) != 0) {
+                telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+                continue;
             }
+            // TryTransition() would reacquire tensorsMutex_ and deadlock.
+            // The Locked overload performs the state transition once.
+            if (TryTransitionLocked(t, ResidencyState::Hot, ResidencyState::Evicting))
+                victims.push_back(t.name);
         }
     }
+    // Do not nest tensorsMutex_ and queueMutex_ on the producer path.
+    for (const auto& name : victims)
+        EnqueueRequest(TransferRequest::Type::VramToRam, name, 100);
 }
 
 // ============================================================================
