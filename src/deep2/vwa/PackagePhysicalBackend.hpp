@@ -136,6 +136,12 @@ public:
         (void)shard;
         return ReadDevice(off, n, leaseOut);
     }
+    bool ReleaseDeviceLease(int lease) override {
+        if (lease < 0) return false;
+        reader_.releaseDeviceLease(lease);
+        return true;
+    }
+
     bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
                          std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
         (void)shard;
