@@ -47,6 +47,21 @@ int main() {
     Check(TopK({1.0f, std::numeric_limits<float>::infinity()}, 1).empty(),
           "top-k rejects nonfinite values");
 
+    {
+        const std::vector<std::vector<float>> ref{reference,reference,reference};
+        auto drift=ref;
+        drift[1][0]+=1.0f;
+        const auto late=CompareSequence(ref,drift,exact);
+        Check(late.valid&&!late.passed&&late.positions==3&&late.firstFailure==1&&late.worstAbs==1.0,
+              "multi-position drift identifies first failed token");
+        drift=ref; drift[2].pop_back();
+        const auto shape=CompareSequence(ref,drift,exact);
+        Check(!shape.valid&&!shape.passed&&shape.firstFailure==2,"sequence geometry mismatch rejected");
+        drift=ref; drift[2][1]=std::numeric_limits<float>::infinity();
+        const auto invalid=CompareSequence(ref,drift,exact);
+        Check(!invalid.valid&&!invalid.passed&&invalid.firstFailure==2,"late nonfinite logits rejected");
+    }
+
     const auto goodPath = root / "good.rxl";
     CaptureWriter writer(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
     Check(writer.Append(0, 4, reference), "capture append");
