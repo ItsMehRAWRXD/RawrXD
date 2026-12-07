@@ -11,7 +11,7 @@ if ($errors.Count -gt 0) {
 }
 $text = [IO.File]::ReadAllText($source)
 $required = @(
-    "if (\u0024ni -gt 0 -or \u0024pass -eq 0)",
+    'if ($ni -gt 0 -or $pass -eq 0)',
     "RAWRXD_GUI_ACCEPTANCE=HELD",
     "RAWRXD_GUI_ACCEPTANCE=FAIL",
     "RAWRXD_GUI_ACCEPTANCE=PASS",
