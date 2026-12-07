@@ -32,21 +32,20 @@ constexpr UINT_PTR kFileSafetyTimerId = 0x52584653; // "RXFS"
 constexpr UINT kFileSafetyIntervalMs = 1500;
 
 static std::string getRecentFilesPath() {
-    PWSTR path = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &path))) {
-        std::filesystem::path dir(path);
-        CoTaskMemFree(path);
-        dir /= "RawrXD";
-        dir /= "recent_files.ini";
+    // Recent-file metadata belongs to the active IDE profile, including the
+    // --user-data-dir isolation override. The old LocalAppData lookup crossed
+    // profile boundaries and leaked one profile's recent paths into another.
+    try {
+        const std::filesystem::path root = RawrXD::NativeProfile::directory();
+        if (root.empty()) return {};
         std::error_code ec;
-        std::filesystem::create_directories(dir.parent_path(), ec);
-        return dir.string();
+        std::filesystem::create_directories(root, ec);
+        if (ec || !std::filesystem::is_directory(root, ec) || ec)
+            return {}; // no fallback to an unrelated system-global profile
+        return (root / "recent_files.ini").string();
+    } catch (...) {
+        return {};
     }
-    char localAppData[MAX_PATH] = {};
-    if (GetEnvironmentVariableA("LOCALAPPDATA", localAppData, MAX_PATH)) {
-        return std::string(localAppData) + "\\RawrXD\\recent_files.ini";
-    }
-    return "C:\\RawrXD\\recent_files.ini";
 }
 
 bool queryFileSafetyFingerprint(const std::string& path, bool& exists,
