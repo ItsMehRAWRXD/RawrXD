@@ -10,6 +10,15 @@
 
 using Deep2::ReapSelf::PackageReader;
 
+namespace Deep2::ReapSelf {
+struct PackageReaderAdmissionFixture {
+    static bool limitHost(PackageReader& reader,size_t bytes) {
+        return reader.beaconism_.configureHostBudget(bytes);
+    }
+};
+}
+
+
 namespace {
 void u32(std::vector<uint8_t>& b, uint32_t x) {
     for (int i=0;i<4;++i) b.push_back(static_cast<uint8_t>(x>>(i*8)));
@@ -108,6 +117,35 @@ int main() {
         reader.close();
     };
     verify(first,11,false,"normal package host reservation must admit");
+    // A cached decoded record is NOT authorization to bypass host admission.
+    // Before this change a repeated read succeeded even with the scheduler
+    // budget reduced to zero, falsely claiming memory-residency compliance.
+    {
+        setMemoryless(false);
+        PackageReader cached;
+        std::string err;
+        if (!cached.open(first.string(),err)) {
+            ++failures;std::fprintf(stderr,"FAIL open cached package: %s\\n",err.c_str());
+        } else {
+            std::vector<uint8_t> output(8,0);
+            check(cached.readLogicalRange(0,8,output.data(),err)&&output[0]==11,
+                  "populate decoded record cache with real REAPSC bytes");
+            check(Deep2::ReapSelf::PackageReaderAdmissionFixture::limitHost(cached,0),
+                  "lower host reservation limit after cached decode");
+            std::fill(output.begin(),output.end(),0xee);
+            err.clear();
+            check(!cached.readLogicalRange(0,8,output.data(),err) &&
+                  output==std::vector<uint8_t>(8,0xee),
+                  "cached record cannot bypass denied host memory admission");
+            check(Deep2::ReapSelf::PackageReaderAdmissionFixture::limitHost(cached,64),
+                  "restore host admission limit");
+            err.clear();
+            check(cached.readLogicalRange(0,8,output.data(),err)&&output[0]==11,
+                  "cached record can be read again after budget restoration");
+            cached.close();
+        }
+    }
+
     verify(second,57,false,"reopened different package must not reuse stale scope");
     verify(first,11,true,"memoryless package host reservation must admit");
     verify(second,57,true,"memoryless reopen must be exact and scoped");
