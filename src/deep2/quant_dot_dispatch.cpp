@@ -630,6 +630,7 @@ bool DotBlocked(int kind,
                 size_t q8_bytes,
                 bool force_cpu)
 {
+    g_receipt = Receipt{};
     // kind: 0 = Q4_K, 1 = Q6_K, 2 = Q5_0, 3 = Q8_0, 4 = Q4_0,
     //       5 = Q2_K, 6 = Q3_K, 7 = NVFP4, 8 = Q5_K.
     // Q5_K is deliberately a separate capability id: GGML type ids and

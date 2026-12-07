@@ -78,7 +78,7 @@ bool OpLinear(int gguf_type,
     // the closure, not a silent fallback: report it.
     const QuantDot::Receipt& r = QuantDot::LastReceipt();
     const char* why = r.fallback_reason ? r.fallback_reason : "CPU path executed";
-    if (gpu_only) {
+    if (gpu_only || n_out == 0 || r.cpu_rows != n_out) {
         SetLast(false, false, gguf_type, why);
         return false;
     }
