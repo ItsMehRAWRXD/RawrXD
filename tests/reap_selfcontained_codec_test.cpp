@@ -90,6 +90,27 @@ int main() {
                 overlap==original,"entropy rejects shifted overlap without mutation");
         }
     }
+    // Invalid *late* tokens must fail without modifying any output byte.
+    {
+        const std::array<uint8_t,4> sentinel{{0xee,0xee,0xee,0xee}};
+        std::array<uint8_t,4> output = sentinel;
+        const std::array<uint8_t,3> rleTruncated{{0x00,0x41,0x80}};
+        Chk(!DecodeRle(rleTruncated.data(),3,output.data(),4) && output==sentinel,
+            "RLE malformed late run cannot publish partial output");
+        const std::array<uint8_t,5> rleMissing{{0x00,0x41,0x00,0x42,0x00}};
+        Chk(!DecodeRle(rleMissing.data(),5,output.data(),3) && output==sentinel,
+            "RLE malformed final literal cannot publish partial output");
+        const std::array<uint8_t,3> lzTruncated{{0x00,0x41,0x80}};
+        Chk(!DecodeLz(lzTruncated.data(),3,output.data(),4) && output==sentinel,
+            "LZ truncated final match cannot publish partial output");
+        const std::array<uint8_t,5> lzBadDistance{{0x00,0x41,0x80,0x02,0x00}};
+        Chk(!DecodeLz(lzBadDistance.data(),5,output.data(),4) && output==sentinel,
+            "LZ late invalid backward reference cannot publish partial output");
+        const std::array<uint8_t,5> lzValidMatch{{0x00,0x41,0x80,0x01,0x00}};
+        Chk(DecodeLz(lzValidMatch.data(),5,output.data(),4) &&
+            output==std::array<uint8_t,4>{{0x41,0x41,0x41,0x41}},
+            "LZ preflight preserves valid overlapping match decoding");
+    }
     // Exact entropy decoding across boundaries and data distributions.
     for (uint32_t n : {uint32_t{1},uint32_t{2},uint32_t{3},uint32_t{5},
                        uint32_t{31},uint32_t{256},uint32_t{4096},uint32_t{65536}}) {

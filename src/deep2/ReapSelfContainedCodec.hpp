@@ -135,9 +135,34 @@ inline bool EncodeRle(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enc
     return true;
 }
 
+// Validate the entire token stream BEFORE writing any decoded bytes.
+// A malformed late token must not publish a partially reconstructed tensor.
+inline bool ValidateRleStream(const uint8_t* encoded, uint32_t encodedBytes,
+                             uint32_t decodedBytes) noexcept {
+    if (!encoded || !encodedBytes || !decodedBytes) return false;
+    uint32_t in = 0, at = 0;
+    while (at < decodedBytes) {
+        if (in >= encodedBytes) return false;
+        const uint8_t token = encoded[in++];
+        if (token & 0x80u) {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
+            if (in >= encodedBytes || count > decodedBytes - at) return false;
+            ++in;
+            at += count;
+        } else {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 1u;
+            if (count > decodedBytes - at || count > encodedBytes - in) return false;
+            in += count;
+            at += count;
+        }
+    }
+    return in == encodedBytes;
+}
+
 inline bool DecodeRle(const uint8_t* encoded, uint32_t encodedBytes,
                      uint8_t* out, uint32_t decodedBytes) {
     if (!DisjointCodecBuffers(encoded, encodedBytes, out, decodedBytes)) return false;
+    if (!ValidateRleStream(encoded, encodedBytes, decodedBytes)) return false;
     uint32_t in = 0, at = 0;
     while (at < decodedBytes) {
         if (in >= encodedBytes) return false;
@@ -210,9 +235,36 @@ inline bool EncodeLz(const uint8_t* data, uint32_t n, std::vector<uint8_t>& enco
     return true;
 }
 
+// Full preflight checks every backward reference and decoded-length bound.
+// No output is touched until the complete stream has been validated.
+inline bool ValidateLzStream(const uint8_t* encoded, uint32_t encodedBytes,
+                            uint32_t decodedBytes) noexcept {
+    if (!encoded || !encodedBytes || !decodedBytes) return false;
+    uint32_t in = 0, at = 0;
+    while (at < decodedBytes) {
+        if (in >= encodedBytes) return false;
+        const uint8_t token = encoded[in++];
+        if ((token & 0x80u) == 0) {
+            const uint32_t count = static_cast<uint32_t>(token) + 1u;
+            if (count > decodedBytes - at || count > encodedBytes - in) return false;
+            in += count;
+            at += count;
+        } else {
+            const uint32_t count = static_cast<uint32_t>(token & 0x7fu) + 3u;
+            if (encodedBytes - in < 2u) return false;
+            const uint32_t distance = uint32_t(encoded[in]) | (uint32_t(encoded[in + 1]) << 8);
+            in += 2;
+            if (!distance || distance > at || count > decodedBytes - at) return false;
+            at += count;
+        }
+    }
+    return in == encodedBytes;
+}
+
 inline bool DecodeLz(const uint8_t* encoded, uint32_t encodedBytes,
                     uint8_t* out, uint32_t decodedBytes) {
     if (!DisjointCodecBuffers(encoded, encodedBytes, out, decodedBytes)) return false;
+    if (!ValidateLzStream(encoded, encodedBytes, decodedBytes)) return false;
     uint32_t in = 0, at = 0;
     while (at < decodedBytes) {
         if (in >= encodedBytes) return false;
@@ -1195,6 +1247,15 @@ public:
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
+        // Beaconism rejects packageId=0 as unbound. This scheduler belongs
+        // exclusively to this reader, so a monotonic, reader-local package
+        // session identifier separates old/unloaded generations without an
+        // expensive whole-model file hash on every open().
+        if (nextPackageScope_ == UINT64_MAX) {
+            error="REAPSELF package session identity exhausted";
+            close(); return false;
+        }
+        activePackageScope_ = ++nextPackageScope_;
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
         // Keep the residency scheduler's speculative metadata policy
@@ -1219,7 +1280,9 @@ public:
         if (pool_) { pool_->stop(); pool_.reset(); }
         // This reader's scheduler uses record keys scoped to its own package.
         // Retire the prior package's speculation before another file is opened.
-        beaconism_.forgetPackagePrediction(0);
+        if (activePackageScope_ != 0)
+            beaconism_.forgetPackagePrediction(activePackageScope_);
+        activePackageScope_ = 0;
         if (fileGeneration_) {
             auto& slot=threadPackageSlot();
             if (slot.generation.lock()==fileGeneration_) slot.reset();
@@ -1798,6 +1861,10 @@ private:
     size_t recordCacheBudgetBytes_ = static_cast<size_t>(256) << 20;
     mutable std::mutex recordCacheMu_;
     Deep2::Beaconism::ResidencyScheduler beaconism_;   // G08/G12/G13 scheduler
+    // Per-reader admission namespace (not a content-hash certification).
+    // Rotates on each successfully admitted package, never zero.
+    uint64_t nextPackageScope_ = 0;
+    uint64_t activePackageScope_ = 0;
     // G07: async GPU decoder returning a device-resident lease id (>=0) or -1.
     std::function<int(uint64_t, const uint8_t*, size_t, size_t)> gpuDecoderAsync_;
     std::function<int(const uint8_t*, size_t)> gpuUpload_;
@@ -2148,7 +2215,8 @@ public:
         Record r{}; if (!readRecord(i,r)) return false;
         if (r.decodedBytes != outBytes) return false;
         // Memoryless requests do not accumulate persistent access history.
-        if (!memoryless_) beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
+        if (!memoryless_)
+            beaconism_.recordAccess(Deep2::Beaconism::BlockId{activePackageScope_, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
         // Strict validation bypasses caches, but must still obey residency admission.
         const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
@@ -2164,7 +2232,9 @@ public:
         // G12: Beaconism enforced memory admission for the reconstructed block.
         // Caller owns the output allocation; memoryless reconstruction uses
         // the existing bounded scratch leases, not a second residency reservation.
-        const Deep2::Beaconism::BlockId id{0,i};
+        // A zero package identity is unbound and must never reach admission.
+        if (activePackageScope_ == 0) return false;
+        const Deep2::Beaconism::BlockId id{activePackageScope_,i};
         uint64_t reservation=0;
         if(beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1)return false;
         bool ok=false;

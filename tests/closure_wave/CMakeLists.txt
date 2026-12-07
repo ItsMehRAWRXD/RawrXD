@@ -90,6 +90,14 @@ endif()
 add_test(NAME residency_async_regression COMMAND residency_async_regression)
 set_tests_properties(residency_async_regression PROPERTIES TIMEOUT 30)
 
+# Stream terminal-state and exact tokenizer contracts (CPU-only, C++17).
+add_executable(deep2_stream_completion_regression deep2_stream_completion_regression.cpp)
+target_include_directories(deep2_stream_completion_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_stream_completion_regression COMMAND deep2_stream_completion_regression)
+add_executable(tokenizer_roundtrip_regression tokenizer_roundtrip_regression.cpp)
+target_include_directories(tokenizer_roundtrip_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regression)
+
 # Native debugger exception policy is portable; Win32 continues faults as NOT_HANDLED.
 add_executable(win32_command_line_regression win32_command_line_regression.cpp)
 target_include_directories(win32_command_line_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
@@ -110,3 +118,14 @@ add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regressio
 add_test(NAME residency_one_definition
     COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
         -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")
+
+# Verify the real REAPSC package reader uses a bound nonzero Beaconism key,
+# including after close/reopen in memoryless reconstruction mode.
+add_executable(reap_package_beaconism_scope_regression
+    reap_package_beaconism_scope_regression.cpp)
+target_include_directories(reap_package_beaconism_scope_regression
+    PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_link_libraries(reap_package_beaconism_scope_regression PRIVATE Threads::Threads)
+add_test(NAME reap_package_beaconism_scope_regression
+    COMMAND reap_package_beaconism_scope_regression)
+set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)
