@@ -563,6 +563,7 @@ PatchResult GGUFServerHotpatch::detachFromModelMemory()
     m_tensorSizes.clear();
     m_tensorDependencies.clear();
     m_lockedRegions.clear();
+    m_temporaryRegions.clear();
     ++m_modelGeneration;
     qInfo() << "[GGUFServerHotpatch] Detached from model memory";
     return PatchResult::ok("Detached successfully");
@@ -708,18 +709,30 @@ PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteAr
         if (offset < regionEnd && region.first < patchEnd)
             return PatchResult::error(8019, "Temporary patch intersects a locked model memory region");
     }
+    for (const auto& region : m_temporaryRegions) {
+        const size_t regionEnd = region.first + region.second;
+        if (offset < regionEnd && region.first < patchEnd)
+            return PatchResult::error(8020, "Temporary patch overlaps an active temporary patch");
+    }
     const QByteArray original(m_modelData.constData() + offset, data.size());
     const quint64 generation = m_modelGeneration;
+    m_temporaryRegions.push_back(qMakePair(offset, length));
     std::memcpy(m_modelData.data() + offset, data.constData(), length);
     m_stats.bytesPatched += static_cast<qint64>(length);
     m_stats.patchesApplied++;
     QTimer::singleShot(durationMs, this, [this, offset, original, generation]() {
         QMutexLocker rollbackLocker(&m_mutex);
         if (generation != m_modelGeneration) return;
-        const size_t modelSizeNow = static_cast<size_t>(m_modelData.size());
         const size_t rollbackSize = static_cast<size_t>(original.size());
+        const size_t modelSizeNow = static_cast<size_t>(m_modelData.size());
         if (offset <= modelSizeNow && rollbackSize <= modelSizeNow - offset)
             std::memcpy(m_modelData.data() + offset, original.constData(), rollbackSize);
+        for (int i = 0; i < m_temporaryRegions.size(); ++i) {
+            if (m_temporaryRegions[i].first == offset && m_temporaryRegions[i].second == rollbackSize) {
+                m_temporaryRegions.removeAt(i);
+                break;
+            }
+        }
     });
     qInfo() << "[GGUFServerHotpatch] Injected temporary data at offset:" << offset << "duration:" << durationMs << "ms";
     return PatchResult::ok("Temporary data injection completed", static_cast<qint64>(length));
