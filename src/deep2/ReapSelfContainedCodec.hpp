@@ -1152,9 +1152,16 @@ public:
     uint64_t recordCount() const noexcept { return recordCount_; }
 
     void setCacheBudgetBytes(uint64_t bytes) {
-        std::lock_guard<std::mutex> lock(cacheMutex_);
-        cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);
-        trimCacheLocked();
+        {
+            std::lock_guard<std::mutex> lock(cacheMutex_);
+            cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);
+            trimCacheLocked();
+        }
+        if (bytes == 0) {
+            std::lock_guard<std::mutex> lock(recordCacheMu_);
+            recordCacheBudgetBytes_ = 0;
+            recordCacheTrimLocked();
+        }
     }
     uint64_t cacheHits() const noexcept { return cacheHits_.load(std::memory_order_relaxed); }
     // Number of successful block reconstructions, including re-decodes after
