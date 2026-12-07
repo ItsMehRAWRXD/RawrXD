@@ -2639,7 +2639,18 @@ static int selfContained(int argc, char** argv) {
             std::cerr << "[RC04_FAIL] reason=PAYLOAD_RANGE_OVERFLOW tensor=" << t.name << "\\n";
             exact = false; break;
         }
-        const size_t payloadSize = static_cast<size_t>(pEnd - pStart);
+        // The current Decoder API consumes a contiguous tensor payload. Keep
+        // that legacy interface fail-closed under a fixed ceiling rather than
+        // allowing one unusually large tensor to exhaust process memory.
+        constexpr uint64_t kMaxVerificationPayloadBytes = 256ull << 20;
+        const uint64_t payloadBytesForTensor = pEnd - pStart;
+        if (payloadBytesForTensor > kMaxVerificationPayloadBytes) {
+            std::cerr << "[RC04_FAIL] reason=VERIFICATION_PAYLOAD_BUDGET_EXCEEDED tensor="
+                      << t.name << " bytes=" << payloadBytesForTensor
+                      << " limit=" << kMaxVerificationPayloadBytes << "\\n";
+            exact = false; break;
+        }
+        const size_t payloadSize = static_cast<size_t>(payloadBytesForTensor);
         std::vector<uint8_t> payload(payloadSize);
         pkg.clear();
         pkg.seekg(static_cast<std::streamoff>(payloadStart) + static_cast<std::streamoff>(pStart));
@@ -2688,6 +2699,11 @@ static int selfContained(int argc, char** argv) {
             }
             src.clear();
             src.seekg(static_cast<std::streamoff>(r.logicalOffset));
+            if (r.decodedBytes > blockBytes) {
+                std::cerr << "[RC04_FAIL] reason=DECODED_BLOCK_EXCEEDS_CONFIGURED_BUDGET tensor="
+                          << t.name << " bytes=" << r.decodedBytes << " limit=" << blockBytes << "\\n";
+                exact = false; break;
+            }
             std::vector<uint8_t> original(r.decodedBytes);
             if (!src || !src.read(reinterpret_cast<char*>(original.data()), static_cast<std::streamsize>(r.decodedBytes))) {
                 std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name << " local=" << b << "\n";
