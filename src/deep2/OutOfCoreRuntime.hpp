@@ -546,6 +546,21 @@ public:
     size_t patchBytes() const;
     size_t dirtyStorageBackedBytes() const;
     size_t dirtyUnbackedBytes() const;
+    std::vector<TensorId> reclaimCandidates(Residency tier, bool cleanFirst) const;
+    std::vector<TensorId> dirtyReclaimCandidates(Residency tier) const;
+    std::vector<TensorId> cleanReclaimCandidates(Residency tier) const;
+    size_t reclaimCandidateBytes(Residency tier, bool cleanFirst) const;
+    size_t reclaimCandidateCount(Residency tier, bool cleanFirst) const;
+    size_t reclaimableRAMBytes(bool cleanFirst) const;
+    size_t reclaimableVRAMBytes(bool cleanFirst) const;
+    size_t requiredRAMReclaim(size_t requestedBytes) const;
+    size_t requiredVRAMReclaim(size_t requestedBytes) const;
+    bool canReclaimRAM(size_t requestedBytes) const;
+    bool canReclaimVRAM(size_t requestedBytes) const;
+    size_t reclaimRAMCandidates(size_t requestedBytes, bool cleanFirst);
+    size_t reclaimVRAMCandidates(size_t requestedBytes, bool cleanFirst);
+    bool pressurePolicyCanSatisfyTargets() const;
+    size_t pressurePolicyBlockedBytes() const;
 
 private:
     struct TensorEntry {
