@@ -407,7 +407,13 @@ bool Win32IDE::evaluateWatchExpression(const std::string& expression, int frameI
             return true;
         }
     }
-    result = expression;
-    type = "unknown";
+    ensureNativeDebugBackend();
+    if (m_nativeDebug && m_nativeDebug->isActive() &&
+        m_nativeDebug->evaluateExpression(expression, result)) {
+        type = "native";
+        return true;
+    }
+    result.clear();
+    type.clear();
     return false;
 }
