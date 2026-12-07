@@ -35,9 +35,14 @@ try {
         if ($null -eq $ideProcess) {
             $children=@(Get-CimInstance -ClassName Win32_Process -Filter ("ParentProcessId = {0}" -f $launcherProcess.Id) -ErrorAction Stop)
             foreach ($child in $children) {
-                if ([string]::Equals([string]$child.Name,[IO.Path]::GetFileName($selected),
+                # Resolve the exact launched binary, not just a matching file name.
+                # A similarly named child process must never satisfy certification.
+                $observedPath=[string]$child.ExecutablePath
+                if (-not [string]::IsNullOrWhiteSpace($observedPath) -and
+                    [string]::Equals([IO.Path]::GetFullPath($observedPath),$selected,
                                      [StringComparison]::OrdinalIgnoreCase)) {
                     $ideProcess=[Diagnostics.Process]::GetProcessById([int]$child.ProcessId)
+                    Write-Host "RAWRXD_GUI_PROCESS_PATH=$observedPath"
                     break
                 }
             }
