@@ -1,4 +1,5 @@
 #include "deep2/ReapSelfContainedCodec.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -130,6 +131,10 @@ int main() {
             std::vector<uint8_t> output(8,0);
             check(cached.readLogicalRange(0,8,output.data(),err)&&output[0]==11,
                   "populate decoded record cache with real REAPSC bytes");
+            // Force the request through the record-level L1 cache; the
+            // block-object cache is independently bounded and must not
+            // mask the record admission path under test.
+            cached.setCacheBudgetBytes(0);
             check(Deep2::ReapSelf::PackageReaderAdmissionFixture::limitHost(cached,0),
                   "lower host reservation limit after cached decode");
             std::fill(output.begin(),output.end(),0xee);
