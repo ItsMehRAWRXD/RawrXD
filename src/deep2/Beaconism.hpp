@@ -28,8 +28,23 @@ struct BeaconLedger {
 
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
+    static bool validField(const char* value, bool keyField) noexcept {
+        if (!value || (keyField && !*value)) return false;
+        for (const unsigned char* p =
+                 reinterpret_cast<const unsigned char*>(value); *p; ++p) {
+            if (*p < 0x20 || *p == 0x7f || (keyField && *p == '='))
+                return false;
+        }
+        return true;
+    }
+
     void set(const char* key, const char* value) {
-        if (!key || !*key || !value) { invalidInput = true; return; }
+        // Emit() is a line-oriented evidence protocol. Forbid all C0/DEL
+        // controls and separator-injected names, not just newline variants.
+        if (!validField(key, true) || !validField(value, false)) {
+            invalidInput = true;
+            return;
+        }
 
         for (uint32_t i = 0; i < count; ++i) {
             if (std::strcmp(kv[i].key, key) == 0) {

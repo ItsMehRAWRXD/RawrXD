@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 foreach(test_name IN ITEMS
     deep2_utf8_scalar_regression
     deep2_logits_audit_regression
+    deep2_generation_state_regression
     deep2_adapter_identity_regression
     beaconism_capacity_regression
     reap_tensor_bounds_test
@@ -37,3 +38,9 @@ foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion
     target_include_directories(${test_name} PRIVATE "${RAWRXD_REPO_ROOT}/src")
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
+
+# Validate GQA geometry before device allocation, independent of GPU availability.
+add_executable(gqa_geometry_regression gqa_geometry_regression.cpp)
+target_include_directories(gqa_geometry_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_compile_features(gqa_geometry_regression PRIVATE cxx_std_20)
+add_test(NAME gqa_geometry_regression COMMAND gqa_geometry_regression)
