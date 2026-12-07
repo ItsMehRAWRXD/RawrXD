@@ -2271,8 +2271,20 @@ public:
         }
         if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
         int assembled=-1;
-        try { assembled=fn(bytes,offset,spans); } catch (...) { return false; }
-        if(assembled<0) return false;
+        // On failed assembly the input leases remain reader-owned.
+        // Successful callbacks retain their existing ownership-transfer contract.
+        try { assembled=fn(bytes,offset,spans); } catch (...) { assembled=-1; }
+        if(assembled<0) {
+            for (const auto& span : spans) {
+                if (span.lease >= 0) {
+                    try { gpuLeaseRelease_(span.lease); }
+                    catch (...) {
+                        std::fprintf(stderr, "[PKG_ASSEMBLE] lease retirement failed: %d\n", span.lease);
+                    }
+                }
+            }
+            return false;
+        }
         leaseOut=assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
                                      (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
