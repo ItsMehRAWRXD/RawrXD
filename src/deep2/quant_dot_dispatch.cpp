@@ -659,13 +659,12 @@ bool DotBlocked(int kind,
     // kinds quantise 32 values per block, so a row is ceil(n_in/32) blocks and
     // the 256-value Q8 activation carries ceil(n_in/256) super-blocks (the
     // last one is partial when n_in % 256 != 0).
-    const bool legacy = (kind >= 2);
+    const bool legacy = (kind >= 2 && kind <= 4) || kind == 7;
     if (legacy && (n_in % 32u) != 0) {
         g_receipt.fallback_reason = "legacy kind with n_in not a multiple of 32";
         return false;
     }
-    const size_t row_bytes = legacy ? RowBytesForKind(kind, n_in)
-                                   : (kind == 0 ? (n_in / 256u) * 144u : (n_in / 256u) * 210u);
+    const size_t row_bytes = RowBytesForKind(kind, n_in);
     const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
 
     // Validate the complete packed and activation spans before either CPU
@@ -855,10 +854,9 @@ bool DotBlockedOn(int32_t device, int kind,
     if (kind < 0 || kind > 8) { g_receipt.fallback_reason = "unsupported kind"; return false; }
     if (!wBytes || !x || !y || n_in == 0 || n_out == 0) { g_receipt.fallback_reason = "bad arguments"; return false; }
     if (cpu == nullptr) { g_receipt.fallback_reason = "no CPU fallback supplied"; return false; }
-    const bool legacy = (kind >= 2);
+    const bool legacy = (kind >= 2 && kind <= 4) || kind == 7;
     if (legacy && (n_in % 32u) != 0) { g_receipt.fallback_reason = "legacy kind with n_in not a multiple of 32"; return false; }
-    const size_t row_bytes = legacy ? RowBytesForKind(kind, n_in)
-                                    : (kind == 0 ? (n_in / 256u) * 144u : (n_in / 256u) * 210u);
+    const size_t row_bytes = RowBytesForKind(kind, n_in);
     const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
 
     if ((!legacy && n_in % 256u) || (kind == 7 && n_in % 64u) ||
