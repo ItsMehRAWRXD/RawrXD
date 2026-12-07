@@ -105,7 +105,11 @@ jobs:
         if: matrix.config == 'Release' && matrix.arch == 'x64'
         shell: pwsh
         run: |
-          ctest --test-dir "build_${{ matrix.config }}_${{ matrix.arch }}" -C Release --output-on-failure --no-tests=error -R '^deep2_residency_manager_regression
+          ctest --test-dir "build_${{ matrix.config }}_${{ matrix.arch }}" -C Release --output-on-failure --no-tests=error -R '^deep2_residency_manager_regression$'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Executable
+        shell: pwsh
         run: |
           $ExePath = "build_${{ matrix.config }}_${{ matrix.arch }}/bin/${{ matrix.config }}/RawrXD-Chromatic.exe"
           
