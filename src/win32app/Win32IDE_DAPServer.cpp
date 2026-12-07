@@ -768,13 +768,13 @@ void Win32IDE_DAPServer::broadcastStopped(const std::string& reason, int threadI
         body["text"] = text;
     
     sendEvent(m_client, "stopped", body);
-    m_parentIDE->appendToOutput("[DAP] Stopped: " + reason, "General", Win32IDE::OutputSeverity::Info);
+    if (m_parentIDE) m_parentIDE->appendToOutput("[DAP] Stopped: " + reason, "General", Win32IDE::OutputSeverity::Info);
 }
 
 void Win32IDE_DAPServer::broadcastTerminated()
 {
     sendEvent(m_client, "terminated", {});
-    m_parentIDE->appendToOutput("[DAP] Program terminated", "General", Win32IDE::OutputSeverity::Info);
+    if (m_parentIDE) m_parentIDE->appendToOutput("[DAP] Program terminated", "General", Win32IDE::OutputSeverity::Info);
 }
 
 void Win32IDE_DAPServer::broadcastOutput(const std::string& text, const std::string& category)
