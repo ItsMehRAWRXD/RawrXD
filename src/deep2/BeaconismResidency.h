@@ -161,29 +161,23 @@ public:
         return true;
     }
 
-    // G12: mark a reservation's GPU transfer/dispatch as in flight. A pending
-    // block is never reclaimed until complete() is called (completion-driven
-    // reclamation), so releasing the host reference cannot free a buffer the
-    // GPU is still reading.
+    // Legacy entry points cannot authenticate a completion to the correct
+    // residency generation. A late callback for an old incarnation could
+    // clear 'pending' on a newer GPU dispatch for the SAME BlockId.
+    //
+    // Fail closed: callers must carry the epoch returned by admit() and use
+    // setPendingGeneration()/completeGeneration(). This intentionally rejects
+    // both legacy begin and legacy complete; accepting begin without a way to
+    // safely complete it would strand a live GPU reservation indefinitely.
     bool setPending(const BlockId& id, bool p) {
-        std::lock_guard<std::mutex> lk(mu_);
-        auto it = resident_.find(id);
-        if (it == resident_.end()) return false;
-        if (p && (!it->second.refcount || it->second.pending ||
-            (it->second.device >= 0 && devices_[it->second.device].quarantined))) return false;
-        it->second.pending = p;
-        if (!p) enforceBudgetsLocked();
-        return true;
+        (void)id; (void)p;
+        return false;
     }
 
-    // G12: GPU completion for a reservation. Clears the pending flag and, if no
-    // consumer references remain, enforces budgets (reclaim under pressure).
     void complete(const BlockId& id) {
-        std::lock_guard<std::mutex> lk(mu_);
-        auto it = resident_.find(id);
-        if (it == resident_.end()) return;
-        it->second.pending = false;
-        enforceBudgetsLocked();
+        (void)id;
+        // A generation-free completion is not evidence of a retired GPU fence.
+        // Do not mutate pending state, LRU, bytes, or owner lifetime.
     }
 
     bool setPendingGeneration(const BlockId& id, uint64_t generation) {
