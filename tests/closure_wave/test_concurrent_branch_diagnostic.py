@@ -115,5 +115,37 @@ class GitOverlapTest(unittest.TestCase):
                               '--head', 'proposed', '--expect-sha', 'base=bad'])
         self.assertEqual(status, 2)
 
+
+    def test_peer_to_peer_intersection_is_reported(self):
+        run(self.repo, 'branch', 'second-peer')
+        self.change('peer', 'shared.txt', 'peer content\\n')
+        self.change('second-peer', 'shared.txt', 'second content\\n')
+        report = module.inspect(self.repo, 'base', 'proposed',
+                                ['peer', 'second-peer'])
+        self.assertEqual(report['peer_intersections'][0]['overlap'], ['shared.txt'])
+
+    def test_integrated_head_is_identified(self):
+        self.change('proposed', 'other.txt', 'added\\n')
+        run(self.repo, 'checkout', '-q', 'base')
+        run(self.repo, 'merge', '--ff-only', 'proposed')
+        report = module.inspect(self.repo, 'base', 'proposed', [])
+        self.assertTrue(report['head_already_upstream'])
+        self.assertEqual(module.main(['--repo', str(self.repo), '--base', 'base',
+                          '--head', 'proposed', '--fail-on-integrated']), 3)
+
+    def test_nonintegrated_head_not_marked_duplicate(self):
+        self.change('proposed', 'other.txt', 'added\\n')
+        report = module.inspect(self.repo, 'base', 'proposed', [])
+        self.assertFalse(report['head_already_upstream'])
+
+    def test_peer_overlap_fails_strict_gate(self):
+        run(self.repo, 'branch', 'second-peer')
+        self.change('peer', 'shared.txt', 'first\\n')
+        self.change('second-peer', 'shared.txt', 'second\\n')
+        status = module.main(['--repo', str(self.repo), '--base', 'base',
+                '--head', 'proposed', '--peer', 'peer',
+                '--peer', 'second-peer', '--fail-on-overlap'])
+        self.assertEqual(status, 3)
+
 if __name__ == '__main__':
     unittest.main()
