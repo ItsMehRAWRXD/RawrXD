@@ -2213,7 +2213,8 @@ public:
             return false;
         }
         if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
-        const int assembled=fn(bytes,offset,spans);
+        int assembled=-1;
+        try { assembled=fn(bytes,offset,spans); } catch (...) { return false; }
         if(assembled<0) return false;
         leaseOut=assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
