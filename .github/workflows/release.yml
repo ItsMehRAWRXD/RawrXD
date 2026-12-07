@@ -317,21 +317,13 @@ jobs:
           unzip -l RawrXD-native-*.zip
           unzip RawrXD-native-*.zip
 
-      - name: Deploy to Staging Server
+      - name: Refuse unconfigured staging deployment
         shell: bash
         run: |
-          # This would typically deploy to a staging environment
-          echo "🚀 Deploying to staging environment..."
-          # Example: scp -r release_package_x64/* user@staging.example.com:/opt/rawr-ide/
-          echo "✅ Staging deployment complete"
-
-      - name: Run Smoke Tests
-        shell: bash
-        run: |
-          echo "🧪 Running smoke tests..."
-          # Verify executable runs
-          # Test basic functionality
-          echo "✅ Smoke tests passed"
+          echo "STAGING_DEPLOYMENT=NOT_CONFIGURED"
+          echo "A package extraction on the CI runner is not a deployed staging service."
+          echo "Deployment and remote smoke testing require a real configured target."
+          exit 1
 
       - name: Post Deployment Report
         shell: bash
@@ -367,22 +359,13 @@ jobs:
           name: release-x64
           path: ./artifacts
 
-      - name: Verify Production Readiness
+      - name: Enforce real production deployment prerequisites
         shell: bash
         run: |
-          echo "🔍 Verifying production readiness..."
-          echo "✅ All quality gates passed"
-          echo "✅ All tests passed"
-          echo "✅ Security scan passed"
-          echo "✅ Performance baseline verified"
-
-      - name: Deploy to Production
-        shell: bash
-        run: |
-          echo "🚀 Deploying to production environment..."
-          # This would typically deploy to production servers
-          # Example: deploy.sh production
-          echo "✅ Production deployment complete"
+          echo "PRODUCTION_DEPLOYMENT=NOT_CONFIGURED"
+          echo "No real target, signed runtime receipt, or GPU acceptance evidence is"
+          echo "provided by this workflow. An echo-only success is prohibited."
+          exit 1
 
       - name: Post Deployment Notification
         uses: actions/github-script@v7
