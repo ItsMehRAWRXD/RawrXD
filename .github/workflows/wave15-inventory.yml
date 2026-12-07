@@ -1,0 +1,24 @@
+name: Wave 15 master-linked 300-target inventory
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/wave15_batches_81_100_300_evidence_rotation_20261207.md'
+      - 'scripts/closure/validate_wave15_inventory.py'
+      - 'tests/closure_wave/test_wave15_inventory.py'
+      - '.github/workflows/wave15-inventory.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'docs/closure/wave15_batches_81_100_300_evidence_rotation_20261207.md'
+      - 'scripts/closure/validate_wave15_inventory.py'
+      - 'tests/closure_wave/test_wave15_inventory.py'
+      - '.github/workflows/wave15-inventory.yml'
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all 300 checkpoints against authoritative 465 target master
+        run: python3 scripts/closure/validate_wave15_inventory.py
+      - name: Run positive and negative validation controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave15_inventory.py -v

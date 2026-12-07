@@ -110,6 +110,25 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
                     ($characteristics -band 0x2000) -ne 0) {
                     throw 'selected executable is not an executable PE image'
                 }
+                # Validate the complete optional header and a supported Win32
+                # subsystem. Some historical IDE variants are console-hosted,
+                # so retain support for GUI(2) and Console(3) executables.
+                $sectionCount=[BitConverter]::ToUInt16($pe,6)
+                $optionalBytes=[BitConverter]::ToUInt16($pe,20)
+                if ($sectionCount -lt 1 -or $sectionCount -gt 96 -or
+                    $optionalBytes -lt 70 -or
+                    [int64]$peOffset + 24 + $optionalBytes -gt $stream.Length) {
+                    throw 'invalid or truncated PE section/optional header'
+                }
+                [void]$stream.Seek(([int64]$peOffset+24+68),[IO.SeekOrigin]::Begin)
+                $subsystemBytes=[byte[]]::new(2)
+                if ($stream.Read($subsystemBytes,0,2) -ne 2) {
+                    throw 'missing PE subsystem'
+                }
+                $subsystem=[BitConverter]::ToUInt16($subsystemBytes,0)
+                if ($subsystem -ne 2 -and $subsystem -ne 3) {
+                    throw 'unsupported PE subsystem'
+                }
             } finally {
                 $stream.Dispose()
             }

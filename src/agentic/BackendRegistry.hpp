@@ -73,7 +73,11 @@ constexpr std::string_view ToString(BackendId id) noexcept {
 }
 
 constexpr std::string_view ToString(EngineKind e) noexcept {
-    return e == EngineKind::Deep2 ? "deep2" : "ollama";
+    switch (e) {
+        case EngineKind::Deep2: return "deep2";
+        case EngineKind::Ollama: return "ollama";
+    }
+    return "unknown";
 }
 
 constexpr std::string_view ToString(Health h) noexcept {
@@ -165,11 +169,16 @@ inline std::string SerializeSelection(const BackendSelection& s) {
 
 inline std::optional<BackendSelection> DeserializeSelection(std::string_view text) {
     std::optional<BackendSelection> parsed;
+    bool sawStrata = false, sawInt8 = false, sawFallback = false;
     std::size_t pos = 0;
     while (pos <= text.size()) {
         const std::size_t comma = text.find(',', pos);
         const std::string_view token =
             text.substr(pos, comma == std::string_view::npos ? std::string_view::npos : comma - pos);
+        // Empty fields (including trailing commas) cannot be a valid persisted
+        // backend contract. Reject duplicate flags rather than silently
+        // inheriting unknown or ambiguous user intent.
+        if (token.empty()) return std::nullopt;
         if (pos == 0) {
             const auto id = ParseBackendId(token);
             if (!id) return std::nullopt;
@@ -177,20 +186,27 @@ inline std::optional<BackendSelection> DeserializeSelection(std::string_view tex
             parsed->selected = *id;
             parsed->engine = (*id == BackendId::Ollama) ? EngineKind::Ollama : EngineKind::Deep2;
         } else if (token == "strata=1") {
-            if (!parsed || parsed->selected != BackendId::Strata) return std::nullopt;
+            if (!parsed || parsed->selected != BackendId::Strata || sawStrata) return std::nullopt;
+            sawStrata = true;
             parsed->strataExpertResidency = true;
         } else if (token == "int8kv=1") {
-            if (!parsed || parsed->selected != BackendId::Strata) return std::nullopt;
+            if (!parsed || parsed->selected != BackendId::Strata || sawInt8) return std::nullopt;
+            sawInt8 = true;
             parsed->strataInt8KVCache = true;
         } else if (token == "fallback=1") {
-            if (!parsed) return std::nullopt;
+            if (!parsed || sawFallback) return std::nullopt;
+            sawFallback = true;
             parsed->allowFallback = true;
-        } else if (!token.empty()) {
+        } else {
             return std::nullopt;
         }
         if (comma == std::string_view::npos) break;
         pos = comma + 1;
     }
+    // KV compression is a Strata execution option, not an alternative to
+    // enabling the required expert-residency runtime.
+    if (parsed && parsed->strataInt8KVCache && !parsed->strataExpertResidency)
+        return std::nullopt;
     return parsed;
 }
 

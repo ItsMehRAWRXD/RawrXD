@@ -40,6 +40,26 @@ try {
     [IO.File]::WriteAllBytes($fake,$coff)
     & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
     if ($LASTEXITCODE -ne 3) { throw "DLL substituted for EXE was accepted: $LASTEXITCODE" }
+    # Build a superficially valid PE header with an unsupported subsystem.
+    [Array]::Copy([BitConverter]::GetBytes([uint16]2),0,$coff,150,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]1),0,$coff,134,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]240),0,$coff,148,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]1),0,$coff,220,2)
+    [IO.File]::WriteAllBytes($fake,$coff)
+    & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 3) { throw "unsupported PE subsystem accepted: $LASTEXITCODE" }
+    # A truncated optional header must be denied before Windows starts it.
+    [Array]::Copy([BitConverter]::GetBytes([uint16]2),0,$coff,220,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]32),0,$coff,148,2)
+    [IO.File]::WriteAllBytes($fake,$coff)
+    & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 3) { throw "short optional header accepted: $LASTEXITCODE" }
+    # An otherwise plausible image with no executable sections is invalid.
+    [Array]::Copy([BitConverter]::GetBytes([uint16]240),0,$coff,148,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]0),0,$coff,134,2)
+    [IO.File]::WriteAllBytes($fake,$coff)
+    & $hostExe -NoProfile -File $launcher -Mode ide -BuildDir $build 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 3) { throw "zero-section PE accepted: $LASTEXITCODE" }
     Write-Host 'ORIGINAL_LAUNCHER_INVALID_BINARY=PASS'
     exit 0
 } finally {

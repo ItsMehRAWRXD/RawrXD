@@ -26,6 +26,11 @@ int main() {
         Chk(!unopened.readLogicalRange(0,0,nullptr,error),"unopened host range rejected");
         Chk(!unopened.decodeRangeToDevice(0,0,spans),"unopened device range rejected");
         Chk(!unopened.decodeRangeToDevice(UINT64_MAX,2,spans)&&spans.empty(),"invalid range returns no device leases");
+        spans.push_back({101, 0, 1});
+        Chk(!unopened.decodeRangeToDevice(0,0,spans) &&
+            spans.size()==1 && spans[0].lease==101,
+            "invalid device range cannot discard caller-owned lease");
+        spans.clear();
         Chk(unopened.prefetchRange(UINT64_MAX,2)==0,"invalid prefetch range returns no blocks");
     }
     // RLE and LZ are streaming readers: aliasing their encoded input with the
