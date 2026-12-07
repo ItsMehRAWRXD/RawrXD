@@ -405,7 +405,7 @@ void Win32IDE_DAPServer::handleLaunch(DAPClientState& client, const DAP::Request
     std::string program = req.arguments.value("program", "");
     std::vector<std::string> args = req.arguments.value("args", std::vector<std::string>());
     std::string cwd = req.arguments.value("cwd", "");
-    bool stopOnEntry = req.arguments.value("stopOnEntry", false);
+    const bool stopOnEntry = req.arguments.value("stopOnEntry", false);
 
     if (!m_parentIDE || program.empty()) {
         sendResponse(client, req.seq, false, {}, "Launch requires a program and active IDE");
@@ -419,7 +419,11 @@ void Win32IDE_DAPServer::handleLaunch(DAPClientState& client, const DAP::Request
                      "Requested DAP program does not match the IDE debug target");
         return;
     }
-    (void)args; (void)cwd; (void)stopOnEntry;
+    if (!args.empty() || !cwd.empty() || stopOnEntry) {
+        sendResponse(client, req.seq, false, {},
+                     "Native IDE launch path does not support DAP args/cwd/stopOnEntry overrides");
+        return;
+    }
     m_parentIDE->startDebugging();
     if (!m_parentIDE->isDebugActive()) {
         sendResponse(client, req.seq, false, {}, "Native debugger failed to start");
