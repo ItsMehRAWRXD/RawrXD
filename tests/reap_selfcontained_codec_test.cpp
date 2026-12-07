@@ -306,6 +306,18 @@ int main() {
         std::remove((noBlocks + ".bin").c_str());
     }
 
+    // Empty package basenames must not access implicit .idx/.bin files.
+    {
+        StreamingEncoder rejectedEncoder;
+        Chk(!rejectedEncoder.open(""), "reject empty encoder package basename");
+        Chk(rejectedEncoder.idx == nullptr && rejectedEncoder.bin == nullptr,
+            "empty encoder path never opens file handles");
+        StreamingDecoder rejectedDecoder;
+        Chk(!rejectedDecoder.open(""), "reject empty decoder package basename");
+        Chk(rejectedDecoder.idx == nullptr && rejectedDecoder.bin == nullptr,
+            "empty decoder path never opens file handles");
+    }
+
     // Resource-owning stream handles must never be copied or leaked.
     static_assert(!std::is_copy_constructible<StreamingEncoder>::value, "encoder ownership must be unique");
     static_assert(!std::is_copy_assignable<StreamingEncoder>::value, "encoder ownership must be unique");
