@@ -7,8 +7,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not [IO.Path]::IsPathRooted($BuildDir)) { $BuildDir = Join-Path $PSScriptRoot $BuildDir }
-$names = if ($Mode -eq 'ide') { @('RawrXD-Chromatic.exe','rawrxd.exe') } else { @('rawrxd_cli.exe','rawr.exe') }
-$dirs = @((Join-Path $BuildDir "bin/$Configuration"), (Join-Path $BuildDir $Configuration), (Join-Path $BuildDir 'bin'), $BuildDir)
+$names = if ($Mode -eq 'ide') { @('RawrXD-Win32IDE-Native-Ext.exe','RawrXD-Win32IDE-Native.exe','RawrXD-Win32IDE.exe','RawrXD-Chromatic.exe','rawrxd.exe') } else { @('rawrxd_cli.exe','rawr.exe') }
+$dirs = @((Join-Path $BuildDir "bin/$Configuration"), (Join-Path $BuildDir "bin-msvc/$Configuration"), (Join-Path $BuildDir "bin-clang/$Configuration"), (Join-Path $BuildDir $Configuration), (Join-Path $BuildDir 'bin'), (Join-Path $BuildDir 'bin-msvc'), (Join-Path $BuildDir 'bin-clang'), $BuildDir)
 foreach ($dir in $dirs) {
     foreach ($name in $names) {
         $candidate = Join-Path $dir $name
