@@ -374,7 +374,7 @@ struct Encoder {
         }
         // REPEAT: block is an integer number of copies of a shorter period.
         bool repeated = false;
-        for (uint32_t p = 1; p * 2 <= n; ++p) {
+        for (uint32_t p = 1; p <= n / 2; ++p) {
             if (n % p) continue;
             bool ok = true;
             for (uint32_t i = p; i < n; ++i) if (data[i] != data[i % p]) { ok = false; break; }
@@ -506,7 +506,7 @@ struct Encoder {
 // be represented by the requested encoding.  Production selection is unchanged.
 inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
     out.reset();
-    if (n == 0 && e != Enc::Zero) return false;
+    if (!data || n == 0) return false;
     BlockRec r; r.logicalOffset = 0; r.decodedBytes = n; r.payloadOffset = out.payload.size();
     switch (e) {
     case Enc::Zero:
@@ -517,7 +517,7 @@ inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
         out.payload.push_back(data[0]); r.enc = Enc::Constant; r.encodedBytes = 1; break;
     case Enc::Repeat: {
         uint32_t p = 0;
-        for (uint32_t cand = 1; cand * 2 <= n; ++cand) {
+        for (uint32_t cand = 1; cand <= n / 2; ++cand) {
             if (n % cand) continue;
             bool ok = true;
             for (uint32_t i = cand; i < n; ++i) if (data[i] != data[i % cand]) { ok = false; break; }
