@@ -352,4 +352,20 @@ bool OutOfCoreRuntime::beginStep(TensorId id,Backend b,size_t lookahead){if(auto
 bool OutOfCoreRuntime::endStep(TensorId id,Residency target){touch(id);return retireAfterExecution(id,target);}
 size_t OutOfCoreRuntime::runSequential(const std::vector<TensorId>&ids,Backend b,size_t lookahead,Residency target){size_t n=0;for(auto id:ids){if(!beginStep(id,b,lookahead)||!executePrepared(id))break;++n;if(!isPinned(id))endStep(id,target);}return n;}
 
+bool OutOfCoreRuntime::syncDeviceToRAM(TensorId id){return downloadDevice(id);}
+bool OutOfCoreRuntime::syncRAMToDevice(TensorId id){return uploadDevice(id);}
+bool OutOfCoreRuntime::syncDeviceToStorage(TensorId id){if(hasDeviceBuffer(id)&&!syncDeviceToRAM(id))return false;return flushDirty(id);}
+bool OutOfCoreRuntime::syncStorageToDevice(TensorId id){if(!loadTensor(id))return false;return syncRAMToDevice(id);}
+bool OutOfCoreRuntime::persistBeforeEvict(TensorId id){return !isDirty(id)||flushDirty(id);}
+bool OutOfCoreRuntime::safeEvict(TensorId id){if(isPinned(id)||!persistBeforeEvict(id))return false;return evict(id);}
+size_t OutOfCoreRuntime::safeEvictResidency(Residency r){auto ids=residentTensorIds(r);size_t n=0;for(auto id:ids)n+=safeEvict(id)?1:0;return n;}
+size_t OutOfCoreRuntime::safeEvictAll(){auto ids=tensorIds();size_t n=0;for(auto id:ids)n+=safeEvict(id)?1:0;return n;}
+bool OutOfCoreRuntime::invalidateDevice(TensorId id){return releaseDevice(id);}
+bool OutOfCoreRuntime::patchAndSync(TensorId id){if(!reapplyPatches(id))return false;if(hasDeviceBuffer(id)){invalidateDevice(id);return uploadDevice(id);}return true;}
+size_t OutOfCoreRuntime::patchAndSyncAll(){auto ids=tensorIds();size_t n=0;for(auto id:ids)n+=patchAndSync(id)?1:0;return n;}
+bool OutOfCoreRuntime::reloadAndPatch(TensorId id){if(!loadTensor(id))return false;return reapplyPatches(id);}
+size_t OutOfCoreRuntime::reloadAndPatchAll(){auto ids=tensorIds();size_t n=0;for(auto id:ids)n+=reloadAndPatch(id)?1:0;return n;}
+bool OutOfCoreRuntime::coherent(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.residency==Residency::VRAM)return bool(i->second.deviceBuffer);if(i->second.residency==Residency::NVMe)return i->second.descriptor.hasStorageBacking&&!i->second.dirty;return i->second.data.size()==i->second.descriptor.size;}
+size_t OutOfCoreRuntime::coherentCount()const{auto ids=tensorIds();size_t n=0;for(auto id:ids)n+=coherent(id)?1:0;return n;}
+
 } // namespace rawrxd
