@@ -26,15 +26,25 @@ def paths(repo, old, new):
         raise ValueError('git diff failed: ' + raw.stderr.decode('utf-8', 'replace'))
     return set(x.decode('utf-8', 'surrogateescape') for x in raw.stdout.split(b'\0') if x)
 
-def inspect(repo, base, head, peers):
+def inspect(repo, base, head, peers, expected=None):
+    expected = expected or {}
+
     base_sha = git(repo, 'rev-parse', '--verify', base + '^{commit}')
     head_sha = git(repo, 'rev-parse', '--verify', head + '^{commit}')
+    actual = {'base': base_sha, 'head': head_sha}
+    for ref in peers:
+        actual[ref] = git(repo, 'rev-parse', '--verify', ref + '^{commit}')
+    for ref, sha in expected.items():
+        if ref not in actual:
+            raise ValueError('Expected SHA refers to uninspected ref: ' + ref)
+        if actual[ref] != sha:
+            raise ValueError('Moving ref: ' + ref + ' was ' + sha + ', now ' + actual[ref])
     merge_base = git(repo, 'merge-base', base_sha, head_sha)
     proposed = paths(repo, merge_base, head_sha)
     concurrent_base_changes = paths(repo, merge_base, base_sha)
     details = []
     for peer in peers:
-        peer_sha = git(repo, 'rev-parse', '--verify', peer + '^{commit}')
+        peer_sha = actual[peer]
         shared_ancestor = git(repo, 'merge-base', base_sha, peer_sha)
         peer_changes = paths(repo, shared_ancestor, peer_sha)
         # Overlap is a warning, not equivalence of line-level conflicts.
@@ -56,10 +66,26 @@ def main(argv=None):
     p.add_argument('--head', required=True)
     p.add_argument('--peer', action='append', default=[])
     p.add_argument('--fail-on-overlap', action='store_true')
+    p.add_argument('--fail-on-stale', action='store_true',
+                   help='Return 3 if the proposed head does not contain the current base')
+    p.add_argument('--expect-sha', action='append', default=[], metavar='REF=SHA',
+                   help='Ref lease: abort if any checked ref moved from its previously inspected SHA')
     args = p.parse_args(argv)
     try:
-        report = inspect(args.repo, args.base, args.head, args.peer)
+        expected = {}
+        for item in args.expect_sha:
+            if '=' not in item:
+                raise ValueError('Expected ref lease must use REF=40-character-SHA')
+            ref, sha = item.rsplit('=', 1)
+            if not ref or len(sha) != 40 or any(c not in '0123456789abcdef' for c in sha):
+                raise ValueError('Expected ref lease must use REF=40-character-lowercase-SHA')
+            if ref in expected:
+                raise ValueError('Duplicate expected ref lease: ' + ref)
+            expected[ref] = sha
+        report = inspect(args.repo, args.base, args.head, args.peer, expected)
         print(json.dumps(report, indent=2, ensure_ascii=True))
+        if args.fail_on_stale and not report['head_is_up_to_date']:
+            return 3
         if args.fail_on_overlap and (report['base_overlap'] or
                                     any(p['overlap'] for p in report['peers'])):
             return 3
