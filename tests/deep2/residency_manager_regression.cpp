@@ -260,6 +260,9 @@ static void concurrent_telemetry() {
     }
     for (auto& t : threads) t.join();
     check(C::acquireCount.load() == n, "TELEM acquire");
+    check(C::acquiredBytes.load() == n * 64, "TELEM cumulative acquire bytes");
+    check(C::mappedBytesTotal.load() == n * 64, "TELEM cumulative map bytes");
+    check(C::releasedBytes.load() == n * 64, "TELEM cumulative release bytes");
     check(C::mapCount.load() == n, "TELEM map");
     check(C::remapCount.load() == n, "TELEM remap count");
     check(C::remapBytes.load() == n * 64, "TELEM cumulative remap bytes");
@@ -275,6 +278,8 @@ static void concurrent_telemetry() {
     C::Reset();
     check(C::remapBytes.load() == 0 && C::evictedBytes.load() == 0 &&
           C::unmappedBytes.load() == 0, "TELEM reset traffic");
+    check(C::acquiredBytes.load() == 0 && C::mappedBytesTotal.load() == 0 &&
+          C::releasedBytes.load() == 0, "TELEM reset lease traffic");
     check(C::layerCount.load() == 0 && C::totalLayerMs.load() == 0.0,
           "TELEM reset timing");
 }
@@ -298,6 +303,8 @@ static void telemetry_counters() {
     check(same.valid(), "K7 reuse");
     check(ResidencyCounters::remapCount.load() == 1, "K7 reuse does not remap");
     check(ResidencyCounters::acquireCount.load() == 2, "K7 reuse does acquire");
+    check(ResidencyCounters::acquiredBytes.load() == 8192, "K7 shared acquisition traffic");
+    check(ResidencyCounters::mappedBytesTotal.load() == 4096, "K7 reuse does not map bytes");
     same.release();
     a.release();
     check(ResidencyCounters::releaseCount.load() == 2, "K7 releases");
@@ -309,7 +316,12 @@ static void telemetry_counters() {
     check(ResidencyCounters::unmappedBytes.load() == 4096, "K7 unmap bytes separate");
     check(ResidencyCounters::mapCount.load() == 2, "K7 second mapping");
     b.release();
+    check(ResidencyCounters::acquiredBytes.load() == 12288, "K7 total acquisition traffic");
+    check(ResidencyCounters::releasedBytes.load() == 12288, "K7 balanced release traffic");
+    check(ResidencyCounters::mappedBytesTotal.load() == 8192, "K7 total map traffic");
     m.Shutdown();
+    check(ResidencyCounters::unmappedBytes.load() == ResidencyCounters::mappedBytesTotal.load(),
+          "K7 shutdown balances physical mapping traffic");
     ResidencyCounters::Reset();
 }
 
