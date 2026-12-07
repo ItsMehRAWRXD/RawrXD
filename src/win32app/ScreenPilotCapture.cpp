@@ -42,8 +42,8 @@ CaptureResult CaptureIdeWindow() {
         HGDIOBJ old = nullptr;
         ~CaptureResources() {
             if (memory && old && old != HGDI_ERROR) SelectObject(memory, old);
-            if (bitmap) DeleteObject(bitmap);
             if (memory) DeleteDC(memory);
+            if (bitmap) DeleteObject(bitmap);
             if (screen) ReleaseDC(nullptr, screen);
         }
     } gdi;
@@ -124,8 +124,8 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
         HGDIOBJ old = nullptr;
         ~CaptureResources() {
             if (memory && old && old != HGDI_ERROR) SelectObject(memory, old);
-            if (bitmap) DeleteObject(bitmap);
             if (memory) DeleteDC(memory);
+            if (bitmap) DeleteObject(bitmap);
             if (screen) ReleaseDC(nullptr, screen);
         }
     } gdi;
@@ -162,6 +162,9 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
     result.height = h;
     result.nonBlank = nonWhite > 64;
 
+    // BI_RGB does not define the high byte; WIC BGRA expects explicit alpha.
+    for (size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255;
+
     // Convert the UTF-8 path to a proper wide string (the previous
     // std::wstring(begin,end) cast corrupted any non-ASCII path).
     std::wstring wpath;
@@ -196,7 +199,7 @@ bool CaptureIdeWindowPng(const std::string& path, CaptureResult& result) {
         WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
         ok = SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->SetSize(w, h)) &&
              SUCCEEDED(frame->SetPixelFormat(&format)) && IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA) &&
-             SUCCEEDED(frame->WritePixels(h, w * 4, static_cast<UINT>(pixels.size()), pixels.data())) &&
+             SUCCEEDED(frame->WritePixels(h, static_cast<UINT>(static_cast<unsigned long long>(w) * 4ULL), static_cast<UINT>(pixels.size()), pixels.data())) &&
              SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
     }
     if (frame) frame->Release();
