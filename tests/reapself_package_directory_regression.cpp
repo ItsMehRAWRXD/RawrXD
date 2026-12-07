@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
@@ -189,6 +190,49 @@ bool packageWriterRoundTrip(const std::filesystem::path& path) {
         encoder.payload, encoder.records, error);
 }
 
+bool closeWaitsForActiveRead(const std::filesystem::path& path) {
+    std::vector<uint8_t> source(4096);
+    for (size_t i = 0; i < source.size(); ++i)
+        source[i] = static_cast<uint8_t>((i * 73u + i / 7u + 19u) & 0xffu);
+    std::vector<uint8_t> encoded;
+    Deep2::ReapSelf::EncodeEntropy(source.data(),
+        static_cast<uint32_t>(source.size()), encoded);
+    if (encoded.empty()) return false;
+    const Deep2::ReapSelf::BlockRec record{
+        0, 0, static_cast<uint32_t>(source.size()),
+        static_cast<uint32_t>(encoded.size()), 0,
+        Deep2::ReapSelf::Enc::Entropy
+    };
+    const std::vector<Deep2::ReapSelf::PackageTensorEntry> tensors{{"tensor", 0, 1}};
+    std::string error;
+    if (!Deep2::ReapSelf::PackageWriter::write(path.string(), R"({"tensors":[]})",
+            tensors, encoded, {record}, error)) return false;
+
+    Deep2::ReapSelf::PackageReader reader;
+    if (!reader.open(path.string(), error)) return false;
+    std::atomic<bool> decoderEntered{false};
+    reader.setGpuDecoder([&](const uint8_t*, size_t, uint8_t*, size_t) {
+        decoderEntered.store(true, std::memory_order_release);
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        return false; // exercise the verified CPU fallback while close is waiting
+    });
+    std::vector<uint8_t> decoded(source.size());
+    std::atomic<bool> readOk{false};
+    std::thread readThread([&] {
+        std::string localError;
+        readOk.store(reader.readLogicalRange(0, decoded.size(), decoded.data(), localError),
+                     std::memory_order_release);
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!decoderEntered.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::yield();
+    const bool entered = decoderEntered.load(std::memory_order_acquire);
+    reader.close(); // must wait for the active read's shared lifecycle lease
+    readThread.join();
+    return entered && readOk.load(std::memory_order_acquire) && decoded == source;
+}
+
 bool packageWriterCanonicalCatalog(const std::filesystem::path& path) {
     const uint8_t first = 0x12, second = 0x34;
     Deep2::ReapSelf::Encoder encoder;
@@ -357,6 +401,9 @@ int main() {
     check("writer-canonicalizes-tensor-directory-order",
           packageWriterCanonicalCatalog(canonicalWriterPath));
     { std::error_code ec; std::filesystem::remove(canonicalWriterPath, ec); }
+    const auto closeRacePath = root / (stem + "-close-race.reapsc");
+    check("close-waits-for-active-package-read", closeWaitsForActiveRead(closeRacePath));
+    { std::error_code ec; std::filesystem::remove(closeRacePath, ec); }
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
