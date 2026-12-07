@@ -324,9 +324,11 @@ size_t OutOfCoreRuntime::freeRAMBytes()const{std::lock_guard<std::mutex>l(mutex_
 size_t OutOfCoreRuntime::freeVRAMBytes()const{std::lock_guard<std::mutex>l(mutex_);return vramBudgetBytes_?vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_):SIZE_MAX;}
 bool OutOfCoreRuntime::reserveRAM(size_t b)const{return freeRAMBytes()>=b;}
 bool OutOfCoreRuntime::reserveVRAM(size_t b)const{return freeVRAMBytes()>=b;}
-bool OutOfCoreRuntime::admit(TensorId id,Backend b)const{size_t n=tensorSize(id);return n&&(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
+bool OutOfCoreRuntime::admit(TensorId id,Backend b)const{size_t n=additionalBytes(id,b);return hasTensor(id)&&(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
 size_t OutOfCoreRuntime::windowBytes(const std::vector<TensorId>&ids)const{size_t n=0;for(auto id:ids){const size_t bytes=tensorSize(id);if(bytes>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=bytes;}return n;}
-bool OutOfCoreRuntime::admitWindow(const std::vector<TensorId>&ids,Backend b)const{size_t n=windowBytes(ids);return b==Backend::GPU?reserveVRAM(n):reserveRAM(n);}
+size_t OutOfCoreRuntime::additionalBytes(TensorId id,Backend b)const{if(!hasTensor(id))return std::numeric_limits<size_t>::max();const auto r=residency(id);if((b==Backend::GPU&&r==Residency::VRAM)||(b==Backend::CPU&&r==Residency::RAM))return 0;return tensorSize(id);}
+size_t OutOfCoreRuntime::windowAdditionalBytes(const std::vector<TensorId>&ids,Backend b)const{size_t n=0;for(auto id:ids){const auto z=additionalBytes(id,b);if(z==std::numeric_limits<size_t>::max()||z>std::numeric_limits<size_t>::max()-n)return std::numeric_limits<size_t>::max();n+=z;}return n;}
+bool OutOfCoreRuntime::admitWindow(const std::vector<TensorId>&ids,Backend b)const{size_t n=windowAdditionalBytes(ids,b);return n!=std::numeric_limits<size_t>::max()&&(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
 std::vector<TensorId> OutOfCoreRuntime::lruOrder(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);std::vector<std::pair<uint64_t,TensorId>>p;for(auto&kv:tensors_)if(kv.second.residency==tier)p.push_back({kv.second.lastTouch,kv.first});std::sort(p.begin(),p.end());std::vector<TensorId>v;for(auto&x:p)v.push_back(x.second);return v;}
 std::vector<TensorId> OutOfCoreRuntime::dirtyTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(kv.second.dirty)v.push_back(kv.first);return v;}
 std::vector<TensorId> OutOfCoreRuntime::cleanTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(!kv.second.dirty)v.push_back(kv.first);return v;}
@@ -394,7 +396,7 @@ size_t OutOfCoreRuntime::flushAndEvictCleanFirst(size_t target){size_t freed=0;a
 size_t OutOfCoreRuntime::reclaimRAM(size_t target){return flushAndEvictCleanFirst(target);}
 size_t OutOfCoreRuntime::reclaimVRAM(size_t target){size_t freed=0;for(auto id:lruOrder(Residency::VRAM)){if(freed>=target)break;if(isPinned(id))continue;auto n=tensorSize(id);if(persistAndDemote(id,Residency::RAM))freed+=n;}return freed;}
 bool OutOfCoreRuntime::ensureBudgetFor(TensorId id,Backend b){auto n=tensorSize(id);if(!n)return false;if(b==Backend::CPU){if(canFitRAM(n))return true;reclaimRAM(n>freeRAMBytes()?n-freeRAMBytes():0);return canFitRAM(n);}if(canFitVRAM(n))return true;reclaimVRAM(n>freeVRAMBytes()?n-freeVRAMBytes():0);return canFitVRAM(n);}
-bool OutOfCoreRuntime::ensureWindowBudget(const std::vector<TensorId>&ids,Backend b){auto n=windowBytes(ids);if(b==Backend::CPU){if(reserveRAM(n))return true;reclaimRAM(n>freeRAMBytes()?n-freeRAMBytes():0);return reserveRAM(n);}if(reserveVRAM(n))return true;reclaimVRAM(n>freeVRAMBytes()?n-freeVRAMBytes():0);return reserveVRAM(n);}
+bool OutOfCoreRuntime::ensureWindowBudget(const std::vector<TensorId>&ids,Backend b){auto n=windowAdditionalBytes(ids,b);if(n==std::numeric_limits<size_t>::max())return false;if(b==Backend::CPU){if(reserveRAM(n))return true;reclaimRAM(n>freeRAMBytes()?n-freeRAMBytes():0);return reserveRAM(n);}if(reserveVRAM(n))return true;reclaimVRAM(n>freeVRAMBytes()?n-freeVRAMBytes():0);return reserveVRAM(n);}
 size_t OutOfCoreRuntime::reclaimForRAM(size_t n){return reclaimRAM(n);}
 size_t OutOfCoreRuntime::reclaimForVRAM(size_t n){return reclaimVRAM(n);}
 bool OutOfCoreRuntime::canPersist(TensorId id)const{return hasTensor(id)&&isStorageBacked(id)&&storageReady()&&validateStorageRange(id);}
@@ -440,7 +442,7 @@ bool OutOfCoreRuntime::ensureWindowRAM(const std::vector<TensorId>&v){for(auto i
 bool OutOfCoreRuntime::ensureWindowVRAM(const std::vector<TensorId>&v){for(auto id:v)if(!ensureVRAM(id))return false;return true;}
 bool OutOfCoreRuntime::ensureWindowNVMe(const std::vector<TensorId>&v){for(auto id:v)if(!ensureNVMe(id))return false;return true;}
 
-std::vector<TensorId> OutOfCoreRuntime::fitWindow(const std::vector<TensorId>&v,Backend b)const{std::vector<TensorId>o;size_t cap=maxWindowBytes(b),n=0;for(auto id:v){auto z=tensorSize(id);if(z>cap-n)break;o.push_back(id);n+=z;}return o;}
+std::vector<TensorId> OutOfCoreRuntime::fitWindow(const std::vector<TensorId>&v,Backend b)const{std::vector<TensorId>o;size_t cap=maxWindowBytes(b),n=0;for(auto id:v){auto z=additionalBytes(id,b);if(z==std::numeric_limits<size_t>::max()||z>cap-n)break;o.push_back(id);n+=z;}return o;}
 size_t OutOfCoreRuntime::fitWindowCount(const std::vector<TensorId>&v,Backend b)const{return fitWindow(v,b).size();}
 size_t OutOfCoreRuntime::maxWindowBytes(Backend b)const{return b==Backend::CPU?freeRAMBytes():freeVRAMBytes();}
 bool OutOfCoreRuntime::windowFits(const std::vector<TensorId>&v,Backend b)const{return windowBytes(v)<=maxWindowBytes(b);}
