@@ -8,7 +8,7 @@
 #include <span>
 #include <optional>
 #include <vector>
-#include <unordered_set>
+#include <unordered_map>
 #include <stop_token>
 namespace Deep2::ReapSelf::Completion {
 // N041: independent frequency oracle.
@@ -58,7 +58,7 @@ inline size_t batchPrefix(std::span<const EntropyRecord> records,uint64_t budget
                           size_t maxRecords) {
     size_t n=0;
     for(auto r:records) {
-        if(n==maxRecords||!r.decoded||r.encoded>budget||
+        if(n==maxRecords||!r.decoded||(r.entropy&&!r.encoded)||r.encoded>budget||
            r.decoded>budget-r.encoded)break;
         budget-=r.encoded;budget-=r.decoded;++n;
     }
@@ -116,20 +116,26 @@ RecordResult verifyRecord(EntropyRecord r,std::span<std::byte> cpu,
 }
 // N050: unique record coverage; prevents duplicate successes masking omissions.
 class EntropyCoverage {
-    std::unordered_set<uint64_t> pending_;
+    std::unordered_map<uint64_t,EntropyRecord> pending_;
     bool valid_=true;
     size_t expected_=0,entropy_=0;
 public:
     explicit EntropyCoverage(std::span<const EntropyRecord> records) {
         for(auto r:records){
-            if(!pending_.insert(r.id).second||!r.decoded)valid_=false;
+            if(!pending_.emplace(r.id,r).second||!r.decoded||(r.entropy&&!r.encoded))valid_=false;
             if(r.entropy)++entropy_;
         }
         expected_=records.size();
     }
     bool record(uint64_t id,const RecordResult& r) {
-        if(!r.passed||pending_.erase(id)!=1){valid_=false;return false;}
-        return true;
+        auto it=pending_.find(id);
+        if(it==pending_.end()||!r.passed||!r.difference.valid||r.difference.mismatches||
+           r.difference.bytes!=it->second.decoded||!r.candidate.completed||
+           r.candidate.bytes!=it->second.decoded||
+           (it->second.entropy&&(!r.candidate.gpuSubmitted||!r.candidate.gpuCompleted||r.candidate.cpuFallback))) {
+            valid_=false;return false;
+        }
+        pending_.erase(it);return true;
     }
     bool complete() const {return valid_&&expected_&&entropy_&&pending_.empty();}
 };
