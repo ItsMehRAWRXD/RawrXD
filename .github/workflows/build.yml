@@ -120,7 +120,7 @@ jobs:
         run: |
           $failed = @()
           if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
-          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_release_ledger_integrity.ps1')) {
+          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_startup_default_fallback.ps1','scripts/test_deep2_release_evidence.ps1','scripts/test_release_ledger_integrity.ps1')) {
             pwsh -NoProfile -File $script
             if ($LASTEXITCODE -ne 0) { $failed += $script }
           }
