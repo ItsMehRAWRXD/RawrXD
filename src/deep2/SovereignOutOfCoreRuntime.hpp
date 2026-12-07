@@ -131,6 +131,21 @@ public:
     bool ensureRAM(TensorId id);
     bool ensureVRAM(TensorId id);
     bool ensureNVMe(TensorId id);
+    std::size_t tensorCount() const;
+    std::size_t totalTensorBytes() const;
+    std::size_t largestTensorBytes() const;
+    TensorId largestTensor() const;
+    std::size_t cpuResidentCount() const;
+    std::size_t gpuResidentCount() const;
+    std::size_t nvmeResidentCount() const;
+    std::size_t storageBackedCount() const;
+    std::size_t dirtyCount() const;
+    bool storageReady() const;
+    std::uint64_t storageSize() const;
+    bool validateBudgets() const;
+    bool validateTensor(TensorId id) const;
+    bool validateStorageRange(TensorId id) const;
+    RuntimeStats recomputeStats() const;
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
