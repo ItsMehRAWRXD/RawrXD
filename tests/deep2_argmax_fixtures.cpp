@@ -133,6 +133,7 @@ bool RunBatch(VulkanCompute& gpu, const std::vector<std::vector<float>>& rows,
     }
 
     bool ok = gpu.UploadBuffer(sIn->buffer, in.data(), in.size() * sizeof(float));
+    if (!ok) std::printf("  FAIL: batch upload\n");
     ok = ok && gpu.DispatchArgmax(sIn->buffer, static_cast<uint32_t>(r), sIdx->buffer,
                                   sVal->buffer, batch);
     std::vector<uint32_t> idx(batch, 0xFFFFFFFFu);
@@ -157,7 +158,9 @@ void RunBatchFixture(VulkanCompute& gpu, const char* name,
     const bool ok = RunBatch(gpu, rows, got);
     std::printf("[%s] batch=%zu ok=%d\n", name, rows.size(), ok ? 1 : 0);
     Check(ok, "batch dispatch reported success");
-    if (!ok || got.size() != rows.size()) return;
+    if (!ok) return;
+    Check(got.size() == rows.size(), "batch result count matches input");
+    if (got.size() != rows.size()) return;
     for (size_t b = 0; b < rows.size(); ++b) {
         const ArgmaxResult ref = CpuArgmax(rows[b], rows[b].size());
         std::printf("  row %zu gpu=(%u,%g) ref=(%u,%g)\n", b, got[b].index,
@@ -282,7 +285,7 @@ int main() {
             gpu.AcquireQuantScratch(sizeof(uint32_t));
         VulkanCompute::QuantScratch* sVal =
             gpu.AcquireQuantScratch(sizeof(float));
-        bool rejected = true;
+        bool rejected = false;
         if (sIn && sIdx && sVal &&
             gpu.UploadBuffer(sIn->buffer, one.data(), sizeof(float))) {
             rejected = !gpu.DispatchArgmax(sIn->buffer, 0, sIdx->buffer, sVal->buffer, 1);
@@ -305,6 +308,7 @@ int main() {
             gpu.AcquireQuantScratch(sizeof(float));
         bool ok = sIn && sIdx && sVal &&
                   gpu.UploadBuffer(sIn->buffer, x.data(), x.size() * sizeof(float));
+        Check(ok, "reused-buffer setup succeeded");
         const ArgmaxResult ref = CpuArgmax(x, x.size());
         for (int rep = 0; ok && rep < 3; ++rep) {
             uint32_t idx = 0xFFFFFFFFu;
