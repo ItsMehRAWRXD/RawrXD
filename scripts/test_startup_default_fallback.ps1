@@ -46,6 +46,16 @@ try {
     if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $legacy) { throw 'historical build_ide fallback failed' }
     $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $explicit
     if ($LASTEXITCODE -ne 2) { throw 'explicit build root leaked historical build_ide fallback' }
+    $spaceRoot = Join-Path $fixtureRoot 'build with spaces'
+    $debugExe = Join-Path $spaceRoot 'bin/Debug/RawrXD-Win32IDE-Native.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $debugExe) -Force | Out-Null
+    [IO.File]::WriteAllText($debugExe, 'resolution-only')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $spaceRoot -Configuration Debug
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $debugExe) { throw 'space-containing debug root resolution failed' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $spaceRoot -Configuration Release
+    if ($LASTEXITCODE -ne 2) { throw 'Debug fixture incorrectly selected for Release' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir $spaceRoot -Configuration Debug
+    if ($LASTEXITCODE -ne 2) { throw 'IDE fixture incorrectly selected for CLI' }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {
