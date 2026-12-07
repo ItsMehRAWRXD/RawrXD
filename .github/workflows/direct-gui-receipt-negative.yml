@@ -1,0 +1,21 @@
+name: Direct GUI smoke receipt integrity negatives
+on:
+  pull_request:
+    paths:
+      - 'scripts/closure/verify_gui_smoke_receipt.py'
+      - 'tests/closure_wave/test_gui_smoke_receipt.py'
+      - '.github/workflows/direct-gui-receipt-negative.yml'
+  workflow_dispatch:
+jobs:
+  smoke-receipt-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Execute actual local Git/PE and redirect negative fixtures
+        run: python3 -m unittest discover -s tests/closure_wave -p test_gui_smoke_receipt.py -v
+      - name: Keep acceptance status honest
+        run: echo "Only documentary smoke integrity was verified; no real GUI or AMD GPU runtime certified."
