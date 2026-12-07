@@ -16,7 +16,8 @@ namespace SovereignAssembler {
 static const char* g_active_name = "scalar";
 static PerformanceStats g_stats{};
 
-FindDelimiterFn g_findNextDelimiter = nullptr;
+static const char* FindDelimiterScalar(const char* start, const char* end);
+FindDelimiterFn g_findNextDelimiter = &FindDelimiterScalar;
 
 const char* GetActiveKernelName() { return g_active_name; }
 
@@ -104,8 +105,10 @@ bool VerifyPEChecksum(const std::vector<uint8_t>& pe) {
     // Compute: sum of 16-bit little-endian words, fold, + file length.
     uint64_t sum = 0;
     size_t i = 0;
-    for (; i + 1 < pe.size(); i += 2)
+    for (; i + 1 < pe.size(); i += 2) {
+        if (i == csumOff || i == csumOff + 2) continue;
         sum += static_cast<uint64_t>(pe[i]) | (static_cast<uint64_t>(pe[i + 1]) << 8);
+    }
     if (i < pe.size()) sum += pe[i];
     while (sum >> 16) sum = (sum & 0xFFFFu) + (sum >> 16);
     sum = (sum & 0xFFFFu) + static_cast<uint64_t>(pe.size());
@@ -153,7 +156,9 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (line.empty()) continue;
         // Label?
         if (line.back() == ':') {
-            labels[line.substr(0, line.size()-1)] = code.size();
+            const std::string label = line.substr(0, line.size()-1);
+            if (labels.find(label) != labels.end()) { errorMsg = "duplicate label: " + label; return false; }
+            labels[label] = code.size();
             continue;
         }
         // Tokenize mnemonic + operands.
