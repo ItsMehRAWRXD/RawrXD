@@ -238,6 +238,30 @@ public:
         return true;
     }
 
+    // Generation-qualified consumer acquisition. A presence observation alone
+    // never authorizes physical access.
+    bool retainGeneration(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return false;
+        auto& e = it->second;
+        if (!generation || e.generation != generation || !e.refcount ||
+            e.refcount == std::numeric_limits<uint64_t>::max()) return false;
+        if (e.device >= 0 && devices_[e.device].quarantined) return false;
+        ++e.refcount;
+        return true;
+    }
+
+    bool releaseGeneration(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end() || !generation ||
+            it->second.generation != generation || !it->second.refcount) return false;
+        --it->second.refcount;
+        enforceBudgetsLocked();
+        return true;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
