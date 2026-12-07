@@ -986,6 +986,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
 # CMake target and the bat now share ONE definition of the build.
         src/deep2/generic_vulkan_matmul.cpp
 src/deep2/quant_dot_dispatch.cpp
+$<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -1057,6 +1058,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -1120,6 +1122,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -1171,6 +1174,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_greedy.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -1261,6 +1265,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_bench_tps.cpp" AND
         src/deep2/op_gdn.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
@@ -1322,6 +1327,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
@@ -1399,6 +1405,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
@@ -1450,6 +1457,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1500,6 +1508,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1524,6 +1533,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -1570,6 +1580,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1654,6 +1665,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1702,6 +1714,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -2348,6 +2361,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_d1_prefill_parity.cpp" AND EXISTS "${
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2414,6 +2428,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_spec_bench.cpp" AND EXISTS "${CMAKE_S
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2592,6 +2607,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_context_scaling.cpp" AND EXISTS "${CM
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2657,6 +2673,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -3007,6 +3024,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/deep2/op_gdn.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -3552,6 +3570,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_repair.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -3617,6 +3636,7 @@ if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/vulkan_compute.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -3670,6 +3690,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_prefill_parity.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -3765,6 +3786,7 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         # keep the policy definition in the same library so consumers do not need
         # executable-specific symbol injection.
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/QuantKernelRegistry.cpp
         # QuantKernelRegistry's real fallback/registration owners live in the
         # shared Deep2 asm_stubs translation unit.  Keep this dependency on
@@ -7150,6 +7172,7 @@ if(TARGET deep2_engine_lib)
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/op_linear.cpp
         src/deep2/quant_dot_dispatch.cpp
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp)
     target_link_libraries(ltt_tensor_invoke PRIVATE deep2_engine_lib)
