@@ -160,6 +160,7 @@ void ElasticResidencyManager::Shutdown() {
         shutdownRequested_.store(true, std::memory_order_release);
     }
     queueCv_.notify_all();
+    stateCv_.notify_all();  // unblock WaitHotReady on shutdown
     if (schedulerThread_.joinable()) schedulerThread_.join();
     // A passive manager can still accumulate speculative requests and an
     // active scheduler may leave pending work after a shutdown signal.
@@ -2031,24 +2032,30 @@ bool ElasticResidencyManager::WaitHotReady(const std::string& name,
                                            uint32_t timeoutMs) {
     auto t = FindTensor(name);
     if (!t) return false;
-    if (t->state.load() == ResidencyState::Hot) return true;
     const auto t0 = std::chrono::steady_clock::now();
     const auto deadline = t0 + std::chrono::milliseconds(timeoutMs);
     std::unique_lock<std::mutex> lock(tensorsMutex_);
-    while (t->state.load() != ResidencyState::Hot) {
-        if (stateCv_.wait_until(lock, deadline) == std::cv_status::timeout) {
-            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                std::chrono::steady_clock::now() - t0)
-                                .count();
-            future::NoteStallNs((uint64_t)ns);
-            return t->state.load() == ResidencyState::Hot;
-        }
-    }
+    const auto terminal = [&]() {
+        const auto state = t->state.load(std::memory_order_acquire);
+        return state == ResidencyState::Hot ||
+               state == ResidencyState::Failed ||
+               shutdownRequested_.load(std::memory_order_acquire) ||
+               !initialized_.load(std::memory_order_acquire);
+    };
+    // A failed load/upload cannot become Hot by waiting longer. Wake promptly
+    // on terminal failure or shutdown instead of holding a full timeout.
+    if (!terminal()) stateCv_.wait_until(lock, deadline, terminal);
+    const auto state = t->state.load(std::memory_order_acquire);
+    const bool ready =
+        state == ResidencyState::Hot && t->gpuData != nullptr &&
+        t->gpuBytes != 0 &&
+        initialized_.load(std::memory_order_acquire) &&
+        !shutdownRequested_.load(std::memory_order_acquire);
+    lock.unlock();
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    if (ns > 0) future::NoteStallNs((uint64_t)ns);
-    return true;
+                        std::chrono::steady_clock::now() - t0).count();
+    if (ns > 0) future::NoteStallNs(static_cast<uint64_t>(ns));
+    return ready;
 }
 
 // ============================================================================
