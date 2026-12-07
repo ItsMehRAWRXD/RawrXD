@@ -208,4 +208,20 @@ bool OutOfCoreRuntime::evictResidency(Residency tier){ std::lock_guard<std::mute
 bool OutOfCoreRuntime::hasBackend() const { std::lock_guard<std::mutex> l(mutex_);return backend_!=nullptr; }
 Backend OutOfCoreRuntime::backendType() const { std::lock_guard<std::mutex> l(mutex_);return backend_?backend_->type():Backend::CPU; }
 
+bool OutOfCoreRuntime::removeTensor(TensorId id){ std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.deviceBuffer&&backend_)backend_->release(i->second.deviceBuffer);ramUsed_-=std::min(ramUsed_,i->second.residency==Residency::RAM?i->second.descriptor.size:size_t(0));vramUsed_-=std::min(vramUsed_,i->second.residency==Residency::VRAM?i->second.descriptor.size:size_t(0));tensors_.erase(i);return true;}
+bool OutOfCoreRuntime::clearPatches(){std::lock_guard<std::mutex>l(mutex_);patches_.clear();return true;}
+bool OutOfCoreRuntime::patchExists(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);return patches_.find(id)!=patches_.end();}
+bool OutOfCoreRuntime::patchEnabled(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=patches_.find(id);return i!=patches_.end()&&i->second.enabled;}
+size_t OutOfCoreRuntime::patchSize(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=patches_.find(id);return i==patches_.end()?0:i->second.data.size();}
+TensorId OutOfCoreRuntime::patchTensor(PatchId id)const{std::lock_guard<std::mutex>l(mutex_);auto i=patches_.find(id);return i==patches_.end()?0:i->second.tensor;}
+size_t OutOfCoreRuntime::tensorCount()const{std::lock_guard<std::mutex>l(mutex_);return tensors_.size();}
+bool OutOfCoreRuntime::empty()const{std::lock_guard<std::mutex>l(mutex_);return tensors_.empty();}
+bool OutOfCoreRuntime::storageReady()const{std::lock_guard<std::mutex>l(mutex_);return storage_&&storage_->valid();}
+uint64_t OutOfCoreRuntime::storageSize()const{std::lock_guard<std::mutex>l(mutex_);return storage_?storage_->size():0;}
+bool OutOfCoreRuntime::loadFromStorage(TensorId id,uint64_t off){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!storage_||!storage_->valid())return false;return storage_->read(off,i->second.data.data(),i->second.data.size());}
+bool OutOfCoreRuntime::flushDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.deviceBuffer&&backend_){backend_->release(i->second.deviceBuffer);vramUsed_-=std::min(vramUsed_,i->second.descriptor.size);}i->second.deviceBuffer.reset();i->second.residency=Residency::RAM;return true;}
+bool OutOfCoreRuntime::promoteToGPU(TensorId id){return acquire(id,Backend::GPU).valid();}
+bool OutOfCoreRuntime::demoteToRAM(TensorId id){return flushDevice(id);}
+bool OutOfCoreRuntime::validateAccounting()const{std::lock_guard<std::mutex>l(mutex_);size_t r=0,v=0;for(auto&kv:tensors_){if(kv.second.residency==Residency::RAM)r+=kv.second.descriptor.size;if(kv.second.residency==Residency::VRAM)v+=kv.second.descriptor.size;}return r==ramUsed_&&v==vramUsed_;}
+
 } // namespace rawrxd
