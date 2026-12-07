@@ -2689,7 +2689,7 @@ static int selfContained(int argc, char** argv) {
                           << " detail=" << ex.what() << "\\n";
                 return 5;
             }
-            if (blockEncoder.recordCount != 1 ||
+            if (blockEncoder.records.size() != 1 ||
                 blockEncoder.records[0].decodedBytes != chunk ||
                 blockEncoder.records[0].payloadOffset > blockEncoder.payload.size() ||
                 blockEncoder.records[0].encodedBytes >
@@ -2927,7 +2927,9 @@ static int selfContained(int argc, char** argv) {
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
-    const uint64_t packageBytes = payloadBytes + recordCount * 29 + manifest["tensors"].size() * 32 + 64;
+    const uint64_t indexBytes = static_cast<uint64_t>(embeddedMetadata.size());
+    const uint64_t packageBytes = payloadBytes + recordCount * 29 +
+        manifest["tensors"].size() * 32 + indexBytes + 64;
     std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
               << "\",\"manifest\":" << json_quote(manifestPath)
               << ",\"package\":" << json_quote(output)
