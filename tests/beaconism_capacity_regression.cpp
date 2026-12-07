@@ -28,6 +28,42 @@ int main() {
     negative.blockedAt("BLOCK","phase","blocked");
     check(!negative.clean(),"blocked report fails");
     check(negative.blocked==1,"blocked diagnostic count");
+    rawrxd::BeaconLedger full;
+    check(!full.overflow && !full.invalidInput,"ledger initial flags");
+    rawrxd::RawrSeedCurrentPerformanceBeacons(full);
+    rawrxd::BeaconReport seeded;
+    rawrxd::RawrEvaluateBeaconism(full,seeded);
+    check(seeded.clean(),"seed fixture baseline");
+    char keys[256][24]{};
+    unsigned n=0;
+    while(full.count<256) {
+        std::snprintf(keys[n],sizeof(keys[n]),"extra_%u",n);
+        full.set(keys[n],"1"); ++n;
+    }
+    check(full.count==256,"ledger full");
+    check(!full.overflow,"ledger exact capacity");
+    full.set("MOUNT_SOLID","PASS");
+    check(full.count==256,"full ledger replacement");
+    check(!full.overflow,"replacement not overflow");
+    check(full.isTrue("MOUNT_SOLID"),"replacement readable");
+    full.set("extra_overflow","1");
+    check(full.overflow,"ledger overflow observed");
+    check(!full.has("extra_overflow"),"overflow not appended");
+    rawrxd::BeaconReport overflowReport;
+    rawrxd::RawrEvaluateBeaconism(full,overflowReport);
+    check(!overflowReport.clean(),"overflow fails evaluation");
+    check(overflowReport.illegal>0,"overflow diagnostic");
+    rawrxd::BeaconLedger invalid;
+    rawrxd::RawrSeedCurrentPerformanceBeacons(invalid);
+    invalid.set(nullptr,"1");
+    check(invalid.invalidInput,"null key marked");
+    invalid.set("","1");
+    check(!invalid.has(""),"empty key excluded");
+    invalid.set("bad",nullptr);
+    check(!invalid.has("bad"),"null value excluded");
+    rawrxd::BeaconReport invalidReport;
+    rawrxd::RawrEvaluateBeaconism(invalid,invalidReport);
+    check(!invalidReport.clean(),"invalid input fails evaluation");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }
