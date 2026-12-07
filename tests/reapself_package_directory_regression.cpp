@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -55,6 +56,18 @@ bool writePackage(const std::filesystem::path& path,
     out.flush();
     return static_cast<bool>(out);
 }
+bool writeTruncatedMetadata(const std::filesystem::path& path) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write("REAPSC", 6);
+    put32(out, 2);
+    put64(out, 32);
+    const std::array<char, 32> metadata{};
+    out.write(metadata.data(), static_cast<std::streamsize>(metadata.size()));
+    out.flush();
+    return static_cast<bool>(out);
+}
+
 bool opens(const std::filesystem::path& path, bool expected) {
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
@@ -216,6 +229,9 @@ int main() {
     for (auto& thread : claimers) thread.join();
     check("stats-snapshot-single-claim-under-concurrency", concurrentClaims.load() == 1);
 
+
+    check("write-truncated-metadata", writeTruncatedMetadata(path));
+    check("metadata-without-required-tensor-count-rejected", opens(path, false));
 
     check("write-valid", writePackage(path, {{"tensor", 0, 1}}, oneByte, oneRecord));
     check("valid-package-opens", opens(path, true));
