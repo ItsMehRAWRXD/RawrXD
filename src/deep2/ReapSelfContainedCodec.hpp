@@ -1022,8 +1022,17 @@ public:
             error = "unsupported REAPSELF header"; close(); return false;
         }
         const uint64_t packageBytes=fileSize();
-        if(metadataBytes>directoryBudget_||metadataBytes>packageBytes||
-           metadataBytes>SIZE_MAX){error="REAPSELF metadata budget exceeded";close();return false;}
+        const uint64_t metadataStart=tell();
+        // Prove that metadata AND the mandatory tensor-count field fit in the
+        // file before allocating metadataBytes.  Comparing metadataBytes with
+        // the whole file size alone allowed a truncated package to trigger a
+        // large allocation and only fail at the subsequent tensor-count read.
+        if(metadataStart==UINT64_MAX||metadataStart>packageBytes||
+           packageBytes-metadataStart<sizeof(uint32_t)||
+           metadataBytes>packageBytes-metadataStart-sizeof(uint32_t)||
+           metadataBytes>directoryBudget_||metadataBytes>SIZE_MAX){
+            error="REAPSELF metadata extent or budget invalid";close();return false;
+        }
         uint64_t directoryUsed=metadataBytes;
         try { metadata_.resize(static_cast<size_t>(metadataBytes)); }
         catch (...) { error="REAPSELF metadata allocation failed";close();return false; }
