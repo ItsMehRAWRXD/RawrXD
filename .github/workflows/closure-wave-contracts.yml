@@ -10,6 +10,13 @@ on:
       - 'src/deep2/Deep2IDEIntegration.hpp'
       - 'src/deep2/Deep2ProductionManifest.json'
       - 'tests/closure_wave/**'
+      - 'STARTUP.ps1'
+      - 'STARTUP.bat'
+      - 'Launch-RawrXD.ps1'
+      - 'src/deep2/ArchCertAuthority.hpp'
+      - 'tools/release/Verify-PortableRelease.ps1'
+      - 'scripts/test_native_launcher_resolution.ps1'
+      - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
       - 'tests/beaconism_capacity_regression.cpp'
@@ -23,6 +30,13 @@ on:
     paths:
       - 'src/deep2/**'
       - 'tests/closure_wave/**'
+      - 'STARTUP.ps1'
+      - 'STARTUP.bat'
+      - 'Launch-RawrXD.ps1'
+      - 'src/deep2/ArchCertAuthority.hpp'
+      - 'tools/release/Verify-PortableRelease.ps1'
+      - 'scripts/test_native_launcher_resolution.ps1'
+      - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
       - 'tests/beaconism_capacity_regression.cpp'
@@ -57,6 +71,12 @@ jobs:
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Exercise historical launcher discovery
+        shell: pwsh
+        run: ./scripts/test_native_launcher_resolution.ps1
+      - name: Exercise release revision and inventory controls
+        shell: pwsh
+        run: ./scripts/test_release_ledger_integrity.ps1
       - name: Verify certification remains held without receipts
         shell: pwsh
         run: |
