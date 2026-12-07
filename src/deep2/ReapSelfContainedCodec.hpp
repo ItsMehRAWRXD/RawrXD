@@ -2225,6 +2225,7 @@ public:
     // G07: reconstruct an Entropy block directly into a device-resident lease
     // (no mandatory host readback), for direct quantized-kernel consumption.
     bool decodeIntoDevice(uint64_t i, int& leaseOut) {
+        std::shared_lock<std::shared_mutex> lifecycle(lifecycleMutex_);
         leaseOut = -1;
         if(!file_ || !gpuLeaseRelease_) return false;
         const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
