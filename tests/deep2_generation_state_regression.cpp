@@ -44,6 +44,9 @@ int main() {
     check(kv.position == 23 && kv.keyCount == 24, "failed cache set retains prior state");
     check(kv.set(limit - 1), "last representable cache position");
     check(kv.keyCount == limit, "last representable key count");
+    kv.reset();
+    check(kv.position == 0 && kv.keyCount == 0,
+          "KV cache unload clears stale key count");
     std::printf("DEEP2_GENERATION_STATE_FAIL=%d\n", fail);
     return fail ? 1 : 0;
 }
