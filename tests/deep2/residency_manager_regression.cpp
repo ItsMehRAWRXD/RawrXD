@@ -714,7 +714,46 @@ static void backing_path_identity() {
     check(m.GetOpenBackingFileCount() == 0 && m.GetRegisteredBytes() == 0, "SHARD shutdown releases streams");
 }
 
+static void shared_file_streams() {
+    namespace fs=std::filesystem;
+    const auto dir=fs::temp_directory_path()/("rawrxd-shared-stream-"+std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    if(!fs::create_directory(dir)) { check(false,"SHARE fixture directory"); return; }
+    struct Cleanup { fs::path p; ~Cleanup(){std::error_code ec;fs::remove_all(p,ec);} } cleanup{dir};
+    const auto p=(dir/"weights.bin").string(), q=(dir/"second.bin").string();
+    std::array<unsigned char,8192> data{};
+    data.fill(51); data[4096]=92;
+    for(const auto& name:{p,q}) {
+        std::ofstream out(name,std::ios::binary);
+        out.write(reinterpret_cast<const char*>(data.data()),data.size());
+        if(!out) { check(false,"SHARE fixture write"); return; }
+    }
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes=8192;
+    check(m.Initialize(cfg),"SHARE initialize");
+    check(m.GetOpenBackingFileCount()==0,"SHARE initially zero");
+    check(m.RegisterFileTensor("a",p,0,4096),"SHARE first");
+    check(m.GetOpenBackingFileCount()==1,"SHARE one stream");
+    check(m.RegisterFileTensor("b",p,4096,4096),"SHARE second");
+    check(m.GetOpenBackingFileCount()==1,"SHARE reused stream");
+    check(!m.RegisterFileTensor("bad",p,8192,1),"SHARE EOF rejected");
+    check(m.GetOpenBackingFileCount()==1,"SHARE rejection no stream");
+    check(m.RegisterFileTensor("c",q,0,4096),"SHARE other path");
+    check(m.GetOpenBackingFileCount()==2,"SHARE two streams");
+    auto a=m.AcquireLease("a"), b=m.AcquireLease("b");
+    check(a.valid() && static_cast<unsigned char*>(a.data())[0]==51,"SHARE first bytes");
+    check(b.valid() && static_cast<unsigned char*>(b.data())[0]==92,"SHARE second bytes");
+    a.release(); b.release();
+    m.Reset();
+    check(m.GetOpenBackingFileCount()==2,"SHARE reset retains streams");
+    auto again=m.AcquireLease("b");
+    check(again.valid() && static_cast<unsigned char*>(again.data())[0]==92,"SHARE seek after reset");
+    again.release(); m.Shutdown();
+    check(m.GetOpenBackingFileCount()==0,"SHARE shutdown closes streams");
+}
+
 int main() {
+    shared_file_streams();
     owned_source_contract();
     cancellation_contract();
     owned_source_lifetime();
