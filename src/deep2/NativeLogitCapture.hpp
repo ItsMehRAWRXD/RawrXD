@@ -144,7 +144,8 @@ private:
 
 class CaptureReader final {
 public:
-    explicit CaptureReader(const std::filesystem::path& path) : stream_(path, std::ios::binary) {
+    explicit CaptureReader(const std::filesystem::path& path)
+        : sourcePath_(path), stream_(path, std::ios::binary) {
         std::uint32_t magic = 0;
         std::uint32_t version = 0;
         if (!ReadU32(stream_, magic) || !ReadU32(stream_, version) ||
@@ -166,7 +167,19 @@ public:
         ready_ = static_cast<bool>(stream_);
     }
 
+    // A capture is evidence from one data source. Two file handles pointing
+    // at the same inode/file ID, including via hard links or symlinks, are
+    // NOT independent reference/native evidence. An identity lookup error
+    // also fails closed instead of silently permitting a self-comparison.
+    bool SharesSourceWith(const CaptureReader& other) const noexcept {
+        if (sourcePath_.empty() || other.sourcePath_.empty()) return true;
+        std::error_code error;
+        const bool same = std::filesystem::equivalent(sourcePath_, other.sourcePath_, error);
+        return static_cast<bool>(error) || same;
+    }
+
     bool Ready() const noexcept { return ready_; }
+    const std::filesystem::path& SourcePath() const noexcept { return sourcePath_; }
     std::uint32_t Vocabulary() const noexcept { return vocabulary_; }
     std::uint32_t Positions() const noexcept { return positions_; }
     std::uint32_t FramesRead() const noexcept { return read_; }
@@ -204,6 +217,7 @@ public:
     }
 
 private:
+    std::filesystem::path sourcePath_;
     std::ifstream stream_;
     LogitFrame scratch_;
     std::uint32_t vocabulary_ = 0;

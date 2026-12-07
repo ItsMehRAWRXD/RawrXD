@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 foreach(test_name IN ITEMS
     deep2_utf8_scalar_regression
+    deep2_tokenizer_audit_regression
     deep2_logits_audit_regression
     deep2_generation_state_regression
     deep2_adapter_identity_regression
@@ -35,6 +36,8 @@ add_executable(arch_witness_regression
     "${RAWRXD_REPO_ROOT}/src/deep2/ArchCertAuthority.cpp"
     "${RAWRXD_REPO_ROOT}/src/deep2/MlaCertAuthority.cpp")
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+# Thread-local architecture/MLA witnesses must not leak across workers.
+target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
 # Per-worker architecture/MLA isolation regression uses real C++ threads.
 target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
@@ -159,8 +162,21 @@ add_test(NAME reap_package_beaconism_scope_regression
     COMMAND reap_package_beaconism_scope_regression)
 set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)
 
+# Consolidated exact-tokenizer/model-provenance regressions from #179/#181.
+add_executable(model_provenance_regression model_provenance_regression.cpp)
+target_include_directories(model_provenance_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME model_provenance_regression COMMAND model_provenance_regression)
 # Tokenizer audit must compare all bytes, not accept nonempty/prefix matches.
 add_executable(deep2_tokenizer_audit_regression
     "${RAWRXD_REPO_ROOT}/tests/deep2_tokenizer_audit_regression.cpp")
 target_include_directories(deep2_tokenizer_audit_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME deep2_tokenizer_audit_regression COMMAND deep2_tokenizer_audit_regression)
+
+# Isolated Wave 13 extraction from the conflicted six-ledger PR #151.
+# The portable test must compile the actual planner/cost-cut translation units.
+add_executable(deep2_multi_gpu_plan_invariants
+    "${RAWRXD_REPO_ROOT}/tests/deep2_multi_gpu_plan_invariants.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpuLayerPlan.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpu_CostCut.cpp")
+target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_multi_gpu_plan_invariants COMMAND deep2_multi_gpu_plan_invariants)

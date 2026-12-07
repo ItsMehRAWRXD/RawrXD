@@ -1,11 +1,15 @@
 #pragma once
 
 #include "Deep2Quantization.hpp"
-#include "Deep2MatrixWrapper.hpp"
-#include <windows.h>
+#include "Deep2MoeRoutePlan.hpp"
+#include <cstdint>
+#include <stdexcept>
 #include <vector>
-#include <iostream>
 
+// Legacy prototype. The original implementation picked experts 4 and 12
+// regardless of token contents, and Deep2MatrixWrapper consumed packed
+// activation bytes from expert weights rather than tokenActivations. That path
+// cannot establish model-specific MoE numerical correctness.
 class Deep2MoeRouter {
 public:
     struct ExpertConfig {
@@ -14,51 +18,31 @@ public:
         uint32_t hiddenDimension = 8192;
     };
 
-    /**
-     * Inspects token activations, isolates active expert paths, and schedules data transfers.
-     */
-    static void RouteTokenMoE(
+    // Real gate logits must come from the model's router projection. This
+    // selection helper validates scores and provides stable top-K/weights;
+    // it is NOT a substitute for expert execution or Vulkan parity.
+    static std::vector<Deep2::Moe::SelectedExpert> SelectExperts(
+        const float* modelRouterLogits, const ExpertConfig& cfg) {
+        return Deep2::Moe::SelectExpertsFromScores(
+            modelRouterLogits, cfg.totalExperts, cfg.topK);
+    }
+
+    // Backward-compatible signature retained to allow explicit detection of
+    // unsupported callers. No router weights or model-derived gating scores
+    // are passed through this ABI. A fabricated "successful" expert result
+    // would be a false inference certification, so block it completely.
+    [[noreturn]] static void RouteTokenMoE(
         const float* tokenActivations,
         const Deep2Quantization::QuantizedBlock512* expertWeights,
         float* outActivations,
         const ExpertConfig& cfg)
     {
-        // Suppress unused parameter warning for tokenActivations in this prototype
         (void)tokenActivations;
-
-        // 1. Evaluate gating mechanics
-        uint32_t expertIdx0 = 4;  
-        uint32_t expertIdx1 = 12; 
-
-        // 2. Compute Top-1 Expert
-        uint64_t expertOffset0 = static_cast<uint64_t>(expertIdx0) * (cfg.hiddenDimension * cfg.hiddenDimension / 512);
-        Deep2MatrixWrapper::ComputeAsymmetricLayerGEMV(
-            &expertWeights[expertOffset0],
-            cfg.hiddenDimension,
-            cfg.hiddenDimension,
-            outActivations
-        );
-
-        // 3. Compute Top-2 Expert
-        uint64_t expertOffset1 = static_cast<uint64_t>(expertIdx1) * (cfg.hiddenDimension * cfg.hiddenDimension / 512);
-        
-        float* top2Buffer = static_cast<float*>(_aligned_malloc(cfg.hiddenDimension * sizeof(float), 64));
-        if (!top2Buffer) return;
-        
-        std::fill_n(top2Buffer, cfg.hiddenDimension, 0.0f);
-
-        Deep2MatrixWrapper::ComputeAsymmetricLayerGEMV(
-            &expertWeights[expertOffset1],
-            cfg.hiddenDimension,
-            cfg.hiddenDimension,
-            top2Buffer
-        );
-
-        // 4. Fusion loop
-        for (uint32_t i = 0; i < cfg.hiddenDimension; ++i) {
-            outActivations[i] += top2Buffer[i];
-        }
-
-        _aligned_free(top2Buffer);
+        (void)expertWeights;
+        (void)outActivations;
+        (void)cfg;
+        throw std::logic_error(
+            "DEEP2_MOE_UNSUPPORTED: legacy routing has no model gate projection "
+            "or token-conditioned expert GEMV; use a validated native MoE backend");
     }
 };

@@ -1,0 +1,29 @@
+name: Agentic workspace containment native regression
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'src/backend/AgenticWorkspacePath.h'
+      - 'src/backend/agentic_tools.cpp'
+      - 'tests/closure_wave/agentic_workspace_path_regression.cpp'
+      - 'tests/closure_wave/agentic_workspace_path/CMakeLists.txt'
+      - '.github/workflows/agentic-workspace-containment.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-agentic-workspace-path:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure path containment native regression
+        run: cmake -S tests/closure_wave/agentic_workspace_path -B build_agentic_workspace_path
+      - name: Compile actual production workspace path helper
+        run: cmake --build build_agentic_workspace_path --config Release
+      - name: Execute negative controls
+        run: ctest --test-dir build_agentic_workspace_path -C Release --output-on-failure

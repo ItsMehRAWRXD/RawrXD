@@ -1,4 +1,5 @@
 #pragma once
+#include "Deep2TokenizerRoundTrip.hpp"
 #include <cstddef>
 #include <string>
 
@@ -20,7 +21,8 @@ inline TokenizerAudit AuditTokenizerExact(Engine& e, const std::string& input) {
     a.encodeOk = !ids.empty();
     const std::string decoded = e.detokenize(ids);
     a.decodeOk = !decoded.empty();
-    a.roundTripOk = a.encodeOk && a.decodeOk && !input.empty() && decoded == input;
+    a.roundTripOk = a.encodeOk && a.decodeOk &&
+                    ExactTokenizerRoundTrip(input, decoded, ids.size());
     return a;
 }
 } // namespace Deep2

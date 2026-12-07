@@ -40,6 +40,9 @@ def check_contract(source: str) -> list[str]:
     # A policy test must inspect live statements rather than comments.
     recent_code = "\n".join(line.split("//", 1)[0] for line in recent.splitlines())
     save = body_of(source, "bool writeBinaryFileAtomically(")
+    # Required calls must appear in live statements; a comment that merely
+    # mentions CREATE_NEW must not satisfy the contract.
+    save_code = "\n".join(line.split("//", 1)[0] for line in save.splitlines())
     for required in ("RawrXD::NativeProfile::directory()", "recent_files.ini"):
         if required not in recent:
             errors.append(f"recent files not profile-scoped: {required}")
@@ -49,7 +52,7 @@ def check_contract(source: str) -> list[str]:
     for required in ("CREATE_NEW", "WriteFile(", "FlushFileBuffers(", "CloseHandle(",
                      "MoveFileExA(", "MOVEFILE_REPLACE_EXISTING",
                      "MOVEFILE_WRITE_THROUGH", "DeleteFileA("):
-        if required not in save:
+        if required not in save_code:
             errors.append(f"atomic save contract missing: {required}")
     if '".rawrxd-tmp"' in save:
         errors.append("fixed temporary filename allows concurrent save collision")

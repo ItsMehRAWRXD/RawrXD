@@ -56,6 +56,12 @@ struct ResidentEntry {
 };
 
 class ResidencyScheduler {
+    // A reservation token identifies one external allocation lifetime, not
+    // a tensor BlockId. It must never be reused after release.
+    struct ExternalReservation {
+        int device = -1;
+        size_t bytes = 0;
+    };
 public:
     // Budget reductions never invalidate pinned or in-flight reservations.
     bool configureHostBudget(size_t bytes) {
@@ -80,6 +86,52 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         DeviceBudget d; d.name = name; d.vramBytes = vramBytes; d.ramBytes = ramBytes;
         devices_.push_back(d);
+    }
+
+    // Reserve VRAM owned by other runtime components (KV, decoder scratch,
+    // command buffers or package caches) so tensor placement cannot ignore it.
+    // This is an accounting lease, not an actual GPU allocation or GPU fence.
+    // On any rejection the charge and generation remain unchanged.
+    bool reserveExternalDeviceBytes(int dev, size_t bytes, uint64_t* leaseOut) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (leaseOut) *leaseOut = 0;
+        if (!leaseOut || !bytes || dev < 0 ||
+            static_cast<size_t>(dev) >= devices_.size() ||
+            externalGeneration_ == (std::numeric_limits<uint64_t>::max)())
+            return false;
+        auto& d = devices_[static_cast<size_t>(dev)];
+        if (d.quarantined || d.vramUsed > d.vramBytes ||
+            bytes > d.vramBytes - d.vramUsed)
+            return false;
+        const uint64_t candidate = externalGeneration_ + 1;
+        try {
+            const auto inserted = externalReservations_.emplace(
+                candidate, ExternalReservation{dev, bytes});
+            if (!inserted.second) return false;
+        } catch (...) {
+            // Accounting allocation failed. No charge or token was published.
+            return false;
+        }
+        // The unordered_map allocation already succeeded; this cannot wrap.
+        d.vramUsed += bytes;
+        externalGeneration_ = candidate;
+        *leaseOut = candidate;
+        return true;
+    }
+
+    // Reject duplicate or stale retirement without decrementing newer VRAM.
+    // Release is permitted during quarantine so device shutdown can drain.
+    bool releaseExternalDeviceBytes(uint64_t lease) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (!lease) return false;
+        const auto it = externalReservations_.find(lease);
+        if (it == externalReservations_.end()) return false;
+        const auto dev = static_cast<size_t>(it->second.device);
+        if (dev >= devices_.size() || devices_[dev].vramUsed < it->second.bytes)
+            return false;
+        devices_[dev].vramUsed -= it->second.bytes;
+        externalReservations_.erase(it);
+        return true;
     }
 
     // A zero-strength heartbeat retires idle accounting reservations only.
@@ -174,29 +226,23 @@ public:
         return true;
     }
 
-    // G12: mark a reservation's GPU transfer/dispatch as in flight. A pending
-    // block is never reclaimed until complete() is called (completion-driven
-    // reclamation), so releasing the host reference cannot free a buffer the
-    // GPU is still reading.
+    // Legacy entry points cannot authenticate a completion to the correct
+    // residency generation. A late callback for an old incarnation could
+    // clear 'pending' on a newer GPU dispatch for the SAME BlockId.
+    //
+    // Fail closed: callers must carry the epoch returned by admit() and use
+    // setPendingGeneration()/completeGeneration(). This intentionally rejects
+    // both legacy begin and legacy complete; accepting begin without a way to
+    // safely complete it would strand a live GPU reservation indefinitely.
     bool setPending(const BlockId& id, bool p) {
-        std::lock_guard<std::mutex> lk(mu_);
-        auto it = resident_.find(id);
-        if (it == resident_.end()) return false;
-        if (p && (!it->second.refcount || it->second.pending ||
-            (it->second.device >= 0 && devices_[it->second.device].quarantined))) return false;
-        it->second.pending = p;
-        if (!p) enforceBudgetsLocked();
-        return true;
+        (void)id; (void)p;
+        return false;
     }
 
-    // G12: GPU completion for a reservation. Clears the pending flag and, if no
-    // consumer references remain, enforces budgets (reclaim under pressure).
     void complete(const BlockId& id) {
-        std::lock_guard<std::mutex> lk(mu_);
-        auto it = resident_.find(id);
-        if (it == resident_.end()) return;
-        it->second.pending = false;
-        enforceBudgetsLocked();
+        (void)id;
+        // A generation-free completion is not evidence of a retired GPU fence.
+        // Do not mutate pending state, LRU, bytes, or owner lifetime.
     }
 
     bool setPendingGeneration(const BlockId& id, uint64_t generation) {
@@ -379,7 +425,12 @@ public:
         auto it = resident_.find(id);
         if (it == resident_.end()) return {};
         const auto& e = it->second;
-        return {true, e.device >= 0 && devices_[e.device].quarantined,
+        // A corrupt or stale placement must never index past the device table.
+        // Treat it as absent so callers cannot mistake it for valid residency.
+        if (e.device < -1 ||
+            (e.device >= 0 && static_cast<size_t>(e.device) >= devices_.size()))
+            return {};
+        return {true, e.device >= 0 && devices_[static_cast<size_t>(e.device)].quarantined,
                 e.generation, e.device};
     }
 
@@ -567,6 +618,8 @@ public:
         size_t blocks = 0;
         size_t hostBytes = 0;
         std::vector<size_t> deviceBytes;
+        // Included in deviceBytes; exposed separately to prevent double counting.
+        std::vector<size_t> externalDeviceBytes;
         uint64_t retainedConsumers = 0;
         size_t pendingBlocks = 0;
         size_t quarantinedDevices = 0;
@@ -577,6 +630,7 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         AccountingSnapshot out;
         out.deviceBytes.resize(devices_.size(), 0);
+        out.externalDeviceBytes.resize(devices_.size(), 0);
         for (const auto& d : devices_) if (d.quarantined) ++out.quarantinedDevices;
         const auto add = [&out](size_t& dst, size_t bytes) {
             if (bytes > (std::numeric_limits<size_t>::max)() - dst) {
@@ -598,9 +652,22 @@ public:
                 add(out.deviceBytes[static_cast<size_t>(e.device)], e.bytes);
             else out.reconciled = false;
         }
-        if (out.hostBytes != hostBudget_.ramUsed) out.reconciled = false;
+        for (const auto& kv : externalReservations_) {
+            const auto dev = kv.second.device;
+            if (dev < 0 || static_cast<size_t>(dev) >= devices_.size() ||
+                !kv.second.bytes) {
+                out.reconciled = false;
+                continue;
+            }
+            const auto index = static_cast<size_t>(dev);
+            add(out.externalDeviceBytes[index], kv.second.bytes);
+            add(out.deviceBytes[index], kv.second.bytes);
+        }
+        if (out.hostBytes != hostBudget_.ramUsed ||
+            hostBudget_.ramUsed > hostBudget_.ramBytes) out.reconciled = false;
         for (size_t i = 0; i < devices_.size(); ++i) {
-            if (out.deviceBytes[i] != devices_[i].vramUsed) out.reconciled = false;
+            if (out.deviceBytes[i] != devices_[i].vramUsed ||
+                devices_[i].vramUsed > devices_[i].vramBytes) out.reconciled = false;
         }
         return out;
     }
@@ -610,6 +677,16 @@ public:
         size_t b = 0;
         for (const auto& kv : resident_) b += (std::min)(kv.second.bytes, (std::numeric_limits<size_t>::max)() - b);
         return b;
+    }
+    // Combined accounting reservation total, including runtime-owned VRAM.
+    // residentBytes() intentionally remains tensor-only for compatibility.
+    // The aggregate saturates at SIZE_MAX across independent device budgets.
+    size_t totalReservedBytes() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        size_t total = hostBudget_.ramUsed;
+        for (const auto& device : devices_)
+            total += (std::min)(device.vramUsed, (std::numeric_limits<size_t>::max)() - total);
+        return total;
     }
     uint64_t evictions() const { std::lock_guard<std::mutex> lk(mu_); return evictions_; }
     size_t deviceCount() const { std::lock_guard<std::mutex> lk(mu_); return devices_.size(); }
@@ -714,6 +791,8 @@ private:
     }
     mutable std::mutex mu_;
     std::vector<DeviceBudget> devices_;
+    std::unordered_map<uint64_t, ExternalReservation> externalReservations_;
+    uint64_t externalGeneration_ = 0;
     DeviceBudget hostBudget_{"host", 0, 0};
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;
     std::list<BlockId> lru_;

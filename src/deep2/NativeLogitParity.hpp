@@ -220,9 +220,18 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
 inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& candidate,
                                      const Thresholds& limits={}) {
     SequenceResult result;
-    if(&reference==&candidate||reference.FramesRead()!=0||candidate.FramesRead()!=0||
+    if(&reference==&candidate||reference.SharesSourceWith(candidate)||
+       reference.FramesRead()!=0||candidate.FramesRead()!=0||
        !reference.Ready()||!candidate.Ready()||reference.Vocabulary()!=candidate.Vocabulary()||
        reference.Positions()!=candidate.Positions()||!ValidThresholds(limits,reference.Vocabulary()))return result;
+    // Two distinct reader objects are not independent witnesses if they read
+    // the same inode/file ID (including hard links or path aliases).
+    // Fail closed if identity cannot be verified: the caller must supply two
+    // independently published capture artifacts.
+    std::error_code identityError;
+    if (reference.SourcePath().empty() || candidate.SourcePath().empty() ||
+        std::filesystem::equivalent(reference.SourcePath(), candidate.SourcePath(),
+                                    identityError) || identityError) return result;
     result.valid=true;result.passed=true;
     LogitFrame a,b;
     for(std::size_t i=0;i<reference.Positions();++i){
