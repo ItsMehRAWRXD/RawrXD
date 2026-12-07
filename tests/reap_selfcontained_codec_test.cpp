@@ -51,6 +51,37 @@ int main() {
     std::printf("raw=%zu payload=%zu records=%zu failures=%d\n",
                 raw, c2.payload.size(), c2.records.size(), g_fail);
 
+    // In-memory v2 container must reject malformed directory records.
+    {
+        const auto reject = [&](size_t byteOffset, uint8_t value, const char* name) {
+            Container corrupt;
+            corrupt.bytes = c.bytes;
+            if (byteOffset >= corrupt.bytes.size()) { Chk(false, name); return; }
+            corrupt.bytes[byteOffset] = value;
+            Chk(!corrupt.parse(), name);
+        };
+        // Header 24B; each directory record 29B, decodedBytes at +16.
+        Chk(c.bytes.size() >= 24 + 29, "v2 first record present");
+        if (c.bytes.size() >= 24 + 29) {
+            reject(24 + 16, 0, "v2 zero-size block rejected");
+            reject(24 + 0, 1, "v2 noncontiguous logical offset rejected");
+            reject(24 + 8, 1, "v2 noncontiguous payload offset rejected");
+            reject(24 + 28, 0xff, "v2 unknown encoding rejected");
+            reject(24 + 20, 1, "v2 zero block with payload rejected");
+            reject(8, 1, "v2 older version rejected");
+            reject(0, 0, "v2 corrupt magic rejected");
+            reject(12, 0xff, "v2 oversized directory count rejected");
+            Container truncated; truncated.bytes = c.bytes;
+            truncated.bytes.pop_back();
+            Chk(!truncated.parse(), "v2 truncated container rejected");
+            Container extended; extended.bytes = c.bytes;
+            extended.bytes.push_back(0);
+            Chk(!extended.parse(), "v2 trailing data rejected");
+            Container unchanged; unchanged.bytes = c.bytes;
+            Chk(unchanged.parse(), "v2 original remains valid");
+        }
+    }
+
     // REAPSELF LZ format: malformed input must fail without reading past the stream.
     {
         uint8_t decoded[16] = {};
