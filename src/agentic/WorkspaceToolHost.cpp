@@ -2,6 +2,7 @@
 // WorkspaceToolHost.cpp
 // =============================================================================
 #include "WorkspaceToolHost.h"
+#include "WorkspaceToolPathPolicy.hpp"
 #include "agent/acceptance_gate.hpp"
 #include <sstream>
 #include <algorithm>
@@ -25,26 +26,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-bool SamePathComponent(const fs::path& left, const fs::path& right) {
-#ifdef _WIN32
-    return _wcsicmp(left.native().c_str(), right.native().c_str()) == 0;
-#else
-    return left == right;
-#endif
-}
-
-bool IsWithinRoot(const fs::path& root, const fs::path& candidate) {
-    auto root_it = root.begin();
-    auto candidate_it = candidate.begin();
-    for (; root_it != root.end(); ++root_it, ++candidate_it) {
-        if (candidate_it == candidate.end() ||
-            !SamePathComponent(*root_it, *candidate_it)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 } // namespace
 
 namespace RawrXD {
@@ -62,47 +43,26 @@ WorkspaceToolHost::WorkspaceToolHost(std::string workspace_root)
 // ---------------------------------------------------------------------------
 fs::path WorkspaceToolHost::ResolveInWorkspace(const std::string& path,
                                                 std::string& error) const {
-    std::error_code ec;
-    fs::path root = fs::weakly_canonical(fs::absolute(m_root, ec));
-    if (ec) root = fs::absolute(m_root);
-
-    // Empty / "." / "./" all mean the workspace root.
-    std::string effective = path.empty() ? "." : path;
-
-    // Reject anything that is clearly not a filesystem path at all: a phrase
-    // containing spaces that is neither absolute nor relative to the root.
-    // This is the "What RawrXD Is" case — we do NOT guess, we explain.
-    {
-        fs::path candidate(effective);
-        bool has_space = effective.find(' ') != std::string::npos;
-        bool has_slash = effective.find('/') != std::string::npos ||
-                          effective.find('\\') != std::string::npos;
-        if (has_space && !has_slash && !candidate.is_absolute()) {
-            error = "Path '" + effective + "' looks like a phrase, not a path. "
-                    "To search for a phrase, use search_text with query='" +
-                    effective + "' and path='.' (the workspace root).";
-            return {};
-        }
-    }
-
-    fs::path resolved;
-    if (fs::path(effective).is_absolute()) {
-        resolved = fs::weakly_canonical(fs::path(effective), ec);
-        if (ec) resolved = fs::path(effective);
-    } else {
-        resolved = fs::weakly_canonical(root / fs::path(effective), ec);
-        if (ec) resolved = root / fs::path(effective);
-    }
-
-    // Containment check: resolved must be the root or beneath it.  Compare
-    // path components rather than strings so a sibling such as
-    // "F:\\rawrxd-escape" can never pass as a child of "F:\\rawrxd".
-    if (!IsWithinRoot(root, resolved)) {
-        error = "Path '" + effective + "' resolves outside the workspace. " +
-                SuggestAlternatives(effective);
+    // The workspace authority resolves existing symlink ancestors before any
+    // containment decision, and fails closed if canonicalization fails.
+    // Empty/"." still mean the workspace root for structured tool calls.
+    const std::string effective = path.empty() ? "." : path;
+    const fs::path candidate(effective);
+    const bool hasSpace = effective.find(' ') != std::string::npos;
+    const bool hasSeparator = effective.find('/') != std::string::npos ||
+                              effective.find('\\\\') != std::string::npos;
+    if (hasSpace && !hasSeparator && !candidate.is_absolute()) {
+        error = "Path '" + effective + "' looks like a phrase, not a path. " +
+                "Use search_text with query instead.";
         return {};
     }
-
+    std::string pathError;
+    auto resolved = WorkspacePathPolicy::Resolve(m_root, effective, pathError);
+    if (resolved.empty()) {
+        error = "Path '" + effective + "' rejected: " + pathError;
+        return {};
+    }
+    error.clear();
     return resolved;
 }
 
@@ -246,7 +206,14 @@ std::vector<SearchHit> WorkspaceToolHost::SearchText(const std::string& query,
     }
 
     for (const auto& file : candidates) {
-        std::ifstream f(file);
+        // recursive_directory_iterator does not follow directory symlinks by
+        // default, but is_regular_file follows symlinked FILE entries. Verify
+        // the canonical target again before opening any candidate.
+        std::string containmentError;
+        const fs::path safeFile =
+            WorkspacePathPolicy::Resolve(m_root, file, containmentError);
+        if (safeFile.empty()) continue;
+        std::ifstream f(safeFile);
         if (!f) continue;
         std::string line;
         int ln = 0;
