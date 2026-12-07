@@ -255,7 +255,9 @@ int main() {
         {{invalidUtf8Name, 0, 1}}, oneByte, oneRecord));
     check("invalid-utf8-tensor-name-rejected", opens(path, false));
 
-    const std::string nulName("a\\0b", 3);
+    std::string nulName("a");
+    nulName.push_back(static_cast<char>(0));
+    nulName.push_back('b');
     check("write-nul-tensor-name", writePackage(path,
         {{nulName, 0, 1}}, oneByte, oneRecord));
     check("embedded-nul-tensor-name-rejected", opens(path, false));
