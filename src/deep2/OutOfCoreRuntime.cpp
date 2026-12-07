@@ -310,4 +310,20 @@ size_t OutOfCoreRuntime::prefetchWindow(TensorId first,size_t count,Backend b){a
 size_t OutOfCoreRuntime::prefetchAfter(TensorId id,size_t count,Backend b){TensorId n=nextTensor(id);return n?prefetchWindow(n,count,b):0;}
 bool OutOfCoreRuntime::canExecute(TensorId id,Backend b)const{std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!backend_)return false;if(b==Backend::GPU)return backend_->type()==Backend::GPU&&(i->second.residency==Residency::VRAM||(!vramBudgetBytes_||i->second.descriptor.size<=vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_)));return i->second.residency!=Residency::NVMe||(!ramBudgetBytes_||i->second.descriptor.size<=ramBudgetBytes_-std::min(ramUsed_,ramBudgetBytes_));}
 
+size_t OutOfCoreRuntime::freeRAMBytes()const{std::lock_guard<std::mutex>l(mutex_);return ramBudgetBytes_?ramBudgetBytes_-std::min(ramUsed_,ramBudgetBytes_):SIZE_MAX;}
+size_t OutOfCoreRuntime::freeVRAMBytes()const{std::lock_guard<std::mutex>l(mutex_);return vramBudgetBytes_?vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_):SIZE_MAX;}
+bool OutOfCoreRuntime::reserveRAM(size_t b)const{return freeRAMBytes()>=b;}
+bool OutOfCoreRuntime::reserveVRAM(size_t b)const{return freeVRAMBytes()>=b;}
+bool OutOfCoreRuntime::admit(TensorId id,Backend b)const{size_t n=tensorSize(id);return n&&(b==Backend::GPU?reserveVRAM(n):reserveRAM(n));}
+size_t OutOfCoreRuntime::windowBytes(const std::vector<TensorId>&ids)const{size_t n=0;for(auto id:ids)n+=tensorSize(id);return n;}
+bool OutOfCoreRuntime::admitWindow(const std::vector<TensorId>&ids,Backend b)const{size_t n=windowBytes(ids);return b==Backend::GPU?reserveVRAM(n):reserveRAM(n);}
+std::vector<TensorId> OutOfCoreRuntime::lruOrder(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);std::vector<std::pair<uint64_t,TensorId>>p;for(auto&kv:tensors_)if(kv.second.residency==tier)p.push_back({kv.second.lastTouch,kv.first});std::sort(p.begin(),p.end());std::vector<TensorId>v;for(auto&x:p)v.push_back(x.second);return v;}
+std::vector<TensorId> OutOfCoreRuntime::dirtyTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(kv.second.dirty)v.push_back(kv.first);return v;}
+std::vector<TensorId> OutOfCoreRuntime::cleanTensorIds()const{std::lock_guard<std::mutex>l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(!kv.second.dirty)v.push_back(kv.first);return v;}
+size_t OutOfCoreRuntime::cleanResidentBytes(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)if(kv.second.residency==tier&&!kv.second.dirty)n+=kv.second.descriptor.size;return n;}
+size_t OutOfCoreRuntime::dirtyResidentBytes(Residency tier)const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(auto&kv:tensors_)if(kv.second.residency==tier&&kv.second.dirty)n+=kv.second.descriptor.size;return n;}
+size_t OutOfCoreRuntime::spillCleanToNVMe(size_t target){size_t n=0;for(auto id:lruOrder(Residency::RAM)){if(n>=target)break;size_t b=tensorSize(id);if(!isDirty(id)&&markNVMe(id))n+=b;}return n;}
+size_t OutOfCoreRuntime::demoteGPUToRAM(size_t target){size_t n=0;for(auto id:lruOrder(Residency::VRAM)){if(n>=target)break;size_t b=tensorSize(id);if(demoteToRAM(id))n+=b;}return n;}
+bool OutOfCoreRuntime::applyPressurePolicy(double rh,double vh){if(vramBudgetBytes_&&vramPressure()>vh)demoteGPUToRAM(vramUsed_-size_t(vramBudgetBytes_*vh));if(ramBudgetBytes_&&ramPressure()>rh)spillCleanToNVMe(ramUsed_-size_t(ramBudgetBytes_*rh));return ramPressure()<=rh&&vramPressure()<=vh;}
+
 } // namespace rawrxd
