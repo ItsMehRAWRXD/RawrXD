@@ -51,8 +51,10 @@ class ClosureEvidenceTest(unittest.TestCase):
     def test_cross_commit_gate_fails(self):
         record = dict(status='CERTIFIED', commit_sha=SHA, test='smoke',
                       test_result='PASS', receipt_sha=SHA, receipt_uri='ci/run',
-                      required_gates=['ci'], gates={'ci': {'result': 'PASS',
-                      'source_sha': 'b' * 40, 'receipt_uri': 'ci/run'}})
+                      required_gates=list(validator.POLICY[1]),
+                      gates={gate: {'result': 'PASS',
+                              'source_sha': ('b' * 40 if gate == 'ci' else SHA),
+                              'receipt_uri': 'ci/run'} for gate in validator.POLICY[1]})
         with self.assertRaisesRegex(ValueError, 'mismatched gate'):
             validator.check_evidence(validator.inventory(ledger()),
                 {'source_sha': SHA, 'targets': {'01.01': record}}, SHA)
