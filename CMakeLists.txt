@@ -29,8 +29,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/gpu_code31_reset_probe.cpp" AND
             dxgi setupapi cfgmgr32 advapi32)
     endif()
     enable_testing()
-    add_test(NAME deep2_gpu_code31_pnp_probe
-             COMMAND deep2_gpu_code31_pnp_probe)
+    # B282-M14: PnP "Code 31" is a Windows Device Manager state (cfgmgr32);
+    # the witness is NOT_APPLICABLE on other platforms, so register the test
+    # only on Windows instead of reporting a spurious RECOGNIZE=FAIL.
+    if(WIN32)
+        add_test(NAME deep2_gpu_code31_pnp_probe
+                 COMMAND deep2_gpu_code31_pnp_probe)
+    endif()
 endif()
 
 # AGGREGATE_DECODE_E2E_001 — single/multi aggregate decode smokes (Ollama live;
@@ -210,17 +215,28 @@ if(RAWRXD_ENABLE_HARDENING)
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wsign-conversion>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wnull-dereference>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Warray-bounds>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wstringop-overflow>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Walloc-zero>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wimplicit-fallthrough>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wshadow>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wduplicated-cond>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wduplicated-branches>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wlogical-op>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wrestrict>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wnull-dereference>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wdouble-promotion>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wformat=2>
+        )
+        # B282-M07: GCC-only diagnostics. Clang rejects them as unknown
+        # options, which became hard errors in targets built with -Werror
+        # (rawrxd_security). Apply them only when the compiler is GCC.
+        add_compile_options(
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<C_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:C>>:-Wstringop-overflow>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<CXX_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:CXX>>:-Wstringop-overflow>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<C_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:C>>:-Walloc-zero>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<CXX_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:CXX>>:-Walloc-zero>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<C_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:C>>:-Wduplicated-cond>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<CXX_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:CXX>>:-Wduplicated-cond>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<C_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:C>>:-Wduplicated-branches>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<CXX_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:CXX>>:-Wduplicated-branches>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<C_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:C>>:-Wlogical-op>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<CXX_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:CXX>>:-Wlogical-op>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<C_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:C>>:-Wrestrict>
+            $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<CXX_COMPILER_ID:GNU>,$<COMPILE_LANGUAGE:CXX>>:-Wrestrict>
         )
         
         # GNU ld-style link hardening.  Suppressed when the active linker is
@@ -294,8 +310,13 @@ if(MSVC AND RAWRXD_ENABLE_LTO)
 elseif(MINGW OR UNIX)
     if(RAWRXD_ENABLE_LTO)
         # GCC/Clang LTO: -flto
-        set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -flto -fwhole-program-vtables")
-        set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -flto -fwhole-program-vtables")
+        # B282-M07: -fwhole-program-vtables is a Clang-only C++ flag; GCC rejects
+        # it outright and it is meaningless for C. Add it only for Clang C++.
+        set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -flto")
+        set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -flto")
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -fwhole-program-vtables")
+        endif()
         set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} -flto -Wl,-O2")
         set(CMAKE_SHARED_LINKER_FLAGS_RELEASE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE} -flto -Wl,-O2")
         set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "${CMAKE_MODULE_LINKER_FLAGS_RELEASE} -flto -Wl,-O2")
@@ -631,10 +652,13 @@ add_subdirectory(3rdparty/ggml EXCLUDE_FROM_ALL)
     # the top-level CTest suite, however, so the certification build must make
     # their exact test executables available before CTest is invoked.
     add_custom_target(rawrxd_certification_harnesses ALL)
-    foreach(_cert_target
-            deep2_snap_test
-            snap_process_guard_cli
-            flight_recorder_smoke)
+    set(_rawrxd_cert_targets deep2_snap_test)
+    if(WIN32)
+        # B282-M06: snap_process_guard and the flight recorder are Win32-only
+        # (<windows.h>); see cmake/RawrXDPlatformIsolation.cmake.
+        list(APPEND _rawrxd_cert_targets snap_process_guard_cli flight_recorder_smoke)
+    endif()
+    foreach(_cert_target IN LISTS _rawrxd_cert_targets)
         if(TARGET ${_cert_target})
             add_dependencies(rawrxd_certification_harnesses ${_cert_target})
         endif()
@@ -678,7 +702,9 @@ endif()
 # ============================================================
 option(ENABLE_CUDA "Enable NVIDIA CUDA support" ON)
 option(ENABLE_HIP "Enable AMD ROCm/HIP support" ON)
-option(ENABLE_VULKAN "Enable Vulkan Compute support" ON)
+# B282-M03: ENABLE_VULKAN is declared once, near the top of this file
+# ("Enable Vulkan GPU acceleration"); the former duplicate option() here was
+# a no-op that obscured where the switch lives.
 
 # Try to find CUDA (NVIDIA)
 if(ENABLE_CUDA)
@@ -904,7 +930,14 @@ endif()
 # per-phase ms/token, weight bandwidth, dominant phase. No Qt, no external deps.
 # gguf_loader.h pulls in vulkan_compute.h, so the Vulkan SDK include path is
 # required (it is discovered here, not hardcoded).
-find_package(Vulkan QUIET)
+# B282-M04: discovery is conditional; with ENABLE_VULKAN=OFF nothing may
+# resolve Vulkan (previously this unconditional find_package set
+# Vulkan_FOUND=TRUE on machines that merely had libvulkan installed).
+if(ENABLE_VULKAN)
+    find_package(Vulkan QUIET)
+else()
+    set(Vulkan_FOUND FALSE)
+endif()
 # The repo's include/ ships a vulkan/vulkan.h STUB (no vk* entry points), which
 # FindVulkan is happy to resolve. Point the target at the real SDK instead:
 # VULKAN_SDK (set by the SDK installer) wins over the discovered stub path.
@@ -3771,6 +3804,31 @@ endif()
 # Deep2 build enforcement: if a product that REQUIRES these sources is requested
 # but the source is missing, fail closed at configure instead of silently
 # omitting the engine/GPU library (which would yield a green build without Deep2).
+# B282-M05: these options used to be declared INSIDE if(ENABLE_VULKAN), so
+# with ENABLE_VULKAN=OFF RAWRXD_REQUIRE_PRODUCT_DEPS was undefined (= false)
+# and product targets silently built without the Deep2 engine. They are now
+# global. The Deep2 engine is Vulkan-backed, so its default follows
+# ENABLE_VULKAN; requesting it with Vulkan disabled is a configure error.
+option(RAWRXD_BUILD_DEEP2_ENGINE
+    "Build the experimental Deep2 engine and link it into dependent targets"
+    ${ENABLE_VULKAN})
+# Build-integrity (WORKPACKAGES Package 6): the IDE/CLI REQUIRE their product
+# dependencies (Deep2 engine, production hardening). Default ON makes a product
+# built without a required dependency a hard configure error instead of a silent
+# omission. Set OFF only for a deliberate dependency-less (non-certifying) build,
+# e.g. the CPU-only CI configurations.
+option(RAWRXD_REQUIRE_PRODUCT_DEPS
+    "Fail configure if a product target is built without a required dependency (build integrity)" ON)
+if(RAWRXD_BUILD_DEEP2_ENGINE AND NOT ENABLE_VULKAN)
+    message(FATAL_ERROR
+        "RAWRXD_BUILD_DEEP2_ENGINE=ON requires ENABLE_VULKAN=ON (the Deep2 engine links Vulkan::Vulkan). "
+        "For a CPU-only build configure with -DENABLE_VULKAN=OFF -DRAWRXD_BUILD_DEEP2_ENGINE=OFF "
+        "-DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF (non-certifying).")
+endif()
+if(NOT ENABLE_VULKAN)
+    message(STATUS "[B282] ENABLE_VULKAN=OFF: Vulkan discovery skipped; Deep2 engine and Vulkan targets not built "
+                   "(RAWRXD_REQUIRE_PRODUCT_DEPS=${RAWRXD_REQUIRE_PRODUCT_DEPS})")
+endif()
 if(ENABLE_VULKAN AND NOT EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp)
     message(FATAL_ERROR "ENABLE_VULKAN=ON but src/deep2/vulkan_compute.cpp is missing")
 endif()
@@ -3962,15 +4020,8 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         message(STATUS "MASM stubs mandatory: rawrxd_masm_stubs (7 objects, ml64)")
     endif()
 
-    option(RAWRXD_BUILD_DEEP2_ENGINE
-        "Build the experimental Deep2 engine and link it into dependent targets"
-        ON)
-    # Build-integrity (WORKPACKAGES Package 6): the IDE/CLI REQUIRE their product
-    # dependencies (Deep2 engine, production hardening). Default ON makes a product
-    # built without a required dependency a hard configure error instead of a silent
-    # omission. Set OFF only for a deliberate dependency-less build.
-    option(RAWRXD_REQUIRE_PRODUCT_DEPS
-        "Fail configure if a product target is built without a required dependency (build integrity)" ON)
+    # (B282-M05: RAWRXD_BUILD_DEEP2_ENGINE / RAWRXD_REQUIRE_PRODUCT_DEPS are
+    # declared at global scope above, before the Vulkan block.)
     if(RAWRXD_BUILD_DEEP2_ENGINE AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp)
         # ------------------------------------------------------------------------
         # ENGINE_RECOVERY: the subsystems above were only ever compiled as a link
@@ -5978,6 +6029,12 @@ foreach(_reap_quant_test IN ITEMS reap_q4k_to_q2k_test reap_quant_range_test)
         target_compile_definitions(${_reap_quant_test} PRIVATE __AVX2__=1)
     else()
         target_compile_options(${_reap_quant_test} PRIVATE -Wall -Wextra)
+        # B282-M14: mirror MSVC /arch:AVX2 so R23 compares the real AVX2
+        # implementation against scalar on GCC/Clang too (previously the
+        # test exited 2 with R23_AVX2_UNVERIFIED=AVX2_BUILD_REQUIRED).
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+            target_compile_options(${_reap_quant_test} PRIVATE -mavx2 -mfma -mf16c)
+        endif()
     endif()
     enable_testing()
     add_test(NAME ${_reap_quant_test} COMMAND ${_reap_quant_test})
@@ -6935,6 +6992,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
             message(FATAL_ERROR "Production rawr-reap requires deep2_engine_lib")
         endif()
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=0)
+        # B282-M07: ReapGeneralEncoder.hpp includes ggml.h; without the Deep2
+        # archive the ggml include path/library must be supplied directly.
+        if(TARGET ggml)
+            target_link_libraries(rawr-reap PRIVATE ggml)
+        endif()
     endif()
     # BOT12-R07: symbol-enabled optimized build (preserve Release optimization).
     # /Zi on the consuming lib + exe, /DEBUG:FULL + /MAP on the exe, so the live
@@ -7939,6 +8001,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/config/AppPaths.cpp")
         set_target_properties(tts_engine_test PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
         add_test(NAME tts_engine_test COMMAND tts_engine_test)
+        # B282-M14: the test returns 77 when SAPI is unavailable; report that
+        # as Skipped (not Passed, not Failed).
+        set_tests_properties(tts_engine_test PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     if(EXISTS "${CMAKE_SOURCE_DIR}/tests/stt/stt_engine_test.cpp")
         add_executable(stt_engine_test tests/stt/stt_engine_test.cpp)
@@ -7947,6 +8012,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/config/AppPaths.cpp")
         set_target_properties(stt_engine_test PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
         add_test(NAME stt_engine_test COMMAND stt_engine_test)
+        set_tests_properties(stt_engine_test PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     message(STATUS "RawrXD configuration subsystem enabled (rawrxd_config + config_core_test)")
 endif()
@@ -8126,3 +8192,9 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+# B282: explicit, logged platform isolation (Windows-only sources, unguarded
+# MSVC flags, missing Deep2/Vulkan dependencies). Must run after every target
+# is declared. See cmake/RawrXDPlatformIsolation.cmake.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RawrXDPlatformIsolation.cmake")
+rawrxd_apply_platform_isolation("${CMAKE_CURRENT_SOURCE_DIR}")

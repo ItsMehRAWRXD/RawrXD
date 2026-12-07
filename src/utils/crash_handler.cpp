@@ -37,6 +37,13 @@
 #endif
 
 namespace fs = std::filesystem;
+namespace {
+// B282-M07: std::filesystem::u8path is deprecated in C++20 (hard error under
+// GCC 14 -Werror=deprecated-declarations). Construct from char8_t instead.
+inline fs::path rawrxd_crash_u8_to_path(const std::string& utf8) {
+    return fs::path(std::u8string(utf8.begin(), utf8.end()));
+}
+} // namespace
 
 namespace RawrXD {
 namespace Resilience {
@@ -245,12 +252,12 @@ void CrashHandler::writeTextRecord(const CrashReport& r) noexcept
 {
     try {
         std::error_code ec;
-        if (!m_dumpDir.empty()) fs::create_directories(fs::u8path(m_dumpDir), ec);
+        if (!m_dumpDir.empty()) fs::create_directories(rawrxd_crash_u8_to_path(m_dumpDir), ec);
 
         const std::string fileName = m_dumpDir + "/crash-"
                                    + safeStamp(r.timestampUtc)
                                    + "-" + std::to_string(r.threadId) + ".json";
-        std::ofstream f(fs::u8path(fileName), std::ios::binary | std::ios::trunc);
+        std::ofstream f(rawrxd_crash_u8_to_path(fileName), std::ios::binary | std::ios::trunc);
         if (!f) return;
 
         f << "{\n";
@@ -300,7 +307,7 @@ void CrashHandler::setDumpDirectory(const std::string& dir)
     m_dumpDir = dir.empty() ? "crashes" : dir;
     try {
         std::error_code ec;
-        fs::create_directories(fs::u8path(m_dumpDir), ec);
+        fs::create_directories(rawrxd_crash_u8_to_path(m_dumpDir), ec);
     } catch (...) {}
 }
 
@@ -374,7 +381,7 @@ void writeMiniDump(EXCEPTION_POINTERS* ep, const char* name, const char* reason,
 {
     try {
         std::error_code ec;
-        if (!dumpDir.empty()) fs::create_directories(fs::u8path(dumpDir), ec);
+        if (!dumpDir.empty()) fs::create_directories(rawrxd_crash_u8_to_path(dumpDir), ec);
         const std::string path = dumpDir + "/crash-" + safeStamp(nowUtcIso()) + "-"
                                + std::to_string(::GetCurrentThreadId()) + ".dmp";
 

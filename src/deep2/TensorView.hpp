@@ -27,6 +27,24 @@ namespace RawrXD {
 //   - Dequantization scales (if quantized)
 //   - Shape/stride info for indexing
 // ============================================================================
+// B282-M07: portable aligned allocation (MSVC _aligned_malloc/_aligned_free
+// are not available on POSIX).
+inline void* tensorview_aligned_malloc(size_t bytes, size_t alignment) {
+#if defined(_WIN32)
+    return _aligned_malloc(bytes, alignment);
+#else
+    void* p = nullptr;
+    return posix_memalign(&p, alignment, bytes) == 0 ? p : nullptr;
+#endif
+}
+inline void tensorview_aligned_free(void* p) {
+#if defined(_WIN32)
+    _aligned_free(p);
+#else
+    free(p);
+#endif
+}
+
 class TensorView {
 public:
     TensorView() : data_(nullptr), scales_(nullptr), zeros_(nullptr),
@@ -34,7 +52,7 @@ public:
 
     ~TensorView() {
         if (ownsData_ && data_) {
-            _aligned_free(data_);
+            tensorview_aligned_free(data_);
         }
     }
 
@@ -59,7 +77,7 @@ public:
         view.desc_ = desc;
 
         uint64_t byteSize = desc.byteSize();
-        view.data_ = _aligned_malloc(byteSize, 64);
+        view.data_ = tensorview_aligned_malloc(byteSize, 64);
         if (!view.data_) {
             return view;  // Failed
         }

@@ -43,6 +43,13 @@
 #include <utility>
 
 namespace fs = std::filesystem;
+namespace {
+// B282-M07: std::filesystem::u8path is deprecated in C++20 (hard error under
+// -Werror=deprecated-declarations on GCC 14). Construct from char8_t instead.
+inline std::filesystem::path rawrxd_u8_to_path(const std::string& utf8) {
+    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+}
+} // namespace
 
 namespace RawrXD {
 namespace Security {
@@ -364,7 +371,7 @@ bool InputSanitizer::resolvePath(const std::string& input,
 
     fs::path p;
     try {
-        p = fs::u8path(cleaned);
+        p = rawrxd_u8_to_path(cleaned);
         if (p.empty()) {
             setResult(ValidationResult::InvalidChars, "path: unrepresentable");
             return false;
@@ -378,7 +385,7 @@ bool InputSanitizer::resolvePath(const std::string& input,
     const fs::path norm = normalizePath(p);
 
     if (!baseDir.empty()) {
-        const fs::path root = normalizePath(fs::u8path(baseDir));
+        const fs::path root = normalizePath(rawrxd_u8_to_path(baseDir));
         if (!isWithinRoot(pathToString(norm), pathToString(root))) {
             setResult(ValidationResult::NotAllowed,
                       "path: '" + pathToString(norm) + "' escapes base directory '"
@@ -399,26 +406,26 @@ bool InputSanitizer::resolveModelPath(const std::string& input,
     if (!resolvePath(input, baseDir, out)) return false;   // propagates setResult
 
     // Extension allow-list (post-normalization: ".gguf" not ".\u0067guf").
-    if (!extensionAllowed(fs::u8path(out), m_cfg.allowedModelExtensions)) {
+    if (!extensionAllowed(rawrxd_u8_to_path(out), m_cfg.allowedModelExtensions)) {
         setResult(ValidationResult::BadExtension,
-                  "model: extension '" + pathToString(fs::u8path(out).extension())
+                  "model: extension '" + pathToString(rawrxd_u8_to_path(out).extension())
                   + "' not allowed");
         return false;
     }
 
     // Existence + type check (fail-closed on I/O error).
     std::error_code ec;
-    if (!fs::exists(fs::u8path(out), ec) || ec) {
+    if (!fs::exists(rawrxd_u8_to_path(out), ec) || ec) {
         setResult(ValidationResult::IoError, "model: file not found '" + out + "'");
         return false;
     }
-    if (fs::is_directory(fs::u8path(out), ec)) {
+    if (fs::is_directory(rawrxd_u8_to_path(out), ec)) {
         setResult(ValidationResult::InvalidChars, "model: path is a directory");
         return false;
     }
 
     // Size cap (protects against truncated reads / decompression bombs).
-    const auto sz = fs::file_size(fs::u8path(out), ec);
+    const auto sz = fs::file_size(rawrxd_u8_to_path(out), ec);
     if (ec) {
         setResult(ValidationResult::IoError, "model: cannot stat '" + out + "'");
         return false;
@@ -447,7 +454,7 @@ bool InputSanitizer::isWithinRoot(const std::string& path, const std::string& ro
     if (root.empty()) return false;
 
     const auto normalizeToGeneric = [](const std::string& raw) -> std::string {
-        std::string s = fs::path(fs::u8path(raw)).lexically_normal().generic_string();
+        std::string s = fs::path(rawrxd_u8_to_path(raw)).lexically_normal().generic_string();
         while (s.size() > 1 && s.back() == '/') s.pop_back();   // drop trailing slash
         return s;
     };
@@ -490,7 +497,7 @@ bool InputSanitizer::validateModelFilePath(const std::string& input, std::string
 
     fs::path p;
     try {
-        p = fs::u8path(input);
+        p = rawrxd_u8_to_path(input);
         if (p.empty()) {
             setResult(ValidationResult::InvalidChars, "model path: unrepresentable");
             return false;
@@ -754,14 +761,13 @@ bool InputSanitizer::validateIpAddress(const std::string& input, std::string& ou
     if (s.find(':') != std::string::npos) {
         // ---- IPv6 ----
         int groups = 0, compressedSeen = 0;
-        bool prevColon = false, prevColon2 = false;
+        bool prevColon = false;  // B282-M07: removed write-only prevColon2
         for (size_t i = 0; i < s.size(); ++i) {
             const char c = s[i];
             if (c == ':') {
                 if (prevColon) {
                     if (compressedSeen++) { setResult(ValidationResult::InvalidIpAddress, "ip: multiple '::'"); return false; }
                 }
-                prevColon2 = prevColon;
                 prevColon = true;
                 continue;
             }
@@ -770,7 +776,6 @@ bool InputSanitizer::validateIpAddress(const std::string& input, std::string& ou
                 return false;
             }
             prevColon = false;
-            prevColon2 = false;
             groups++;
         }
         if (compressedSeen == 0 && groups < 8) {
@@ -802,7 +807,7 @@ bool InputSanitizer::validateIpAddress(const std::string& input, std::string& ou
             setResult(ValidationResult::InvalidIpAddress, "ip: malformed IPv4");
             return false;
         }
-        if (digits > 1 && s[i - digits] == '0') {
+        if (digits > 1 && s[i - static_cast<size_t>(digits)] == '0') {
             setResult(ValidationResult::InvalidIpAddress, "ip: leading zero in octet");
             return false;
         }
@@ -968,7 +973,8 @@ std::string InputSanitizer::escapeJavaScript(const std::string& input) const
 {
     std::string out;
     out.reserve(input.size() + input.size() / 4);
-    for (unsigned char c : input) {
+    for (const char c_raw : input) {
+        const unsigned char c = static_cast<unsigned char>(c_raw);
         switch (c) {
             case '\\': out += "\\\\"; break;
             case '"':  out += "\\\""; break;
@@ -1196,7 +1202,7 @@ bool InputSanitizer::validateDouble(const std::string& input, const std::string&
 
 bool InputSanitizer::verifyModelHeader(const std::string& path, std::string& out)
 {
-    std::ifstream f(fs::u8path(path), std::ios::binary);
+    std::ifstream f(rawrxd_u8_to_path(path), std::ios::binary);
     if (!f) {
         setResult(ValidationResult::IoError, "model: cannot open '" + path + "'");
         return false;
@@ -1258,7 +1264,8 @@ bool InputSanitizer::containsNullBytes(const std::string& s) noexcept
 
 bool InputSanitizer::containsControlChars(const std::string& s) noexcept
 {
-    for (unsigned char c : s) {
+    for (const char c_raw : s) {
+        const unsigned char c = static_cast<unsigned char>(c_raw);
         if (c < 0x20 && c != '\t' && c != '\r' && c != '\n') return true;
         if (c == 0x7F) return true;
     }

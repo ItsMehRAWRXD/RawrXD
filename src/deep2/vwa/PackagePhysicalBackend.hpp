@@ -14,7 +14,11 @@
 #include <cstdlib>
 #include <cstdio>
 #include <atomic>
+#if defined(_MSC_VER)
 #include <intrin.h>
+#else
+#include <x86intrin.h>  // B282-M07: GCC/Clang equivalent of <intrin.h>
+#endif
 #include <string>
 
 namespace Deep2 {

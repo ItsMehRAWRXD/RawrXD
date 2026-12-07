@@ -11,6 +11,7 @@
 #include <iostream>
 #include <algorithm>
 #include <chrono>
+#include <thread>  // B282-M07: std::this_thread
 #include <cstdlib>
 #include <fstream>
 #include <sstream>

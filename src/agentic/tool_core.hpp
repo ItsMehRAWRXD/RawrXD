@@ -108,12 +108,10 @@ inline fs::path utf8_path(const std::string& value){
 #endif
 }
 inline std::string path_utf8(const fs::path& value){
-#ifdef _WIN32
+ // C++20: u8string() returns std::u8string on every platform; copy the
+ // UTF-8 bytes into std::string (B282-M07 portability fix).
  const auto encoded=value.u8string();
  return std::string(reinterpret_cast<const char*>(encoded.data()),encoded.size());
-#else
- return value.u8string();
-#endif
 }
 inline std::string trim_path_argument(std::string value){
  size_t first=0,last=value.size();

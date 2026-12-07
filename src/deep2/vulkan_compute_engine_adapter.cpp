@@ -40,6 +40,7 @@
 // ============================================================================
 
 #include "vulkan_compute_cpu_ns.hpp"
+#include <cfloat>  // B282-M07: FLT_MAX
 #include "vulkan_compute.h"
 
 #include <cstdio>

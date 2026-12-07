@@ -1,5 +1,6 @@
 #include "rawrxd/config/ModelDiscovery.h"
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>

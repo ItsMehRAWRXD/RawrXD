@@ -1,4 +1,5 @@
 #include "generic_vulkan_matmul.hpp"
+#include <cstring>  // B282-M07: std::memcpy
 
 #include <algorithm>
 #include <cstdlib>

@@ -245,7 +245,7 @@ Admission EvaluateAdmission(const CliRequest& request) {
 
     fs::path workspace = request.workspace.empty()
                              ? fs::current_path()
-                             : request.workspace;
+                             : fs::path(request.workspace);
 
     // Gate 1 — mlaCert001: model-specific inventory identity and integrity.
     // The matrix is populated by independent inventory runs for each model;

@@ -13,6 +13,13 @@
 #include <thread>
 #include <vector>
 
+#if !defined(_WIN32)
+// B282-M07: POSIX equivalent of MSVC _putenv_s (empty value removes the var).
+#include <stdlib.h>
+static int _putenv_s(const char* name, const char* value) {
+    return (value && *value) ? setenv(name, value, 1) : unsetenv(name);
+}
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #endif

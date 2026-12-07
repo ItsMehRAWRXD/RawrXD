@@ -2,6 +2,9 @@
 
 #include <cstdlib>
 #include <filesystem>
+#if !defined(_WIN32)
+#include <unistd.h>  // readlink (B282-M07)
+#endif
 
 #if defined(_WIN32)
 #include <windows.h>
