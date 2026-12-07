@@ -13,6 +13,20 @@ if ($parseErrors.Count -gt 0) {
     throw ("Native GUI smoke script contains syntax errors: " + ($parseErrors -join '; '))
 }
 
+# A failed interactive smoke must clean up its actual child even when
+# -LeaveRunning was explicitly selected for an otherwise successful run.
+$guiSource = [IO.File]::ReadAllText($guiSmoke)
+foreach ($required in @(
+    '$smokeSucceeded = $false',
+    '$smokeSucceeded = $true',
+    'if (-not $LeaveRunning -or -not $smokeSucceeded)',
+    '$process.Dispose()'
+)) {
+    if (-not $guiSource.Contains($required)) {
+        throw "GUI process-lifetime contract missing: $required"
+    }
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('rawrxd-startup-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
