@@ -26,8 +26,7 @@ void OutOfCoreRuntime::setBackend(std::shared_ptr<ExecutionBackend> backend) {
 
 void OutOfCoreRuntime::registerTensor(const TensorDescriptor& descriptor) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!descriptor.size || descriptor.name.empty() || ramUsed_ > ramBudgetBytes_ ||
-        descriptor.size > ramBudgetBytes_ - ramUsed_ || nextTensorId_ == 0) return;
+    if (!descriptor.size || descriptor.name.empty() || !fitsRamLocked(descriptor.size) || nextTensorId_ == 0) return;
     TensorId id = nextTensorId_++;
     TensorEntry entry;
     entry.descriptor = descriptor;
@@ -61,10 +60,14 @@ bool OutOfCoreRuntime::execute(TensorId id) {
         return false;
     }
     if (!backend_ || it->second.data.size() != it->second.descriptor.size || it->second.data.empty()) return false;
-    auto buffer = backend_->upload(it->second.data.data(), it->second.data.size());
+    std::shared_ptr<ExecutionBuffer> buffer;
+    try { buffer=backend_->upload(it->second.data.data(), it->second.data.size()); }
+    catch (...) { return false; }
     if (!buffer) return false;
-    const bool ok = backend_->execute(it->second.descriptor, buffer);
-    backend_->release(buffer);
+    bool ok=false;
+    try { ok=backend_->execute(it->second.descriptor, buffer); }
+    catch (...) { ok=false; }
+    try { backend_->release(buffer); } catch (...) { return false; }
     return ok;
 }
 
@@ -84,8 +87,9 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
     // A partial write cannot initialize unknown tensor bytes.
     if (target->second.data.size() != target->second.descriptor.size &&
         (offset != 0 || size != target->second.descriptor.size)) return 0;
+    if(!fitsRamLocked(size))return 0;
     PatchEntry entry;
-    entry.id = nextPatchId_++;
+    entry.id = nextPatchId_;
     entry.tensor = tensor;
     entry.kind = kind;
     entry.offset = offset;
@@ -94,26 +98,37 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
                           static_cast<const uint8_t*>(data) + size);
     }
     entry.enabled = true;
-    patches_[entry.id] = std::move(entry);
+    const auto id=entry.id;
+    auto inserted=patches_.emplace(id,std::move(entry));
+    if(!inserted.second)return 0;
 
     // Apply patch to tensor data if present
     auto tit = tensors_.find(tensor);
     if (tit != tensors_.end()) {
         auto& tdata = tit->second.data;
         if (offset + size > tdata.size()) {
-            tdata.resize(offset + size);
+            try { tdata.resize(offset + size); } catch (...) { patches_.erase(id);return 0; }
         }
         if (data && size > 0) {
             std::memcpy(tdata.data() + offset, data, size);
         }
     }
 
-    return entry.id;
+    ++nextPatchId_;
+    return id;
 }
 
 bool OutOfCoreRuntime::removePatch(PatchId id) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return patches_.erase(id) > 0;
+    auto it=patches_.find(id);if(it==patches_.end())return false;
+    auto t=tensors_.find(it->second.tensor);
+    if(t==tensors_.end()||!t->second.fileBacked)return patches_.erase(id)>0;
+    const auto tensor=it->second.tensor;
+    const bool previous=it->second.enabled;
+    it->second.enabled=false;
+    // Keep the patch allocation charged until replay has succeeded.
+    try { if(restoreFileTensorLocked(tensor)){patches_.erase(it);return true;} } catch (...) {}
+    it->second.enabled=previous;return false;
 }
 
 bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
@@ -122,7 +137,14 @@ bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
     if (it == patches_.end()) {
         return false;
     }
-    it->second.enabled = enabled;
+    if(it->second.enabled==enabled)return true;
+    const bool previous=it->second.enabled;
+    it->second.enabled=enabled;
+    const auto tensor=tensors_.find(it->second.tensor);
+    if(tensor!=tensors_.end()&&tensor->second.fileBacked){
+        try { if(restoreFileTensorLocked(tensor->first))return true; } catch (...) {}
+        it->second.enabled=previous;return false;
+    }
     return true;
 }
 
@@ -132,8 +154,18 @@ bool OutOfCoreRuntime::reapplyPatches(TensorId id) {
     if (tit == tensors_.end()) {
         return false;
     }
+    if(tit->second.fileBacked)return restoreFileTensorLocked(id);
     auto& tdata = tit->second.data;
-    std::fill(tdata.begin(), tdata.end(), uint8_t(0));
+    // No immutable base snapshot is stored by the legacy patch API.
+    // Replaying onto zeroes silently destroys unpatched weights; reject
+    // replay until an actual base source is available.
+    if(tdata.size()!=tit->second.descriptor.size)return false;
+    for(const auto& pair:patches_) if(pair.second.tensor==id&&!pair.second.enabled)return false;
+    bool fullBase=false;
+    for(const auto& pair:patches_) if(pair.second.tensor==id&&pair.second.enabled){
+        fullBase=pair.second.offset==0&&pair.second.data.size()==tdata.size();break;
+    }
+    if(!fullBase)return false;
     for (const auto& [pid, pent] : patches_) {
         if (!pent.enabled || pent.tensor != id) continue;
         if (pent.offset + pent.data.size() > tdata.size()) {

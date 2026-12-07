@@ -7,10 +7,13 @@
 #define RESIDENCY_MANAGER_HPP
 
 #include <cstdint>
+#include <cstdio>
 #include <cstddef>
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
+#include <utility>
 #include <memory>
 #include <mutex>
 #include <functional>
@@ -309,6 +312,7 @@ private:
     mutable std::mutex mutex_;
     std::mutex prefetchMutex_;
     std::vector<std::future<void>> prefetchFutures_;
+    std::set<std::pair<std::string, uint64_t>> pendingPrefetchKeys_; // prefetchMutex_ held
     bool prefetchClosing_ = false;
     static constexpr size_t MaxPrefetchTasks = 64;
     void StopPrefetch() noexcept;
@@ -422,12 +426,20 @@ inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::str
         epoch = lifecycleEpoch_;
     }
     std::lock_guard<std::mutex> lock(prefetchMutex_);
+    if (prefetchClosing_) {
+        promise->set_value(ResidencyLease{});
+        return result;
+    }
     prefetchFutures_.erase(
         std::remove_if(prefetchFutures_.begin(), prefetchFutures_.end(),
             [](std::future<void>& task) {
-                return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+                if (!task.valid()) return true;
+                if (task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+                try { task.get(); }
+                catch (...) { std::fputs("[ResidencyManager] async acquisition worker failed\n", stderr); }
+                return true;
             }), prefetchFutures_.end());
-    if (prefetchClosing_ || prefetchFutures_.size() >= MaxPrefetchTasks) {
+    if (prefetchFutures_.size() >= MaxPrefetchTasks) {
         promise->set_value(ResidencyLease{});
         return result;
     }

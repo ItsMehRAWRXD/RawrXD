@@ -6,16 +6,31 @@ on:
       - 'src/deep2/Deep2DetokenUtf8.hpp'
       - 'src/deep2/AdapterIdentity.hpp'
       - 'src/deep2/Beaconism.hpp'
+      - 'src/deep2/Deep2GenerationState.hpp'
+      - 'src/deep2/Deep2GQAAttentionRepair.hpp'
+      - 'src/deep2/ReapSelfContainedCodec.hpp'
       - 'src/deep2/ReapTensorBounds.hpp'
       - 'src/deep2/Deep2IDEIntegration.hpp'
       - 'src/deep2/Deep2ProductionManifest.json'
       - 'tests/closure_wave/**'
+      - 'tests/deep2/native_logit_parity_test.cpp'
+      - 'src/deep2/NativeLogit*.hpp'
+      - 'src/deep2/OutOfCoreRuntime.*'
+      - 'Launch_RawrXD_IDE.bat'
+      - 'scripts/test_startup_launcher.ps1'
       - 'STARTUP.ps1'
+      - 'scripts/test_startup_fallback.ps1'
+      - 'src/deep2/ModelFit.hpp'
+      - 'src/deep2/BeaconismResidency.h'
       - 'STARTUP.bat'
       - 'Launch-RawrXD.ps1'
+      - 'Launch-RawrXD-Canonical.cmd'
       - 'src/deep2/ArchCertAuthority.hpp'
       - 'tools/release/Verify-PortableRelease.ps1'
       - 'scripts/test_native_launcher_resolution.ps1'
+      - 'scripts/test_startup_default_fallback.ps1'
+      - 'scripts/test_canonical_launcher.ps1'
+      - 'scripts/test_launcher_compatibility.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -30,12 +45,23 @@ on:
     paths:
       - 'src/deep2/**'
       - 'tests/closure_wave/**'
+      - 'tests/deep2/native_logit_parity_test.cpp'
+      - 'Launch_RawrXD_IDE.bat'
+      - 'scripts/test_startup_launcher.ps1'
+      - '.github/workflows/closure-wave-contracts.yml'
       - 'STARTUP.ps1'
+      - 'scripts/test_startup_fallback.ps1'
+      - 'src/deep2/ModelFit.hpp'
+      - 'src/deep2/BeaconismResidency.h'
       - 'STARTUP.bat'
       - 'Launch-RawrXD.ps1'
+      - 'Launch-RawrXD-Canonical.cmd'
       - 'src/deep2/ArchCertAuthority.hpp'
       - 'tools/release/Verify-PortableRelease.ps1'
       - 'scripts/test_native_launcher_resolution.ps1'
+      - 'scripts/test_startup_default_fallback.ps1'
+      - 'scripts/test_canonical_launcher.ps1'
+      - 'scripts/test_launcher_compatibility.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
@@ -57,11 +83,32 @@ jobs:
       - name: Build contracts
         run: cmake --build build/closure-wave --config Release --parallel 2
       - name: Run contracts
-        run: ctest --test-dir build/closure-wave -C Release --output-on-failure
+        run: ctest --test-dir build/closure-wave -C Release --output-on-failure --output-junit closure-results.xml
+      - name: Retain revision-bound contract results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closure-contracts-${{ matrix.os }}-${{ github.sha }}
+          path: |
+            build/closure-wave/closure-results.xml
+            build/closure-wave/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
       - name: Verify historical startup launcher (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test_startup_launcher.ps1
+      - name: Verify default build fallback and explicit directory isolation (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test_startup_default_fallback.ps1
+      - name: Exercise canonical CMD launcher native-first and fallback resolution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test_canonical_launcher.ps1
+      - name: Verify all native launcher entrypoints (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test_launcher_compatibility.ps1
       - name: Check IDE source encoding
         shell: pwsh
         run: ./scripts/check_ide_source_encoding.ps1
@@ -71,6 +118,9 @@ jobs:
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Exercise historical fallback precedence
+        shell: pwsh
+        run: ./scripts/test_startup_fallback.ps1
       - name: Exercise historical launcher discovery
         shell: pwsh
         run: ./scripts/test_native_launcher_resolution.ps1
@@ -80,5 +130,5 @@ jobs:
       - name: Verify certification remains held without receipts
         shell: pwsh
         run: |
-          & ./scripts/verify_deep2_release_evidence.ps1 -EvidenceDir ./nonexistent-cert-receipts
+          & ./scripts/verify_deep2_release_evidence.ps1 -EvidenceDir ./nonexistent-cert-receipts -ExpectedCommitSha $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 3) { throw "missing certification evidence did not fail closed" }

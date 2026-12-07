@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace rawrxd {
 
@@ -16,8 +17,9 @@ enum class BeaconKind : uint8_t {
 };
 
 struct BeaconKV {
-    const char* key;
-    const char* value;
+    // Owned strings avoid UAF when a producer passes temporary buffers.
+    std::string key;
+    std::string value;
 };
 
 struct BeaconLedger {
@@ -28,11 +30,37 @@ struct BeaconLedger {
 
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
+    void reset() noexcept {
+        // A new attestation must never inherit a prior request's evidence.
+        count = 0;
+        overflow = false;
+        invalidInput = false;
+    }
+
+    static bool validField(const char* value, bool keyField) noexcept {
+        if (!value || (keyField && !*value)) return false;
+        for (const unsigned char* p =
+                 reinterpret_cast<const unsigned char*>(value); *p; ++p) {
+            if (*p < 0x20 || *p == 0x7f || (keyField && *p == '='))
+                return false;
+        }
+        return true;
+    }
+
     void set(const char* key, const char* value) {
-        if (!key || !*key || !value) { invalidInput = true; return; }
+        // Emit() is a line-oriented evidence protocol. Forbid all C0/DEL
+        // controls and separator-injected names, not just newline variants.
+        if (!validField(key, true) || !validField(value, false) ||
+            std::strncmp(key, "BEACON_LEDGER_", 14) == 0 ||
+            std::strncmp(key, "BEACONISM_FINDINGS_", 19) == 0) {
+            // These names are emitted by the attestation protocol itself.
+            // Callers cannot forge/overwrite their integrity or footer lines.
+            invalidInput = true;
+            return;
+        }
 
         for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(kv[i].key, key) == 0) {
+            if (kv[i].key == key) {
                 kv[i].value = value;
                 return;
             }
@@ -54,8 +82,8 @@ struct BeaconLedger {
     const char* get(const char* key) const {
         if (!key) return nullptr;
         for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(kv[i].key, key) == 0)
-                return kv[i].value;
+            if (kv[i].key == key)
+                return kv[i].value.c_str();
         }
         return nullptr;
     }
@@ -81,16 +109,16 @@ struct BeaconLedger {
         std::printf("BEACON_LEDGER_OVERFLOW=%u\n", overflow ? 1u : 0u);
         std::printf("BEACON_LEDGER_INVALID_INPUT=%u\n", invalidInput ? 1u : 0u);
         for (uint32_t i = 0; i < count; ++i)
-            std::printf("%s=%s\n", kv[i].key, kv[i].value);
+            std::printf("%s=%s\n", kv[i].key.c_str(), kv[i].value.c_str());
     }
 };
 
 struct BeaconFinding {
     BeaconKind kind;
-    const char* code;
-    const char* key;
-    const char* expected;
-    const char* message;
+    std::string code;
+    std::string key;
+    std::string expected;
+    std::string message;
 };
 
 struct BeaconReport {
@@ -100,8 +128,10 @@ struct BeaconReport {
     uint32_t illegal;
     uint32_t blocked;
     bool overflow;
+    bool invalidInput;
 
-    BeaconReport() : count(0), missing(0), illegal(0), blocked(0), overflow(false) {}
+    BeaconReport() : count(0), missing(0), illegal(0), blocked(0),
+                     overflow(false), invalidInput(false) {}
 
     void add(
         BeaconKind kind,
@@ -110,6 +140,15 @@ struct BeaconReport {
         const char* expected,
         const char* message
     ) {
+        if (!BeaconLedger::validField(code, true) ||
+            !BeaconLedger::validField(key, true) ||
+            !BeaconLedger::validField(expected, false) ||
+            !BeaconLedger::validField(message, false) ||
+            (kind != BeaconKind::Missing && kind != BeaconKind::Illegal &&
+             kind != BeaconKind::Blocked && kind != BeaconKind::Info)) {
+            invalidInput = true;
+            return;
+        }
         if (count >= 256) {
             overflow = true;
             return;
@@ -150,6 +189,7 @@ struct BeaconReport {
         std::printf("BEACON_ILLEGAL_COUNT=%u\n", illegal);
         std::printf("BEACON_BLOCKED_COUNT=%u\n", blocked);
         std::printf("BEACON_REPORT_OVERFLOW=%u\n", overflow ? 1u : 0u);
+        std::printf("BEACON_REPORT_INVALID_INPUT=%u\n", invalidInput ? 1u : 0u);
 
         for (uint32_t i = 0; i < count; ++i) {
             const BeaconFinding& f = findings[i];
@@ -163,10 +203,10 @@ struct BeaconReport {
                 "BEACON_%03u=%s CODE=%s KEY=%s EXPECTED=%s MESSAGE=%s\n",
                 i,
                 kind,
-                f.code ? f.code : "",
-                f.key ? f.key : "",
-                f.expected ? f.expected : "",
-                f.message ? f.message : ""
+                f.code.c_str(),
+                f.key.c_str(),
+                f.expected.c_str(),
+                f.message.c_str()
             );
         }
 
@@ -174,7 +214,7 @@ struct BeaconReport {
     }
 
     bool clean() const {
-        return !overflow && missing == 0 && illegal == 0 && blocked == 0;
+        return !overflow && !invalidInput && missing == 0 && illegal == 0 && blocked == 0;
     }
 };
 

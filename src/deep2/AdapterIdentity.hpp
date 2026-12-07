@@ -45,6 +45,12 @@ inline AdapterMatch matchAdapter(uint64_t dxgiLuid,
                                  uint32_t deviceId,
                                  const std::vector<AdapterRef>& vk) {
     AdapterMatch m{};
+    // Uninitialized PCI identity fields cannot be trusted for exact GPU
+    // matching even if the LUID byte pattern happens to coincide.
+    if (vendorId == 0 || deviceId == 0) {
+        m.ambiguous = true;
+        return m;
+    }
     if (dxgiLuid) {
         const AdapterRef* matching = nullptr;
         for (const auto& v : vk) {
@@ -58,6 +64,12 @@ inline AdapterMatch matchAdapter(uint64_t dxgiLuid,
             matching = &v;
         }
         if (matching) {
+            // Identity alone cannot admit a GPU with no compute capability or
+            // unknown local memory into the strict Deep2 residency budget.
+            if (!matching->compute || matching->deviceLocalBytes == 0) {
+                m.ambiguous = true;
+                return m;
+            }
             m.exact = true;
             m.compute = matching->compute;
             m.discrete = matching->discrete;

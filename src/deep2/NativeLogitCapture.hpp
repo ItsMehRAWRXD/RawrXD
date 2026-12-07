@@ -128,16 +128,19 @@ public:
     bool Ready() const noexcept { return ready_; }
     std::uint32_t Vocabulary() const noexcept { return vocabulary_; }
     std::uint32_t Positions() const noexcept { return positions_; }
+    std::uint32_t FramesRead() const noexcept { return read_; }
+    bool Complete() const noexcept { return ready_ && read_==positions_; }
 
     bool Next(LogitFrame& output) {
         if (!ready_ || read_ >= positions_) return false;
-        LogitFrame pending;
+        auto& pending = scratch_;
         if (!ReadU32(stream_, pending.position) || !ReadU32(stream_, pending.inputToken) ||
             pending.position != read_ || pending.inputToken >= vocabulary_) {
             ready_ = false;
             return false;
         }
-        pending.values.resize(vocabulary_);
+        try { pending.values.resize(vocabulary_); }
+        catch (...) { ready_=false;return false; }
         unsigned char bytes[4096];
         for(std::size_t offset=0;offset<pending.values.size();) {
             const auto count=(std::min)(std::size_t{1024},pending.values.size()-offset);
@@ -151,13 +154,17 @@ public:
             }
             offset+=count;
         }
+        if(read_+1==positions_ && (stream_.peek()!=std::char_traits<char>::eof() || stream_.bad())) {
+            ready_=false;return false;
+        }
         ++read_;
-        output = std::move(pending);
+        std::swap(output,pending);
         return true;
     }
 
 private:
     std::ifstream stream_;
+    LogitFrame scratch_;
     std::uint32_t vocabulary_ = 0;
     std::uint32_t positions_ = 0;
     std::uint32_t read_ = 0;

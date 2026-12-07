@@ -4,8 +4,10 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
+#include <queue>
 #include <limits>
 #include <vector>
+#include "NativeLogitCapture.hpp"
 
 namespace RawrXD::Deep2::Parity {
 
@@ -50,16 +52,15 @@ inline bool ValidThresholds(const Thresholds& t, std::size_t vocabulary) noexcep
 
 inline std::vector<std::size_t> TopK(const std::vector<float>& values, std::size_t k) {
     if (std::any_of(values.begin(), values.end(), [](float v) { return !std::isfinite(v); })) return {};
-    k = std::min(k, values.size());
-    std::vector<std::size_t> ids(values.size());
-    std::iota(ids.begin(), ids.end(), std::size_t{0});
-    std::partial_sort(ids.begin(), ids.begin() + k, ids.end(),
-                      [&](std::size_t a, std::size_t b) {
-                          if (values[a] == values[b]) return a < b;
-                          return values[a] > values[b];
-                      });
-    ids.resize(k);
-    return ids;
+    k = (std::min)(k, values.size());
+    if(!k)return {};
+    auto better=[&](std::size_t a,std::size_t b){return values[a]==values[b]?a<b:values[a]>values[b];};
+    std::vector<std::size_t> ids;ids.reserve(k);
+    for(std::size_t i=0;i<values.size();++i){
+        if(ids.size()<k){ids.push_back(i);std::push_heap(ids.begin(),ids.end(),better);}
+        else if(better(i,ids.front())){std::pop_heap(ids.begin(),ids.end(),better);ids.back()=i;std::push_heap(ids.begin(),ids.end(),better);}
+    }
+    std::sort(ids.begin(),ids.end(),better);return ids;
 }
 
 inline double LogSumExp(const std::vector<float>& values) {
@@ -130,9 +131,9 @@ inline Result Compare(const std::vector<float>& reference,
     if (referenceTop.size() != limits.topK || candidateTop.size() != limits.topK) return result;
     result.referenceTop1 = referenceTop.front();
     result.candidateTop1 = candidateTop.front();
-    std::vector<unsigned char> membership(result.count, 0);
-    for (auto id : candidateTop) membership[id] = 1;
-    for (auto id : referenceTop) result.topKMatches += membership[id];
+    auto membership=candidateTop;
+    std::sort(membership.begin(),membership.end());
+    for(auto id:referenceTop) if(std::binary_search(membership.begin(),membership.end(),id)) ++result.topKMatches;
 
     const double maxA = *std::max_element(reference.begin(), reference.end());
     const double maxB = *std::max_element(candidate.begin(), candidate.end());
@@ -194,6 +195,33 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
             result.passed = false;
             if (result.firstFailure == (std::numeric_limits<std::size_t>::max)()) result.firstFailure = i;
         }
+    }
+    return result;
+}
+
+// Compare captured CPU/GPU sequences without retaining either full logits matrix.
+inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& candidate,
+                                     const Thresholds& limits={}) {
+    SequenceResult result;
+    if(&reference==&candidate||reference.FramesRead()!=0||candidate.FramesRead()!=0||
+       !reference.Ready()||!candidate.Ready()||reference.Vocabulary()!=candidate.Vocabulary()||
+       reference.Positions()!=candidate.Positions()||!ValidThresholds(limits,reference.Vocabulary()))return result;
+    result.valid=true;result.passed=true;
+    LogitFrame a,b;
+    for(std::size_t i=0;i<reference.Positions();++i){
+        if(!reference.Next(a)||!candidate.Next(b)||a.position!=i||b.position!=i||a.inputToken!=b.inputToken){
+            result.valid=false;result.passed=false;
+            if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=i;
+            return result;
+        }
+        const auto r=Compare(a.values,b.values,limits);++result.positions;
+        result.worstAbs=(std::max)(result.worstAbs,r.maxAbs);
+        if(!r.valid)result.valid=false;
+        if(!r.valid||!r.passed){result.passed=false;if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=i;}
+    }
+    if(!reference.Complete()||!candidate.Complete()) {
+        result.valid=false;result.passed=false;
+        if(result.firstFailure==(std::numeric_limits<std::size_t>::max)())result.firstFailure=result.positions;
     }
     return result;
 }

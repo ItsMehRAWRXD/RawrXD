@@ -6,6 +6,8 @@
 #include "DapService.hpp"
 #include <iostream>
 #include <string>
+#include <utility>
+#include <vector>
 #include <windows.h>
 
 using namespace RawrXD::Debug;
@@ -178,6 +180,15 @@ bool runDapServiceTest() {
     std::cout << "[PASS] Singleton works" << std::endl;
     std::cout << std::endl;
     
+    unsigned errors = 0;
+    std::vector<std::pair<DapState,DapState>> transitions;
+    cbs.onError = [&](const std::string& message, bool fatal) {
+        if (!message.empty() && !fatal) ++errors;
+    };
+    cbs.onStateChanged = [&](DapState from, DapState to) {
+        transitions.emplace_back(from,to);
+    };
+    service.setCallbacks(cbs);
     // Initialization must not launch a process.
     if (service.initialize(LaunchConfig{}) || service.isInitialized() ||
         service.state() != DapState::Disconnected) return false;
@@ -185,6 +196,14 @@ bool runDapServiceTest() {
         service.state() != DapState::Ready) return false;
     service.stop();
     if (service.isInitialized() || service.state() != DapState::Disconnected) return false;
+
+    service.setCallbacks(DapService::Callbacks{});
+    if (errors != 1 || transitions.size() != 2 ||
+        transitions[0] != std::make_pair(DapState::Disconnected,DapState::Ready) ||
+        transitions[1] != std::make_pair(DapState::Ready,DapState::Disconnected)) {
+        std::cerr << "FAIL debugger lifecycle callbacks" << std::endl;
+        return false;
+    }
 
     // Summary
     std::cout << "========================================" << std::endl;

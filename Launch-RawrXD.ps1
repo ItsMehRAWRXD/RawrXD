@@ -1,26 +1,25 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [string]$BuildDir = (Join-Path $PSScriptRoot 'build'),
+    [string]$BuildDir,
     [ValidateSet('Debug','Release','RelWithDebInfo','MinSizeRel')][string]$Configuration = 'Release',
     [switch]$ResolveOnly,
-    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Passthrough
+    [Parameter(ValueFromRemainingArguments=$true)][string[]]$Passthrough
 )
 $ErrorActionPreference = 'Stop'
-$startup = Join-Path $PSScriptRoot 'STARTUP.ps1'
-if (-not (Test-Path -LiteralPath $startup -PathType Leaf)) {
-    [Console]::Error.WriteLine('RawrXD native launcher is missing STARTUP.ps1')
+$launcher = Join-Path $PSScriptRoot 'STARTUP.ps1'
+if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
+    [Console]::Error.WriteLine("Canonical startup entrypoint missing: $launcher")
     exit 2
 }
-# A default BuildDir is a preference, not an explicit isolation request.
-# Passing the wrapper's default unconditionally to STARTUP disabled the
-# original build_native/build_ide/build_crashfix_verify fallback.
-if ($PSBoundParameters.ContainsKey('BuildDir')) {
-    & $startup -Mode ide -BuildDir $BuildDir -Configuration $Configuration `
-        -ResolveOnly:$ResolveOnly -Arguments $Passthrough
-} else {
-    & $startup -Mode ide -Configuration $Configuration `
-        -ResolveOnly:$ResolveOnly -Arguments $Passthrough
+# Default compatibility launch follows STARTUP's complete native+historical search;
+# explicitly supplied BuildDir remains an isolated caller-selected search root.
+$options = @{
+    Mode = 'ide'
+    Configuration = $Configuration
+    ResolveOnly = [bool]$ResolveOnly
+    Arguments = $Passthrough
 }
-if ($null -eq $LASTEXITCODE) { exit 0 }
+if ($PSBoundParameters.ContainsKey('BuildDir')) { $options.BuildDir = $BuildDir }
+& $launcher @options
 exit [int]$LASTEXITCODE

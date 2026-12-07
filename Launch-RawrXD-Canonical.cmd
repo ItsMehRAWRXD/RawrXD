@@ -1,7 +1,6 @@
 @echo off
 setlocal
-rem Historical canonical GUI entrypoint. The shared resolver prioritizes
-rem available native Release binaries without requiring crashfix_verify.
+rem Canonical IDE launch: native build first; historical build trees remain fallbacks.
 if not exist "%~dp0STARTUP.ps1" (
   echo Missing RawrXD startup script 1>&2
   exit /b 2

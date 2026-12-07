@@ -41,6 +41,20 @@ int main() {
     Chk(!ValidBlockEncoding(Enc::Lz,16,1,0),"minimum LZ one");
     Chk(ValidBlockEncoding(Enc::Lz,16,2,0),"minimum LZ two");
     Chk(!ValidBlockEncoding(Enc::Entropy,0,5,0),"minimum entropy zero decoded");
+    {
+        std::vector<uint8_t> source(8192);
+        for(size_t i=0;i<source.size();++i) source[i]=static_cast<uint8_t>((i*13+i/17)%251);
+        Encoder entropy;
+        const bool encoded=EncodeForced(Enc::Entropy,source.data(),static_cast<uint32_t>(source.size()),entropy);
+        Chk(encoded && entropy.records.size()==1 && entropy.logical==source.size(),"forced entropy logical accounting");
+        if(encoded) {
+            std::vector<uint8_t> decoded(source.size());
+            Chk(DecodeEntropy(entropy.payload.data(),static_cast<uint32_t>(entropy.payload.size()),decoded.data(),static_cast<uint32_t>(decoded.size()))&&decoded==source,"forced entropy byte exact");
+            auto damaged=entropy.payload; damaged[0]=1;
+            Chk(!DecodeEntropy(damaged.data(),static_cast<uint32_t>(damaged.size()),decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects noncanonical first byte");
+            Chk(!DecodeEntropy(entropy.payload.data(),4,decoded.data(),static_cast<uint32_t>(decoded.size())),"entropy rejects truncated header");
+        }
+    }
     std::mt19937 rng(1234);
     std::vector<std::vector<uint8_t>> blocks;
     // zero block
@@ -73,6 +87,35 @@ int main() {
         Container validAfterRejection;
         validAfterRejection.build(invalid);
         Chk(validAfterRejection.parse(), "REAPSELF rejects invalid inputs without poisoning container");
+    }
+
+    {
+        Encoder empty;
+        Container rejectedEmpty;
+        rejectedEmpty.build(empty);
+        Chk(!rejectedEmpty.parse(), "v2 empty record directory rejected");
+    }
+
+    {
+        Encoder ordered;
+        const auto& random = blocks[3];
+        ordered.encodeBlock(random.data(), static_cast<uint32_t>(random.size()));
+        const auto offset=ordered.payload.size();
+        ordered.encodeBlock(blocks[0].data(), static_cast<uint32_t>(blocks[0].size()));
+        ordered.encodeBlock(random.data(), static_cast<uint32_t>(random.size()));
+        Chk(offset>0 && ordered.records.size()==3 && ordered.records[1].enc==Enc::Zero &&
+            ordered.records[1].payloadOffset==offset,"zero after payload uses canonical offset");
+        Chk(ordered.records.size()==3 && ordered.records[2].enc==Enc::Dictionary &&
+            ordered.records[2].payloadOffset==offset,"dictionary after payload uses canonical offset");
+        Container packed; packed.build(ordered);
+        const bool parsed=packed.parse();
+        Chk(parsed,"mixed zero and dictionary directory parses");
+        if(parsed) {
+            Decoder reader(packed.payload,packed.records);
+            std::vector<uint8_t> actual;
+            Chk(reader.resolve(1,actual)&&actual==blocks[0]&&reader.resolve(2,actual)&&actual==random,
+                "mixed records reconstruct exactly");
+        }
     }
 
     Encoder enc;
@@ -143,6 +186,10 @@ int main() {
     Chk(ValidBlockEncoding(Enc::Constant, 4096, 1, 0), "metadata constant valid");
     Chk(!ValidBlockEncoding(Enc::Constant, 4096, 0, 0), "metadata constant requires byte");
     Chk(ValidBlockEncoding(Enc::Repeat, 4096, 8, 8), "metadata repeat valid");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 8, 8, 8), "repeat full-length period rejected");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 7, 3, 3), "repeat non-divisor period rejected");
+    Chk(ValidBlockEncoding(Enc::Repeat, 9, 3, 3), "repeat exact divisor permitted");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 9, 4, 3), "repeat payload-period mismatch rejected");
     Chk(!ValidBlockEncoding(Enc::Repeat, 4096, 0, 0), "metadata repeat zero period");
     Chk(!ValidBlockEncoding(Enc::Repeat, 4, 8, 8), "metadata repeat period over block");
     Chk(ValidBlockEncoding(Enc::Raw, 8, 8, 0), "metadata raw valid");
@@ -284,6 +331,34 @@ int main() {
             StreamingDecoder recovered;
             Chk(recovered.open(base), "stream accepts restored directory");
         }
+    }
+
+    // A valid footer cannot certify an empty stand-alone model package.
+    {
+        const std::string noBlocks = base + "_empty";
+        std::remove((noBlocks + ".idx").c_str());
+        std::remove((noBlocks + ".bin").c_str());
+        {
+            StreamingEncoder empty;
+            Chk(empty.open(noBlocks), "empty stream opened");
+            Chk(!empty.finalize(), "empty stream cannot finalize as a model package");
+        }
+        {
+            StreamingDecoder rejected;
+            Chk(!rejected.open(noBlocks), "empty disk-backed record directory rejected");
+        }
+        std::remove((noBlocks + ".idx").c_str());
+        std::remove((noBlocks + ".bin").c_str());
+    }
+
+    // Empty streaming basenames are forbidden and cannot access implicit files.
+    {
+        StreamingEncoder encoder;
+        Chk(!encoder.open(""),"empty encoder base rejected");
+        Chk(encoder.idx==nullptr && encoder.bin==nullptr,"empty encoder handles closed");
+        StreamingDecoder decoder;
+        Chk(!decoder.open(""),"empty decoder base rejected");
+        Chk(decoder.idx==nullptr && decoder.bin==nullptr,"empty decoder handles closed");
     }
 
     // Resource-owning stream handles must never be copied or leaked.

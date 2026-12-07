@@ -834,7 +834,63 @@ static void shutdown_owner_reentry() {
     check(resident==0, "DELETER observes empty residency");
 }
 
+static void prefetch_coalescing_contract() {
+    std::array<unsigned char,4096> src{};
+    std::promise<void> entered, unblock;
+    auto enteredFuture=entered.get_future();
+    auto wait=unblock.get_future().share();
+    std::atomic<unsigned> acquisitions{0};
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg), "COALESCE initialize");
+    check(m.RegisterTensor("a",0,src.size(),src.data()), "COALESCE register");
+    m.SetCounterCallbacks([&](size_t) {
+        if (acquisitions.fetch_add(1)==0) { entered.set_value(); wait.wait(); }
+    },{},{},{},{},{},{});
+    const bool accepted=m.PrefetchAsync("a");
+    const bool started=accepted && enteredFuture.wait_for(std::chrono::seconds(2))==std::future_status::ready;
+    check(started,"COALESCE first worker entered");
+    if (started) {
+        bool all=true;
+        for(int i=0;i<100;++i) all=m.PrefetchAsync("a") && all;
+        check(all && m.GetPendingAsyncCount()==1,"COALESCE duplicates occupy one slot");
+        check(m.CancelQueuedAsync() && m.PrefetchAsync("a"),"COALESCE new epoch accepted");
+    }
+    unblock.set_value();
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    while(m.GetPendingAsyncCount() && std::chrono::steady_clock::now()<deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    check(m.GetPendingAsyncCount()==0 && m.GetActiveLeaseCount()==0 &&
+          acquisitions.load()==2,"COALESCE two epochs drained without duplicate leases");
+}
+
+static void sustained_residency_contract() {
+    std::array<unsigned char,4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg)&&m.RegisterTensor("stress",0,src.size(),src.data()),"SOAK initialize");
+    std::atomic<unsigned> bad{0};
+    std::vector<std::thread> workers;
+    for(int w=0;w<4;++w) workers.emplace_back([&] {
+        for(int i=0;i<1000;++i) {
+            auto lease=m.AcquireLease("stress");
+            if(!lease.valid()||lease.bytes()!=src.size()) ++bad;
+        }
+    });
+    for(auto& worker:workers) worker.join();
+    check(bad.load()==0&&m.GetActiveLeaseCount()==0,"SOAK 4000 balanced leases");
+    check(m.GetCurrentResidentBytes()==4096&&m.GetTotalRemaps()==1,"SOAK single shared mapping");
+    check(m.EvictTensor("stress")&&m.GetCurrentResidentBytes()==0,"SOAK unpinned eviction");
+    auto next=m.AcquireLease("stress");
+    check(next.valid()&&m.GetTotalRemaps()==2,"SOAK fresh remap");
+    next.release();
+    m.Shutdown();
+    check(m.GetCurrentResidentBytes()==0&&m.GetRegisteredBytes()==0,"SOAK shutdown reconciliation");
+}
+
 int main() {
+    sustained_residency_contract();
+    prefetch_coalescing_contract();
     shutdown_owner_reentry();
     snapshot_contract();
     unregister_contract();

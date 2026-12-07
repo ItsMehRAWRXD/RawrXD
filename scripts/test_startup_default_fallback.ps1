@@ -1,0 +1,63 @@
+# Windows-only native path discovery regression (no real IDE or CLI is launched).
+$ErrorActionPreference = 'Stop'
+$fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('rawrxd-startup-fallback-' + [guid]::NewGuid().ToString('N'))
+$sourceLauncher = Join-Path $PSScriptRoot '../STARTUP.ps1'
+$hostExe = (Get-Process -Id $PID).Path
+New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
+try {
+    Copy-Item -LiteralPath $sourceLauncher -Destination (Join-Path $fixtureRoot 'STARTUP.ps1')
+    $native = Join-Path $fixtureRoot 'build/bin/RawrXD-Win32IDE-Native.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $native) -Force | Out-Null
+    [IO.File]::WriteAllText($native, 'resolution-only; never run this file')
+    if (Test-Path -LiteralPath (Join-Path $fixtureRoot 'build_native')) {
+        throw 'test fixture unexpectedly has a build_native directory'
+    }
+    $launcher = Join-Path $fixtureRoot 'STARTUP.ps1'
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($actual -join '').Trim()) -ne [IO.Path]::GetFullPath($native)) {
+        throw 'default search did not recover historical build/bin IDE'
+    }
+    $cli = Join-Path $fixtureRoot 'build/bin/rawr.exe'
+    [IO.File]::WriteAllText($cli, 'resolution-only; never run this file')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($actual -join '').Trim()) -ne [IO.Path]::GetFullPath($cli)) {
+        throw 'default search did not recover historical CLI'
+    }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir (Join-Path $fixtureRoot 'build_native')
+    if ($LASTEXITCODE -ne 2) { throw 'explicit default directory unexpectedly searched historical IDE' }
+    New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'build_native') -Force | Out-Null
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir (Join-Path $fixtureRoot 'build_native')
+    if ($LASTEXITCODE -ne 2) { throw 'explicit existing default directory unexpectedly searched historical CLI' }
+    $explicit = Join-Path $fixtureRoot 'explicit'
+    New-Item -ItemType Directory -Path $explicit | Out-Null
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -BuildDir $explicit -Mode ide
+    if ($LASTEXITCODE -ne 2) { throw 'explicit BuildDir improperly searched historical fallback' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -BuildDir (Join-Path $fixtureRoot 'absent')
+    if ($LASTEXITCODE -ne 2) { throw 'absent explicit BuildDir was admitted' }
+    $legacy = Join-Path $fixtureRoot 'build_ide/bin/Release/RawrXD-Win32IDE.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $legacy) -Force | Out-Null
+    [IO.File]::WriteAllText($legacy, 'resolution-only')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $native) { throw 'native fallback priority changed' }
+    Remove-Item -LiteralPath $native
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $legacy) { throw 'historical build_ide fallback failed' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $explicit
+    if ($LASTEXITCODE -ne 2) { throw 'explicit build root leaked historical build_ide fallback' }
+    $spaceRoot = Join-Path $fixtureRoot 'build with spaces'
+    $debugExe = Join-Path $spaceRoot 'bin/Debug/RawrXD-Win32IDE-Native.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $debugExe) -Force | Out-Null
+    [IO.File]::WriteAllText($debugExe, 'resolution-only')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $spaceRoot -Configuration Debug
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $debugExe) { throw 'space-containing debug root resolution failed' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $spaceRoot -Configuration Release
+    if ($LASTEXITCODE -ne 2) { throw 'Debug fixture incorrectly selected for Release' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode cli -BuildDir $spaceRoot -Configuration Debug
+    if ($LASTEXITCODE -ne 2) { throw 'IDE fixture incorrectly selected for CLI' }
+    Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
+    exit 0
+} finally {
+    Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
+}

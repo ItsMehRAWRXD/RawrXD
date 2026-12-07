@@ -30,20 +30,27 @@ bool DapService::initialize(const LaunchConfig& config) {
         return false;
     }
     config_ = config;
+    if (config_.workingDir.empty()) config_.workingDir = config_.workingDirectory;
+    if (config_.workingDirectory.empty()) config_.workingDirectory = config_.workingDir;
+    lastError_.clear();
     initialized_ = true;
     setState(DapState::Ready);
     return true;
 }
 
 bool DapService::launch() {
-    if (!initialized_ || hProcess_) return hProcess_ != nullptr;
+    if (!initialized_ || hProcess_ || dbgThread_.joinable()) {
+        lastError_ = "debug session not ready or already active";
+        if (callbacks_.onError) callbacks_.onError(lastError_, false);
+        return false;
+    }
     std::string cmd = "\"" + config_.program + "\"";
     if (!config_.arguments.empty()) cmd += " " + config_.arguments;
     std::vector<char> buffer(cmd.begin(), cmd.end());
     buffer.push_back('\0');
     STARTUPINFOA si{};
     si.cb = sizeof(si);
-    if (!CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, FALSE,
+    if (!CreateProcessA(config_.program.c_str(), buffer.data(), nullptr, nullptr, FALSE,
                         DEBUG_ONLY_THIS_PROCESS | CREATE_NEW_CONSOLE, nullptr,
                         config_.workingDir.empty() ? nullptr : config_.workingDir.c_str(),
                         &si, &pi_)) {
@@ -51,6 +58,7 @@ bool DapService::launch() {
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
+    lastError_.clear();
     hProcess_ = pi_.hProcess;
     hThread_ = pi_.hThread;
     running_ = true;
@@ -77,7 +85,11 @@ void DapService::runDebugLoop() {
         if (!WaitForDebugEvent(&ev, 100)) continue;
         switch (ev.dwDebugEventCode) {
             case CREATE_PROCESS_DEBUG_EVENT:
+                if (ev.u.CreateProcessInfo.hFile) CloseHandle(ev.u.CreateProcessInfo.hFile);
                 if (callbacks_.onOutput) callbacks_.onOutput(OutputChannel::Console, "process created\n");
+                break;
+            case LOAD_DLL_DEBUG_EVENT:
+                if (ev.u.LoadDll.hFile) CloseHandle(ev.u.LoadDll.hFile);
                 break;
             case EXCEPTION_DEBUG_EVENT: {
                 const bool first = ev.u.Exception.dwFirstChance != 0;
@@ -115,7 +127,8 @@ void DapService::setBreakpoint(const std::string& file, uint32_t line) {
 
 void DapService::stop() {
     running_ = false;
-    if (hProcess_) TerminateProcess(hProcess_, 0);
+    // A debugger attachment does not transfer process ownership.
+    if (hProcess_ && !attachedProcessId_) TerminateProcess(hProcess_, 0);
     if (dbgThread_.joinable()) dbgThread_.join();
     if (attachedProcessId_) { DebugActiveProcessStop(attachedProcessId_); attachedProcessId_ = 0; }
     if (hThread_) CloseHandle(hThread_);

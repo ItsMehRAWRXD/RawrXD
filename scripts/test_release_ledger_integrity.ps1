@@ -24,7 +24,7 @@ try {
     $first = Join-Path $root 'first.json'
     $second = Join-Path $root 'second.json'
     $verify = 'scripts/verify_deep2_release_evidence.ps1'
-    $vArgs = @('-Manifest',$manifest,'-EvidenceDir',$root)
+    $vArgs = @('-Manifest',$manifest,'-EvidenceDir',$root,'-ExpectedCommitSha',('a'*40))
     Write-Json $first $a
     Write-Json $second $b
     Assert-Exit $verify $vArgs 0 'matching revisions'

@@ -70,7 +70,7 @@ inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
         case Enc::Raw:        return ref == 0 && encoded == decoded;
         case Enc::Zero:       return ref == 0 && encoded == 0;
         case Enc::Constant:   return ref == 0 && encoded == 1;
-        case Enc::Repeat:     return ref != 0 && ref <= decoded && encoded == ref;
+        case Enc::Repeat:     return ref != 0 && ref < decoded && decoded % ref == 0 && encoded == ref;
         case Enc::Dictionary: return encoded == 0;
         case Enc::Bitpack:
         case Enc::Delta: {
@@ -301,7 +301,7 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
     for (int i = 1; i <= 256; ++i) bit[i] = static_cast<uint32_t>(i & -i);
     const auto bitUpdate = [&](int idx, uint32_t delta) { for (int i = idx + 1; i <= 256; i += i & -i) bit[i] += delta; };
     const auto bitFind = [&](uint32_t v, uint32_t& sumOut) -> int {
-        // Preserve the legacy out-of-range result; valid symbols need only
+        // Return a sentinel for an out-of-range cumulative value; valid symbols need only
         // eight probes, with every candidate index bounded by 255.
         if (v >= bit[256]) { sumOut = bit[256]; return 256; }
         int idx = 0; uint32_t remaining = v;
@@ -321,9 +321,14 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
         const uint32_t v = code / range;
         uint32_t c = 0;
         int sym = bitFind(v, c);
-        if (sym > 255) { sym = 255; c = 0; for (int x = sym; x > 0; x -= x & -x) c += bit[x]; }
-        code -= static_cast<uint32_t>(c * range);
+        // A valid encoded point must lie in an actual symbol interval.
+        // The discarded remainder of integer subdivision is not a symbol.
+        if (sym < 0 || sym > 255 || v >= total) return false;
+        const uint32_t lower = c * range;
+        if (code < lower) return false;
+        code -= lower;
         range *= freq[sym];
+        if (code >= range) return false;
         freq[sym] += 32; total += 32; bitUpdate(sym, 32);
         if (total > (1u << 24)) {
             total = 0;
@@ -354,9 +359,11 @@ struct Encoder {
     void encodeBlock(const uint8_t* data, uint32_t n) {
         // Invalid input cannot create a zero-length directory record, dereference
         // a null buffer, or wrap the logical tensor coordinate space.
-        if (n == 0 || data == nullptr || logical > UINT64_MAX - n) return;
+        if (n == 0 || data == nullptr || logical > UINT64_MAX - n ||
+            records.size() >= UINT32_MAX) return;
         BlockRec r;
         r.logicalOffset = logical;
+        r.payloadOffset = payload.size(); // also canonical for zero-payload records
         r.decodedBytes = n;
 
         bool allZero = true;
@@ -374,7 +381,7 @@ struct Encoder {
         }
         // REPEAT: block is an integer number of copies of a shorter period.
         bool repeated = false;
-        for (uint32_t p = 1; p * 2 <= n; ++p) {
+        for (uint32_t p = 1; p <= n / 2; ++p) {
             if (n % p) continue;
             bool ok = true;
             for (uint32_t i = p; i < n; ++i) if (data[i] != data[i % p]) { ok = false; break; }
@@ -506,7 +513,7 @@ struct Encoder {
 // be represented by the requested encoding.  Production selection is unchanged.
 inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
     out.reset();
-    if (n == 0 && e != Enc::Zero) return false;
+    if (!data || n == 0) return false;
     BlockRec r; r.logicalOffset = 0; r.decodedBytes = n; r.payloadOffset = out.payload.size();
     switch (e) {
     case Enc::Zero:
@@ -517,7 +524,7 @@ inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
         out.payload.push_back(data[0]); r.enc = Enc::Constant; r.encodedBytes = 1; break;
     case Enc::Repeat: {
         uint32_t p = 0;
-        for (uint32_t cand = 1; cand * 2 <= n; ++cand) {
+        for (uint32_t cand = 1; cand <= n / 2; ++cand) {
             if (n % cand) continue;
             bool ok = true;
             for (uint32_t i = cand; i < n; ++i) if (data[i] != data[i % cand]) { ok = false; break; }
@@ -538,7 +545,12 @@ inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
         r.enc = Enc::Lz; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
     case Enc::Entropy:
         EncodeEntropy(data, n, out.payload);
-        if (out.payload.empty()) return false;
+        if (out.payload.empty() || out.payload.size() > UINT32_MAX) { out.reset(); return false; }
+        {
+            std::vector<uint8_t> decoded(n);
+            if (!DecodeEntropy(out.payload.data(), static_cast<uint32_t>(out.payload.size()), decoded.data(), n) ||
+                std::memcmp(decoded.data(), data, n) != 0) { out.reset(); return false; }
+        }
         r.enc = Enc::Entropy; r.encodedBytes = static_cast<uint32_t>(out.payload.size()); break;
     case Enc::Bitpack:
     case Enc::Delta: {
@@ -565,7 +577,9 @@ inline bool EncodeForced(Enc e, const uint8_t* data, uint32_t n, Encoder& out) {
     default:
         return false;
     }
+    if (!ValidBlockEncoding(r.enc, r.decodedBytes, r.encodedBytes, r.ref)) { out.reset(); return false; }
     out.records.push_back(r);
+    out.logical = n;
     return true;
 }
 
@@ -709,7 +723,7 @@ struct Container {
         for (int i = 0; i < 8; ++i) if (bytes[i] != magic[i]) return false;
         size_t o = 8; uint32_t ver = 0, n = 0; uint64_t psz = 0;
         if (!GetU32(bytes, o, ver) || ver != 2) return false; // RC03B: reject legacy v1 (LSB BITPACK/DELTA) explicitly
-        if (!GetU32(bytes, o, n)) return false;
+        if (!GetU32(bytes, o, n) || n == 0) return false;
         if (!GetU64(bytes, o, psz)) return false;
         constexpr size_t wireRecordBytes=29;
         if (o>bytes.size() || n>(bytes.size()-o)/wireRecordBytes) return false;
@@ -783,7 +797,7 @@ struct StreamingEncoder {
         ok=false;
     }
     bool open(const std::string& base) {
-        if (idx || bin) return false;
+        if (base.empty() || idx || bin) return false; // never use implicit .idx/.bin
         logical=payloadBytes=recordCount=0;
         dict.clear();
         ok=true;
@@ -853,7 +867,8 @@ struct StreamingEncoder {
         logical += n; ++recordCount;
     }
     bool finalize() {
-        if (!ok || !idx || !bin) { close(); return false; }
+        // Model packages must contain at least one persisted reconstruction block.
+        if (!ok || !idx || !bin || recordCount == 0) { close(); return false; }
         const bool payloadFlushed = std::fflush(bin)==0;
         const bool footerWritten = payloadFlushed && WU64(idx,recordCount) &&
             WU64(idx,payloadBytes) && WU64(idx,payloadBytes);
@@ -874,11 +889,20 @@ struct StreamingDecoder {
     FILE* idx = nullptr;
     FILE* bin = nullptr;
     uint64_t recordCount = 0, payloadBytes = 0, binSize = 0;
-    bool ok = true;
+    bool ok = false;
+
+    // Bound the combined live encoded and decoded allocation per resolution.
+    // Configure while closed; the default permits all uint32-sized records.
+    bool setBlockWorkspaceLimit(uint64_t bytes) noexcept {
+        if (idx || bin || !bytes) return false;
+        workspaceLimit_ = bytes;
+        return true;
+    }
 
     bool open(const std::string& base) {
         close();
         ok = false;
+        if (base.empty()) return false;
         recordCount = payloadBytes = binSize = 0;
         idx = std::fopen((base + ".idx").c_str(), "rb");
         bin = std::fopen((base + ".bin").c_str(), "rb");
@@ -898,9 +922,15 @@ struct StreamingDecoder {
         const auto actualBinSize = ftello(bin);
 #endif
         if (indexSize<36 || actualBinSize<0 || (indexSize-36)%32!=0) return fail();
-        if (std::fseek(idx,-24,SEEK_END)!=0 ||
+#ifdef _WIN32
+        const bool footerSeek = _fseeki64(idx,-24,SEEK_END)==0;
+#else
+        const bool footerSeek = fseeko(idx,static_cast<off_t>(-24),SEEK_END)==0;
+#endif
+        if (!footerSeek ||
             !RU64(idx,recordCount) || !RU64(idx,payloadBytes) || !RU64(idx,binSize)) return fail();
-        if (recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
+        if (recordCount == 0 ||
+            recordCount!=static_cast<uint64_t>((indexSize-36)/32) ||
             payloadBytes!=binSize || binSize!=static_cast<uint64_t>(actualBinSize)) return fail();
         ok = true;
         uint64_t expectedLogical=0, expectedPayload=0;
@@ -914,6 +944,7 @@ struct StreamingDecoder {
                 expectedPayload>payloadBytes || eb>payloadBytes-expectedPayload)
                 return fail();
             if (!ValidBlockEncoding(enc,dec,eb,ref)) return fail();
+            if (uint64_t(dec)+eb > workspaceLimit_) return fail();
             if (enc==Enc::Dictionary) {
                 if (eb!=0 || ref>=i) return fail();
                 uint64_t baseLo=0, basePo=0;
@@ -956,7 +987,9 @@ struct StreamingDecoder {
         }
         // Delegate to the canonical verified block decoder (single source of truth).
         if (po > payloadBytes || eb > payloadBytes-po || po > uint64_t(INT64_MAX)) return false;
-        std::vector<uint8_t> payload(eb);
+        if (!ValidBlockEncoding(e,dec,eb,ref) || uint64_t(dec)+eb > workspaceLimit_) return false;
+        std::vector<uint8_t> payload;
+        try { payload.resize(eb); } catch (...) { return false; }
         if (eb) {
 #ifdef _WIN32
             if (_fseeki64(bin, static_cast<int64_t>(po), SEEK_SET)!=0) return false;
@@ -969,11 +1002,14 @@ struct StreamingDecoder {
         std::vector<BlockRec> recs; recs.push_back(r);
         Decoder d(payload, recs);
         std::vector<uint8_t> decoded;
-        if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false;
+        try { if (!d.resolve(0,decoded) || decoded.size()!=requestedBytes) return false; }
+        catch (...) { return false; }
         out.swap(decoded);
         return true;
     }
     void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
+private:
+    uint64_t workspaceLimit_ = uint64_t(UINT32_MAX)*2;
 };
 
 // REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
@@ -1123,6 +1159,11 @@ public:
             if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
+        // The scheduler starts with zero host capacity. Bind its reservation
+        // ceiling to the same configured transient workspace budget.
+        if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(scratchBudget_, static_cast<uint64_t>(SIZE_MAX))))) {
+            error="REAPSELF host reservation budget unavailable";close();return false;
+        }
         path_ = path;
         try { fileGeneration_=std::make_shared<const uint8_t>(0); }
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
@@ -1196,6 +1237,7 @@ public:
     // eviction.  uniqueDecodes() below is intentionally distinct: it counts
     // package block identities decoded at least once.
     uint64_t decodeEvents() const noexcept { return decodeEvents_.load(std::memory_order_relaxed); }
+    // In memoryless mode unique identity history is intentionally not retained.
     uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_.load(std::memory_order_relaxed); }
     uint64_t decodedBytes() const noexcept { return decodedBytes_.load(std::memory_order_relaxed); }
     bool isMemoryless() const noexcept { return memoryless_; }
@@ -1226,6 +1268,7 @@ public:
     }
 
     bool readLogicalRange(uint64_t offset, uint64_t bytes, void* dst, std::string& error) {
+        error.clear();
         if (!file_ || (!dst && bytes)) { error = "REAPSELF reader not open"; return false; }
         if (bytes == 0) return true;
         uint8_t* out = static_cast<uint8_t*>(dst);
@@ -1242,6 +1285,32 @@ public:
                 return records_[static_cast<size_t>(idx)].logicalOffset < value;
             });
         if (firstIt != recordOrder_.begin()) --firstIt;
+        if (memoryless_) {
+            // Validate coverage before touching output, then hold only one
+            // decoded block at a time. A decode failure invalidates the range.
+            auto walk = [&](bool copy) {
+                uint64_t covered=offset;
+                for(auto it=firstIt;it!=recordOrder_.end()&&covered<rangeEnd;++it){
+                    Record r{};
+                    if(!readRecord(*it,r)||r.logicalOffset>UINT64_MAX-r.decodedBytes) return false;
+                    const auto end=r.logicalOffset+r.decodedBytes;
+                    if(end<=offset)continue;
+                    if(r.logicalOffset>=rangeEnd)break;
+                    const auto begin=(std::max)(offset,r.logicalOffset), stop=(std::min)(rangeEnd,end);
+                    if(begin!=covered||stop<=begin)return false;
+                    if(copy){
+                        blockRequests_.fetch_add(1,std::memory_order_relaxed);
+                        auto block=acquireBlock(*it,error);
+                        if(!block||block->size()!=r.decodedBytes)return false;
+                        std::memcpy(out+static_cast<size_t>(begin-offset),block->data()+static_cast<size_t>(begin-r.logicalOffset),static_cast<size_t>(stop-begin));
+                    }
+                    covered=stop;
+                }
+                return covered==rangeEnd;
+            };
+            if(!walk(false)||!walk(true)){if(error.empty())error="REAPSELF memoryless range failed";return false;}
+            return true;
+        }
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
             const uint64_t i = *it;
             Record r{};
@@ -1304,6 +1373,8 @@ public:
                 }
                 const uint64_t ud = uniqueDecodes_.load(std::memory_order_relaxed);
                 const uint64_t de = decodeEvents_.load(std::memory_order_relaxed);
+                uint64_t cachedBytes=0;
+                { std::lock_guard<std::mutex> lock(cacheMutex_); cachedBytes=cacheBytes_; }
                 std::fprintf(stderr,
                     "[REAPSELF_STATS] block_requests=%llu repeated=%llu cache_hits=%llu "
                     "unique_decodes=%llu decode_events=%llu redecode=%llu amp=%.2fx decoded_bytes=%llu "
@@ -1320,9 +1391,15 @@ public:
                     (unsigned long long)entropyAttempts_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyCompletions_.load(std::memory_order_relaxed),
                     (unsigned long long)entropyFallbacks_.load(std::memory_order_relaxed),
-                    (unsigned long long)cacheBytes_,
+                    (unsigned long long)cachedBytes,
                     (unsigned long long)cacheBudgetBytes_.load(std::memory_order_relaxed));
                 std::fflush(stderr);
+            }
+        }
+        // Validate all worker results before modifying the caller's range.
+        for(size_t k=0;k<items.size();++k) {
+            if(!blocks[k]||blocks[k]->size()!=items[k].r.decodedBytes) {
+                error=errs[k].empty()?"REAPSELF invalid decoded block":errs[k];return false;
             }
         }
         uint64_t copied = 0;
@@ -1545,6 +1622,20 @@ private:
                     auto accounting = liveBlockBytes_;
                     const uint64_t bytes = r.decodedBytes;
                     auto total = totalTransientBytes_;
+                    // Cached blocks count against the same transient ceiling.
+                    // Reclaim only cache-owned blocks; active consumers retain their charge.
+                    {
+                        std::lock_guard<std::mutex> lock(cacheMutex_);
+                        for(auto it=cacheLru_.begin();it!=cacheLru_.end();){
+                            const auto usedNow=total->load();
+                            if(usedNow<=scratchBudget_&&bytes<=scratchBudget_-usedNow)break;
+                            auto victim=blockCache_.find(*it);
+                            if(victim==blockCache_.end()){it=cacheLru_.erase(it);continue;}
+                            if(victim->second.block.use_count()!=1){++it;continue;}
+                            cacheBytes_-=victim->second.block->size();
+                            blockCache_.erase(victim);it=cacheLru_.erase(it);
+                        }
+                    }
                     auto used = total->load();
                     bool admitted = false;
                     while (used <= scratchBudget_ && bytes <= scratchBudget_ - used) {
@@ -1595,7 +1686,7 @@ private:
                         trimCacheLocked();
                     } catch (...) { /* decoded block remains usable */ }
                 }
-                if (ok) {
+                if (ok && !memoryless_) {
                     try { decodedThisIdentity = decodedBlocks_.insert(i).second; }
                     catch (...) { /* optional telemetry */ }
                 }
@@ -1710,7 +1801,9 @@ public:
         auto it = recordCache_.find(i);
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
-        ++it->second.hits; it->second.lastTouch = ++recordCacheClock_;
+        if(it->second.hits!=UINT64_MAX)++it->second.hits;
+        if(recordCacheClock_!=UINT64_MAX)++recordCacheClock_;
+        it->second.lastTouch=recordCacheClock_;
         recordLru_.splice(recordLru_.begin(),recordLru_,it->second.lru);
         it->second.lru=recordLru_.begin();
         return true;
@@ -1722,17 +1815,19 @@ public:
         // rejected (backpressure); otherwise insert then evict to fit.
         if (!data || !bytes || bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
         recordCacheTrimLocked(bytes);
+        if(recordCacheBytes_>recordCacheBudgetBytes_||bytes>recordCacheBudgetBytes_-recordCacheBytes_)return;
         try {
             auto b=std::make_shared<const std::vector<uint8_t>>(data,data+bytes);
             recordLru_.push_front(i);
             try {
-                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,++recordCacheClock_});
+                if(recordCacheClock_!=UINT64_MAX)++recordCacheClock_;
+                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,recordCacheClock_});
                 if(!inserted.second) { recordLru_.pop_front(); return; }
             } catch (...) { recordLru_.pop_front(); return; }
             recordCacheBytes_+=bytes;
         } catch (...) { return; }
         recordCacheTrimLocked();
-        if (recordCacheBytes_ > recordCacheBudgetBytes_) ramEvictions_.fetch_add(1);
+        // A successful insertion has already passed the subtraction-safe budget check.
     }
 
     // G10: persistent, storage-backed reconstructed-record cache. Survives
@@ -2030,15 +2125,13 @@ public:
         // G12: Beaconism enforced memory admission for the reconstructed block.
         // Caller owns the output allocation; memoryless reconstruction uses
         // the existing bounded scratch leases, not a second residency reservation.
-        const int adm = memoryless_ ? -1 : beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
-        if (adm == -2) return false;
+        const Deep2::Beaconism::BlockId id{0,i};
+        uint64_t reservation=0;
+        if(beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1)return false;
         bool ok=false;
         try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
-        catch (...) {
-            if (!memoryless_) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
-            return false;
-        }
-        if (!memoryless_) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
+        catch (...) { ok=false; }
+        if(!beaconism_.releaseTemporaryHost(id,reservation))return false;
         if (ok && allowCache) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {

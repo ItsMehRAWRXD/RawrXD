@@ -32,6 +32,7 @@ public:
         try {
             pending_.emplace_back([callback, args...] { callback(args...); });
         } catch (...) {
+            ResidencyCounters::OnResidencyError();
             fprintf(stderr, "[ResidencyManager] observer capture failed\n");
         }
     }
@@ -39,6 +40,7 @@ public:
         for (auto& callback : pending_) {
             try { callback(); }
             catch (...) {
+                ResidencyCounters::OnResidencyError();
                 fprintf(stderr, "[ResidencyManager] observer notification failed\n");
             }
         }
@@ -73,8 +75,17 @@ void ResidencyManager::StopPrefetch() noexcept
         prefetchClosing_ = true;
         pending.swap(prefetchFutures_);
     }
-    for (auto& task : pending)
-        if (task.valid()) task.wait();
+    for (auto& task : pending) {
+        if (!task.valid()) continue;
+        try { task.get(); }
+        catch (...) {
+            ResidencyCounters::OnResidencyError();
+            fprintf(stderr, "[ResidencyManager] asynchronous worker failed during drain\n");
+        }
+    }
+    // All workers have joined; no in-flight identity may outlive the drain.
+    std::lock_guard<std::mutex> lock(prefetchMutex_);
+    pendingPrefetchKeys_.clear();
 }
 
 bool ResidencyManager::PrefetchAsync(const std::string& name)
@@ -97,20 +108,31 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
                 catch (...) { ResidencyCounters::OnResidencyError(); }
                 return true;
             }), prefetchFutures_.end());
+    const auto key = std::make_pair(name, epoch);
+    if (pendingPrefetchKeys_.count(key)) return true; // coalesced, not a new worker
     if (prefetchFutures_.size() >= MaxPrefetchTasks) return false;
     try {
+        pendingPrefetchKeys_.insert(key);
         // Reserve before starting the worker: vector growth must not wait for
         // an untracked worker while holding prefetchMutex_.
         prefetchFutures_.reserve(prefetchFutures_.size() + 1);
-        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch] {
+        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch, key] {
             try {
                 auto lease = AcquireLeaseForEpoch(name, epoch);
+                // Acquisition may already have reported a residency error; avoid double-counting.
+                if (!lease.valid())
+                    fprintf(stderr, "[ResidencyManager] prefetch did not acquire a lease\n");
             } catch (...) {
                 ResidencyCounters::OnResidencyError();
                 fprintf(stderr, "[ResidencyManager] prefetch worker failed\n");
             }
+            std::lock_guard<std::mutex> done(prefetchMutex_);
+            pendingPrefetchKeys_.erase(key);
         }));
     } catch (...) {
+        pendingPrefetchKeys_.erase(key);
+        ResidencyCounters::OnResidencyError();
+        fprintf(stderr, "[ResidencyManager] prefetch scheduling failed\n");
         return false;
     }
     return true; // accepted for execution, not a completion receipt
@@ -373,7 +395,7 @@ bool ResidencyManager::UnregisterTensor(const std::string& name)
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
     auto src = sources_.find(name);
-    if (src == sources_.end()) return false;
+    if (src == sources_.end() || src->second.tensorBytes > registeredBytes_) return false;
     auto res = residents_.find(name);
     if (res != residents_.end()) {
         auto& entry = res->second;

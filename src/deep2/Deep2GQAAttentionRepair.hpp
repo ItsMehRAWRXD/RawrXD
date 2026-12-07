@@ -129,11 +129,15 @@ struct GQAConfig {
     std::size_t maxSeqLen = 0;
 
     std::size_t kvDim() const noexcept {
+        if (headDim == 0 ||
+            numKVHeads > (std::numeric_limits<std::size_t>::max)() / headDim)
+            return 0;
         return numKVHeads * headDim;
     }
 
     std::size_t queryGroupSize() const noexcept {
-        return numKVHeads == 0
+        // Never provide a truncated group size for invalid GQA geometry.
+        return numKVHeads == 0 || numHeads % numKVHeads != 0
             ? 0
             : numHeads / numKVHeads;
     }
@@ -146,6 +150,18 @@ struct GQAConfig {
             maxSeqLen == 0) {
             throw std::runtime_error(
                 "GQA config contains zero dimension");
+        }
+
+        // Check multiplication before comparing dimensions: wrapped products
+        // can falsely satisfy geometry or under-allocate the KV cache.
+        const auto limit = (std::numeric_limits<std::size_t>::max)();
+        if (numHeads > limit / headDim ||
+            numKVHeads > limit / headDim) {
+            throw std::runtime_error("GQA head geometry overflows size_t");
+        }
+        const std::size_t cacheWidth = numKVHeads * headDim;
+        if (maxSeqLen > limit / cacheWidth) {
+            throw std::runtime_error("GQA KV cache shape overflows size_t");
         }
 
         if (numHeads * headDim != hiddenDim) {

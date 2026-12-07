@@ -56,6 +56,25 @@ struct ResidentEntry {
 
 class ResidencyScheduler {
 public:
+    // Budget reductions never invalidate pinned or in-flight reservations.
+    bool configureHostBudget(size_t bytes) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(bytes<hostBudget_.ramUsed)return false;
+        hostBudget_.ramBytes=bytes;return true;
+    }
+    bool configureDeviceBudget(int dev,size_t bytes) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(dev<0||static_cast<size_t>(dev)>=devices_.size()||bytes<devices_[dev].vramUsed)return false;
+        devices_[dev].vramBytes=bytes;return true;
+    }
+    bool deviceResidentBytes(int dev,size_t& bytes) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(dev<0||static_cast<size_t>(dev)>=devices_.size())return false;
+        bytes=devices_[dev].vramUsed;return true;
+    }
+    size_t hostResidentBytes() const {
+        std::lock_guard<std::mutex> lk(mu_);return hostBudget_.ramUsed;
+    }
     void addDevice(const std::string& name, size_t vramBytes, size_t ramBytes) {
         std::lock_guard<std::mutex> lk(mu_);
         DeviceBudget d; d.name = name; d.vramBytes = vramBytes; d.ramBytes = ramBytes;
@@ -83,31 +102,36 @@ public:
     // and RETURN A VALID RETAINED RESERVATION (refcount >= 1). The caller owns
     // that reference and must release() it (completion-driven). Returns the
     // device index (>=0) or -1 for host RAM, or -2 on admission failure.
-    int admit(const BlockId& id, size_t bytes, int preferredDevice) {
+    int admit(const BlockId& id, size_t bytes, int preferredDevice, uint64_t* generationOut=nullptr, bool hostOnly=false) {
         std::lock_guard<std::mutex> lk(mu_);
+        if(generationOut)*generationOut=0;
         if (!bytes) return -2;
         auto it = resident_.find(id);
         if (it != resident_.end()) {
-            if (it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
+            if ((hostOnly&&it->second.device!=-1)||it->second.bytes != bytes || it->second.refcount == std::numeric_limits<uint64_t>::max()) return -2;
             if (it->second.device >= 0 && devices_[it->second.device].quarantined) return -2;
             if (it->second.hits != std::numeric_limits<uint64_t>::max()) ++it->second.hits;
-            it->second.lastTouch = ++clock_;
+            if(clock_!=(std::numeric_limits<uint64_t>::max)())++clock_;
+            it->second.lastTouch = clock_;
             lru_.splice(lru_.begin(), lru_, it->second.lru);
             it->second.refcount++;                 // retained reservation
+            if(generationOut)*generationOut=it->second.generation;
             return it->second.device;
         }
         if (generation_ == std::numeric_limits<uint64_t>::max()) return -2;
-        int dev = chooseDeviceLocked(bytes, preferredDevice);
+        int dev = chooseDeviceLocked(bytes, preferredDevice, hostOnly);
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
         lru_.push_front(id);
+        if(clock_!=(std::numeric_limits<uint64_t>::max)())++clock_;
         try {
-            resident_.emplace(id, ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin(), ++generation_});
+            resident_.emplace(id, ResidentEntry{id, bytes, 1, clock_, 1, false, dev, lru_.begin(), ++generation_});
         } catch (...) {
             lru_.pop_front();
             throw;
         }
         if (dev == -1) slot.ramUsed += bytes; else slot.vramUsed += bytes;
+        if(generationOut)*generationOut=generation_;
         return dev;
     }
 
@@ -130,7 +154,10 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         auto it = resident_.find(id);
         if (it == resident_.end()) return false;
+        if (p && (!it->second.refcount || it->second.pending ||
+            (it->second.device >= 0 && devices_[it->second.device].quarantined))) return false;
         it->second.pending = p;
+        if (!p) enforceBudgetsLocked();
         return true;
     }
 
@@ -161,6 +188,22 @@ public:
             !it->second.pending) return false;
         it->second.pending = false;
         enforceBudgetsLocked();
+        return true;
+    }
+
+    // Temporary host reservations must not survive the decoded block's owner.
+    // Perform decrement and final retirement under one lock.
+    bool releaseTemporaryHost(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it=resident_.find(id);
+        if(it==resident_.end()||it->second.device!=-1||!it->second.refcount||
+           (!generation||generation!=it->second.generation)||it->second.pending)return false;
+        auto& e=it->second;
+        if(e.refcount==1){
+            if(e.bytes>hostBudget_.ramUsed)return false;
+            hostBudget_.ramUsed-=e.bytes;lru_.erase(e.lru);history_.erase(id);
+            resident_.erase(it);++evictions_;
+        }else --e.refcount;
         return true;
     }
 
@@ -408,17 +451,28 @@ public:
     uint64_t evictions() const { std::lock_guard<std::mutex> lk(mu_); return evictions_; }
     size_t deviceCount() const { std::lock_guard<std::mutex> lk(mu_); return devices_.size(); }
     void quarantine(int dev) { std::lock_guard<std::mutex> lk(mu_); if (dev >= 0 && dev < (int)devices_.size()) devices_[dev].quarantined = true; }
+    // Caller must have independently restored the physical device; no live
+    // or stale allocation may survive a recovery acknowledgement.
+    bool recoverDrainedDevice(int dev) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(dev<0 || static_cast<size_t>(dev)>=devices_.size() || !devices_[dev].quarantined) return false;
+        for(const auto& kv:resident_) if(kv.second.device==dev) return false;
+        if(devices_[dev].vramUsed || devices_[dev].ramUsed) return false;
+        devices_[dev].quarantined=false; return true;
+    }
 
 private:
-    int chooseDeviceLocked(size_t bytes, int preferred) {
+    int chooseDeviceLocked(size_t bytes, int preferred, bool hostOnly=false) {
         // Prefer the requested device if it has budget and is not quarantined.
         auto fits = [&](int d) {
             if (d < 0) return hostBudget_.ramUsed <= hostBudget_.ramBytes && bytes <= hostBudget_.ramBytes - hostBudget_.ramUsed;
             const DeviceBudget& b = devices_[d];
             return !b.quarantined && b.vramUsed <= b.vramBytes && bytes <= b.vramBytes - b.vramUsed;
         };
-        if (preferred >= 0 && preferred < (int)devices_.size() && fits(preferred)) return preferred;
-        for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
+        if (!hostOnly) {
+            if (preferred >= 0 && preferred < (int)devices_.size() && fits(preferred)) return preferred;
+            for (int d = 0; d < (int)devices_.size(); ++d) if (fits(d)) return d;
+        }
         if (fits(-1)) return -1;
         auto reclaim = [&](int d) {
             auto& slot = d < 0 ? hostBudget_ : devices_[d];
@@ -436,8 +490,10 @@ private:
             evictLocked(need, d);
             return fits(d);
         };
-        if (preferred >= 0 && preferred < (int)devices_.size() && reclaim(preferred)) return preferred;
-        for (int d = 0; d < (int)devices_.size(); ++d) if (d != preferred && reclaim(d)) return d;
+        if (!hostOnly) {
+            if (preferred >= 0 && preferred < (int)devices_.size() && reclaim(preferred)) return preferred;
+            for (int d = 0; d < (int)devices_.size(); ++d) if (d != preferred && reclaim(d)) return d;
+        }
         if (reclaim(-1)) return -1;
         return -2;
     }

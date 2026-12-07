@@ -40,6 +40,28 @@ int main() {
     Check(result.valid && !result.passed, "different vectors fail strict thresholds");
     Check(result.worstToken == 0, "worst token is reported");
 
+    Check(TopK({2.0f, 3.0f, 3.0f, 1.0f, 4.0f}, 3) ==
+          std::vector<std::size_t>{4, 1, 2}, "bounded top-k deterministic ties");
+    Check(TopK(reference, 0).empty(), "zero-rank request");
+    Check(TopK(reference, 99).size() == reference.size(), "rank clamps to vocabulary");
+    Check(TopK({1.0f, std::numeric_limits<float>::infinity()}, 1).empty(),
+          "top-k rejects nonfinite values");
+
+    {
+        const std::vector<std::vector<float>> ref{reference,reference,reference};
+        auto drift=ref;
+        drift[1][0]+=1.0f;
+        const auto late=CompareSequence(ref,drift,exact);
+        Check(late.valid&&!late.passed&&late.positions==3&&late.firstFailure==1&&late.worstAbs==1.0,
+              "multi-position drift identifies first failed token");
+        drift=ref; drift[2].pop_back();
+        const auto shape=CompareSequence(ref,drift,exact);
+        Check(!shape.valid&&!shape.passed&&shape.firstFailure==2,"sequence geometry mismatch rejected");
+        drift=ref; drift[2][1]=std::numeric_limits<float>::infinity();
+        const auto invalid=CompareSequence(ref,drift,exact);
+        Check(!invalid.valid&&!invalid.passed&&invalid.firstFailure==2,"late nonfinite logits rejected");
+    }
+
     const auto goodPath = root / "good.rxl";
     CaptureWriter writer(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
     Check(writer.Append(0, 4, reference), "capture append");
@@ -52,6 +74,22 @@ int main() {
               frame.values == reference,
           "capture round trip");
 
+    {
+        CaptureReader a(goodPath),b(goodPath);
+        const auto alias=CompareCaptures(a,a,exact);
+        Check(!alias.valid&&!alias.passed&&a.FramesRead()==0,"aliased reader rejected before consuming");
+        const auto same=CompareCaptures(a,b,exact);
+        Check(same.valid&&same.passed&&same.positions==1,"streaming capture parity");
+        CaptureReader fresh(goodPath);
+        const auto used=CompareCaptures(a,fresh,exact);
+        Check(!used.valid&&!used.passed&&fresh.FramesRead()==0,"consumed reader rejected before consuming fresh input");
+        const auto wrongPath=root/"wrong-token.rxl";
+        CaptureWriter w(wrongPath,static_cast<uint32_t>(reference.size()),1);
+        Check(w.Append(0,0,reference)&&w.Finish(),"wrong token fixture");
+        CaptureReader c(goodPath),d(wrongPath);
+        const auto wrong=CompareCaptures(c,d,exact);
+        Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0,"streaming token identity mismatch");
+    }
     const auto badPath = root / "truncated.rxl";
     {
         std::ifstream in(goodPath, std::ios::binary);
@@ -65,6 +103,26 @@ int main() {
     CaptureReader truncated(badPath);
     Check(!truncated.Ready(), "truncated capture is rejected");
 
+    {
+        const auto widePath=root/"wide.rxl";
+        std::vector<float> wide(32000);
+        for(size_t i=0;i<wide.size();++i)wide[i]=static_cast<float>(static_cast<int>(i%251)-125)/16.0f;
+        CaptureWriter w(widePath,static_cast<uint32_t>(wide.size()),2);
+        auto invalid=wide;invalid[1024]=std::numeric_limits<float>::quiet_NaN();
+        Check(!w.Append(0,0,invalid),"reject nonfinite before writing frame");
+        Check(w.Append(0,0,wide)&&w.Append(1,31999,wide)&&w.Finish(),"large vocabulary multi-frame write");
+        CaptureWriter rejected(widePath,0,1);
+        Check(!rejected.Finish(),"invalid geometry does not open capture");
+        CaptureReader rd(widePath);LogitFrame f;
+        Check(rd.Ready()&&rd.Next(f)&&f.values==wide&&f.position==0,"large vocabulary frame zero exact");
+        Check(rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999,"large vocabulary tail exact");
+        Check(rd.Complete()&&rd.FramesRead()==2,"complete capture records progress");
+        Check(!rd.Next(f)&&f.values==wide&&f.position==1&&f.inputToken==31999,"EOF preserves prior frame");
+        Check(rd.Complete(),"EOF does not invalidate completed capture");
+        CaptureReader exhausted(widePath);LogitFrame kept;
+        Check(exhausted.Next(kept)&&exhausted.Next(kept),"read both frames with reused scratch");
+        Check(!exhausted.Next(kept)&&kept.values==wide&&kept.position==1,"reused scratch preserves output");
+    }
     std::filesystem::remove_all(root, ec);
     if (failures != 0) return 1;
     std::cout << "NATIVE_LOGIT_PARITY_TEST=PASS\n";

@@ -41,6 +41,17 @@ int main(){
         check(!ConvertRange(clean,rejected,Q4Bytes,prior)&&prior.blocks==UINT64_MAX&&clean.tellg()==std::streampos(0),"block count overflow rejected");
         check(prior.squared==saved.squared&&prior.signal==saved.signal&&prior.maxAbs==saved.maxAbs,"overflow preserves prior metrics");
     }
+    {
+        RangeStats cumulative{};
+        std::istringstream first(raw), second(raw);
+        std::ostringstream joined;
+        check(ConvertRange(first,joined,Q4Bytes,cumulative)&&ConvertRange(second,joined,Q4Bytes,cumulative)&&cumulative.blocks==2,"successive conversion accounting");
+        check(joined.str()==block+block&&std::abs(cumulative.squared-2*err.squared)<1e-8,"successive output and error equivalence");
+        const auto prior=cumulative;
+        std::istringstream late(many.substr(0,256*Q4Bytes));
+        std::ostringstream staged;
+        check(!ConvertRange(late,staged,257*Q4Bytes,cumulative)&&cumulative.blocks==prior.blocks&&cumulative.squared==prior.squared&&cumulative.signal==prior.signal&&cumulative.maxAbs==prior.maxAbs&&staged.str().size()==256*Q2Bytes,"late truncation preserves committed metrics; staging must be discarded");
+    }
     check(RangeStats{}.RelativeRmse()==0,"zero signal zero error");
     {
         RangeStats extreme{};

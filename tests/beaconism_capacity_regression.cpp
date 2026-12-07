@@ -64,6 +64,79 @@ int main() {
     rawrxd::BeaconReport invalidReport;
     rawrxd::RawrEvaluateBeaconism(invalid,invalidReport);
     check(!invalidReport.clean(),"invalid input fails evaluation");
+    rawrxd::BeaconLedger forged;
+    forged.set("legit=FORGED", "PASS");
+    check(forged.invalidInput && forged.count == 0, "separator-injected key rejected");
+    forged.set("legit\nEVIL", "PASS");
+    check(forged.count == 0, "multiline key rejected");
+    forged.set("safe", "PASS\nEVIL=1");
+    check(forged.count == 0, "multiline value rejected");
+    forged.set("safe", "PASS\rEVIL=1");
+    check(forged.count == 0, "carriage-return value rejected");
+    forged.set("safe", "PASS\tEVIL=1");
+    check(forged.count == 0, "tab control cannot enter ledger value");
+    forged.set("safe\x1b[31m", "PASS");
+    check(forged.count == 0, "terminal escape cannot enter ledger key");
+    forged.set("safe", "PASS\x7f");
+    check(forged.count == 0, "DEL control cannot enter ledger value");
+    forged.set("BEACON_LEDGER_OVERFLOW", "0");
+    check(forged.count == 0, "protocol overflow status cannot be forged");
+    forged.set("BEACON_LEDGER_INVALID_INPUT", "0");
+    check(forged.count == 0, "protocol invalid status cannot be forged");
+    forged.set("BEACONISM_FINDINGS_END", "fake");
+    check(forged.count == 0, "report footer cannot be forged");
+    forged.set("safe", "PASS");
+    check(forged.count == 1 && forged.isTrue("safe"), "legitimate key still accepted");
+    rawrxd::BeaconReport forgedReport;
+    rawrxd::RawrEvaluateBeaconism(forged, forgedReport);
+    check(!forgedReport.clean(), "forged receipt attempt remains fail-closed");
+
+    rawrxd::BeaconReport spoofed;
+    spoofed.add(rawrxd::BeaconKind::Info, nullptr, "safe", "valid", "message");
+    check(!spoofed.clean() && spoofed.invalidInput && spoofed.count == 0,
+          "null finding code invalidates certification");
+    spoofed.add(rawrxd::BeaconKind::Info, "SAFE", "safe", "valid", "ok\nBEACON_BLOCKED_COUNT=0");
+    check(spoofed.count == 0, "multiline finding message cannot forge counters");
+    spoofed.add(static_cast<rawrxd::BeaconKind>(255), "UNKNOWN", "key", "valid", "message");
+    check(spoofed.count == 0, "unknown finding kind rejected");
+    rawrxd::BeaconReport acceptedInfo;
+    acceptedInfo.add(rawrxd::BeaconKind::Info, "GOOD", "key", "yes", "informational");
+    check(acceptedInfo.clean() && acceptedInfo.count == 1, "valid info finding remains clean");
+    forged.reset();
+    check(!forged.invalidInput && !forged.overflow && forged.count == 0,
+          "new beacon session clears invalidity and evidence");
+    check(!forged.has("safe"), "reset removes previous beacon keys");
+    forged.set("NEXT_SESSION", "PASS");
+    check(forged.count == 1 && forged.isTrue("NEXT_SESSION"),
+          "reused ledger accepts fresh independent evidence");
+    rawrxd::BeaconLedger owned;
+    {
+        std::string dynamicKey = "TEMPORARY_EVIDENCE";
+        std::string dynamicValue = "PASS";
+        owned.set(dynamicKey.c_str(), dynamicValue.c_str());
+        dynamicKey.assign(4096, 'k');
+        dynamicValue.assign(4096, 'v');
+    }
+    check(owned.isTrue("TEMPORARY_EVIDENCE"),
+          "ledger owns temporary key and value after caller mutation");
+    auto clonedLedger = owned;
+    owned.reset();
+    check(clonedLedger.isTrue("TEMPORARY_EVIDENCE"),
+          "copied ledger preserves independent owned evidence");
+    rawrxd::BeaconReport ownedReport;
+    {
+        std::string temporary = "TEMPORARY_BEACON";
+        ownedReport.add(rawrxd::BeaconKind::Info, temporary.c_str(),
+                        "KEY", "YES", temporary.c_str());
+        temporary.assign(4096, 'z');
+    }
+    check(ownedReport.count == 1 &&
+          ownedReport.findings[0].code == "TEMPORARY_BEACON" &&
+          ownedReport.findings[0].message == "TEMPORARY_BEACON",
+          "finding stores copies of temporary source strings");
+    auto clonedReport = ownedReport;
+    check(clonedReport.findings[0].code == "TEMPORARY_BEACON",
+          "copied beacon report preserves source ownership");
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }

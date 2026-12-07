@@ -211,6 +211,7 @@ bool VulkanCompute::EnsureGemvActDevice(size_t inBytes, size_t outBytes) {
         // replace that storage with a 1x1 scratch arena.
         if (backend_->ForwardArenaInitialized()) return false;
         const uint32_t width = (std::max)(hidden, rows);
+        gemv_reuse_in_next_ = false;
         if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
         if (backend_->ArenaNormed().size < inBytes ||
             backend_->ArenaResidual().size < outBytes) {
@@ -242,13 +243,14 @@ VkBuffer VulkanCompute::GemvHostOutBuffer() {
 }
 
 bool VulkanCompute::GemvHostWriteIn(const float* src, size_t bytes) {
+    // Consume the one-shot request even if the transfer is invalid.
+    const bool reuse = gemv_reuse_in_next_;
+    gemv_reuse_in_next_ = false;
     if (backend_ == nullptr || src == nullptr) return false;
     if (bytes == 0 || (bytes % sizeof(float)) != 0) return false;
     if (bytes / sizeof(float) > UINT32_MAX) return false;
-    if (backend_->ArenaNormed().size < bytes) { gemv_reuse_in_next_ = false; return false; }
-    if (gemv_reuse_in_next_) {
-        gemv_reuse_in_next_ = false;
-        if (backend_->ArenaNormed().size < bytes) return false;
+    if (backend_->ArenaNormed().buffer == VK_NULL_HANDLE || backend_->ArenaNormed().size < bytes) return false;
+    if (reuse) {
         ++gemv_in_reuse_hits_;
         return true;
     }
@@ -259,8 +261,10 @@ bool VulkanCompute::GemvHostReadOut(float* dst, size_t bytes) {
     if (backend_ == nullptr || dst == nullptr) return false;
     if (bytes == 0 || (bytes % sizeof(float)) != 0) return false;
     if (bytes / sizeof(float) > UINT32_MAX) return false;
-    if (backend_->ArenaResidual().size < bytes) return false;
-    return backend_->DownloadVector(backend_->ArenaResidual(), dst, bytes / sizeof(float));
+    const auto& residual = backend_->ArenaResidual();
+    if (residual.buffer == VK_NULL_HANDLE || residual.size < bytes) return false;
+    const auto count = static_cast<uint32_t>(bytes / sizeof(float));
+    return backend_->DownloadVector(backend_->ArenaResidual(), dst, count);
 }
 
 // ----------------------------------------------------------------------------
@@ -278,6 +282,11 @@ bool VulkanCompute::DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
     if (packed == nullptr || input == nullptr || output == nullptr) return false;
     if (rows == 0 || cols == 0 || bytes == 0) return false;
 
+    // Q4_K contains 256 elements in a 144-byte packed block.
+    if (cols % 256u != 0) return false;
+    const uint64_t rowBytes = static_cast<uint64_t>(cols / 256u) * 144u;
+    if (rowBytes > SIZE_MAX || rows > SIZE_MAX / rowBytes ||
+        bytes != static_cast<size_t>(rowBytes * rows)) return false;
     if (static_cast<uint64_t>(cols) * sizeof(float) > SIZE_MAX ||
         static_cast<uint64_t>(rows) * sizeof(float) > SIZE_MAX) return false;
     if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
@@ -307,6 +316,13 @@ bool VulkanCompute::DispatchGEMVQ6kPacked(const void* packed, size_t bytes,
     if (packed == nullptr || input == nullptr || output == nullptr) return false;
     if (rows == 0 || cols == 0 || bytes == 0) return false;
 
+    // GGML Q6_K stores 256 elements in each 210-byte block.
+    if (cols % 256u != 0) return false;
+    const uint64_t rowBytes = static_cast<uint64_t>(cols / 256u) * 210u;
+    if (rowBytes > SIZE_MAX || rows > SIZE_MAX / rowBytes ||
+        bytes != static_cast<size_t>(rowBytes * rows)) return false;
+    if (static_cast<uint64_t>(cols) * sizeof(float) > SIZE_MAX ||
+        static_cast<uint64_t>(rows) * sizeof(float) > SIZE_MAX) return false;
     if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
                              static_cast<size_t>(rows) * sizeof(float))) return false;
     auto& in = backend_->ArenaNormed();
@@ -359,18 +375,16 @@ bool VulkanCompute::DispatchGEMVPacked(const void* packed, size_t bytes,
         output == nullptr || bytes == 0 || rows == 0 || cols == 0)
         return fail("invalid_args");
 
-    Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
-    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
-    if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
-        out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        // The backend reserves the stable GEMV residual capacity during model
-        // initialization. Do not resize the shared forward arena here: this
-        // adapter is called while fused command buffers are in flight, and a
-        // per-call resize can destroy buffers referenced by queued work.
-        if (backend_->ForwardArenaInitialized()) return fail("arena_preserved");
-        if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1))
-            return fail("arena");
-    }
+    if (cols % 256u != 0) return fail("block_geometry");
+    const uint64_t rowBytes = static_cast<uint64_t>(cols / 256u) * 144u;
+    if (rowBytes > SIZE_MAX || rows > SIZE_MAX / rowBytes ||
+        bytes != static_cast<size_t>(rowBytes * rows)) return fail("packed_size");
+    if (static_cast<uint64_t>(cols) * sizeof(float) > SIZE_MAX ||
+        static_cast<uint64_t>(rows) * sizeof(float) > SIZE_MAX) return fail("activation_size");
+    if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
+                             static_cast<size_t>(rows) * sizeof(float))) return fail("arena");
+    auto& in = backend_->ArenaNormed();
+    auto& out = backend_->ArenaResidual();
     if (!backend_->UploadVector(in, input, cols)) return fail("upload");
     if (!backend_->DispatchGemvQuant(GGML_TYPE_Q4_K, packed, bytes, in, out,
                                       rows, cols, cacheKey))

@@ -16,13 +16,15 @@ layout(push_constant) uniform Push {
 } pc;
 
 uint encByte(uint i) {
-    if (i >= pc.encodedBytes) return 0u;  // zero-extension past payload (matches CPU nextByte)
+    if (i >= pc.encodedBytes) return 0u; // callers check bounds before reading
     uint w = enc[pc.payloadWordBase + (i >> 2)];
     return (w >> ((i & 3u) * 8u)) & 255u;
 }
 
 void main() {
     if (gl_LocalInvocationID.x != 0u) return;  // single serial decoder per block
+    // Host byte-exact parity validation remains mandatory; this ABI has no status word.
+    if (pc.encodedBytes < 5u || pc.decodedBytes == 0u || encByte(0u) != 0u) return;
 
     uint freq[256];
     uint bit[257];
@@ -42,7 +44,9 @@ void main() {
         uint packed = 0u;
         for (uint lane = 0u; lane < 4u && i < pc.decodedBytes; ++lane, ++i) {
             range /= total;
+            if (range == 0u) return;
             uint v = code / range;
+            if (v >= total) return;
             // Fenwick lower-bound: eight bounded probes replace a
             // worst-case 255-symbol linear scan for every decoded byte.
             uint idx = 0u;
@@ -54,10 +58,14 @@ void main() {
                     remaining -= bit[candidate];
                 }
             }
-            uint sym = min(idx, 255u);
+            if (idx >= 256u) return;
+            uint sym = idx;
             uint cum = v - remaining;
-            code -= cum * range;
+            uint lower = cum * range;
+            if (code < lower) return;
+            code -= lower;
             range *= freq[sym];
+            if (code >= range) return;
             freq[sym] += 32u;
             total += 32u;
             for (uint node = sym + 1u; node <= 256u; node += node & (~node + 1u))
@@ -75,6 +83,7 @@ void main() {
                 }
             }
             while (range < (1u << 24)) {
+                if (range == 0u || inPos >= pc.encodedBytes) return;
                 range <<= 8;
                 code = (code << 8) | encByte(inPos++);
             }

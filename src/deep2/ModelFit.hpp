@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -88,11 +89,21 @@ struct FitDevicePlan {
     uint64_t weightBytes = 0;       // bytes of model weights assigned here
     uint64_t kvBytes = 0;           // KV arena bytes assigned here
     uint64_t arenaBytes = 0;        // activation/scratch bytes assigned here
-    uint64_t usedBytes() const {
-        return weightBytes + kvBytes + arenaBytes;
+    bool checkedUsedBytes(uint64_t& out) const noexcept {
+        out = 0;
+        constexpr auto max = (std::numeric_limits<uint64_t>::max)();
+        if (kvBytes > max - weightBytes || arenaBytes > max - weightBytes - kvBytes)
+            return false;
+        out = weightBytes + kvBytes + arenaBytes;
+        return true;
     }
-    bool overBudget() const {
-        return budgetBytes != 0 && usedBytes() > budgetBytes;
+    uint64_t usedBytes() const noexcept {
+        uint64_t out = 0;
+        return checkedUsedBytes(out) ? out : (std::numeric_limits<uint64_t>::max)();
+    }
+    bool overBudget() const noexcept {
+        uint64_t out = 0;
+        return !checkedUsedBytes(out) || (budgetBytes != 0 && out > budgetBytes);
     }
     uint32_t layerLo = 0;
     uint32_t layerHi = 0;

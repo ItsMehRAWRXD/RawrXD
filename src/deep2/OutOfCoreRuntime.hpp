@@ -13,6 +13,10 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <fstream>
+#include <filesystem>
+#include <limits>
+#include <algorithm>
 
 namespace rawrxd {
 
@@ -119,12 +123,41 @@ public:
 class Storage {
 public:
     virtual ~Storage() = default;
-    virtual bool valid() const { return true; }
+    virtual bool valid() const { return false; }
+    virtual bool read(uint64_t, uint8_t*, size_t) { return false; }
 };
 
 class FileStorage : public Storage {
 public:
-    explicit FileStorage(const std::string& /*path*/) {}
+    explicit FileStorage(const std::string& path) {
+        std::error_code ec;
+        if(!std::filesystem::is_regular_file(path,ec)||ec) return;
+        file_.open(path,std::ios::binary|std::ios::ate);
+        if(!file_) return;
+        const auto end=file_.tellg();
+        if(end<std::streampos(0)) return;
+        bytes_=static_cast<uint64_t>(static_cast<std::streamoff>(end)); valid_=true;
+    }
+    bool valid() const override { return valid_; }
+    bool read(uint64_t offset,uint8_t* out,size_t bytes) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!valid_||!out||!bytes||offset>bytes_||bytes>bytes_-offset) return false;
+        file_.clear(); file_.seekg(static_cast<std::streamoff>(offset));
+        if(!file_) return false;
+        size_t done=0;
+        while(done<bytes) {
+            const auto chunk=(std::min)(bytes-done,size_t{1024*1024});
+            file_.read(reinterpret_cast<char*>(out+done),static_cast<std::streamsize>(chunk));
+            if(!file_||file_.gcount()!=static_cast<std::streamsize>(chunk)) return false;
+            done+=chunk;
+        }
+        return true;
+    }
+private:
+    mutable std::mutex mutex_;
+    std::ifstream file_;
+    uint64_t bytes_=0;
+    bool valid_=false;
 };
 
 class CPUBackend : public ExecutionBackend {
@@ -142,6 +175,28 @@ public:
 
     // Tensor management
     void registerTensor(const TensorDescriptor& descriptor);
+    // Register an immutable source extent and return its actual runtime ID.
+    // A failed read publishes neither a tensor nor an accounting charge.
+    TensorId registerFileTensor(const TensorDescriptor& descriptor,uint64_t offset) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!storage_||!storage_->valid()||descriptor.name.empty()||!descriptor.size||
+           !fitsRamLocked(descriptor.size)||
+           descriptor.size>UINT64_MAX-offset||!nextTensorId_)return 0;
+        TensorEntry entry;entry.descriptor=descriptor;entry.descriptor.id=nextTensorId_;
+        entry.residency=Residency::RAM;entry.descriptor.residency=Residency::RAM;
+        entry.fileBacked=true;entry.sourceOffset=offset;
+        entry.data.resize(descriptor.size);
+        if(!storage_->read(offset,entry.data.data(),entry.data.size()))return 0;
+        const auto id=nextTensorId_;
+        if(!tensors_.emplace(id,std::move(entry)).second)return 0;
+        ++nextTensorId_;ramUsed_+=descriptor.size;return id;
+    }
+    // Reconstruct from immutable storage, not the already modified tensor.
+    // Charge the staging buffer against the same RAM ceiling during replay.
+    bool restoreFileTensor(TensorId id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return restoreFileTensorLocked(id);
+    }
     bool hasTensor(TensorId id) const;
     ResidencyLease acquire(TensorId id, Backend backend);
     bool execute(TensorId id);
@@ -159,11 +214,36 @@ public:
     size_t vramUsed() const;
 
 private:
+    bool fitsRamLocked(size_t extra) const {
+        if(ramUsed_>ramBudgetBytes_)return false;
+        size_t remaining=ramBudgetBytes_-ramUsed_;
+        for(const auto& kv:patches_) {
+            if(kv.second.data.size()>remaining)return false;
+            remaining-=kv.second.data.size();
+        }
+        return extra<=remaining;
+    }
+    bool restoreFileTensorLocked(TensorId id) {
+        auto it=tensors_.find(id);
+        if(it==tensors_.end()||!it->second.fileBacked||!storage_||!storage_->valid())return false;
+        auto& t=it->second;const auto size=t.descriptor.size;
+        if(!fitsRamLocked(size))return false;
+        std::vector<uint8_t> pending(size);
+        if(!storage_->read(t.sourceOffset,pending.data(),size))return false;
+        for(const auto& kv:patches_){const auto& p=kv.second;
+            if(p.tensor!=id||!p.enabled)continue;
+            if(p.kind!=PatchKind::Replace||p.offset>size||p.data.size()>size-p.offset)return false;
+            std::memcpy(pending.data()+static_cast<size_t>(p.offset),p.data.data(),p.data.size());
+        }
+        t.data.swap(pending);return true;
+    }
     struct TensorEntry {
         TensorDescriptor descriptor;
         std::vector<uint8_t> data;
         Residency residency = Residency::None;
         bool patchEnabled = true;
+        bool fileBacked = false;
+        uint64_t sourceOffset = 0;
     };
 
     struct PatchEntry {
