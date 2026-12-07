@@ -653,7 +653,12 @@ void Win32IDE_DAPServer::handleEvaluate(DAPClientState& client, const DAP::Reque
 {
     std::string expression = req.arguments.value("expression", "");
     int frameId = req.arguments.value("frameId", 0);
-    std::string context = req.arguments.value("context", "");
+    const std::string context = req.arguments.value("context", "");
+    if (!context.empty() && context != "watch" && context != "hover" &&
+        context != "repl" && context != "clipboard" && context != "variables") {
+        sendResponse(client, req.seq, false, {}, "Unsupported evaluate context");
+        return;
+    }
 
     json body;
     if (m_parentIDE && m_parentIDE->isDebugActive() && !expression.empty()) {
