@@ -657,11 +657,13 @@ PatchResult GGUFServerHotpatch::injectTemporaryData(size_t offset, const QByteAr
         return PatchResult::error(8003, "Temporary patch range is out of bounds");
     if (data.isEmpty()) return PatchResult::ok("Temporary patch contains no data");
     const QByteArray original(m_modelData.constData() + offset, data.size());
+    const quint64 generation = m_modelGeneration;
     std::memcpy(m_modelData.data() + offset, data.constData(), length);
     m_stats.bytesPatched += static_cast<qint64>(length);
     m_stats.patchesApplied++;
-    QTimer::singleShot(durationMs, this, [this, offset, original]() {
+    QTimer::singleShot(durationMs, this, [this, offset, original, generation]() {
         QMutexLocker rollbackLocker(&m_mutex);
+        if (generation != m_modelGeneration) return;
         const size_t modelSizeNow = static_cast<size_t>(m_modelData.size());
         const size_t rollbackSize = static_cast<size_t>(original.size());
         if (offset <= modelSizeNow && rollbackSize <= modelSizeNow - offset)
