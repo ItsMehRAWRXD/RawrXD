@@ -208,57 +208,26 @@ jobs:
       - name: Create Release Notes
         shell: bash
         run: |
+          # Notes must be truthful about what this workflow actually built.
+          # Do not claim GPU parity, test counts, security scans or Linux
+          # packages until independent receipts and artifacts prove them.
           cat > RELEASE_NOTES.md << 'EOF'
           # RawrXD Native Release ${{ env.VERSION }}
-          
-          ## 🎉 Release Highlights
-          
-          - Multi-platform build support (Windows x64/x86/ARM64, Linux)
-          - Comprehensive CI/CD pipeline integration
-          - 290+ automated unit tests
-          - Performance benchmarking with regression detection
-          - Code quality enforcement (Clang-Tidy, MSVC /W4, Semgrep)
-          - Memory safety detection (AddressSanitizer)
-          
-          ## 📋 What's New
-          
-          ### Features
-          - AgentCoordinator with cycle detection
-          - VoiceProcessor with streaming support
-          - SemanticDiffAnalyzer for impact analysis
-          - ZeroRetentionManager for GDPR compliance
-          - SandboxedTerminal with injection protection
-          - ModelRegistry with dynamic model loading
-          
-          ### Improvements
-          - 20-50x lock contention reduction
-          - Structured logging across all components
-          - Comprehensive error handling
-          - Production-ready configuration management
-          
-          ### Testing
-          - Native unit tests (quant_scalar_smoke) run in CI
-          - Performance benchmarks with baselines
-          - Concurrency stress testing (8-thread loads)
-          - Code coverage reporting
-          
-          ## 📦 Downloads
-          
-          | Platform | Download |
-          |----------|----------|
-          | Windows x64 | `RawrXD-native-${{ env.VERSION }}-x64.zip` |
-          | Windows x86 | `RawrXD-native-${{ env.VERSION }}-x86.zip` |
-          | Windows ARM64 | `RawrXD-native-${{ env.VERSION }}-ARM64.zip` |
-          | Linux | `RawrXD-native-${{ env.VERSION }}-linux.tar.gz` |
-          
-          ## 🔧 Installation
-          
-          1. Download the appropriate package for your platform
-          2. Extract to desired location
-          3. Run `RawrXD-Chromatic.exe` (Windows) or `quant_scalar_smoke` (Linux)
-          
-          ## 📝 Commits Since Last Release
-          
+
+          **Release status:** Draft; runtime and hardware certification are not
+          established by this workflow.
+
+          ## Artifacts
+          This workflow attempts Windows x64, x86 and ARM64 builds.
+          Only packages actually uploaded by successful matrix jobs can be
+          treated as release artifacts. No Linux archive is produced here.
+
+          ## Verification
+          Required CI and CTest gates must pass before packaging.
+          GPU entropy parity, Deep2 full-vector parity, dual-GPU stress and
+          deployed service health are separate acceptance requirements.
+
+          ## Source changes
           EOF
           cat recent_commits.txt >> RELEASE_NOTES.md
 
