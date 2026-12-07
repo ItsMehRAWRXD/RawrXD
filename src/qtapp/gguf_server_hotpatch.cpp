@@ -630,6 +630,11 @@ PatchResult GGUFServerHotpatch::modifyWeight(const QString& tensorName, size_t i
             if (absolute < regionEnd && region.first < writeEnd)
                 return PatchResult::error(8019, "Weight write intersects a locked model memory region");
         }
+        for (const auto& region : m_temporaryRegions) {
+            const size_t regionEnd = region.first + region.second;
+            if (absolute < regionEnd && region.first < writeEnd)
+                return PatchResult::error(8021, "Weight write intersects an active temporary patch");
+        }
         std::memcpy(m_modelData.data() + absolute, newValue.constData(), length);
     }
     m_stats.bytesPatched += static_cast<qint64>(length);
