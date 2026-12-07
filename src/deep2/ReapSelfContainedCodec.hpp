@@ -968,6 +968,22 @@ struct StreamingDecoder {
     void close(){ if(idx) std::fclose(idx); if(bin) std::fclose(bin); idx=nullptr; bin=nullptr; ok=false; recordCount=payloadBytes=binSize=0; }
 };
 
+// Claim at most one telemetry snapshot per 20 block requests. The bucket
+// CAS prevents concurrent readers from emitting duplicate snapshots.
+inline bool claimStatsSnapshot(std::atomic<uint64_t>& lastBucket,
+                               uint64_t requestCount) noexcept {
+    constexpr uint64_t kSnapshotInterval = 20;
+    const uint64_t bucket = requestCount / kSnapshotInterval;
+    if (bucket == 0) return false;
+    uint64_t observed = lastBucket.load(std::memory_order_relaxed);
+    while (bucket > observed) {
+        if (lastBucket.compare_exchange_weak(observed, bucket,
+                std::memory_order_relaxed, std::memory_order_relaxed))
+            return true;
+    }
+    return false;
+}
+
 // REAPSELF v2 reader.  It addresses encoded blocks in the original GGUF
 // tensor-data coordinate space, so callers can satisfy existing physical
 // Read(shard, absoluteOffset, bytes) requests without an intermediate GGUF.
@@ -994,7 +1010,7 @@ public:
 
     bool open(const std::string& path, std::string& error) {
         close();
-        scratchPeak_.store(0);scratchRejected_.store(0);
+        scratchPeak_.store(0);scratchRejected_.store(0);lastStatsBucket_.store(0,std::memory_order_relaxed);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
         char magic[6]{};
@@ -1386,10 +1402,7 @@ public:
         // and entropy GPU attempt/completion/fallback counts in real time.
         if (const char* st = std::getenv("RAWRXD_REAPSELF_STATS"); st && st[0] == '1' && st[1] == '\0') {
             const uint64_t reqs = blockRequests_.load(std::memory_order_relaxed);
-            static std::atomic<uint64_t> s_last{0};
-            const uint64_t prev = s_last.load(std::memory_order_relaxed);
-            if (reqs / 1ull != prev / 1ull) {
-                s_last.store(reqs, std::memory_order_relaxed);
+            if (claimStatsSnapshot(lastStatsBucket_, reqs)) {
                 // ZA10: one-shot codec histogram (non-Entropy codecs explain CPU decode cost).
                 static std::atomic<bool> s_hist{false};
                 if (!s_hist.exchange(true)) {
@@ -1597,6 +1610,7 @@ private:
     mutable std::atomic<uint64_t> entropyFallbacks_{0};
     mutable std::atomic<uint64_t> entropyBytes_{0};
     mutable std::atomic<uint64_t> entropyParityFails_{0};
+    mutable std::atomic<uint64_t> lastStatsBucket_{0};
 
     using Block = std::vector<uint8_t>;
     // BC02: per-block single-flight reconstruction registry. An owner decodes
