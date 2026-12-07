@@ -141,4 +141,84 @@ block_eight:
     pop rbx
     ret
 ReapWeightBlock ENDP
+; Half to float, including subnormals and special values, SSE2 only.
+PUBLIC ReapWeightHalf
+ReapWeightHalf PROC
+    mov eax, ecx
+    and eax, 8000h
+    shl eax, 16
+    mov edx, ecx
+    and edx, 7c00h
+    mov r8d, ecx
+    and r8d, 3ffh
+    test edx, edx
+    jz half_small
+    cmp edx, 7c00h
+    je half_special
+    shl edx, 13
+    add edx, 38000000h
+    jmp half_join
+half_special:
+    mov edx, 7f800000h
+    jmp half_join
+half_small:
+    test r8d, r8d
+    jz half_join
+    mov edx, 38800000h
+half_normalize:
+    sub edx, 800000h
+    shl r8d, 1
+    test r8d, 400h
+    jz half_normalize
+    and r8d, 3ffh
+half_join:
+    shl r8d, 13
+    or eax, edx
+    or eax, r8d
+    movd xmm0, eax
+    ret
+ReapWeightHalf ENDP
+; float ReapWeightRow(packed, activation, blockCount)
+PUBLIC ReapWeightRow
+ReapWeightRow PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    sub rsp, 48
+    .allocstack 48
+    .endprolog
+    mov rbx, rcx
+    mov rsi, rdx
+    mov edi, r8d
+    mov DWORD PTR [rsp+40], 0
+    test edi, edi
+    jz row_done
+row_block:
+    movzx ecx, WORD PTR [rbx]
+    call ReapWeightHalf
+    movss DWORD PTR [rsp+32], xmm0
+    movzx ecx, WORD PTR [rbx+2]
+    call ReapWeightHalf
+    movss DWORD PTR [rsp+36], xmm0
+    lea rcx, [rbx+4]
+    lea rdx, [rbx+16]
+    mov r8, rsi
+    lea r9, [rsp+32]
+    call ReapWeightBlock
+    movss DWORD PTR [rsp+40], xmm0
+    add rbx, 144
+    add rsi, 1024
+    dec edi
+    jnz row_block
+row_done:
+    movss xmm0, DWORD PTR [rsp+40]
+    add rsp, 48
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+ReapWeightRow ENDP
 END
