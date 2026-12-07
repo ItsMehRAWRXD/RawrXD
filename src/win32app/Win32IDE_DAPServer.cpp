@@ -234,6 +234,9 @@ void Win32IDE_DAPServer::stopServer()
         m_client.initialized = false;
         m_client.configurationDone = false;
         m_client.nextSeq = 1;
+        m_client.initialized = false;
+        m_client.configurationDone = false;
+        m_client.nextSeq = 1;
     }
     if (m_serverSocket != INVALID_SOCKET)
     {
@@ -267,6 +270,7 @@ void Win32IDE_DAPServer::serverLoop()
         m_client.socket = clientSocket;
         m_client.nextSeq = 1;
         m_client.initialized = false;
+        m_client.configurationDone = false;
 
         // DAP is a byte stream: one recv may contain a partial frame or many frames.
         char buffer[4096];
