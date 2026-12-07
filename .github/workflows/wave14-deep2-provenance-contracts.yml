@@ -1,0 +1,34 @@
+name: Wave 14 Deep2 stream and REAPSELF provenance contracts
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/ModelProvenanceSeal.hpp'
+      - 'src/deep2/Deep2StreamParity.hpp'
+      - 'tests/closure_wave/model_provenance_regression.cpp'
+      - 'tests/closure_wave/provenance/**'
+      - '.github/workflows/wave14-deep2-provenance-contracts.yml'
+  push:
+    branches:
+      - codex/reap-production-closure
+    paths:
+      - 'src/deep2/ModelProvenanceSeal.hpp'
+      - 'src/deep2/Deep2StreamParity.hpp'
+      - 'tests/closure_wave/model_provenance_regression.cpp'
+      - 'tests/closure_wave/provenance/**'
+      - '.github/workflows/wave14-deep2-provenance-contracts.yml'
+jobs:
+  portable-contacts:
+    name: wave14-portable-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure portable source contracts
+        run: cmake -S tests/closure_wave/provenance -B build/wave14-contract -DCMAKE_BUILD_TYPE=Release
+      - name: Build real source contracts
+        run: cmake --build build/wave14-contract --config Release --parallel
+      - name: Execute native regression tests
+        run: ctest --test-dir build/wave14-contract -C Release --output-on-failure
