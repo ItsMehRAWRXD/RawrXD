@@ -28,6 +28,28 @@ int main() {
     la.release();
     lb.release();
     check(m.GetActiveLeaseCount()==0,"both leases released");
+    // Blocked Reset/Shutdown must not destroy a live caller-owned lease.
+    auto pinned = m.AcquireLease("x");
+    check(pinned.valid(), "new pin acquired");
+    m.Reset();
+    check(m.GetRegisteredTensorCount()==1 && m.GetActiveLeaseCount()==1,
+          "reset with pin preserves live resident and source descriptor");
+    check(pinned.valid() && pinned.data() && static_cast<unsigned char*>(pinned.data())[7]==99,
+          "reset cannot invalidate pinned bytes");
+    m.Shutdown();
+    check(m.GetRegisteredTensorCount()==1 && m.GetActiveLeaseCount()==1,
+          "blocked shutdown preserves registrations and pinned lease");
+    auto afterBlockedShutdown=m.AcquireAsync("x").get();
+    check(afterBlockedShutdown.valid(), "blocked shutdown reopens async admission");
+    afterBlockedShutdown.release();
+    pinned.release();
+    m.Reset();
+    check(m.GetRegisteredTensorCount()==1 && m.GetActiveLeaseCount()==0 &&
+          m.GetCurrentResidentBytes()==0, "completed reset retains source and frees windows");
+    check(m.CancelQueuedAsync(), "cancel epoch remains available after reset");
+    auto afterCancel=m.AcquireAsync("x").get();
+    check(afterCancel.valid(), "new async request after epoch cancellation succeeds");
+    afterCancel.release();
     check(m.PrefetchAsync("x"),"schedule prefetch before shutdown");
     m.Shutdown();
     check(m.GetPendingAsyncCount()==0,"shutdown drains manager-owned workers");
