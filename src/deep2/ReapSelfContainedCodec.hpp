@@ -26,6 +26,7 @@
 #include <functional>
 #include <thread>
 #include <cstdlib>
+#include <cerrno>
 #include <string>
 #include <unordered_map>
 #include <algorithm>
@@ -1025,6 +1026,18 @@ inline bool claimStatsSnapshot(std::atomic<uint64_t>& lastBucket,
 class PackageReader {
     friend struct PackageReaderSha256Fixture;
 public:
+    static int resolveWorkerCount(unsigned hardwareConcurrency,
+                                  const char* overrideValue) noexcept {
+        const unsigned detected = hardwareConcurrency ? hardwareConcurrency : 4u;
+        const int fallback = static_cast<int>((std::min)(16u, (std::max)(4u, detected)));
+        if (!overrideValue || !*overrideValue) return fallback;
+        errno = 0;
+        char* end = nullptr;
+        const long parsed = std::strtol(overrideValue, &end, 10);
+        if (errno == ERANGE || end == overrideValue || !end || *end != '\0' ||
+            parsed < 1 || parsed > 32) return fallback;
+        return static_cast<int>(parsed);
+    }
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
         if(isOpen()||!bytes||bytes>static_cast<uint64_t>(SIZE_MAX))return false;
@@ -1608,7 +1621,10 @@ private:
                     std::lock_guard<std::mutex> lk(m);
                     --active;
                 }
-                done.notify_one();
+                // Multiple callers may wait for the shared queue to become
+                // idle. Wake every waiter after each completion so none can
+                // remain asleep after the final worker transition.
+                done.notify_all();
             }
         }
         void run(size_t n, const std::function<void(size_t)>& fn) {
@@ -1634,25 +1650,17 @@ private:
         ~Pool() { stop(); }
     };
     Pool& pool() {
+        std::lock_guard<std::mutex> initLock(poolInitMutex_);
         if (!pool_) {
             pool_ = std::make_unique<Pool>();
             // Reconstruction is the package-only cold-start bottleneck. Keep
-            // the pool bounded, but use the host's actual concurrency instead
-            // of serializing large independent block decodes behind a fixed
-            // four-worker default. RAWRXD_RECON_WORKERS remains the explicit
-            // safety/performance override.
+            // the pool bounded and parse explicit overrides strictly.
             const unsigned hw = std::thread::hardware_concurrency();
-            int n = static_cast<int>(hw ? hw : 4u);
-            if (n < 4) n = 4;
-            if (n > 16) n = 16;
-            if (const char* w = std::getenv("RAWRXD_RECON_WORKERS")) {
-                int v = std::atoi(w);
-                if (v >= 1 && v <= 32) n = v;
-            }
-            pool_->start(n);
+            pool_->start(resolveWorkerCount(hw, std::getenv("RAWRXD_RECON_WORKERS")));
         }
         return *pool_;
     }
+    std::mutex poolInitMutex_;
     std::unique_ptr<Pool> pool_;
     std::function<bool(const uint8_t*, size_t, uint8_t*, size_t)> gpuDecoder_;
     // D10-G: GPU entropy execution counters (byte-exact validation).
