@@ -2,6 +2,7 @@
 #include "DebugExceptionPolicy.hpp"
 
 #include <atomic>
+#include <future>
 #include <thread>
 #include <vector>
 
@@ -46,25 +47,37 @@ bool DapService::launch() {
     }
     std::string cmd = "\"" + config_.program + "\"";
     if (!config_.arguments.empty()) cmd += " " + config_.arguments;
-    std::vector<char> buffer(cmd.begin(), cmd.end());
-    buffer.push_back('\0');
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    if (!CreateProcessA(config_.program.c_str(), buffer.data(), nullptr, nullptr, FALSE,
-                        DEBUG_ONLY_THIS_PROCESS | CREATE_NEW_CONSOLE, nullptr,
-                        config_.workingDir.empty() ? nullptr : config_.workingDir.c_str(),
-                        &si, &pi_)) {
-        lastError_ = "CreateProcess failed";
+    std::promise<bool> ready;
+    auto result = ready.get_future();
+    try {
+        dbgThread_ = std::thread([this, cmd = std::move(cmd), ready = std::move(ready)]() mutable {
+            std::vector<char> buffer(cmd.begin(), cmd.end());
+            buffer.push_back('\0');
+            STARTUPINFOA si{};
+            si.cb = sizeof(si);
+            if (!CreateProcessA(config_.program.c_str(), buffer.data(), nullptr, nullptr, FALSE,
+                                DEBUG_ONLY_THIS_PROCESS | CREATE_NEW_CONSOLE, nullptr,
+                                config_.workingDir.empty() ? nullptr : config_.workingDir.c_str(),
+                                &si, &pi_)) {
+                lastError_ = "CreateProcess failed";
+                if (callbacks_.onError) callbacks_.onError(lastError_, false);
+                ready.set_value(false);
+                return;
+            }
+            lastError_.clear();
+            hProcess_ = pi_.hProcess;
+            hThread_ = pi_.hThread;
+            running_ = true;
+            setState(DapState::Running);
+            ready.set_value(true);
+            runDebugLoop();  // Same OS thread that created the debuggee.
+        });
+    } catch (...) {
+        lastError_ = "failed to start native debugger thread";
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
-    lastError_.clear();
-    hProcess_ = pi_.hProcess;
-    hThread_ = pi_.hThread;
-    running_ = true;
-    setState(DapState::Running);
-    dbgThread_ = std::thread([this] { runDebugLoop(); });
-    return true;
+    return result.get();
 }
 
 bool DapService::attach(uint32_t processId) {
@@ -73,25 +86,41 @@ bool DapService::attach(uint32_t processId) {
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
-    if (!DebugActiveProcess(processId)) {
-        lastError_ = "DebugActiveProcess failed";
+    std::promise<bool> ready;
+    auto result = ready.get_future();
+    try {
+        dbgThread_ = std::thread([this, processId, ready = std::move(ready)]() mutable {
+            if (!DebugActiveProcess(processId)) {
+                lastError_ = "DebugActiveProcess failed";
+                if (callbacks_.onError) callbacks_.onError(lastError_, false);
+                ready.set_value(false);
+                return;
+            }
+            HANDLE opened = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ |
+                                        PROCESS_VM_WRITE | PROCESS_VM_OPERATION | SYNCHRONIZE,
+                                        FALSE, processId);
+            if (!opened) {
+                lastError_ = "OpenProcess failed";
+                DebugActiveProcessStop(processId);
+                if (callbacks_.onError) callbacks_.onError(lastError_, false);
+                ready.set_value(false);
+                return;
+            }
+            hProcess_ = opened;
+            lastError_.clear();
+            attachedProcessId_ = processId;
+            initialized_ = true;
+            running_ = true;
+            setState(DapState::Running);
+            ready.set_value(true);
+            runDebugLoop();  // Same OS thread that attached to the debuggee.
+        });
+    } catch (...) {
+        lastError_ = "failed to start native debugger attachment thread";
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
-    hProcess_ = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | SYNCHRONIZE, FALSE, processId);
-    if (!hProcess_) {
-        lastError_ = "OpenProcess failed";
-        DebugActiveProcessStop(processId);
-        if (callbacks_.onError) callbacks_.onError(lastError_, false);
-        return false;
-    }
-    lastError_.clear();
-    attachedProcessId_ = processId;
-    initialized_ = true;
-    running_ = true;
-    setState(DapState::Running);
-    dbgThread_ = std::thread([this] { runDebugLoop(); });
-    return true;
+    return result.get();
 }
 
 void DapService::runDebugLoop() {
