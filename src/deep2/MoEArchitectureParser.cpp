@@ -489,7 +489,9 @@ bool MetadataValidator::ValidateAll(const MoEModelConfig& config,
                                      const std::vector<TensorInfo>& tensors,
                                      const IArchitectureParser& parser,
                                      std::string& error) {
+    error.clear();
     if (!ValidateConfig(config, error)) return false;
+    if (!parser.Validate(config, error)) return false;
     if (!ValidateTensorCount(config, tensors.size(), error)) return false;
     
     auto patterns = parser.GetTensorPatterns();
