@@ -1022,11 +1022,17 @@ public:
             // One copy belongs to Tensor::name and one to the duplicate-name
             // set. The hash-node and string-object overhead was reserved above.
             directoryUsed+=nameStorage;
-            Tensor t; t.name.resize(nameBytes);
+            Tensor t;
+            try { t.name.resize(nameBytes); }
+            catch (...) { error="REAPSELF tensor-name allocation failed";close();return false; }
             if (nameBytes && std::fread(t.name.data(), 1, nameBytes, file_) != nameBytes) { error = "REAPSELF tensor directory truncated"; close(); return false; }
             if (!read64(file_, blockStart) || !read64(file_, blockCount)) { error = "REAPSELF tensor block map truncated"; close(); return false; }
-            if(t.name.empty()||!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
-            t.blockStart = blockStart; t.blockCount = blockCount; tensors_.push_back(std::move(t));
+            if(t.name.empty()){error="REAPSELF duplicate or empty tensor name";close();return false;}
+            try {
+                if(!tensorNames.insert(t.name).second){error="REAPSELF duplicate or empty tensor name";close();return false;}
+                t.blockStart = blockStart; t.blockCount = blockCount;
+                tensors_.push_back(std::move(t));
+            } catch (...) { error="REAPSELF tensor directory growth failed";close();return false; }
         }
         payloadStart_ = tell();
         const uint64_t end = fileSize();
