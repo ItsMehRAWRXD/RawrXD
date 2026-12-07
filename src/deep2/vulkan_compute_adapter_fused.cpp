@@ -278,6 +278,11 @@ bool VulkanCompute::DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
     if (packed == nullptr || input == nullptr || output == nullptr) return false;
     if (rows == 0 || cols == 0 || bytes == 0) return false;
 
+    // Q4_K contains 256 elements in a 144-byte packed block.
+    if (cols % 256u != 0) return false;
+    const uint64_t rowBytes = static_cast<uint64_t>(cols / 256u) * 144u;
+    if (rowBytes > SIZE_MAX || rows > SIZE_MAX / rowBytes ||
+        bytes != static_cast<size_t>(rowBytes * rows)) return false;
     if (static_cast<uint64_t>(cols) * sizeof(float) > SIZE_MAX ||
         static_cast<uint64_t>(rows) * sizeof(float) > SIZE_MAX) return false;
     if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
