@@ -5,9 +5,9 @@ import pathlib
 import re
 import sys
 
-BATCH = re.compile(r"^## Batch (\d{2}) / (primary|kicker)\b", re.M)
-ITEM = re.compile(r"^- \[([ xX])\] \*\*W(\d{2})\.(\d{2})\*\*\s+(.+)$", re.M)
-ITEMLIKE = re.compile(r"^- \[[^\n]*?\] \*\*W\d{2}\.\d{2}\*\*", re.M)
+BATCH = re.compile(r"^## Batch (\d{2,3}) / (primary|kicker)\b", re.M)
+ITEM = re.compile(r"^- \[([ xX])\] \*\*W(\d{2,3})\.(\d{2,3})\*\*\s+(.+)$", re.M)
+ITEMLIKE = re.compile(r"^- \[[^\n]*?\] \*\*W\d{2,3}\.\d{2,3}\*\*", re.M)
 
 def verify(content):
     errors = []
