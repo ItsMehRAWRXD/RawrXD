@@ -465,15 +465,21 @@ void TokenizerSelector::updateMetricsDisplay()
 
 void TokenizerSelector::onLanguageChanged(int index)
 {
-    m_config.language = static_cast<Language>(index);
-    qDebug() << "[TokenizerSelector] Language changed to" << index;
+    if (index < 0 || !m_languageCombo) return;
+    m_config.language = static_cast<Language>(m_languageCombo->itemData(index).toInt());
+    qDebug() << "[TokenizerSelector] Language changed to" << static_cast<int>(m_config.language);
     updateAvailableTokenizers();
+    emit configurationChanged(m_config);
 }
 
 void TokenizerSelector::onTokenizerTypeChanged(int index)
 {
-    m_config.tokenizerType = static_cast<TokenizerType>(index);
-    qDebug() << "[TokenizerSelector] Tokenizer type changed to" << index;
+    if (index < 0 || !m_tokenizerTypeCombo) return;
+    m_config.tokenizerType = static_cast<TokenizerType>(
+        m_tokenizerTypeCombo->itemData(index).toInt());
+    qDebug() << "[TokenizerSelector] Tokenizer type changed to"
+             << static_cast<int>(m_config.tokenizerType);
+    emit configurationChanged(m_config);
 }
 
 void TokenizerSelector::initializeTokenizerMap()
