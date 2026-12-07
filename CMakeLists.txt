@@ -3646,6 +3646,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         src/deep2/quant_dot_dispatch.cpp
         $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp
+        src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
@@ -3662,6 +3665,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
         ${_rawrxd_vk_sdk_inc}
     )
+    target_link_libraries(deep2_exec_trace PRIVATE rawrxd_compression_core)
     if(TARGET ggml_interface)
         target_link_libraries(deep2_exec_trace PRIVATE ggml_interface)
     endif()
