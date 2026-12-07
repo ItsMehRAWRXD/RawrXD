@@ -8125,3 +8125,20 @@ if(RAWRXD_BUILD_TESTS)
     add_test(NAME tensor_residency_cache_test COMMAND tensor_residency_cache_test)
     set_tests_properties(tensor_residency_cache_test PROPERTIES TIMEOUT 30)
 endif()
+
+# REAPSELF canonical package integrity and deterministic reconstruction gate.
+if(RAWRXD_BUILD_TESTS)
+    add_executable(reapself_package_integrity_test
+        tests/reapself_package_integrity_test.cpp)
+    target_include_directories(reapself_package_integrity_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/deep2)
+    target_compile_features(reapself_package_integrity_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(reapself_package_integrity_test PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(reapself_package_integrity_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    enable_testing()
+    add_test(NAME reapself_package_integrity_test COMMAND reapself_package_integrity_test)
+    set_tests_properties(reapself_package_integrity_test PROPERTIES TIMEOUT 30)
+endif()
