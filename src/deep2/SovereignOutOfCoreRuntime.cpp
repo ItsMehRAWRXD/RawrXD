@@ -140,18 +140,17 @@ bool SovereignOutOfCoreRuntime::executeGPU(TensorId id) {
 
 bool SovereignOutOfCoreRuntime::inspect(TensorId id, std::vector<std::uint8_t>& output) {
     std::lock_guard<std::mutex> lock(mutex_);
-    // Not directly supported by OutOfCoreRuntime; would need download
-    return false;
+    return runtime_->inspect(id, output);
 }
 
 bool SovereignOutOfCoreRuntime::inspectRange(TensorId id, std::uint64_t offset, std::size_t size, std::vector<std::uint8_t>& output) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return false;
+    return runtime_->inspectRange(id, offset, size, output);
 }
 
 bool SovereignOutOfCoreRuntime::overwrite(TensorId id, std::uint64_t offset, const void* data, std::size_t size) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return false;
+    return runtime_->overwrite(id, offset, data, size);
 }
 
 PatchId SovereignOutOfCoreRuntime::installPatch(const PatchRequest& request) {
