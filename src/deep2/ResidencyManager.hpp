@@ -216,6 +216,7 @@ public:
     size_t GetActiveLeaseCount() const;
     size_t GetRegisteredTensorCount() const;
     size_t GetRegisteredBytes() const;
+    size_t GetOpenBackingFileCount() const;
     TensorResidencyState GetTensorState(const std::string& name) const;
 
     // ── Diagnostics ──────────────────────────────────────────────────
@@ -251,6 +252,8 @@ private:
         std::shared_ptr<std::ifstream> backingFile;
     };
     std::map<std::string, SourceTensor> sources_;
+    // Exact path keys; all seek/read operations are serialized by mutex_.
+    std::map<std::string, std::weak_ptr<std::ifstream>> backingFiles_;
 
     // Accounting
     // Checked cumulative descriptor accounting; Reset() preserves this registry.

@@ -195,6 +195,7 @@ void ResidencyManager::Shutdown()
     }
     residents_.clear();
     sources_.clear();
+    backingFiles_.clear();
     registeredBytes_ = 0;
     currentResidentBytes_ = 0;
     initialized_ = false;
@@ -323,7 +324,13 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     const auto streamMax = static_cast<uintmax_t>((std::numeric_limits<std::streamoff>::max)());
     if (static_cast<uintmax_t>(fileOffset) + static_cast<uintmax_t>(tensorBytes) > streamMax)
         return false;
-    auto file = std::make_shared<std::ifstream>(path, std::ios::binary | std::ios::ate);
+    std::shared_ptr<std::ifstream> file;
+    auto existing = backingFiles_.find(path);
+    if (existing != backingFiles_.end()) file = existing->second.lock();
+    if (!file) file = std::make_shared<std::ifstream>(path, std::ios::binary | std::ios::ate);
+    if (!file->is_open()) return false;
+    file->clear();
+    file->seekg(0, std::ios::end);
     if (!*file) return false;
     const auto length = file->tellg();
     if (length < std::streampos(0) ||
@@ -334,7 +341,8 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     src.fileOffset = fileOffset;
     src.tensorBytes = tensorBytes;
     src.shardId = shardId;
-    src.backingFile = std::move(file);
+    src.backingFile = file;
+    backingFiles_[path] = file;
     sources_.emplace(name, std::move(src));
     registeredBytes_ += tensorBytes;
     return true;
@@ -724,6 +732,15 @@ size_t ResidencyManager::GetRegisteredBytes() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return registeredBytes_;
+}
+
+size_t ResidencyManager::GetOpenBackingFileCount() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    size_t count = 0;
+    for (const auto& kv : backingFiles_)
+        if (!kv.second.expired()) ++count;
+    return count;
 }
 
 TensorResidencyState ResidencyManager::GetTensorState(const std::string& name) const
