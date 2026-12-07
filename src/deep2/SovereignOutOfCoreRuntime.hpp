@@ -89,6 +89,18 @@ public:
     std::size_t vramUsed() const;
     Config config() const;
     bool initialized() const;
+    std::size_t tensorSize(TensorId id) const;
+    std::size_t patchCount() const;
+    bool canFitRAM(std::size_t bytes) const;
+    bool canFitVRAM(std::size_t bytes) const;
+    std::vector<TensorId> tensorIds() const;
+    bool removeTensor(TensorId id);
+    bool clearPatches();
+    bool patchExists(PatchId id) const;
+    bool loadFromStorage(TensorId id, std::uint64_t offset);
+    bool promoteToGPU(TensorId id);
+    bool demoteToRAM(TensorId id);
+    bool validateAccounting() const;
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
