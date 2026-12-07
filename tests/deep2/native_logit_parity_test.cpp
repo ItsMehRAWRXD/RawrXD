@@ -83,6 +83,16 @@ int main() {
         drift=ref; drift[2][1]=std::numeric_limits<float>::infinity();
         const auto invalid=CompareSequence(ref,drift,exact);
         Check(!invalid.valid&&!invalid.passed&&invalid.firstFailure==2,"late nonfinite logits rejected");
+        Check(invalid.worstPosition==0 && invalid.worstAbs==0.0,
+              "invalid frame does not overwrite finite worst-position attribution");
+        drift=ref;
+        for(auto& frame : drift) frame[1]=std::numeric_limits<float>::infinity();
+        const auto allInvalid=CompareSequence(ref,drift,exact);
+        Check(!allInvalid.valid&&!allInvalid.passed&&allInvalid.firstFailure==0 &&
+              allInvalid.firstFailureToken==1 &&
+              allInvalid.worstPosition==(std::numeric_limits<std::size_t>::max)() &&
+              allInvalid.worstAbs==0.0,
+              "no valid frames cannot fabricate a finite worst-position receipt");
     }
 
     const auto goodPath = root / "good.rxl";
