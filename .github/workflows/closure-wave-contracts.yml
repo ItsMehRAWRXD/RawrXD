@@ -46,6 +46,9 @@ on:
       - 'scripts/check_ide_source_encoding.ps1'
       - 'scripts/test_ide_source_encoding.ps1'
       - 'scripts/test_deep2_release_evidence.ps1'
+      - 'scripts/test_release_integrity_revision.ps1'
+      - 'scripts/release_integrity.ps1'
+      - 'src/ide_window.cpp'
       - '.github/workflows/closure-wave-contracts.yml'
   pull_request:
     paths:
@@ -137,6 +140,7 @@ jobs:
             './scripts/verify_deep2_release_evidence.ps1',
             './scripts/release_integrity.ps1',
             './scripts/test_deep2_release_evidence.ps1',
+            './scripts/test_release_integrity_revision.ps1',
             './scripts/test_startup_launcher.ps1',
             './scripts/test_canonical_launcher.ps1',
             './STARTUP.ps1'
@@ -154,6 +158,9 @@ jobs:
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Exercise source-bound release artifact and receipt controls
+        shell: pwsh
+        run: ./scripts/test_release_integrity_revision.ps1
       - name: Exercise historical fallback precedence
         shell: pwsh
         run: ./scripts/test_startup_fallback.ps1
