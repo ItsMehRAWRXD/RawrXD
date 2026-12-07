@@ -129,6 +129,38 @@ bool rereadsWithoutCache(const std::filesystem::path& path,
     reader.close();
     return decodedRepeatedly;
 }
+bool crossBlockRangeWithinScratchBudget(const std::filesystem::path& path) {
+    constexpr uint32_t blockBytes = 32768;
+    constexpr uint64_t rangeOffset = blockBytes - 1;
+    constexpr uint64_t rangeBytes = blockBytes + 2;
+    std::vector<uint8_t> payload(size_t(blockBytes) * 3u);
+    for (size_t i = 0; i < payload.size(); ++i)
+        payload[i] = static_cast<uint8_t>((i * 29u + 7u) & 0xffu);
+    const std::vector<Tensor> tensors{{"cross-block", 0, 3}};
+    const std::vector<Record> records{
+        {0, 0, blockBytes, blockBytes, 0, 0},
+        {blockBytes, blockBytes, blockBytes, blockBytes, 0, 0},
+        {uint64_t(blockBytes) * 2u, uint64_t(blockBytes) * 2u,
+         blockBytes, blockBytes, 0, 0}
+    };
+    if (!writePackage(path, tensors, payload, records)) return false;
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.setScratchBudgetBytes(rangeBytes) || !reader.open(path.string(), error))
+        return false;
+    reader.setCacheBudgetBytes(0);
+    std::vector<uint8_t> actual(static_cast<size_t>(rangeBytes));
+    const bool readOk = reader.readLogicalRange(rangeOffset, rangeBytes, actual.data(), error);
+    const std::vector<uint8_t> expected(
+        payload.begin() + static_cast<std::ptrdiff_t>(rangeOffset),
+        payload.begin() + static_cast<std::ptrdiff_t>(rangeOffset + rangeBytes));
+    const bool bounded = reader.peakScratchBytes() <= rangeBytes &&
+                         reader.activeScratchBytes() == 0 &&
+                         reader.decodeEvents() == 3;
+    reader.close();
+    return readOk && actual == expected && bounded;
+}
+
 bool concurrentReadsExact(const std::filesystem::path& path,
                           const std::vector<uint8_t>& expected) {
     Deep2::ReapSelf::PackageReader reader;
@@ -190,6 +222,10 @@ int main() {
     check("raw-range-byte-exact", readsExact(path, 0, oneByte));
     check("concurrent-identical-reads-byte-exact", concurrentReadsExact(path, oneByte));
     check("cache-disabled-rereads-remain-exact", rereadsWithoutCache(path, oneByte));
+    const auto rangePath = root / (stem + "-cross-range.reapsc");
+    check("three-block-range-stays-within-scratch-budget",
+          crossBlockRangeWithinScratchBudget(rangePath));
+    { std::error_code ec; std::filesystem::remove(rangePath, ec); }
 
     const auto secondPath = root / (stem + "-second.reapsc");
     check("write-second-package", writePackage(secondPath, {{"tensor", 0, 1}},
