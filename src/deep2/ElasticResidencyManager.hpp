@@ -561,6 +561,10 @@ private:
         std::vector<int> deviceLeases;
     };
     std::map<uint64_t, RangeLease> rangeLeases_;
+    // Includes requests that have entered native/host physical acquisition
+    // but have not published a RangeLease yet. Protects backend replacement
+    // and shutdown against that publication window.
+    std::atomic<size_t> rangeAcquisitions_{0};
     std::atomic<uint64_t> nextRangeLease_{1};
 
     // RAWRXD_TICKLATCH_001 — set true ONLY on the first ExecuteNvmeToRam
