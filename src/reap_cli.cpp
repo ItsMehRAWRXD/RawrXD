@@ -2663,9 +2663,11 @@ static int selfContained(int argc, char** argv) {
             }
             const uint64_t maxStreamOffset =
                 static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)());
+            const uint64_t payloadRegionLimit =
+                maxStreamOffset - static_cast<uint64_t>(payloadStartOffset);
             if (records.size() >= UINT32_MAX ||
-                payloadBytes > maxStreamOffset ||
-                blockEncoder.payload.size() > maxStreamOffset - payloadBytes ||
+                payloadBytes > payloadRegionLimit ||
+                blockEncoder.payload.size() > payloadRegionLimit - payloadBytes ||
                 blockEncoder.payload.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)()) ||
                 blockEncoder.payload.size() > UINT64_MAX - payloadBytes) {
                 std::cerr << "REAP_SELFCONTAINED_STREAM_LIMIT_EXCEEDED tensor=" << name << "\\n";
