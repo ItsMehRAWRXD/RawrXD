@@ -69,10 +69,12 @@ ResidencyLease OutOfCoreRuntime::acquire(TensorId id, Backend backend) {
     it->second.lastTouch=touchClock_++;
     if(backend==Backend::GPU){
         if(!backend_||backend_->type()!=Backend::GPU) return {};
-        if(it->second.deviceBuffer){it->second.residency=Residency::VRAM;return ResidencyLease{id};}
+        if(it->second.deviceBuffer){if(it->second.deviceBuffer->size()!=it->second.descriptor.size)return {};if(it->second.residency==Residency::RAM)ramUsed_-=std::min(ramUsed_,it->second.descriptor.size);it->second.residency=Residency::VRAM;return ResidencyLease{id};}
         if(vramBudgetBytes_&&it->second.data.size()>vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_)) return {};
         auto b=backend_->upload(it->second.data.data(),it->second.data.size()); if(!b) return {};
-        it->second.deviceBuffer=b; vramUsed_+=b->size(); it->second.residency=Residency::VRAM;
+        if(b->size()!=it->second.descriptor.size){backend_->release(b);return {};}
+        if(it->second.residency==Residency::RAM)ramUsed_-=std::min(ramUsed_,it->second.descriptor.size);
+        it->second.deviceBuffer=b; vramUsed_+=it->second.descriptor.size; it->second.residency=Residency::VRAM;
     } else {
         if(it->second.residency==Residency::VRAM && it->second.deviceBuffer && backend_){
             if(!backend_->download(it->second.deviceBuffer,it->second.data.data(),it->second.data.size())) return {};
