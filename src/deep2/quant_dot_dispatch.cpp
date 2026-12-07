@@ -1043,23 +1043,28 @@ bool DispatchLmHeadBatchQ4K(
     const size_t in_bytes = batch * cols * sizeof(float);
     const size_t out_bytes = batch * rows * sizeof(float);
 
+    // Scope ownership to this projection, including exceptional exits.
+    struct ScratchGuard {
+        VulkanCompute& owner;
+        VulkanCompute::QuantScratch* ptr;
+        ~ScratchGuard() { if (ptr) owner.ReleaseQuantScratch(ptr); }
+    };
     // Acquire scratch buffers for input and output batches
     VulkanCompute::QuantScratch* inScratch = gpu.AcquireQuantScratch(in_bytes);
     if (!inScratch) {
         g_receipt.fallback_reason = "lmhead-batch: input scratch allocation failed";
         return false;
     }
+    ScratchGuard inputGuard{gpu, inScratch};
     VulkanCompute::QuantScratch* outScratch = gpu.AcquireQuantScratch(out_bytes);
     if (!outScratch) {
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: output scratch allocation failed";
         return false;
     }
 
+    ScratchGuard outputGuard{gpu, outScratch};
     // Upload concatenated hidden vectors to input scratch
     if (!gpu.UploadBuffer(inScratch->buffer, inputBatch, inputBatchCount * sizeof(float))) {
-        gpu.ReleaseQuantScratch(outScratch);
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: input upload failed";
         return false;
     }
@@ -1072,22 +1077,15 @@ bool DispatchLmHeadBatchQ4K(
             static_cast<uint32_t>(cols),
             static_cast<uint32_t>(batch),
             static_cast<uint32_t>(quant_type))) {
-        gpu.ReleaseQuantScratch(outScratch);
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: fused dispatch failed";
         return false;
     }
 
     // Download concatenated logits
     if (!gpu.DownloadBuffer(outScratch->buffer, outputBatch, outputBatchCount * sizeof(float))) {
-        gpu.ReleaseQuantScratch(outScratch);
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: output download failed";
         return false;
     }
-
-    gpu.ReleaseQuantScratch(outScratch);
-    gpu.ReleaseQuantScratch(inScratch);
 
     g_receipt.used_gpu = true;
     g_receipt.gpu_rows = batch * rows;
