@@ -313,7 +313,11 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
                 owned.deviceLeases.push_back(s.lease);
             }
             std::lock_guard<std::mutex> lock(tensorsMutex_);
-            rangeLeases_.emplace(lease, std::move(owned));
+            if (!initialized_.load(std::memory_order_acquire) ||
+                shutdownRequested_.load(std::memory_order_acquire))
+                throw std::runtime_error("range acquisition cancelled by shutdown");
+            if (!rangeLeases_.emplace(lease, std::move(owned)).second)
+                throw std::runtime_error("duplicate device range lease");
         } catch (...) {
             for (const auto& s : spans)
                 if (s.lease >= 0) physicalBackend_->ReleaseDeviceLease(s.lease);
@@ -357,14 +361,29 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         return AcquireStatus::Failed;
     }
     const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
-    {
+    bool published = false;
+    try {
         std::lock_guard<std::mutex> lock(tensorsMutex_);
-        RangeLease owned;
-        owned.data = data;
-        owned.bytes = static_cast<size_t>(request.byteLength);
-        owned.reserved = reserved;
-        owned.storageDomain = StorageDomain::Host;
-        rangeLeases_.emplace(lease, std::move(owned));
+        if (initialized_.load(std::memory_order_acquire) &&
+            !shutdownRequested_.load(std::memory_order_acquire)) {
+            RangeLease owned;
+            owned.data = data;
+            owned.bytes = requestedBytes;
+            owned.reserved = reserved;
+            owned.storageDomain = StorageDomain::Host;
+            published = rangeLeases_.emplace(lease, std::move(owned)).second;
+        }
+    } catch (...) {
+        published = false;
+    }
+    if (!published) {
+#ifdef _WIN32
+        VirtualFree(data, 0, MEM_RELEASE);
+#else
+        free(data);
+#endif
+        ReleaseWarmCompressed(reserved);
+        return AcquireStatus::Failed;
     }
     out.leaseId = lease;
     out.cpuPtr = data;
