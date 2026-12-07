@@ -12977,8 +12977,14 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     const size_t convRows = lw.ssmConv1d.cols;   // d_conv (kernel size — GGUF dim[0] → WeightTensor.cols)
     const size_t convCols = lw.ssmConv1d.rows;   // d_conv_dim — GGUF dim[1] → WeightTensor.rows
 
-    if (ssmInCols != hiddenDim || ssmOutCols == 0 || convCols == 0 || convRows == 0 ||
-        ssmInRows < ssmOutCols + convCols)
+    if (!hiddenDim ||
+        ssmInCols != hiddenDim ||
+        ssmOutRows != hiddenDim ||
+        !ssmOutCols ||
+        !convRows ||
+        !convCols ||
+        ssmOutCols >= ssmInRows ||
+        convCols >= ssmInRows - ssmOutCols)
     {
         fprintf(stderr,
                 "[SSM_FATAL] layer=%zu Mamba-2 geometry invalid: ssmIn=%zux%zu "
@@ -12987,16 +12993,24 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         throw std::runtime_error("SSM Mamba-2 geometry invalid");
     }
 
-    const size_t dInner = ssmOutCols;   // d_inner
-    const size_t dConv = convRows;      // conv kernel size
-    const size_t dConvDim = convCols;   // d_conv_dim = d_inner + 2*groupState
-    const size_t dDt = ssmInRows - dInner - dConvDim; // delta projection dim (== heads)
+    const size_t dInner = ssmOutCols;
+    const size_t dConv = convRows;
+    const size_t dConvDim = convCols;
+    const size_t dDt = ssmInRows - dInner - dConvDim;
     // dState is the per-group state size derived from the conv geometry:
     // dConvDim = dInner + 2*groups*dState  ->  dState = (dConvDim-dInner)/(2*groups).
     // ssm_a is [nHeads] (one A parameter per head), NOT [dState]; using ssmA.rows
     // (== nHeads == 64) as dState halved the state and made the scan ignore half
     // of B/C/state (the first-Mamba-block divergence). groups=8 is Nemotron-H standard.
-    const size_t dState = (dConvDim > dInner) ? (dConvDim - dInner) / (2 * 8) : 0;
+    constexpr size_t groups = 8;
+    if (dConvDim <= dInner ||
+        (dConvDim - dInner) % (2 * groups) != 0 ||
+        dDt % groups != 0 ||
+        dInner % dDt != 0)
+    {
+        throw std::runtime_error("SSM: incompatible grouped-state geometry");
+    }
+    const size_t dState = (dConvDim - dInner) / (2 * groups);
 
     if (dDt == 0 || dState == 0 || dInner == 0 || dConv == 0 || dConvDim == 0)
     {
@@ -13017,7 +13031,6 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
 
     // Derive heads and groups
     const size_t heads = dDt;
-    const size_t groups = 8; // Nemotron-H standard: 8 groups
     if (heads == 0 || heads % groups != 0)
     {
         fprintf(stderr,
