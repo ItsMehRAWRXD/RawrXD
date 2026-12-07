@@ -2603,6 +2603,7 @@ static int selfContained(int argc, char** argv) {
     out.flush();
     if (!out) { std::cerr << "REAP_SELFCONTAINED_FLUSH_FAILED\n"; return 5; }
     out.close();
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_CLOSE_FAILED\n"; return 5; }
     std::ifstream pkg(tempOutput, std::ios::binary);
     uint64_t verifiedBytes = 0;
     bool exact = true;
@@ -2675,7 +2676,7 @@ static int selfContained(int argc, char** argv) {
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
     const uint64_t packageBytes = payloadBytes + records.size() * 29 + index.size() * 32 + 64;
-    std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_EXACT" : "SELF_CONTAINED_MISMATCH")
+    std::cout << "{\"status\":\"" << (exact ? "SELF_CONTAINED_VERIFIED" : "SELF_CONTAINED_MISMATCH")
               << "\",\"manifest\":" << json_quote(manifestPath)
               << ",\"package\":" << json_quote(output)
               << ",\"tensors\":" << index.size()
@@ -2701,6 +2702,9 @@ static int selfContained(int argc, char** argv) {
     if (!exact) {
         std::error_code cleanupError;
         fs::remove(fs::path(tempOutput), cleanupError);
+    } else {
+        std::cout << "{\"status\":\"SELF_CONTAINED_PUBLISHED\",\"package\":"
+                  << json_quote(output) << "}\n";
     }
     return exact ? 0 : 4;
 }
