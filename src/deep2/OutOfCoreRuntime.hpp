@@ -346,7 +346,22 @@ public:
     size_t evictableBytes(Residency tier) const;
     size_t dirtyEvictableBytes(Residency tier) const;
     size_t cleanEvictableBytes(Residency tier) const;
-    bool quiesce();
+    bool quiesce();\n    size_t ramTargetBytes() const;
+    size_t vramTargetBytes() const;
+    size_t ramOverTargetBytes() const;
+    size_t vramOverTargetBytes() const;
+    bool pressureTargetsSatisfied() const;
+    size_t pinnedResidentBytes(Residency tier) const;
+    size_t unpinnedResidentBytes(Residency tier) const;
+    size_t totalDirtyBytes() const;
+    size_t totalCleanBytes() const;
+    size_t storageBackedBytes() const;
+    size_t coherentBytes() const;
+    size_t incoherentCount() const;
+    size_t executableCount(Backend backend) const;
+    size_t admittedCount(Backend backend) const;
+    bool validateAllTensors() const;
+
     bool pinWindow(const std::vector<TensorId>& ids);
     bool unpinWindow(const std::vector<TensorId>& ids);
     bool prepareWindow(const std::vector<TensorId>& ids, Backend backend);
