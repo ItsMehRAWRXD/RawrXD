@@ -173,21 +173,40 @@ jobs:
           New-Item -ItemType Directory -Path (Join-Path $outDir 'share') -Force | Out-Null
           Copy-Item -LiteralPath $assets -Destination (Join-Path $outDir 'share') -Recurse -Force -ErrorAction Stop
 
-          # Create manifest
-          @"
-          {
-            "version": "$version",
-            "platform": "$platform",
-            "timestamp": "$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ssZ')",
-            "git_hash": "$(git rev-parse HEAD)",
-            "git_branch": "${{ github.ref }}"
+          # Content-address every file in this exact package. This is a
+          # package inventory, NOT an independent runtime certification.
+          $rootPath = [IO.Path]::GetFullPath($outDir)
+          $files = @(Get-ChildItem -LiteralPath $outDir -File -Recurse |
+            ForEach-Object {
+              $relative = $_.FullName.Substring($rootPath.Length).TrimStart([char[]]@('\','/')).Replace('\','/')
+              [ordered]@{
+                path = $relative
+                bytes = $_.Length
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+              }
+            })
+          if ($files.Count -eq 0) { throw 'RELEASE_PACKAGE=FAIL: empty file manifest' }
+          $packageManifest = [ordered]@{
+            version = $version
+            platform = $platform
+            commit = $env:GITHUB_SHA
+            certified = $false
+            files = $files
           }
-          "@ | Out-File "$outDir/MANIFEST.json"
+          $packageManifest | ConvertTo-Json -Depth 8 |
+            Set-Content -LiteralPath (Join-Path $outDir 'MANIFEST.json') -Encoding UTF8
 
-          # Create archive
+          # Archive must be created successfully before an upload can occur.
           7z a "RawrXD-native-$version-$platform.zip" $outDir
-
-          Write-Host "Package created: RawrXD-native-$version-$platform.zip"
+          if ($LASTEXITCODE -ne 0) {
+            throw "RELEASE_PACKAGE=FAIL: 7z returned $LASTEXITCODE"
+          }
+          $archive = "RawrXD-native-$version-$platform.zip"
+          if (-not (Test-Path -LiteralPath $archive -PathType Leaf) -or
+              (Get-Item -LiteralPath $archive).Length -eq 0) {
+            throw 'RELEASE_PACKAGE=FAIL: missing or empty archive'
+          }
+          Write-Host "RELEASE_PACKAGE=STAGED (uncertified): $archive"
 
       - name: Upload Release Artifact
         uses: actions/upload-artifact@v4
