@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $errors = [System.Collections.Generic.List[string]]::new()
 
 try {
-    if ($ExpectedCommitSha -and $ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$') {
+    if ($ExpectedCommitSha -and ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or $ExpectedCommitSha -match '^0+$')) {
         throw 'expected source revision must be a full 40-character SHA'
     }
     if (-not (Test-Path -LiteralPath $Manifest -PathType Leaf)) {
@@ -38,12 +38,14 @@ try {
             continue
         }
         try {
+            $receiptItem = Get-Item -LiteralPath $receiptPath
+            if ($receiptItem.Length -le 0 -or $receiptItem.Length -gt 1048576 -or ($receiptItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'invalid receipt file' }
             $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
             if ($receipt.test -cne $name -or $receipt.result -cne 'PASS') {
                 throw 'wrong test name or non-PASS result'
             }
             $revision = [string]$receipt.commit_sha
-            if ($revision -cnotmatch '^[0-9a-fA-F]{40}$') {
+            if ($revision -cnotmatch '^[0-9a-fA-F]{40}$' -or $revision -match '^0+$') {
                 throw 'missing full source revision'
             }
             if ($ExpectedCommitSha -and $revision -ine $ExpectedCommitSha) {
@@ -66,6 +68,8 @@ try {
             if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
                 throw 'receipt artifact missing'
             }
+            $item = Get-Item -LiteralPath $artifactPath
+            if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'empty or redirected receipt artifact' }
             $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
             if ($actualHash -ine $expectedHash) {
                 throw 'receipt artifact hash mismatch'
