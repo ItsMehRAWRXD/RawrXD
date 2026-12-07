@@ -1790,17 +1790,19 @@ public:
         // rejected (backpressure); otherwise insert then evict to fit.
         if (!data || !bytes || bytes > recordCacheBudgetBytes_) { ramEvictions_.fetch_add(1); return; }
         recordCacheTrimLocked(bytes);
+        if(recordCacheBytes_>recordCacheBudgetBytes_||bytes>recordCacheBudgetBytes_-recordCacheBytes_)return;
         try {
             auto b=std::make_shared<const std::vector<uint8_t>>(data,data+bytes);
             recordLru_.push_front(i);
             try {
-                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,++recordCacheClock_});
+                if(recordCacheClock_!=UINT64_MAX)++recordCacheClock_;
+                const auto inserted=recordCache_.emplace(i,RecordCacheEntry{b,recordLru_.begin(),1,recordCacheClock_});
                 if(!inserted.second) { recordLru_.pop_front(); return; }
             } catch (...) { recordLru_.pop_front(); return; }
             recordCacheBytes_+=bytes;
         } catch (...) { return; }
         recordCacheTrimLocked();
-        if (recordCacheBytes_ > recordCacheBudgetBytes_) ramEvictions_.fetch_add(1);
+        // A successful insertion has already passed the subtraction-safe budget check.
     }
 
     // G10: persistent, storage-backed reconstructed-record cache. Survives
