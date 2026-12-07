@@ -2105,22 +2105,13 @@ public:
         // G12: Beaconism enforced memory admission for the reconstructed block.
         // Caller owns the output allocation; memoryless reconstruction uses
         // the existing bounded scratch leases, not a second residency reservation.
-        const int adm = memoryless_ ? -1 : beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
-        if (adm == -2) return false;
-        const auto reservation=memoryless_?uint64_t{0}:beaconism_.locate(Deep2::Beaconism::BlockId{0,i}).generation;
+        const Deep2::Beaconism::BlockId id{0,i};
+        uint64_t reservation=0;
+        if(beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1)return false;
         bool ok=false;
         try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
-        catch (...) {
-            if (!memoryless_) {
-                const Deep2::Beaconism::BlockId id{0,i};
-                if (!beaconism_.releaseTemporaryHost(id,reservation)) return false;
-            }
-            return false;
-        }
-        if (!memoryless_) {
-                const Deep2::Beaconism::BlockId id{0,i};
-                if (!beaconism_.releaseTemporaryHost(id,reservation)) return false;
-            }
+        catch (...) { ok=false; }
+        if(!beaconism_.releaseTemporaryHost(id,reservation))return false;
         if (ok && allowCache) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {
