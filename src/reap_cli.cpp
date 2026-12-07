@@ -2855,11 +2855,12 @@ static int selfContained(int argc, char** argv) {
     if (exact) verifier.setCacheBudgetBytes(blockBytes);
     std::array<uint8_t, 64 * 1024> decodedWindow{};
     std::array<uint8_t, 64 * 1024> sourceWindow{};
-    for (const auto& t : index) {
+    for (const auto& tensor : manifest["tensors"]) {
         if (!exact) break;
-        const auto manifestIt = tensorSourceRanges.find(t.name);
+        const std::string tensorName = tensor.value("name", std::string{});
+        const auto manifestIt = tensorSourceRanges.find(tensorName);
         if (manifestIt == tensorSourceRanges.end()) {
-            std::cerr << "[RC04_FAIL] reason=TENSOR_METADATA_MISSING tensor=" << t.name << "\\n";
+            std::cerr << "[RC04_FAIL] reason=TENSOR_METADATA_MISSING tensor=" << tensorName << "\\n";
             exact = false;
             break;
         }
