@@ -772,8 +772,12 @@ void Win32IDE_DAPServer::handleThreads(DAPClientState& client, const DAP::Reques
 void Win32IDE_DAPServer::handleScopes(DAPClientState& client, const DAP::Request& req)
 {
     (void)req.arguments.value("frameId", 0);
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, {}, "No active debug session");
+        return;
+    }
     json scopes = json::array();
-    if (m_parentIDE && m_parentIDE->isDebugActive()) {
+    {
         json localScope; localScope["name"] = "Locals"; localScope["variablesReference"] = 1; localScope["expensive"] = false;
         localScope["namedVariables"] = static_cast<int>(m_parentIDE->getDebugVariables().size());
         scopes.push_back(localScope);
@@ -781,10 +785,6 @@ void Win32IDE_DAPServer::handleScopes(DAPClientState& client, const DAP::Request
         // path exposes a real register snapshot; never publish an empty fake scope.
     }
     json body; body["scopes"] = scopes;
-    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
-        sendResponse(client, req.seq, false, body, "No active debug session");
-        return;
-    }
     sendResponse(client, req.seq, true, body);
 }
 
