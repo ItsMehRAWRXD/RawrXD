@@ -404,4 +404,8 @@ size_t OutOfCoreRuntime::dirtyEvictableBytes(Residency r)const{size_t n=0;for(au
 size_t OutOfCoreRuntime::cleanEvictableBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(!isDirty(id)&&canEvictSafely(id))n+=tensorSize(id);return n;}
 bool OutOfCoreRuntime::quiesce(){return flushAllDirty()==dirtyCount()&&validateAccounting()&&validateBudgets();}
 
+bool OutOfCoreRuntime::pinWindow(const std::vector<TensorId>&ids){std::vector<TensorId>done;for(auto id:ids){if(!pin(id)){for(auto x:done)unpin(x);return false;}done.push_back(id);}return true;}
+bool OutOfCoreRuntime::unpinWindow(const std::vector<TensorId>&ids){bool ok=true;for(auto id:ids)ok=unpin(id)&&ok;return ok;}
+bool OutOfCoreRuntime::prepareWindow(const std::vector<TensorId>&ids,Backend b){if(!ensureWindowBudget(ids,b))return false;if(!pinWindow(ids))return false;for(auto id:ids)if(!prepareForExecution(id,b)){unpinWindow(ids);return false;}return true;}
+
 } // namespace rawrxd
