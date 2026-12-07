@@ -1219,6 +1219,11 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
             } else if (s == ResidencyState::WarmCompressed) {
                 if (TryTransitionLocked(*t, ResidencyState::WarmCompressed,
                                         ResidencyState::Cold)) {
+                    // Budget admission reserves the page-aligned allocation
+                    // (compressedAllocated), not the logical tensor length.
+                    // Releasing compressedBytes leaked the alignment delta
+                    // from warmCompressedUsed_ after every LRU eviction.
+                    const size_t allocated = t->compressedAllocated;
                     if (t->compressedData) {
 #ifdef _WIN32
                         VirtualFree(t->compressedData, 0, MEM_RELEASE);
@@ -1226,10 +1231,12 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
                         free(t->compressedData);
 #endif
                         t->compressedData = nullptr;
-                        t->compressedAllocated = 0;
                     }
-                    ReleaseWarmCompressed(t->compressedBytes);
-                    freed += t->compressedBytes;
+                    t->compressedAllocated = 0;
+                    if (allocated != 0) {
+                        ReleaseWarmCompressed(allocated);
+                        freed += allocated;
+                    }
                 } else {
                     continue;
                 }
