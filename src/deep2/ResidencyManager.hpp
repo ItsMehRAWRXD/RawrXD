@@ -240,6 +240,7 @@ private:
     uint64_t useSequence_ = 0;
     // Never reset across Reset()/Shutdown(): old generations must not revive.
     uint64_t nextGeneration_ = 0;
+    uint64_t lifecycleEpoch_ = 0;
 
     // Thread safety
     mutable std::mutex mutex_;
@@ -258,6 +259,9 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
+    bool AcquireTensorImpl(const std::string& name, void*& outData, size_t& outBytes,
+                           uint64_t& outGeneration, std::optional<uint64_t> epoch);
+    ResidencyLease AcquireLeaseForEpoch(const std::string& name, uint64_t epoch);
     bool ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation);
 
     // Internal helpers (mutex_ held by caller)
@@ -333,12 +337,14 @@ inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
 inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name) {
     auto promise = std::make_shared<std::promise<ResidencyLease>>();
     auto result = promise->get_future();
+    uint64_t epoch = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!initialized_ || sources_.find(name) == sources_.end()) {
             promise->set_value(ResidencyLease{});
             return result;
         }
+        epoch = lifecycleEpoch_;
     }
     std::lock_guard<std::mutex> lock(prefetchMutex_);
     prefetchFutures_.erase(
@@ -352,9 +358,9 @@ inline std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::str
     }
     try {
         prefetchFutures_.reserve(prefetchFutures_.size() + 1);
-        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, promise]() mutable {
+        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, promise, epoch]() mutable {
             try {
-                promise->set_value(AcquireLease(name));
+                promise->set_value(AcquireLeaseForEpoch(name, epoch));
             } catch (...) {
                 promise->set_exception(std::current_exception());
             }

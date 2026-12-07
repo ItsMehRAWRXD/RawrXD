@@ -67,9 +67,11 @@ void ResidencyManager::StopPrefetch() noexcept
 
 bool ResidencyManager::PrefetchAsync(const std::string& name)
 {
+    uint64_t epoch = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!initialized_ || sources_.find(name) == sources_.end()) return false;
+        epoch = lifecycleEpoch_;
     }
     std::lock_guard<std::mutex> lock(prefetchMutex_);
     if (prefetchClosing_) return false;
@@ -83,8 +85,8 @@ bool ResidencyManager::PrefetchAsync(const std::string& name)
         // Reserve before starting the worker: vector growth must not wait for
         // an untracked worker while holding prefetchMutex_.
         prefetchFutures_.reserve(prefetchFutures_.size() + 1);
-        prefetchFutures_.push_back(std::async(std::launch::async, [this, name] {
-            auto lease = AcquireLease(name);
+        prefetchFutures_.push_back(std::async(std::launch::async, [this, name, epoch] {
+            auto lease = AcquireLeaseForEpoch(name, epoch);
         }));
     } catch (...) {
         return false;
@@ -143,6 +145,7 @@ void ResidencyManager::Shutdown()
     registeredBytes_ = 0;
     currentResidentBytes_ = 0;
     initialized_ = false;
+    ++lifecycleEpoch_;
 
     printf("[ResidencyManager] Shutdown complete\n");
 }
@@ -178,6 +181,7 @@ void ResidencyManager::Reset()
     totalEvictions_ = 0;
     totalRemaps_ = 0;
     useSequence_ = 0;
+    ++lifecycleEpoch_;
 
     printf("[ResidencyManager] Reset complete\n");
 }
@@ -238,12 +242,29 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
 // ============================================================================
 bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, size_t& outBytes, uint64_t& outGeneration)
 {
+    return AcquireTensorImpl(name, outData, outBytes, outGeneration, std::nullopt);
+}
+
+ResidencyLease ResidencyManager::AcquireLeaseForEpoch(const std::string& name, uint64_t epoch)
+{
+    void* data = nullptr;
+    size_t bytes = 0;
+    uint64_t generation = 0;
+    if (AcquireTensorImpl(name, data, bytes, generation, epoch))
+        return ResidencyLease(this, name, data, bytes, generation);
+    return {};
+}
+
+bool ResidencyManager::AcquireTensorImpl(const std::string& name, void*& outData, size_t& outBytes,
+                                         uint64_t& outGeneration, std::optional<uint64_t> epoch)
+{
     DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     outData = nullptr;
     outBytes = 0;
     outGeneration = 0;
 
+    if (epoch && *epoch != lifecycleEpoch_) return false;
     if (!initialized_)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
