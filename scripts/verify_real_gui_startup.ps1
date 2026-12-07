@@ -53,6 +53,14 @@ $sourceSha = (& git -C $root rev-parse --verify HEAD 2>$null)
 if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-fA-F]{40}$') {
     throw 'Cannot bind GUI smoke receipt to a source commit'
 }
+# A dirty checkout cannot truthfully bind this smoke to its HEAD source SHA.
+$trackedDiff = @(& git -C $root diff --name-only HEAD -- 2>$null)
+if ($LASTEXITCODE -ne 0 -or $trackedDiff.Count -gt 0) {
+    throw 'Native GUI smoke requires a clean tracked checkout'
+}
+$beforeHash = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$beforeBytes = (Get-Item -LiteralPath $exePath -Force).Length
+if ($beforeBytes -le 0) { throw 'Native IDE binary has no bytes' }
 $process = $null
 $elapsed = [Diagnostics.Stopwatch]::StartNew()
 $observed = $false
@@ -71,15 +79,40 @@ try {
         }
     }
     if (-not $observed) { throw "No top-level IDE window observed within $TimeoutSeconds seconds" }
+    # Snapshot window identity before closing the actual GUI process.
+    $observedHandle = $process.MainWindowHandle.ToInt64()
+    if ($observedHandle -eq 0) { throw 'IDE window vanished before receipt' }
+    $cleanShutdown = $false
+    $nativeExitCode = $null
+    if (-not $LeaveRunning) {
+        if (-not $process.CloseMainWindow()) {
+            throw 'Native IDE rejected a graceful GUI shutdown request'
+        }
+        if (-not $process.WaitForExit(10000)) {
+            throw 'Native IDE did not exit cleanly within ten seconds'
+        }
+        if ($process.ExitCode -ne 0) {
+            throw "Native IDE exited with nonzero code: $($process.ExitCode)"
+        }
+        $cleanShutdown = $true
+        $nativeExitCode = $process.ExitCode
+    }
+    # Binary bytes must be identical before and after the native GUI run.
     $digest = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($digest -cne $beforeHash -or
+        (Get-Item -LiteralPath $exePath -Force).Length -ne $beforeBytes) {
+        throw 'Native IDE executable changed while running GUI smoke'
+    }
     $record = [ordered]@{
         kind = 'native_win32_gui_smoke'
         source_sha = ([string]$sourceSha).Trim().ToLowerInvariant()
         executable = $exePath
         executable_sha256 = $digest
-        executable_bytes = (Get-Item -LiteralPath $exePath).Length
+        executable_bytes = $beforeBytes
         process_id = $process.Id
-        main_window_handle = $process.MainWindowHandle.ToInt64()
+        main_window_handle = $observedHandle
+        clean_shutdown_verified = $cleanShutdown
+        native_exit_code = $nativeExitCode
         elapsed_ms = [math]::Round($elapsed.Elapsed.TotalMilliseconds,1)
         observed_utc = [DateTime]::UtcNow.ToString('o')
         result = 'GUI_WINDOW_OBSERVED'
@@ -99,7 +132,8 @@ try {
     }
     Write-Output ('RAWRXD_NATIVE_GUI_SMOKE=PASS source_sha=' + $record.source_sha +
                   ' exe_sha256=' + $record.executable_sha256 +
-                  ' window=' + $record.main_window_handle)
+                  ' window=' + $record.main_window_handle +
+                  ' clean_shutdown=' + $record.clean_shutdown_verified)
     $smokeSucceeded = $true
 } finally {
     if ($process) {
