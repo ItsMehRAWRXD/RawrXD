@@ -67,9 +67,9 @@ inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
                                uint32_t ref) noexcept {
     if (decoded == 0) return false;
     switch (enc) {
-        case Enc::Raw:        return encoded == decoded;
-        case Enc::Zero:       return encoded == 0;
-        case Enc::Constant:   return encoded == 1;
+        case Enc::Raw:        return ref == 0 && encoded == decoded;
+        case Enc::Zero:       return ref == 0 && encoded == 0;
+        case Enc::Constant:   return ref == 0 && encoded == 1;
         case Enc::Repeat:     return ref != 0 && ref <= decoded && encoded == ref;
         case Enc::Dictionary: return encoded == 0;
         case Enc::Bitpack:
@@ -78,9 +78,9 @@ inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
             const uint64_t count = uint64_t(decoded) - (enc == Enc::Delta ? 1u : 0u);
             return ((count * ref + 7u) / 8u + (enc == Enc::Delta ? 1u : 0u)) == encoded;
         }
-        case Enc::Entropy:    return encoded >= 5;
+        case Enc::Entropy:    return ref == 0 && encoded >= 5;
         case Enc::Rle:
-        case Enc::Lz:         return encoded >= 2;
+        case Enc::Lz:         return ref == 0 && encoded >= 2;
         default:              return false;
     }
 }
