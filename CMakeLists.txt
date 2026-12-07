@@ -6897,6 +6897,19 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/tensor_residency_budget_test.cpp")
              COMMAND rawr-tensor-residency-budget-test)
 endif()
 
+# Central residency manager regression: real CPU-backed mappings.
+add_executable(deep2_residency_manager_regression
+    tests/deep2/residency_manager_regression.cpp
+    src/deep2/ResidencyManager.cpp)
+target_include_directories(deep2_residency_manager_regression PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(deep2_residency_manager_regression PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(deep2_residency_manager_regression PRIVATE /EHsc)
+endif()
+enable_testing()
+add_test(NAME deep2_residency_manager_regression COMMAND deep2_residency_manager_regression)
+set_tests_properties(deep2_residency_manager_regression PROPERTIES TIMEOUT 30)
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
