@@ -2105,19 +2105,13 @@ public:
         catch (...) {
             if (!memoryless_) {
                 const Deep2::Beaconism::BlockId id{0,i};
-                beaconism_.release(id);
-                // The decoded cache owns its own allocation charge. This
-                // temporary reservation must not persist across package opens.
-                beaconism_.vegetate(id);
+                if (!beaconism_.releaseTemporaryHost(id)) return false;
             }
             return false;
         }
         if (!memoryless_) {
                 const Deep2::Beaconism::BlockId id{0,i};
-                beaconism_.release(id);
-                // The decoded cache owns its own allocation charge. This
-                // temporary reservation must not persist across package opens.
-                beaconism_.vegetate(id);
+                if (!beaconism_.releaseTemporaryHost(id)) return false;
             }
         if (ok && allowCache) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
