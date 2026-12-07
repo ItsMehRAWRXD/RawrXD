@@ -61,6 +61,8 @@ struct TensorDescriptor {
     TensorId id = 0;
     std::string name;
     size_t size = 0;
+    uint64_t storageOffset = 0;
+    bool hasStorageBacking = false;
     Residency residency = Residency::None;
 };
 
@@ -199,6 +201,8 @@ public:
     bool promoteToGPU(TensorId id);
     bool demoteToRAM(TensorId id);
     bool validateAccounting() const;
+    bool loadTensor(TensorId id);
+    bool releaseDevice(TensorId id);
 
 private:
     struct TensorEntry {
@@ -206,6 +210,8 @@ private:
         std::vector<uint8_t> data;
         std::shared_ptr<ExecutionBuffer> deviceBuffer;
         Residency residency = Residency::None;
+        bool dirty = false;
+        uint64_t lastTouch = 0;
         bool patchEnabled = true;
     };
 
@@ -230,6 +236,7 @@ private:
     std::map<PatchId, PatchEntry> patches_;
     PatchId nextPatchId_ = 1;
     TensorId nextTensorId_ = 1;
+    uint64_t touchClock_ = 1;
 };
 
 } // namespace rawrxd
