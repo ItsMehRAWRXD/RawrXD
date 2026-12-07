@@ -11668,7 +11668,8 @@ bool VulkanCompute::EnsureEntropyDecodePipeline() {
     candidates.emplace_back(std::string(DEEP2_SHADER_DIR) + "\\deep2_entropy_decode.spv");
 #endif
     candidates.emplace_back("src/deep2/shaders/deep2_entropy_decode.spv");
-    candidates.emplace_back("F:\\rawrxd\\src\\deep2\\shaders\\deep2_entropy_decode.spv");
+    // Never search a developer-specific drive: stale local SPIR-V can carry
+    // an obsolete descriptor ABI while the host expects a completion word.
     std::string selected;
     for (const auto& c : candidates) {
         std::ifstream probe(c, std::ios::binary | std::ios::ate);
@@ -11747,8 +11748,6 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
         entropyContexts_.clear();
         entropyBudget_.outstandingBytes = 0;
         entropyContextsReady_ = false;
-        entropyCtxCv_.notify_all();
-        entropyBudget_.outstandingBytes = 0;
         entropyCtxCv_.notify_all();
     }
     if (entropyPipeline_) { vkDestroyPipeline(device_, entropyPipeline_, nullptr); entropyPipeline_ = VK_NULL_HANDLE; }
