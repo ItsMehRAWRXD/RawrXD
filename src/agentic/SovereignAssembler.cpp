@@ -400,6 +400,21 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             int ext=mnem=="prefetchnta"?0:mnem=="prefetcht0"?1:mnem=="prefetcht1"?2:mnem=="prefetcht2"?3:mnem=="clflush"?7:mnem=="clflushopt"?7:6;
             emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;
         }
+
+        if (mnem == "xgetbv" || mnem == "xsetbv" || mnem == "invd" || mnem == "wbinvd" ||
+            mnem == "monitor" || mnem == "mwait" || mnem == "clac" || mnem == "stac" ||
+            mnem == "xsave" || mnem == "xrstor" || mnem == "xsaveopt" || mnem == "xsaves" ||
+            mnem == "xrstors" || mnem == "fxsave" || mnem == "fxrstor") {
+            if(mnem=="xgetbv"){emit8(0x0F);emit8(0x01);emit8(0xD0);continue;}
+            if(mnem=="xsetbv"){emit8(0x0F);emit8(0x01);emit8(0xD1);continue;}
+            if(mnem=="invd"){emit8(0x0F);emit8(0x08);continue;} if(mnem=="wbinvd"){emit8(0x0F);emit8(0x09);continue;}
+            if(mnem=="monitor"){emit8(0x0F);emit8(0x01);emit8(0xC8);continue;} if(mnem=="mwait"){emit8(0x0F);emit8(0x01);emit8(0xC9);continue;}
+            if(mnem=="clac"){emit8(0x0F);emit8(0x01);emit8(0xCA);continue;} if(mnem=="stac"){emit8(0x0F);emit8(0x01);emit8(0xCB);continue;}
+            int id=regId(rest);if(id<0){errorMsg=mnem+": bad reg";return false;} emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(0x0F);emit8(0xAE);
+            int ext=mnem=="fxsave"?0:mnem=="fxrstor"?1:mnem=="xsave"?4:mnem=="xrstor"?5:mnem=="xsaveopt"?6:mnem=="xsaves"?4:5;
+            if(mnem=="xsaves"||mnem=="xrstors")emit8(0x0F);
+            emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -700,6 +715,21 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             if(mnem=="rdfsbase"||mnem=="rdgsbase"||mnem=="wrfsbase"||mnem=="wrgsbase"){emit8(0xF3);emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(0x0F);emit8(0xAE);int ext=mnem=="rdfsbase"?0:mnem=="rdgsbase"?1:mnem=="wrfsbase"?2:3;emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;}
             emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(0x0F);emit8(0x18);
             int ext=mnem=="prefetchnta"?0:mnem=="prefetcht0"?1:mnem=="prefetcht1"?2:mnem=="prefetcht2"?3:mnem=="clflush"?7:mnem=="clflushopt"?7:6;
+            emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;
+        }
+
+        if (mnem=="xgetbv" || mnem=="xsetbv" || mnem=="invd" || mnem=="wbinvd" ||
+            mnem=="monitor" || mnem=="mwait" || mnem=="clac" || mnem=="stac" ||
+            mnem=="xsave" || mnem=="xrstor" || mnem=="xsaveopt" || mnem=="xsaves" ||
+            mnem=="xrstors" || mnem=="fxsave" || mnem=="fxrstor"){
+            if(mnem=="xgetbv"){emit8(0x0F);emit8(0x01);emit8(0xD0);continue;}
+            if(mnem=="xsetbv"){emit8(0x0F);emit8(0x01);emit8(0xD1);continue;}
+            if(mnem=="invd"){emit8(0x0F);emit8(0x08);continue;} if(mnem=="wbinvd"){emit8(0x0F);emit8(0x09);continue;}
+            if(mnem=="monitor"){emit8(0x0F);emit8(0x01);emit8(0xC8);continue;} if(mnem=="mwait"){emit8(0x0F);emit8(0x01);emit8(0xC9);continue;}
+            if(mnem=="clac"){emit8(0x0F);emit8(0x01);emit8(0xCA);continue;} if(mnem=="stac"){emit8(0x0F);emit8(0x01);emit8(0xCB);continue;}
+            int id=regId(rest);if(id<0){errorMsg=mnem+": bad reg";return false;} emit8(static_cast<uint8_t>(0x48|(id>=8?1:0)));emit8(0x0F);emit8(0xAE);
+            int ext=mnem=="fxsave"?0:mnem=="fxrstor"?1:mnem=="xsave"?4:mnem=="xrstor"?5:mnem=="xsaveopt"?6:mnem=="xsaves"?4:5;
+            if(mnem=="xsaves"||mnem=="xrstors")emit8(0x0F);
             emit8(static_cast<uint8_t>(0xC0|(ext<<3)|(id&7)));continue;
         }
         if (mnem=="mov") {
