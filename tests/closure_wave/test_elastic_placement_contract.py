@@ -30,6 +30,12 @@ class PlacementContract(unittest.TestCase):
         shutdown_start = data.index('void ElasticResidencyManager::Shutdown()')
         shutdown_end = data.index('if (schedulerThread_.joinable())', shutdown_start)
         cls.shutdown = data[shutdown_start:shutdown_end]
+        unbind_start = data.index('void ElasticResidencyManager::UnbindFromGpuCompute(')
+        unbind_end = data.index('// ============================================================================', unbind_start)
+        cls.unbind = data[unbind_start:unbind_end]
+        evict_start = data.index('void ElasticResidencyManager::EvictAllHot()')
+        evict_end = data.index('// ============================================================================', evict_start)
+        cls.evict = data[evict_start:evict_end]
 
     def test_setter_checks_slot_before_mutation(self):
         self.assertIn('if (plannedGpu < -2 || plannedGpu >= 8) return false;', self.setter)
@@ -93,6 +99,29 @@ class PlacementContract(unittest.TestCase):
                        'shutdown invalidates compute-readiness',
                        'shutdown rejects Hot-ready wait'):
             self.assertIn(phrase, self.native)
+
+    def test_bulk_eviction_avoids_reentrant_lock(self):
+        self.assertIn('TryTransitionLocked(t, ResidencyState::Hot, ResidencyState::Evicting)', self.evict)
+        self.assertNotIn('TryTransition(t.name,', self.evict)
+
+    def test_bulk_eviction_dispatches_after_releasing_tensor_lock(self):
+        self.assertIn('std::vector<std::string> victims;', self.evict)
+        self.assertIn('EnqueueRequest(TransferRequest::Type::VramToRam, name, 100)', self.evict)
+        self.assertLess(self.evict.index('victims.push_back(t.name);'),
+                        self.evict.index('EnqueueRequest('))
+
+    def test_bulk_evict_respects_borrow_and_policy_pins(self):
+        for phrase in ('t.policyPinned', 't.leaseCount.load(std::memory_order_acquire) != 0',
+                       't.inFlightOps.load(std::memory_order_acquire) != 0',
+                       'telemetry_.evictionLeaseSkips.fetch_add'):
+            self.assertIn(phrase, self.evict)
+
+    def test_gpu_unbind_respects_borrow_and_transfer(self):
+        for phrase in ('t.policyPinned', 't.leaseCount.load(std::memory_order_acquire) != 0',
+                       't.inFlightOps.load(std::memory_order_acquire) != 0'):
+            self.assertIn(phrase, self.unbind)
+        self.assertIn('manager.EvictAllHot();', self.native)
+        self.assertIn('manager.UnbindFromGpuCompute("placement-guard");', self.native)
 
 if __name__ == '__main__':
     unittest.main()
