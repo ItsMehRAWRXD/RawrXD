@@ -211,6 +211,7 @@ bool VulkanCompute::EnsureGemvActDevice(size_t inBytes, size_t outBytes) {
         // replace that storage with a 1x1 scratch arena.
         if (backend_->ForwardArenaInitialized()) return false;
         const uint32_t width = (std::max)(hidden, rows);
+        gemv_reuse_in_next_ = false;
         if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
         if (backend_->ArenaNormed().size < inBytes ||
             backend_->ArenaResidual().size < outBytes) {
@@ -242,13 +243,14 @@ VkBuffer VulkanCompute::GemvHostOutBuffer() {
 }
 
 bool VulkanCompute::GemvHostWriteIn(const float* src, size_t bytes) {
+    // Consume the one-shot request even if the transfer is invalid.
+    const bool reuse = gemv_reuse_in_next_;
+    gemv_reuse_in_next_ = false;
     if (backend_ == nullptr || src == nullptr) return false;
     if (bytes == 0 || (bytes % sizeof(float)) != 0) return false;
     if (bytes / sizeof(float) > UINT32_MAX) return false;
-    if (backend_->ArenaNormed().size < bytes) { gemv_reuse_in_next_ = false; return false; }
-    if (gemv_reuse_in_next_) {
-        gemv_reuse_in_next_ = false;
-        if (backend_->ArenaNormed().size < bytes) return false;
+    if (backend_->ArenaNormed().buffer == VK_NULL_HANDLE || backend_->ArenaNormed().size < bytes) return false;
+    if (reuse) {
         ++gemv_in_reuse_hits_;
         return true;
     }
