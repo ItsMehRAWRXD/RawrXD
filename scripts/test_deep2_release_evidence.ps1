@@ -10,7 +10,7 @@ try {
     [System.IO.File]::WriteAllText($manifestPath, $manifest)
     $hash = (Get-FileHash -LiteralPath $binaryPath -Algorithm SHA256).Hash
     $receipt = @{test='smoke';result='PASS';commit_sha=('a' * 40);
-                 artifact='runtime.bin';artifact_sha256=$hash}
+                 artifact='runtime.bin';artifact_sha256=$hash;artifact_bytes=4}
     $receiptPath = Join-Path $root 'smoke.json'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
@@ -25,7 +25,7 @@ try {
     if ($LASTEXITCODE -ne 3) { throw 'invalid requested source revision was accepted' }
     # One source revision is required across every named certificate receipt.
     $second = @{test='second';result='PASS';commit_sha=('b' * 40);
-                artifact='runtime.bin';artifact_sha256=$hash}
+                artifact='runtime.bin';artifact_sha256=$hash;artifact_bytes=4}
     $twoTests = @{certification=@{tests=@('smoke','second');required_pass=2}} | ConvertTo-Json -Depth 5
     [System.IO.File]::WriteAllText($manifestPath, $twoTests)
     $secondPath = Join-Path $root 'second.json'
@@ -60,6 +60,16 @@ try {
     if ($LASTEXITCODE -ne 3) { throw 'empty artifact with matching digest accepted' }
     [IO.File]::WriteAllBytes($binaryPath,[byte[]](1,2,3,4))
     $receipt.artifact_sha256 = $hash
+    $receipt.Remove('artifact_bytes')
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'receipt without artifact byte count was accepted' }
+    $receipt.artifact_bytes = 4
+    $receipt.artifact = 'NUL.txt'
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'Windows reserved device basename was accepted' }
+    $receipt.artifact = 'runtime.bin'
     $receipt.artifact_bytes = 4
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
@@ -68,7 +78,7 @@ try {
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'incorrect artifact length accepted' }
-    $receipt.Remove('artifact_bytes')
+    $receipt.artifact_bytes = 4
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
