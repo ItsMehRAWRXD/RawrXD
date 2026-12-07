@@ -508,6 +508,15 @@ std::vector<Diagnostic> LanguageServerIntegration::checkSyntax(
         }
     }
     
+    if (braces > 0) {
+        Diagnostic d; d.line = line; d.severity = "error"; d.message = "Unclosed opening brace"; diags.push_back(d);
+    }
+    if (parens > 0) {
+        Diagnostic d; d.line = line; d.severity = "error"; d.message = "Unclosed opening parenthesis"; diags.push_back(d);
+    }
+    if (brackets > 0) {
+        Diagnostic d; d.line = line; d.severity = "error"; d.message = "Unclosed opening bracket"; diags.push_back(d);
+    }
     return diags;
 }
 
