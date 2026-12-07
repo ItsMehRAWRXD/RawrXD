@@ -2734,136 +2734,88 @@ static int selfContained(int argc, char** argv) {
     put32(static_cast<uint32_t>(records.size()));
     out.flush();
 
-    // Independent reconstruction via the canonical production Decoder (all 10 encodings).
-    std::map<std::string, uint64_t> sourceOffsets;
-    for (const auto& t : manifest["tensors"])
-        sourceOffsets[t.value("name", std::string{})] = t.value("offset", uint64_t{0});
+    // Verify through the production package reader in bounded logical windows.
+    // This exercises the same on-disk index, record directory, and block decoder
+    // used by package-only inference; no tensor-sized encoded or decoded buffer
+    // is materialized by the verifier.
     out.flush();
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_FLUSH_FAILED\n"; return 5; }
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_FLUSH_FAILED\\n"; return 5; }
     out.close();
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_CLOSE_FAILED\n"; return 5; }
-    std::ifstream pkg(tempOutput, std::ios::binary);
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_CLOSE_FAILED\\n"; return 5; }
+
     uint64_t verifiedBytes = 0;
     bool exact = true;
+    Deep2::ReapSelf::PackageReader verifier;
+    std::string verifyError;
+    const uint64_t scratchBudget = blockBytes > UINT64_MAX / 2 ? blockBytes : blockBytes * 2;
+    if (!verifier.setScratchBudgetBytes(scratchBudget) ||
+        !verifier.setReconstructionLimits(256ull << 20, blockBytes) ||
+        !verifier.open(tempOutput, verifyError)) {
+        std::cerr << "[RC04_FAIL] reason=PACKAGE_READER_OPEN_FAILED detail="
+                  << verifyError << "\\n";
+        exact = false;
+    }
+    if (exact) verifier.setCacheBudgetBytes(blockBytes);
+    std::array<uint8_t, 64 * 1024> decodedWindow{};
+    std::array<uint8_t, 64 * 1024> sourceWindow{};
     for (const auto& t : index) {
-        uint64_t pStart = records[t.blockStart].payloadOffset;
-        uint64_t pEnd = pStart;
-        for (uint32_t b = 0; b < t.blockCount; ++b) {
-            const RecOut& r = records[t.blockStart + b];
-            pEnd = (std::max)(pEnd, r.payloadOffset + r.encodedBytes);
+        if (!exact) break;
+        const auto manifestIt = std::find_if(
+            manifest["tensors"].begin(), manifest["tensors"].end(),
+            [&](const json& item) { return item.value("name", std::string{}) == t.name; });
+        if (manifestIt == manifest["tensors"].end()) {
+            std::cerr << "[RC04_FAIL] reason=TENSOR_METADATA_MISSING tensor=" << t.name << "\\n";
+            exact = false;
+            break;
         }
-        if (pEnd < pStart || pEnd - pStart > static_cast<uint64_t>((std::numeric_limits<size_t>::max)()) ||
-            pStart > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
-            payloadStart > (std::numeric_limits<std::streamoff>::max)() - static_cast<std::streamoff>(pStart)) {
-            std::cerr << "[RC04_FAIL] reason=PAYLOAD_RANGE_OVERFLOW tensor=" << t.name << "\\n";
-            exact = false; break;
-        }
-        // The current Decoder API consumes a contiguous tensor payload. Keep
-        // that legacy interface fail-closed under a fixed ceiling rather than
-        // allowing one unusually large tensor to exhaust process memory.
-        constexpr uint64_t kMaxVerificationPayloadBytes = 256ull << 20;
-        const uint64_t payloadBytesForTensor = pEnd - pStart;
-        if (payloadBytesForTensor > kMaxVerificationPayloadBytes) {
-            std::cerr << "[RC04_FAIL] reason=VERIFICATION_PAYLOAD_BUDGET_EXCEEDED tensor="
-                      << t.name << " bytes=" << payloadBytesForTensor
-                      << " limit=" << kMaxVerificationPayloadBytes << "\\n";
-            exact = false; break;
-        }
-        const size_t payloadSize = static_cast<size_t>(payloadBytesForTensor);
-        std::vector<uint8_t> payload(payloadSize);
-        pkg.clear();
-        pkg.seekg(static_cast<std::streamoff>(payloadStart) + static_cast<std::streamoff>(pStart));
-        if (!pkg || (payloadSize && (!pkg.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payloadSize)) ||
-            pkg.gcount() != static_cast<std::streamsize>(payloadSize)))) {
-            std::cerr << "[RC04_FAIL] reason=PACKAGE_PAYLOAD_TRUNCATED tensor=" << t.name
-                      << " expected=" << payloadSize << " actual=" << pkg.gcount() << "\\n";
-            exact = false; break;
-        }
-        std::vector<Deep2::ReapSelf::BlockRec> recs;
-        for (uint32_t b = 0; b < t.blockCount; ++b) {
-            const RecOut& r = records[t.blockStart + b];
-            Deep2::ReapSelf::BlockRec br;
-            br.logicalOffset = r.logicalOffset;
-            br.payloadOffset = r.payloadOffset - pStart;
-            br.decodedBytes = r.decodedBytes;
-            br.encodedBytes = r.encodedBytes;
-            br.ref = r.ref;
-            br.enc = static_cast<Deep2::ReapSelf::Enc>(r.enc);
-            recs.push_back(br);
-        }
-        Deep2::ReapSelf::Decoder dec(payload, recs);
-        std::vector<uint8_t> decoded;
-        for (uint32_t b = 0; b < t.blockCount && exact; ++b) {
-            const RecOut& r = records[t.blockStart + b];
-            if (!dec.resolve(b, decoded)) {
-                std::cerr << "[RC04_FAIL] reason=" << (r.enc == static_cast<uint8_t>(Deep2::ReapSelf::Enc::Dictionary) ? "REFERENCE_INVALID" : "RESOLVE_FAILED")
-                          << " tensor=" << t.name << " local=" << b << " global=" << (t.blockStart + b)
-                          << " enc=" << static_cast<int>(r.enc) << " logical=" << r.logicalOffset
-                          << " payload=" << r.payloadOffset << " rel=" << (r.payloadOffset - pStart)
-                          << " decoded=" << r.decodedBytes << " encoded=" << r.encodedBytes
-                          << " ref=" << r.ref << " slice=" << payload.size() << "\n";
-                exact = false; break;
-            }
-            if (decoded.size() != r.decodedBytes) {
-                std::cerr << "[RC04_FAIL] reason=DECODED_SIZE_MISMATCH tensor=" << t.name
-                          << " local=" << b << " got=" << decoded.size() << " expected=" << r.decodedBytes << "\n";
-                exact = false; break;
-            }
-            // ro.logicalOffset is already the global source offset (offset + local);
-            // do not add the tensor source base a second time (RC04 double-count fix).
-            if (r.logicalOffset > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
-                r.decodedBytes > static_cast<uint32_t>((std::numeric_limits<std::streamsize>::max)())) {
+        const uint64_t tensorOffset = manifestIt->value("offset", uint64_t{0});
+        const uint64_t tensorBytes = manifestIt->value("bytes", uint64_t{0});
+        uint64_t compared = 0;
+        while (compared < tensorBytes) {
+            const size_t take = static_cast<size_t>((std::min)(
+                uint64_t(decodedWindow.size()), tensorBytes - compared));
+            if (tensorOffset > UINT64_MAX - compared ||
+                tensorOffset + compared > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
                 std::cerr << "[RC04_FAIL] reason=SOURCE_RANGE_OVERFLOW tensor=" << t.name << "\\n";
-                exact = false; break;
+                exact = false;
+                break;
+            }
+            if (!verifier.readLogicalRange(tensorOffset + compared, take,
+                                           decodedWindow.data(), verifyError)) {
+                std::cerr << "[RC04_FAIL] reason=PACKAGE_RANGE_READ_FAILED tensor=" << t.name
+                          << " offset=" << (tensorOffset + compared)
+                          << " bytes=" << take << " detail=" << verifyError << "\\n";
+                exact = false;
+                break;
             }
             src.clear();
-            src.seekg(static_cast<std::streamoff>(r.logicalOffset));
-            if (r.decodedBytes > blockBytes) {
-                std::cerr << "[RC04_FAIL] reason=DECODED_BLOCK_EXCEEDS_CONFIGURED_BUDGET tensor="
-                          << t.name << " bytes=" << r.decodedBytes << " limit=" << blockBytes << "\\n";
-                exact = false; break;
+            src.seekg(static_cast<std::streamoff>(tensorOffset + compared));
+            if (!src || !src.read(reinterpret_cast<char*>(sourceWindow.data()),
+                                  static_cast<std::streamsize>(take))) {
+                std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name
+                          << " offset=" << (tensorOffset + compared) << "\\n";
+                exact = false;
+                break;
             }
-            std::array<uint8_t, 64 * 1024> sourceChunk{};
-            uint64_t compared = 0;
-            bool bytesMatch = true;
-            uint64_t firstDiff = UINT64_MAX;
-            int expectedByte = -1, actualByte = -1;
-            while (compared < r.decodedBytes) {
-                const size_t take = static_cast<size_t>((std::min)(
-                    uint64_t(sourceChunk.size()), uint64_t(r.decodedBytes) - compared));
-                if (!src.read(reinterpret_cast<char*>(sourceChunk.data()), static_cast<std::streamsize>(take))) {
-                    std::cerr << "[RC04_FAIL] reason=SOURCE_READ_FAILED tensor=" << t.name
-                              << " local=" << b << "\n";
-                    exact = false; bytesMatch = false; break;
-                }
-                for (size_t k = 0; k < take; ++k) {
-                    if (sourceChunk[k] != decoded[static_cast<size_t>(compared) + k]) {
-                        bytesMatch = false;
-                        firstDiff = compared + k;
-                        expectedByte = sourceChunk[k];
-                        actualByte = decoded[static_cast<size_t>(compared) + k];
-                        break;
-                    }
-                }
-                if (!bytesMatch) break;
-                compared += take;
-            }
-            if (!exact) break;
-            if (!bytesMatch) {
+            if (std::memcmp(decodedWindow.data(), sourceWindow.data(), take) != 0) {
+                size_t firstDiff = 0;
+                while (firstDiff < take && decodedWindow[firstDiff] == sourceWindow[firstDiff])
+                    ++firstDiff;
                 std::cerr << "[RC04_FAIL] reason=BYTE_MISMATCH tensor=" << t.name
-                          << " local=" << b << " global=" << (t.blockStart + b)
-                          << " enc=" << static_cast<int>(r.enc) << " logical=" << r.logicalOffset
-                          << " payload=" << r.payloadOffset << " rel=" << (r.payloadOffset - pStart)
-                          << " decoded=" << r.decodedBytes << " encoded=" << r.encodedBytes
-                          << " ref=" << r.ref << " slice=" << payload.size()
-                          << " firstDiff=" << firstDiff
-                          << " expected=" << expectedByte << " actual=" << actualByte << "\n";
-                exact = false; break;
+                          << " offset=" << (tensorOffset + compared + firstDiff)
+                          << " expected=" << static_cast<unsigned>(sourceWindow[firstDiff])
+                          << " actual=" << static_cast<unsigned>(decodedWindow[firstDiff]) << "\\n";
+                exact = false;
+                break;
             }
-            verifiedBytes += r.decodedBytes;
+            compared += take;
+            verifiedBytes += take;
         }
-        if (!exact) break;
-    }    PROCESS_MEMORY_COUNTERS counters{};
+    }
+    const uint64_t verificationPeakScratch = verifier.peakScratchBytes();
+    const uint64_t verificationCacheBudget = verifier.cacheBudgetBytes();
+    verifier.close();
+    PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
     GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
     const uint64_t packageBytes = payloadBytes + records.size() * 29 + index.size() * 32 + 64;
