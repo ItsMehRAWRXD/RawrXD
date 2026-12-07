@@ -1,0 +1,22 @@
+name: Original launcher GUI process contract (static)
+on:
+  pull_request:
+    paths:
+      - 'scripts/closure/verify_original_launcher_gui.ps1'
+      - 'tests/test_original_launcher_gui_contract.ps1'
+      - '.github/workflows/original-launcher-real-gui-contract.yml'
+  workflow_dispatch:
+jobs:
+  original-launcher-static-contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse and check the real launcher process acceptance harness
+        shell: powershell
+        run: ./tests/test_original_launcher_gui_contract.ps1
+      - name: Preserve smoke-only certification boundary
+        shell: powershell
+        run: |
+          Write-Output 'REAL_GUI_RUNTIME_NOT_TESTED_ON_HEADLESS_CI'
+          Write-Output 'Manual interactive hardware workstation acceptance remains mandatory.'

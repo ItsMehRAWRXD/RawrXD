@@ -1,6 +1,8 @@
 #include "deep2/ArchCertAuthority.hpp"
 #include <cstdio>
 #include <limits>
+#include <thread>
+#include <atomic>
 int main() {
     using namespace Deep2::ArchCert;
     int failures=0;
@@ -95,5 +97,60 @@ int main() {
     check(Classify("llama")==ArchClass::MHA,"Llama attention family");
     check(Classify("deepseek2")==ArchClass::MLA,"DeepSeek MLA");
     check(Classify("unsupported_xyz")==ArchClass::UNSUPPORTED,"unknown architecture rejected");
+    // Wave 14: architecture-family spoofing cannot mint product evidence.
+    check(Classify("not-llama")==ArchClass::UNSUPPORTED,
+          "architecture suffix spoof rejected");
+    check(Classify("fake-deepseek")==ArchClass::UNSUPPORTED,
+          "MLA spoof rejected");
+    check(Classify("llama injection")==ArchClass::UNSUPPORTED,
+          "architecture key rejects whitespace");
+    check(Classify("qwen3.5")==ArchClass::HYBRID,
+          "canonical dotted hybrid remains recognized");
+    check(Classify("gpt-oss")==ArchClass::SLIDING_WINDOW,
+          "GPT-OSS sliding architecture remains recognized");
+
+    Reset();
+    NoteAttentionComplete(good,2);
+    check(ProductSealPass(ArchClass::MHA),
+          "this thread has independent attention evidence");
+    std::atomic<bool> foreignArchCertified{true};
+    std::thread foreignArch([&] {
+        foreignArchCertified.store(ProductSealPass(ArchClass::MHA));
+    });
+    foreignArch.join();
+    check(!foreignArchCertified.load(),
+          "other execution thread must not borrow attention seal");
+    NoteForwardEntered();
+    check(!ProductSealPass(ArchClass::MHA),
+          "fresh forward invalidates stale completed output");
+    NoteAttentionComplete(good,2);
+    check(ProductSealPass(ArchClass::MHA),
+          "completed fresh forward restores valid own-thread witness");
+    NoteAttentionComplete(bad,2);
+    NoteAttentionComplete(good,2);
+    check(!ProductSealPass(ArchClass::MHA),
+          "nonfinite intermediate result remains poisoned until reset");
+
+    // MLA, generic execution and selected architecture class must also be
+    // independently observed on each execution thread.
+    M::Reset();
+    M::NoteRequired();
+    M::NoteCompleteSuccess(stats,good,2);
+    check(M::ProductSealPass(),"own-thread MLA evidence");
+    M::SetArch(M::Arch::GenericFull);
+    M::ResetExec();
+    M::NoteExecCompleteSuccess(true,true,true,true,true,true);
+    check(M::ExecutionSealPass(),"own-thread generic execution witness");
+    std::atomic<bool> foreignMlaCertified{true},foreignExecCertified{true};
+    std::atomic<bool> foreignArchInherited{true};
+    std::thread foreignMla([&] {
+        foreignMlaCertified.store(M::ProductSealPass());
+        foreignExecCertified.store(M::ExecutionSealPass());
+        foreignArchInherited.store(M::GetArch()!=M::Arch::Unknown);
+    });
+    foreignMla.join();
+    check(!foreignMlaCertified.load() && !foreignExecCertified.load() &&
+          !foreignArchInherited.load(),
+          "MLA, generic and architecture witnesses are thread-isolated");
     return failures?1:0;
 }
