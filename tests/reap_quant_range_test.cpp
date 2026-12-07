@@ -42,5 +42,14 @@ int main(){
         check(prior.squared==saved.squared&&prior.signal==saved.signal&&prior.maxAbs==saved.maxAbs,"overflow preserves prior metrics");
     }
     check(RangeStats{}.RelativeRmse()==0,"zero signal zero error");
+    {
+        RangeStats extreme{};
+        extreme.squared=1e300; extreme.signal=1e-300;
+        check(std::isfinite(extreme.RelativeRmse())&&std::abs(extreme.RelativeRmse()/1e300-1)<1e-12,"relative RMSE avoids quotient overflow");
+        extreme.squared=1e-300; extreme.signal=1e300;
+        check(extreme.RelativeRmse()>0&&std::abs(extreme.RelativeRmse()/1e-300-1)<1e-12,"relative RMSE avoids quotient underflow");
+        extreme.signal=-1;
+        check(std::isinf(extreme.RelativeRmse()),"negative signal invalidates metric");
+    }
     std::printf("PASS_COUNT=%d FAIL_COUNT=%d\n",pass,fail);return fail?1:0;
 }
