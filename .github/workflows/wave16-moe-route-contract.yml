@@ -1,0 +1,32 @@
+name: Wave 16 Deep2 MoE routing truth contract
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/Deep2MoeRouter.hpp'
+      - 'src/deep2/Deep2MoeRoutePlan.hpp'
+      - 'tests/closure_wave/deep2_moe_route_contract.cpp'
+      - 'tests/closure_wave/moe_route/**'
+      - '.github/workflows/wave16-moe-route-contract.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'src/deep2/Deep2MoeRouter.hpp'
+      - 'src/deep2/Deep2MoeRoutePlan.hpp'
+      - 'tests/closure_wave/deep2_moe_route_contract.cpp'
+      - 'tests/closure_wave/moe_route/**'
+      - '.github/workflows/wave16-moe-route-contract.yml'
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure native C++ route regression
+        run: cmake -S tests/closure_wave/moe_route -B build/moe-route -DCMAKE_BUILD_TYPE=Release
+      - name: Build real source regression
+        run: cmake --build build/moe-route --config Release --parallel
+      - name: Execute MoE routing contract
+        run: ctest --test-dir build/moe-route -C Release --output-on-failure
