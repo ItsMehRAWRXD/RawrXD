@@ -33,6 +33,7 @@
 #include <atomic>
 #include <filesystem>
 #include "deep2/BeaconismResidency.h"
+#include "deep2_sha256.hpp"
 #include <atomic>
 #include <chrono>
 
@@ -1193,12 +1194,14 @@ public:
     }
 
     // Decode every package record without retaining a full reconstructed model.
-    bool verifyAllRecords(uint64_t& verified, uint64_t& decoded, std::string& error) {
+    bool verifyAllRecords(uint64_t& verified, uint64_t& decoded, std::string& error, std::string* digest = nullptr) {
         verified = decoded = 0;
+        if (digest) digest->clear();
+        ::deep2::Sha256 hash;
         if (!file_ || !recordCount_) { error = "REAPSELF empty or closed package"; return false; }
         try {
             std::vector<uint8_t> scratch;
-            for (uint64_t i = 0; i < recordCount_; ++i) {
+            for (uint64_t i : recordOrder_) {
                 Record r{};
                 if (!readRecord(i, r) || !r.decodedBytes ||
                     decoded > UINT64_MAX - r.decodedBytes) {
@@ -1207,10 +1210,12 @@ public:
                 scratch.resize(r.decodedBytes);
                 if (!readLogicalRange(r.logicalOffset, r.decodedBytes, scratch.data(), error))
                     return false;
+                if (digest) hash.update(scratch.data(), scratch.size());
                 decoded += r.decodedBytes;
                 ++verified;
             }
         } catch (...) { error = "REAPSELF verification allocation or decode failed"; return false; }
+        if (digest) *digest = ::deep2::hex32(hash.finish());
         return true;
     }
 
