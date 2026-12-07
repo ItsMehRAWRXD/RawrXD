@@ -1300,8 +1300,13 @@ bool VulkanCompute::EnsureArgmaxPipeline(const char* spirv_path) {
             return false;
         }
     }
-    const char* path = (spirv_path && *spirv_path)
-        ? spirv_path : "src/deep2/shaders/deep2_argmax.spv";
+    const std::string path = (spirv_path && *spirv_path)
+        ? std::string(spirv_path)
+#ifdef DEEP2_SHADER_DIR
+        : std::string(DEEP2_SHADER_DIR) + "/deep2_argmax.spv";
+#else
+        : "src/deep2/shaders/deep2_argmax.spv";
+#endif
     std::vector<uint32_t> code;
     if (!LoadSPIRVCode(path, code) || code.empty()) {
         std::cerr << "Failed to load argmax SPIR-V: " << path << std::endl;
