@@ -110,3 +110,12 @@ add_test(NAME ssm_probe_overflow_regression COMMAND ssm_probe_overflow_regressio
 add_test(NAME residency_one_definition
     COMMAND "${CMAKE_COMMAND}" "-DRAWRXD_ROOT=${RAWRXD_REPO_ROOT}"
         -P "${CMAKE_CURRENT_LIST_DIR}/check_residency_one_definition.cmake")
+
+# Isolated Wave 13 extraction from the conflicted six-ledger PR #151.
+# The portable test must compile the actual planner/cost-cut translation units.
+add_executable(deep2_multi_gpu_plan_invariants
+    "${RAWRXD_REPO_ROOT}/tests/deep2_multi_gpu_plan_invariants.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpuLayerPlan.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/Deep2MultiGpu_CostCut.cpp")
+target_include_directories(deep2_multi_gpu_plan_invariants PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_multi_gpu_plan_invariants COMMAND deep2_multi_gpu_plan_invariants)
