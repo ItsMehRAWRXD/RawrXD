@@ -17,7 +17,7 @@ on:
       - 'tests/closure_wave/provenance/**'
       - '.github/workflows/wave14-deep2-provenance-contracts.yml'
 jobs:
-  portable-contacts:
+  portable-contracts:
     name: wave14-portable-${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
