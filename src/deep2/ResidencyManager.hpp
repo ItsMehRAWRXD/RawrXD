@@ -220,6 +220,39 @@ public:
     size_t GetRegisteredTensorCount() const;
     size_t GetRegisteredBytes() const;
     size_t GetOpenBackingFileCount() const;
+    struct Snapshot {
+        bool initialized = false;
+        size_t registeredBytes = 0, residentBytes = 0, peakBytes = 0, budgetBytes = 0;
+        size_t registeredTensors = 0, residentTensors = 0, activeLeases = 0;
+        size_t ownedSources = 0, borrowedSources = 0, fileSources = 0, openBackingFiles = 0;
+        uint64_t acquires = 0, releases = 0, evictions = 0, remaps = 0;
+    };
+    Snapshot GetSnapshot() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        Snapshot result;
+        result.initialized = initialized_;
+        result.registeredBytes = registeredBytes_;
+        result.residentBytes = currentResidentBytes_;
+        result.peakBytes = peakResidentBytes_;
+        result.budgetBytes = config_.maxResidentBytes;
+        result.registeredTensors = sources_.size();
+        result.acquires = totalAcquires_;
+        result.releases = totalReleases_;
+        result.evictions = totalEvictions_;
+        result.remaps = totalRemaps_;
+        for (const auto& kv : sources_) {
+            if (kv.second.backingFile) ++result.fileSources;
+            else if (kv.second.sourceOwner) ++result.ownedSources;
+            else ++result.borrowedSources;
+        }
+        for (const auto& kv : residents_) {
+            if (kv.second.data) ++result.residentTensors;
+            result.activeLeases += kv.second.leaseCount;
+        }
+        for (const auto& kv : backingFiles_)
+            if (!kv.second.expired()) ++result.openBackingFiles;
+        return result;
+    }
     TensorResidencyState GetTensorState(const std::string& name) const;
 
     // ── Diagnostics ──────────────────────────────────────────────────
