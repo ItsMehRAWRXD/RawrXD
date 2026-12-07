@@ -2819,8 +2819,15 @@ static int selfContained(int argc, char** argv) {
         exact = false;
     }
     const uint64_t verificationPeakScratch = verifier.peakScratchBytes();
+    const uint64_t verificationActiveScratch = verifier.activeScratchBytes();
     const uint64_t verificationCacheBudget = verifier.cacheBudgetBytes();
     const uint64_t verificationScratchRejections = verifier.scratchRejections();
+    if (exact && (verificationPeakScratch > scratchBudget || verificationActiveScratch != 0)) {
+        std::cerr << "[RC04_FAIL] reason=SCRATCH_BUDGET_INVARIANT peak="
+                  << verificationPeakScratch << " budget=" << scratchBudget
+                  << " active=" << verificationActiveScratch << "\\n";
+        exact = false;
+    }
     verifier.close();
     PROCESS_MEMORY_COUNTERS counters{};
     counters.cb = sizeof(counters);
@@ -2838,6 +2845,8 @@ static int selfContained(int argc, char** argv) {
               << ",\"block_bytes\":" << blockBytes
               << ",\"verification_window_bytes\":" << decodedWindow.size()
               << ",\"verification_peak_scratch_bytes\":" << verificationPeakScratch
+              << ",\"verification_active_scratch_bytes\":" << verificationActiveScratch
+              << ",\"verification_scratch_budget_bytes\":" << scratchBudget
               << ",\"verification_cache_budget_bytes\":" << verificationCacheBudget
               << ",\"verification_scratch_rejections\":" << verificationScratchRejections
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
