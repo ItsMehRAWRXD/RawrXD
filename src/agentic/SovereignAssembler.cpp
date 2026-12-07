@@ -276,6 +276,28 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             emit32(0);
             continue;
         }
+
+        if (mnem == "add" || mnem == "sub" || mnem == "and" || mnem == "or" || mnem == "cmp") {
+            size_t comma = rest.find(','); if (comma == std::string::npos) { errorMsg = mnem + ": missing ','"; return false; }
+            int dst = regId(rest.substr(0, comma)), src = regId(rest.substr(comma + 1));
+            if (dst < 0 || src < 0) { errorMsg = mnem + ": bad reg"; return false; }
+            uint8_t op = mnem=="add"?0x01:mnem=="or"?0x09:mnem=="and"?0x21:mnem=="sub"?0x29:0x39;
+            emit8(static_cast<uint8_t>(0x48 | (src >= 8 ? 4 : 0) | (dst >= 8 ? 1 : 0)));
+            emit8(op); emit8(static_cast<uint8_t>(0xC0 | ((src & 7) << 3) | (dst & 7))); continue;
+        }
+        if (mnem == "test" || mnem == "xchg") {
+            size_t comma = rest.find(','); if (comma == std::string::npos) { errorMsg = mnem + ": missing ','"; return false; }
+            int dst = regId(rest.substr(0, comma)), src = regId(rest.substr(comma + 1));
+            if (dst < 0 || src < 0) { errorMsg = mnem + ": bad reg"; return false; }
+            emit8(static_cast<uint8_t>(0x48 | (src >= 8 ? 4 : 0) | (dst >= 8 ? 1 : 0)));
+            emit8(mnem=="test"?0x85:0x87); emit8(static_cast<uint8_t>(0xC0 | ((src & 7) << 3) | (dst & 7))); continue;
+        }
+        if (mnem == "not" || mnem == "neg" || mnem == "mul" || mnem == "imul1" || mnem == "div" || mnem == "idiv") {
+            int id = regId(rest); if (id < 0) { errorMsg = mnem + ": bad reg"; return false; }
+            int ext = mnem=="not"?2:mnem=="neg"?3:mnem=="mul"?4:mnem=="imul1"?5:mnem=="div"?6:7;
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xF7);
+            emit8(static_cast<uint8_t>(0xC0 | (ext << 3) | (id & 7))); continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -455,6 +477,28 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
+        }
+
+        if (mnem=="add" || mnem=="sub" || mnem=="and" || mnem=="or" || mnem=="cmp"){
+            size_t comma = rest.find(','); if (comma == std::string::npos){ errorMsg = mnem + ": missing ','"; return false;}
+            int dst = regId(rest.substr(0, comma)), src = regId(rest.substr(comma + 1));
+            if (dst < 0 || src < 0){ errorMsg = mnem + ": bad reg"; return false;}
+            uint8_t op = mnem=="add"?0x01:mnem=="or"?0x09:mnem=="and"?0x21:mnem=="sub"?0x29:0x39;
+            emit8(static_cast<uint8_t>(0x48 | (src >= 8 ? 4 : 0) | (dst >= 8 ? 1 : 0)));
+            emit8(op); emit8(static_cast<uint8_t>(0xC0 | ((src & 7) << 3) | (dst & 7))); continue;
+        }
+        if (mnem=="test" || mnem=="xchg"){
+            size_t comma = rest.find(','); if (comma == std::string::npos){ errorMsg = mnem + ": missing ','"; return false;}
+            int dst = regId(rest.substr(0, comma)), src = regId(rest.substr(comma + 1));
+            if (dst < 0 || src < 0){ errorMsg = mnem + ": bad reg"; return false;}
+            emit8(static_cast<uint8_t>(0x48 | (src >= 8 ? 4 : 0) | (dst >= 8 ? 1 : 0)));
+            emit8(mnem=="test"?0x85:0x87); emit8(static_cast<uint8_t>(0xC0 | ((src & 7) << 3) | (dst & 7))); continue;
+        }
+        if (mnem=="not" || mnem=="neg" || mnem=="mul" || mnem=="imul1" || mnem=="div" || mnem=="idiv"){
+            int id = regId(rest); if (id < 0){ errorMsg = mnem + ": bad reg"; return false;}
+            int ext = mnem=="not"?2:mnem=="neg"?3:mnem=="mul"?4:mnem=="imul1"?5:mnem=="div"?6:7;
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xF7);
+            emit8(static_cast<uint8_t>(0xC0 | (ext << 3) | (id & 7))); continue;
         }
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
