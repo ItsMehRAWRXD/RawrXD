@@ -369,6 +369,22 @@ std::size_t SovereignOutOfCoreRuntime::reloadAndPatchAll(){std::lock_guard<std::
 bool SovereignOutOfCoreRuntime::coherent(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->coherent(id);}
 std::size_t SovereignOutOfCoreRuntime::coherentCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->coherentCount();}
 
+bool SovereignOutOfCoreRuntime::flushDirtyWindow(const std::vector<TensorId>&v){std::lock_guard<std::mutex>l(mutex_);return runtime_->flushDirtyWindow(v);}
+std::size_t SovereignOutOfCoreRuntime::flushDirtyResidency(Residency r){std::lock_guard<std::mutex>l(mutex_);return runtime_->flushDirtyResidency(r);}
+bool SovereignOutOfCoreRuntime::persistAndDemote(TensorId id,Residency r){std::lock_guard<std::mutex>l(mutex_);return runtime_->persistAndDemote(id,r);}
+bool SovereignOutOfCoreRuntime::flushAndEvict(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->flushAndEvict(id);}
+std::size_t SovereignOutOfCoreRuntime::flushAndEvictMany(const std::vector<TensorId>&v){std::lock_guard<std::mutex>l(mutex_);return runtime_->flushAndEvictMany(v);}
+std::size_t SovereignOutOfCoreRuntime::reclaimRAM(std::size_t n){std::lock_guard<std::mutex>l(mutex_);return runtime_->reclaimRAM(n);}
+std::size_t SovereignOutOfCoreRuntime::reclaimVRAM(std::size_t n){std::lock_guard<std::mutex>l(mutex_);return runtime_->reclaimVRAM(n);}
+bool SovereignOutOfCoreRuntime::ensureBudgetFor(TensorId id,Backend b){std::lock_guard<std::mutex>l(mutex_);return runtime_->ensureBudgetFor(id,b);}
+bool SovereignOutOfCoreRuntime::ensureWindowBudget(const std::vector<TensorId>&v,Backend b){std::lock_guard<std::mutex>l(mutex_);return runtime_->ensureWindowBudget(v,b);}
+bool SovereignOutOfCoreRuntime::canPersist(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->canPersist(id);}
+bool SovereignOutOfCoreRuntime::canEvictSafely(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->canEvictSafely(id);}
+std::size_t SovereignOutOfCoreRuntime::evictableBytes(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->evictableBytes(r);}
+std::size_t SovereignOutOfCoreRuntime::dirtyEvictableBytes(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->dirtyEvictableBytes(r);}
+std::size_t SovereignOutOfCoreRuntime::cleanEvictableBytes(Residency r)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->cleanEvictableBytes(r);}
+bool SovereignOutOfCoreRuntime::quiesce(){std::lock_guard<std::mutex>l(mutex_);return runtime_->quiesce();}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
