@@ -16,8 +16,16 @@
 #include <mutex>
 #include <chrono>
 
+#include <cstring>
+#include <algorithm>
+
 #ifdef _WIN32
 #include <Windows.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace rawrxd::thermal {
@@ -50,6 +58,7 @@ namespace rawrxd::thermal {
 
 constexpr const char* SOVEREIGN_SHM_NAME = "Local\\RawrXD_Sovereign_Thermal_v1";
 constexpr size_t SOVEREIGN_SHM_SIZE = 256;
+constexpr const char* SOVEREIGN_SHM_POSIX_NAME = "/RawrXD_Sovereign_Thermal_v1";
 
 // Offsets
 constexpr size_t OFFSET_MAGIC           = 0x00;
@@ -166,6 +175,30 @@ public:
             return false;
         }
         
+#else
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        // POSIX shared memory: same 256-byte control block, name without the
+        // Win32 "Local\\" namespace prefix.
+        const int flags = createNew ? (O_CREAT | O_RDWR) : O_RDWR;
+        const int fd = shm_open(SOVEREIGN_SHM_POSIX_NAME, flags, 0600);
+        if (fd < 0) {
+            return false;
+        }
+        if (createNew && ftruncate(fd, static_cast<off_t>(SOVEREIGN_SHM_SIZE)) != 0) {
+            close(fd);
+            return false;
+        }
+        void* view = mmap(nullptr, SOVEREIGN_SHM_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (view == MAP_FAILED) {
+            return false;
+        }
+        m_controlBlock = static_cast<SovereignControlBlock*>(view);
+        m_shmHandle = view;
+        m_shmOwner = createNew;
+#endif
+
         if (createNew) {
             // Initialize control block
             std::memcpy(m_controlBlock->magic, "RAWRXDTH", 8);
@@ -185,11 +218,8 @@ public:
             m_controlBlock->gpuTemp = 0.0;
             m_controlBlock->cpuTemp = 0.0;
         }
-        
+
         return true;
-#else
-        return false;  // Linux/macOS: use shm_open/mmap
-#endif
     }
     
     /**
@@ -208,6 +238,18 @@ public:
             CloseHandle(m_shmHandle);
             m_shmHandle = nullptr;
         }
+#else
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        if (m_controlBlock) {
+            munmap(m_controlBlock, SOVEREIGN_SHM_SIZE);
+            m_controlBlock = nullptr;
+        }
+        if (m_shmHandle && m_shmOwner) {
+            shm_unlink(SOVEREIGN_SHM_POSIX_NAME);
+        }
+        m_shmHandle = nullptr;
+        m_shmOwner = false;
 #endif
     }
     
@@ -440,6 +482,7 @@ private:
     double m_thermalLimit;
     SovereignControlBlock* m_controlBlock;
     void* m_shmHandle;
+    bool m_shmOwner = false;
     
     // Temperature history for prediction
     std::array<double, HISTORY_SIZE> m_tempHistory;

@@ -8,8 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cassert>
-#include "../src/thermal/predictive_throttling.hpp"
-#include "../src/thermal/dynamic_load_balancer.hpp"
+#include "../../src/thermal/predictive_throttling.hpp"
+#include "../../src/thermal/dynamic_load_balancer.hpp"
 
 using namespace rawrxd::thermal;
 
