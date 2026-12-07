@@ -468,6 +468,48 @@ public:
         return out;
     }
 
+    struct AccountingSnapshot {
+        size_t blocks = 0;
+        size_t hostBytes = 0;
+        std::vector<size_t> deviceBytes;
+        uint64_t retainedConsumers = 0;
+        size_t pendingBlocks = 0;
+        size_t quarantinedDevices = 0;
+        bool reconciled = true;
+    };
+
+    AccountingSnapshot accountingSnapshot() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        AccountingSnapshot out;
+        out.deviceBytes.resize(devices_.size(), 0);
+        for (const auto& d : devices_) if (d.quarantined) ++out.quarantinedDevices;
+        const auto add = [&out](size_t& dst, size_t bytes) {
+            if (bytes > (std::numeric_limits<size_t>::max)() - dst) {
+                out.reconciled = false;
+                dst = (std::numeric_limits<size_t>::max)();
+            } else dst += bytes;
+        };
+        for (const auto& kv : resident_) {
+            const auto& e = kv.second;
+            ++out.blocks;
+            if (e.pending) ++out.pendingBlocks;
+            const auto max = (std::numeric_limits<uint64_t>::max)();
+            if (e.refcount > max - out.retainedConsumers) {
+                out.retainedConsumers = max;
+                out.reconciled = false;
+            } else out.retainedConsumers += e.refcount;
+            if (e.device == -1) add(out.hostBytes, e.bytes);
+            else if (e.device >= 0 && static_cast<size_t>(e.device) < out.deviceBytes.size())
+                add(out.deviceBytes[static_cast<size_t>(e.device)], e.bytes);
+            else out.reconciled = false;
+        }
+        if (out.hostBytes != hostBudget_.ramUsed) out.reconciled = false;
+        for (size_t i = 0; i < devices_.size(); ++i) {
+            if (out.deviceBytes[i] != devices_[i].vramUsed) out.reconciled = false;
+        }
+        return out;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0;
