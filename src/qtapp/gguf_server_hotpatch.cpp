@@ -366,9 +366,9 @@ bool GGUFServerHotpatch::isEnabled() const
 
 QByteArray GGUFServerHotpatch::bytePatchInPlace(const QByteArray& data, const QByteArray& pattern, const QByteArray& replacement)
 {
+    // In-place patches must preserve offsets; unequal replacements are rejected.
     if (pattern.isEmpty() || pattern.size() != replacement.size()) {
-        QByteArray result = data;
-        return result.replace(pattern, replacement);
+        return data;
     }
     
     QByteArray result = data;
