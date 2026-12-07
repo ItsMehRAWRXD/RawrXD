@@ -1039,12 +1039,18 @@ void ElasticResidencyManager::UnbindFromGpuCompute(const std::string& name) {
     if (it == tensors_.end()) return;
     auto& t = *it->second;
 
-    // Only evict if currently Hot (in VRAM); other states need no GPU unbinding.
-    ResidencyState expected = ResidencyState::Hot;
-    if (!t.state.compare_exchange_strong(expected, ResidencyState::WarmCompressed)) {
-        // Not Hot or transition blocked (e.g., in-flight op) — nothing to unbind.
+    // A Hot mapping may be in active use by a generation lease or compute
+    // transfer. Never free the host-backed GPU staging pointer while pinned.
+    // The policy pin is an explicit placement requirement, not an LRU hint.
+    if (t.policyPinned ||
+        t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0) {
+        telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
         return;
     }
+    ResidencyState expected = ResidencyState::Hot;
+    if (!t.state.compare_exchange_strong(expected, ResidencyState::WarmCompressed))
+        return;
     stateCv_.notify_all();
 
     // Free GPU memory and release VRAM budget.
@@ -1354,11 +1360,8 @@ void ElasticResidencyManager::EvictAllHot() {
             auto& t = *kv.second;
             if (t.state.load(std::memory_order_acquire) != ResidencyState::Hot)
                 continue;
-            const bool pinned =
-                t.leaseCount.load(std::memory_order_acquire) != 0 &&
-                t.leasedGeneration.load(std::memory_order_acquire) ==
-                    t.generation.load(std::memory_order_acquire);
-            if (pinned || t.inFlightOps.load(std::memory_order_acquire) != 0) {
+            if (t.policyPinned || t.leaseCount.load(std::memory_order_acquire) != 0 ||
+                t.inFlightOps.load(std::memory_order_acquire) != 0) {
                 telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
