@@ -2341,7 +2341,8 @@ public:
                              gpuDecoderAsync_ ? 1 : 0, gpuUpload_ ? 1 : 0);
         };
         if (!file_) { drtTrace("reader_not_open"); return false; }
-        if (bytes == 0) return true;
+        // Acquiring zero bytes cannot establish ownership of a device span.
+        if (bytes == 0) { drtTrace("empty_device_range"); return false; }
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
         if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
@@ -2399,11 +2400,32 @@ public:
                              (unsigned long long)item.record.decodedBytes);
         }
         try { out.reserve(items.size()); } catch (...) { return false; }
+        // A device lease ID represents one allocation. A broken backend may
+        // return duplicates; never free or publish the same allocation twice.
         auto releaseAcquired = [&]() {
-            if (out.empty() || !gpuLeaseRelease_) return;
-            for (const auto& span : out)
-                if (span.lease >= 0) { try { gpuLeaseRelease_(span.lease); } catch (...) { /* continue releasing remaining spans */ } }
+            if (!gpuLeaseRelease_) return;
+            for (size_t i = 0; i < out.size(); ++i) {
+                const int lease = out[i].lease;
+                if (lease < 0) continue;
+                bool seen = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (out[j].lease == lease) { seen = true; break; }
+                if (!seen) { try { gpuLeaseRelease_(lease); } catch (...) {} }
+            }
             out.clear();
+        };
+        auto releaseUnpublished = [&](int lease) {
+            if (lease < 0 || !gpuLeaseRelease_) return;
+            for (const auto& existing : out)
+                if (existing.lease == lease) return;
+            try { gpuLeaseRelease_(lease); } catch (...) {}
+        };
+        auto acceptOwned = [&](int lease, uint64_t logical, uint32_t count) {
+            if (lease < 0 || count == 0) return false;
+            for (const auto& existing : out)
+                if (existing.lease == lease) return false;
+            out.push_back({lease, logical, count});
+            return true;
         };
         try {
         if (mixedCodec) {
@@ -2430,12 +2452,13 @@ public:
                 const Item& item=items[k];
                 if (useEntropy[k]) {
                     int lease = -1;
-                    if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                    if (!decodeIntoDevice(item.index, lease) ||
+                        !acceptOwned(lease, item.record.logicalOffset,
+                                     item.record.decodedBytes)) {
+                        releaseUnpublished(lease);
                         releaseAcquired();
                         drtTrace("mixed_entropy_gpu_fail"); return false;
                     }
-                    out.push_back({lease, item.record.logicalOffset,
-                                   item.record.decodedBytes});
                 } else {
                     ScratchLease outputScratch(*this,item.record.decodedBytes);
                     if(!outputScratch) { releaseAcquired(); return false; }
@@ -2447,8 +2470,11 @@ public:
                     const size_t srcOff = static_cast<size_t>(item.begin - item.record.logicalOffset);
                     const size_t len = static_cast<size_t>(item.end - item.begin);
                     const int lease = gpuUpload_(decoded.data()+srcOff, len);
-                    if (lease < 0) { releaseAcquired(); return false; }
-                    out.push_back({lease, item.begin, static_cast<uint32_t>(len)});
+                    if (!acceptOwned(lease, item.begin, static_cast<uint32_t>(len))) {
+                        releaseUnpublished(lease);
+                        releaseAcquired();
+                        return false;
+                    }
                 }
             }
             drtTrace("ok_mixed_perrecord");
@@ -2483,11 +2509,12 @@ public:
                 if (!gpuDecoderAsync_) return false;
                 for (const Item& item : items) {
                     int lease = -1;
-                    if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                    if (!decodeIntoDevice(item.index, lease) ||
+                        !acceptOwned(lease, item.record.logicalOffset, item.record.decodedBytes)) {
+                        releaseUnpublished(lease);
                         releaseAcquired();
                         return false;
                     }
-                    out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
                 }
                 return true;
             }
@@ -2508,11 +2535,22 @@ public:
                 decodedBytes.push_back(item.record.decodedBytes);
             }
             const auto leases = gpuDecoderBatch_(encoded, decodedBytes);
-            bool complete=leases.size()==items.size();
-            for(size_t k=0;k<leases.size();++k) {
-                if(leases[k]<0) { complete=false; continue; }
-                if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
-                else if (gpuLeaseRelease_) { try { gpuLeaseRelease_(leases[k]); } catch (...) { complete=false; } }
+            bool complete = leases.size() == items.size();
+            // Resolve duplicate IDs without allocating after GPU allocation.
+            for (size_t k = 0; k < leases.size(); ++k) {
+                const int lease = leases[k];
+                if (lease < 0) { complete = false; continue; }
+                bool duplicate = false;
+                for (size_t j = 0; j < k; ++j)
+                    if (leases[j] == lease) { duplicate = true; break; }
+                if (duplicate) { complete = false; continue; }
+                if (k < items.size()) {
+                    if (!acceptOwned(lease, items[k].record.logicalOffset,
+                                     items[k].record.decodedBytes))
+                        complete = false;
+                } else {
+                    try { gpuLeaseRelease_(lease); } catch (...) { complete = false; }
+                }
             }
             if (!complete) releaseAcquired();
             return complete;
@@ -2520,8 +2558,12 @@ public:
         if (!gpuDecoderAsync_) { drtTrace("no_async_decoder"); return false; }
         for (const Item& item : items) {
             int lease = -1;
-            if (!decodeIntoDevice(item.index, lease) || lease<0) { releaseAcquired(); drtTrace("decode_into_device_fail"); return false; }
-            out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
+            if (!decodeIntoDevice(item.index, lease) ||
+                !acceptOwned(lease, item.record.logicalOffset, item.record.decodedBytes)) {
+                releaseUnpublished(lease);
+                releaseAcquired();
+                drtTrace("decode_into_device_fail"); return false;
+            }
         }
         drtTrace("ok");
         return true;
