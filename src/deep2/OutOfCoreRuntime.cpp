@@ -117,7 +117,13 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
 
 bool OutOfCoreRuntime::removePatch(PatchId id) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return patches_.erase(id) > 0;
+    auto it=patches_.find(id);if(it==patches_.end())return false;
+    auto t=tensors_.find(it->second.tensor);
+    if(t==tensors_.end()||!t->second.fileBacked)return patches_.erase(id)>0;
+    const auto tensor=it->second.tensor;
+    auto removed=patches_.extract(it);
+    try { if(restoreFileTensorLocked(tensor))return true; } catch (...) {}
+    patches_.insert(std::move(removed));return false;
 }
 
 bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
@@ -126,7 +132,14 @@ bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
     if (it == patches_.end()) {
         return false;
     }
-    it->second.enabled = enabled;
+    if(it->second.enabled==enabled)return true;
+    const bool previous=it->second.enabled;
+    it->second.enabled=enabled;
+    const auto tensor=tensors_.find(it->second.tensor);
+    if(tensor!=tensors_.end()&&tensor->second.fileBacked){
+        try { if(restoreFileTensorLocked(tensor->first))return true; } catch (...) {}
+        it->second.enabled=previous;return false;
+    }
     return true;
 }
 
