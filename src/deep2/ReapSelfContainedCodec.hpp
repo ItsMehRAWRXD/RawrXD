@@ -1098,6 +1098,13 @@ public:
                 error="REAPSELF overlapping tensor block ownership";close();return false;
             }
         }
+        const uint64_t recordOrderBytes = recordCount_ * sizeof(uint64_t);
+        if (directoryUsed > directoryBudget_ ||
+            recordOrderBytes > directoryBudget_ - directoryUsed ||
+            recordOrderBytes > SIZE_MAX) {
+            error = "REAPSELF logical-order directory budget exceeded"; close(); return false;
+        }
+        directoryUsed += recordOrderBytes;
         recordOrder_.resize(static_cast<size_t>(recordCount_));
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
         std::sort(recordOrder_.begin(), recordOrder_.end(),
