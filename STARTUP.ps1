@@ -13,6 +13,8 @@ foreach ($dir in $dirs) {
     foreach ($name in $names) {
         $candidate = Join-Path $dir $name
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $candidate = (Resolve-Path -LiteralPath $candidate).ProviderPath
+            $LASTEXITCODE = 0
             Push-Location $PSScriptRoot
             try { & $candidate @Arguments; $code = $LASTEXITCODE }
             finally { Pop-Location }
@@ -21,5 +23,5 @@ foreach ($dir in $dirs) {
         }
     }
 }
-Write-Error "No $Mode executable found under $BuildDir. Build the selected configuration first."
+[Console]::Error.WriteLine("No $Mode executable found under $BuildDir. Build the selected configuration first.")
 exit 1
