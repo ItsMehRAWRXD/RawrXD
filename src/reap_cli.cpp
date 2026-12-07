@@ -2490,8 +2490,10 @@ static int selfContained(int argc, char** argv) {
     const std::string source = resolve(manifest["source"].get<std::string>());
     std::ifstream src(source, std::ios::binary);
     if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
-    std::ofstream out(output, std::ios::binary | std::ios::trunc);
-    if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
+    const std::string tempOutput = output + ".partial-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    std::ofstream out(tempOutput, std::ios::binary | std::ios::trunc);
+    if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\\n"; return 5; }
 
     struct TensorOut { std::string name; uint64_t blockStart = 0; uint32_t blockCount = 0; };
     struct RecOut { uint64_t logicalOffset = 0, payloadOffset = 0; uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0; uint8_t enc = 0; };
@@ -2691,6 +2693,22 @@ static int selfContained(int argc, char** argv) {
               << ",\"block_bytes\":" << blockBytes
               << ",\"peak_working_set_bytes\":" << counters.PeakWorkingSetSize
               << ",\"external_backing_used\":false,\"weights_copied\":false}\n";
+    out.flush();
+    const bool outputFlushed = static_cast<bool>(out);
+    out.close();
+    if (!outputFlushed || !out) exact = false;
+    if (exact) {
+        std::error_code publishError;
+        fs::rename(fs::path(tempOutput), fs::path(output), publishError);
+        if (publishError) {
+            std::cerr << "REAP_SELFCONTAINED_ATOMIC_PUBLISH_FAILED: " << publishError.message() << "\\n";
+            exact = false;
+        }
+    }
+    if (!exact) {
+        std::error_code cleanupError;
+        fs::remove(fs::path(tempOutput), cleanupError);
+    }
     return exact ? 0 : 4;
 }
 
