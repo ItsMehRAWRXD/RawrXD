@@ -1461,7 +1461,12 @@ private:
         bool stopping = false;
         int active = 0;
         void start(int n) {
+            // B117-01: pool geometry is always finite and positive.
+            if(n<1) n=1;
+            if(n>32) n=32;
             workerCount = n;
+            // B117-02: reserve thread ownership before starting any worker.
+            workers.reserve(static_cast<size_t>(n));
             for (int i = 0; i < n; ++i)
                 workers.emplace_back([this] { loop(); });
         }
@@ -1476,17 +1481,23 @@ private:
                     q.pop();
                     ++active;
                 }
-                fn();
+                // B117-03: a reconstruction exception must not terminate the worker thread.
+                try { fn(); } catch (...) { }
                 {
                     std::lock_guard<std::mutex> lk(m);
-                    --active;
+                    // B117-04: active accounting cannot underflow after fault recovery.
+                    if(active>0) --active;
                 }
                 done.notify_one();
             }
         }
         void run(size_t n, const std::function<void(size_t)>& fn) {
+            // B117-05: empty work and empty callbacks are explicit no-ops.
+            if(!n || !fn) return;
             {
                 std::lock_guard<std::mutex> lk(m);
+                // B117-06: never enqueue work after shutdown begins.
+                if(stopping) return;
                 for (size_t k = 0; k < n; ++k)
                     q.emplace([fn, k] { fn(k); });
             }
@@ -1519,8 +1530,10 @@ private:
             if (n < 4) n = 4;
             if (n > 16) n = 16;
             if (const char* w = std::getenv("RAWRXD_RECON_WORKERS")) {
-                int v = std::atoi(w);
-                if (v >= 1 && v <= 32) n = v;
+                // B117-07: strict numeric parsing; reject partial strings and signs.
+                char* end=nullptr;
+                const long v=std::strtol(w,&end,10);
+                if(w[0]>='0'&&w[0]<='9'&&end&&*end=='\0'&&v>=1&&v<=32) n=static_cast<int>(v);
             }
             pool_->start(n);
         }
@@ -1550,6 +1563,9 @@ private:
     };
     // D10: returns the decoded block `i` as a shared immutable pointer (no copy).
     std::shared_ptr<const Block> acquireBlock(uint64_t i, std::string& error) {
+        // B117-08: lookup failures are deterministic and cannot inherit stale text.
+        error.clear();
+        if(i>=recordCount_) { error="REAPSELF block index out of range"; return nullptr; }
         std::shared_ptr<Inflight> entry;
         bool owner = false;
         {
@@ -1560,15 +1576,20 @@ private:
                     ? UINT64_MAX : cached->second.hits + 1;
                 cached->second.lastTouch = ++accessClock_;
                 cacheLru_.splice(cacheLru_.end(), cacheLru_, cached->second.lru);
-                cacheHits_.fetch_add(1, std::memory_order_relaxed);
+                // B117-09: long-lived hit telemetry saturates rather than wrapping.
+                uint64_t h=cacheHits_.load(std::memory_order_relaxed);
+                while(h!=UINT64_MAX&&!cacheHits_.compare_exchange_weak(h,h+1,std::memory_order_relaxed)){}
                 return cached->second.block;  // shared immutable, zero copy
             }
             auto it = inflight_.find(i);
             if (it != inflight_.end()) {
                 entry = it->second;  // join an in-progress reconstruction
             } else {
-                entry = std::make_shared<Inflight>();
-                inflight_.emplace(i, entry);
+                // B117-10: single-flight allocation failure becomes a normal miss failure.
+                try { entry = std::make_shared<Inflight>(); }
+                catch (...) { error="REAPSELF inflight allocation failed"; return nullptr; }
+                try { inflight_.emplace(i, entry); }
+                catch (...) { error="REAPSELF inflight registry allocation failed"; return nullptr; }
                 owner = true;
             }
         }
@@ -1580,8 +1601,10 @@ private:
             bool ok = false;
             bool decodedThisIdentity = false;
             if (readRecord(i, r)) {
-                block = std::make_shared<Block>(r.decodedBytes);
-                ok = decodeInto(i, block->data(), block->size(), 0);
+                // B117-11: decoded block allocation is recoverable.
+                try { block = std::make_shared<Block>(r.decodedBytes); }
+                catch (...) { block.reset(); }
+                if(block) ok = decodeInto(i, block->data(), block->size(), 0);
             }
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
@@ -1593,8 +1616,14 @@ private:
                     ce.lastTouch = ++accessClock_;
                     cacheLru_.push_back(i);
                     ce.lru = std::prev(cacheLru_.end());
-                    cacheBytes_ += block->size();
-                    blockCache_.emplace(i, std::move(ce));
+                    // B117-12: resident byte accounting is overflow-safe.
+                    if(block->size()>UINT64_MAX-cacheBytes_) {
+                        cacheLru_.pop_back();
+                    } else {
+                        cacheBytes_ += block->size();
+                        try { blockCache_.emplace(i, std::move(ce)); }
+                        catch (...) { cacheBytes_-=block->size(); cacheLru_.pop_back(); }
+                    }
                     trimCacheLocked();
                 }
                 if (ok)
@@ -1610,10 +1639,17 @@ private:
             }
             entry->cv.notify_all();
             if (!ok) { error = entry->error; return nullptr; }
-            decodeEvents_.fetch_add(1, std::memory_order_relaxed);
+            // B117-13: decode telemetry saturates for daemon-style runtimes.
+            uint64_t de=decodeEvents_.load(std::memory_order_relaxed);
+            while(de!=UINT64_MAX&&!decodeEvents_.compare_exchange_weak(de,de+1,std::memory_order_relaxed)){} 
             if (decodedThisIdentity)
                 uniqueDecodes_.fetch_add(1, std::memory_order_relaxed);
-            decodedBytes_.fetch_add(block->size(), std::memory_order_relaxed);
+            // B117-14: decoded-byte telemetry is overflow-safe.
+            uint64_t db=decodedBytes_.load(std::memory_order_relaxed);
+            while(db!=UINT64_MAX) {
+                const uint64_t add=block->size()>UINT64_MAX-db?UINT64_MAX-db:block->size();
+                if(decodedBytes_.compare_exchange_weak(db,db+add,std::memory_order_relaxed)) break;
+            }
             return entry->block;
         }
         // Joiner: wait for the owner's immutable result (no cache lock held).
@@ -1644,7 +1680,9 @@ private:
                     victim = it;
             }
             if (victim == blockCache_.end()) break;
-            cacheBytes_ -= victim->second.block->size();
+            // B117-15: eviction accounting cannot underflow on corrupted bookkeeping.
+            const size_t victimBytes=victim->second.block?victim->second.block->size():0;
+            cacheBytes_=victimBytes>cacheBytes_?0:cacheBytes_-victimBytes;
             cacheLru_.erase(victim->second.lru);
             blockCache_.erase(victim);
         }
@@ -1698,7 +1736,8 @@ public:
         auto it = recordCache_.find(i);
         if (it == recordCache_.end() || it->second.bytes->size() != outBytes) return false;
         std::memcpy(out, it->second.bytes->data(), outBytes);
-        ++it->second.hits; it->second.lastTouch = ++recordCacheClock_;
+        it->second.hits=it->second.hits==UINT64_MAX?UINT64_MAX:it->second.hits+1;
+        it->second.lastTouch=recordCacheClock_==UINT64_MAX?UINT64_MAX:++recordCacheClock_;
         recordLru_.splice(recordLru_.begin(),recordLru_,it->second.lru);
         it->second.lru=recordLru_.begin();
         return true;
