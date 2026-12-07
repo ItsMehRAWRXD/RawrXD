@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <limits>
 
 namespace {
 bool check(bool condition, const char* message) {
@@ -173,6 +174,53 @@ int main() {
         }
     }
 #endif
+
+    {
+        // Shard IDs are sparse external identifiers: a UINT32_MAX shard must
+        // consume only one registry entry rather than 2^32 ShardHandle slots.
+        gguf_shard_cache::TensorResidencyCache::Config sparseConfig;
+        sparseConfig.max_active = 1;
+        sparseConfig.max_resident_bytes = 256 * 1024;
+        gguf_shard_cache::TensorResidencyCache sparse(sparseConfig);
+        constexpr uint32_t sparseId =
+            (std::numeric_limits<uint32_t>::max)();
+        ok &= check(sparse.register_shard(sparseId, path.string()),
+                    "sparse UINT32_MAX shard registration uses bounded memory");
+        ok &= check(sparse.register_shard(sparseId, path.string()),
+                    "sparse shard registration remains idempotent");
+        ok &= check(!sparse.register_shard(sparseId, path.string() + ".wrong"),
+                    "sparse shard identity cannot be replaced while open");
+        ok &= check(sparse.acquire(sparseId - 1, 0, 8) == nullptr,
+                    "nearby unregistered sparse shard rejected");
+        auto* mapping = sparse.acquire(sparseId, 0, 8);
+        ok &= check(mapping != nullptr,
+                    "tensor mapping succeeds from high sparse shard ID");
+        if (mapping) {
+            ok &= check(*static_cast<const char*>(mapping->data) == 'A',
+                        "sparse mapping preserves source bytes");
+            // An overflowing cache-hit refcount must be rejected before the
+            // cache can mistake an actively pinned view for an LRU victim.
+            mapping->refcount = (std::numeric_limits<uint32_t>::max)();
+            ok &= check(sparse.acquire(sparseId, 0, 8) == nullptr,
+                        "overflowing cached refcount rejects acquisition");
+            ok &= check(mapping->refcount ==
+                            (std::numeric_limits<uint32_t>::max)(),
+                        "rejected hit never wraps active refcount");
+            ok &= check(sparse.diagnostics().refcount_overflow_rejections == 1,
+                        "overflow rejection is reported in diagnostics");
+            // Restore the fixture to its single genuinely owned lease.
+            mapping->refcount = 1;
+            sparse.release(mapping);
+            const uint64_t validReleases = sparse.diagnostics().releases;
+            sparse.release(mapping);
+            ok &= check(sparse.diagnostics().underflow_releases == 1,
+                        "double-release is detected");
+            ok &= check(sparse.diagnostics().releases == validReleases,
+                        "underflow is not counted as a successful release");
+        }
+        ok &= check(sparse.try_clear(),
+                    "sparse cache cleans up after all leases retire");
+    }
 
     std::error_code ec;
     std::filesystem::remove(path, ec);
