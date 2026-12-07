@@ -1122,9 +1122,20 @@ bool Deep2Engine::forwardLayerGpuResident(
                                                    : "stage=deferred_prefetch_failed");
                     }
                     auto markPending = [&]() {
-                        if (beaconism_) {
-                            beaconism_->setPending(bid, true);
+                        if (!beaconism_) return;
+                        // One successful dispatch owns one completion ticket.
+                        // If bookkeeping cannot be recorded, intentionally keep
+                        // the admission reference pinned rather than risk freeing
+                        // a block still referenced by submitted GPU work.
+                        try {
                             pendingBeaconismBids_.push_back(bid);
+                        } catch (...) {
+                            gpuForwardTrace("stage=beaconism_completion_ticket_allocation_failed");
+                            return;
+                        }
+                        if (!beaconism_->beginPending(bid)) {
+                            pendingBeaconismBids_.pop_back();
+                            gpuForwardTrace("stage=beaconism_completion_ticket_rejected");
                         }
                     };
                     // Universal tiled streaming (opt-in): reconstruct + dispatch
