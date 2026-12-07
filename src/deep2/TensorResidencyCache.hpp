@@ -171,12 +171,17 @@ public:
 
     explicit TensorResidencyCache(Config cfg) : cfg_(cfg), tick_(0) {
 #if !defined(_WIN32)
-        // Bit-mask alignment requires a non-zero power-of-two page size.
-        // Recover invalid caller configuration to the host page size instead
-        // of producing wrapped offsets or undefined admission behavior.
-        if (cfg_.page_size == 0 || (cfg_.page_size & (cfg_.page_size - 1)) != 0) {
-            const long host_page = ::sysconf(_SC_PAGESIZE);
-            cfg_.page_size = host_page > 0 ? static_cast<uint64_t>(host_page) : 4096u;
+        // mmap offsets MUST be multiples of the host OS page size. A
+        // caller-supplied size such as 16 or 512 is a valid power of two,
+        // but using it to align an mmap offset fails with EINVAL. Require
+        // both power-of-two arithmetic and actual host-page alignment.
+        const long host_page = ::sysconf(_SC_PAGESIZE);
+        const uint64_t os_page =
+            host_page > 0 ? static_cast<uint64_t>(host_page) : 4096u;
+        if (cfg_.page_size < os_page ||
+            (cfg_.page_size & (cfg_.page_size - 1)) != 0 ||
+            (cfg_.page_size % os_page) != 0) {
+            cfg_.page_size = os_page;
         }
 #endif
 #if defined(_WIN32)
