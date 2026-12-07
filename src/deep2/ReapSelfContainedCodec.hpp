@@ -1703,8 +1703,21 @@ private:
             if (it != inflight_.end()) {
                 entry = it->second;  // join an in-progress reconstruction
             } else {
-                entry = std::make_shared<Inflight>();
-                inflight_.emplace(i, entry);
+                // Bound distinct in-flight identities independently of the
+                // number of caller threads. Existing identities remain
+                // joinable even when the admission limit has been reached.
+                constexpr size_t kMaxInflightBlockDecodes = 64;
+                if (inflight_.size() >= kMaxInflightBlockDecodes) {
+                    error = "REAPSELF in-flight decode admission limit reached";
+                    return nullptr;
+                }
+                try {
+                    entry = std::make_shared<Inflight>();
+                    inflight_.emplace(i, entry);
+                } catch (...) {
+                    error = "REAPSELF in-flight registry allocation failed";
+                    return nullptr;
+                }
                 owner = true;
             }
         }
