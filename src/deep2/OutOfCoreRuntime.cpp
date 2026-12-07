@@ -45,7 +45,8 @@ void OutOfCoreRuntime::registerTensor(const TensorDescriptor& descriptor) {
     if (tensors_.find(id) != tensors_.end()) return;
     nextTensorId_ = std::max(nextTensorId_, id + 1);
     TensorEntry entry; entry.descriptor=descriptor; entry.descriptor.id=id;
-    entry.data.resize(descriptor.size); entry.residency=Residency::RAM;
+    entry.data.resize(descriptor.size); entry.residency=Residency::RAM; entry.lastTouch=touchClock_++;
+    if(descriptor.hasStorageBacking && storage_ && storage_->valid() && !storage_->read(descriptor.storageOffset,entry.data.data(),entry.data.size())) return;
     if (ramBudgetBytes_ && descriptor.size > ramBudgetBytes_ - std::min(ramUsed_,ramBudgetBytes_)) return;
     ramUsed_ += descriptor.size; tensors_[id]=std::move(entry);
 }
@@ -57,8 +58,15 @@ bool OutOfCoreRuntime::hasTensor(TensorId id) const {
 
 ResidencyLease OutOfCoreRuntime::acquire(TensorId id, Backend backend) {
     std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()) return {};
-    if(backend==Backend::GPU){ if(!backend_||backend_->type()!=Backend::GPU) return {}; auto b=backend_->upload(it->second.data.data(),it->second.data.size()); if(!b) return {}; if(vramBudgetBytes_&&b->size()>vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_)) return {}; it->second.deviceBuffer=b; vramUsed_+=b->size(); it->second.residency=Residency::VRAM; }
-    else it->second.residency=Residency::RAM; return ResidencyLease{id};
+    it->second.lastTouch=touchClock_++;
+    if(backend==Backend::GPU){
+        if(!backend_||backend_->type()!=Backend::GPU) return {};
+        if(it->second.deviceBuffer){it->second.residency=Residency::VRAM;return ResidencyLease{id};}
+        if(vramBudgetBytes_&&it->second.data.size()>vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_)) return {};
+        auto b=backend_->upload(it->second.data.data(),it->second.data.size()); if(!b) return {};
+        it->second.deviceBuffer=b; vramUsed_+=b->size(); it->second.residency=Residency::VRAM;
+    } else { if(it->second.residency==Residency::VRAM && it->second.deviceBuffer && backend_) backend_->download(it->second.deviceBuffer,it->second.data.data(),it->second.data.size()); it->second.residency=Residency::RAM; }
+    return ResidencyLease{id};
 }
 
 bool OutOfCoreRuntime::execute(TensorId id) {
@@ -75,7 +83,7 @@ bool OutOfCoreRuntime::execute(TensorId id) {
 
 bool OutOfCoreRuntime::inspect(TensorId id,std::vector<uint8_t>& output) const { std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()) return false; output=it->second.data; return true; }
 bool OutOfCoreRuntime::inspectRange(TensorId id,uint64_t off,size_t n,std::vector<uint8_t>& output) const { std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()||off>it->second.data.size()||n>it->second.data.size()-off) return false; output.assign(it->second.data.begin()+off,it->second.data.begin()+off+n); return true; }
-bool OutOfCoreRuntime::overwrite(TensorId id,uint64_t off,const void* data,size_t n){ if(!data&&n) return false; std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()||off>it->second.data.size()||n>it->second.data.size()-off) return false; if(n) std::memcpy(it->second.data.data()+off,data,n); return true; }
+bool OutOfCoreRuntime::overwrite(TensorId id,uint64_t off,const void* data,size_t n){ if(!data&&n) return false; std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()||off>it->second.data.size()||n>it->second.data.size()-off) return false; if(n) std::memcpy(it->second.data.data()+off,data,n); it->second.dirty=true; it->second.lastTouch=touchClock_++; return true; }
 
 PatchId OutOfCoreRuntime::installPatch(const PatchRequest& request) {
     return installPatch(request.tensor, request.kind, request.offset,
@@ -157,14 +165,10 @@ Residency OutOfCoreRuntime::residency(TensorId id) const {
 }
 
 bool OutOfCoreRuntime::evict(TensorId id) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    auto it = tensors_.find(id);
-    if (it == tensors_.end()) {
-        return false;
-    }
-    ramUsed_ -= it->second.descriptor.size;
-    tensors_.erase(it);
-    return true;
+    std::lock_guard<std::mutex> lock(mutex_); auto it=tensors_.find(id); if(it==tensors_.end()) return false;
+    if(it->second.deviceBuffer&&backend_){backend_->release(it->second.deviceBuffer);vramUsed_-=std::min(vramUsed_,it->second.descriptor.size);}
+    if(it->second.residency==Residency::RAM) ramUsed_-=std::min(ramUsed_,it->second.descriptor.size);
+    tensors_.erase(it); return true;
 }
 
 RuntimeStats OutOfCoreRuntime::stats() const {
@@ -222,6 +226,8 @@ bool OutOfCoreRuntime::loadFromStorage(TensorId id,uint64_t off){std::lock_guard
 bool OutOfCoreRuntime::flushDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.deviceBuffer&&backend_){backend_->release(i->second.deviceBuffer);vramUsed_-=std::min(vramUsed_,i->second.descriptor.size);}i->second.deviceBuffer.reset();i->second.residency=Residency::RAM;return true;}
 bool OutOfCoreRuntime::promoteToGPU(TensorId id){return acquire(id,Backend::GPU).valid();}
 bool OutOfCoreRuntime::demoteToRAM(TensorId id){return flushDevice(id);}
+bool OutOfCoreRuntime::loadTensor(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end()||!i->second.descriptor.hasStorageBacking||!storage_||!storage_->valid())return false;return storage_->read(i->second.descriptor.storageOffset,i->second.data.data(),i->second.data.size());}
+bool OutOfCoreRuntime::releaseDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);auto i=tensors_.find(id);if(i==tensors_.end())return false;if(i->second.deviceBuffer&&backend_){backend_->release(i->second.deviceBuffer);vramUsed_-=std::min(vramUsed_,i->second.descriptor.size);}i->second.deviceBuffer.reset();i->second.residency=Residency::RAM;return true;}
 bool OutOfCoreRuntime::validateAccounting()const{std::lock_guard<std::mutex>l(mutex_);size_t r=0,v=0;for(auto&kv:tensors_){if(kv.second.residency==Residency::RAM)r+=kv.second.descriptor.size;if(kv.second.residency==Residency::VRAM)v+=kv.second.descriptor.size;}return r==ramUsed_&&v==vramUsed_;}
 
 } // namespace rawrxd
