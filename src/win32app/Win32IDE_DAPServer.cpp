@@ -421,6 +421,10 @@ void Win32IDE_DAPServer::handleSetBreakpoints(DAPClientState& client, const DAP:
         return;
     }
 
+    // DAP setBreakpoints replaces the source's breakpoint set. Clear the
+    // current IDE set before applying this authoritative request.
+    if (m_parentIDE) m_parentIDE->clearAllBreakpoints();
+
     for (const auto& bp : breakpoints)
     {
         int line = bp.value("line", 0);
