@@ -155,6 +155,10 @@ inline void NoteAttentionComplete(const float* out, std::size_t n) {
     } else {
         finite = 0;
     }
+    // Any nonfinite or missing attention result poisons this request's
+    // certification until Reset(). A later good layer must not mask an
+    // earlier invalid layer's logits.
+    if (!finite) w.unsafeUsed = 1;
     w.outputFinite = finite;
     w.outputShapeValid = (out && n > 0) ? 1 : 0;
     w.productionDecodePath = (finite && out && n > 0 &&
