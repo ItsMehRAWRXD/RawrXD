@@ -162,6 +162,10 @@ add_test(NAME reap_package_beaconism_scope_regression
     COMMAND reap_package_beaconism_scope_regression)
 set_tests_properties(reap_package_beaconism_scope_regression PROPERTIES TIMEOUT 60)
 
+# Consolidated exact-tokenizer/model-provenance regressions from #179/#181.
+add_executable(model_provenance_regression model_provenance_regression.cpp)
+target_include_directories(model_provenance_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME model_provenance_regression COMMAND model_provenance_regression)
 # Tokenizer audit must compare all bytes, not accept nonempty/prefix matches.
 add_executable(deep2_tokenizer_audit_regression
     "${RAWRXD_REPO_ROOT}/tests/deep2_tokenizer_audit_regression.cpp")
