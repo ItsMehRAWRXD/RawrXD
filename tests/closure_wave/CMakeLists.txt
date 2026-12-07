@@ -115,3 +115,8 @@ add_test(NAME residency_one_definition
 add_executable(backend_auto_route_regression backend_auto_route_regression.cpp)
 target_include_directories(backend_auto_route_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME backend_auto_route_regression COMMAND backend_auto_route_regression)
+
+# Persisted user backend choices must reject duplicates and malformed flags.
+add_executable(backend_registry_persistence_regression backend_registry_persistence_regression.cpp)
+target_include_directories(backend_registry_persistence_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME backend_registry_persistence_regression COMMAND backend_registry_persistence_regression)
