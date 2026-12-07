@@ -311,6 +311,10 @@ void Win32IDE_DAPServer::serverLoop()
 
 void Win32IDE_DAPServer::onRequest(const DAP::Request& req, DAPClientState& client)
 {
+    if (req.type != "request" || req.seq <= 0 || req.command.empty()) {
+        sendResponse(client, req.seq, false, {}, "Malformed DAP request");
+        return;
+    }
     if (req.command != "initialize" && !client.initialized) {
         sendResponse(client, req.seq, false, {}, "DAP initialize request required first");
         return;
