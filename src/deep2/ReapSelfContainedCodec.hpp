@@ -705,7 +705,8 @@ struct Container {
             const uint8_t kind=bytes[o++];
             if (kind>static_cast<uint8_t>(Enc::Lz)) return false;
             r.enc=static_cast<Enc>(kind);
-            if (r.logicalOffset!=logicalEnd || r.decodedBytes>UINT64_MAX-logicalEnd ||
+            if (r.logicalOffset!=logicalEnd || r.decodedBytes==0 ||
+                r.decodedBytes>UINT64_MAX-logicalEnd ||
                 r.payloadOffset!=payloadEnd || payloadEnd>psz ||
                 r.encodedBytes>psz-payloadEnd) return false;
             if (r.enc==Enc::Raw && r.encodedBytes!=r.decodedBytes) return false;
