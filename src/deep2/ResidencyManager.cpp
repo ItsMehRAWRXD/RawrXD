@@ -759,10 +759,18 @@ bool ResidencyManager::EvictTensor(const std::string& name)
         return true;  // Already unmapped
     }
 
+    // Invalid accounting is not an authorization to free the view and then
+    // wrap the resident-byte counter. Leave ownership unchanged on failure.
+    const size_t bytes = entry.mappedBytes;
+    if (!entry.data || !bytes || bytes > currentResidentBytes_) {
+        ResidencyCounters::OnResidencyError();
+        observers.add(cbOnResidencyError_);
+        return false;
+    }
     UnmapTensor(name, entry);
     entry.state = TensorResidencyState::Cold;
     // A new mapping receives a fresh manager-wide generation.
-    currentResidentBytes_ -= entry.mappedBytes;
+    currentResidentBytes_ -= bytes;
     totalEvictions_++;
 
     observers.add(cbOnEvict_, entry.mappedBytes);
@@ -808,14 +816,27 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidency
         }
     }
     size_t available = 0;
+    // First validate every prospective retirement while the manager mutex
+    // is held. Do not begin unmapping if the ledger cannot pay for the set of
+    // mappings required to satisfy this demand.
+    std::sort(candidates.begin(), candidates.end());
+    size_t cumulativeCharge = 0;
     for (const auto& cand : candidates)
     {
-        const size_t bytes = residents_.at(cand.second).mappedBytes;
-        if (bytes >= target - available) { available = target; break; }
-        available += bytes;
+        const auto& entry = residents_.at(cand.second);
+        const size_t bytes = entry.mappedBytes;
+        if (!entry.data || bytes == 0 ||
+            cumulativeCharge > currentResidentBytes_ ||
+            bytes > currentResidentBytes_ - cumulativeCharge) {
+            observers.add(cbOnResidencyError_);
+            ResidencyCounters::OnResidencyError();
+            return false;
+        }
+        cumulativeCharge += bytes;
+        available += (std::min)(bytes, target - available);
+        if (available >= target) break;
     }
     if (available < target) return false;
-    std::sort(candidates.begin(), candidates.end());
 
     for (auto& cand : candidates)
     {
@@ -829,11 +850,15 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidency
         if (entry.state != TensorResidencyState::EvictPending || entry.leaseCount != 0)
             continue;
 
-        size_t entryBytes = entry.mappedBytes;
+        const size_t entryBytes = entry.mappedBytes;
+        // Defensive recheck: never mutate ownership or counters on a
+        // mismatched resident-byte charge.
+        if (!entry.data || !entryBytes || entryBytes > currentResidentBytes_)
+            return false;
         UnmapTensor(name, entry);
         entry.state = TensorResidencyState::Cold;
         currentResidentBytes_ -= entryBytes;
-        freed += entryBytes;
+        freed += (std::min)(entryBytes, target - freed);
         totalEvictions_++;
 
         observers.add(cbOnEvict_, entryBytes);
