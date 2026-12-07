@@ -42,6 +42,8 @@ int main() {
           "unknown architecture enum cannot inherit a valid attention witness");
     check(W().productionDecodePath.load()==1,"valid path recorded");
     check(!ProductSealPass(ArchClass::UNSUPPORTED),"unsupported never sealed");
+    check(!ProductSealPass(static_cast<ArchClass>(255)),
+          "out-of-range architecture never inherits generic witness");
     NoteAttentionComplete(nullptr,2);
     check(W().outputShapeValid.load()==0,"null output shape invalid");
     check(W().productionDecodePath.load()==0,"null output invalidates prior path");

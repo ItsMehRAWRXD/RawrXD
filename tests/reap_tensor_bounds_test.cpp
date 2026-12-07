@@ -21,6 +21,8 @@ int main(){
     check(SliceStride({256,2,8},256,144,2304,n)&&n==288,"whole expert slice");
     check(SliceStride({384},1,4,1536,n)&&n==4,"scalar expert bias stride");
     check(!SliceStride({256},256,144,144,n),"packed bias cannot be split into scalar experts");
+    n=4096;
+    check(!SliceStride({256,8},256,144,4096,n)&&n==0,"rejected slice clears stale stride");
     check(!SliceStride({256,8},256,144,1151,n),"incorrect source byte count rejected");
     n=4096;
     check(!SliceStride({256,8},256,144,4096,n)&&n==0,
