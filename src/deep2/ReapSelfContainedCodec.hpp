@@ -1924,13 +1924,11 @@ public:
         // G08: predictive access-pattern learning (production integration).
         beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
-        if (strictHostEntropyGpu_) {
-            // Do not let cached CPU output satisfy strict entropy validation.
-            return decodeIntoUncached(i,r,out,outBytes,depth);
-        }
-        if (recordCacheGet(i, out, outBytes)) return true;
+        // Strict validation bypasses caches, but must still obey residency admission.
+        const bool allowCache = !strictHostEntropyGpu_;
+        if (allowCache && recordCacheGet(i, out, outBytes)) return true;
         bool diskHit=false;
-        if(recordDiskCacheEnabled_) {
+        if(allowCache && recordDiskCacheEnabled_) {
             try { diskHit=recordDiskGet(i,out,outBytes); } catch (...) { diskHit=false; }
         }
         if (diskHit) {
@@ -1947,7 +1945,7 @@ public:
             return false;
         }
         beaconism_.release(Deep2::Beaconism::BlockId{0, i});
-        if (ok) {
+        if (ok && allowCache) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {
                 try { recordDiskPut(i,out,outBytes); } catch (...) { /* optional cache publication failed */ }
