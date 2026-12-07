@@ -1206,8 +1206,8 @@ public:
             const uint64_t i = *it;
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
-            const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
-                ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
+            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
                 continue;
