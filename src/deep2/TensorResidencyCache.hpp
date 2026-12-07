@@ -598,6 +598,12 @@ public:
     bool release_external(uint64_t bytes) {
         if (bytes == 0) return false;
         std::lock_guard<std::mutex> lk(m_);
+        // Token-owned reservations must be released by their exact token;
+        // legacy byte-count release cannot consume another owner's budget.
+        if (!external_tokens_.empty()) {
+            ++diagnostics_.external_token_release_rejections;
+            return false;
+        }
         // Reject accounting underflow instead of silently erasing every
         // outstanding external reservation.
         if (bytes > external_resident_bytes_) return false;
