@@ -650,7 +650,15 @@ private:
             auto rit = resident_.find(*it);
             if (rit != resident_.end() && rit->second.device == device && rit->second.refcount == 0 && !rit->second.pending) {
                 auto& slot = (rit->second.device == -1) ? hostBudget_ : devices_[rit->second.device];
-                if (rit->second.device == -1) slot.ramUsed -= rit->second.bytes; else slot.vramUsed -= rit->second.bytes;
+                // Corrupted accounting must never wrap to a huge resident
+                // allocation and falsely authorize the next GPU/host demand.
+                if ((rit->second.device == -1 && slot.ramUsed < rit->second.bytes) ||
+                    (rit->second.device != -1 && slot.vramUsed < rit->second.bytes)) {
+                    ++it;
+                    continue;
+                }
+                if (rit->second.device == -1) slot.ramUsed -= rit->second.bytes;
+                else slot.vramUsed -= rit->second.bytes;
                 need -= (rit->second.bytes > need) ? need : rit->second.bytes;
                 auto next = lru_.erase(rit->second.lru);
                 history_.erase(rit->first);
@@ -671,7 +679,11 @@ private:
                 bool evicted = false;
                 for (auto it = lru_.rbegin(); it != lru_.rend(); ++it) {
                     auto r = resident_.find(*it);
-                    if (r != resident_.end() && r->second.refcount == 0 && !r->second.pending && r->second.device == d) {
+                    if (r != resident_.end() && r->second.refcount == 0 &&
+                        !r->second.pending && r->second.device == d &&
+                        r->second.bytes <= used) {
+                        // A corrupt ledger cannot be repaired by underflowing
+                        // the apparent RAM/VRAM charge during eviction.
                         used -= r->second.bytes;
                         if (d == -1) slot.ramUsed = used; else slot.vramUsed = used;
                         lru_.erase(r->second.lru); history_.erase(r->first); resident_.erase(r); evictions_++; evicted = true; break;
