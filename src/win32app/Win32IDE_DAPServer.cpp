@@ -669,9 +669,14 @@ void Win32IDE_DAPServer::sendResponse(DAPClientState& client, int requestSeq, bo
 
     std::string formatted = formatMessage(respJson);
 
-    if (client.socket != INVALID_SOCKET)
-    {
-        send(client.socket, formatted.c_str(), formatted.length(), 0);
+    if (client.socket != INVALID_SOCKET) {
+        size_t sent = 0;
+        while (sent < formatted.size()) {
+            const int n = send(client.socket, formatted.data() + sent,
+                               static_cast<int>(formatted.size() - sent), 0);
+            if (n <= 0) break;
+            sent += static_cast<size_t>(n);
+        }
     }
 }
 
@@ -686,9 +691,14 @@ void Win32IDE_DAPServer::sendEvent(DAPClientState& client, const std::string& ev
 
     std::string formatted = formatMessage(eventJson);
 
-    if (client.socket != INVALID_SOCKET)
-    {
-        send(client.socket, formatted.c_str(), formatted.length(), 0);
+    if (client.socket != INVALID_SOCKET) {
+        size_t sent = 0;
+        while (sent < formatted.size()) {
+            const int n = send(client.socket, formatted.data() + sent,
+                               static_cast<int>(formatted.size() - sent), 0);
+            if (n <= 0) break;
+            sent += static_cast<size_t>(n);
+        }
     }
 }
 
