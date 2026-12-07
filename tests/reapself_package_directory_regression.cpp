@@ -72,6 +72,24 @@ bool readsExact(const std::filesystem::path& path, uint64_t offset,
     reader.close();
     return ok && actual == expected;
 }
+bool rereadsWithoutCache(const std::filesystem::path& path,
+                         const std::vector<uint8_t>& expected) {
+    Deep2::ReapSelf::PackageReader reader;
+    std::string error;
+    if (!reader.open(path.string(), error)) return false;
+    reader.setCacheBudgetBytes(0);
+    for (unsigned i = 0; i < 4; ++i) {
+        std::vector<uint8_t> actual(expected.size());
+        if (!reader.readLogicalRange(0, actual.size(), actual.data(), error) ||
+            actual != expected) {
+            reader.close();
+            return false;
+        }
+    }
+    const bool decodedRepeatedly = reader.decodeEvents() >= 4;
+    reader.close();
+    return decodedRepeatedly;
+}
 bool concurrentReadsExact(const std::filesystem::path& path,
                           const std::vector<uint8_t>& expected) {
     Deep2::ReapSelf::PackageReader reader;
@@ -111,6 +129,7 @@ int main() {
     check("valid-package-opens", opens(path, true));
     check("raw-range-byte-exact", readsExact(path, 0, oneByte));
     check("concurrent-identical-reads-byte-exact", concurrentReadsExact(path, oneByte));
+    check("cache-disabled-rereads-remain-exact", rereadsWithoutCache(path, oneByte));
 
     check("write-count-mismatch", writePackage(path, {{"tensor", 0, 1}},
         oneByte, oneRecord, 0));
