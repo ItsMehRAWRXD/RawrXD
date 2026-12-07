@@ -521,13 +521,19 @@ void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Req
 void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Request& req)
 {
     const int variablesReference = req.arguments.value("variablesReference", 0);
+    const int start = std::max(0, req.arguments.value("start", 0));
+    const int count = req.arguments.value("count", 0);
     json variables = json::array();
     if (variablesReference != 1) {
         sendResponse(client, req.seq, false, {}, "Unknown variablesReference");
         return;
     }
     if (m_parentIDE && m_parentIDE->isDebugActive()) {
-        for (const auto& v : m_parentIDE->getDebugVariables()) {
+        const auto vars = m_parentIDE->getDebugVariables();
+        const size_t begin = std::min(static_cast<size_t>(start), vars.size());
+        const size_t end = count > 0 ? std::min(vars.size(), begin + static_cast<size_t>(count)) : vars.size();
+        for (size_t i = begin; i < end; ++i) {
+            const auto& v = vars[i];
             json item; item["name"] = v.name; item["value"] = v.value; item["type"] = v.type;
             item["variablesReference"] = 0;
             variables.push_back(item);
