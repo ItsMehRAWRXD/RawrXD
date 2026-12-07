@@ -1074,6 +1074,12 @@ public:
                 error="REAPSELF invalid record geometry or block budget at "+std::to_string(i);close();return false;
             }
         }
+        const uint64_t tensorRangeScratchBytes =
+            uint64_t(tensors_.size()) * sizeof(std::pair<uint64_t,uint64_t>);
+        if (directoryUsed > directoryBudget_ ||
+            tensorRangeScratchBytes > directoryBudget_ - directoryUsed) {
+            error = "REAPSELF tensor-range validation budget exceeded"; close(); return false;
+        }
         std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
         tensorBlockRanges.reserve(tensors_.size());
         for(const auto& t:tensors_){
