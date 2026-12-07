@@ -2507,8 +2507,21 @@ static int selfContained(int argc, char** argv) {
         !manifest.contains("source") || !manifest["source"].is_string() ||
         manifest["source"].get<std::string>().empty() ||
         !manifest["tensors"].is_array() || manifest["tensors"].empty() ||
+        manifest["tensors"].size() > (1ull << 20) ||
         manifest["tensors"].size() > UINT32_MAX) {
         std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
+    }
+    uint64_t tensorNameBytes = 0;
+    constexpr uint64_t kTensorNameBudget = 64ull << 20;
+    for (const auto& tensor : manifest["tensors"]) {
+        if (tensor.is_object() && tensor.contains("name") && tensor["name"].is_string()) {
+            const uint64_t nameBytes = tensor["name"].get_ref<const std::string&>().size();
+            if (nameBytes > kTensorNameBudget - tensorNameBytes) {
+                std::cerr << "REAP_ROM_TENSOR_NAMES_EXCEED_BUDGET\\n";
+                return 4;
+            }
+            tensorNameBytes += nameBytes;
+        }
     }
     for (const auto& tensor : manifest["tensors"]) {
         if (!tensor.is_object() || !tensor.contains("name") || !tensor["name"].is_string() ||
