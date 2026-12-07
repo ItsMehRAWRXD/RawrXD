@@ -130,7 +130,10 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         auto it = resident_.find(id);
         if (it == resident_.end()) return false;
+        if (p && (!it->second.refcount || it->second.pending ||
+            (it->second.device >= 0 && devices_[it->second.device].quarantined))) return false;
         it->second.pending = p;
+        if (!p) enforceBudgetsLocked();
         return true;
     }
 
@@ -408,6 +411,15 @@ public:
     uint64_t evictions() const { std::lock_guard<std::mutex> lk(mu_); return evictions_; }
     size_t deviceCount() const { std::lock_guard<std::mutex> lk(mu_); return devices_.size(); }
     void quarantine(int dev) { std::lock_guard<std::mutex> lk(mu_); if (dev >= 0 && dev < (int)devices_.size()) devices_[dev].quarantined = true; }
+    // Caller must have independently restored the physical device; no live
+    // or stale allocation may survive a recovery acknowledgement.
+    bool recoverDrainedDevice(int dev) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if(dev<0 || static_cast<size_t>(dev)>=devices_.size() || !devices_[dev].quarantined) return false;
+        for(const auto& kv:resident_) if(kv.second.device==dev) return false;
+        if(devices_[dev].vramUsed || devices_[dev].ramUsed) return false;
+        devices_[dev].quarantined=false; return true;
+    }
 
 private:
     int chooseDeviceLocked(size_t bytes, int preferred) {
