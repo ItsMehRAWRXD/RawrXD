@@ -419,26 +419,38 @@ bool ResidencyManager::EvictTensor(const std::string& name)
 
 bool ResidencyManager::EvictToMakeRoom(size_t needBytes)
 {
-    // Assumes mutex is already held by caller
-    if (currentResidentBytes_ <= config_.maxResidentBytes &&
-        needBytes <= config_.maxResidentBytes - currentResidentBytes_)
+    // Assumes mutex is already held by caller.
+    if (!initialized_ || needBytes == 0) return false;
+    const bool oversize = needBytes > config_.maxResidentBytes;
+    if (oversize && config_.oversizePolicy != ResidencyConfig::OversizePolicy::DedicatedWindow)
+        return false;
+    // Dedicated windows are exclusive; ordinary admissions must obey the budget.
+    const size_t allowedExisting = oversize ? 0 : config_.maxResidentBytes - needBytes;
+    if (currentResidentBytes_ <= allowedExisting)
     {
         return true;  // Already enough room
     }
 
     size_t freed = 0;
-    if (needBytes > (std::numeric_limits<size_t>::max)() - currentResidentBytes_) return false;
-    size_t target = (currentResidentBytes_ + needBytes) - config_.maxResidentBytes;
+    const size_t target = currentResidentBytes_ - allowedExisting;
 
     // Build LRU list: evictable tensors sorted by lastUseSequence
     std::vector<std::pair<uint64_t, std::string>> candidates;
     for (auto& kv : residents_)
     {
-        if (kv.second.state == TensorResidencyState::EvictPending)
+        if (kv.second.state == TensorResidencyState::EvictPending && kv.second.leaseCount == 0)
         {
             candidates.push_back({kv.second.lastUseSequence, kv.first});
         }
     }
+    size_t available = 0;
+    for (const auto& cand : candidates)
+    {
+        const size_t bytes = residents_.at(cand.second).mappedBytes;
+        if (bytes >= target - available) { available = target; break; }
+        available += bytes;
+    }
+    if (available < target) return false;
     std::sort(candidates.begin(), candidates.end());
 
     for (auto& cand : candidates)
@@ -471,8 +483,7 @@ bool ResidencyManager::EvictToMakeRoom(size_t needBytes)
         printf("[ResidencyManager] EvictToMakeRoom: evicted '%s' (%zu bytes)\n", name.c_str(), entryBytes);
     }
 
-    return (currentResidentBytes_ + needBytes) <= config_.maxResidentBytes ||
-           config_.oversizePolicy == ResidencyConfig::OversizePolicy::DedicatedWindow;
+    return currentResidentBytes_ <= allowedExisting;
 }
 
 // ============================================================================
