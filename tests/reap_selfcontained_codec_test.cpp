@@ -8,6 +8,7 @@
 #include <vector>
 #include <random>
 #include <filesystem>
+#include <type_traits>
 
 using namespace Deep2::ReapSelf;
 
@@ -162,7 +163,31 @@ int main() {
         Chk(sd.recordCount==2000, "stream record count");
         sd.close();
     }
-    std::remove((base + ".idx").c_str()); std::remove((base + ".bin").c_str());
+    // Resource-owning stream handles must never be copied or leaked.
+    static_assert(!std::is_copy_constructible<StreamingEncoder>::value, "encoder ownership must be unique");
+    static_assert(!std::is_copy_assignable<StreamingEncoder>::value, "encoder ownership must be unique");
+    static_assert(!std::is_copy_constructible<StreamingDecoder>::value, "decoder ownership must be unique");
+    static_assert(!std::is_copy_assignable<StreamingDecoder>::value, "decoder ownership must be unique");
+    {
+        StreamingDecoder autoCloser;
+        Chk(autoCloser.open(base), "stream decoder RAII open");
+        Chk(autoCloser.recordCount == 2000, "stream decoder RAII metadata");
+        // No explicit close: destructor closes both file handles.
+    }
+    const std::string abandoned = base + "_abandoned";
+    std::remove((abandoned + ".idx").c_str());
+    std::remove((abandoned + ".bin").c_str());
+    {
+        StreamingEncoder autoCloser;
+        Chk(autoCloser.open(abandoned), "stream encoder RAII open");
+        const uint8_t testBytes[4] = {1, 2, 3, 4};
+        autoCloser.encodeBlock(testBytes, 4);
+        // No finalize: destructor must still release file handles.
+    }
+    Chk(std::remove((abandoned + ".idx").c_str()) == 0, "stream encoder RAII closes index");
+    Chk(std::remove((abandoned + ".bin").c_str()) == 0, "stream encoder RAII closes payload");
+    Chk(std::remove((base + ".idx").c_str()) == 0, "stream decoder RAII closes index");
+    Chk(std::remove((base + ".bin").c_str()) == 0, "stream decoder RAII closes payload");
     std::printf("STREAM failures=%d\n", g_fail);
     return g_fail ? 1 : 0;
 }
