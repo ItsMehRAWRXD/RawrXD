@@ -1,0 +1,21 @@
+name: Wave 20 master and Beaconism inventory integrity
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/complete_ide_subsystem_and_backend_exit_matrix_20261207.md'
+      - 'docs/closure/batches_181_200_300_master_linked_checks_20261207.md'
+      - 'scripts/closure/validate_wave20_master_beacon.py'
+      - 'tests/closure_wave/test_wave20_master_beacon.py'
+      - '.github/workflows/wave20-master-beacon.yml'
+  workflow_dispatch:
+jobs:
+  inventory-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require 300 source-linked checks and all 48 Beaconism gates
+        run: python3 scripts/closure/validate_wave20_master_beacon.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_181_200_300_master_linked_checks_20261207.md --beacon docs/closure/complete_ide_subsystem_and_backend_exit_matrix_20261207.md
+      - name: Execute negative coverage controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave20_master_beacon.py -v
