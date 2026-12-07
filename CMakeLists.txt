@@ -5337,76 +5337,9 @@ endif()
 # Include directories
 include_directories(${CMAKE_SOURCE_DIR}/include)
 
-if(FALSE) # Disabled until headers exist
-# Add main executable
-add_executable(RawrXD-ModelLoader
-    src/main.cpp
-    src/gguf_loader.cpp
-    src/vulkan_compute.cpp
-    src/hf_downloader.cpp
-    src/gui.cpp
-    src/api_server.cpp
-    src/settings.cpp
-    src/telemetry.cpp
-    src/telemetry/ai_metrics.cpp
-    src/overclock_vendor.cpp
-    src/overclock_governor.cpp
-    src/baseline_profile.cpp
-)
-
-# Console-based IDE (non-Qt) interactive shell
-add_executable(RawrXD-CLI
-    src/rawrxd_cli.cpp
-    src/gguf_loader.cpp
-    src/vulkan_compute.cpp
-    src/hf_downloader.cpp
-    src/api_server.cpp
-    src/settings.cpp
-    src/telemetry.cpp
-    src/overclock_vendor.cpp
-    src/overclock_governor.cpp
-    src/baseline_profile.cpp
-)
-
-target_link_libraries(RawrXD-CLI PRIVATE wbemuuid pdh)
-if(Vulkan_FOUND)
-    target_link_libraries(RawrXD-CLI PRIVATE Vulkan::Vulkan)
-endif()
-set_target_properties(RawrXD-CLI PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
-
-# Link libraries
-target_link_libraries(RawrXD-ModelLoader PRIVATE
-    ws2_32
-    winmm
-    imm32
-    ole32
-    oleaut32
-    winspool
-    advapi32
-    shell32
-    user32
-    gdi32
-    wbemuuid
-    pdh
-)
-
-if(Vulkan_FOUND)
-    target_link_libraries(RawrXD-ModelLoader PRIVATE Vulkan::Vulkan)
-endif()
-
-# Compiler flags
-if(MSVC)
-    target_compile_options(RawrXD-ModelLoader PRIVATE $<$<CONFIG:Release>:/O2> /EHsc)
-else()
-    target_compile_options(RawrXD-ModelLoader PRIVATE -O2 -fexceptions)
-endif()
-target_compile_definitions(RawrXD-ModelLoader PRIVATE _CRT_SECURE_NO_WARNINGS _WINDOWS)
-
-# Output directory
-set_target_properties(RawrXD-ModelLoader PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
-)
-endif()
+# Historical Qt ModelLoader/CLI target block retired. The production CLI is
+# RawrXD-CLI-V2 and the native IDE targets above; this avoids duplicate legacy
+# ownership of loader, telemetry and backend symbols.
 
 if(FALSE) # Disabled until headers exist
 # Benchmark target
