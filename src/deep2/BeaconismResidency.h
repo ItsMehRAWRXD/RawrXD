@@ -51,6 +51,7 @@ struct ResidentEntry {
                               // not reclaim until completion (completion-driven)
     int device = -1;          // -1 = host RAM, >=0 = VRAM device index
     std::list<BlockId>::iterator lru;
+    uint64_t generation = 0;
 };
 
 class ResidencyScheduler {
@@ -97,9 +98,10 @@ public:
         int dev = chooseDeviceLocked(bytes, preferredDevice);
         if (dev == -2) return -2;  // backpressure: no budget
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
+        if (generation_ == std::numeric_limits<uint64_t>::max()) return -2;
         lru_.push_front(id);
         try {
-            resident_.emplace(id, ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin()});
+            resident_.emplace(id, ResidentEntry{id, bytes, 1, ++clock_, 1, false, dev, lru_.begin(), ++generation_});
         } catch (...) {
             lru_.pop_front();
             throw;
@@ -201,6 +203,41 @@ public:
         return true;
     }
 
+    // ESP lookup is an observation, not a retained physical lease.
+    // Absent identities are resolved by the existing package reader.
+    struct Presence {
+        bool found = false;
+        bool quarantined = false;
+        uint64_t generation = 0;
+        int device = -2;
+    };
+    Presence locate(const BlockId& id) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return {};
+        const auto& e = it->second;
+        return {true, e.device >= 0 && devices_[e.device].quarantined,
+                e.generation, e.device};
+    }
+
+    // Reject acknowledgements from a prior incarnation of the same block.
+    bool retireGeneration(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end()) return false;
+        const auto& e = it->second;
+        if (!generation || e.generation != generation || e.refcount || e.pending)
+            return false;
+        auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
+        if (e.device == -1) slot.ramUsed -= e.bytes;
+        else slot.vramUsed -= e.bytes;
+        lru_.erase(e.lru);
+        resident_.erase(it);
+        history_.erase(id);
+        ++evictions_;
+        return true;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
@@ -267,6 +304,7 @@ private:
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;
     std::list<BlockId> lru_;
     std::unordered_map<BlockId, std::list<uint64_t>, BlockIdHash> history_;
+    uint64_t generation_ = 0;
     uint64_t clock_ = 0;
     uint64_t evictions_ = 0;
 };
