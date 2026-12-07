@@ -1461,41 +1461,51 @@ bool ElasticResidencyManager::TakeLeaseAtomic(
 
     std::lock_guard<std::mutex> lock(tensorsMutex_);
 
-    // Re-validate under the lock: the caller loaded `expected` before a
-    // concurrent eviction may have reclaimed the mapping.
-    if (t->state.load() != expected) return false;
+    // Re-validate under the same mutex used for eviction/teardown. A state
+    // label without the backing allocation is not a ready compute mapping.
+    outHandle = {};
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire) ||
+        t->state.load(std::memory_order_acquire) != expected)
+        return false;
 
-    const uint32_t leaseGen = t->generation.load();
-
-    outHandle.id = t->layerIndex;
-    outHandle.state = expected;
-    outHandle.generation = leaseGen;
-    outHandle.ready = true;
-
-    // Buffer pointers are only valid for the residency tiers that actually hold
-    // a usable buffer; captured in the same critical section as the state check.
+    const void* cpu = nullptr;
+    void* gpu = nullptr;
     switch (expected) {
         case ResidencyState::Hot:
-            outHandle.cpuPtr = t->compressedData;
-            outHandle.gpuPtr = t->gpuData;
+            if (!t->gpuData || t->gpuBytes == 0) return false;
+            cpu = t->compressedData;
+            gpu = t->gpuData;
             break;
         case ResidencyState::WarmStaged:
-            outHandle.cpuPtr = t->stagedData;
-            outHandle.gpuPtr = nullptr;
+            if (!t->stagedData || t->stagedAllocated == 0) return false;
+            cpu = t->stagedData;
             break;
         case ResidencyState::WarmCompressed:
-            outHandle.cpuPtr = t->compressedData;
-            outHandle.gpuPtr = nullptr;
+            if (!t->compressedData || t->compressedAllocated == 0) return false;
+            cpu = t->compressedData;
             break;
         default:
-            outHandle.ready = false;
             return false;
     }
 
+    // A wrapped pin count would read as zero and admit eviction of a live
+    // tensor. Serialize saturation checks with all other lease handouts.
+    const uint32_t pins = t->leaseCount.load(std::memory_order_relaxed);
+    if (pins == std::numeric_limits<uint32_t>::max())
+        return false;
+    const uint32_t leaseGen = t->generation.load(std::memory_order_acquire);
+    outHandle.id = t->layerIndex;
+    outHandle.state = expected;
+    outHandle.generation = leaseGen;
+    outHandle.cpuPtr = const_cast<void*>(cpu);
+    outHandle.gpuPtr = gpu;
+    outHandle.ready = true;
+
     // Pin the live mapping. Eviction's candidate scan observes this under the
     // same mutex, so a pinned tensor is never selected as a victim.
-    t->leasedGeneration.store(leaseGen);
-    t->leaseCount.fetch_add(1, std::memory_order_relaxed);
+    t->leasedGeneration.store(leaseGen, std::memory_order_release);
+    t->leaseCount.store(pins + 1, std::memory_order_release);
     t->lastUseSequence.fetch_add(1, std::memory_order_relaxed);
     telemetry_.leasePinsIssued.fetch_add(1, std::memory_order_relaxed);
 
