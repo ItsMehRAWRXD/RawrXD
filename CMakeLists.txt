@@ -5341,37 +5341,9 @@ include_directories(${CMAKE_SOURCE_DIR}/include)
 # RawrXD-CLI-V2 and the native IDE targets above; this avoids duplicate legacy
 # ownership of loader, telemetry and backend symbols.
 
-if(FALSE) # Disabled until headers exist
-# Benchmark target
-add_executable(model_loader_bench
-    src/bench_main.cpp
-    src/gguf_loader.cpp
-    src/vulkan_compute.cpp
-    src/settings.cpp
-    src/telemetry.cpp
-)
-
-target_link_libraries(model_loader_bench PRIVATE wbemuuid pdh)
-if(Vulkan_FOUND)
-    target_link_libraries(model_loader_bench PRIVATE Vulkan::Vulkan)
-endif()
-
-# Stress test executable for overclock governor development
-add_executable(rawrxd_stress
-    src/oc_stress.cpp
-    src/telemetry.cpp
-)
-target_link_libraries(rawrxd_stress PRIVATE wbemuuid pdh)
-set_target_properties(rawrxd_stress PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
-if(MSVC)
-    target_compile_options(model_loader_bench PRIVATE $<$<CONFIG:Release>:/O2> /EHsc)
-else()
-    target_compile_options(model_loader_bench PRIVATE -O2 -fexceptions)
-endif()
-set_target_properties(model_loader_bench PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
-)
-endif()
+# Legacy model_loader_bench/rawrxd_stress block retired. Maintained benchmarks
+# are registered below under RAWRXD_BUILD_BENCHMARKS and exercise production
+# kernels without duplicating legacy telemetry ownership.
 
 # Unit test targets (separate small executables) - DISABLED - files don't exist
 # add_executable(rawrxd_test_baseline
