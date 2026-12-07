@@ -32,6 +32,15 @@ int main(){
         check(!ConvertRange(clean,rejected,Q4Bytes,invalidStats)&&rejected.str().empty()&&clean.tellg()==std::streampos(0),
               field==0?"negative squared error rejected":field==1?"infinite signal rejected":"NaN maximum rejected");
     }
+    {
+        std::istringstream clean(raw);
+        std::ostringstream rejected;
+        RangeStats prior=saved;
+        check(!ConvertRange(clean,rejected,0,prior)&&clean.tellg()==std::streampos(0)&&rejected.str().empty(),"empty range does not consume input");
+        prior.blocks=UINT64_MAX;
+        check(!ConvertRange(clean,rejected,Q4Bytes,prior)&&prior.blocks==UINT64_MAX&&clean.tellg()==std::streampos(0),"block count overflow rejected");
+        check(prior.squared==saved.squared&&prior.signal==saved.signal&&prior.maxAbs==saved.maxAbs,"overflow preserves prior metrics");
+    }
     check(RangeStats{}.RelativeRmse()==0,"zero signal zero error");
     std::printf("PASS_COUNT=%d FAIL_COUNT=%d\n",pass,fail);return fail?1:0;
 }
