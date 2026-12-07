@@ -62,14 +62,14 @@ struct ShardHandle {
 #if defined(_WIN32)
         h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (h == INVALID_HANDLE_VALUE) return false;
+        if (h == INVALID_HANDLE_VALUE) { close(); return false; }
         LARGE_INTEGER sz;
         if (GetFileType(h) != FILE_TYPE_DISK || !GetFileSizeEx(h, &sz) ||
             sz.QuadPart <= 0) { close(); return false; }
         size = (uint64_t)sz.QuadPart;
 #else
         fd = ::open(path.c_str(), O_RDONLY);
-        if (fd < 0) return false;
+        if (fd < 0) { close(); return false; }
         struct stat st;
         if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) {
             close(); return false;
@@ -86,6 +86,7 @@ struct ShardHandle {
         if (fd >= 0) { ::close(fd); fd = -1; }
 #endif
         size = 0;
+        path.clear();
     }
 
     ~ShardHandle() { close(); }
@@ -99,6 +100,7 @@ struct ShardHandle {
         fd = o.fd; o.fd = -1;
 #endif
         path = std::move(o.path); size = o.size; o.size = 0;
+        o.path.clear();
     }
 };
 
