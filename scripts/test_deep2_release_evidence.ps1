@@ -52,6 +52,11 @@ try {
     if ($LASTEXITCODE -ne 3) { throw 'reserved Windows artifact basename was accepted' }
     $receipt.artifact = 'runtime.bin'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    $receipt.artifact = 'runtime.bin.'
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'trailing-dot artifact alias was accepted' }
+    $receipt.artifact = 'runtime.bin'
     $receipt.commit_sha = '0' * 40
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
