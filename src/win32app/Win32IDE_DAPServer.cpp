@@ -461,6 +461,10 @@ void Win32IDE_DAPServer::handleStackTrace(DAPClientState& client, const DAP::Req
         }
     }
     json body; body["stackFrames"] = stackFrames; body["totalFrames"] = stackFrames.size();
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, body, "No active debug session");
+        return;
+    }
     sendResponse(client, req.seq, true, body);
 }
 
@@ -476,6 +480,10 @@ void Win32IDE_DAPServer::handleVariables(DAPClientState& client, const DAP::Requ
         }
     }
     json body; body["variables"] = variables;
+    if (!m_parentIDE || !m_parentIDE->isDebugActive()) {
+        sendResponse(client, req.seq, false, body, "No active debug session");
+        return;
+    }
     sendResponse(client, req.seq, true, body);
 }
 
