@@ -2621,9 +2621,13 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         // A Mamba-2/SSM layer is complete only when the fused input projection,
         // causal conv, gated norm, diagonal state and output projection are all
         // present.  This is an operand-readiness check, not a numerical claim.
+        // The native recurrence consumes these vectors even when the GEMV and
+        // convolution tensors are available.  Reject incomplete SSM layers
+        // before dispatching any GPU work; no synthetic zero tensors.
         return lw.hasSSM && usableWeight(lw.ssmIn) && usableWeight(lw.ssmOut) &&
-               usableWeight(lw.ssmConv1d) && usableWeight(lw.ssmNorm) &&
-               usableWeight(lw.ssmA);
+               usableWeight(lw.ssmConv1d) && usableWeight(lw.ssmConv1dBias) &&
+               usableWeight(lw.ssmNorm) && usableWeight(lw.ssmA) &&
+               usableWeight(lw.ssmD) && usableWeight(lw.ssmDtBias);
     }
 
     bool Deep2Engine::forwardLayerGpuSSM(size_t layerIdx, float *hidden) {
