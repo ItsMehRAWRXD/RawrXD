@@ -2601,26 +2601,61 @@ public:
                                          (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
-        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
-        int assembled=-1;
-        // On failed assembly the input leases remain reader-owned.
-        // Successful callbacks retain their existing ownership-transfer contract.
-        try { assembled=fn(bytes,offset,spans); } catch (...) { assembled=-1; }
-        if(assembled<0) {
-            for (const auto& span : spans) {
-                if (span.lease >= 0) {
-                    try { gpuLeaseRelease_(span.lease); }
-                    catch (...) {
-                        std::fprintf(stderr, "[PKG_ASSEMBLE] lease retirement failed: %d\n", span.lease);
-                    }
-                }
-            }
+        if (spans.empty()) {
+            if (s_asmTrace) std::fprintf(stderr,
+                "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",
+                (unsigned long long)offset,(unsigned long long)bytes);
             return false;
         }
-        leaseOut=assembled;
-        if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
-                                     (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
-        return leaseOut >= 0;
+        auto releaseUnique = [&]() noexcept {
+            for (size_t i = 0; i < spans.size(); ++i) {
+                const int lease = spans[i].lease;
+                if (lease < 0) continue;
+                bool seen = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (spans[j].lease == lease) { seen = true; break; }
+                if (!seen) {
+                    try { gpuLeaseRelease_(lease); }
+                    catch (...) { /* finish retiring other independent spans */ }
+                }
+            }
+        };
+        // A successful range decode is not an assembly certificate. Prove
+        // exact, ordered, non-overlapping range coverage and unique ownership.
+        uint64_t cursor = offset;
+        for (const auto& span : spans) {
+            if (span.lease < 0 || span.decodedBytes == 0 ||
+                span.logicalOffset > UINT64_MAX - span.decodedBytes) {
+                releaseUnique(); return false;
+            }
+            const uint64_t begin = (std::max)(offset, span.logicalOffset);
+            const uint64_t end = (std::min)(offset + bytes,
+                                           span.logicalOffset + span.decodedBytes);
+            if (begin != cursor || end <= begin) {
+                releaseUnique(); return false;
+            }
+            cursor = end;
+        }
+        if (cursor != offset + bytes) { releaseUnique(); return false; }
+        int assembled = -1;
+        // On failure, reader still owns all input leases.
+        // On success the assembler callback assumes ownership of inputs.
+        try { assembled = fn(bytes,offset,spans); } catch (...) { assembled = -1; }
+        if (assembled < 0) { releaseUnique(); return false; }
+        // Multi-span output cannot alias a source allocation: the assembler
+        // must construct a distinct contiguous output lease.
+        if (spans.size() > 1) {
+            for (const auto& span : spans) {
+                if (span.lease == assembled) {
+                    releaseUnique(); return false;
+                }
+            }
+        }
+        leaseOut = assembled;
+        if (s_asmTrace) std::fprintf(stderr,
+            "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
+            (unsigned long long)offset,(unsigned long long)bytes,spans.size(),leaseOut);
+        return true;
     }
     class ScratchLease {
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
@@ -2787,8 +2822,21 @@ public:
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes))
                             return false;
                         if (std::memcmp(ref.data(), out, r.decodedBytes) != 0) {
-                            std::fprintf(stderr, "[ENTROPY_PARITY_FAIL] rec=%llu enc=%u dec=%u\n",
-                                         (unsigned long long)i, r.encodedBytes, r.decodedBytes);
+                            // Record only first differing byte plus a bounded
+                            // fingerprint, never dump proprietary model weights.
+                            size_t first=0;
+                            while (first<r.decodedBytes && ref[first]==out[first]) ++first;
+                            uint64_t encodedFnv=14695981039346656037ull;
+                            for (uint8_t byte : encoded) {
+                                encodedFnv ^= byte;
+                                encodedFnv *= 1099511628211ull;
+                            }
+                            std::fprintf(stderr,
+                                "[ENTROPY_PARITY_FAIL] rec=%llu input_fnv64=%016llx enc=%u dec=%u first_diff=%zu cpu=%02x gpu=%02x\n",
+                                (unsigned long long)i, (unsigned long long)encodedFnv,
+                                r.encodedBytes, r.decodedBytes, first,
+                                static_cast<unsigned>(ref[first]),
+                                static_cast<unsigned>(out[first]));
                             entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
                             // GPU bytes are wrong: fall back to CPU for correctness.
                             entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
