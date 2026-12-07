@@ -239,6 +239,21 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
         if (mnem == "outsb") { emit8(0x6E); continue; }
         if (mnem == "outsw") { emit8(0x66); emit8(0x6F); continue; }
         if (mnem == "outsd") { emit8(0x6F); continue; }
+        if (mnem == "rep_insb") { emit8(0xF3); emit8(0x6C); continue; }
+        if (mnem == "rep_insw") { emit8(0xF3); emit8(0x66); emit8(0x6D); continue; }
+        if (mnem == "rep_insd") { emit8(0xF3); emit8(0x6D); continue; }
+        if (mnem == "rep_outsb") { emit8(0xF3); emit8(0x6E); continue; }
+        if (mnem == "rep_outsw") { emit8(0xF3); emit8(0x66); emit8(0x6F); continue; }
+        if (mnem == "rep_outsd") { emit8(0xF3); emit8(0x6F); continue; }
+        if (mnem == "push_rax") { emit8(0x50); continue; }
+        if (mnem == "push_rcx") { emit8(0x51); continue; }
+        if (mnem == "push_rdx") { emit8(0x52); continue; }
+        if (mnem == "push_rbx") { emit8(0x53); continue; }
+        if (mnem == "pop_rax") { emit8(0x58); continue; }
+        if (mnem == "pop_rcx") { emit8(0x59); continue; }
+        if (mnem == "pop_rdx") { emit8(0x5A); continue; }
+        if (mnem == "pop_rbx") { emit8(0x5B); continue; }
+        if (mnem == "iretq") { emit8(0x48); emit8(0xCF); continue; }
         if (mnem == "jmp" || mnem == "call") {
             std::string lbl = rest;
             bool isCall = (mnem == "call");
@@ -394,6 +409,21 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
         if (mnem=="outsb"){ emit8(0x6E); continue;}
         if (mnem=="outsw"){ emit8(0x66); emit8(0x6F); continue;}
         if (mnem=="outsd"){ emit8(0x6F); continue;}
+        if (mnem=="rep_insb"){ emit8(0xF3); emit8(0x6C); continue;}
+        if (mnem=="rep_insw"){ emit8(0xF3); emit8(0x66); emit8(0x6D); continue;}
+        if (mnem=="rep_insd"){ emit8(0xF3); emit8(0x6D); continue;}
+        if (mnem=="rep_outsb"){ emit8(0xF3); emit8(0x6E); continue;}
+        if (mnem=="rep_outsw"){ emit8(0xF3); emit8(0x66); emit8(0x6F); continue;}
+        if (mnem=="rep_outsd"){ emit8(0xF3); emit8(0x6F); continue;}
+        if (mnem=="push_rax"){ emit8(0x50); continue;}
+        if (mnem=="push_rcx"){ emit8(0x51); continue;}
+        if (mnem=="push_rdx"){ emit8(0x52); continue;}
+        if (mnem=="push_rbx"){ emit8(0x53); continue;}
+        if (mnem=="pop_rax"){ emit8(0x58); continue;}
+        if (mnem=="pop_rcx"){ emit8(0x59); continue;}
+        if (mnem=="pop_rdx"){ emit8(0x5A); continue;}
+        if (mnem=="pop_rbx"){ emit8(0x5B); continue;}
+        if (mnem=="iretq"){ emit8(0x48); emit8(0xCF); continue;}
         if (mnem=="jmp"||mnem=="call") {
             emit8(mnem=="call"?0xE8:0xE9);
             fixups.push_back(Fixup{code.size(), rest}); emit32(0); continue;
