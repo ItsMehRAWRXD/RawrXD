@@ -1,0 +1,20 @@
+name: Wave 17 canonical closure rotation gate
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/batches_121_140_300_master_rotation_20261207.md'
+      - 'scripts/closure/validate_wave17_master_rotation.py'
+      - 'tests/closure_wave/test_wave17_master_rotation.py'
+      - '.github/workflows/wave17-master-rotation.yml'
+  workflow_dispatch:
+jobs:
+  audit-crosswalk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact 465-to-300 mapping
+        run: python3 scripts/closure/validate_wave17_master_rotation.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_121_140_300_master_rotation_20261207.md
+      - name: Run regression controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave17_master_rotation.py -v
