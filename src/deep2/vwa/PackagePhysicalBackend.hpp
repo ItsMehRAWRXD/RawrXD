@@ -23,8 +23,10 @@ namespace vwa {
 class PackagePhysicalBackend final : public IPhysicalBackend {
 public:
     bool Open(const std::string& packagePath, std::string& error) {
-        packagePath_ = packagePath;
+        open_ = false;
+        packagePath_.clear();
         if (!reader_.open(packagePath, error)) return false;
+        packagePath_ = packagePath;
         open_ = true;
         return true;
     }
@@ -93,9 +95,9 @@ public:
     bool ReadDevice(uint64_t off, uint64_t n, int& leaseOut) {
         // PDR03-B2: capture the exact silent-failure reason (no device assembler).
         static const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
-        if (!deviceAssembler_) {
+        if (!open_ || !deviceAssembler_) {
             if (trace)
-                std::fprintf(stderr, "[PKG_READDEV] off=%llu n=%llu lease=-1 ok=0 why=no_device_assembler\n",
+                std::fprintf(stderr, "[PKG_READDEV] off=%llu n=%llu lease=-1 ok=0 why=closed_or_no_device_assembler\n",
                              (unsigned long long)off, (unsigned long long)n);
             return false;
         }
@@ -109,6 +111,7 @@ public:
     // Segmented: return the device spans covering [off,off+n) for span-aware
     // quantized kernels (no assembly / no duplicate VRAM allocation).
     bool ReadDeviceSpans(uint64_t off, uint64_t n, std::vector<DeviceSpan>& spans) {
+        if (!open_ || !spans.empty()) return false;
         return reader_.decodeRangeToDevice(off, n, spans);
     }
     // Assemble already-decoded spans without reconstructing the logical range
@@ -120,8 +123,9 @@ public:
                              const std::vector<DeviceSpan>& spans,
                              int& leaseOut) {
         leaseOut = -1;
-        if (!deviceAssembler_ || spans.empty() || n == 0) return false;
-        leaseOut = deviceAssembler_(n, off, spans);
+        if (!open_ || !deviceAssembler_ || spans.empty() || n == 0) return false;
+        try { leaseOut = deviceAssembler_(n, off, spans); }
+        catch (...) { return false; }
         return leaseOut >= 0;
     }
     // BOT12: expose native device acquisition through the universal base
@@ -130,8 +134,7 @@ public:
     // BOT12 DL01: assemble [off,off+n) into one contiguous device lease.
     bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) override {
         (void)shard;
-        if (!open_ || !deviceAssembler_) return false;
-        return reader_.assembleRangeDevice(off, n, deviceAssembler_, leaseOut);
+        return ReadDevice(off, n, leaseOut);
     }
     bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
                          std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
