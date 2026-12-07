@@ -779,25 +779,37 @@ PatchResult GGUFServerHotpatch::applyMemoryPatch(const QHash<size_t, QByteArray>
     if (m_modelData.isEmpty()) return PatchResult::error(8002, "No model is attached");
 
     quint64 totalBytes = 0;
+    QVector<QPair<size_t, size_t>> ranges;
+    ranges.reserve(patches.size());
     for (auto it = patches.constBegin(); it != patches.constEnd(); ++it) {
         const size_t offset = it.key();
         const size_t length = static_cast<size_t>(it.value().size());
         if (offset > static_cast<size_t>(m_modelData.size()) ||
-            length > static_cast<size_t>(m_modelData.size()) - offset) {
+            length > static_cast<size_t>(m_modelData.size()) - offset)
             return PatchResult::error(8003, "Memory patch range is out of bounds");
-        }
         if (totalBytes > std::numeric_limits<quint64>::max() - length)
             return PatchResult::error(8004, "Memory patch byte count overflow");
         totalBytes += length;
+        if (length != 0) ranges.push_back(qMakePair(offset, length));
     }
 
+    std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (int i = 1; i < ranges.size(); ++i) {
+        const size_t previousEnd = ranges[i - 1].first + ranges[i - 1].second;
+        if (ranges[i].first < previousEnd)
+            return PatchResult::error(8015, "Memory patch ranges overlap");
+    }
+
+    quint64 appliedCount = 0;
     for (auto it = patches.constBegin(); it != patches.constEnd(); ++it) {
-        if (!it.value().isEmpty())
+        if (!it.value().isEmpty()) {
             std::memcpy(m_modelData.data() + it.key(), it.value().constData(), static_cast<size_t>(it.value().size()));
+            ++appliedCount;
+        }
     }
     m_stats.bytesPatched += static_cast<qint64>(totalBytes);
-    m_stats.patchesApplied += patches.size();
-    qInfo() << "[GGUFServerHotpatch] Applied memory patches:" << patches.size() << "(" << totalBytes << "bytes)";
+    m_stats.patchesApplied += appliedCount;
+    qInfo() << "[GGUFServerHotpatch] Applied memory patches:" << appliedCount << "(" << totalBytes << "bytes)";
     return PatchResult::ok("Memory patches applied successfully", static_cast<qint64>(totalBytes));
 }
 
