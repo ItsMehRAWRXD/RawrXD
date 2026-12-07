@@ -54,3 +54,16 @@ add_test(NAME outofcore_restore_regression COMMAND outofcore_restore_regression)
 add_executable(native_logit_parity_test "${RAWRXD_REPO_ROOT}/tests/deep2/native_logit_parity_test.cpp")
 target_include_directories(native_logit_parity_test PRIVATE "${RAWRXD_REPO_ROOT}/src/deep2")
 add_test(NAME native_logit_parity_test COMMAND native_logit_parity_test)
+
+# Real residency manager lifecycle, coalescing, and concurrent lease contracts.
+find_package(Threads REQUIRED)
+add_executable(deep2_residency_manager_regression
+    "${RAWRXD_REPO_ROOT}/tests/deep2/residency_manager_regression.cpp"
+    "${RAWRXD_REPO_ROOT}/src/deep2/ResidencyManager.cpp")
+target_include_directories(deep2_residency_manager_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+target_link_libraries(deep2_residency_manager_regression PRIVATE Threads::Threads)
+if(MSVC)
+    target_compile_options(deep2_residency_manager_regression PRIVATE /EHsc)
+endif()
+add_test(NAME deep2_residency_manager_regression COMMAND deep2_residency_manager_regression)
+set_tests_properties(deep2_residency_manager_regression PROPERTIES TIMEOUT 60)
