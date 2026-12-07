@@ -83,6 +83,42 @@ int main() {
         }
     }
 
+    // Encoding metadata is checked at directory admission, before output allocation.
+    Chk(ValidBlockEncoding(Enc::Zero, 4096, 0, 0), "metadata zero valid");
+    Chk(!ValidBlockEncoding(Enc::Zero, 4096, 1, 0), "metadata zero payload forbidden");
+    Chk(ValidBlockEncoding(Enc::Constant, 4096, 1, 0), "metadata constant valid");
+    Chk(!ValidBlockEncoding(Enc::Constant, 4096, 0, 0), "metadata constant requires byte");
+    Chk(ValidBlockEncoding(Enc::Repeat, 4096, 8, 8), "metadata repeat valid");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 4096, 0, 0), "metadata repeat zero period");
+    Chk(!ValidBlockEncoding(Enc::Repeat, 4, 8, 8), "metadata repeat period over block");
+    Chk(ValidBlockEncoding(Enc::Raw, 8, 8, 0), "metadata raw valid");
+    Chk(!ValidBlockEncoding(Enc::Raw, 8, 7, 0), "metadata raw truncated");
+    Chk(ValidBlockEncoding(Enc::Bitpack, 8, 4, 4), "metadata bitpack valid");
+    Chk(!ValidBlockEncoding(Enc::Bitpack, 8, 5, 4), "metadata bitpack wrong length");
+    Chk(!ValidBlockEncoding(Enc::Delta, 8, 0, 0), "metadata delta invalid bit width");
+    Chk(ValidBlockEncoding(Enc::Delta, 8, 5, 4), "metadata delta valid");
+    Chk(!ValidBlockEncoding(Enc::Lz, 16, 0, 0), "metadata lz empty stream");
+    Chk(!ValidBlockEncoding(Enc::Entropy, 16, 0, 0), "metadata entropy empty stream");
+    Chk(!ValidBlockEncoding(static_cast<Enc>(0xff), 16, 1, 0), "metadata unknown encoding");
+    Chk(!ValidBlockEncoding(Enc::Zero, 0, 0, 0), "metadata zero-length block");
+
+    {
+        // First directory record is a 4096-byte ZERO block with no payload.
+        // Reclassifying it must fail when the encoding requires payload bytes.
+        Container invalidConstant; invalidConstant.bytes = c.bytes;
+        invalidConstant.bytes[24 + 28] = static_cast<uint8_t>(Enc::Constant);
+        Chk(!invalidConstant.parse(), "v2 parser rejects constant without byte");
+        Container invalidRepeat; invalidRepeat.bytes = c.bytes;
+        invalidRepeat.bytes[24 + 28] = static_cast<uint8_t>(Enc::Repeat);
+        Chk(!invalidRepeat.parse(), "v2 parser rejects repeat with zero period");
+        Container invalidLz; invalidLz.bytes = c.bytes;
+        invalidLz.bytes[24 + 28] = static_cast<uint8_t>(Enc::Lz);
+        Chk(!invalidLz.parse(), "v2 parser rejects empty lz stream");
+        Container invalidBitpack; invalidBitpack.bytes = c.bytes;
+        invalidBitpack.bytes[24 + 28] = static_cast<uint8_t>(Enc::Bitpack);
+        Chk(!invalidBitpack.parse(), "v2 parser rejects zero-width bitpack");
+    }
+
     // REAPSELF LZ format: malformed input must fail without reading past the stream.
     {
         uint8_t decoded[16] = {};
