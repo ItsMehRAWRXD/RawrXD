@@ -1136,7 +1136,7 @@ void ElasticResidencyManager::EvictLeastRecentlyUsed(size_t bytesNeeded) {
 
 void ElasticResidencyManager::EvictAllHot() {
     // Snapshot victims under the tensor lock. TryTransition() re-enters the
-    // same mutex, and EnqueueRequest() acquires queueMutex_: neither may be
+    // same mutex, and queueing a transfer acquires queueMutex_: neither may be
     // invoked while this lock is held.
     std::vector<std::string> victims;
     {

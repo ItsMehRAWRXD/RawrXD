@@ -127,9 +127,22 @@ int main() {
           "existing capture stays readable and exact");
 
     {
-        CaptureReader a(goodPath),b(goodPath);
+        // B286 consolidation: CompareCaptures() rejects two readers of the
+        // same file (fc87a4c4, independent-capture contract), so parity is
+        // checked against an independently published capture of the same frames.
+        const auto independentPath=root/"good-independent.rxl";
+        CaptureWriter iw(independentPath,static_cast<uint32_t>(reference.size()),1);
+        Check(iw.Append(0,4,reference)&&iw.Finish(),"independent capture fixture");
+        CaptureReader a(goodPath),b(independentPath);
         const auto alias=CompareCaptures(a,a,exact);
         Check(!alias.valid&&!alias.passed&&a.FramesRead()==0,"aliased reader rejected before consuming");
+        {
+            CaptureReader samePathA(goodPath),samePathB(goodPath);
+            const auto selfWitness=CompareCaptures(samePathA,samePathB,exact);
+            Check(!selfWitness.valid&&!selfWitness.passed&&samePathA.FramesRead()==0&&
+                      samePathB.FramesRead()==0,
+                  "two readers of one capture are not independent witnesses");
+        }
         const auto same=CompareCaptures(a,b,exact);
         Check(same.valid&&same.passed&&same.positions==1,"streaming capture parity");
         CaptureReader fresh(goodPath);
