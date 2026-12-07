@@ -2380,7 +2380,47 @@ public:
                                          (unsigned long long)offset, (unsigned long long)bytes);
             return false;
         }
-        if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
+        if (spans.empty()) {
+            if (s_asmTrace) std::fprintf(stderr,
+                "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",
+                (unsigned long long)offset, (unsigned long long)bytes);
+            return false;
+        }
+        auto releaseUnique = [&]() noexcept {
+            for (size_t i = 0; i < spans.size(); ++i) {
+                if (spans[i].lease < 0) continue;
+                bool seen = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (spans[j].lease == spans[i].lease) { seen = true; break; }
+                if (!seen) releaseDeviceLease(spans[i].lease);
+            }
+        };
+        // A decoder's range-success status is not sufficient to hand a
+        // malformed/duplicated device span to a GPU assembler. Intersect
+        // record-aligned spans against the exact requested logical range.
+        uint64_t cursor = offset;
+        bool geometryValid = true;
+        for (size_t i = 0; i < spans.size(); ++i) {
+            const auto& span = spans[i];
+            if (span.lease < 0 || span.decodedBytes == 0 ||
+                span.logicalOffset > UINT64_MAX - span.decodedBytes) {
+                geometryValid = false; break;
+            }
+            for (size_t j = 0; j < i; ++j)
+                if (spans[j].lease == span.lease) geometryValid = false;
+            if (!geometryValid) break;
+            const uint64_t begin = (std::max)(offset, span.logicalOffset);
+            const uint64_t end = (std::min)(offset + bytes,
+                                           span.logicalOffset + span.decodedBytes);
+            if (begin != cursor || end <= begin) {
+                geometryValid = false; break;
+            }
+            cursor = end;
+        }
+        if (!geometryValid || cursor != offset + bytes) {
+            releaseUnique();
+            return false;
+        }
         int assembled=-1;
         // On failed assembly the input leases remain reader-owned.
         // Successful callbacks retain their existing ownership-transfer contract.
