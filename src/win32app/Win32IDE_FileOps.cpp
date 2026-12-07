@@ -171,23 +171,58 @@ bool readBinaryFile(const std::string& path, std::string& bytes, std::string& er
 
 bool writeBinaryFileAtomically(const std::string& path, const std::string& bytes,
                                std::string& error) {
-    const std::string tempPath = path + ".rawrxd-tmp";
-    {
-        std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
-        if (!file) {
-            error = "temporary file open failed";
+    if (path.empty()) { error = "empty destination"; return false; }
+    // Never reuse a fixed ".rawrxd-tmp" filename. Concurrent editor saves
+    // must not truncate each other's staged file. CREATE_NEW establishes
+    // unique ownership in the destination directory before any bytes move.
+    static std::atomic<uint64_t> nextSaveId{0};
+    std::string tempPath;
+    HANDLE pending = INVALID_HANDLE_VALUE;
+    for (unsigned attempt = 0; attempt < 32; ++attempt) {
+        tempPath = path + ".rawrxd-tmp-" +
+            std::to_string(GetCurrentProcessId()) + "-" +
+            std::to_string(nextSaveId.fetch_add(1, std::memory_order_relaxed));
+        pending = CreateFileA(tempPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (pending != INVALID_HANDLE_VALUE) break;
+        const DWORD code = GetLastError();
+        if (code != ERROR_FILE_EXISTS && code != ERROR_ALREADY_EXISTS) {
+            error = "temporary file create failed (Win32=" +
+                    std::to_string(static_cast<unsigned long>(code)) + ")";
             return false;
         }
-        if (!bytes.empty()) {
-            file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        }
-        file.flush();
-        if (!file) {
+    }
+    if (pending == INVALID_HANDLE_VALUE) {
+        error = "could not reserve a unique temporary filename";
+        return false;
+    }
+
+    bool writtenSuccessfully = true;
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+        constexpr size_t kChunk = 1024 * 1024;
+        const DWORD requested = static_cast<DWORD>(
+            (std::min)(kChunk, bytes.size() - offset));
+        DWORD transferred = 0;
+        if (!WriteFile(pending, bytes.data() + offset, requested,
+                       &transferred, nullptr) || transferred != requested) {
             error = "temporary file write failed";
-            file.close();
-            DeleteFileA(tempPath.c_str());
-            return false;
+            writtenSuccessfully = false;
+            break;
         }
+        offset += transferred;
+    }
+    if (writtenSuccessfully && !FlushFileBuffers(pending)) {
+        error = "temporary file flush failed";
+        writtenSuccessfully = false;
+    }
+    if (!CloseHandle(pending)) {
+        error = "temporary file close failed";
+        writtenSuccessfully = false;
+    }
+    if (!writtenSuccessfully) {
+        DeleteFileA(tempPath.c_str());
+        return false;
     }
     if (!MoveFileExA(tempPath.c_str(), path.c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
