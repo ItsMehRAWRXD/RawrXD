@@ -6468,6 +6468,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_logit_quality.cpp")
     endif()
 endif()
 
+# Build all executable prerequisites before running the six portable REAP regressions.
+if(TARGET reap_logit_quality AND EXISTS "${CMAKE_SOURCE_DIR}/tests/reap/reap_logit_quality_regression.cmake")
+    add_custom_target(reap_portable_regressions
+        COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure -C "$<CONFIG>"
+            -R "^reap_(activation_score_regression|selection_plan_regression|selection_pipeline_regression|budget_selection_regression|logit_quality_regression|tensor_bounds_test)$"
+        DEPENDS reap_activation_score reap_activation_score_fixture
+            reap_selection_plan reap_logit_quality reap_tensor_bounds_test
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+        USES_TERMINAL VERBATIM)
+endif()
+
 # Native CPU capture writer regression; does not link the inference engine or Vulkan.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/reap/reap_cpu_capture_test.cpp")
     add_executable(reap_cpu_capture_test tests/reap/reap_cpu_capture_test.cpp)
