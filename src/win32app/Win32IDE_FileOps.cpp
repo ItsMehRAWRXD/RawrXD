@@ -1459,9 +1459,8 @@ void Win32IDE::loadIdeSession() {
         }
         if (m_openDocuments.empty()) {
             addDocumentTab(std::string());
-            // Still restore dock height/visibility for P08 even with empty docs.
+            // Empty editor sessions still carry independent chat and UI state.
             restoreSessionPanelState(root);
-            return;
         }
         if (root.contains("chat_mode")) {
             m_chatMode = root["chat_mode"].get<int>() != 0;
