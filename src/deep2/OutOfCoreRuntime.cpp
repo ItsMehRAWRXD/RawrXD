@@ -192,4 +192,20 @@ size_t OutOfCoreRuntime::vramUsed() const {
     return vramUsed_;
 }
 
+size_t OutOfCoreRuntime::ramBudget() const { std::lock_guard<std::mutex> l(mutex_); return ramBudgetBytes_; }
+size_t OutOfCoreRuntime::vramBudget() const { std::lock_guard<std::mutex> l(mutex_); return vramBudgetBytes_; }
+size_t OutOfCoreRuntime::tensorSize(TensorId id) const { std::lock_guard<std::mutex> l(mutex_); auto i=tensors_.find(id); return i==tensors_.end()?0:i->second.descriptor.size; }
+size_t OutOfCoreRuntime::residentBytes(Residency tier) const { std::lock_guard<std::mutex> l(mutex_); size_t n=0; for(auto& kv:tensors_) if(kv.second.residency==tier)n+=kv.second.descriptor.size; return n; }
+size_t OutOfCoreRuntime::patchCount() const { std::lock_guard<std::mutex> l(mutex_); return patches_.size(); }
+bool OutOfCoreRuntime::canFitRAM(size_t b) const { std::lock_guard<std::mutex> l(mutex_); return !ramBudgetBytes_||b<=ramBudgetBytes_-std::min(ramUsed_,ramBudgetBytes_); }
+bool OutOfCoreRuntime::canFitVRAM(size_t b) const { std::lock_guard<std::mutex> l(mutex_); return !vramBudgetBytes_||b<=vramBudgetBytes_-std::min(vramUsed_,vramBudgetBytes_); }
+bool OutOfCoreRuntime::setRamBudget(size_t b){ std::lock_guard<std::mutex> l(mutex_); if(b&&b<ramUsed_)return false;ramBudgetBytes_=b;return true; }
+bool OutOfCoreRuntime::setVramBudget(size_t b){ std::lock_guard<std::mutex> l(mutex_); if(b&&b<vramUsed_)return false;vramBudgetBytes_=b;return true; }
+std::vector<TensorId> OutOfCoreRuntime::tensorIds() const { std::lock_guard<std::mutex> l(mutex_); std::vector<TensorId> v;v.reserve(tensors_.size());for(auto& kv:tensors_)v.push_back(kv.first);return v; }
+std::vector<TensorId> OutOfCoreRuntime::residentTensorIds(Residency tier) const { std::lock_guard<std::mutex> l(mutex_);std::vector<TensorId>v;for(auto&kv:tensors_)if(kv.second.residency==tier)v.push_back(kv.first);return v; }
+bool OutOfCoreRuntime::evictAll(){ std::lock_guard<std::mutex> l(mutex_);for(auto&kv:tensors_)if(kv.second.deviceBuffer&&backend_)backend_->release(kv.second.deviceBuffer);tensors_.clear();ramUsed_=vramUsed_=0;return true; }
+bool OutOfCoreRuntime::evictResidency(Residency tier){ std::lock_guard<std::mutex> l(mutex_);for(auto i=tensors_.begin();i!=tensors_.end();){if(i->second.residency!=tier){++i;continue;}if(i->second.deviceBuffer&&backend_)backend_->release(i->second.deviceBuffer);if(tier==Residency::VRAM)vramUsed_-=std::min(vramUsed_,i->second.descriptor.size);else if(tier==Residency::RAM)ramUsed_-=std::min(ramUsed_,i->second.descriptor.size);i=tensors_.erase(i);}return true; }
+bool OutOfCoreRuntime::hasBackend() const { std::lock_guard<std::mutex> l(mutex_);return backend_!=nullptr; }
+Backend OutOfCoreRuntime::backendType() const { std::lock_guard<std::mutex> l(mutex_);return backend_?backend_->type():Backend::CPU; }
+
 } // namespace rawrxd
