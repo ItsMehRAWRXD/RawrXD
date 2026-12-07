@@ -867,59 +867,64 @@ void ElasticResidencyManager::AdvanceGeneration(ElasticResidentTensor& t) {
 
 bool ElasticResidencyManager::ValidateLease(const std::string& name,
                                             uint32_t generation) const {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    // Generation is incremented on every eviction/re-map, so a matching
-    // generation is exactly "the mapping the caller acquired is still live".
-    if (t->generation.load() != generation) return false;
-
-    // The lease-pin record must also agree: leases held are attributed to a
-    // single generation, so a mismatch means the counter belongs to a mapping
-    // that no longer exists.
-    return t->leasedGeneration.load() == generation;
+    // Validation must share the lock used by TakeLeaseAtomic and eviction.
+    // Merely matching a generation with no outstanding pin is not valid.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end()) return false;
+    const auto& t = *it->second;
+    if (t.generation.load(std::memory_order_acquire) != generation ||
+        t.leasedGeneration.load(std::memory_order_acquire) != generation ||
+        t.leaseCount.load(std::memory_order_acquire) == 0)
+        return false;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot:
+            return t.gpuData != nullptr && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged:
+            return t.stagedData != nullptr && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed:
+            return t.compressedData != nullptr && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 bool ElasticResidencyManager::IsLeasePinned(const std::string& name) const {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    const uint32_t live = t->generation.load();
-    const uint32_t leased = t->leasedGeneration.load();
-    if (leased != live) return false;  // stale pins belong to a dead mapping
-
-    return t->leaseCount.load() > 0;
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end()) return false;
+    const auto& t = *it->second;
+    return t.leaseCount.load(std::memory_order_acquire) != 0 &&
+        t.leasedGeneration.load(std::memory_order_acquire) ==
+            t.generation.load(std::memory_order_acquire);
 }
 
 bool ElasticResidencyManager::ReleaseTensorLease(const std::string& name,
                                                  uint32_t generation) {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    const uint32_t live = t->generation.load();
-    if (live != generation) {
-        // Stale lease: the mapping this handle named is gone. Refuse the
-        // release and record it � the counter must NOT be decremented.
-        t->staleLeaseRejected.fetch_add(1);
-        telemetry_.staleLeaseRejected.fetch_add(1);
-        if (cbOnStaleLease_) cbOnStaleLease_();
-        return false;
-    }
-
-    // Decrement the pin for the live mapping, saturating at zero so a
-    // double-release can never underflow the counter into "pinned forever".
-    uint32_t cur = t->leaseCount.load();
-    for (;;) {
-        if (cur == 0) {
-            // No live pin to release for this generation. Not an error for a
-            // caller that already released via the plain path, but it must not
-            // be able to make the counter negative.
-            t->staleLeaseRejected.fetch_add(1);
-            telemetry_.staleLeaseRejected.fetch_add(1);
-            return false;
+    bool stale = false;
+    {
+        // Serialize generation comparison + pin decrement with acquisition and
+        // eviction. Checking generation before entering the lock allowed a
+        // newer lease to be released against a different mapping.
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        auto it = tensors_.find(name);
+        if (it == tensors_.end()) return false;
+        auto& t = *it->second;
+        if (t.generation.load(std::memory_order_acquire) == generation &&
+            t.leasedGeneration.load(std::memory_order_acquire) == generation) {
+            const uint32_t pins = t.leaseCount.load(std::memory_order_acquire);
+            if (pins != 0) {
+                t.leaseCount.fetch_sub(1, std::memory_order_acq_rel);
+                return true;
+            }
         }
-        if (t->leaseCount.compare_exchange_weak(cur, cur - 1)) return true;
+        t.staleLeaseRejected.fetch_add(1, std::memory_order_relaxed);
+        telemetry_.staleLeaseRejected.fetch_add(1, std::memory_order_relaxed);
+        stale = true;
     }
+    // Do not invoke user callback with tensorsMutex_ held: observers may call
+    // the manager, and a reentrant callback would deadlock.
+    if (stale && cbOnStaleLease_) cbOnStaleLease_();
+    return false;
 }
 
 void ElasticResidencyManager::PrefetchForCpu(const std::string& name,
