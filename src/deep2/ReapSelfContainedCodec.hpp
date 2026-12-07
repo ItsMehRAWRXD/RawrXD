@@ -1183,6 +1183,9 @@ public:
         catch (...) { error="REAPSELF reader generation allocation failed"; close(); return false; }
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
+        // Keep the residency scheduler's speculative metadata policy
+        // consistent with package-only memoryless reconstruction.
+        beaconism_.setMemorylessAccessTracking(memoryless_);
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
             recordDiskCacheEnabled_ = !memoryless_ && dc[0] == '1' && dc[1] == '\0';
