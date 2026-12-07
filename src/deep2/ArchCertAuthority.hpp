@@ -109,7 +109,18 @@ inline void Reset() {
     w.fallbackUsed = 0;
 }
 
-inline void NoteForwardEntered() { W().forwardEntered = 1; }
+inline void NoteForwardEntered() {
+    auto& w = W();
+    // A new forward pass must not inherit a preceding pass's successful
+    // attention, tensor-shape or recurrent-state evidence. Preserve the
+    // sticky unsafe/fallback flags until an explicit request Reset().
+    w.attentionComplete = 0;
+    w.recurrentComplete = 0;
+    w.outputFinite = 0;
+    w.outputShapeValid = 0;
+    w.productionDecodePath = 0;
+    w.forwardEntered = 1;
+}
 inline void NoteUnsafe() { W().unsafeUsed = 1; }
 inline void NoteFallback() { W().fallbackUsed = 1; }
 inline void NoteRecurrentStateComplete() {
