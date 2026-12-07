@@ -20,6 +20,7 @@ bool Win32IDE_DebuggerIntegration::HandleMessages(HWND hwnd, UINT msg, WPARAM w,
     return s_initialized && UI::HandleDapMessages(hwnd,msg,w,l);
 }
 bool Win32IDE_DebuggerIntegration::StartDebugging(const std::string& program,const std::string& workingDir,bool stopOnEntry) {
+    if (!s_initialized || program.empty()) return false;
     Debug::LaunchConfig c{}; c.program=program; c.workingDir=workingDir; c.workingDirectory=workingDir; c.stopOnEntry=stopOnEntry;
     auto& d=Debug::DapService::instance(); return d.initialize(c) && d.launch();
 }
