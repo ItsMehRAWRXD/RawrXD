@@ -2603,8 +2603,15 @@ static int selfContained(int argc, char** argv) {
             std::cerr << "REAP_SELFCONTAINED_RECORD_COUNT_LIMIT\n";
             return 4;
         }
+        if (payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)()) ||
+            enc.payload.size() > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)()) ||
+            enc.payload.size() > UINT64_MAX - payloadBytes) {
+            std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SIZE_OVERFLOW\n";
+            return 5;
+        }
         if (!enc.payload.empty()) {
             out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
+            if (!out) { std::cerr << "REAP_SELFCONTAINED_PAYLOAD_SEEK_FAILED\n"; return 5; }
             out.write(reinterpret_cast<const char*>(enc.payload.data()), static_cast<std::streamsize>(enc.payload.size()));
             if (!out) { std::cerr << "REAP_SELFCONTAINED_WRITE_FAILED\n"; return 5; }
         }
@@ -2612,6 +2619,12 @@ static int selfContained(int argc, char** argv) {
             // Records address the original tensor-data coordinate space.  The
             // physical backend can therefore satisfy the same shard/off/n
             // requests against REAPSELF without a temporary GGUF.
+            if (r.payloadOffset > enc.payload.size() ||
+                r.encodedBytes > enc.payload.size() - r.payloadOffset ||
+                r.payloadOffset > UINT64_MAX - payloadBytes) {
+                std::cerr << "REAP_SELFCONTAINED_ENCODER_RECORD_RANGE_INVALID tensor=" << name << "\n";
+                return 4;
+            }
             RecOut ro; ro.logicalOffset = offset + r.logicalOffset;
             ro.payloadOffset = payloadBytes + r.payloadOffset;
             ro.decodedBytes = r.decodedBytes; ro.encodedBytes = r.encodedBytes;
