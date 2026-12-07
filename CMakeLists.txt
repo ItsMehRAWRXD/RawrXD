@@ -1496,7 +1496,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         tools/deep2_strata_chat_session.cpp
         src/deep2/op_gdn.cpp
         src/deep2/runtime_graph_executor.cpp
-        src/deep2/moe_timing_graph.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
@@ -1563,11 +1562,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
     # bridge uses, exercised without an interactive desktop.
     add_executable(strata_bridge_acceptance
         tools/strata_bridge_acceptance.cpp
+        src/agentic/BackendModifiers.cpp
         src/cpu_inference_engine_impl.cpp
         src/agentic/BackendModifiers.cpp
         src/deep2/op_gdn.cpp
         src/deep2/runtime_graph_executor.cpp
-        src/deep2/moe_timing_graph.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
@@ -1586,6 +1585,18 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp)
+    # Keep the headless bridge linked to exactly one production modifier owner.
+    get_target_property(_strata_bridge_sources strata_bridge_acceptance SOURCES)
+    set(_strata_modifier_count 0)
+    foreach(_strata_source IN LISTS _strata_bridge_sources)
+        get_filename_component(_strata_source_abs "${_strata_source}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        if(_strata_source_abs STREQUAL "${CMAKE_SOURCE_DIR}/src/agentic/BackendModifiers.cpp")
+            math(EXPR _strata_modifier_count "${_strata_modifier_count} + 1")
+        endif()
+    endforeach()
+    if(NOT _strata_modifier_count EQUAL 1)
+        message(FATAL_ERROR "strata_bridge_acceptance requires exactly one BackendModifiers.cpp")
+    endif()
     target_include_directories(strata_bridge_acceptance PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
@@ -4834,7 +4845,6 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             src/deep2/runtime_graph_executor.cpp
             src/deep2/modelgenie/universal_gguf.cpp
             src/deep2/moe_timing.cpp
-        src/deep2/moe_timing_graph.cpp
             src/deep2/moe_timing_graph.cpp)
         target_include_directories(RawrXD-Win32IDE-Native PRIVATE
             "${_chat_route_generated_dir}"

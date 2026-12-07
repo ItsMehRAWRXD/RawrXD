@@ -1383,6 +1383,9 @@ uint64_t vulkanGemvOk_ = 0;
         float *ssmX = nullptr;         // [hiddenDim] — SSM input buffer
         float *ssmY = nullptr;         // [hiddenDim] — SSM output buffer
         float *ssmTemp = nullptr;      // [hiddenDim] — SSM temp buffer
+    // Instance-owned capacities: never share scratch dimensions across models.
+    size_t ssmYCapacity = 0;
+    size_t ssmTempCapacity = 0;
         size_t ssmStateDim = 32;       // SSM state dimension (from tensor dims)
         size_t ssmConvKernel = 4;      // Conv1d kernel size (from tensor dims)
 

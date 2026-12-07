@@ -2443,6 +2443,8 @@ bool Deep2Engine::allocateBuffers()
     ssmX = alignedAlloc(hiddenSize);
     ssmY = alignedAlloc(hiddenSize);
     ssmTemp = alignedAlloc(hiddenSize);
+    ssmYCapacity = ssmY ? hiddenSize : 0;
+    ssmTempCapacity = ssmTemp ? hiddenSize : 0;
     if (ssmState)
     {
         memset(ssmState, 0, config.numLayers * ssmStateDim * sizeof(float));
@@ -2552,6 +2554,7 @@ void Deep2Engine::deallocateBuffers()
     logits = qProj = kProj = vProj = gateBuf = upBuf = layerTemp = nullptr;
     mlaQ_a = mlaKV_a = mlaQ_b = mlaK_b = mlaV_b = mlaK_pe = nullptr;
     ssmState = ssmConvState = ssmX = ssmY = ssmTemp = nullptr;
+    ssmYCapacity = ssmTempCapacity = 0;
     ssmMambaState = ssmMambaConvState = ssmMambaProj = nullptr;
     ssmMambaDInner = 0;
     ssmMambaDState = 0;
@@ -4693,8 +4696,12 @@ const bool romBacked =
             alignedFree(ssmTemp);
             ssmY = alignedAlloc(ssmScratchSize);
             ssmTemp = alignedAlloc(ssmScratchSize);
-            if (ssmY) memset(ssmY, 0, ssmScratchSize * sizeof(float));
-            if (ssmTemp) memset(ssmTemp, 0, ssmScratchSize * sizeof(float));
+            ssmYCapacity = ssmY ? ssmScratchSize : 0;
+            ssmTempCapacity = ssmTemp ? ssmScratchSize : 0;
+            if (!ssmY || !ssmTemp)
+                throw std::runtime_error("Mamba-2 scratch allocation failed");
+            memset(ssmY, 0, ssmScratchSize * sizeof(float));
+            memset(ssmTemp, 0, ssmScratchSize * sizeof(float));
         }
     }
 
@@ -12977,8 +12984,14 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     const size_t convRows = lw.ssmConv1d.cols;   // d_conv (kernel size — GGUF dim[0] → WeightTensor.cols)
     const size_t convCols = lw.ssmConv1d.rows;   // d_conv_dim — GGUF dim[1] → WeightTensor.rows
 
-    if (ssmInCols != hiddenDim || ssmOutCols == 0 || convCols == 0 || convRows == 0 ||
-        ssmInRows < ssmOutCols + convCols)
+    if (!hiddenDim ||
+        ssmInCols != hiddenDim ||
+        ssmOutRows != hiddenDim ||
+        !ssmOutCols ||
+        !convRows ||
+        !convCols ||
+        ssmOutCols >= ssmInRows ||
+        convCols >= ssmInRows - ssmOutCols)
     {
         fprintf(stderr,
                 "[SSM_FATAL] layer=%zu Mamba-2 geometry invalid: ssmIn=%zux%zu "
@@ -12987,16 +13000,24 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         throw std::runtime_error("SSM Mamba-2 geometry invalid");
     }
 
-    const size_t dInner = ssmOutCols;   // d_inner
-    const size_t dConv = convRows;      // conv kernel size
-    const size_t dConvDim = convCols;   // d_conv_dim = d_inner + 2*groupState
-    const size_t dDt = ssmInRows - dInner - dConvDim; // delta projection dim (== heads)
+    const size_t dInner = ssmOutCols;
+    const size_t dConv = convRows;
+    const size_t dConvDim = convCols;
+    const size_t dDt = ssmInRows - dInner - dConvDim;
     // dState is the per-group state size derived from the conv geometry:
     // dConvDim = dInner + 2*groups*dState  ->  dState = (dConvDim-dInner)/(2*groups).
     // ssm_a is [nHeads] (one A parameter per head), NOT [dState]; using ssmA.rows
     // (== nHeads == 64) as dState halved the state and made the scan ignore half
     // of B/C/state (the first-Mamba-block divergence). groups=8 is Nemotron-H standard.
-    const size_t dState = (dConvDim > dInner) ? (dConvDim - dInner) / (2 * 8) : 0;
+    constexpr size_t groups = 8;
+    if (dConvDim <= dInner ||
+        (dConvDim - dInner) % (2 * groups) != 0 ||
+        dDt % groups != 0 ||
+        dInner % dDt != 0)
+    {
+        throw std::runtime_error("SSM: incompatible grouped-state geometry");
+    }
+    const size_t dState = (dConvDim - dInner) / (2 * groups);
 
     if (dDt == 0 || dState == 0 || dInner == 0 || dConv == 0 || dConvDim == 0)
     {
@@ -13017,7 +13038,6 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
 
     // Derive heads and groups
     const size_t heads = dDt;
-    const size_t groups = 8; // Nemotron-H standard: 8 groups
     if (heads == 0 || heads % groups != 0)
     {
         fprintf(stderr,
@@ -13052,29 +13072,66 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     //   ssmTemp holds yInner[d_inner] → needs dInner floats
     // The constructor pre-allocates with hiddenSize (4096), which is too small
     // for layers with dConvDim=10240 / dInner=8192. Track capacity and reallocate.
-    static size_t ssmYCapacity = 0;
-    static size_t ssmTempCapacity = 0;
 
     const size_t ssmYNeeded = dInner + 2 * groups * groupState;
     if (!ssmY || ssmYCapacity < std::max(dConvDim, ssmYNeeded))
     {
+        const size_t needed = std::max(dConvDim, ssmYNeeded);
+        float* replacement = alignedAlloc(needed);
+        if (!replacement) throw std::runtime_error("Mamba-2 convolution scratch allocation failed");
+        memset(replacement, 0, needed * sizeof(float));
         if (ssmY) alignedFree(ssmY);
-        ssmY = alignedAlloc(std::max(dConvDim, ssmYNeeded));
-        ssmYCapacity = std::max(dConvDim, ssmYNeeded);
-        if (ssmY) memset(ssmY, 0, ssmYCapacity * sizeof(float));
+        ssmY = replacement;
+        ssmYCapacity = needed;
     }
     if (!ssmTemp || ssmTempCapacity < dInner)
     {
+        float* replacement = alignedAlloc(dInner);
+        if (!replacement) throw std::runtime_error("Mamba-2 scan scratch allocation failed");
+        memset(replacement, 0, dInner * sizeof(float));
         if (ssmTemp) alignedFree(ssmTemp);
-        ssmTemp = alignedAlloc(dInner);
+        ssmTemp = replacement;
         ssmTempCapacity = dInner;
-        if (ssmTemp) memset(ssmTemp, 0, ssmTempCapacity * sizeof(float));
     }
     if (!ssmMambaState)
     {
         ssmMambaState = alignedAlloc(modelWeights.numLayers * dInner * dState);
         memset(ssmMambaState, 0, modelWeights.numLayers * dInner * dState * sizeof(float));
     }
+
+    // B304: A failed Mamba-2 layer must not advance either recurrent buffer.
+    // The engine's existing state is the committed state; the guard restores
+    // exactly the prior token's values if conv, scan, norm or output fails.
+    // Native device state will use the equivalent fence-gated publication rule.
+    if (dConv > std::numeric_limits<size_t>::max() / dConvDim ||
+        dInner > std::numeric_limits<size_t>::max() / dState)
+        throw std::runtime_error("SSM state geometry overflow");
+    const size_t convStateCount = dConv * dConvDim;
+    const size_t scanStateCount = dInner * dState;
+    float* const committedConv = ssmMambaConvState + layer * convStateCount;
+    float* const committedScan = ssmMambaState + layer * scanStateCount;
+    struct SsmStateTransaction {
+        float* conv;
+        float* scan;
+        std::vector<float> previousConv;
+        std::vector<float> previousScan;
+        bool published = false;
+        SsmStateTransaction(float* c, size_t nc, float* s, size_t ns)
+            : conv(c), scan(s), previousConv(c, c + nc),
+              previousScan(s, s + ns) {}
+        SsmStateTransaction(const SsmStateTransaction&) = delete;
+        SsmStateTransaction& operator=(const SsmStateTransaction&) = delete;
+        ~SsmStateTransaction() noexcept {
+            if (!published) {
+                std::memcpy(conv, previousConv.data(),
+                            previousConv.size() * sizeof(float));
+                std::memcpy(scan, previousScan.data(),
+                            previousScan.size() * sizeof(float));
+            }
+        }
+        void publish() noexcept { published = true; }
+    } stateTransaction(committedConv, convStateCount,
+                       committedScan, scanStateCount);
 
     // ── Step 1: Project input via ssm_in ──
     // proj = ssm_in @ input → [d_inner + d_conv_dim + d_dt]
@@ -13108,8 +13165,15 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         const auto status = elasticResidency_->AcquireRange(req, lease);
         if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !lease.ready || !lease.cpuPtr)
             throw std::runtime_error("SSM ROM range acquisition failed: " + wt.name);
-        storage.resize(wt.sizeBytes);
-        std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        // A failed host staging allocation must never strand a residency
+        // lease.  The range is retained until the exact copy completes.
+        try {
+            storage.resize(wt.sizeBytes);
+            std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
+        } catch (...) {
+            elasticResidency_->ReleaseRange(lease.leaseId);
+            throw;
+        }
         elasticResidency_->ReleaseRange(lease.leaseId);
         return storage.data();
     };
@@ -13312,13 +13376,15 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     }
 
     // ── Step 6: Project via ssm_out ──
-    // ssmOut: [hiddenDim, d_inner] @ yInner[d_inner] → output[hiddenDim]
-    memset(output, 0, hiddenDim * sizeof(float));
-    LinearW(lw.ssmOut, yInner, nullptr, output, hiddenDim);
+    // ssmOut: [hiddenDim, d_inner] @ yInner[d_inner] → projected[hiddenDim]
+    // Stage the entire output before touching the caller-visible tensor.
+    // A nonfinite projection must not expose a partially written result.
+    std::vector<float> projected(hiddenDim, 0.0f);
+    LinearW(lw.ssmOut, yInner, nullptr, projected.data(), hiddenDim);
 
     for (size_t oi = 0; oi < hiddenDim; ++oi)
     {
-        if (!std::isfinite(output[oi]))
+        if (!std::isfinite(projected[oi]))
         {
             fprintf(stderr, "[SSM_FATAL] layer=%zu nonfinite output projection index=%zu\n", layer, oi);
             throw std::runtime_error("SSM output projection is nonfinite");
@@ -13331,25 +13397,28 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         size_t oFirstBad = 0;
         for (size_t i = 0; i < hiddenDim; ++i)
         {
-            if (!std::isfinite(output[i]))
+            if (!std::isfinite(projected[i]))
             {
                 if (oBad == 0) oFirstBad = i;
                 ++oBad;
             }
         }
         fprintf(stderr,
-                "[DBG-SSM] layer=%zu ssmOut output[hiddenDim=%zu] bad=%zu/%zu firstBad=%zu\n",
+                "[DBG-SSM] layer=%zu ssmOut projected[hiddenDim=%zu] bad=%zu/%zu firstBad=%zu\n",
                 layer, hiddenDim, oBad, hiddenDim, oFirstBad);
         if (oBad > 0)
         {
             for (size_t i = 0; i < (oBad > 4 ? 4 : oBad); ++i)
-                fprintf(stderr, "[DBG-SSM] output[%zu]=%g\n", i, output[i]);
+                fprintf(stderr, "[DBG-SSM] projected[%zu]=%g\n", i, projected[i]);
             fflush(stderr);
         }
     }
 
     if (layer == 86)
-        traceActivation("L86.residual_out", output, hiddenDim);
+        traceActivation("L86.residual_out", projected.data(), hiddenDim);
+    // No state is published until every operation (including validation) passes.
+    std::memcpy(output, projected.data(), hiddenDim * sizeof(float));
+    stateTransaction.publish();
 }
 
 // ============================================================================

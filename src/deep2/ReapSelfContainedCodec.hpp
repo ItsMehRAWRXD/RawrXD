@@ -1206,8 +1206,8 @@ public:
             const uint64_t i = *it;
             Record r{};
             if (!readRecord(i, r)) { error = "REAPSELF record read failed"; return false; }
-            const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
-                ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
+            if (r.logicalOffset > UINT64_MAX - r.decodedBytes) return false;
+            const uint64_t recordEnd = r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
             if (recordEnd <= offset)
                 continue;
@@ -1930,13 +1930,14 @@ public:
         }
         // G12: Beaconism enforced memory admission for the reconstructed block.
         const int adm = beaconism_.admit(Deep2::Beaconism::BlockId{0, i}, outBytes, -1);
+        if (adm == -2) return false;
         bool ok=false;
         try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
         catch (...) {
-            if(adm!=-2) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
+            beaconism_.release(Deep2::Beaconism::BlockId{0,i});
             return false;
         }
-        if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
+        beaconism_.release(Deep2::Beaconism::BlockId{0, i});
         if (ok) {
             try { recordCachePut(i,out,outBytes); } catch (...) { /* optional cache */ }
             if (recordDiskCacheEnabled_) {
@@ -1973,8 +1974,9 @@ public:
             if(!outputScratch)return false;
             std::vector<uint8_t> decoded;
             try { decoded.resize(r.decodedBytes); } catch (...) { return false; }
-            if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false;
-            const int acquired=gpuUpload_(decoded.data(),decoded.size());
+            try { if (!decodeIntoUncached(source, r, decoded.data(), decoded.size(), 0)) return false; } catch (...) { return false; }
+            int acquired=-1;
+            try { acquired=gpuUpload_(decoded.data(),decoded.size()); } catch (...) { return false; }
             if(acquired<0) return false;
             leaseOut=acquired;
             return true;
@@ -1990,7 +1992,8 @@ public:
         try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
         if (std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) return false;
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_begin record=%llu\n", (unsigned long long)i);
-        const int lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes);
+        int lease=-1;
+        try { lease = gpuDecoderAsync_(i, encoded.data(), r.encodedBytes, r.decodedBytes); } catch (...) { return false; }
         if (trace) std::fprintf(stderr, "[PKG_DEVICE_DECODE] submit_end record=%llu lease=%d\n",
                                 (unsigned long long)i, lease);
         if (lease < 0) return false;
@@ -2000,7 +2003,8 @@ public:
     // G07: device-resident logical-range acquisition. Resolves every package
     // record covering [offset, offset+bytes) into a device lease, returning the
     // per-record logical spans so the consumer assembles the tensor range with
-    // correct offsets/geometry. Only Entropy records are device-decoded.
+    // correct offsets/geometry. Entropy records may decode on-device;
+    // other codecs reconstruct on the host and upload bounded spans.
     struct DeviceSpan { int lease = -1; uint64_t logicalOffset = 0; uint32_t decodedBytes = 0; };
     bool decodeRangeToDevice(uint64_t offset, uint64_t bytes, std::vector<DeviceSpan>& out) {
         // Never silently discard caller-owned device leases.
@@ -2015,7 +2019,7 @@ public:
         };
         if (bytes == 0) return true;
         if (!gpuLeaseRelease_) { drtTrace("no_lease_release"); return false; }
-        if ((!gpuDecoderAsync_ && !gpuUpload_) ||
+        if ((!gpuDecoderAsync_ && !gpuUpload_ && !gpuDecoderBatch_) ||
             bytes > static_cast<uint64_t>(SIZE_MAX) ||
             bytes > static_cast<uint64_t>(UINT32_MAX))
             { drtTrace("no_decoder_or_oversize"); return false; }
@@ -2035,7 +2039,7 @@ public:
             const uint64_t recordEnd = r.logicalOffset > UINT64_MAX - r.decodedBytes
                 ? UINT64_MAX : r.logicalOffset + r.decodedBytes;
             if (r.logicalOffset >= rangeEnd) break;
-            if (recordEnd <= offset) continue;
+            if (!r.decodedBytes || recordEnd <= offset) continue;
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(rangeEnd, recordEnd);
             if (begin >= end) continue;
@@ -2074,7 +2078,7 @@ public:
         auto releaseAcquired = [&]() {
             if (out.empty() || !gpuLeaseRelease_) return;
             for (const auto& span : out)
-                if (span.lease >= 0) gpuLeaseRelease_(span.lease);
+                if (span.lease >= 0) { try { gpuLeaseRelease_(span.lease); } catch (...) { /* continue releasing remaining spans */ } }
             out.clear();
         };
         try {
@@ -2135,7 +2139,7 @@ public:
             const char* v = std::getenv("RAWRXD_REAPSELF_GPU_ENTROPY_BATCH");
             return !(v && v[0] == '0' && v[1] == '\0');
         }();
-        if (gpuDecoderBatch_ && batchEntropyEnabled) {
+        if (gpuDecoderBatch_ && (batchEntropyEnabled || !gpuDecoderAsync_)) {
             uint64_t stagingBytes=0;
             for(const auto& item:items){
                 const auto& r=item.record;
@@ -2145,7 +2149,7 @@ public:
                 if(item.record.encodedBytes>UINT64_MAX-stagingBytes){ releaseAcquired(); return false; }
                 stagingBytes+=item.record.encodedBytes;
             }
-            constexpr uint64_t perItem=sizeof(std::vector<uint8_t>)+sizeof(size_t);
+            constexpr uint64_t perItem=sizeof(std::vector<uint8_t>)+sizeof(size_t)+sizeof(int);
             if(items.size()>(UINT64_MAX-stagingBytes)/perItem) return false;
             stagingBytes+=uint64_t(items.size())*perItem;
             ScratchLease staging(*this,stagingBytes);
@@ -2171,7 +2175,7 @@ public:
             for(size_t k=0;k<leases.size();++k) {
                 if(leases[k]<0) { complete=false; continue; }
                 if(k<items.size()) out.push_back({leases[k],items[k].record.logicalOffset,items[k].record.decodedBytes});
-                else if (gpuLeaseRelease_) gpuLeaseRelease_(leases[k]);
+                else if (gpuLeaseRelease_) { try { gpuLeaseRelease_(leases[k]); } catch (...) { complete=false; } }
             }
             if (!complete) releaseAcquired();
             return complete;
@@ -2199,8 +2203,8 @@ public:
     bool assembleRangeDevice(uint64_t offset, uint64_t bytes, AssembleFn fn,
                              int& leaseOut) {
         leaseOut = -1;
-        if (!fn) return false;
-        if (!bytes) return false;
+        if (!fn || !gpuLeaseRelease_) return false;
+        if (!bytes || offset>UINT64_MAX-bytes) return false;
         std::vector<DeviceSpan> spans;
         static const bool s_asmTrace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
         if (!decodeRangeToDevice(offset, bytes, spans)) {
@@ -2209,7 +2213,8 @@ public:
             return false;
         }
         if (spans.empty()) { if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu why=empty_spans\n",(unsigned long long)offset,(unsigned long long)bytes); return false; }
-        const int assembled=fn(bytes,offset,spans);
+        int assembled=-1;
+        try { assembled=fn(bytes,offset,spans); } catch (...) { return false; }
         if(assembled<0) return false;
         leaseOut=assembled;
         if (s_asmTrace) std::fprintf(stderr, "[PKG_ASSEMBLE] off=%llu n=%llu spans=%zu lease=%d\n",
@@ -2363,7 +2368,9 @@ public:
             // D10-E/G: try native GPU decode first (byte-exact); fall back to CPU.
             if (gpuDecoder_) {
                 entropyAttempts_.fetch_add(1, std::memory_order_relaxed);
-                if (gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes)) {
+                bool gpuOk=false;
+                try { gpuOk=gpuDecoder_(encoded.data(), r.encodedBytes, out, r.decodedBytes); } catch (...) { gpuOk=false; }
+                if (gpuOk) {
                     entropyCompletions_.fetch_add(1, std::memory_order_relaxed);
                     entropyBytes_.fetch_add(r.decodedBytes, std::memory_order_relaxed);
                     // D10-G: optional byte-exact validation vs CPU reference.

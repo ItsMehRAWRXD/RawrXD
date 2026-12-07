@@ -75,6 +75,7 @@ bool BackendModifiers::PrepareRequest(std::vector<ChatMessage>& messages, Backen
         ClampConfig(config);
         changed = changed || before.temperature != config.temperature ||
                   before.top_p != config.top_p || before.max_tokens != config.max_tokens ||
+                  before.fim_max_tokens != config.fim_max_tokens ||
                   before.num_ctx != config.num_ctx || before.timeout_ms != config.timeout_ms;
     }
     messages = std::move(normalized);
@@ -85,11 +86,6 @@ bool BackendModifiers::PrepareRequest(std::vector<ChatMessage>& messages, Backen
 bool BackendModifiers::PrepareFIM(std::string& prefix, std::string& suffix,
                                   BackendConfig& config, std::string& error) const {
     const BackendModifierConfig policy = GetConfig();
-    if (policy.reject_empty_requests && prefix.empty() && suffix.empty()) {
-        rejected_requests_.fetch_add(1);
-        error = "FIM request contains no prefix or suffix";
-        return false;
-    }
     const std::string old_prefix = prefix;
     const std::string old_suffix = suffix;
     // Whitespace is significant for fill-in-middle prompts, so only remove
@@ -98,6 +94,11 @@ bool BackendModifiers::PrepareFIM(std::string& prefix, std::string& suffix,
                              policy.max_message_chars);
     suffix = TrimAndSanitize(suffix, false, policy.sanitize_control_characters,
                              policy.max_message_chars);
+    if (policy.reject_empty_requests && prefix.empty() && suffix.empty()) {
+        rejected_requests_.fetch_add(1);
+        error = "FIM request contains no usable prefix or suffix";
+        return false;
+    }
     if (policy.clamp_generation_options) ClampConfig(config);
     if (prefix != old_prefix || suffix != old_suffix) requests_modified_.fetch_add(1);
     return true;

@@ -2621,9 +2621,13 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         // A Mamba-2/SSM layer is complete only when the fused input projection,
         // causal conv, gated norm, diagonal state and output projection are all
         // present.  This is an operand-readiness check, not a numerical claim.
+        // The native recurrence consumes these vectors even when the GEMV and
+        // convolution tensors are available.  Reject incomplete SSM layers
+        // before dispatching any GPU work; no synthetic zero tensors.
         return lw.hasSSM && usableWeight(lw.ssmIn) && usableWeight(lw.ssmOut) &&
-               usableWeight(lw.ssmConv1d) && usableWeight(lw.ssmNorm) &&
-               usableWeight(lw.ssmA);
+               usableWeight(lw.ssmConv1d) && usableWeight(lw.ssmConv1dBias) &&
+               usableWeight(lw.ssmNorm) && usableWeight(lw.ssmA) &&
+               usableWeight(lw.ssmD) && usableWeight(lw.ssmDtBias);
     }
 
     bool Deep2Engine::forwardLayerGpuSSM(size_t layerIdx, float *hidden) {
@@ -2635,15 +2639,34 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         }
         // Fused input projection: hidden -> [z | x | dt] via the existing real
         // Vulkan GEMV dispatch (the same per-op path used by attention/FFN).
+        if (!lw.ssmIn.rows ||
+            lw.ssmIn.rows > UINT32_MAX ||
+            !config.hiddenDim ||
+            config.hiddenDim > UINT32_MAX ||
+            lw.ssmIn.cols != config.hiddenDim ||
+            lw.ssmOut.rows != config.hiddenDim ||
+            !lw.ssmOut.cols) {
+            gpuForwardTrace("ssm: invalid projection geometry");
+            return false;
+        }
         const uint32_t projRows = static_cast<uint32_t>(lw.ssmIn.rows);
-        const uint32_t hd = static_cast<uint32_t>(config.hiddenDim);
-        if (projRows == 0 || hd == 0) { gpuForwardTrace("ssm: bad projection geometry"); return false; }
         static thread_local std::vector<float> proj;
-        proj.resize(projRows);
+        try {
+            proj.resize(projRows);
+        } catch (const std::bad_alloc&) {
+            gpuForwardTrace("ssm: projection allocation failed");
+            return false;
+        }
         if (!tryVulkanGEMV(lw.ssmIn, hidden, proj.data(), projRows)) {
             gpuForwardTrace("ssm: input projection dispatch failed"); return false;
         }
         ++gpuFwd_.opSubmits;
+        for (const float value : proj) {
+            if (!std::isfinite(value)) {
+                gpuForwardTrace("ssm: nonfinite GPU projection");
+                return false;
+            }
+        }
         // Convolution, selective state update, gated RMSNorm and output
         // projection are implemented in increments 2-5.  The full layer is not
         // yet complete, so return false without publishing a partial result.
