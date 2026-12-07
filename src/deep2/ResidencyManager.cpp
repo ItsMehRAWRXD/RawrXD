@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -35,6 +36,10 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
         printf("[ResidencyManager] Already initialized\n");
         return true;
     }
+    if (config.pageAlignment < sizeof(void*) ||
+        (config.pageAlignment & (config.pageAlignment - 1)) != 0 ||
+        config.maxResidentBytes == 0)
+        return false;
     config_ = config;
     initialized_ = true;
     printf("[ResidencyManager] Initialized: maxResidentBytes=%zu, alignment=%zu, granularity=%zu\n",
@@ -124,7 +129,8 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
         return false;
     }
-    if (tensorBytes == 0 || name.empty())
+    if (tensorBytes == 0 || name.empty() || !sourceData ||
+        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: invalid descriptor '%s' bytes=%zu\n", name.c_str(), tensorBytes);
         return false;
@@ -135,7 +141,8 @@ bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset
     src.tensorBytes = tensorBytes;
     src.sourceData = sourceData;
     src.shardId = shardId;
-    sources_[name] = std::move(src);
+    if (sources_.find(name) != sources_.end()) return false;
+    sources_.emplace(name, std::move(src));
 
     size_t registeredBytes = 0;
     size_t zeroOffsetCount = 0;
@@ -228,7 +235,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     }
 
     // Need to map — check capacity and evict if necessary
-    if (!EvictToMakeRoom(needBytes))
+    if (!EvictToMakeRoom(AlignedSize(needBytes)))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: cannot make room for '%s' (%zu bytes)\n", name.c_str(), needBytes);
         if (cbOnResidencyError_)
@@ -383,7 +390,7 @@ bool ResidencyManager::EvictTensor(const std::string& name)
         return false;
 
     ResidentTensor& entry = resIt->second;
-    if (entry.state == TensorResidencyState::Computing)
+    if (entry.leaseCount != 0 || entry.state == TensorResidencyState::Computing)
     {
         fprintf(stderr, "[ResidencyManager] WARNING: cannot evict active tensor '%s'\n", name.c_str());
         return false;
@@ -413,12 +420,14 @@ bool ResidencyManager::EvictTensor(const std::string& name)
 bool ResidencyManager::EvictToMakeRoom(size_t needBytes)
 {
     // Assumes mutex is already held by caller
-    if (currentResidentBytes_ + needBytes <= config_.maxResidentBytes)
+    if (currentResidentBytes_ <= config_.maxResidentBytes &&
+        needBytes <= config_.maxResidentBytes - currentResidentBytes_)
     {
         return true;  // Already enough room
     }
 
     size_t freed = 0;
+    if (needBytes > (std::numeric_limits<size_t>::max)() - currentResidentBytes_) return false;
     size_t target = (currentResidentBytes_ + needBytes) - config_.maxResidentBytes;
 
     // Build LRU list: evictable tensors sorted by lastUseSequence
@@ -588,6 +597,8 @@ bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
     }
 
     const SourceTensor& src = srcIt->second;
+    // No backing file descriptor is carried by SourceTensor. Never fabricate weights.
+    if (!src.sourceData) return false;
 
 #ifdef _WIN32
     // Windows: Use MapViewOfFile for true memory-mapped I/O
