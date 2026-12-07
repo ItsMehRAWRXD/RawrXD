@@ -6,6 +6,9 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QStandardPaths>
+#include <QDataStream>
+#include <QSaveFile>
+#include <algorithm>
 
 CheckpointManager::CheckpointManager(QObject* parent)
     : QObject(parent),
@@ -455,19 +458,22 @@ QString CheckpointManager::generateCheckpointId()
 
 QByteArray CheckpointManager::compressState(const QByteArray& data, CompressionLevel level)
 {
-    if (level == CompressionLevel::None || data.isEmpty()) {
-        return data;
+    if (level == CompressionLevel::None || data.isEmpty()) return data;
+    int qtLevel = 1;
+    switch (level) {
+        case CompressionLevel::Low: qtLevel = 1; break;
+        case CompressionLevel::Medium: qtLevel = 5; break;
+        case CompressionLevel::High: qtLevel = 7; break;
+        case CompressionLevel::Maximum: qtLevel = 9; break;
+        case CompressionLevel::None: return data;
     }
-    
-    // Placeholder for zlib compression
-    // In production, use zlib or similar
-    return data;
+    return qCompress(data, qtLevel);
 }
 
 QByteArray CheckpointManager::decompressState(const QByteArray& data)
 {
-    // Placeholder for decompression
-    return data;
+    if (data.isEmpty()) return {};
+    return qUncompress(data);
 }
 
 bool CheckpointManager::writeCheckpointToDisk(const QString& checkpointId,
