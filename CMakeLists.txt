@@ -6331,6 +6331,29 @@ foreach(_deep2_test IN ITEMS deep2_mla_geometry_test deep2_download_ownership_te
     add_test(NAME ${_deep2_test} COMMAND ${_deep2_test})
 endforeach()
 
+
+# Out-of-core residency/reclaim correctness: registration-preserving RAM spill,
+# GPU demotion, NVMe fallback, and fail-closed storage/pinning regressions.
+foreach(_ooc_test IN ITEMS
+        out_of_core_runtime_reclaim_test
+        out_of_core_runtime_vram_reclaim_test
+        out_of_core_runtime_fail_closed_test)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/tests/${_ooc_test}.cpp")
+        add_executable(${_ooc_test}
+            "tests/${_ooc_test}.cpp"
+            "${CMAKE_SOURCE_DIR}/src/deep2/OutOfCoreRuntime.cpp")
+        target_include_directories(${_ooc_test} PRIVATE "${CMAKE_SOURCE_DIR}/src")
+        target_compile_features(${_ooc_test} PRIVATE cxx_std_17)
+        if(MSVC)
+            target_compile_options(${_ooc_test} PRIVATE /EHsc /W4)
+        else()
+            target_compile_options(${_ooc_test} PRIVATE -Wall -Wextra)
+        endif()
+        enable_testing()
+        add_test(NAME ${_ooc_test} COMMAND ${_ooc_test})
+    endif()
+endforeach()
+
 # CPU-only async ring ownership regression.
 add_executable(deep2_ring_ownership_test tests/deep2/deep2_ring_ownership_test.cpp)
 target_include_directories(deep2_ring_ownership_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
