@@ -353,6 +353,22 @@ Residency SovereignOutOfCoreRuntime::residency(TensorId id)const{std::lock_guard
 std::size_t SovereignOutOfCoreRuntime::ramUsed()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->ramUsed();}
 std::size_t SovereignOutOfCoreRuntime::vramUsed()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->vramUsed();}
 
+bool SovereignOutOfCoreRuntime::syncDeviceToRAM(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->syncDeviceToRAM(id);}
+bool SovereignOutOfCoreRuntime::syncRAMToDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->syncRAMToDevice(id);}
+bool SovereignOutOfCoreRuntime::syncDeviceToStorage(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->syncDeviceToStorage(id);}
+bool SovereignOutOfCoreRuntime::syncStorageToDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->syncStorageToDevice(id);}
+bool SovereignOutOfCoreRuntime::persistBeforeEvict(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->persistBeforeEvict(id);}
+bool SovereignOutOfCoreRuntime::safeEvict(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->safeEvict(id);}
+std::size_t SovereignOutOfCoreRuntime::safeEvictResidency(Residency r){std::lock_guard<std::mutex>l(mutex_);return runtime_->safeEvictResidency(r);}
+std::size_t SovereignOutOfCoreRuntime::safeEvictAll(){std::lock_guard<std::mutex>l(mutex_);return runtime_->safeEvictAll();}
+bool SovereignOutOfCoreRuntime::invalidateDevice(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->invalidateDevice(id);}
+bool SovereignOutOfCoreRuntime::patchAndSync(TensorId id){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->patchAndSync(id);}
+std::size_t SovereignOutOfCoreRuntime::patchAndSyncAll(){std::lock_guard<std::mutex>l(mutex_);if(gpuBackend_)runtime_->setBackend(gpuBackend_);return runtime_->patchAndSyncAll();}
+bool SovereignOutOfCoreRuntime::reloadAndPatch(TensorId id){std::lock_guard<std::mutex>l(mutex_);return runtime_->reloadAndPatch(id);}
+std::size_t SovereignOutOfCoreRuntime::reloadAndPatchAll(){std::lock_guard<std::mutex>l(mutex_);return runtime_->reloadAndPatchAll();}
+bool SovereignOutOfCoreRuntime::coherent(TensorId id)const{std::lock_guard<std::mutex>l(mutex_);return runtime_->coherent(id);}
+std::size_t SovereignOutOfCoreRuntime::coherentCount()const{std::lock_guard<std::mutex>l(mutex_);return runtime_->coherentCount();}
+
 // ============================================================================
 // Chamber integration — SM0-DSP clash detection
 // ============================================================================
