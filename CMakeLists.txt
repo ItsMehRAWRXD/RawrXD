@@ -6754,6 +6754,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
              "${CMAKE_SOURCE_DIR}/tools/gate2_manifest_consistency.ps1"
              -BuildDir "${CMAKE_BINARY_DIR}"
              -CliExe "$<TARGET_FILE:RawrXD-CLI-V2>"
+             -RegistryExe "$<TARGET_FILE:quant_parity_cert>"
+             -KquantExe "$<TARGET_FILE:kquant_dot_parity>"
              -RepoRoot "${CMAKE_SOURCE_DIR}"
              -EvidenceDir "${CMAKE_BINARY_DIR}/gate2_manifest_evidence")
     message(STATUS "q8k parity harness: Q8_K byte-level verification targets enabled")
@@ -8048,7 +8050,16 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/strata_chat_smoke.cpp")
         "${CMAKE_SOURCE_DIR}/src/deep2/modelgenie" "${CMAKE_SOURCE_DIR}/include")
     target_link_libraries(strata_chat_smoke PRIVATE deep2_engine_lib)
     target_compile_features(strata_chat_smoke PRIVATE cxx_std_17)
-    add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
+    set(RAWRXD_STRATA_SMOKE_MODEL "" CACHE FILEPATH "GGUF model for Strata runtime smoke test")
+    if(RAWRXD_STRATA_SMOKE_MODEL)
+        if(NOT EXISTS "${RAWRXD_STRATA_SMOKE_MODEL}")
+            message(FATAL_ERROR "RAWRXD_STRATA_SMOKE_MODEL does not exist")
+        endif()
+        add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke "${RAWRXD_STRATA_SMOKE_MODEL}")
+    else()
+        add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
+    endif()
+    set_tests_properties(strata_chat_smoke PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
