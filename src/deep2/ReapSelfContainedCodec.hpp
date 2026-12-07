@@ -301,7 +301,7 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
     for (int i = 1; i <= 256; ++i) bit[i] = static_cast<uint32_t>(i & -i);
     const auto bitUpdate = [&](int idx, uint32_t delta) { for (int i = idx + 1; i <= 256; i += i & -i) bit[i] += delta; };
     const auto bitFind = [&](uint32_t v, uint32_t& sumOut) -> int {
-        // Preserve the legacy out-of-range result; valid symbols need only
+        // Return a sentinel for an out-of-range cumulative value; valid symbols need only
         // eight probes, with every candidate index bounded by 255.
         if (v >= bit[256]) { sumOut = bit[256]; return 256; }
         int idx = 0; uint32_t remaining = v;
@@ -321,9 +321,14 @@ inline bool DecodeEntropySource(ReadByte readByte, uint32_t encBytes, uint8_t* o
         const uint32_t v = code / range;
         uint32_t c = 0;
         int sym = bitFind(v, c);
-        if (sym > 255) { sym = 255; c = 0; for (int x = sym; x > 0; x -= x & -x) c += bit[x]; }
-        code -= static_cast<uint32_t>(c * range);
+        // A valid encoded point must lie in an actual symbol interval.
+        // The discarded remainder of integer subdivision is not a symbol.
+        if (sym < 0 || sym > 255 || v >= total) return false;
+        const uint32_t lower = c * range;
+        if (code < lower) return false;
+        code -= lower;
         range *= freq[sym];
+        if (code >= range) return false;
         freq[sym] += 32; total += 32; bitUpdate(sym, 32);
         if (total > (1u << 24)) {
             total = 0;
