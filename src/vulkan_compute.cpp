@@ -4618,13 +4618,16 @@ bool VulkanCompute::ExecuteDequantize(const uint8_t* quantized, float* output,
 }
 
 bool VulkanCompute::LoadSPIRVCode(const std::string& path, std::vector<uint32_t>& code) {
+    code.clear();
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         std::cerr << "Failed to open SPIR-V file: " << path << std::endl;
         return false;
     }
 
-    size_t file_size = file.tellg();
+    const auto end = file.tellg();
+    if (end < std::streamoff(5 * sizeof(uint32_t))) return false;
+    const auto file_size = static_cast<size_t>(end);
     if (file_size % sizeof(uint32_t) != 0) {
         std::cerr << "Invalid SPIR-V file size: " << path << std::endl;
         return false;
@@ -4632,8 +4635,11 @@ bool VulkanCompute::LoadSPIRVCode(const std::string& path, std::vector<uint32_t>
 
     file.seekg(0);
     code.resize(file_size / sizeof(uint32_t));
-    file.read(reinterpret_cast<char*>(code.data()), file_size);
-
+    if (!file.read(reinterpret_cast<char*>(code.data()), file_size) || code[0] != 0x07230203u) {
+        code.clear();
+        std::cerr << "Invalid or truncated SPIR-V: " << path << std::endl;
+        return false;
+    }
     return true;
 }
 
