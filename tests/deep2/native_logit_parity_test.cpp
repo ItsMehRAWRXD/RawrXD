@@ -52,11 +52,20 @@ int main() {
         auto drift=ref;
         drift[1][0]+=1.0f;
         const auto late=CompareSequence(ref,drift,exact);
-        Check(late.valid&&!late.passed&&late.positions==3&&late.firstFailure==1&&late.worstAbs==1.0,
-              "multi-position drift identifies first failed token");
+        Check(late.valid&&!late.passed&&late.positions==3&&late.firstFailure==1&&late.worstAbs==1.0 &&
+              late.firstFailureToken==0 && late.worstPosition==1 && late.worstToken==0,
+              "multi-position drift identifies exact first failed logit");
+        drift=ref; drift[1][0]+=1.0f; drift[2][4]+=3.0f;
+        const auto distinct=CompareSequence(ref,drift,exact);
+        Check(distinct.valid&&!distinct.passed && distinct.firstFailure==1 &&
+              distinct.firstFailureToken==0 && distinct.worstPosition==2 &&
+              distinct.worstToken==4 && distinct.worstAbs==3.0,
+              "first failing logit differs from later globally worst logit");
         drift=ref; drift[2].pop_back();
         const auto shape=CompareSequence(ref,drift,exact);
-        Check(!shape.valid&&!shape.passed&&shape.firstFailure==2,"sequence geometry mismatch rejected");
+        Check(!shape.valid&&!shape.passed&&shape.firstFailure==2 &&
+              shape.firstFailureToken==(std::numeric_limits<std::size_t>::max)(),
+              "malformed sequence has no fabricated first failing token");
         drift=ref; drift[2][1]=std::numeric_limits<float>::infinity();
         const auto invalid=CompareSequence(ref,drift,exact);
         Check(!invalid.valid&&!invalid.passed&&invalid.firstFailure==2,"late nonfinite logits rejected");
@@ -88,7 +97,9 @@ int main() {
         Check(w.Append(0,0,reference)&&w.Finish(),"wrong token fixture");
         CaptureReader c(goodPath),d(wrongPath);
         const auto wrong=CompareCaptures(c,d,exact);
-        Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0,"streaming token identity mismatch");
+        Check(!wrong.valid&&!wrong.passed&&wrong.firstFailure==0 &&
+              wrong.firstFailureToken==(std::numeric_limits<std::size_t>::max)(),
+              "mismatched streaming token has no fabricated logit index");
     }
     {
         const auto aPath=root/"seq-reference.rxl",bPath=root/"seq-candidate.rxl";
