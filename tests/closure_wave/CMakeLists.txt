@@ -27,6 +27,9 @@ foreach(test_name IN ITEMS
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
 
+find_package(Threads REQUIRED)
+target_link_libraries(reap_selfcontained_codec_test PRIVATE Threads::Threads)
+
 add_executable(arch_witness_regression
     arch_witness_regression.cpp
     "${RAWRXD_REPO_ROOT}/src/deep2/ArchCertAuthority.cpp"
