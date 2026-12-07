@@ -38,5 +38,19 @@ int main() {
     const auto freshHost=host.locate(a).generation;
     check(!host.releaseTemporaryHost(a,generation),"stale host release rejected");
     check(host.releaseTemporaryHost(a,freshHost),"fresh host release");
+    ResidencyScheduler mixed;
+    mixed.addDevice("fixture GPU",8192,0);
+    check(mixed.configureHostBudget(4096),"mixed host budget");
+    uint64_t receipt=0;
+    check(mixed.admit(a,4096,-1,&receipt,true)==-1&&receipt!=0,"host-only admission returns generation");
+    check(receipt==mixed.locate(a).generation,"receipt matches retained generation");
+    uint64_t rejected=123;
+    check(mixed.admit(b,1,-1,&rejected,true)==-2&&rejected==0,"host exhaustion never spills to GPU");
+    size_t gpuBytes=99;
+    check(mixed.deviceResidentBytes(0,gpuBytes)&&gpuBytes==0,"GPU remains uncharged");
+    check(mixed.releaseTemporaryHost(a,receipt),"host-only retirement");
+    check(mixed.admit(b,4096,0)==0,"normal GPU admission remains available");
+    check(mixed.admit(b,4096,-1,&rejected,true)==-2&&rejected==0,"host-only cannot retain GPU identity");
+    mixed.releaseGeneration(b,mixed.locate(b).generation);
     return failures?1:0;
 }
