@@ -1,5 +1,8 @@
 #include "deep2/BeaconismResidency.h"
 #include <cstdio>
+#include <thread>
+#include <vector>
+#include <atomic>
 int main() {
     using namespace Deep2::Beaconism;
     ResidencyScheduler scheduler;
@@ -52,5 +55,23 @@ int main() {
     check(mixed.admit(b,4096,0)==0,"normal GPU admission remains available");
     check(mixed.admit(b,4096,-1,&rejected,true)==-2&&rejected==0,"host-only cannot retain GPU identity");
     mixed.releaseGeneration(b,mixed.locate(b).generation);
+    ResidencyScheduler concurrent;
+    check(concurrent.configureHostBudget(256),"concurrent reservation budget");
+    std::atomic<int> mismatches{0};
+    std::vector<std::thread> workers;
+    for(int worker=0;worker<4;++worker){
+        workers.emplace_back([&,worker]{
+            for(int iteration=0;iteration<512;++iteration){
+                const BlockId id{static_cast<uint64_t>(100+worker),0};
+                uint64_t epoch=0;
+                if(concurrent.admit(id,64,-1,&epoch,true)!=-1||epoch==0||
+                   !concurrent.releaseTemporaryHost(id,epoch))++mismatches;
+            }
+        });
+    }
+    for(auto& thread:workers)thread.join();
+    check(mismatches.load()==0,"2048 generation-qualified concurrent reservations");
+    check(concurrent.hostResidentBytes()==0&&concurrent.residentBytes()==0,
+          "no reservations after concurrent retirement");
     return failures?1:0;
 }
