@@ -48,6 +48,33 @@ int main() {
             check(out[0]==2.0f,"extreme finite scores maintain causal softmax");
         } catch(const std::exception&) { check(false,"finite score must not overflow"); }
     }
+    // GQA output aliases must fail before the decoder mutates Q or its cache.
+    {
+        Deep2::GQAConfig one{1,1,1,1,2};
+        float q[1]{1.0f}, k[1]{2.0f}, v[1]{3.0f};
+        float keys[2]{11.0f,12.0f}, vals[2]{13.0f,14.0f}, out[1]{15.0f};
+        auto rejects = [&](float* destination, Deep2::GQAKVCacheView cache) {
+            try {
+                Deep2::GQAAttentionRepair::decode(one,0,q,1,k,1,v,1,cache,destination,1);
+                return false;
+            } catch (const std::runtime_error&) { return true; }
+        };
+        check(rejects(q,{keys,vals,2,2}),"output/Q alias rejected");
+        check(q[0]==1.0f&&keys[0]==11.0f&&vals[0]==13.0f,
+              "output/Q alias leaves input/cache unchanged");
+        check(rejects(keys,{keys,vals,2,2}),"output/key cache alias rejected");
+        check(keys[0]==11.0f&&vals[0]==13.0f,"output/cache alias has no mutation");
+        check(rejects(out,{keys,keys,2,2}),"overlapping key/value caches rejected");
+        check(out[0]==15.0f&&keys[1]==12.0f,
+              "overlapping caches fail before output mutation");
+        try {
+            Deep2::GQAAttentionRepair::decode(one,0,q,1,k,1,v,1,
+                {keys,vals,2,2},out,1);
+            check(out[0]==3.0f,"disjoint arrays retain causal GQA output");
+        } catch(const std::exception&) {
+            check(false,"disjoint GQA buffers should decode");
+        }
+    }
     std::printf("GQA_GEOMETRY_FAIL=%d\n",fail);
     return fail?1:0;
 }

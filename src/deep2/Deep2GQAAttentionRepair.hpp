@@ -309,6 +309,22 @@ public:
             vCount,
             "GQA V input");
 
+        // Mutable output must not overlap either input or KV storage. An
+        // overlapping output would zero the query or previously cached values
+        // after the current token is committed, silently corrupting decode.
+        rejectOverlap(outputContext, outputCount, ropeQ, qCount,
+                      "GQA output context overlaps Q input");
+        rejectOverlap(outputContext, outputCount, ropeK, kCount,
+                      "GQA output context overlaps K input");
+        rejectOverlap(outputContext, outputCount, currentV, vCount,
+                      "GQA output context overlaps V input");
+        rejectOverlap(outputContext, outputCount, cache.keys, requiredCacheFloats,
+                      "GQA output context overlaps key cache");
+        rejectOverlap(outputContext, outputCount, cache.values, requiredCacheFloats,
+                      "GQA output context overlaps value cache");
+        rejectOverlap(cache.keys, requiredCacheFloats, cache.values, requiredCacheFloats,
+                      "GQA key and value caches overlap");
+
         // Store the RoPE-transformed K and raw/current V at this position.
         //
         // The cache stride is kvDim, NOT hiddenDim.
@@ -734,6 +750,21 @@ public:
     }
 
 private:
+    static void rejectOverlap(const float* a, std::size_t aFloats,
+                              const float* b, std::size_t bFloats,
+                              const char* explanation) {
+        if (!a || !b || !aFloats || !bFloats) return;
+        const auto aBegin = reinterpret_cast<std::uintptr_t>(a);
+        const auto bBegin = reinterpret_cast<std::uintptr_t>(b);
+        const auto aBytes = checkedMul(aFloats, sizeof(float));
+        const auto bBytes = checkedMul(bFloats, sizeof(float));
+        const auto limit = (std::numeric_limits<std::uintptr_t>::max)();
+        if (aBytes > limit - aBegin || bBytes > limit - bBegin)
+            throw std::runtime_error("GQA pointer range overflow");
+        if (aBegin < bBegin + bBytes && bBegin < aBegin + aBytes)
+            throw std::runtime_error(explanation);
+    }
+
     static void requirePointer(
         const void* pointer,
         const char* name)
