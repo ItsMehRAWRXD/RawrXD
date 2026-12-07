@@ -136,11 +136,14 @@ public:
         size_t numLastTokens
     );
 
-    // Verify candidates against main model's logits
-    // Returns number of accepted tokens, fills acceptedTokens
+    // Verify candidates against main model's logits.
+    // CORRECTED (Batch 211): mainLogits is [numPositions][vocabSize] — one
+    // position per speculative depth — so multi-token acceptance is certifiable.
+    // Returns number of accepted tokens, fills acceptedTokens.
     size_t verifyCandidates(
         const std::vector<SpeculativeTreeNode>& candidates,
-        const float* mainLogits,         // [vocabSize] for current position
+        const float* mainLogits,         // [numPositions][vocabSize]
+        size_t numPositions,
         size_t vocabSize,
         int* acceptedTokens,             // Output: accepted token IDs
         size_t maxAccept

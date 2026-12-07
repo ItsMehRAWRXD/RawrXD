@@ -4198,6 +4198,7 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2MlaLifecycleAdapter.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/MlaCertAuthority.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/engine_subsystems.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/MedusaDecoder.cpp
             ${_DEEP2_MASM_OBJECTS}
             ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
         )
