@@ -220,7 +220,8 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
 inline SequenceResult CompareCaptures(CaptureReader& reference,CaptureReader& candidate,
                                      const Thresholds& limits={}) {
     SequenceResult result;
-    if(&reference==&candidate||reference.FramesRead()!=0||candidate.FramesRead()!=0||
+    if(&reference==&candidate||reference.SharesSourceWith(candidate)||
+       reference.FramesRead()!=0||candidate.FramesRead()!=0||
        !reference.Ready()||!candidate.Ready()||reference.Vocabulary()!=candidate.Vocabulary()||
        reference.Positions()!=candidate.Positions()||!ValidThresholds(limits,reference.Vocabulary()))return result;
     // Two distinct reader objects are not independent witnesses if they read

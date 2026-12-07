@@ -167,6 +167,17 @@ public:
         ready_ = static_cast<bool>(stream_);
     }
 
+    // A capture is evidence from one data source. Two file handles pointing
+    // at the same inode/file ID, including via hard links or symlinks, are
+    // NOT independent reference/native evidence. An identity lookup error
+    // also fails closed instead of silently permitting a self-comparison.
+    bool SharesSourceWith(const CaptureReader& other) const noexcept {
+        if (sourcePath_.empty() || other.sourcePath_.empty()) return true;
+        std::error_code error;
+        const bool same = std::filesystem::equivalent(sourcePath_, other.sourcePath_, error);
+        return static_cast<bool>(error) || same;
+    }
+
     bool Ready() const noexcept { return ready_; }
     const std::filesystem::path& SourcePath() const noexcept { return sourcePath_; }
     std::uint32_t Vocabulary() const noexcept { return vocabulary_; }

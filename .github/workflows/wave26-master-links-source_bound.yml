@@ -1,0 +1,22 @@
+name: Wave 26 B241-260 canonical acceptance (source_bound)
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/batches_241_260_300_source_bound_acceptance_20261207.md'
+      - 'scripts/closure/validate_wave26_master_links_source_bound.py'
+      - 'tests/closure_wave/test_wave26_master_links_source_bound.py'
+      - '.github/workflows/wave26-master-links-source_bound.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  canonical-source-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Match 300 unchanged requirements to canonical master
+        run: python3 scripts/closure/validate_wave26_master_links_source_bound.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_241_260_300_source_bound_acceptance_20261207.md
+      - name: Run real-source and mutation-negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave26_master_links_source_bound.py -v
