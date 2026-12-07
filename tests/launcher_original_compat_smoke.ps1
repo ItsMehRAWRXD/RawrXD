@@ -8,6 +8,7 @@ New-Item -ItemType Directory -Path $root -Force | Out-Null
 try {
     Copy-Item -LiteralPath (Join-Path $upstream 'STARTUP.ps1') -Destination $root
     Copy-Item -LiteralPath (Join-Path $upstream 'Launch_RawrXD_IDE.bat') -Destination $root
+    Copy-Item -LiteralPath (Join-Path $upstream 'Launch-RawrXD-Canonical.cmd') -Destination $root
     Copy-Item -LiteralPath (Join-Path $upstream 'Launch-RawrXD.ps1') -Destination $root
     Copy-Item -LiteralPath (Join-Path $upstream 'Launch-RawrXD-Validated.ps1') -Destination $root
     # Deliberately no build_native: the restored default must discover an
@@ -48,6 +49,14 @@ try {
         Write-Host "FAIL original batch GUI entrypoint: $batchOutput"
         $fail++
     } else { Write-Host 'PASS original batch GUI entrypoint' }
+
+    $canonical = Join-Path $root 'Launch-RawrXD-Canonical.cmd'
+    $canonicalOut = & cmd.exe /d /c "`"$canonical`" -ResolveOnly"
+    if ($LASTEXITCODE -ne 0 -or @($canonicalOut).Count -ne 1 -or
+        [string](@($canonicalOut)[0]) -ne $ide) {
+        Write-Host "FAIL canonical CMD GUI entrypoint: $canonicalOut"
+        $fail++
+    } else { Write-Host 'PASS canonical CMD GUI entrypoint' }
 
     foreach ($wrapperName in @('Launch-RawrXD.ps1','Launch-RawrXD-Validated.ps1')) {
         $wrapper = Join-Path $root $wrapperName
