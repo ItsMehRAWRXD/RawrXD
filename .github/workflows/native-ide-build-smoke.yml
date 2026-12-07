@@ -27,7 +27,7 @@ jobs:
       - name: Configure native IDE with MSVC (no Vulkan requirement)
         shell: pwsh
         run: |
-          cmake -S . -B build-native-smoke -G "Visual Studio 17 2022" -A x64 -DENABLE_VULKAN=OFF -DBUILD_TESTS=ON
+          cmake -S . -B build-native-smoke -G "Visual Studio 17 2022" -A x64 -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DBUILD_TESTS=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build actual native IDE target
         shell: pwsh

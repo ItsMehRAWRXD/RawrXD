@@ -29,7 +29,7 @@ jobs:
       # root project (no Qt, no GPU SDK). Qt-dependent surfaces are excluded
       # by the build system and reported, never silently skipped.
       - name: Build native project
-        run: .\scripts\build.ps1 -Config Release -A x64 -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF
+        run: .\scripts\build.ps1 -Config Release -A x64 -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DGGML_VULKAN=OFF
 
       - name: Set up Python
         uses: actions/setup-python@v5

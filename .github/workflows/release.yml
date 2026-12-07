@@ -96,7 +96,7 @@ jobs:
           $arch = if ("${{ matrix.platform }}" -eq "ARM64") { "ARM64" } else { "${{ matrix.platform }}" }
           
           cmake -DCMAKE_BUILD_TYPE=Release `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A $arch `
                 ..

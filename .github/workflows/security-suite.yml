@@ -57,7 +57,7 @@ jobs:
           -DRAWRXD_BUILD_SECURITY_LIB=ON
           -DRAWRXD_BUILD_TESTS=ON
           -DRAWRXD_ENABLE_HARDENING=ON
-          -DENABLE_VULKAN=OFF
+          -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
           -DGGML_VULKAN=OFF
 
       - name: Build security suite

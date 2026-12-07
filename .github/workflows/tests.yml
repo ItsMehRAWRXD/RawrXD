@@ -17,6 +17,14 @@ on:
       - agentic-ide-production
   workflow_dispatch:
 
+# B282-M09: mikepenz/action-junit-report creates a check run; with the default
+# read-only GITHUB_TOKEN it failed with "Resource not accessible by
+# integration". Grant exactly what the reporter needs.
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
 jobs:
   # ============================================================
   # Native test suite (dependency-free, no Qt):
@@ -57,7 +65,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=${{ matrix.config }} `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -174,7 +182,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -239,7 +247,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -304,7 +312,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -369,7 +377,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -434,7 +442,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -499,7 +507,7 @@ jobs:
           cd $BuildDir
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DRAWRXD_BUILD_TESTS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
