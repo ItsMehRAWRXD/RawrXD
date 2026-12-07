@@ -134,5 +134,29 @@ int main() {
     check(batch.collapseRetired({{a,gA},{b,gB}}),"two valid retirements committed");
     check(batch.hostResidentBytes()==0&&batch.residentBytes()==0,
           "batch retirement clears complete accounting");
+    // Cross-tier batch retirement must be all-or-nothing for host and GPU.
+    ResidencyScheduler cross;
+    cross.addDevice("cross-tier fixture",256,0);
+    check(cross.configureHostBudget(256),"cross-tier host budget");
+    BlockId cpu1{61,1},cpu2{61,2},gpu1{61,3};
+    uint64_t c1=0,c2=0,g1=0;
+    check(cross.admit(cpu1,64,-1,&c1,true)==-1 && c1!=0,
+          "cross-tier host record one");
+    check(cross.admit(cpu2,96,-1,&c2,true)==-1 && c2!=0,
+          "cross-tier host record two");
+    check(cross.admit(gpu1,128,0,&g1)==0 && g1!=0,
+          "cross-tier device record");
+    check(cross.releaseGeneration(cpu1,c1) && cross.releaseGeneration(cpu2,c2) &&
+          cross.releaseGeneration(gpu1,g1),"cross-tier references released");
+    check(!cross.collapseRetired({{cpu1,c1},{cpu2,c2},{gpu1,g1+1}}),
+          "mismatched GPU generation rolls back host retirement");
+    auto prior=cross.accountingSnapshot();
+    check(prior.reconciled && prior.hostBytes==160 && prior.deviceBytes[0]==128 &&
+          prior.blocks==3,"failed cross-tier retirement leaves all budgets intact");
+    check(cross.collapseRetired({{cpu1,c1},{cpu2,c2},{gpu1,g1}}),
+          "cross-tier batch retirement commits atomically");
+    auto complete=cross.accountingSnapshot();
+    check(complete.reconciled && complete.blocks==0 && complete.hostBytes==0 &&
+          complete.deviceBytes[0]==0,"cross-tier aggregate accounting reconciles");
     return failures?1:0;
 }
