@@ -542,11 +542,19 @@ bool ElasticResidencyManager::ReleaseRange(uint64_t leaseId) {
 bool ElasticResidencyManager::SetPlannedPlacement(const std::string& name,
                                                   int plannedGpu,
                                                   bool pinned) {
+    // Slot values: -2 unset, -1 host, 0..7 maximum physical GPU slots.
+    if (plannedGpu < -2 || plannedGpu >= 8) return false;
     std::lock_guard<std::mutex> lock(tensorsMutex_);
+    if (!initialized_.load(std::memory_order_acquire) ||
+        shutdownRequested_.load(std::memory_order_acquire)) return false;
     auto it = tensors_.find(name);
     if (it == tensors_.end() || !it->second) return false;
-    it->second->plannedGpu = plannedGpu;
-    it->second->policyPinned = pinned;
+    auto& t = *it->second;
+    if (t.leaseCount.load(std::memory_order_acquire) != 0 ||
+        t.inFlightOps.load(std::memory_order_acquire) != 0)
+        return false; // never relocate or re-pin an actively borrowed tensor
+    t.plannedGpu = plannedGpu;
+    t.policyPinned = pinned;
     return true;
 }
 
