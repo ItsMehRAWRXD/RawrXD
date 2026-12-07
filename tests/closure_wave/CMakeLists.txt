@@ -15,6 +15,7 @@ foreach(test_name IN ITEMS
     beaconism_capacity_regression
     reap_tensor_bounds_test
     reap_selfcontained_codec_test
+    reap_shard_identity_regression
 )
     add_executable(${test_name} "${RAWRXD_REPO_ROOT}/tests/${test_name}.cpp")
     target_include_directories(${test_name} PRIVATE "${RAWRXD_REPO_ROOT}/src")

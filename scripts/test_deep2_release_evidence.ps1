@@ -14,7 +14,9 @@ try {
     $receiptPath = Join-Path $root 'smoke.json'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
-    if ($LASTEXITCODE -ne 0) { throw 'valid evidence was rejected' }
+    if ($LASTEXITCODE -ne 3) { throw 'unbound certification evidence was accepted' }
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 0) { throw 'valid bound evidence was rejected' }
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 0) { throw 'matching source revision was rejected' }
     & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('b' * 40)
@@ -28,41 +30,51 @@ try {
     [System.IO.File]::WriteAllText($manifestPath, $twoTests)
     $secondPath = Join-Path $root 'second.json'
     [System.IO.File]::WriteAllText($secondPath, ($second | ConvertTo-Json))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'mixed source revisions were accepted' }
     $second.commit_sha = 'a' * 40
     [System.IO.File]::WriteAllText($secondPath, ($second | ConvertTo-Json))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 0) { throw 'coherent two-receipt manifest rejected' }
     [System.IO.File]::WriteAllText($manifestPath,
         (@{certification=@{tests=@('smoke','smoke');required_pass=2}} | ConvertTo-Json -Depth 5))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'duplicate certification test names accepted' }
     Remove-Item -LiteralPath $secondPath
     [System.IO.File]::WriteAllText($manifestPath, $manifest)
     $receipt.artifact = '../runtime.bin'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'path-escaping artifact receipt accepted' }
     $receipt.artifact = 'runtime.bin'
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
     $receipt.commit_sha = '0' * 40
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'zero source revision accepted' }
     $receipt.commit_sha = 'a' * 40
     [IO.File]::WriteAllBytes($binaryPath,[byte[]]@())
     $receipt.artifact_sha256 = (Get-FileHash -LiteralPath $binaryPath -Algorithm SHA256).Hash
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'empty artifact with matching digest accepted' }
     [IO.File]::WriteAllBytes($binaryPath,[byte[]](1,2,3,4))
+    $receipt.artifact_sha256 = $hash
+    $receipt.artifact_bytes = 4
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 0) { throw 'matching artifact length rejected' }
+    $receipt.artifact_bytes = 3
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
+    if ($LASTEXITCODE -ne 3) { throw 'incorrect artifact length accepted' }
+    $receipt.Remove('artifact_bytes')
     $receipt.artifact_sha256 = '0' * 64
     [System.IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json))
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'hash mismatch was not rejected' }
     Remove-Item -LiteralPath $receiptPath
-    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root
+    & (Join-Path $PSScriptRoot 'verify_deep2_release_evidence.ps1') -Manifest $manifestPath -EvidenceDir $root -ExpectedCommitSha ('a' * 40)
     if ($LASTEXITCODE -ne 3) { throw 'missing receipt was not rejected' }
     Write-Host 'DEEP2_RELEASE_NEGATIVE_CONTROLS=PASS'
     exit 0

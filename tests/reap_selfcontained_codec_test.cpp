@@ -296,7 +296,7 @@ int main() {
         {
             StreamingEncoder empty;
             Chk(empty.open(noBlocks), "empty stream opened");
-            Chk(empty.finalize(), "empty stream footer finalized");
+            Chk(!empty.finalize(), "empty stream cannot finalize as a model package");
         }
         {
             StreamingDecoder rejected;

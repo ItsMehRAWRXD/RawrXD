@@ -12,11 +12,28 @@ struct DecodeState {
     int32_t nextToken = 0;
     bool initialized = false;
 
-    void begin(std::size_t promptLength, int32_t firstToken) noexcept
+    bool tryBegin(std::size_t promptLength, int32_t firstToken) noexcept
     {
+        // Reject an initial position that cannot hold even one decode step.
+        if (promptLength == std::numeric_limits<std::size_t>::max())
+            return false;
         position = promptLength;
         nextToken = firstToken;
         initialized = true;
+        return true;
+    }
+
+    void begin(std::size_t promptLength, int32_t firstToken) noexcept
+    {
+        (void)tryBegin(promptLength, firstToken);
+    }
+
+    void reset() noexcept
+    {
+        // Cancelling a request must not leave a reusable token/position active.
+        position = 0;
+        nextToken = 0;
+        initialized = false;
     }
 
     std::size_t currentPosition() const noexcept
@@ -49,6 +66,12 @@ struct DecodeState {
 struct KVCachePosition {
     std::size_t position = 0;
     std::size_t keyCount = 0;
+
+    void reset() noexcept
+    {
+        position = 0;
+        keyCount = 0;
+    }
 
     bool set(std::size_t p) noexcept
     {

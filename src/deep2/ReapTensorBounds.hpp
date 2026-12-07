@@ -30,6 +30,8 @@ inline bool LayerIndex(std::string_view name,uint32_t& layer) noexcept {
     if(name.substr(0,4)!="blk.")return false;
     const auto end=name.find('.',4);
     if(end==std::string_view::npos||end==4||end+1==name.size())return false;
+    // Canonical layer IDs must not alias (blk.01 and blk.1).
+    if(end>5 && name[4]=='0')return false;
     uint32_t n=0;
     for(size_t i=4;i<end;++i){
         const char c=name[i];if(c<'0'||c>'9')return false;

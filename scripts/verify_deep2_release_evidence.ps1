@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $errors = [System.Collections.Generic.List[string]]::new()
 
 try {
-    if ($ExpectedCommitSha -and ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or $ExpectedCommitSha -match '^0+$')) {
+    if ($ExpectedCommitSha -cnotmatch '^[0-9a-fA-F]{40}$' -or $ExpectedCommitSha -match '^0+$') {
         throw 'expected source revision must be a full 40-character SHA'
     }
     if (-not (Test-Path -LiteralPath $Manifest -PathType Leaf)) {
@@ -70,6 +70,13 @@ try {
             }
             $item = Get-Item -LiteralPath $artifactPath
             if ($item.Length -le 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'empty or redirected receipt artifact' }
+            if ($null -ne $receipt.PSObject.Properties['artifact_bytes']) {
+                $declaredBytes = [string]$receipt.artifact_bytes
+                if ($declaredBytes -cnotmatch '^(0|[1-9][0-9]*)$' -or
+                    [uint64]$declaredBytes -ne [uint64]$item.Length) {
+                    throw 'receipt artifact byte count mismatch'
+                }
+            }
             $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
             if ($actualHash -ine $expectedHash) {
                 throw 'receipt artifact hash mismatch'
