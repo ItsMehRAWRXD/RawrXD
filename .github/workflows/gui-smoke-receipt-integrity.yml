@@ -1,5 +1,11 @@
 name: GUI smoke receipt integrity contracts
 on:
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'scripts/closure/verify_gui_smoke_receipt.py'
+      - 'tests/closure_wave/test_gui_smoke_receipt.py'
+      - '.github/workflows/gui-smoke-receipt-integrity.yml'
   pull_request:
     paths:
       - 'scripts/closure/verify_gui_smoke_receipt.py'
