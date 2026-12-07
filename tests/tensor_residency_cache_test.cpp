@@ -114,8 +114,28 @@ int main() {
         ok &= check(diag.accounting_errors == 0,
                     "resident accounting remains exact");
 
-        cache.clear();
-        ok &= check(cache.resident_count() == 0, "clear releases unpinned mappings");
+        // An explicit clear() must refuse to unmap active borrows.
+        // The pointer remains valid and the cache can be cleared once the
+        // final lease has been released.
+        auto* clearPinned = cache.acquire(0, 0, 32);
+        ok &= check(clearPinned != nullptr, "map a tensor for clear safety");
+        if (clearPinned) {
+            const uint64_t before = cache.resident_bytes();
+            ok &= check(!cache.try_clear(), "try_clear refuses a pinned mapping");
+            cache.clear();
+            ok &= check(cache.resident_bytes() == before,
+                        "void clear does not force-unmap an active lease");
+            ok &= check(*static_cast<const char*>(clearPinned->data) == 'A',
+                        "pinned bytes remain readable after refused clear");
+            ok &= check(cache.diagnostics().clear_rejections == 2,
+                        "two explicit pinned clear attempts are counted");
+            cache.release(clearPinned);
+        }
+        ok &= check(cache.try_clear(), "explicit clear succeeds after release");
+        ok &= check(cache.resident_count() == 0,
+                    "clear releases all unpinned mappings");
+        ok &= check(cache.resident_bytes() == 0,
+                    "clear resets mapped-byte accounting");
     }
 
     {
@@ -131,6 +151,28 @@ int main() {
                     "invalid page-size config normalizes to host alignment");
         normalized.release(mapping);
     }
+
+#if !defined(_WIN32)
+    {
+        gguf_shard_cache::TensorResidencyCache::Config undersized_page;
+        undersized_page.page_size = 16;  // power of two, but not an OS page
+        undersized_page.max_active = 1;
+        undersized_page.max_resident_bytes = 256 * 1024;
+        gguf_shard_cache::TensorResidencyCache normalized(undersized_page);
+        ok &= check(normalized.register_shard(0, path.string()),
+                    "undersized page config still registers shard");
+        // 65569 aligns to 65568 at a 16-byte boundary: mmap would fail.
+        // Normalization to the actual OS page must make this valid.
+        auto* mapping = normalized.acquire(0, 65569, 8);
+        ok &= check(mapping != nullptr,
+                    "undersized power-of-two page normalizes to host page");
+        if (mapping) {
+            ok &= check(*static_cast<const char*>(mapping->data) == 'B',
+                        "normalized mmap returns exact tensor offset");
+            normalized.release(mapping);
+        }
+    }
+#endif
 
     std::error_code ec;
     std::filesystem::remove(path, ec);
