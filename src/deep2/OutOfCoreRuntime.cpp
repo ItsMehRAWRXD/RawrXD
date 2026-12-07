@@ -27,12 +27,13 @@ void OutOfCoreRuntime::setBackend(std::shared_ptr<ExecutionBackend> backend) {
 void OutOfCoreRuntime::registerTensor(const TensorDescriptor& descriptor) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!descriptor.size || descriptor.name.empty() || !fitsRamLocked(descriptor.size) || nextTensorId_ == 0) return;
-    TensorId id = nextTensorId_++;
+    TensorId id = nextTensorId_;
     TensorEntry entry;
     entry.descriptor = descriptor;
     entry.descriptor.id = id;
     entry.residency = Residency::RAM;
     if (!tensors_.emplace(id, std::move(entry)).second) return;
+    ++nextTensorId_;
     ramUsed_ += descriptor.size;
 }
 
@@ -93,15 +94,18 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
     entry.tensor = tensor;
     entry.kind = kind;
     entry.offset = offset;
-    if (data && size > 0) {
+    try {
         entry.data.assign(static_cast<const uint8_t*>(data),
                           static_cast<const uint8_t*>(data) + size);
-    }
+    } catch (...) { return 0; }
     entry.enabled = true;
     const auto id=entry.id;
-    auto inserted=patches_.emplace(id,std::move(entry));
-    if(!inserted.second)return 0;
-
+    decltype(patches_)::iterator insertedIt;
+    try {
+        const auto inserted=patches_.emplace(id,std::move(entry));
+        if(!inserted.second)return 0;
+        insertedIt=inserted.first;
+    } catch (...) { return 0; }
     // Apply patch to tensor data if present
     auto tit = tensors_.find(tensor);
     if (tit != tensors_.end()) {
@@ -110,7 +114,9 @@ PatchId OutOfCoreRuntime::installPatch(TensorId tensor, PatchKind kind,
             try { tdata.resize(offset + size); } catch (...) { patches_.erase(id);return 0; }
         }
         if (data && size > 0) {
-            std::memcpy(tdata.data() + offset, data, size);
+            // The caller's source can alias the tensor being resized above.
+            // Copy from the stable patch-owned bytes, not from a dangling view.
+            std::memcpy(tdata.data() + offset, insertedIt->second.data.data(), size);
         }
     }
 
