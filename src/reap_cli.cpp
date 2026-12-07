@@ -2652,7 +2652,17 @@ static int selfContained(int argc, char** argv) {
             // per-tensor Encoder retained every encoded block until the tensor
             // finished, so peak payload memory scaled with tensor size.
             Deep2::ReapSelf::Encoder blockEncoder;
-            blockEncoder.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
+            try {
+                blockEncoder.encodeBlock(buffer.data(), static_cast<uint32_t>(chunk));
+            } catch (const std::bad_alloc&) {
+                std::cerr << "REAP_SELFCONTAINED_BLOCK_ALLOCATION_FAILED tensor=" << name
+                          << " decoded_bytes=" << chunk << "\\n";
+                return 5;
+            } catch (const std::exception& ex) {
+                std::cerr << "REAP_SELFCONTAINED_BLOCK_ENCODING_FAILED tensor=" << name
+                          << " detail=" << ex.what() << "\\n";
+                return 5;
+            }
             if (blockEncoder.records.size() != 1 ||
                 blockEncoder.records[0].decodedBytes != chunk ||
                 blockEncoder.records[0].payloadOffset > blockEncoder.payload.size() ||
