@@ -2207,7 +2207,7 @@ public:
             const char* v = std::getenv("RAWRXD_REAPSELF_GPU_ENTROPY_BATCH");
             return !(v && v[0] == '0' && v[1] == '\0');
         }();
-        if (gpuDecoderBatch_ && (batchEntropyEnabled || !gpuDecoderAsync_)) {
+        if (gpuDecoderBatch_ && (!gpuDecoderAsync_ || (batchEntropyEnabled && !memoryless_))) {
             uint64_t stagingBytes=0;
             for(const auto& item:items){
                 const auto& r=item.record;
@@ -2221,7 +2221,20 @@ public:
             if(items.size()>(UINT64_MAX-stagingBytes)/perItem) return false;
             stagingBytes+=uint64_t(items.size())*perItem;
             ScratchLease staging(*this,stagingBytes);
-            if(!staging){ releaseAcquired(); return false; }
+            if(!staging){
+                // A range-wide staging reservation may exceed the budget even
+                // though each individual record fits. Resolve one at a time.
+                if (!gpuDecoderAsync_) return false;
+                for (const Item& item : items) {
+                    int lease = -1;
+                    if (!decodeIntoDevice(item.index, lease) || lease < 0) {
+                        releaseAcquired();
+                        return false;
+                    }
+                    out.push_back({lease, item.record.logicalOffset, item.record.decodedBytes});
+                }
+                return true;
+            }
             std::vector<std::vector<uint8_t>> encoded;
             std::vector<size_t> decodedBytes;
             try { encoded.reserve(items.size()); decodedBytes.reserve(items.size()); }
