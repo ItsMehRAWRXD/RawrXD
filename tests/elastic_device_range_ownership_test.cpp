@@ -1,6 +1,8 @@
 #include "deep2/ElasticResidencyManager.hpp"
 
 #include <cstdint>
+#include <atomic>
+#include <thread>
 #include <iostream>
 #include <limits>
 #include <unordered_set>
@@ -141,6 +143,34 @@ int main() {
                 "release range retires backend device leases");
     ok &= check(backend.outstanding() == 0 && backend.released() == 5,
                 "all native device leases retired exactly once");
+
+    // Two callers racing to release a single native range must not each
+    // retire the same device spans. Exactly one ownership transfer wins.
+    Deep2::ElasticResidencyManager::RangeHandle raced{};
+    ok &= check(manager.AcquireRange(request, raced) ==
+                    Deep2::ElasticResidencyManager::AcquireStatus::Ready,
+                "acquire range for concurrent retirement");
+    std::atomic<unsigned> ready{0};
+    std::atomic<bool> go{false};
+    bool releasedA = false;
+    bool releasedB = false;
+    const auto releaseAtOnce = [&](bool& result) {
+        ready.fetch_add(1, std::memory_order_release);
+        while (!go.load(std::memory_order_acquire))
+            std::this_thread::yield();
+        result = manager.ReleaseRange(raced.leaseId);
+    };
+    std::thread a(releaseAtOnce, std::ref(releasedA));
+    std::thread b(releaseAtOnce, std::ref(releasedB));
+    while (ready.load(std::memory_order_acquire) != 2)
+        std::this_thread::yield();
+    go.store(true, std::memory_order_release);
+    a.join();
+    b.join();
+    ok &= check(releasedA != releasedB,
+                "concurrent double release has exactly one winner");
+    ok &= check(backend.outstanding() == 0 && backend.released() == 7,
+                "concurrent retirement releases each native lease once");
 
     manager.Shutdown();
     Deep2::ElasticResidencyManager::RangeHandle after{};
