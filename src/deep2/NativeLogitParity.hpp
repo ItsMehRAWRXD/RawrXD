@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
+#include <limits>
 #include <vector>
 
 namespace RawrXD::Deep2::Parity {
@@ -48,6 +49,7 @@ inline bool ValidThresholds(const Thresholds& t, std::size_t vocabulary) noexcep
 }
 
 inline std::vector<std::size_t> TopK(const std::vector<float>& values, std::size_t k) {
+    if (std::any_of(values.begin(), values.end(), [](float v) { return !std::isfinite(v); })) return {};
     k = std::min(k, values.size());
     std::vector<std::size_t> ids(values.size());
     std::iota(ids.begin(), ids.end(), std::size_t{0});
@@ -61,6 +63,7 @@ inline std::vector<std::size_t> TopK(const std::vector<float>& values, std::size
 }
 
 inline double LogSumExp(const std::vector<float>& values) {
+    if (values.empty()) return -std::numeric_limits<double>::infinity();
     const double maximum = *std::max_element(values.begin(), values.end());
     double sum = 0.0;
     for (float value : values) sum += std::exp(static_cast<double>(value) - maximum);
@@ -130,11 +133,17 @@ inline Result Compare(const std::vector<float>& reference,
         }
     }
 
-    const double logZA = LogSumExp(reference);
-    const double logZB = LogSumExp(candidate);
+    const double maxA = *std::max_element(reference.begin(), reference.end());
+    const double maxB = *std::max_element(candidate.begin(), candidate.end());
+    double sumExpA = 0.0, sumExpB = 0.0;
     for (std::size_t i = 0; i < result.count; ++i) {
-        const double logP = static_cast<double>(reference[i]) - logZA;
-        const double logQ = static_cast<double>(candidate[i]) - logZB;
+        sumExpA += std::exp(static_cast<double>(reference[i]) - maxA);
+        sumExpB += std::exp(static_cast<double>(candidate[i]) - maxB);
+    }
+    const double logZA = std::log(sumExpA), logZB = std::log(sumExpB);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        const double logP = (static_cast<double>(reference[i]) - maxA) - logZA;
+        const double logQ = (static_cast<double>(candidate[i]) - maxB) - logZB;
         result.kl += std::exp(logP) * (logP - logQ);
     }
     if (!std::isfinite(result.rms) || !std::isfinite(result.cosine) ||
