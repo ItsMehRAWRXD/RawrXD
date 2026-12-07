@@ -128,7 +128,7 @@ bool OutOfCoreRuntime::removePatch(PatchId id) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=patches_.find(id);if(it==patches_.end())return false;
     auto t=tensors_.find(it->second.tensor);
-    if(t==tensors_.end()||!t->second.fileBacked)return patches_.erase(id)>0;
+    if(t==tensors_.end()||!t->second.fileBacked)return false;
     const auto tensor=it->second.tensor;
     const bool previous=it->second.enabled;
     it->second.enabled=false;
@@ -144,14 +144,14 @@ bool OutOfCoreRuntime::setPatchEnabled(PatchId id, bool enabled) {
         return false;
     }
     if(it->second.enabled==enabled)return true;
+    const auto tensor=tensors_.find(it->second.tensor);
+    // The legacy in-memory tensor has no immutable base snapshot.
+    // Toggling a patch cannot truthfully restore those original bytes.
+    if(tensor==tensors_.end()||!tensor->second.fileBacked)return false;
     const bool previous=it->second.enabled;
     it->second.enabled=enabled;
-    const auto tensor=tensors_.find(it->second.tensor);
-    if(tensor!=tensors_.end()&&tensor->second.fileBacked){
-        try { if(restoreFileTensorLocked(tensor->first))return true; } catch (...) {}
-        it->second.enabled=previous;return false;
-    }
-    return true;
+    try { if(restoreFileTensorLocked(tensor->first))return true; } catch (...) {}
+    it->second.enabled=previous;return false;
 }
 
 bool OutOfCoreRuntime::reapplyPatches(TensorId id) {
@@ -160,7 +160,9 @@ bool OutOfCoreRuntime::reapplyPatches(TensorId id) {
     if (tit == tensors_.end()) {
         return false;
     }
-    if(tit->second.fileBacked)return restoreFileTensorLocked(id);
+    if(tit->second.fileBacked) {
+        try { return restoreFileTensorLocked(id); } catch (...) { return false; }
+    }
     auto& tdata = tit->second.data;
     // No immutable base snapshot is stored by the legacy patch API.
     // Replaying onto zeroes silently destroys unpatched weights; reject
