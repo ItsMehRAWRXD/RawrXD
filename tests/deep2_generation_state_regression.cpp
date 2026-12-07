@@ -1,0 +1,38 @@
+#include "deep2/Deep2GenerationState.hpp"
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+
+int main() {
+    using rawrxd::deep2::DecodeState;
+    using rawrxd::deep2::KVCachePosition;
+    int fail = 0;
+    auto check = [&](bool v, const char* name) {
+        if (!v) {std::fprintf(stderr, "FAIL %s\n", name); ++fail;}
+    };
+    DecodeState d{};
+    check(!d.initialized && d.currentPosition() == 0, "initial state inert");
+    check(!d.tryAdvance(7), "reject advance before begin");
+    d.advance(8);
+    check(d.currentToken() == 0 && d.currentPosition() == 0, "void advance before begin inert");
+    d.begin(4, 100);
+    check(d.initialized && d.currentToken() == 100 && d.currentPosition() == 4, "begin");
+    check(d.tryAdvance(101), "valid advance");
+    check(d.currentToken() == 101 && d.currentPosition() == 5, "increment exactly once");
+    const auto limit = (std::numeric_limits<std::size_t>::max)();
+    d.begin(limit, 99);
+    check(!d.tryAdvance(102), "reject position overflow");
+    check(d.currentToken() == 99 && d.currentPosition() == limit, "overflow leaves decode state intact");
+
+    KVCachePosition kv{};
+    check(kv.set(0), "zero position is valid");
+    check(kv.position == 0 && kv.keyCount == 1, "first key at zero");
+    check(kv.set(23), "nonzero cache position accepted");
+    check(kv.keyCount == 24, "cache key count");
+    check(!kv.set(limit), "reject maximum position");
+    check(kv.position == 23 && kv.keyCount == 24, "failed cache set retains prior state");
+    check(kv.set(limit - 1), "last representable cache position");
+    check(kv.keyCount == limit, "last representable key count");
+    std::printf("DEEP2_GENERATION_STATE_FAIL=%d\n", fail);
+    return fail ? 1 : 0;
+}
