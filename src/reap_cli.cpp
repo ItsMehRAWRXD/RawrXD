@@ -2598,6 +2598,11 @@ static int selfContained(int argc, char** argv) {
             if (totalDecoded > UINT64_MAX - chunk) { std::cerr << "REAP_DECODED_SIZE_OVERFLOW\\n"; return 4; }
             totalDecoded += chunk;
         }
+        if (enc.records.size() > UINT32_MAX ||
+            records.size() > static_cast<size_t>(UINT32_MAX) - enc.records.size()) {
+            std::cerr << "REAP_SELFCONTAINED_RECORD_COUNT_LIMIT\n";
+            return 4;
+        }
         if (!enc.payload.empty()) {
             out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
             out.write(reinterpret_cast<const char*>(enc.payload.data()), static_cast<std::streamsize>(enc.payload.size()));
@@ -2628,7 +2633,16 @@ static int selfContained(int argc, char** argv) {
         put64(t.blockStart);
         put64(t.blockCount);
     }
-    // Write records.
+    // Write records. The wire format stores a 32-bit record count.
+    if (records.size() > UINT32_MAX) {
+        std::cerr << "REAP_SELFCONTAINED_RECORD_COUNT_LIMIT\n";
+        return 4;
+    }
+    // Ensure the payload position is representable by the stream API.
+    if (payloadBytes > static_cast<uint64_t>((std::numeric_limits<std::streamoff>::max)())) {
+        std::cerr << "REAP_SELFCONTAINED_PAYLOAD_OFFSET_LIMIT\n";
+        return 4;
+    }
     out.seekp(payloadStart + static_cast<std::streamoff>(payloadBytes));
     put32(static_cast<uint32_t>(records.size()));
     for (const auto& r : records) {
