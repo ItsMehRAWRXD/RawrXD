@@ -262,6 +262,23 @@ public:
         return true;
     }
 
+    // A mandatory demand can awaken an absent identity. Admission is an
+    // accounting reservation, not proof that reconstruction has completed.
+    enum class DemandSignal { Inverse, Predictive, Mandatory };
+    enum class DemandAction { Dormant, Retain, Resolve, Backpressure, Quarantined };
+    DemandAction evaluateDemand(const BlockId& id, DemandSignal signal) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end())
+            return signal == DemandSignal::Inverse ? DemandAction::Dormant : DemandAction::Resolve;
+        const auto& e = it->second;
+        if (e.device >= 0 && devices_[e.device].quarantined)
+            return DemandAction::Quarantined;
+        if (e.refcount || e.pending || signal != DemandSignal::Inverse)
+            return DemandAction::Retain;
+        return DemandAction::Dormant;
+    }
+
     size_t residentBytes() const {
         std::lock_guard<std::mutex> lk(mu_);
         size_t b = 0; for (auto& kv : resident_) b += kv.second.bytes; return b;
