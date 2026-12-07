@@ -118,3 +118,8 @@ add_test(NAME tokenizer_roundtrip_regression COMMAND tokenizer_roundtrip_regress
 add_executable(model_provenance_regression model_provenance_regression.cpp)
 target_include_directories(model_provenance_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
 add_test(NAME model_provenance_regression COMMAND model_provenance_regression)
+
+# Fail-closed local stream completion: no fabricated Complete on cancellation.
+add_executable(deep2_stream_completion_regression deep2_stream_completion_regression.cpp)
+target_include_directories(deep2_stream_completion_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+add_test(NAME deep2_stream_completion_regression COMMAND deep2_stream_completion_regression)
