@@ -12,7 +12,8 @@ int main() {
         if (!success) { std::fprintf(stderr, "FAIL: %s\n", label); passed = false; }
     };
     ElasticResidencyConfig cfg{};
-    cfg.suppressHostVramMoves = true;
+    // Passive Vulkan mode intentionally refuses AcquireTensor; exercise the active CPU manager.
+    cfg.suppressHostVramMoves = false;
     cfg.useGhostCache = false;
     std::array<unsigned char, 64> data{};
     data.fill(0x5a);
@@ -56,8 +57,16 @@ int main() {
               "GPU unbind does not revoke an outstanding lease");
         check(manager.GetPlannedGpu("placement-guard") == 1,
               "rejected mutation preserves plan");
+        check(manager.ValidateLease("placement-guard", lease.generation),
+              "live lease validates against backing");
+        check(!manager.ReleaseTensorLease("placement-guard", lease.generation ^ 1u),
+              "stale generation cannot release live lease");
+        check(manager.ValidateLease("placement-guard", lease.generation),
+              "stale release preserves live lease");
         check(manager.ReleaseTensorLease("placement-guard", lease.generation),
               "release owned lease");
+        check(!manager.ValidateLease("placement-guard", lease.generation),
+              "released final lease no longer validates");
         check(!manager.ReleaseTensorLease("placement-guard", lease.generation),
               "reject duplicate retirement");
     }
