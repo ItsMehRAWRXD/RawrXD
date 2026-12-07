@@ -540,6 +540,7 @@ void* GGUFServerHotpatch::attachToModelMemory(const QString& modelPath)
     m_modelPath = modelPath;
     m_tensorOffsets = offsets;
     m_tensorSizes = sizes;
+    ++m_modelGeneration;
     qInfo() << "[GGUFServerHotpatch] Attached model buffer:" << modelPath << "(" << size
             << "bytes," << m_tensorOffsets.size() << "indexed tensors)";
     return m_modelData.data();
@@ -556,6 +557,7 @@ PatchResult GGUFServerHotpatch::detachFromModelMemory()
     m_tensorOffsets.clear();
     m_tensorSizes.clear();
     m_tensorDependencies.clear();
+    ++m_modelGeneration;
     qInfo() << "[GGUFServerHotpatch] Detached from model memory";
     return PatchResult::ok("Detached successfully");
 }
