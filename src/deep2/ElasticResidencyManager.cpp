@@ -690,33 +690,28 @@ bool ElasticResidencyManager::IsLeasePinned(const std::string& name) const {
 
 bool ElasticResidencyManager::ReleaseTensorLease(const std::string& name,
                                                  uint32_t generation) {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    const uint32_t live = t->generation.load();
-    if (live != generation) {
-        // Stale lease: the mapping this handle named is gone. Refuse the
-        // release and record it � the counter must NOT be decremented.
-        t->staleLeaseRejected.fetch_add(1);
-        telemetry_.staleLeaseRejected.fetch_add(1);
-        if (cbOnStaleLease_) cbOnStaleLease_();
-        return false;
-    }
-
-    // Decrement the pin for the live mapping, saturating at zero so a
-    // double-release can never underflow the counter into "pinned forever".
-    uint32_t cur = t->leaseCount.load();
-    for (;;) {
-        if (cur == 0) {
-            // No live pin to release for this generation. Not an error for a
-            // caller that already released via the plain path, but it must not
-            // be able to make the counter negative.
-            t->staleLeaseRejected.fetch_add(1);
-            telemetry_.staleLeaseRejected.fetch_add(1);
-            return false;
+    bool stale = false;
+    {
+        // Match the generation and retire its pin under the same lock used by
+        // acquisition/eviction. Reading generation outside this lock could
+        // decrement the pin that belongs to a newer mapping.
+        std::lock_guard<std::mutex> lock(tensorsMutex_);
+        const auto it = tensors_.find(name);
+        if (it == tensors_.end() || !it->second) return false;
+        auto& t = *it->second;
+        if (t.generation.load(std::memory_order_acquire) == generation &&
+            t.leasedGeneration.load(std::memory_order_acquire) == generation &&
+            t.leaseCount.load(std::memory_order_acquire) != 0) {
+            t.leaseCount.fetch_sub(1, std::memory_order_acq_rel);
+            return true;
         }
-        if (t->leaseCount.compare_exchange_weak(cur, cur - 1)) return true;
+        t.staleLeaseRejected.fetch_add(1, std::memory_order_relaxed);
+        telemetry_.staleLeaseRejected.fetch_add(1, std::memory_order_relaxed);
+        stale = true;
     }
+    // Observers may reenter this manager. Never call them under tensorsMutex_.
+    if (stale && cbOnStaleLease_) cbOnStaleLease_();
+    return false;
 }
 
 void ElasticResidencyManager::PrefetchForCpu(const std::string& name,
