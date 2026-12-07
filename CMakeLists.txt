@@ -8298,3 +8298,31 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+# Explicit build prerequisites for the REAP runtime regression group.
+add_custom_target(reap_runtime_regressions
+    COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure -C "$<CONFIG>"
+        -R "^(reap[_-]|rawr[_-]reap[_-]|hexmag_reap_live_fail_closed)"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" USES_TERMINAL VERBATIM)
+foreach(_reap_runtime_target IN ITEMS
+    reap_cpu_capture_test
+    reap_visit_schedule_test
+    reap_partial_loop_graph_test
+    reap_canonical_ir_test
+    reap_graph_compile_test
+    rawr-reap-cli-contract-test
+    rawr-reap-expert-layout-test
+    rawr-reap-execution-seal-test
+    rawr-reap-runtime-plan-test
+    rawr-reap-autofit-policy-test
+    rawr-reap-autofit-ir-test
+    hexmag-reap-live-test
+    reap-moe-transform-test
+    reap_gguf_independent_reader_test
+    reap-floor-audit
+    reap_activation_score reap_activation_score_fixture reap_selection_plan
+    reap_logit_quality reap_tensor_bounds_test reap_production_contracts rawr-reap)
+    if(TARGET ${_reap_runtime_target})
+        add_dependencies(reap_runtime_regressions ${_reap_runtime_target})
+    endif()
+endforeach()
