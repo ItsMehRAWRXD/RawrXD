@@ -157,6 +157,36 @@ Source closure; unresolved externals; CMake closure; GCC; Clang; MSVC Release; c
 
 **Status:** PENDING; no target is counted PASS from roadmap text alone.
 
+## Wave 4 source continuation — three additional code fixes per ledger
+
+**Count semantics:** these are 18 newly committed *implementation fixes*, not 18 more certified 15-item milestone closures. The original 90 milestone statuses above remain unchanged until their acceptance requirements are fully met. Existing unresolved gates such as GPU entropy parity, Q4_K lm_head parity, SSM convolution, single-residency-owner architecture, and complete IDE execution are still open.
+
+| Ledger | New fix 1 | New fix 2 | New fix 3 | Test/acceptance progress |
+|---|---|---|---|---|
+| REAPSELF | RS-W4-1 Validate exact ordered device-span coverage before assembly (`35fc056d`) | RS-W4-2 Unique retirement of failed GPU assembly inputs (`fd6dd1d7`) | RS-W4-3 Refuse invalid multi-fragment assembled lease alias (`00330fec`) | Device lease and assembly ownership source checks; GPU parity NOT RUN |
+| DEEP2 | D-W4-1 Refuse execution counters for unowned layers (`44e80740`) | D-W4-2 Distinguish CPU from completed GPU dispatch evidence (`371ce6d4`) | D-W4-3 Require real per-slot GPU receipts for full GPU-layer coverage (`5980d333`) | Regression `97320b53`; full-vector Q4_K parity still BLOCKED |
+| BEACONISM | B-W4-1 Validate active generation, live pin, backing allocation (`b274b267`) | B-W4-2 Preserve active-lease, transfer and policy-pinned Hot mappings (`55e58c69`) | B-W4-3 Avoid recursive mutex deadlock in bulk eviction (`69fc3c9d`) | Regression `24187421`; authoritative owner unification remains PENDING |
+| ORIGINAL_ARCH | A-W4-1 Forward-entry ordering required before attention witness (`62137777`) | A-W4-2 Invalid architecture enum rejected (`b30a8fbc`) | A-W4-3 Recurrent witness requires safe started forward (`efe56426`) | Regression `df977515`; model matrix numerical parity PENDING |
+| EXPANDED_IDE | I-W4-1 Profile-scoped recent-files history (`cf203cec`) | I-W4-2 Limit file reads to supported streamsize (`8340786e`) | I-W4-3 Exclusive temp-save ownership plus flush/atomic replace (`591b3e03`) | Windows/MSVC and native IDE execution NOT VERIFIED |
+| PRODUCTION_RELEASE | P-W4-1 Require real standalone runtime assets and visible CLI help (`6c019a32`) | P-W4-2 Refuse post-deploy verification on failed/no deployment (`2b007528`) | P-W4-3 Remove fabricated test, benchmark and Linux artifact claims (`60933be9`) | Independent release acceptance and real deployment PENDING |
+
+### Controlling Phase 0 blockers retained
+
+1. **B-01:** Designate one authoritative residency owner across REAPSELF/Deep2/Beaconism, reconcile leases and budgets. Current source patches do not prove exclusive ownership.
+2. **R-01:** Capture the exact CPU/GPU entropy comparison on the actual corpus and repair per-block divergence. No 566/566 parity receipt exists from this wave.
+3. **D-01:** Compare all Q4_K lm_head vocabulary logits against scalar CPU reference and correct GPU reduction. No full-vector numerical parity receipt exists from this wave.
+4. **AMD device loss:** Vulkan MoE/SSM must prove safe execution on the user's target adapters before production certification.
+
+### Additional 3 × 15 kicker milestones
+
+**Kicker Batch 4 / #46–60 — integration (15):** package loader, one residency owner, RAM budget, VRAM budget, entropy→GPU zero-copy, stable package identity, descriptor lease, KV residency, expert prefetch, expert eviction, multi-GPU placement, cancellation, device-loss quarantine, memoryless inference, unified telemetry.
+
+**Kicker Batch 5 / #61–75 — correctness (15):** tensor geometry, artifact hashes, package bounds, OOM recovery, data races, generation leases, lock hierarchy, GPU fences, fail-closed errors, fallback accounting, request cancellation, atomic publishing, crash recovery, config validation, reproducibility.
+
+**Kicker Batch 6 / #76–90 — acceptance (15):** source completion, unresolved externals, CMake, GCC, Clang, MSVC Release, full CTest, byte-exact REAPSELF, GPU entropy parity, Deep2 full-vector parity, AMD dual GPU, fault-pressure stress, sustained inference, clean package-only installation, reproducible signed receipt.
+
+**Current source receipts:** 18 source patch units in Wave 3 + 18 source patch units in Wave 4 = **36 implementation changes** on this PR. These are not additive to the 90 milestone statuses. Executable build, CTest, launcher and AMD GPU parity gates remain **NOT VERIFIED** until run receipts are observed.
+
 ## Aggregate and acceptance status
 
 | Ledger | Source committed | Pending | Verified PASS in this run |
