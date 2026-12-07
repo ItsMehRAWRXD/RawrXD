@@ -492,6 +492,19 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             emit8(mnem.rfind("add",0)==0?(b8?0x00:0x01):mnem.rfind("sub",0)==0?(b8?0x28:0x29):mnem.rfind("and",0)==0?(b8?0x20:0x21):mnem.rfind("or",0)==0?(b8?0x08:0x09):mnem.rfind("xor",0)==0?(b8?0x30:0x31):mnem.rfind("cmp",0)==0?(b8?0x38:0x39):0x85);
             emit8(static_cast<uint8_t>(0xC0|((r&7)<<3)|(d&7)));continue;
         }
+
+        if (mnem == "test_r8" || mnem == "inc_r8" || mnem == "dec_r8" || mnem == "movzx64_8" ||
+            mnem == "movzx64_16" || mnem == "movsx64_8" || mnem == "movsx64_16" || mnem == "xchg_r8" ||
+            mnem == "xchg_r16" || mnem == "xchg_r32" || mnem == "adc_r32" || mnem == "sbb_r32" ||
+            mnem == "adc_r16" || mnem == "sbb_r16" || mnem == "adc_r8") {
+            size_t c=rest.find(',');int d=regId(c==std::string::npos?rest:rest.substr(0,c));if(d<0){errorMsg=mnem+": bad reg";return false;}
+            if(mnem=="inc_r8"||mnem=="dec_r8"){uint8_t rex=static_cast<uint8_t>(0x40|(d>=8?1:0));if(d>=4)emit8(rex);emit8(0xFE);emit8(static_cast<uint8_t>(0xC0|((mnem=="dec_r8"?1:0)<<3)|(d&7)));continue;}
+            if(c==std::string::npos){errorMsg=mnem+": missing ','";return false;}int r=regId(rest.substr(c+1));if(r<0){errorMsg=mnem+": bad reg";return false;}
+            bool w16=mnem.find("_r16")!=std::string::npos;if(w16)emit8(0x66);bool wide=mnem.find("64")!=std::string::npos;uint8_t rex=static_cast<uint8_t>((wide?0x48:0x40)|(r>=8?1:0)|(d>=8?4:0));if(wide||rex!=0x40||mnem.find("_r8")!=std::string::npos&&(d>=4||r>=4))emit8(rex);
+            if(mnem.rfind("movzx",0)==0||mnem.rfind("movsx",0)==0){emit8(0x0F);emit8(mnem.rfind("movzx",0)==0?(mnem.find("_16")!=std::string::npos?0xB7:0xB6):(mnem.find("_16")!=std::string::npos?0xBF:0xBE));}
+            else emit8(mnem.rfind("xchg",0)==0?(mnem.find("_r8")!=std::string::npos?0x86:0x87):mnem.rfind("adc",0)==0?(mnem.find("_r8")!=std::string::npos?0x10:0x11):mnem.find("_r8")!=std::string::npos?0x18:0x19);
+            emit8(static_cast<uint8_t>(0xC0|((d&7)<<3)|(r&7)));continue;
+        }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -886,6 +899,19 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             bool b8=mnem.find("_r8")!=std::string::npos;
             emit8(mnem.rfind("add",0)==0?(b8?0x00:0x01):mnem.rfind("sub",0)==0?(b8?0x28:0x29):mnem.rfind("and",0)==0?(b8?0x20:0x21):mnem.rfind("or",0)==0?(b8?0x08:0x09):mnem.rfind("xor",0)==0?(b8?0x30:0x31):mnem.rfind("cmp",0)==0?(b8?0x38:0x39):0x85);
             emit8(static_cast<uint8_t>(0xC0|((r&7)<<3)|(d&7)));continue;
+        }
+
+        if (mnem=="test_r8" || mnem=="inc_r8" || mnem=="dec_r8" || mnem=="movzx64_8" ||
+            mnem=="movzx64_16" || mnem=="movsx64_8" || mnem=="movsx64_16" || mnem=="xchg_r8" ||
+            mnem=="xchg_r16" || mnem=="xchg_r32" || mnem=="adc_r32" || mnem=="sbb_r32" ||
+            mnem=="adc_r16" || mnem=="sbb_r16" || mnem=="adc_r8"){
+            size_t c=rest.find(',');int d=regId(c==std::string::npos?rest:rest.substr(0,c));if(d<0){errorMsg=mnem+": bad reg";return false;}
+            if(mnem=="inc_r8"||mnem=="dec_r8"){uint8_t rex=static_cast<uint8_t>(0x40|(d>=8?1:0));if(d>=4)emit8(rex);emit8(0xFE);emit8(static_cast<uint8_t>(0xC0|((mnem=="dec_r8"?1:0)<<3)|(d&7)));continue;}
+            if(c==std::string::npos){errorMsg=mnem+": missing ','";return false;}int r=regId(rest.substr(c+1));if(r<0){errorMsg=mnem+": bad reg";return false;}
+            bool w16=mnem.find("_r16")!=std::string::npos;if(w16)emit8(0x66);bool wide=mnem.find("64")!=std::string::npos;uint8_t rex=static_cast<uint8_t>((wide?0x48:0x40)|(r>=8?1:0)|(d>=8?4:0));if(wide||rex!=0x40||mnem.find("_r8")!=std::string::npos&&(d>=4||r>=4))emit8(rex);
+            if(mnem.rfind("movzx",0)==0||mnem.rfind("movsx",0)==0){emit8(0x0F);emit8(mnem.rfind("movzx",0)==0?(mnem.find("_16")!=std::string::npos?0xB7:0xB6):(mnem.find("_16")!=std::string::npos?0xBF:0xBE));}
+            else emit8(mnem.rfind("xchg",0)==0?(mnem.find("_r8")!=std::string::npos?0x86:0x87):mnem.rfind("adc",0)==0?(mnem.find("_r8")!=std::string::npos?0x10:0x11):mnem.find("_r8")!=std::string::npos?0x18:0x19);
+            emit8(static_cast<uint8_t>(0xC0|((d&7)<<3)|(r&7)));continue;
         }
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
