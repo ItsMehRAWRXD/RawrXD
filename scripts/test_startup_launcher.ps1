@@ -21,7 +21,7 @@ try {
     & $launcher -BuildDir $tmp -Mode cli -Arguments @('/c','exit','29')
     if ($LASTEXITCODE -ne 29) { throw "CLI exit was not propagated: $LASTEXITCODE" }
     # Exercise the documented batch entry point in an isolated repository layout.
-    $batchRoot = Join-Path $tmp 'batch-fixture'
+    $batchRoot = Join-Path $tmp 'batch fixture with spaces'
     New-Item -ItemType Directory -Path $batchRoot | Out-Null
     $batch = Join-Path $batchRoot 'Launch_RawrXD_IDE.bat'
     Copy-Item -LiteralPath (Join-Path $root 'Launch_RawrXD_IDE.bat') -Destination $batch
@@ -60,6 +60,7 @@ try {
     & $batch /c exit 47
     if ($LASTEXITCODE -ne 47) { throw 'Clang batch launcher resolution failed' }
     Write-Host 'RAWRXD_BATCH_LAUNCHER_ASSERTIONS=8'
+    Write-Host 'RAWRXD_BATCH_CHECKOUT_SPACES=EXERCISED'
     Write-Host 'RAWRXD_STARTUP_LAUNCHER=PASS'
     exit 0
 } finally {
