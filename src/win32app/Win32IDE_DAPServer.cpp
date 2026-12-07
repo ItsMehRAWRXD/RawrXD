@@ -239,15 +239,10 @@ void Win32IDE_DAPServer::stopServer()
     }
     if (m_serverThread.joinable())
     {
-        if (m_serverThread.get_id() == std::this_thread::get_id())
-        {
-            m_serverThread.detach();
-        }
-        else
-        {
-            m_serverThread.join();
-        }
+        if (m_serverThread.get_id() == std::this_thread::get_id()) m_serverThread.detach();
+        else m_serverThread.join();
     }
+    WSACleanup();
 }
 
 bool Win32IDE_DAPServer::isRunning() const
