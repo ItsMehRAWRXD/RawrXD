@@ -173,6 +173,7 @@ bool FusedLayerKernel::HasValidWeights() const noexcept {
 void FusedLayerKernel::ReleaseWeights() noexcept {
     w_qkv_.clear(); w_attn_out_.clear(); w_ffn_gate_.clear(); w_ffn_up_.clear();
     w_ffn_down_.clear(); w_router_.clear(); w_experts_.clear(); w_lm_head_.clear();
+    w_embed_.clear();
     g_loaded_identity.store(0);
 }
 
@@ -198,10 +199,10 @@ bool FusedLayerKernel::LoadWeights(const FusedLayerWeightsView& w) {
         catch (...) { return false; }
         return true;
     };
-    std::vector<float> qkv, ao, fg, fu, fd, rt, ex, lm;
+    std::vector<float> qkv, ao, fg, fu, fd, rt, ex, lm, emb;
     if (!copy(w.qkv, qkv) || !copy(w.attn_out, ao) || !copy(w.ffn_gate, fg) ||
         !copy(w.ffn_up, fu) || !copy(w.ffn_down, fd) || !copy(w.router, rt) ||
-        !copy(w.experts, ex) || !copy(w.lm_head, lm))
+        !copy(w.experts, ex) || !copy(w.lm_head, lm) || !copy(w.embed, emb))
         return false;  // existing weights preserved (transactional)
 
     // Commit.
@@ -209,6 +210,7 @@ bool FusedLayerKernel::LoadWeights(const FusedLayerWeightsView& w) {
     w_ffn_gate_ = std::move(fg); w_ffn_up_ = std::move(fu);
     w_ffn_down_ = std::move(fd); w_router_ = std::move(rt);
     w_experts_ = std::move(ex); w_lm_head_ = std::move(lm);
+    w_embed_ = std::move(emb);
     g_loaded_identity.store(w.model_identity);
     return true;
 }
@@ -345,6 +347,41 @@ void FusedLayerKernel::MoEFused(const float* input, float* output) noexcept {
             output[o] += prob[e] * down;
         }
     }
+}
+
+// ---- FusedLayerKernel: complete single-token forward (212.3d.2) -----------
+bool FusedLayerKernel::ForwardStep(uint32_t token_id, uint32_t seq_pos,
+                                   float* output_logits, uint32_t vocab_size) noexcept {
+    if (!output_logits || vocab_size == 0 || !HasValidWeights() ||
+        w_embed_.empty() || w_lm_head_.empty())
+        return false;
+    const uint32_t H = cfg_.hidden_dim;
+    const size_t embed_vocab = w_embed_.size() / H;
+    if (token_id >= embed_vocab) return false;  // token-ID bounds
+    const float* emb = w_embed_.data() + static_cast<size_t>(token_id) * H;
+    if (scratch_attn_.size() < H) scratch_attn_.resize(H);
+    if (scratch_hidden_.size() < H) scratch_hidden_.resize(H);
+    if (scratch_q_.size() < H) scratch_q_.resize(H);
+    // Attention + residual.
+    AttentionFused(emb, seq_pos, scratch_attn_.data());
+    for (uint32_t h = 0; h < H; ++h) scratch_hidden_[h] = emb[h] + scratch_attn_[h];
+    // FFN / MoE.
+    if (cfg_.use_moe) MoEFused(scratch_hidden_.data(), scratch_q_.data());
+    else              FfnFused(scratch_hidden_.data(), scratch_q_.data());
+    // FFN residual.
+    for (uint32_t h = 0; h < H; ++h) scratch_hidden_[h] += scratch_q_[h];
+    // LM head projection → logits.
+    const uint32_t lv = (std::min)(vocab_size,
+        static_cast<uint32_t>(w_lm_head_.size() / H));
+    for (uint32_t v = 0; v < lv; ++v) {
+        const float* row = w_lm_head_.data() + static_cast<size_t>(v) * H;
+        float acc = 0.0f;
+        for (uint32_t h = 0; h < H; ++h) acc += row[h] * scratch_hidden_[h];
+        output_logits[v] = acc;
+    }
+    for (uint32_t v = lv; v < vocab_size; ++v) output_logits[v] = 0.0f;
+    RecordTokenGenerated(0);
+    return true;
 }
 
 } // namespace Deep2

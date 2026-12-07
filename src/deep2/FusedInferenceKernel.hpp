@@ -162,6 +162,7 @@ public:
         FusedLayerWeightView router;     // [hidden, num_experts]
         FusedLayerWeightView experts;    // [num_experts, hidden, intermediate]
         FusedLayerWeightView lm_head;    // [vocab, hidden] (optional)
+        FusedLayerWeightView embed;      // [vocab, hidden] input token embeddings
         uint64_t model_identity = 0;
     };
 
@@ -238,6 +239,7 @@ private:
     std::vector<float> w_router_;    // [hidden_dim][num_experts]
     std::vector<float> w_experts_;   // [num_experts][hidden_dim][intermediate_dim]
     std::vector<float> w_lm_head_;   // [vocab_size][hidden_dim], lazily built
+    std::vector<float> w_embed_;     // [vocab_size][hidden_dim] input embeddings
 
     // KV cache: [seq][kv_head][head_dim]
     std::vector<float> k_cache_;
