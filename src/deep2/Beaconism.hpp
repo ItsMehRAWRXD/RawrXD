@@ -41,7 +41,11 @@ struct BeaconLedger {
     void set(const char* key, const char* value) {
         // Emit() is a line-oriented evidence protocol. Forbid all C0/DEL
         // controls and separator-injected names, not just newline variants.
-        if (!validField(key, true) || !validField(value, false)) {
+        if (!validField(key, true) || !validField(value, false) ||
+            std::strncmp(key, "BEACON_LEDGER_", 14) == 0 ||
+            std::strncmp(key, "BEACONISM_FINDINGS_", 19) == 0) {
+            // These names are emitted by the attestation protocol itself.
+            // Callers cannot forge/overwrite their integrity or footer lines.
             invalidInput = true;
             return;
         }
