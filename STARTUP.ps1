@@ -75,6 +75,25 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
         }
         $candidate = (Resolve-Path -LiteralPath $candidate).ProviderPath
         if ($ResolveOnly) { Write-Output $candidate; exit 0 }
+        # ResolveOnly can inspect historical fixtures. Real launch MUST reject
+        # truncated or non-PE files instead of passing their path to Windows.
+        try {
+            if ($selected.Length -lt 512) { throw 'truncated executable' }
+            $stream=[IO.File]::Open($candidate,[IO.FileMode]::Open,
+                                    [IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
+            try {
+                $magic=[byte[]]::new(2)
+                if ($stream.Read($magic,0,2) -ne 2 -or
+                    $magic[0] -ne 0x4d -or $magic[1] -ne 0x5a) {
+                    throw 'invalid DOS executable signature'
+                }
+            } finally {
+                $stream.Dispose()
+            }
+        } catch {
+            [Console]::Error.WriteLine("Invalid RawrXD binary: $candidate : $($_.Exception.Message)")
+            exit 3
+        }
         Write-Host "RAWRXD_LAUNCH_MODE=$Mode"
         Write-Host "RAWRXD_LAUNCH_EXECUTABLE=$candidate"
         Push-Location -LiteralPath $root
