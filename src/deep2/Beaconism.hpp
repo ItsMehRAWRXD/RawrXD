@@ -28,13 +28,20 @@ struct BeaconLedger {
 
     BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
+    static bool validField(const char* value, bool keyField) noexcept {
+        if (!value || (keyField && !*value)) return false;
+        for (const unsigned char* p =
+                 reinterpret_cast<const unsigned char*>(value); *p; ++p) {
+            if (*p < 0x20 || *p == 0x7f || (keyField && *p == '='))
+                return false;
+        }
+        return true;
+    }
+
     void set(const char* key, const char* value) {
-        // Ledger emission is line-oriented. Never admit caller-controlled
-        // newlines or separator characters that could forge another receipt key.
-        if (!key || !*key || !value ||
-            std::strchr(key, '=') || std::strchr(key, '\n') ||
-            std::strchr(key, '\r') || std::strchr(value, '\n') ||
-            std::strchr(value, '\r')) {
+        // Emit() is a line-oriented evidence protocol. Forbid all C0/DEL
+        // controls and separator-injected names, not just newline variants.
+        if (!validField(key, true) || !validField(value, false)) {
             invalidInput = true;
             return;
         }
