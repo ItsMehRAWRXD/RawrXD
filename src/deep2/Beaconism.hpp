@@ -23,11 +23,13 @@ struct BeaconKV {
 struct BeaconLedger {
     BeaconKV kv[256];
     uint32_t count;
+    bool overflow;
+    bool invalidInput;
 
-    BeaconLedger() : count(0) {}
+    BeaconLedger() : count(0), overflow(false), invalidInput(false) {}
 
     void set(const char* key, const char* value) {
-        if (!key || !value) return;
+        if (!key || !*key || !value) { invalidInput = true; return; }
 
         for (uint32_t i = 0; i < count; ++i) {
             if (std::strcmp(kv[i].key, key) == 0) {
@@ -40,6 +42,8 @@ struct BeaconLedger {
             kv[count].key = key;
             kv[count].value = value;
             ++count;
+        } else {
+            overflow = true;
         }
     }
 
@@ -621,6 +625,8 @@ static inline void RawrValidateQKVSharedXLaw(const BeaconLedger& l, BeaconReport
 }
 
 static inline void RawrEvaluateBeaconism(const BeaconLedger& l, BeaconReport& r) {
+    if (l.overflow) r.illegalValue("LEDGER_OVERFLOW", "BEACON_LEDGER", "COMPLETE", "ledger capacity exceeded");
+    if (l.invalidInput) r.illegalValue("LEDGER_INVALID_INPUT", "BEACON_LEDGER", "VALID", "invalid ledger key or value");
     RawrValidateMountLaw(l, r);
     RawrValidateProductLaw(l, r);
     RawrValidatePerformanceLaw(l, r);
