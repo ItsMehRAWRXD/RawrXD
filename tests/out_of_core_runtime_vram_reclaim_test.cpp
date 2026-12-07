@@ -61,12 +61,14 @@ int main() {
 
     auto tightStorage = std::make_shared<MemoryStorage>(1024);
     if (!tightStorage->write(128, data.data(), data.size())) return fail("tight-seed");
-    OutOfCoreRuntime tight(tightStorage, 128, 128);
+    OutOfCoreRuntime tight(tightStorage, 192, 128);
     tight.setBackend(std::make_shared<FakeGPU>());
     d.id = 8; d.storageOffset = 128;
     tight.registerTensor(d);
+    TensorDescriptor filler; filler.id = 9; filler.name = "ram-pressure"; filler.size = 64; filler.residency = Residency::RAM;
+    tight.registerTensor(filler);
     if (!tight.acquire(8, Backend::GPU).valid()) return fail("tight-gpu-acquire");
-    if (tight.freeRAMBytes() != 128 || tight.ramUsed() != 0) return fail("tight-ram-accounting");
+    if (tight.freeRAMBytes() != 64 || tight.ramUsed() != 64) return fail("tight-ram-accounting");
     if (tight.reclaimVRAM(128) != 128) return fail("nvme-spill-bytes");
     if (!tight.hasTensor(8) || tight.residency(8) != Residency::NVMe) return fail("nvme-spill-tier");
     if (tight.vramUsed() != 0 || tight.ramUsed() != 0) return fail("nvme-spill-accounting");
