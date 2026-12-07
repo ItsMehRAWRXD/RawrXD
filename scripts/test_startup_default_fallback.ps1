@@ -36,6 +36,16 @@ try {
     if ($LASTEXITCODE -ne 2) { throw 'explicit BuildDir improperly searched historical fallback' }
     $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -BuildDir (Join-Path $fixtureRoot 'absent')
     if ($LASTEXITCODE -ne 2) { throw 'absent explicit BuildDir was admitted' }
+    $legacy = Join-Path $fixtureRoot 'build_ide/bin/Release/RawrXD-Win32IDE.exe'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $legacy) -Force | Out-Null
+    [IO.File]::WriteAllText($legacy, 'resolution-only')
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $native) { throw 'native fallback priority changed' }
+    Remove-Item -LiteralPath $native
+    $actual = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide
+    if ($LASTEXITCODE -ne 0 -or ($actual -join '').Trim() -ne $legacy) { throw 'historical build_ide fallback failed' }
+    $null = & $hostExe -NoProfile -File $launcher -ResolveOnly -Mode ide -BuildDir $explicit
+    if ($LASTEXITCODE -ne 2) { throw 'explicit build root leaked historical build_ide fallback' }
     Write-Host 'STARTUP_DEFAULT_FALLBACK=PASS'
     exit 0
 } finally {
