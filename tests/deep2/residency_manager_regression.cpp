@@ -910,7 +910,62 @@ static void pinned_budget_recovery_contract() {
           "PIN_BUDGET shutdown has no outstanding leases");
 }
 
+
+// Drain barrier: shutdown must deny synchronous admissions while joining a worker.
+static void shutdown_admission_barrier() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg; cfg.maxResidentBytes = src.size();
+    check(m.Initialize(cfg), "DRAIN initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "DRAIN register");
+
+    std::promise<void> entered, unblock;
+    auto enteredFuture = entered.get_future();
+    auto unblockFuture = unblock.get_future().share();
+    std::atomic<bool> first{true};
+    m.SetCounterCallbacks([&](size_t) {
+        if (first.exchange(false)) {
+            entered.set_value();
+            unblockFuture.wait();
+        }
+    }, {}, {}, {}, {}, {}, {});
+
+    check(m.PrefetchAsync("a"), "DRAIN prefetch admitted");
+    const bool workerEntered =
+        enteredFuture.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    check(workerEntered, "DRAIN observer reached");
+    if (!workerEntered) {
+        unblock.set_value();
+        return;
+    }
+
+    std::thread shutdownThread([&] { m.Shutdown(); });
+    bool rejectedDuringDrain = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < deadline) {
+        auto probe = m.AcquireLease("a");
+        if (!probe.valid()) {
+            rejectedDuringDrain = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(rejectedDuringDrain, "DRAIN synchronous acquisition refused during shutdown");
+    if (rejectedDuringDrain)
+        check(!m.PrefetchAsync("a"), "DRAIN asynchronous prefetch refused");
+    unblock.set_value();
+    shutdownThread.join();
+
+    check(m.GetActiveLeaseCount() == 0 && m.GetCurrentResidentBytes() == 0 &&
+          m.GetRegisteredTensorCount() == 0, "DRAIN shutdown empties owned state");
+    check(m.Initialize(cfg), "DRAIN restart opens admission");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "DRAIN restart registers");
+    auto lease = m.AcquireLease("a");
+    check(lease.valid(), "DRAIN restart admits fresh lease");
+}
+
 int main() {
+    shutdown_admission_barrier();
     pinned_budget_recovery_contract();
     sustained_residency_contract();
     prefetch_coalescing_contract();
