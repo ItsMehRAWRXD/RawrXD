@@ -534,6 +534,16 @@ void ElasticResidencyManager::ReleaseFromCpu(const std::string& name) {
     if (it == tensors_.end() || !it->second) return;
     auto t = it->second;
 
+    // Staging may be borrowed by an active compute lease or an in-flight
+    // dequant/transfer. Do not free it until both owners have retired.
+    // A stale-generation pin is still treated conservatively: never reclaim
+    // while any lease counter is nonzero.
+    if (t->leaseCount.load(std::memory_order_acquire) != 0 ||
+        t->inFlightOps.load(std::memory_order_acquire) != 0) {
+        telemetry_.evictionLeaseSkips.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+
     // Release CPU-side staging buffer and reclaim RAM. The native quantized
     // compressedData is retained so the tensor can be re-staged without a
     // NVMe reload. State returns to WarmCompressed so the next AcquireForCpu
