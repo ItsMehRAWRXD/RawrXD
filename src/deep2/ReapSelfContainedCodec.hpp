@@ -1315,7 +1315,13 @@ public:
                 }
                 return covered==rangeEnd;
             };
-            if(!walk(false)||!walk(true)){if(error.empty())error="REAPSELF memoryless range failed";return false;}
+            if(!walk(false)||!walk(true)){
+                // Never let callers mistake a partially reconstructed tensor
+                // range for successfully decoded model weights.
+                std::memset(out,0,static_cast<size_t>(bytes));
+                if(error.empty())error="REAPSELF memoryless range failed";
+                return false;
+            }
             return true;
         }
         for (auto it = firstIt; it != recordOrder_.end(); ++it) {
