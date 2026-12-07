@@ -144,6 +144,26 @@ public:
         enforceBudgetsLocked();
     }
 
+    bool setPendingGeneration(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end() || !generation || it->second.generation != generation ||
+            !it->second.refcount || it->second.pending) return false;
+        if (it->second.device >= 0 && devices_[it->second.device].quarantined) return false;
+        it->second.pending = true;
+        return true;
+    }
+
+    bool completeGeneration(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end() || !generation || it->second.generation != generation ||
+            !it->second.pending) return false;
+        it->second.pending = false;
+        enforceBudgetsLocked();
+        return true;
+    }
+
     // G11/G12: release; evict from VRAM/RAM when refcount hits 0, not pending,
     // and under pressure.
     void release(const BlockId& id) {
