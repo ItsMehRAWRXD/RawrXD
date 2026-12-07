@@ -163,6 +163,13 @@ jobs:
           }
       
 
+      - name: Verify real launcher-selected native PE
+        if: matrix.config == 'Release' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/test_real_launcher_binary.ps1 -BuildDir "build_${{ matrix.config }}_${{ matrix.arch }}" -Arch x64 -Mode ide
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload Build Artifact
         if: matrix.config == 'Release'
         uses: actions/upload-artifact@v4
