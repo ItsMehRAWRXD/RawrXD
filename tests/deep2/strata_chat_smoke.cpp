@@ -1,6 +1,7 @@
 #include "deep2/strata_chat.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -35,6 +36,7 @@ int main(int argc, char** argv) {
     session.Finalise(); const auto st = session.Stats(); const auto& tk = RawrXD::Deep2::Universal::GetTokenizer(); std::string out; for (uint32_t id : ids) { if (id < tk.tokens.size()) { std::string p = tk.tokens[id]; std::string norm; for (size_t k=0;k<p.size();++k){ if ((unsigned char)p[k]==0xE2 && k+2<p.size() && (unsigned char)p[k+1]==0x96 && (unsigned char)p[k+2]==0x81){ norm += " "; k+=2; } else norm += p[k]; } out += norm; } }
     std::printf("STRATA_SMOKE prompt=%zu generated=%d gpuCalls=%llu nonFinite=%zu text=%s\n",
                 prompt.size(), steps, (unsigned long long)st.gpuCalls, st.nonFiniteLogits, out.c_str());
-    std::printf("STRATA_SMOKE_%s\n", steps > 0 ? "PASS" : "FAIL");
-    return steps > 0 ? 0 : 1;
+    const bool passed = maxSteps > 0 && steps == maxSteps && st.nonFiniteLogits == 0;
+    std::printf("STRATA_SMOKE_%s\n", passed ? "PASS" : "FAIL");
+    return passed ? 0 : 1;
 }
