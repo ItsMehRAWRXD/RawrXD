@@ -307,13 +307,29 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         if (!backend || !backend->HasNativeDeviceAcquisition())
             return AcquireStatus::Failed;
         std::vector<vwa::IPhysicalBackend::DeviceSpan> spans;
-        const bool acquired = backend->ReadDeviceSpans(
-            tensor->shardId, absoluteOffset, request.byteLength, spans);
+        // A provider may return the same owned lease in multiple spans.
+        // Unwind every *distinct* native lease exactly once, including on an
+        // exception or a partially completed physical read.
+        const auto retireSpans = [&]() {
+            for (size_t i = 0; i < spans.size(); ++i) {
+                const int id = spans[i].lease;
+                if (id < 0) continue;
+                bool seen = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (spans[j].lease == id) { seen = true; break; }
+                if (!seen) backend->ReleaseDeviceLease(id);
+            }
+        };
+        bool acquired = false;
+        try {
+            acquired = backend->ReadDeviceSpans(
+                tensor->shardId, absoluteOffset, request.byteLength, spans);
+        } catch (...) {
+            retireSpans();
+            return AcquireStatus::Failed;
+        }
         if (!acquired || spans.empty()) {
-            // Backends may have produced a partial owned span set before
-            // reporting failure. Release anything already acquired.
-            for (const auto& span : spans)
-                if (span.lease >= 0) backend->ReleaseDeviceLease(span.lease);
+            retireSpans();
             return AcquireStatus::Failed;
         }
         const uint64_t lease = nextRangeLease_.fetch_add(1, std::memory_order_relaxed);
@@ -321,9 +337,11 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
         owned.bytes = static_cast<size_t>(request.byteLength);
         owned.storageDomain = StorageDomain::Device;
         owned.backend = backend;
-        owned.deviceLeases.reserve(spans.size());
 
         try {
+            // Allocate only after entering the catch boundary, otherwise a
+            // bad_alloc between backend acquisition and publication leaks VRAM.
+            owned.deviceLeases.reserve(spans.size());
             out.leaseId = lease;
             out.cpuPtr = nullptr;
             out.storageDomain = StorageDomain::Device;
@@ -331,8 +349,15 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
             out.byteOffset = request.byteOffset;
             out.byteLength = request.byteLength;
             out.deviceSpans.reserve(spans.size());
-            for (const auto& s : spans) {
-                if (s.lease < 0) throw std::runtime_error("invalid device lease");
+            for (size_t i = 0; i < spans.size(); ++i) {
+                const auto& s = spans[i];
+                if (s.lease < 0 || s.decodedBytes == 0 ||
+                    s.logicalOffset > std::numeric_limits<uint64_t>::max() - s.decodedBytes)
+                    throw std::runtime_error("invalid device span geometry");
+                for (size_t j = 0; j < i; ++j) {
+                    if (spans[j].lease == s.lease)
+                        throw std::runtime_error("duplicate native device lease");
+                }
                 DeviceSpanRef r;
                 r.lease = s.lease;
                 r.logicalOffset = s.logicalOffset;
@@ -347,8 +372,7 @@ ElasticResidencyManager::AcquireRange(const RangeRequest& request, RangeHandle& 
             if (!rangeLeases_.emplace(lease, std::move(owned)).second)
                 throw std::runtime_error("duplicate device range lease");
         } catch (...) {
-            for (const auto& s : spans)
-                if (s.lease >= 0) backend->ReleaseDeviceLease(s.lease);
+            retireSpans();
             out = {};
             return AcquireStatus::Failed;
         }
