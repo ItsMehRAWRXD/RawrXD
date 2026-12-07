@@ -1057,7 +1057,8 @@ public:
             error="REAPSELF record directory budget exceeded";close();return false;
         }
         directoryUsed += recordStorage;
-        records_.resize(static_cast<size_t>(recordCount_));
+        try { records_.resize(static_cast<size_t>(recordCount_)); }
+        catch (...) { error="REAPSELF record directory allocation failed";close();return false; }
         if (!seekFile(file_, recordStart_)) { error = "REAPSELF record directory seek failed"; close(); return false; }
         for (uint64_t i = 0; i < recordCount_; ++i) {
             Record& r = records_[static_cast<size_t>(i)];
@@ -1109,7 +1110,8 @@ public:
         }
         directoryUsed += tensorRangeScratchBytes;
         std::vector<std::pair<uint64_t,uint64_t>> tensorBlockRanges;
-        tensorBlockRanges.reserve(tensors_.size());
+        try { tensorBlockRanges.reserve(tensors_.size()); }
+        catch (...) { error="REAPSELF tensor-range allocation failed";close();return false; }
         for(const auto& t:tensors_){
             if(t.blockStart>recordCount_||t.blockCount>recordCount_-t.blockStart){
                 error="REAPSELF tensor block range invalid";close();return false;
@@ -1132,7 +1134,8 @@ public:
         }
         // recordStorage above reserves both Record objects and the uint64_t
         // logical-order index, so do not charge the index a second time.
-        recordOrder_.resize(static_cast<size_t>(recordCount_));
+        try { recordOrder_.resize(static_cast<size_t>(recordCount_)); }
+        catch (...) { error="REAPSELF logical-order allocation failed";close();return false; }
         std::iota(recordOrder_.begin(), recordOrder_.end(), uint64_t{0});
         std::sort(recordOrder_.begin(), recordOrder_.end(),
                   [&](uint64_t a, uint64_t b) {
