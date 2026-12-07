@@ -5465,18 +5465,23 @@ endif()
 # target_link_libraries(rawrxd_test_pid PRIVATE wbemuuid pdh)
 # set_target_properties(rawrxd_test_pid PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-if(FALSE) # Disabled until headers exist
+if(WIN32)
 # Native Win32 IDE executable (no Qt dependencies)
 add_executable(RawrXD-IDE WIN32
     src/ide_main.cpp
     src/ide_window.cpp
 )
 
-target_include_directories(RawrXD-IDE PRIVATE include)
+target_include_directories(RawrXD-IDE PRIVATE include ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(RawrXD-IDE PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+    target_compile_options(RawrXD-IDE PRIVATE /EHsc)
+endif()
 target_link_libraries(RawrXD-IDE PRIVATE 
     comctl32 
     comdlg32 
     shell32
+    user32 gdi32 winhttp ole32 oleaut32 uuid
 )
 
 set_target_properties(RawrXD-IDE PROPERTIES 
