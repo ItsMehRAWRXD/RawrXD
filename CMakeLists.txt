@@ -6742,6 +6742,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
     add_test(NAME q8k_byte_parity COMMAND q8k_parity_tool --blocks 8 --seed 12345)
     add_test(NAME quant_parity_cert COMMAND quant_parity_cert --blocks 8 --seed 12345)
     add_test(NAME kquant_dot_parity COMMAND kquant_dot_parity)
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        add_executable(reap_weight_eight_test src/deep2/test_reap_weight_eight.cpp src/deep2/reap_weight_eight.asm)
+        add_test(NAME reap_weight_eight COMMAND reap_weight_eight_test)
+    endif()
     # LTT proof gate: reuse the production Q4_K/Q8_K reference and kernel
     # path rather than maintaining a second platform-specific Vulkan harness.
     add_test(NAME ltt_q4k_gemv_proof COMMAND kquant_dot_parity)
