@@ -24,6 +24,17 @@ int main() {
     scheduler.forgetPackagePrediction(7);
     check(scheduler.recordAccess({7,100})==0,"unloaded package no stale trace");
     check(scheduler.recordAccess({7,101})==102,"new model trace independent");
+    check(scheduler.speculativeHistoryEntries()>0, "normal prediction retains bounded history");
+    scheduler.setMemorylessAccessTracking(true);
+    check(scheduler.memorylessAccessTracking(), "memoryless tracking enabled");
+    check(scheduler.speculativeHistoryEntries()==0, "memoryless switch clears prior access history");
+    for (uint64_t i=0;i<1000;++i) {
+        check(scheduler.recordAccess({7,i})==0, "memoryless request cannot predict");
+    }
+    check(scheduler.speculativeHistoryEntries()==0, "memoryless never persists token trace");
+    scheduler.setMemorylessAccessTracking(false);
+    check(scheduler.recordAccess({7,5})==0, "tracking reenable starts without stale trace");
+    check(scheduler.recordAccess({7,6})==7, "tracking reenable learns fresh sequence");
     check(scheduler.hostResidentBytes()==0,"speculation never reserves RAM");
     check(scheduler.heartbeat({7,101})==ResidencyScheduler::HeartbeatState::Vegetative,
           "prediction never creates a resident allocation");
