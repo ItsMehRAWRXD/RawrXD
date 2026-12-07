@@ -520,6 +520,13 @@ void* GGUFServerHotpatch::attachToModelMemory(const QString& modelPath)
 PatchResult GGUFServerHotpatch::detachFromModelMemory()
 {
     QMutexLocker locker(&m_mutex);
+    if (m_modelData.isEmpty() && m_modelPath.isEmpty())
+        return PatchResult::error(8000, "No model is attached");
+    m_modelData.clear();
+    m_modelData.squeeze();
+    m_modelPath.clear();
+    m_tensorOffsets.clear();
+    m_tensorDependencies.clear();
     qInfo() << "[GGUFServerHotpatch] Detached from model memory";
     return PatchResult::ok("Detached successfully");
 }
