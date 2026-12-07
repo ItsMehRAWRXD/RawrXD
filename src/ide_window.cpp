@@ -1614,17 +1614,23 @@ void IDEWindow::OnCloseTab(int tabIndex)
         }
     }
     
-    // Remove tab
-    TabCtrl_DeleteItem(hTabControl_, tabIndex);
+    // Keep the active document selected when closing an unrelated tab.
+    const bool wasActive=activeTabId_==tabId;
+    if(!TabCtrl_DeleteItem(hTabControl_, tabIndex))return;
     openTabs_.erase(tabId);
+    if(wasActive)activeTabId_=-1;
     
     // If no tabs left, create a new one
     int tabCount = TabCtrl_GetItemCount(hTabControl_);
     if (tabCount == 0) {
         CreateNewTab(L"Untitled", L"");
     } else {
+        if(!wasActive){
+            for(int i=0;i<tabCount;++i){TCITEMW item={};item.mask=TCIF_PARAM;
+                if(TabCtrl_GetItem(hTabControl_,i,&item)&&static_cast<int>(item.lParam)==activeTabId_){TabCtrl_SetCurSel(hTabControl_,i);return;}}
+        }
         // Switch to adjacent tab
-        int newIndex = (tabIndex > 0) ? tabIndex - 1 : 0;
+        int newIndex = (std::min)(tabCount-1,(tabIndex > 0) ? tabIndex - 1 : 0);
         TabCtrl_SetCurSel(hTabControl_, newIndex);
         OnSwitchTab(newIndex);
     }
