@@ -105,5 +105,59 @@ class ClosureEvidenceTest(unittest.TestCase):
             validator.check_evidence(validator.inventory(ledger()),
                 {'source_sha': SHA, 'targets': {'03.01': record}}, SHA)
 
+
+    def record_for(self, batch, include_binary=True, include_hardware=True):
+        gates = {}
+        for gate in validator.POLICY[batch]:
+            proof = {'result': 'PASS', 'source_sha': SHA, 'receipt_uri': 'ci/run'}
+            if gate in validator.ARTIFACT_GATES | validator.HARDWARE_GATES and include_binary:
+                proof['binary_sha256'] = 'c' * 64
+            if gate in validator.HARDWARE_GATES and include_hardware:
+                proof['device_ids'] = ['AMD Radeon AI PRO R9700', 'AMD RX 7800 XT']
+                proof['hardware_receipt_sha256'] = 'd' * 64
+            gates[gate] = proof
+        return dict(status='CERTIFIED', commit_sha=SHA, test='hardware',
+                    test_result='PASS', receipt_sha=SHA, receipt_uri='ci/run',
+                    required_gates=list(gates), gates=gates)
+
+    def test_beaconism_requires_hardware_identity(self):
+        record = self.record_for(3, include_hardware=False)
+        with self.assertRaisesRegex(ValueError, 'hardware identity'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'03.01': record}}, SHA)
+
+    def test_gpu_certification_requires_binary_sha256(self):
+        record = self.record_for(2, include_binary=False)
+        with self.assertRaisesRegex(ValueError, 'binary SHA-256'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'02.01': record}}, SHA)
+
+    def test_hardware_evidence_requires_receipt_digest(self):
+        record = self.record_for(3)
+        del record['gates']['amd_hardware']['hardware_receipt_sha256']
+        with self.assertRaisesRegex(ValueError, 'hardware receipt digest'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'03.01': record}}, SHA)
+
+    def test_hardware_device_ids_cannot_repeat(self):
+        record = self.record_for(3)
+        record['gates']['amd_hardware']['device_ids'] = ['R9700', 'R9700']
+        with self.assertRaisesRegex(ValueError, 'hardware identity'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'03.01': record}}, SHA)
+
+    def test_gui_certification_requires_executable_digest(self):
+        record = self.record_for(5)
+        record['gates']['native_gui'].pop('binary_sha256')
+        with self.assertRaisesRegex(ValueError, 'binary SHA-256'):
+            validator.check_evidence(validator.inventory(ledger()),
+                {'source_sha': SHA, 'targets': {'05.01': record}}, SHA)
+
+    def test_source_bound_gpu_receipt_schema_accepts_complete_record(self):
+        checked = ledger().replace('- [ ] **03.01**', '- [x] **03.01**')
+        record = self.record_for(3)
+        self.assertEqual(validator.check_evidence(validator.inventory(checked),
+            {'source_sha': SHA, 'targets': {'03.01': record}}, SHA), ['03.01'])
+
 if __name__ == '__main__':
     unittest.main()
