@@ -116,6 +116,21 @@ public:
     std::size_t enforcePressureTargets();
     bool automaticEviction() const;
     void setAutomaticEviction(bool enabled);
+    std::size_t freeRAMBytes() const;
+    std::size_t freeVRAMBytes() const;
+    bool admit(TensorId id, Backend backend) const;
+    bool prefetchNext(TensorId current, Backend backend);
+    std::size_t prefetchAfter(TensorId id, std::size_t count, Backend backend);
+    TensorId nextTensor(TensorId current) const;
+    TensorId previousTensor(TensorId current) const;
+    std::vector<TensorId> orderedTensorIds() const;
+    std::vector<TensorId> dirtyTensorIds() const;
+    std::vector<TensorId> cleanTensorIds() const;
+    std::size_t dirtyResidentBytes(Residency tier) const;
+    std::size_t cleanResidentBytes(Residency tier) const;
+    bool ensureRAM(TensorId id);
+    bool ensureVRAM(TensorId id);
+    bool ensureNVMe(TensorId id);
 
     // Chamber (SM0-DSP) integration
     ChamberResult evaluateChamber(const float* hidden_state, size_t dim);
