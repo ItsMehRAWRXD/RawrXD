@@ -71,13 +71,14 @@ def inspect(repo, base, head, peers, expected=None):
         details.append({'ref': peer, 'sha': peer_sha, 'common_ancestor': shared_ancestor,
                         'overlap': sorted(proposed & peer_changes),
                         'changed_file_count': len(peer_changes)})
-    # Re-read leased refs after all comparisons; reject changes during analysis.
-    # This is only an inspection-window guarantee, not an atomic remote merge lock.
-    for ref, sha in expected.items():
-        selected = base if ref == 'base' else head if ref == 'head' else ref
+    # Re-read EVERY inspected ref, not only explicit --expect-sha leases.
+    # Otherwise the normal invocation could issue a stale, apparently clean
+    # overlap report while a parallel worker moves production or a PR head.
+    # This bounds the inspection window; it is NOT an atomic remote merge lock.
+    for alias, selected in [('base', base), ('head', head)] + [(p, p) for p in peers]:
         current = git(repo, 'rev-parse', '--verify', selected + '^{commit}')
-        if current != sha:
-            raise ValueError('Moving ref during inspection: ' + ref)
+        if current != actual[alias]:
+            raise ValueError('Moving ref during inspection: ' + alias)
     return {'base': base_sha, 'head': head_sha, 'merge_base': merge_base,
             'head_is_up_to_date': merge_base == base_sha,
             'head_already_upstream': head_already_upstream,
