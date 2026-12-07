@@ -1501,9 +1501,15 @@ private:
             std::shared_ptr<Block> block;
             bool ok = false;
             bool decodedThisIdentity = false;
-            if (readRecord(i, r)) {
-                block = std::make_shared<Block>(r.decodedBytes);
-                ok = decodeInto(i, block->data(), block->size(), 0);
+            try {
+                if (readRecord(i, r) && r.decodedBytes) {
+                    block = std::make_shared<Block>(r.decodedBytes);
+                    ok = decodeInto(i, block->data(), block->size(), 0);
+                }
+            } catch (...) {
+                // Always reach single-flight completion and wake joiners.
+                ok = false;
+                block.reset();
             }
             {
                 std::lock_guard<std::mutex> lock(cacheMutex_);
