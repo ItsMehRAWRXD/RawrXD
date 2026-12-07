@@ -278,14 +278,12 @@ bool VulkanCompute::DispatchGEMVFusedQ4KT(const void* packed, size_t bytes,
     if (packed == nullptr || input == nullptr || output == nullptr) return false;
     if (rows == 0 || cols == 0 || bytes == 0) return false;
 
-    Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
-    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
-    if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
-        out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        if (backend_->ForwardArenaInitialized()) return false;
-        const uint32_t width = (std::max)(rows, cols);
-        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
-    }
+    if (static_cast<uint64_t>(cols) * sizeof(float) > SIZE_MAX ||
+        static_cast<uint64_t>(rows) * sizeof(float) > SIZE_MAX) return false;
+    if (!EnsureGemvActDevice(static_cast<size_t>(cols) * sizeof(float),
+                             static_cast<size_t>(rows) * sizeof(float))) return false;
+    auto& in = backend_->ArenaNormed();
+    auto& out = backend_->ArenaResidual();
     if (!backend_->UploadVector(in, input, cols)) return false;
     if (!backend_->DispatchGemvQ4KBatch(packed, bytes, in, out, rows, cols, 1)) {
         return false;
