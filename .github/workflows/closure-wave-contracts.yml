@@ -139,7 +139,7 @@ jobs:
             $file = (Resolve-Path -LiteralPath $script).ProviderPath
             [System.Management.Automation.Language.Parser]::ParseFile(
               $file, [ref]$tokens, [ref]$parseErrors) | Out-Null
-            if (@($parseErrors).Count -gt 0) {
+            if ($null -ne $parseErrors -and $parseErrors.Count -gt 0) {
               throw ("PowerShell parse failure in " + $script + ": " +
                 ($parseErrors | ForEach-Object { $_.Message } | Out-String))
             }
