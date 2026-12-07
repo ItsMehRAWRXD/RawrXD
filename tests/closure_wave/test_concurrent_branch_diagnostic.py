@@ -72,6 +72,58 @@ class GitOverlapTest(unittest.TestCase):
         self.assertEqual(report['peers'][0]['overlap'], ['tensor owner.txt'])
 
 
+    def test_moving_base_during_inspection_rejected_without_explicit_lease(self):
+        # A normal read-only invocation must never certify stale comparisons.
+        from unittest.mock import patch
+        real_git = module.git
+        seen = 0
+
+        def moving(*args):
+            nonlocal seen
+            if len(args) >= 4 and args[1:4] == ('rev-parse', '--verify', 'base^{commit}'):
+                seen += 1
+                if seen == 2:
+                    return '0' * 40
+            return real_git(*args)
+
+        with patch.object(module, 'git', side_effect=moving):
+            with self.assertRaisesRegex(ValueError, 'Moving ref during inspection: base'):
+                module.inspect(self.repo, 'base', 'proposed', [])
+
+    def test_moving_peer_during_inspection_rejected_without_explicit_lease(self):
+        from unittest.mock import patch
+        real_git = module.git
+        seen = 0
+
+        def moving(*args):
+            nonlocal seen
+            if len(args) >= 4 and args[1:4] == ('rev-parse', '--verify', 'peer^{commit}'):
+                seen += 1
+                if seen == 2:
+                    return 'f' * 40
+            return real_git(*args)
+
+        with patch.object(module, 'git', side_effect=moving):
+            with self.assertRaisesRegex(ValueError, 'Moving ref during inspection: peer'):
+                module.inspect(self.repo, 'base', 'proposed', ['peer'])
+
+    def test_moving_head_during_inspection_rejected_without_explicit_lease(self):
+        from unittest.mock import patch
+        real_git = module.git
+        seen = 0
+
+        def moving(*args):
+            nonlocal seen
+            if len(args) >= 4 and args[1:4] == ('rev-parse', '--verify', 'proposed^{commit}'):
+                seen += 1
+                if seen == 2:
+                    return 'e' * 40
+            return real_git(*args)
+
+        with patch.object(module, 'git', side_effect=moving):
+            with self.assertRaisesRegex(ValueError, 'Moving ref during inspection: head'):
+                module.inspect(self.repo, 'base', 'proposed', [])
+
     def test_expected_ref_lease_detects_moving_branch(self):
         self.change('proposed', 'shared.txt', 'change\\n')
         initial_head = run(self.repo, 'rev-parse', 'proposed')
