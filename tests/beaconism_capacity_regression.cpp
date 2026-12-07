@@ -64,6 +64,21 @@ int main() {
     rawrxd::BeaconReport invalidReport;
     rawrxd::RawrEvaluateBeaconism(invalid,invalidReport);
     check(!invalidReport.clean(),"invalid input fails evaluation");
+    rawrxd::BeaconLedger forged;
+    forged.set("legit=FORGED", "PASS");
+    check(forged.invalidInput && forged.count == 0, "separator-injected key rejected");
+    forged.set("legit\nEVIL", "PASS");
+    check(forged.count == 0, "multiline key rejected");
+    forged.set("safe", "PASS\nEVIL=1");
+    check(forged.count == 0, "multiline value rejected");
+    forged.set("safe", "PASS\rEVIL=1");
+    check(forged.count == 0, "carriage-return value rejected");
+    forged.set("safe", "PASS");
+    check(forged.count == 1 && forged.isTrue("safe"), "legitimate key still accepted");
+    rawrxd::BeaconReport forgedReport;
+    rawrxd::RawrEvaluateBeaconism(forged, forgedReport);
+    check(!forgedReport.clean(), "forged receipt attempt remains fail-closed");
+
     std::printf("BEACONISM_CAPACITY_FAIL=%d\n",failures);
     return failures?1:0;
 }
