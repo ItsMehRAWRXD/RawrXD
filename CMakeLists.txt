@@ -8332,3 +8332,13 @@ endif()
 if(WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND RAWRXD_BUILD_TESTS)
     add_subdirectory(tests/reap_weight_eight)
 endif()
+
+# Standalone FusedRoPE regression: validates initialization, position-zero identity,
+# invalid geometry rejection, and no-op behavior for mismatched runtime dimensions.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/fused_rope_standalone_test.cpp")
+    add_executable(fused_rope_standalone_test tests/fused_rope_standalone_test.cpp)
+    target_include_directories(fused_rope_standalone_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(fused_rope_standalone_test PRIVATE cxx_std_20)
+    add_test(NAME fused_rope_standalone_test COMMAND fused_rope_standalone_test)
+    set_tests_properties(fused_rope_standalone_test PROPERTIES LABELS "Deep2;RoPE;standalone" TIMEOUT 30)
+endif()
