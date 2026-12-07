@@ -298,6 +298,29 @@ bool AssembleToBuffer(const std::string& source, AssemblyResult& out, std::strin
             emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xF7);
             emit8(static_cast<uint8_t>(0xC0 | (ext << 3) | (id & 7))); continue;
         }
+
+        if (mnem == "shl" || mnem == "sal" || mnem == "shr" || mnem == "sar" ||
+            mnem == "rol" || mnem == "ror" || mnem == "rcl" || mnem == "rcr") {
+            size_t comma = rest.find(','); if (comma == std::string::npos) { errorMsg = mnem + ": missing count"; return false; }
+            int id = regId(rest.substr(0, comma)); if (id < 0) { errorMsg = mnem + ": bad reg"; return false; }
+            long count = std::strtol(rest.substr(comma + 1).c_str(), nullptr, 0);
+            int ext = mnem=="rol"?0:mnem=="ror"?1:mnem=="rcl"?2:mnem=="rcr"?3:(mnem=="shl"||mnem=="sal")?4:mnem=="shr"?5:7;
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xC1);
+            emit8(static_cast<uint8_t>(0xC0 | (ext << 3) | (id & 7))); emit8(static_cast<uint8_t>(count)); continue;
+        }
+        if (mnem == "bswap") {
+            int id=regId(rest); if(id<0){errorMsg="bswap: bad reg";return false;}
+            emit8(static_cast<uint8_t>(0x48 | (id>=8?1:0))); emit8(0x0F); emit8(static_cast<uint8_t>(0xC8+(id&7))); continue;
+        }
+        if (mnem == "bsf" || mnem == "bsr" || mnem == "popcnt" || mnem == "lzcnt" || mnem == "tzcnt") {
+            size_t comma=rest.find(','); if(comma==std::string::npos){errorMsg=mnem+": missing ','";return false;}
+            int dst=regId(rest.substr(0,comma)), src=regId(rest.substr(comma+1)); if(dst<0||src<0){errorMsg=mnem+": bad reg";return false;}
+            if(mnem=="popcnt" || mnem=="lzcnt" || mnem=="tzcnt") emit8(0xF3);
+            emit8(static_cast<uint8_t>(0x48 | (dst>=8?4:0) | (src>=8?1:0))); emit8(0x0F);
+            emit8(mnem=="bsf"?0xBC:mnem=="bsr"?0xBD:mnem=="tzcnt"?0xBC:mnem=="lzcnt"?0xBD:0xB8);
+            emit8(static_cast<uint8_t>(0xC0|((dst&7)<<3)|(src&7))); continue;
+        }
+        if (mnem == "cmc") { emit8(0xF5); continue; }
         if (mnem == "mov") {
             size_t comma = rest.find(',');
             if (comma == std::string::npos) { errorMsg = "mov: missing ','"; return false; }
@@ -508,6 +531,29 @@ bool AssembleToCOFF(const std::string& source, const std::wstring& outputObjPath
             emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xF7);
             emit8(static_cast<uint8_t>(0xC0 | (ext << 3) | (id & 7))); continue;
         }
+
+        if (mnem=="shl" || mnem=="sal" || mnem=="shr" || mnem=="sar" ||
+            mnem=="rol" || mnem=="ror" || mnem=="rcl" || mnem=="rcr"){
+            size_t comma = rest.find(','); if (comma == std::string::npos){ errorMsg = mnem + ": missing count"; return false;}
+            int id = regId(rest.substr(0, comma)); if (id < 0){ errorMsg = mnem + ": bad reg"; return false;}
+            long count = std::strtol(rest.substr(comma + 1).c_str(), nullptr, 0);
+            int ext = mnem=="rol"?0:mnem=="ror"?1:mnem=="rcl"?2:mnem=="rcr"?3:(mnem=="shl"||mnem=="sal")?4:mnem=="shr"?5:7;
+            emit8(static_cast<uint8_t>(0x48 | (id >= 8 ? 1 : 0))); emit8(0xC1);
+            emit8(static_cast<uint8_t>(0xC0 | (ext << 3) | (id & 7))); emit8(static_cast<uint8_t>(count)); continue;
+        }
+        if (mnem=="bswap"){
+            int id=regId(rest); if(id<0){errorMsg="bswap: bad reg";return false;}
+            emit8(static_cast<uint8_t>(0x48 | (id>=8?1:0))); emit8(0x0F); emit8(static_cast<uint8_t>(0xC8+(id&7))); continue;
+        }
+        if (mnem=="bsf" || mnem=="bsr" || mnem=="popcnt" || mnem=="lzcnt" || mnem=="tzcnt"){
+            size_t comma=rest.find(','); if(comma==std::string::npos){errorMsg=mnem+": missing ','";return false;}
+            int dst=regId(rest.substr(0,comma)), src=regId(rest.substr(comma+1)); if(dst<0||src<0){errorMsg=mnem+": bad reg";return false;}
+            if(mnem=="popcnt" || mnem=="lzcnt" || mnem=="tzcnt") emit8(0xF3);
+            emit8(static_cast<uint8_t>(0x48 | (dst>=8?4:0) | (src>=8?1:0))); emit8(0x0F);
+            emit8(mnem=="bsf"?0xBC:mnem=="bsr"?0xBD:mnem=="tzcnt"?0xBC:mnem=="lzcnt"?0xBD:0xB8);
+            emit8(static_cast<uint8_t>(0xC0|((dst&7)<<3)|(src&7))); continue;
+        }
+        if (mnem=="cmc"){ emit8(0xF5); continue;}
         if (mnem=="mov") {
             size_t cm=rest.find(','); if(cm==std::string::npos){errorMsg="mov: missing ','";return false;}
             int id=regId(rest.substr(0,cm)); if(id<0){errorMsg="mov: bad reg";return false;}
