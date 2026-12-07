@@ -1112,7 +1112,8 @@ bool Deep2Engine::forwardLayerGpuResident(
                     // tensor's records while this one is consumed. Single-flight
                     // + budget-aware inside PackageReader::Prefetch.
                     const char* disablePrefetch = std::getenv("RAWRXD_DISABLE_PREDICTIVE_PREFETCH");
-                    const bool prefetchDisabled = disablePrefetch && disablePrefetch[0] == '1' && disablePrefetch[1] == '\0';
+                    const bool memoryless = pkg->reader().isMemoryless();
+                    const bool prefetchDisabled = memoryless || (disablePrefetch && disablePrefetch[0] == '1' && disablePrefetch[1] == '\0');
                     if (prefetchDisabled) {
                         gpuForwardTrace("stage=deferred_prefetch_suppressed");
                     } else {
@@ -1223,6 +1224,7 @@ bool Deep2Engine::forwardLayerGpuResident(
                         gpuForwardTrace("stage=span_lease_gemv_begin");
                         if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                                   rows, cols)) {
+                            if (memoryless) pendingTileLeaseFrees_.push_back(wt.name);
                             gpuForwardTrace("stage=span_lease_gemv_complete");
                             markPending();
                             ++counters.opSubmits;
@@ -1257,6 +1259,7 @@ bool Deep2Engine::forwardLayerGpuResident(
                         gpuForwardTrace("stage=assembled_lease_gemv_begin");
                         if (gpu->TryGemvFromLease(wt.name, wt.type, input, output,
                                                   rows, cols)) {
+                            if (memoryless) pendingTileLeaseFrees_.push_back(wt.name);
                             gpuForwardTrace("stage=assembled_lease_gemv_complete");
                             markPending();
                             ++counters.opSubmits;

@@ -1167,6 +1167,7 @@ public:
     uint64_t decodeEvents() const noexcept { return decodeEvents_.load(std::memory_order_relaxed); }
     uint64_t uniqueDecodes() const noexcept { return uniqueDecodes_.load(std::memory_order_relaxed); }
     uint64_t decodedBytes() const noexcept { return decodedBytes_.load(std::memory_order_relaxed); }
+    bool isMemoryless() const noexcept { return memoryless_; }
     uint64_t cacheBudgetBytes() const noexcept { return cacheBudgetBytes_.load(std::memory_order_relaxed); }
     uint64_t blockRequests() const noexcept { return blockRequests_.load(std::memory_order_relaxed); }
     uint64_t repeatedBlockRequests() const noexcept { return repeatedBlockRequests_.load(std::memory_order_relaxed); }
@@ -1329,6 +1330,7 @@ public:
     // single-flight (joins an in-progress reconstruction rather than
     // duplicating it). Returns the number of blocks that are now resident.
     uint64_t prefetchRange(uint64_t offset, uint64_t bytes) {
+        if (memoryless_) return 0;
         if (!file_ || bytes == 0 || offset>UINT64_MAX-bytes) return 0;
         const bool trace = [] { const char* e = std::getenv("RAWRXD_PREFETCH_TRACE");
             return e && e[0] == '1' && e[1] == '\0'; }();
