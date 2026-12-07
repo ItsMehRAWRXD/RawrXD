@@ -76,8 +76,13 @@ int main() {
 
     {
         CaptureReader a(goodPath),b(goodPath);
+        const auto alias=CompareCaptures(a,a,exact);
+        Check(!alias.valid&&!alias.passed&&a.FramesRead()==0,"aliased reader rejected before consuming");
         const auto same=CompareCaptures(a,b,exact);
         Check(same.valid&&same.passed&&same.positions==1,"streaming capture parity");
+        CaptureReader fresh(goodPath);
+        const auto used=CompareCaptures(a,fresh,exact);
+        Check(!used.valid&&!used.passed&&fresh.FramesRead()==0,"consumed reader rejected before consuming fresh input");
         const auto wrongPath=root/"wrong-token.rxl";
         CaptureWriter w(wrongPath,static_cast<uint32_t>(reference.size()),1);
         Check(w.Append(0,0,reference)&&w.Finish(),"wrong token fixture");
