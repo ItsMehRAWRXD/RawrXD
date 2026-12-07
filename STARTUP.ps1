@@ -7,20 +7,14 @@ param(
     [Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments
 )
 $ErrorActionPreference = 'Stop'
-if ([string]::IsNullOrWhiteSpace($BuildDir)) { [Console]::Error.WriteLine('BuildDir cannot be empty'); exit 2 }
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
     [Console]::Error.WriteLine('BuildDir must not be empty.')
-    exit 1
+    exit 2
 }
 if (-not [IO.Path]::IsPathRooted($BuildDir)) { $BuildDir = Join-Path $PSScriptRoot $BuildDir }
 $BuildDir = [IO.Path]::GetFullPath($BuildDir)
-if (-not (Test-Path -LiteralPath $BuildDir -PathType Container)) {
-    [Console]::Error.WriteLine("Build directory does not exist: $BuildDir")
-    exit 1
-}
 $names = if ($Mode -eq 'ide') { @('RawrXD-Win32IDE-Native-Ext.exe','RawrXD-Win32IDE-Native.exe','RawrXD-Win32IDE.exe','RawrXD-Chromatic.exe','RawrXD.exe') } else { @('rawrxd_cli.exe','RawrXD-CLI-V2.exe','rawr.exe') }
 $dirs = @((Join-Path $BuildDir "bin/$Configuration"), (Join-Path $BuildDir "bin-msvc/$Configuration"), (Join-Path $BuildDir "bin-clang/$Configuration"), (Join-Path $BuildDir $Configuration), (Join-Path $BuildDir 'bin'), (Join-Path $BuildDir 'bin-msvc'), (Join-Path $BuildDir 'bin-clang'), $BuildDir)
-$BuildDir = [IO.Path]::GetFullPath($BuildDir)
 if ($BuildDir -eq [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'build_native'))) {
     $dirs += @(
         (Join-Path $PSScriptRoot "build/bin/$Configuration"),
