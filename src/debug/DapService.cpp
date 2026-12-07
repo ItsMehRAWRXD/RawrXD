@@ -1,5 +1,6 @@
 #include "DapService.hpp"
 #include "DebugExceptionPolicy.hpp"
+#include "Win32CommandLine.hpp"
 
 #include <atomic>
 #include <future>
@@ -45,8 +46,7 @@ bool DapService::launch() {
         if (callbacks_.onError) callbacks_.onError(lastError_, false);
         return false;
     }
-    std::string cmd = "\"" + config_.program + "\"";
-    if (!config_.arguments.empty()) cmd += " " + config_.arguments;
+    std::string cmd = BuildWindowsCommandLine(config_.program, config_.args, config_.arguments);
     std::promise<bool> ready;
     auto result = ready.get_future();
     try {
