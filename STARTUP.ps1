@@ -46,6 +46,9 @@ if ($BuildDir -eq $defaultBuild) {
         (Join-Path $root 'build/bin'),
         (Join-Path $root 'build/bin-msvc'),
         (Join-Path $root 'build/bin-clang'),
+        (Join-Path $root "build_ide/bin/$Configuration"),
+        (Join-Path $root "build_ide/$Configuration"),
+        (Join-Path $root 'build_ide/bin'),
         (Join-Path $root 'build_crashfix_verify/bin'),
         (Join-Path $root "build_crashfix_verify/bin/$Configuration")
     )
