@@ -169,6 +169,21 @@ public:
     void clearStats();
     size_t ramUsed() const;
     size_t vramUsed() const;
+    size_t ramBudget() const;
+    size_t vramBudget() const;
+    size_t tensorSize(TensorId id) const;
+    size_t residentBytes(Residency tier) const;
+    size_t patchCount() const;
+    bool canFitRAM(size_t bytes) const;
+    bool canFitVRAM(size_t bytes) const;
+    bool setRamBudget(size_t bytes);
+    bool setVramBudget(size_t bytes);
+    std::vector<TensorId> tensorIds() const;
+    std::vector<TensorId> residentTensorIds(Residency tier) const;
+    bool evictAll();
+    bool evictResidency(Residency tier);
+    bool hasBackend() const;
+    Backend backendType() const;
 
 private:
     struct TensorEntry {
