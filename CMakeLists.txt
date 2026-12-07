@@ -8196,6 +8196,8 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reapself_package_directory_regressi
     target_include_directories(reapself_package_directory_regression PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_features(reapself_package_directory_regression PRIVATE cxx_std_20)
+    find_package(Threads REQUIRED)
+    target_link_libraries(reapself_package_directory_regression PRIVATE Threads::Threads)
     if(MSVC)
         target_compile_options(reapself_package_directory_regression PRIVATE /EHsc /std:c++20)
     else()
