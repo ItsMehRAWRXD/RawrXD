@@ -75,6 +75,7 @@ int main() {
     if (!tight.hasTensor(10) || tight.residency(10) != Residency::NVMe) return fail("second-spill-tier");
     if (tight.vramUsed() != 0 || tight.ramUsed() != 128) return fail("nvme-spill-accounting");
     if (!tight.validateAccounting() || !tight.validateBudgets()) return fail("nvme-spill-invariants");
+    if (!tight.markNVMe(8)) return fail("release-demoted-ram-for-restore");
     if (!tight.restoreFromNVMe(10)) return fail("nvme-restore");
     observed.clear();
     if (!tight.inspect(10, observed) || observed != data) return fail("nvme-restore-data");
