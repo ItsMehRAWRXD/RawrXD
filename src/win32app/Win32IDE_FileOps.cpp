@@ -32,21 +32,19 @@ constexpr UINT_PTR kFileSafetyTimerId = 0x52584653; // "RXFS"
 constexpr UINT kFileSafetyIntervalMs = 1500;
 
 static std::string getRecentFilesPath() {
-    PWSTR path = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &path))) {
-        std::filesystem::path dir(path);
-        CoTaskMemFree(path);
-        dir /= "RawrXD";
-        dir /= "recent_files.ini";
+    // --user-data-dir is a real isolation boundary. Recent-file history
+    // must not silently fall back to another process profile or C:\\RawrXD.
+    try {
+        const std::filesystem::path root = RawrXD::NativeProfile::directory();
+        if (root.empty()) return {};
         std::error_code ec;
-        std::filesystem::create_directories(dir.parent_path(), ec);
-        return dir.string();
+        std::filesystem::create_directories(root, ec);
+        if (ec || !std::filesystem::is_directory(root, ec) || ec)
+            return {};
+        return (root / "recent_files.ini").string();
+    } catch (...) {
+        return {};
     }
-    char localAppData[MAX_PATH] = {};
-    if (GetEnvironmentVariableA("LOCALAPPDATA", localAppData, MAX_PATH)) {
-        return std::string(localAppData) + "\\RawrXD\\recent_files.ini";
-    }
-    return "C:\\RawrXD\\recent_files.ini";
 }
 
 bool queryFileSafetyFingerprint(const std::string& path, bool& exists,
@@ -147,12 +145,15 @@ bool readBinaryFile(const std::string& path, std::string& bytes, std::string& er
         error = "size query failed";
         return false;
     }
-    if (static_cast<unsigned long long>(end) >
-        static_cast<unsigned long long>(std::numeric_limits<size_t>::max())) {
-        error = "file is too large for this process";
+    const unsigned long long length = static_cast<unsigned long long>(end);
+    // istream::read takes signed streamsize. Size_t alone is not enough
+    // to establish that the requested read can be represented correctly.
+    if (length > static_cast<unsigned long long>(std::numeric_limits<size_t>::max()) ||
+        length > static_cast<unsigned long long>(std::numeric_limits<std::streamsize>::max())) {
+        error = "file too large for supported stream read";
         return false;
     }
-    const size_t size = static_cast<size_t>(end);
+    const size_t size = static_cast<size_t>(length);
     file.seekg(0, std::ios::beg);
     bytes.assign(size, '\0');
     if (size != 0) {
@@ -168,23 +169,55 @@ bool readBinaryFile(const std::string& path, std::string& bytes, std::string& er
 
 bool writeBinaryFileAtomically(const std::string& path, const std::string& bytes,
                                std::string& error) {
-    const std::string tempPath = path + ".rawrxd-tmp";
-    {
-        std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
-        if (!file) {
-            error = "temporary file open failed";
+    if (path.empty()) { error = "empty destination path"; return false; }
+    // Fixed .rawrxd-tmp names let two editor saves truncate the same staging
+    // file. CREATE_NEW guarantees ownership of a unique file on this volume.
+    static std::atomic<uint64_t> nextSaveId{0};
+    std::string tempPath;
+    HANDLE temp = INVALID_HANDLE_VALUE;
+    for (unsigned i = 0; i < 32; ++i) {
+        tempPath = path + ".rawrxd-tmp-" +
+            std::to_string(GetCurrentProcessId()) + "-" +
+            std::to_string(nextSaveId.fetch_add(1, std::memory_order_relaxed));
+        temp = CreateFileA(tempPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (temp != INVALID_HANDLE_VALUE) break;
+        const DWORD failure = GetLastError();
+        if (failure != ERROR_FILE_EXISTS && failure != ERROR_ALREADY_EXISTS) {
+            error = "temporary file create failed (Win32=" +
+                    std::to_string(static_cast<unsigned long>(failure)) + ")";
             return false;
         }
-        if (!bytes.empty()) {
-            file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        }
-        file.flush();
-        if (!file) {
+    }
+    if (temp == INVALID_HANDLE_VALUE) {
+        error = "unique temporary file reservation exhausted";
+        return false;
+    }
+    bool ok = true;
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+        const DWORD count = static_cast<DWORD>(
+            (std::min)(size_t(1024 * 1024), bytes.size() - offset));
+        DWORD written = 0;
+        if (!WriteFile(temp, bytes.data() + offset, count, &written, nullptr) ||
+            written != count) {
             error = "temporary file write failed";
-            file.close();
-            DeleteFileA(tempPath.c_str());
-            return false;
+            ok = false;
+            break;
         }
+        offset += written;
+    }
+    if (ok && !FlushFileBuffers(temp)) {
+        error = "temporary file flush failed";
+        ok = false;
+    }
+    if (!CloseHandle(temp)) {
+        error = "temporary file close failed";
+        ok = false;
+    }
+    if (!ok) {
+        DeleteFileA(tempPath.c_str());
+        return false;
     }
     if (!MoveFileExA(tempPath.c_str(), path.c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
@@ -207,29 +240,32 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
     // `\uN?` ANSI fallback materializes U+003F ('?') at equal length. Drop RTF.
     // Load path = UTF-8→UTF-16 then Unicode SETTEXTEX (1200) / SetWindowTextW.
     auto appendTrace = [](const char* tag, const std::wstring& sample) {
-        std::ofstream tr(
-            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\RCA\\T07_UNICODE\\boundary_trace.txt",
-            std::ios::app);
-        if (!tr) return;
-        tr << tag << " len=" << sample.size() << " has_4F60="
-           << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
-           << " has_003F="
-           << (sample.find(wchar_t(0x003F)) != std::wstring::npos ? 1 : 0)
-           << " cps=";
-        for (size_t i = 0; i < sample.size() && i < 24; ++i) {
-            char buf[8];
-            sprintf_s(buf, "%04X ", static_cast<unsigned>(sample[i]));
-            tr << buf;
-        }
-        tr << '\n';
-        std::ofstream legacy(
-            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\EDITOR\\t07_wide_trace.txt",
-            std::ios::app);
-        if (legacy) {
-            legacy << tag << " has_4F60="
-                   << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
-                   << " len=" << sample.size() << '\n';
-        }
+        // Debug tracing is opt-in, profile-scoped and never touches a fixed
+        // developer drive. It is disabled by default on customer machines.
+        char enabled[2] = {};
+        if (GetEnvironmentVariableA("RAWRXD_EDITOR_UNICODE_TRACE", enabled,
+                                    sizeof(enabled)) != 1 || enabled[0] != '1')
+            return;
+        try {
+            const auto root = RawrXD::NativeProfile::directory() / "traces";
+            std::error_code ec;
+            std::filesystem::create_directories(root, ec);
+            if (ec) return;
+            std::ofstream trace(root / "editor_unicode.log", std::ios::app);
+            if (!trace) return;
+            trace << tag << " len=" << sample.size()
+                  << " has_4F60="
+                  << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
+                  << " has_003F="
+                  << (sample.find(wchar_t(0x003F)) != std::wstring::npos ? 1 : 0)
+                  << " cps=";
+            for (size_t i = 0; i < sample.size() && i < 24; ++i) {
+                char buf[8];
+                sprintf_s(buf, "%04X ", static_cast<unsigned>(sample[i]));
+                trace << buf;
+            }
+            trace << '\n';
+        } catch (...) { /* tracing cannot break editor load */ }
     };
     auto readEditorWide = [this]() -> std::wstring {
         const int len = GetWindowTextLengthW(m_hwndEditor);
@@ -834,13 +870,22 @@ void Win32IDE::loadRecentFiles() {
 }
 
 void Win32IDE::saveRecentFiles() {
-    std::ofstream file(getRecentFilesPath());
-    if (file) {
-        for (const auto& path : m_recentFiles) {
-            file << path << "\n";
-        }
-        file.close();
+    const std::string target = getRecentFilesPath();
+    if (target.empty()) return;
+    std::string serialized;
+    // Keep a small bounded profile file. Do not permit an oversized path or
+    // embedded line break to corrupt the next startup's recent-file menu.
+    for (const auto& path : m_recentFiles) {
+        if (path.empty() || path.find('\n') != std::string::npos ||
+            path.find('\r') != std::string::npos ||
+            path.size() > 32768 || serialized.size() > (1u << 20) - path.size() - 1)
+            continue;
+        serialized.append(path);
+        serialized.push_back('\n');
     }
+    std::string error;
+    if (!writeBinaryFileAtomically(target, serialized, error))
+        LOG_WARNING("[FILE_SAFETY] recent-file profile publication failed");
 }
 
 void Win32IDE::clearRecentFiles() {
