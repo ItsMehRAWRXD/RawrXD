@@ -658,17 +658,23 @@ void ElasticResidencyManager::AdvanceGeneration(ElasticResidentTensor& t) {
 
 bool ElasticResidencyManager::ValidateLease(const std::string& name,
                                             uint32_t generation) const {
-    auto t = FindTensor(name);
-    if (!t) return false;
-
-    // Generation is incremented on every eviction/re-map, so a matching
-    // generation is exactly "the mapping the caller acquired is still live".
-    if (t->generation.load() != generation) return false;
-
-    // The lease-pin record must also agree: leases held are attributed to a
-    // single generation, so a mismatch means the counter belongs to a mapping
-    // that no longer exists.
-    return t->leasedGeneration.load() == generation;
+    // A matching generation alone is not an active lease. Validate against
+    // actual backing storage and a live pin under the eviction lock.
+    std::lock_guard<std::mutex> lock(tensorsMutex_);
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end() || !it->second) return false;
+    const auto& t = *it->second;
+    if (t.generation.load(std::memory_order_acquire) != generation ||
+        t.leasedGeneration.load(std::memory_order_acquire) != generation ||
+        t.leaseCount.load(std::memory_order_acquire) == 0) return false;
+    switch (t.state.load(std::memory_order_acquire)) {
+        case ResidencyState::Hot: return t.gpuData != nullptr && t.gpuBytes != 0;
+        case ResidencyState::WarmStaged:
+            return t.stagedData != nullptr && t.stagedAllocated != 0;
+        case ResidencyState::WarmCompressed:
+            return t.compressedData != nullptr && t.compressedAllocated != 0;
+        default: return false;
+    }
 }
 
 bool ElasticResidencyManager::IsLeasePinned(const std::string& name) const {
