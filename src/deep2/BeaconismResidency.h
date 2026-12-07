@@ -379,7 +379,12 @@ public:
         auto it = resident_.find(id);
         if (it == resident_.end()) return {};
         const auto& e = it->second;
-        return {true, e.device >= 0 && devices_[e.device].quarantined,
+        // A corrupt or stale placement must never index past the device table.
+        // Treat it as absent so callers cannot mistake it for valid residency.
+        if (e.device < -1 ||
+            (e.device >= 0 && static_cast<size_t>(e.device) >= devices_.size()))
+            return {};
+        return {true, e.device >= 0 && devices_[static_cast<size_t>(e.device)].quarantined,
                 e.generation, e.device};
     }
 
