@@ -11,6 +11,9 @@ on:
       - 'src/deep2/Deep2ProductionManifest.json'
       - 'tests/closure_wave/**'
       - 'STARTUP.ps1'
+      - 'scripts/test_startup_fallback.ps1'
+      - 'src/deep2/ModelFit.hpp'
+      - 'src/deep2/BeaconismResidency.h'
       - 'STARTUP.bat'
       - 'Launch-RawrXD.ps1'
       - 'src/deep2/ArchCertAuthority.hpp'
@@ -31,6 +34,9 @@ on:
       - 'src/deep2/**'
       - 'tests/closure_wave/**'
       - 'STARTUP.ps1'
+      - 'scripts/test_startup_fallback.ps1'
+      - 'src/deep2/ModelFit.hpp'
+      - 'src/deep2/BeaconismResidency.h'
       - 'STARTUP.bat'
       - 'Launch-RawrXD.ps1'
       - 'src/deep2/ArchCertAuthority.hpp'
@@ -71,6 +77,9 @@ jobs:
       - name: Exercise release evidence positive and negative controls
         shell: pwsh
         run: ./scripts/test_deep2_release_evidence.ps1
+      - name: Exercise historical fallback precedence
+        shell: pwsh
+        run: ./scripts/test_startup_fallback.ps1
       - name: Exercise historical launcher discovery
         shell: pwsh
         run: ./scripts/test_native_launcher_resolution.ps1
