@@ -79,6 +79,12 @@ int main() {
                 "register device-backed tensor");
     ok &= check(!manager.TickDrivenWarmupAccepted(),
                 "warmup latch begins closed");
+    // ReleaseFromCpu previously acquired tensorsMutex_ and then called
+    // FindTensor, which reacquired the same non-recursive mutex. Exercise
+    // both unknown and registered names so neither path may deadlock.
+    manager.ReleaseFromCpu("unregistered");
+    manager.ReleaseFromCpu("device.range");
+    manager.EvictAllHot(); // no Hot tensors: must remain non-blocking
 
     Deep2::ElasticResidencyManager::RangeRequest request{};
     request.tensorName = "device.range";
