@@ -388,4 +388,20 @@ bool OutOfCoreRuntime::enableTensorPatches(TensorId id){auto v=tensorPatchIds(id
 bool OutOfCoreRuntime::disableTensorPatches(TensorId id){auto v=tensorPatchIds(id);for(auto p:v)if(!setPatchEnabled(p,false))return false;return true;}
 bool OutOfCoreRuntime::removeTensorPatches(TensorId id){auto v=tensorPatchIds(id);for(auto p:v)if(!removePatch(p))return false;return true;}
 
+bool OutOfCoreRuntime::flushAndEvict(TensorId id){return persistBeforeEvict(id)&&safeEvict(id);}
+size_t OutOfCoreRuntime::flushAndEvictMany(const std::vector<TensorId>&ids){size_t n=0;for(auto id:ids)n+=flushAndEvict(id)?1:0;return n;}
+size_t OutOfCoreRuntime::flushAndEvictCleanFirst(size_t target){size_t freed=0;auto ids=lruOrder(Residency::RAM);for(auto id:ids){if(freed>=target)break;if(isPinned(id))continue;auto n=tensorSize(id);if(!isDirty(id)&&safeEvict(id))freed+=n;}if(freed<target)for(auto id:ids){if(freed>=target)break;if(!hasTensor(id)||isPinned(id)||!isDirty(id))continue;auto n=tensorSize(id);if(flushAndEvict(id))freed+=n;}return freed;}
+size_t OutOfCoreRuntime::reclaimRAM(size_t target){return flushAndEvictCleanFirst(target);}
+size_t OutOfCoreRuntime::reclaimVRAM(size_t target){size_t freed=0;for(auto id:lruOrder(Residency::VRAM)){if(freed>=target)break;if(isPinned(id))continue;auto n=tensorSize(id);if(persistAndDemote(id,Residency::RAM))freed+=n;}return freed;}
+bool OutOfCoreRuntime::ensureBudgetFor(TensorId id,Backend b){auto n=tensorSize(id);if(!n)return false;if(b==Backend::CPU){if(canFitRAM(n))return true;reclaimRAM(n>freeRAMBytes()?n-freeRAMBytes():0);return canFitRAM(n);}if(canFitVRAM(n))return true;reclaimVRAM(n>freeVRAMBytes()?n-freeVRAMBytes():0);return canFitVRAM(n);}
+bool OutOfCoreRuntime::ensureWindowBudget(const std::vector<TensorId>&ids,Backend b){auto n=windowBytes(ids);if(b==Backend::CPU){if(reserveRAM(n))return true;reclaimRAM(n>freeRAMBytes()?n-freeRAMBytes():0);return reserveRAM(n);}if(reserveVRAM(n))return true;reclaimVRAM(n>freeVRAMBytes()?n-freeVRAMBytes():0);return reserveVRAM(n);}
+size_t OutOfCoreRuntime::reclaimForRAM(size_t n){return reclaimRAM(n);}
+size_t OutOfCoreRuntime::reclaimForVRAM(size_t n){return reclaimVRAM(n);}
+bool OutOfCoreRuntime::canPersist(TensorId id)const{return hasTensor(id)&&isStorageBacked(id)&&storageReady()&&validateStorageRange(id);}
+bool OutOfCoreRuntime::canEvictSafely(TensorId id)const{return hasTensor(id)&&!isPinned(id)&&(!isDirty(id)||canPersist(id));}
+size_t OutOfCoreRuntime::evictableBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(canEvictSafely(id))n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::dirtyEvictableBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(isDirty(id)&&canEvictSafely(id))n+=tensorSize(id);return n;}
+size_t OutOfCoreRuntime::cleanEvictableBytes(Residency r)const{size_t n=0;for(auto id:residentTensorIds(r))if(!isDirty(id)&&canEvictSafely(id))n+=tensorSize(id);return n;}
+bool OutOfCoreRuntime::quiesce(){return flushAllDirty()==dirtyCount()&&validateAccounting()&&validateBudgets();}
+
 } // namespace rawrxd
