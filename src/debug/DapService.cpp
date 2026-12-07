@@ -68,9 +68,24 @@ bool DapService::launch() {
 }
 
 bool DapService::attach(uint32_t processId) {
-    if (!DebugActiveProcess(processId)) { lastError_ = "DebugActiveProcess failed"; return false; }
+    if (processId == 0 || hProcess_ || running_ || dbgThread_.joinable()) {
+        lastError_ = "invalid process or active debug session";
+        if (callbacks_.onError) callbacks_.onError(lastError_, false);
+        return false;
+    }
+    if (!DebugActiveProcess(processId)) {
+        lastError_ = "DebugActiveProcess failed";
+        if (callbacks_.onError) callbacks_.onError(lastError_, false);
+        return false;
+    }
     hProcess_ = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | SYNCHRONIZE, FALSE, processId);
-    if (!hProcess_) { DebugActiveProcessStop(processId); return false; }
+    if (!hProcess_) {
+        lastError_ = "OpenProcess failed";
+        DebugActiveProcessStop(processId);
+        if (callbacks_.onError) callbacks_.onError(lastError_, false);
+        return false;
+    }
+    lastError_.clear();
     attachedProcessId_ = processId;
     initialized_ = true;
     running_ = true;
