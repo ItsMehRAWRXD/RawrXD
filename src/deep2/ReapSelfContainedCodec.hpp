@@ -1176,6 +1176,10 @@ public:
     uint64_t entropyCompletions() const noexcept { return entropyCompletions_.load(std::memory_order_relaxed); }
     uint64_t entropyFallbacks() const noexcept { return entropyFallbacks_.load(std::memory_order_relaxed); }
     uint64_t entropyBytes() const noexcept { return entropyBytes_.load(std::memory_order_relaxed); }
+    uint64_t entropyParityFailures() const noexcept { return entropyParityFails_.load(std::memory_order_relaxed); }
+    // Configure before starting reconstruction workers. Strict mode applies to
+    // host-visible entropy decoding, not the separate device lease API.
+    void setStrictHostEntropyGpu(bool enabled) noexcept { strictHostEntropyGpu_ = enabled; }
 
     // D10-E: optional native GPU entropy decoder (byte-exact vs CPU). When set,
     // Entropy (0x07) blocks are reconstructed on GPU first; on failure the
@@ -1448,6 +1452,7 @@ private:
     mutable std::atomic<uint64_t> entropyFallbacks_{0};
     mutable std::atomic<uint64_t> entropyBytes_{0};
     mutable std::atomic<uint64_t> entropyParityFails_{0};
+    bool strictHostEntropyGpu_ = false;
 
     using Block = std::vector<uint8_t>;
     // BC02: per-block single-flight reconstruction registry. An owner decodes
@@ -1919,6 +1924,10 @@ public:
         // G08: predictive access-pattern learning (production integration).
         beaconism_.recordAccess(Deep2::Beaconism::BlockId{0, i});
         // G10: in-memory + persistent (disk) reconstructed-record caches.
+        if (strictHostEntropyGpu_) {
+            // Do not let cached CPU output satisfy strict entropy validation.
+            return decodeIntoUncached(i,r,out,outBytes,depth);
+        }
         if (recordCacheGet(i, out, outBytes)) return true;
         bool diskHit=false;
         if(recordDiskCacheEnabled_) {
@@ -2361,6 +2370,7 @@ public:
         case Enc::Delta: case Enc::Bitpack: return decodeFilePacked(f,r,out);
         case Enc::Entropy: {
             if(r.encodedBytes<5 || !r.decodedBytes) return false;
+            if (!gpuDecoder_ && strictHostEntropyGpu_) return false;
             if (!gpuDecoder_) return DecodeEntropySource([&](uint8_t& v) { return std::fread(&v,1,1,f)==1; },r.encodedBytes,out,r.decodedBytes);
             std::vector<uint8_t> encoded;
             try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
@@ -2377,6 +2387,7 @@ public:
                         std::vector<uint8_t> ref;
                         try { ref.resize(r.decodedBytes); } catch (...) {
                             entropyFallbacks_.fetch_add(1,std::memory_order_relaxed);
+                            if (strictHostEntropyGpu_) return false;
                             return DecodeEntropy(encoded.data(),r.encodedBytes,out,r.decodedBytes);
                         }
                         if (!DecodeEntropy(encoded.data(), r.encodedBytes, ref.data(), r.decodedBytes) ||
@@ -2386,6 +2397,7 @@ public:
                             entropyParityFails_.fetch_add(1, std::memory_order_relaxed);
                             // GPU bytes are wrong: fall back to CPU for correctness.
                             entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
+                            if (strictHostEntropyGpu_) return false;
                             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes);
                         }
                     }
@@ -2395,6 +2407,7 @@ public:
                 }
                 entropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
             }
+            if (strictHostEntropyGpu_) return false;
             return DecodeEntropy(encoded.data(), r.encodedBytes, out, r.decodedBytes); }
         case Enc::Lz: return decodeFileTokens(f,r,out);
         case Enc::Dictionary: return false; // resolved before dispatch
