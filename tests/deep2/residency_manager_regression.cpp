@@ -94,9 +94,45 @@ static void eviction() {
     check(m.GetTotalReleases() == 2 && m.GetActiveLeaseCount() == 0, "K3 reconciled releases");
 }
 
+static void observers() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes = 4096;
+    check(m.Initialize(cfg), "K4 initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "K4 register a");
+    check(m.RegisterTensor("b", 4096, src.size(), src.data()), "K4 register b");
+    unsigned acq=0, rel=0, maps=0, unmaps=0, evicts=0, errors=0;
+    size_t evictionSnapshot=0;
+    m.SetCounterCallbacks(
+        [&](size_t n){ if(n==4096 && m.GetActiveLeaseCount()==1) ++acq; },
+        [&](size_t n){ if(n==4096 && m.GetActiveLeaseCount()==0) ++rel; },
+        [&](size_t n){ if(n==4096 && m.GetCurrentResidentBytes()==4096) ++maps; },
+        [&](size_t n){ if(n==4096) { (void)m.GetCurrentResidentBytes(); ++unmaps; } },
+        [&](size_t n){ if(n==4096) { evictionSnapshot=m.GetTotalEvictions(); ++evicts; } },
+        {}, [&]{ (void)m.GetRegisteredTensorCount(); ++errors; });
+    auto a=m.AcquireLease("a");
+    check(a.valid(), "K4 acquire a");
+    check(acq==1, "K4 acquire callback reentry");
+    check(maps==1, "K4 map callback reentry");
+    a.release();
+    check(rel==1, "K4 release callback reentry");
+    auto b=m.AcquireLease("b");
+    check(b.valid(), "K4 acquire b");
+    check(evicts==1, "K4 implicit eviction callback");
+    check(unmaps==1, "K4 implicit unmap callback");
+    check(evictionSnapshot==1, "K4 eviction snapshot");
+    check(!m.AcquireLease("unknown").valid(), "K4 unknown tensor");
+    check(errors==1, "K4 error observer reentry");
+    b.release();
+    check(m.EvictToMakeRoom(4096), "K4 public eviction");
+    check(evicts==2 && unmaps==2 && evictionSnapshot==2, "K4 observer totals");
+}
+
 int main() {
     budget();
     generations();
     eviction();
+    observers();
     return failures ? 1 : 0;
 }
