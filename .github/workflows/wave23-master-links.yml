@@ -1,0 +1,22 @@
+name: Wave 23 B181-200 exact master links
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/batches_181_200_300_master_linked_checks_20261207.md'
+      - 'scripts/closure/validate_wave23_master_links.py'
+      - 'tests/closure_wave/test_wave23_master_links.py'
+      - '.github/workflows/wave23-master-links.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  canonical-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate 20 batches and 300 canonical source links
+        run: python3 scripts/closure/validate_wave23_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_181_200_300_master_linked_checks_20261207.md
+      - name: Run 12 positive and negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave23_master_links.py -v
