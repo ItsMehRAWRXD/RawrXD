@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.20)
+project(RawrXDChatTemplatePolicy LANGUAGES CXX)
+enable_testing()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(RAWRXD_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
+add_executable(deep2_chat_template_policy
+    "${RAWRXD_ROOT}/src/ChatTemplate.cpp"
+    "../deep2_chat_template_policy.cpp")
+target_include_directories(deep2_chat_template_policy PRIVATE "${RAWRXD_ROOT}/src")
+if(MSVC)
+    target_compile_options(deep2_chat_template_policy PRIVATE /W4 /EHsc)
+else()
+    target_compile_options(deep2_chat_template_policy PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME deep2_chat_template_policy COMMAND deep2_chat_template_policy)
