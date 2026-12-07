@@ -218,6 +218,21 @@ public:
     bool aboveVramPressure(double threshold) const;
     size_t evictUntilRamPressure(double threshold);
     size_t evictUntilVramPressure(double threshold);
+    bool prefetchCPU(TensorId id);
+    bool prefetchGPU(TensorId id);
+    size_t prefetchCPU(const std::vector<TensorId>& ids);
+    size_t prefetchGPU(const std::vector<TensorId>& ids);
+    bool executeCPU(TensorId id);
+    bool executeGPU(TensorId id);
+    bool hasDeviceBuffer(TensorId id) const;
+    size_t deviceBufferSize(TensorId id) const;
+    bool downloadDevice(TensorId id);
+    bool uploadDevice(TensorId id);
+    bool reloadStorageBacked(TensorId id);
+    size_t reloadStorageBacked(const std::vector<TensorId>& ids);
+    bool validateTensor(TensorId id) const;
+    bool validateStorageRange(TensorId id) const;
+    bool validateBudgets() const;
 
 private:
     struct TensorEntry {
