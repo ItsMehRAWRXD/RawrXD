@@ -20,7 +20,12 @@ $required = @(
     "checkout source commit SHA",
     'git -C $root diff --quiet HEAD --',
     "GUI acceptance requires clean tracked source at checkout HEAD",
-    "process alive but no top-level GUI window"
+    "process alive but no top-level GUI window",
+    '$p = $null',
+    'finally {',
+    'Stop-Process -Id $p.Id -Force -ErrorAction Stop',
+    '$p.Dispose()',
+    'process_cleanup'
 )
 foreach ($contract in $required) {
     if (-not $text.Contains($contract)) {

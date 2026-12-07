@@ -438,6 +438,8 @@ public:
         std::lock_guard<std::mutex> lk(mu_);
         if (fragments.empty()) return false;
         std::unordered_set<BlockId, BlockIdHash> seen;
+        // Verify total host and device retirement charges before mutation.
+        std::vector<size_t> charges(devices_.size() + 1, 0);
         // Validate the entire batch before retiring anything. Duplicate
         // identities and inconsistent accounting are errors, not no-ops.
         for (const auto& f : fragments) {
@@ -447,10 +449,20 @@ public:
                 it->second.generation != f.generation ||
                 it->second.refcount || it->second.pending) return false;
             const auto& entry = it->second;
+            if (entry.device < -1 ||
+                (entry.device >= 0 && static_cast<size_t>(entry.device) >= devices_.size()))
+                return false;
             const auto& slot = entry.device == -1 ? hostBudget_ : devices_[entry.device];
             if (entry.bytes > (entry.device == -1 ? slot.ramUsed : slot.vramUsed))
                 return false;
+            const size_t idx = entry.device == -1 ? 0 : static_cast<size_t>(entry.device) + 1;
+            if (entry.bytes > (std::numeric_limits<size_t>::max)() - charges[idx])
+                return false;
+            charges[idx] += entry.bytes;
         }
+        if (charges[0] > hostBudget_.ramUsed) return false;
+        for (size_t i = 0; i < devices_.size(); ++i)
+            if (charges[i + 1] > devices_[i].vramUsed) return false;
         for (const auto& f : fragments) {
             auto it = resident_.find(f.id);
             // First-pass validation guarantees one live identity per fragment.
