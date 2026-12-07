@@ -2747,9 +2747,10 @@ static int selfContained(int argc, char** argv) {
     bool exact = true;
     Deep2::ReapSelf::PackageReader verifier;
     std::string verifyError;
-    const uint64_t scratchBudget = blockBytes > UINT64_MAX / 2 ? blockBytes : blockBytes * 2;
+    const uint64_t scratchBudget = blockBytes * 2;
+    const uint64_t recordBudget = blockBytes * 2;
     if (!verifier.setScratchBudgetBytes(scratchBudget) ||
-        !verifier.setReconstructionLimits(256ull << 20, blockBytes) ||
+        !verifier.setReconstructionLimits(256ull << 20, recordBudget) ||
         !verifier.open(tempOutput, verifyError)) {
         std::cerr << "[RC04_FAIL] reason=PACKAGE_READER_OPEN_FAILED detail="
                   << verifyError << "\\n";
