@@ -35,6 +35,8 @@ add_executable(arch_witness_regression
     "${RAWRXD_REPO_ROOT}/src/deep2/ArchCertAuthority.cpp"
     "${RAWRXD_REPO_ROOT}/src/deep2/MlaCertAuthority.cpp")
 target_include_directories(arch_witness_regression PRIVATE "${RAWRXD_REPO_ROOT}/src")
+# Thread-local architecture/MLA witnesses must not leak across workers.
+target_link_libraries(arch_witness_regression PRIVATE Threads::Threads)
 add_test(NAME arch_witness_regression COMMAND arch_witness_regression)
 
 foreach(test_name IN ITEMS model_fit_reservation_regression beaconism_completion_regression beaconism_prediction_regression)
