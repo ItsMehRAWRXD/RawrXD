@@ -252,9 +252,15 @@ void AICodeAssistantPanel::onApplySuggestion()
 
 void AICodeAssistantPanel::onClearPanel()
 {
-    suggestion_display_->clear();
+    current_suggestion_ = AICodeAssistant::CodeSuggestion{};
+    if (original_code_display_) original_code_display_->clear();
+    if (suggestion_display_) suggestion_display_->clear();
+    if (explanation_display_) explanation_display_->clear();
     apply_button_->setEnabled(false);
+    copy_button_->setEnabled(false);
+    export_button_->setEnabled(false);
     latency_label_->setText("Latency: -- ms");
+    streaming_in_progress_ = false;
     qDebug() << "[AICodeAssistantPanel] Panel cleared";
 }
 
