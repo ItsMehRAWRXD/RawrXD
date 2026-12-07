@@ -7,6 +7,20 @@ param(
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Passthrough
 )
 $ErrorActionPreference = 'Stop'
-# Use the same executable discovery and exit contract as the restored STARTUP entry.
-& (Join-Path $PSScriptRoot 'STARTUP.ps1') -Mode ide -BuildDir $BuildDir -Configuration $Configuration -ResolveOnly:$ResolveOnly -Arguments $Passthrough
-exit $LASTEXITCODE
+$startup = Join-Path $PSScriptRoot 'STARTUP.ps1'
+if (-not (Test-Path -LiteralPath $startup -PathType Leaf)) {
+    [Console]::Error.WriteLine('RawrXD native launcher is missing STARTUP.ps1')
+    exit 2
+}
+# A default BuildDir is a preference, not an explicit isolation request.
+# Passing the wrapper's default unconditionally to STARTUP disabled the
+# original build_native/build_ide/build_crashfix_verify fallback.
+if ($PSBoundParameters.ContainsKey('BuildDir')) {
+    & $startup -Mode ide -BuildDir $BuildDir -Configuration $Configuration `
+        -ResolveOnly:$ResolveOnly -Arguments $Passthrough
+} else {
+    & $startup -Mode ide -Configuration $Configuration `
+        -ResolveOnly:$ResolveOnly -Arguments $Passthrough
+}
+if ($null -eq $LASTEXITCODE) { exit 0 }
+exit [int]$LASTEXITCODE
