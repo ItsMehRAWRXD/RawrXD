@@ -66,6 +66,13 @@ int main() {
         Chk(validAfterRejection.parse(), "REAPSELF rejects invalid inputs without poisoning container");
     }
 
+    {
+        Encoder empty;
+        Container rejectedEmpty;
+        rejectedEmpty.build(empty);
+        Chk(!rejectedEmpty.parse(), "v2 empty record directory rejected");
+    }
+
     Encoder enc;
     for (const auto& b : blocks) enc.encodeBlock(b.data(), (uint32_t)b.size());
 
@@ -279,6 +286,24 @@ int main() {
             StreamingDecoder recovered;
             Chk(recovered.open(base), "stream accepts restored directory");
         }
+    }
+
+    // A valid footer cannot certify an empty stand-alone model package.
+    {
+        const std::string noBlocks = base + "_empty";
+        std::remove((noBlocks + ".idx").c_str());
+        std::remove((noBlocks + ".bin").c_str());
+        {
+            StreamingEncoder empty;
+            Chk(empty.open(noBlocks), "empty stream opened");
+            Chk(empty.finalize(), "empty stream footer finalized");
+        }
+        {
+            StreamingDecoder rejected;
+            Chk(!rejected.open(noBlocks), "empty disk-backed record directory rejected");
+        }
+        std::remove((noBlocks + ".idx").c_str());
+        std::remove((noBlocks + ".bin").c_str());
     }
 
     // Resource-owning stream handles must never be copied or leaked.
