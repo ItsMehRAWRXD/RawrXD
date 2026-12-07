@@ -61,6 +61,30 @@ struct BlockRec {
     Enc enc = Enc::Raw;
 };
 
+// Reject impossible wire metadata before a decoder allocates its output.
+// The same contract is used for in-memory and disk-backed v2 directories.
+inline bool ValidBlockEncoding(Enc enc, uint32_t decoded, uint32_t encoded,
+                               uint32_t ref) noexcept {
+    if (decoded == 0) return false;
+    switch (enc) {
+        case Enc::Raw:        return encoded == decoded;
+        case Enc::Zero:       return encoded == 0;
+        case Enc::Constant:   return encoded == 1;
+        case Enc::Repeat:     return ref != 0 && ref <= decoded && encoded == ref;
+        case Enc::Dictionary: return encoded == 0;
+        case Enc::Bitpack:
+        case Enc::Delta: {
+            if (ref == 0 || ref > 8) return false;
+            const uint64_t count = uint64_t(decoded) - (enc == Enc::Delta ? 1u : 0u);
+            return ((count * ref + 7u) / 8u + (enc == Enc::Delta ? 1u : 0u)) == encoded;
+        }
+        case Enc::Entropy:
+        case Enc::Rle:
+        case Enc::Lz:         return encoded != 0;
+        default:              return false;
+    }
+}
+
 inline uint64_t BlockHash(const uint8_t* p, size_t n) noexcept {
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < n; ++i) { h ^= p[i]; h *= 1099511628211ull; }
@@ -709,8 +733,7 @@ struct Container {
                 r.decodedBytes>UINT64_MAX-logicalEnd ||
                 r.payloadOffset!=payloadEnd || payloadEnd>psz ||
                 r.encodedBytes>psz-payloadEnd) return false;
-            if (r.enc==Enc::Raw && r.encodedBytes!=r.decodedBytes) return false;
-            if (r.enc==Enc::Zero && r.encodedBytes!=0) return false;
+            if (!ValidBlockEncoding(r.enc,r.decodedBytes,r.encodedBytes,r.ref)) return false;
             if (r.enc==Enc::Dictionary &&
                 (r.ref>=i || r.encodedBytes!=0 || parsed[r.ref].decodedBytes!=r.decodedBytes)) return false;
             logicalEnd+=r.decodedBytes;
@@ -894,8 +917,7 @@ struct StreamingDecoder {
                 dec>UINT64_MAX-expectedLogical ||
                 expectedPayload>payloadBytes || eb>payloadBytes-expectedPayload)
                 return fail();
-            if (enc==Enc::Raw && eb!=dec) return fail();
-            if (enc==Enc::Zero && eb!=0) return fail();
+            if (!ValidBlockEncoding(enc,dec,eb,ref)) return fail();
             if (enc==Enc::Dictionary) {
                 if (eb!=0 || ref>=i) return fail();
                 uint64_t baseLo=0, basePo=0;
