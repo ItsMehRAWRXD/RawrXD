@@ -176,6 +176,13 @@ inline SequenceResult CompareSequence(const std::vector<std::vector<float>>& ref
     SequenceResult result;
     if (reference.empty() || reference.size() != candidate.size()) return result;
     const auto vocabulary = reference.front().size();
+    if (!ValidThresholds(limits, vocabulary)) return result;
+    for (std::size_t i = 0; i < reference.size(); ++i) {
+        if (reference[i].size() != vocabulary || candidate[i].size() != vocabulary) {
+            result.firstFailure = i;
+            return result;
+        }
+    }
     result.valid = true;
     result.passed = true;
     for (std::size_t i = 0; i < reference.size(); ++i) {
