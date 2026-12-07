@@ -13,6 +13,10 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <fstream>
+#include <filesystem>
+#include <limits>
+#include <algorithm>
 
 namespace rawrxd {
 
@@ -119,12 +123,41 @@ public:
 class Storage {
 public:
     virtual ~Storage() = default;
-    virtual bool valid() const { return true; }
+    virtual bool valid() const { return false; }
+    virtual bool read(uint64_t, uint8_t*, size_t) { return false; }
 };
 
 class FileStorage : public Storage {
 public:
-    explicit FileStorage(const std::string& /*path*/) {}
+    explicit FileStorage(const std::string& path) {
+        std::error_code ec;
+        if(!std::filesystem::is_regular_file(path,ec)||ec) return;
+        file_.open(path,std::ios::binary|std::ios::ate);
+        if(!file_) return;
+        const auto end=file_.tellg();
+        if(end<std::streampos(0)) return;
+        bytes_=static_cast<uint64_t>(static_cast<std::streamoff>(end)); valid_=true;
+    }
+    bool valid() const override { return valid_; }
+    bool read(uint64_t offset,uint8_t* out,size_t bytes) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!valid_||!out||!bytes||offset>bytes_||bytes>bytes_-offset) return false;
+        file_.clear(); file_.seekg(static_cast<std::streamoff>(offset));
+        if(!file_) return false;
+        size_t done=0;
+        while(done<bytes) {
+            const auto chunk=(std::min)(bytes-done,size_t{1024*1024});
+            file_.read(reinterpret_cast<char*>(out+done),static_cast<std::streamsize>(chunk));
+            if(!file_||file_.gcount()!=static_cast<std::streamsize>(chunk)) return false;
+            done+=chunk;
+        }
+        return true;
+    }
+private:
+    mutable std::mutex mutex_;
+    std::ifstream file_;
+    uint64_t bytes_=0;
+    bool valid_=false;
 };
 
 class CPUBackend : public ExecutionBackend {
