@@ -8,6 +8,8 @@ New-Item -ItemType Directory -Path $root -Force | Out-Null
 try {
     Copy-Item -LiteralPath (Join-Path $upstream 'STARTUP.ps1') -Destination $root
     Copy-Item -LiteralPath (Join-Path $upstream 'Launch_RawrXD_IDE.bat') -Destination $root
+    Copy-Item -LiteralPath (Join-Path $upstream 'Launch-RawrXD.ps1') -Destination $root
+    Copy-Item -LiteralPath (Join-Path $upstream 'Launch-RawrXD-Validated.ps1') -Destination $root
     # Deliberately no build_native: the restored default must discover an
     # existing build_ide installation instead of dying on its first search root.
     $ideDir = Join-Path $root 'build_ide/bin/Release'
@@ -46,6 +48,16 @@ try {
         Write-Host "FAIL original batch GUI entrypoint: $batchOutput"
         $fail++
     } else { Write-Host 'PASS original batch GUI entrypoint' }
+
+    foreach ($wrapperName in @('Launch-RawrXD.ps1','Launch-RawrXD-Validated.ps1')) {
+        $wrapper = Join-Path $root $wrapperName
+        $found = & powershell.exe -NoProfile -NonInteractive -File $wrapper -ResolveOnly 2>&1
+        if ($LASTEXITCODE -ne 0 -or @($found).Count -ne 1 -or
+            [string](@($found)[0]) -ne $ide) {
+            Write-Host "FAIL $wrapperName default restored GUI resolution: $found"
+            $fail++
+        } else { Write-Host "PASS $wrapperName default restored GUI resolution" }
+    }
 
     $missing = & powershell.exe -NoProfile -NonInteractive -File $startup `
         -BuildDir (Join-Path $root 'absent-tree') -ResolveOnly 2>&1
