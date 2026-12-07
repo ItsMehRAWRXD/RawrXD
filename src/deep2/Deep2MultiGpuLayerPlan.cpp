@@ -22,7 +22,8 @@ bool Deep2MultiGpu_BuildContiguousPlan(
     // Never plan more accelerator slots than model layers; otherwise
     // an empty slot can be assigned an overlapping borrowed layer.
     const unsigned requestedSlots = (std::min)(8u, numLayers);
-    for (unsigned i = 0; i < snap.plan.openCount && n < requestedSlots; ++i) {
+    for (unsigned i = 0; i < snap.plan.openCount && i < 8 &&
+                         n < requestedSlots; ++i) {
         const int idx = snap.plan.openIndexes[i];
         if (idx < 0 || idx >= (int)snap.deviceCount) continue;
         const DeviceIdentity& d = snap.devices[idx];
@@ -151,7 +152,8 @@ int Deep2MultiGpu_SlotForLayer(const MultiGpuLayerPlan& plan, unsigned layer) no
 }
 
 bool Deep2MultiGpu_SlotIsCpu(const MultiGpuLayerPlan& plan, int slot) noexcept {
-    if (slot < 0 || slot >= (int)plan.plannedCount) return false;
+    if (slot < 0 || slot >= 8 ||
+        slot >= static_cast<int>(plan.plannedCount)) return false;
     return plan.isCpuSlot[slot] != 0;
 }
 
@@ -183,7 +185,7 @@ void Deep2MultiGpu_EmitPlanWitnesses(FILE* f, const MultiGpuLayerPlan& plan) noe
                 (plan.layersExecuted >= plan.numLayers && plan.numLayers > 0) ? 1u : 0u);
         fprintf(o, "DEEP2_PLAN_DEVICE_COUNT=%u\n", plan.plannedCount);
         fprintf(o, "DEEP2_PLAN_NUM_LAYERS=%u\n", plan.numLayers);
-        for (unsigned s = 0; s < plan.plannedCount; ++s) {
+        for (unsigned s = 0; s < plan.plannedCount && s < 8; ++s) {
             fprintf(o, "DEEP2_PLAN_SLOT_%u_STABLE_ID=%s\n", s, plan.stableId[s]);
             fprintf(o, "DEEP2_PLAN_SLOT_%u_NAME=%s\n", s, plan.name[s]);
             fprintf(o, "DEEP2_PLAN_SLOT_%u_KIND=%s\n", s, plan.isCpuSlot[s] ? "CPU" : "GPU");
