@@ -1099,7 +1099,7 @@ public:
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
         recordDiskCacheEnabled_ = false;
         if (const char* dc = std::getenv("RAWRXD_REAPSELF_DISK_CACHE"))
-            recordDiskCacheEnabled_ = dc[0] == '1' && dc[1] == '\0';
+            recordDiskCacheEnabled_ = !memoryless_ && dc[0] == '1' && dc[1] == '\0';
         if (const char* mib = std::getenv("RAWRXD_REAPSELF_CACHE_MIB")) {
             char* end = nullptr;
             const unsigned long long value = std::strtoull(mib, &end, 10);
