@@ -587,16 +587,16 @@ bool OutOfCoreRuntime::windowFullyExecutable(const std::vector<TensorId>&v,Backe
 bool OutOfCoreRuntime::windowFullyAdmitted(const std::vector<TensorId>&v,Backend b)const{return windowAdmittedCount(v,b)==v.size();}
 
 bool OutOfCoreRuntime::invariantNoDirtyNVMe()const{return dirtyNVMeCount()==0;}
-bool OutOfCoreRuntime::invariantDeviceResidency()const{return orphanDeviceBufferCount()==0;}
+bool OutOfCoreRuntime::invariantDeviceResidency()const{std::lock_guard<std::mutex>l(mutex_);for(const auto&kv:tensors_){const bool has=static_cast<bool>(kv.second.deviceBuffer);if(kv.second.residency==Residency::VRAM){if(!has)return false;}else if(has)return false;}return true;}
 bool OutOfCoreRuntime::invariantStorageRanges()const{return invalidStorageRangeCount()==0;}
-bool OutOfCoreRuntime::invariantPinnedTensorsPresent()const{for(auto id:tensorIds())if(isPinned(id)&&!hasTensor(id))return false;return true;}
+bool OutOfCoreRuntime::invariantPinnedTensorsPresent()const{std::lock_guard<std::mutex>l(mutex_);for(const auto&kv:tensors_)if(kv.second.pinned&&kv.second.residency==Residency::None)return false;return true;}
 bool OutOfCoreRuntime::invariantBudgets()const{return validateBudgets();}
 bool OutOfCoreRuntime::invariantAccounting()const{return validateAccounting();}
 bool OutOfCoreRuntime::invariantPatchTargets()const{return invalidPatchTargetCount()==0;}
 size_t OutOfCoreRuntime::invalidStorageRangeCount()const{size_t n=0;for(auto id:tensorIds())if(isStorageBacked(id)&&!validateStorageRange(id))++n;return n;}
 size_t OutOfCoreRuntime::dirtyNVMeCount()const{size_t n=0;for(auto id:residentTensorIds(Residency::NVMe))if(isDirty(id))++n;return n;}
 size_t OutOfCoreRuntime::orphanDeviceBufferCount()const{size_t n=0;for(auto id:tensorIds())if(hasDeviceBuffer(id)&&residency(id)!=Residency::VRAM)++n;return n;}
-size_t OutOfCoreRuntime::invalidPatchTargetCount()const{size_t n=0;for(auto p:patchIds()){const TensorId target=patchTensor(p);if(!hasTensor(target))++n;}return n;}
+size_t OutOfCoreRuntime::invalidPatchTargetCount()const{std::lock_guard<std::mutex>l(mutex_);size_t n=0;for(const auto&kv:patches_){const auto ti=tensors_.find(kv.second.tensor);if(ti==tensors_.end()||kv.second.offset>ti->second.descriptor.size||kv.second.data.size()>ti->second.descriptor.size-kv.second.offset)++n;}return n;}
 size_t OutOfCoreRuntime::overBudgetBytes()const{size_t n=0;auto ru=ramUsed(),rb=ramBudget(),vu=vramUsed(),vb=vramBudget();if(rb&&ru>rb)n+=ru-rb;if(vb&&vu>vb)n+=vu-vb;return n;}
 bool OutOfCoreRuntime::runtimeCoherent()const{return invariantDeviceResidency()&&invariantAccounting()&&invariantBudgets()&&invariantPatchTargets()&&invariantPinnedTensorsPresent();}
 bool OutOfCoreRuntime::runtimeDurable()const{return invariantNoDirtyNVMe()&&invariantStorageRanges();}
