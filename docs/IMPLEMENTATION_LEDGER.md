@@ -27,7 +27,8 @@ Branch: `rawrxd/b282-build-recovery` (local; see *Push status*).
 | `b840d43d` | M02 merge of `main` into `codex/reap-production-closure` |
 | `6f59b6e9` | M03–M07, M14 CMake + portability fixes |
 | `4bbcd235` | M08–M11 workflows |
-| (this commit) | M01/M13/M15 ledger + evidence |
+| `23ceb611` | M01/M13/M15 ledger + evidence |
+| (next) | Owner decision: restore closure LICENSE/README/CONTRIBUTING |
 
 Baselines: `main` = `b5ff7a07313e1be4ab68e50625a7656f106bf004`,
 `codex/reap-production-closure` = `2827d86298c7b6a283bb3f3e9da2e726eb472249`
@@ -62,13 +63,16 @@ branches):
 | --- | --- | --- |
 | main's blob appears in closure's history of the path (`closure_supersedes`) | 38 | closure |
 | neither blob appears in the other's history (`divergent`); closure's last change is newer in every case | 191 | closure |
-| closure's blob appears in main's history (`main_supersedes`) | 4 | **main**: `LICENSE`, `README.md`, `CONTRIBUTING.md`, `src/main.cpp` |
+| closure's blob appears in main's history (`main_supersedes`) | 4 | `src/main.cpp`: **main**. `LICENSE`, `README.md`, `CONTRIBUTING.md`: initially main, then **closure** by owner decision (see below) |
 
-Note for the owner: the four `main_supersedes` files include the
-2026-12-03 main commits that replaced the MIT `LICENSE` with placeholder
-text and shortened `README.md`/`CONTRIBUTING.md`. B282 kept main's (newer,
-deliberate) versions; revert those three paths if the closure versions are
-wanted. Every main version of the 229 closure-resolved files remains
+**Owner decision (2026-12-07, after review):** `LICENSE`, `README.md` and
+`CONTRIBUTING.md` are restored byte-for-byte from pre-merge closure
+`2827d862` (MIT license and copyright notices preserved). main's versions
+(2026-12-03: "Replace MIT License with placeholder text", "Revise README
+content and add humor", "Simplify CONTRIBUTING.md") were reviewed; they
+contain no factual documentation content (README: 3 lines of jokes,
+LICENSE/CONTRIBUTING: placeholder text), so **nothing was carried over**.
+`src/main.cpp` keeps main's version as decided in M02. Every main version of the 229 closure-resolved files remains
 reachable through the merge's second parent (`b5ff7a07`).
 
 ### Local build/test commands (all at `4bbcd235`)
