@@ -79,10 +79,12 @@ int main() {
         std::vector<uint8_t> repeating(4096, 'R');
         Chk(EncodeLz(repeating.data(), static_cast<uint32_t>(repeating.size()), lzEncoded),
             "LZ repetitive data compressible");
+        std::vector<uint8_t> roundtrip(repeating.size(), 0);
         Chk(!lzEncoded.empty() &&
             DecodeLz(lzEncoded.data(), static_cast<uint32_t>(lzEncoded.size()),
-                     repeating.data(), static_cast<uint32_t>(repeating.size())),
+                     roundtrip.data(), static_cast<uint32_t>(roundtrip.size())),
             "LZ compressed data decodes");
+        Chk(roundtrip == repeating, "LZ compressed reconstruction byte exact");
     }
 
     // ---- Streaming (disk-backed) round-trip: source unavailable after encode ----
