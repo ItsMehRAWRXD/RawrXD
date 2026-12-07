@@ -390,7 +390,43 @@ static void async_session_contract() {
     check(!m.AcquireAsync("a").get().valid(), "ASYNC no old source");
 }
 
+static void reentrant_lease_release() {
+    std::array<unsigned char, 4096> src{};
+    ResidencyManager m;
+    ResidencyConfig cfg;
+    cfg.maxResidentBytes=4096;
+    check(m.Initialize(cfg), "LEASE initialize");
+    check(m.RegisterTensor("a", 0, src.size(), src.data()), "LEASE register");
+    auto a=m.AcquireLease("a");
+    auto b=m.AcquireLease("a");
+    check(a.valid(), "LEASE first");
+    check(b.valid(), "LEASE second");
+    check(a.data()==b.data(), "LEASE shared mapping");
+    check(m.GetActiveLeaseCount()==2, "LEASE two pins");
+    unsigned callbacks=0;
+    bool observedInvalid=false;
+    m.SetCounterCallbacks({}, [&](size_t) {
+        ++callbacks;
+        if(callbacks==1) {
+            observedInvalid=!a.valid();
+            a.release();
+        }
+    }, {}, {}, {}, {}, {});
+    a.release();
+    check(observedInvalid, "LEASE invalid before callback");
+    check(callbacks==1, "LEASE no recursive release");
+    check(!a.valid() && a.data()==nullptr, "LEASE cleared data");
+    check(a.bytes()==0 && a.generation()==0, "LEASE cleared metadata");
+    check(m.GetActiveLeaseCount()==1, "LEASE other pin preserved");
+    check(b.valid() && m.ValidateLease("a", b.generation()), "LEASE other valid");
+    check(!m.EvictTensor("a"), "LEASE pinned eviction blocked");
+    b.release();
+    check(callbacks==2, "LEASE exact callback count");
+    check(m.GetActiveLeaseCount()==0 && m.GetTotalReleases()==2, "LEASE balanced");
+}
+
 int main() {
+    reentrant_lease_release();
     async_session_contract();
     budget();
     generations();
