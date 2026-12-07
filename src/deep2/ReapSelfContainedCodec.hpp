@@ -1318,10 +1318,31 @@ public:
         // std::vector growth may reserve up to roughly twice its live size;
         // retain that headroom so the item directory cannot consume the full
         // scratch budget before block leases and result arrays are admitted.
-        const uint64_t maxItems=scratchBudget_/(2u*kPerItemAdmissionBytes);
+        // Reserve half the per-reader scratch budget for range metadata and
+        // result directories; the other half remains available to concurrent
+        // block decoders. The reservation is shared across concurrent reads.
+        const uint64_t maxItems=scratchBudget_/(4u*kPerItemAdmissionBytes);
+        ScratchLease rangeScratch(*this, 0);
+        if (!rangeScratch) {
+            error="REAPSELF range scratch admission failed";
+            return false;
+        }
         std::vector<Item> items;
-        try { items.reserve(static_cast<size_t>((std::min)(uint64_t{16},maxItems))); }
-        catch (...) { error="REAPSELF range directory allocation failed";return false; }
+        const uint64_t initialCapacity=(std::min)(uint64_t{16},maxItems);
+        if (initialCapacity) {
+            const uint64_t initialCharge=initialCapacity*2u*kPerItemAdmissionBytes;
+            if (!rangeScratch.growTo(initialCharge)) {
+                error="REAPSELF range directory exceeds shared scratch budget";
+                return false;
+            }
+            try { items.reserve(static_cast<size_t>(initialCapacity)); }
+            catch (...) { error="REAPSELF range directory allocation failed";return false; }
+            if (items.capacity()>initialCapacity &&
+                !rangeScratch.growTo(uint64_t(items.capacity())*2u*kPerItemAdmissionBytes)) {
+                error="REAPSELF range directory capacity exceeds shared scratch budget";
+                return false;
+            }
+        }
         const uint64_t rangeEnd = offset + bytes;
         auto firstIt = std::lower_bound(recordOrder_.begin(), recordOrder_.end(), offset,
             [&](uint64_t idx, uint64_t value) {
@@ -1359,8 +1380,27 @@ public:
                 scratchRejected_.fetch_add(1,std::memory_order_relaxed);
                 error="REAPSELF range block directory exceeds scratch budget";return false;
             }
+            if (items.size()==items.capacity()) {
+                const uint64_t oldCapacity=items.capacity();
+                const uint64_t grown=oldCapacity
+                    ? (oldCapacity>maxItems/2 ? maxItems : oldCapacity*2)
+                    : 1;
+                const uint64_t nextCapacity=(std::min)(maxItems,grown);
+                if (!nextCapacity ||
+                    !rangeScratch.growTo(nextCapacity*2u*kPerItemAdmissionBytes)) {
+                    error="REAPSELF range directory growth exceeds shared scratch budget";
+                    return false;
+                }
+                try { items.reserve(static_cast<size_t>(nextCapacity)); }
+                catch (...) { error="REAPSELF range directory allocation failed";return false; }
+                if (items.capacity()>nextCapacity &&
+                    !rangeScratch.growTo(uint64_t(items.capacity())*2u*kPerItemAdmissionBytes)) {
+                    error="REAPSELF range directory capacity exceeds shared scratch budget";
+                    return false;
+                }
+            }
             try { items.push_back({i, r}); }
-            catch (...) { error="REAPSELF range block directory allocation failed";return false; }
+            catch (...) { error="REAPSELF range directory allocation failed";return false; }
         }
         uint64_t covered=offset;
         for(const auto& item:items){
@@ -2401,22 +2441,35 @@ public:
     }
     class ScratchLease {
         PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
+        void updatePeak(uint64_t used) noexcept {
+            auto peak=p_.scratchPeak_.load(std::memory_order_relaxed);
+            while(peak<used&&!p_.scratchPeak_.compare_exchange_weak(
+                      peak,used,std::memory_order_relaxed)) {}
+        }
     public:
-        ScratchLease(PackageReader& p,uint64_t n):p_(p){
-            auto used=p_.scratchUsed_.load();
-            for(;;){
-                if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
-                    p_.scratchRejected_.fetch_add(1);return;
+        ScratchLease(PackageReader& p,uint64_t n):p_(p),ok_(true) {
+            if (!growTo(n)) ok_=false;
+        }
+        bool growTo(uint64_t target) noexcept {
+            if (!ok_ || target<=bytes_) return ok_;
+            const uint64_t extra=target-bytes_;
+            auto used=p_.scratchUsed_.load(std::memory_order_relaxed);
+            for (;;) {
+                if (used>p_.scratchBudget_ || extra>p_.scratchBudget_-used) {
+                    p_.scratchRejected_.fetch_add(1,std::memory_order_relaxed);
+                    return false;
                 }
-                if(p_.scratchUsed_.compare_exchange_weak(used,used+n))break;
+                if (p_.scratchUsed_.compare_exchange_weak(
+                        used,used+extra,std::memory_order_relaxed)) {
+                    bytes_=target;
+                    updatePeak(used+extra);
+                    return true;
+                }
             }
-            bytes_=n;ok_=true;
-            auto peak=p_.scratchPeak_.load();
-            while(peak<used+n&&!p_.scratchPeak_.compare_exchange_weak(peak,used+n)){}
         }
         ScratchLease(const ScratchLease&)=delete;
         ScratchLease& operator=(const ScratchLease&)=delete;
-        ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_);}
+        ~ScratchLease(){if(ok_)p_.scratchUsed_.fetch_sub(bytes_,std::memory_order_relaxed);}
         explicit operator bool() const noexcept{return ok_;}
     };
     // Decode token streams directly from the bounded payload into final output.
