@@ -32,7 +32,7 @@ int main() {
     }
     check(ToString(static_cast<EngineKind>(255))=="unknown",
           "invalid engine enum cannot be mislabeled Ollama");
-    check(!DeserializeSelection("deep2,\0fallback=1"),
+    check(!DeserializeSelection(std::string("deep2,\0fallback=1",17)),
           "embedded-NUL backend option rejected");
     std::printf("BACKEND_REGISTRY_PERSISTENCE_FAILURES=%d\n",failures);
     return failures?1:0;
