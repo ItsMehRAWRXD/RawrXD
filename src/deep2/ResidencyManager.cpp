@@ -235,6 +235,8 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
         }
     }
 
+    if (nextGeneration_ == (std::numeric_limits<uint64_t>::max)()) return false;
+
     // Need to map — check capacity and evict if necessary
     if (!EvictToMakeRoomLocked(AlignedSize(needBytes)))
     {
@@ -252,7 +254,7 @@ bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, si
     entry.tensorBytes = needBytes;
     entry.mappedBytes = AlignedSize(needBytes);
     entry.mappedOffset = AlignedOffset(entry.tensorOffset);
-    entry.generation = totalRemaps_;
+    entry.generation = ++nextGeneration_;
     entry.leaseCount = 1;
     entry.state = TensorResidencyState::Computing;
     entry.lastUseSequence = ++useSequence_;
@@ -376,7 +378,7 @@ bool ResidencyManager::ValidateLease(const std::string& name, uint64_t generatio
     {
         return false;
     }
-    if (entry.generation != generation)
+    if (entry.leaseCount == 0 || entry.generation != generation)
     {
         // Stale lease detected
         if (cbOnStaleLease_)
@@ -410,7 +412,7 @@ bool ResidencyManager::EvictTensor(const std::string& name)
 
     UnmapTensor(name, entry);
     entry.state = TensorResidencyState::Cold;
-    entry.generation++;  // Increment generation on eviction
+    // A new mapping receives a fresh manager-wide generation.
     currentResidentBytes_ -= entry.mappedBytes;
     totalEvictions_++;
 
@@ -482,7 +484,6 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes)
         size_t entryBytes = entry.mappedBytes;
         UnmapTensor(name, entry);
         entry.state = TensorResidencyState::Cold;
-        entry.generation++;
         currentResidentBytes_ -= entryBytes;
         freed += entryBytes;
         totalEvictions_++;
@@ -658,7 +659,8 @@ bool ResidencyManager::UnmapTensor(const std::string& name, ResidentTensor& entr
 bool ResidencyManager::RemapTensor(const std::string& name, ResidentTensor& entry)
 {
     UnmapTensor(name, entry);
-    entry.generation++;
+    if (nextGeneration_ == (std::numeric_limits<uint64_t>::max)()) return false;
+    entry.generation = ++nextGeneration_;
     return MapTensor(name, entry);
 }
 

@@ -230,6 +230,8 @@ private:
     uint64_t totalEvictions_ = 0;
     uint64_t totalRemaps_ = 0;
     uint64_t useSequence_ = 0;
+    // Never reset across Reset()/Shutdown(): old generations must not revive.
+    uint64_t nextGeneration_ = 0;
 
     // Thread safety
     mutable std::mutex mutex_;
