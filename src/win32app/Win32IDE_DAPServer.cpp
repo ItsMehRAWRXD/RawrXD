@@ -549,6 +549,10 @@ void Win32IDE_DAPServer::handleTerminate(DAPClientState& client, const DAP::Requ
 
 void Win32IDE_DAPServer::handleConfigurationDone(DAPClientState& client, const DAP::Request& req)
 {
+    if (!client.initialized) {
+        sendResponse(client, req.seq, false, {}, "DAP session is not initialized");
+        return;
+    }
     client.configurationDone = true;
     sendResponse(client, req.seq, true, {});
 }
