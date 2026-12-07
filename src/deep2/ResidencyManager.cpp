@@ -56,7 +56,8 @@ void ResidencyManager::Shutdown()
     }
     if (activeLeases > 0)
     {
-        fprintf(stderr, "[ResidencyManager] WARNING: %zu active leases at shutdown\n", activeLeases);
+        fprintf(stderr, "[ResidencyManager] SHUTDOWN_BLOCKED: %zu active leases\n", activeLeases);
+        return;
     }
 
     // Unmap all residents
@@ -81,6 +82,15 @@ void ResidencyManager::Reset()
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
         return;
+
+    for (const auto& kv : residents_)
+    {
+        if (kv.second.leaseCount != 0)
+        {
+            fprintf(stderr, "[ResidencyManager] RESET_BLOCKED: active leases\n");
+            return;
+        }
+    }
 
     for (auto& kv : residents_)
     {
