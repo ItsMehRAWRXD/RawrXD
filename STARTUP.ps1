@@ -58,8 +58,12 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
         if ($ResolveOnly) { Write-Output $candidate; exit 0 }
         Write-Host "RAWRXD_LAUNCH_MODE=$Mode"
         Write-Host "RAWRXD_LAUNCH_EXECUTABLE=$candidate"
-        Push-Location $root
+        Push-Location -LiteralPath $root
         try {
+            # A nonzero native process exit is a result, not a PowerShell exception.
+            if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
+                $PSNativeCommandUseErrorActionPreference = $false
+            }
             $LASTEXITCODE = 0
             & $candidate @Arguments | Out-Default
             $code = [int]$LASTEXITCODE
