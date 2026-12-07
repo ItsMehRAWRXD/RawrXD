@@ -2711,5 +2711,211 @@ public:
     uint64_t accessClock_ = 0;
 };
 
+
+struct PackageTensorEntry {
+    std::string name;
+    uint64_t blockStart = 0;
+    uint64_t blockCount = 0;
+};
+
+// Canonical REAPSC v2 writer. It serializes the exact layout consumed by
+// PackageReader; the separate .idx/.bin StreamingEncoder remains a work-file
+// format and is not silently treated as a publishable .reapsc package.
+class PackageWriter {
+    static bool writeU32(FILE* f, uint32_t value) {
+        uint8_t b[4];
+        for (unsigned i = 0; i < 4; ++i) b[i] = static_cast<uint8_t>(value >> (8u * i));
+        return f && std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
+    }
+    static bool writeU64(FILE* f, uint64_t value) {
+        uint8_t b[8];
+        for (unsigned i = 0; i < 8; ++i) b[i] = static_cast<uint8_t>(value >> (8u * i));
+        return f && std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
+    }
+public:
+    static bool write(const std::string& path, const std::string& metadataJson,
+                      const std::vector<PackageTensorEntry>& tensors,
+                      const std::vector<uint8_t>& payload,
+                      const std::vector<BlockRec>& records,
+                      std::string& error) {
+        error.clear();
+        if (path.empty() || metadataJson.size() > (1ull << 30) ||
+            !ValidUtf8Text(metadataJson.data(), metadataJson.size()) ||
+            tensors.size() > (1u << 20) || records.size() > UINT32_MAX ||
+            payload.size() > static_cast<size_t>(INT64_MAX)) {
+            error = "REAPSELF writer input exceeds format limits";
+            return false;
+        }
+        std::error_code ec;
+        if (std::filesystem::exists(std::filesystem::path(path), ec) || ec) {
+            error = "REAPSELF output already exists or cannot be inspected";
+            return false;
+        }
+        const std::string staging = path + ".tmp";
+        ec.clear();
+        if (std::filesystem::exists(std::filesystem::path(staging), ec) || ec) {
+            error = "REAPSELF staging path already exists or cannot be inspected";
+            return false;
+        }
+
+        try {
+            std::unordered_set<std::string> names;
+            names.reserve(tensors.size());
+            std::vector<std::pair<uint64_t,uint64_t>> owned;
+            owned.reserve(tensors.size());
+            for (const auto& tensor : tensors) {
+                if (tensor.name.empty() || tensor.name.size() > (1u << 20) ||
+                    !ValidUtf8Text(tensor.name.data(), tensor.name.size()) ||
+                    !names.insert(tensor.name).second ||
+                    tensor.blockStart > records.size() ||
+                    tensor.blockCount > records.size() - tensor.blockStart) {
+                    error = "REAPSELF tensor directory identity or range invalid";
+                    return false;
+                }
+                if (tensor.blockCount)
+                    owned.emplace_back(tensor.blockStart, tensor.blockStart + tensor.blockCount);
+            }
+            std::sort(owned.begin(), owned.end());
+            uint64_t nextOwned = 0;
+            for (const auto& range : owned) {
+                if (range.first != nextOwned || range.second < range.first) {
+                    error = "REAPSELF tensor directory has overlapping or unowned records";
+                    return false;
+                }
+                nextOwned = range.second;
+            }
+            if (nextOwned != records.size()) {
+                error = "REAPSELF tensor directory leaves records unowned";
+                return false;
+            }
+
+            std::vector<size_t> logicalOrder(records.size()), payloadOrder;
+            for (size_t i = 0; i < records.size(); ++i) logicalOrder[i] = i;
+            std::sort(logicalOrder.begin(), logicalOrder.end(), [&](size_t a, size_t b) {
+                return records[a].logicalOffset < records[b].logicalOffset;
+            });
+            uint64_t previousLogicalEnd = 0;
+            bool firstLogical = true;
+            for (size_t i : logicalOrder) {
+                const auto& r = records[i];
+                bool valid = r.decodedBytes != 0 &&
+                    r.logicalOffset <= UINT64_MAX - r.decodedBytes &&
+                    r.payloadOffset <= payload.size() &&
+                    r.encodedBytes <= payload.size() - r.payloadOffset;
+                switch (r.enc) {
+                case Enc::Raw: valid = valid && r.ref == 0 && r.encodedBytes == r.decodedBytes; break;
+                case Enc::Zero: valid = valid && r.ref == 0 && r.encodedBytes == 0; break;
+                case Enc::Constant: valid = valid && r.ref == 0 && r.encodedBytes == 1; break;
+                case Enc::Repeat: valid = valid && r.ref > 0 && r.ref <= r.decodedBytes && r.encodedBytes == r.ref; break;
+                case Enc::Dictionary:
+                    valid = valid && r.payloadOffset == 0 && r.encodedBytes == 0 && r.ref < i &&
+                        records[r.ref].enc == Enc::Raw &&
+                        records[r.ref].decodedBytes == r.decodedBytes &&
+                        records[r.ref].encodedBytes == r.decodedBytes;
+                    break;
+                case Enc::Delta: case Enc::Bitpack: {
+                    const bool delta = r.enc == Enc::Delta;
+                    const uint64_t count = uint64_t(r.decodedBytes) - (delta ? 1u : 0u);
+                    valid = valid && r.ref >= 1 && r.ref <= 8 &&
+                        r.encodedBytes == (count * r.ref + 7u) / 8u + (delta ? 1u : 0u);
+                    break;
+                }
+                case Enc::Entropy: case Enc::Rle: case Enc::Lz:
+                    valid = valid && r.ref == 0 && r.encodedBytes > 0;
+                    break;
+                default: valid = false; break;
+                }
+                if (!valid) {
+                    error = "REAPSELF writer record geometry or codec fields invalid";
+                    return false;
+                }
+                if (!firstLogical && r.logicalOffset < previousLogicalEnd) {
+                    error = "REAPSELF writer logical records overlap";
+                    return false;
+                }
+                previousLogicalEnd = r.logicalOffset + r.decodedBytes;
+                firstLogical = false;
+                if (r.encodedBytes) payloadOrder.push_back(i);
+            }
+            std::sort(payloadOrder.begin(), payloadOrder.end(), [&](size_t a, size_t b) {
+                return records[a].payloadOffset < records[b].payloadOffset;
+            });
+            uint64_t nextPayload = 0;
+            for (size_t i : payloadOrder) {
+                const auto& r = records[i];
+                if (r.payloadOffset != nextPayload ||
+                    r.encodedBytes > payload.size() - nextPayload) {
+                    error = "REAPSELF writer payload has gaps or overlaps";
+                    return false;
+                }
+                nextPayload += r.encodedBytes;
+            }
+            if (nextPayload != payload.size()) {
+                error = "REAPSELF writer payload contains unowned bytes";
+                return false;
+            }
+        } catch (...) {
+            error = "REAPSELF writer validation allocation failed";
+            return false;
+        }
+
+        FILE* out = std::fopen(staging.c_str(), "wb");
+        if (!out) { error = "REAPSELF staging file open failed"; return false; }
+        bool ok = std::fwrite("REAPSC", 1, 6, out) == 6 &&
+                  writeU32(out, 2) &&
+                  writeU64(out, static_cast<uint64_t>(metadataJson.size())) &&
+                  (metadataJson.empty() ||
+                   std::fwrite(metadataJson.data(), 1, metadataJson.size(), out) == metadataJson.size()) &&
+                  writeU32(out, static_cast<uint32_t>(tensors.size()));
+        for (const auto& tensor : tensors) {
+            if (!ok) break;
+            ok = writeU32(out, static_cast<uint32_t>(tensor.name.size())) &&
+                 std::fwrite(tensor.name.data(), 1, tensor.name.size(), out) == tensor.name.size() &&
+                 writeU64(out, tensor.blockStart) && writeU64(out, tensor.blockCount);
+        }
+        if (ok && !payload.empty())
+            ok = std::fwrite(payload.data(), 1, payload.size(), out) == payload.size();
+        ok = ok && writeU32(out, static_cast<uint32_t>(records.size()));
+        for (const auto& r : records) {
+            if (!ok) break;
+            const uint8_t encoding = static_cast<uint8_t>(r.enc);
+            ok = writeU64(out, r.logicalOffset) && writeU64(out, r.payloadOffset) &&
+                 writeU32(out, r.decodedBytes) && writeU32(out, r.encodedBytes) &&
+                 writeU32(out, r.ref) && std::fwrite(&encoding, 1, 1, out) == 1;
+        }
+        ok = ok && writeU32(out, static_cast<uint32_t>(records.size()));
+        if (std::fflush(out) != 0) ok = false;
+        if (std::fclose(out) != 0) ok = false;
+        if (!ok) {
+            std::error_code cleanup;
+            std::filesystem::remove(std::filesystem::path(staging), cleanup);
+            error = "REAPSELF staging write or flush failed";
+            return false;
+        }
+
+        ec.clear();
+        std::filesystem::rename(std::filesystem::path(staging),
+                                std::filesystem::path(path), ec);
+        if (ec) {
+            std::error_code cleanup;
+            std::filesystem::remove(std::filesystem::path(staging), cleanup);
+            error = "REAPSELF atomic package publication failed: " + ec.message();
+            return false;
+        }
+
+        PackageReader verify;
+        if (!verify.setReconstructionLimits(1ull << 30, UINT32_MAX) ||
+            !verify.open(path, error) || verify.recordCount() != records.size()) {
+            verify.close();
+            std::error_code cleanup;
+            std::filesystem::remove(std::filesystem::path(path), cleanup);
+            if (error.empty()) error = "REAPSELF published package failed reader validation";
+            return false;
+        }
+        verify.close();
+        return true;
+    }
+};
+
 } // namespace ReapSelf
 } // namespace Deep2
