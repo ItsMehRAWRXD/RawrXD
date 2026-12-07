@@ -1934,7 +1934,7 @@ public:
         bool ok=false;
         try { ok=decodeIntoUncached(i,r,out,outBytes,depth); }
         catch (...) {
-            if(adm!=-2) beaconism_.release(Deep2::Beaconism::BlockId{0,i});
+            beaconism_.release(Deep2::Beaconism::BlockId{0,i});
             return false;
         }
         if (adm != -2) beaconism_.release(Deep2::Beaconism::BlockId{0, i});
