@@ -2,7 +2,9 @@
 #include "Deep2LivePath.hpp"
 #include "Deep2LivePath_Internal.hpp"
 #include "CycloneScheduler.hpp"
+#ifdef _WIN32
 #include "Deep2ThreadTuning.hpp"
+#endif
 #include "TrailBrake.hpp"
 #include "StreamTransferCounters.hpp"
 #include "GpuTransferCounters.hpp"
@@ -14,6 +16,11 @@
 #include <chrono>
 #ifdef _WIN32
 #include <string.h>
+#endif
+#ifndef _WIN32
+#include <strings.h>
+// MSVC spelling used below; POSIX provides the same comparison as strcasecmp.
+#define _stricmp strcasecmp
 #endif
 
 namespace Deep2 {
@@ -175,9 +182,11 @@ void LivePath_BeginGenerate(size_t expectedTokens,
     Fused_Reset();
 
     if (LivePath_MechOn(LP_MECH_VACUUM)) {
+#ifdef _WIN32
         Deep2ThreadTuning::VacuumSequestrationOS();
         Deep2ThreadTuning::LockComputePipeline(0, false);
         g_ctr.vacuumArmed = 1;
+#endif
     }
     if (LivePath_MechOn(LP_MECH_TRAILBRAKE)) {
         GetTrailBrake().Initialize();

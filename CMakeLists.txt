@@ -3871,6 +3871,30 @@ if(NOT RAWRXD_BUILD_DEEP2_ENGINE)
         ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy.cpp
         ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy_Hysteresis.cpp
         ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy_Apply.cpp)
+    # K2-HYSTERESIS HYS03-HYS08: link the existing policy TUs with their real
+    # LivePath / K2LiveCache owners (no stubs) into an executable that runs the
+    # 21 sequential policy checks. ELF linkers drop the unreferenced LivePath
+    # generate-path sections (Cyclone/TrailBrake/Mech/Pinball) via --gc-sections.
+    # COFF linkers keep them, so this target is ELF-only (Linux CPU CI).
+    if(NOT WIN32 AND NOT APPLE)
+        target_sources(k2_livepolicy_cpu PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePathTensorCache.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/FusedLiveController.cpp)
+        target_compile_options(k2_livepolicy_cpu PRIVATE -ffunction-sections -fdata-sections)
+        add_executable(k2_livepolicy_policy_checks
+            ${CMAKE_SOURCE_DIR}/tests/k2_livepolicy/k2_livepolicy_policy_checks.cpp)
+        target_include_directories(k2_livepolicy_policy_checks PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/deep2)
+        target_compile_options(k2_livepolicy_policy_checks PRIVATE -ffunction-sections -fdata-sections)
+        target_link_libraries(k2_livepolicy_policy_checks PRIVATE k2_livepolicy_cpu)
+        target_link_options(k2_livepolicy_policy_checks PRIVATE -Wl,--gc-sections)
+        find_package(Threads REQUIRED)
+        target_link_libraries(k2_livepolicy_policy_checks PRIVATE Threads::Threads)
+        if(RAWRXD_BUILD_TESTS)
+            add_test(NAME k2_livepolicy_policy_checks COMMAND k2_livepolicy_policy_checks)
+        endif()
+    endif()
 endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
     add_library(rawrxd_gpu_compute STATIC
