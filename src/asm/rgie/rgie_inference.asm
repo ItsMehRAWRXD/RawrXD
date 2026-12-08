@@ -15,20 +15,14 @@ externdef GenesisTick:proc
 externdef GenesisExecute:proc
 externdef GenesisLastError:proc
 .code
-; RCX = GenesisState*, RDX = current_node_id, R8 = goal_hash
-; Executes single bounded inference step through GenesisStep.
+;
+; C ABI: int64_t rgie_infer_step(void* state, uint32_t current_node_id, uint64_t goal_hash)
+; One bounded inference step = generate the single next token from current_node_id: identical to
+; rgie_generate_next (same registers), so this is a tail jump. Return: next id or -1.
+; PROPOSED ABI, see docs/rgie/BRIDGE_ABI_PROPOSAL.md
+externdef rgie_generate_next:proc
 public rgie_infer_step
-rgie_infer_step proc frame
-sub rsp, 40
-.allocstack 40
-.endprolog
-call GenesisGenerate
-add rsp, 40
-ret
+rgie_infer_step proc
+jmp rgie_generate_next
 rgie_infer_step endp
 end
-
-
-
-
-
