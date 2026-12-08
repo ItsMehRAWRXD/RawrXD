@@ -40,6 +40,8 @@ on:
       - 'scripts/gui_acceptance.ps1'
       - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
+      - 'scripts/test_thermal_gate_refusal.ps1'
+      - 'scripts/thermal-ci.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
       - 'tests/beaconism_capacity_regression.cpp'
@@ -82,6 +84,8 @@ on:
       - 'scripts/gui_acceptance.ps1'
       - 'scripts/test_gui_acceptance_gate.ps1'
       - 'scripts/test_release_ledger_integrity.ps1'
+      - 'scripts/test_thermal_gate_refusal.ps1'
+      - 'scripts/thermal-ci.ps1'
       - 'tests/deep2_utf8_scalar_regression.cpp'
       - 'tests/deep2_adapter_identity_regression.cpp'
       - 'tests/beaconism_capacity_regression.cpp'
@@ -184,6 +188,9 @@ jobs:
       - name: Exercise release revision and inventory controls
         shell: pwsh
         run: ./scripts/test_release_ledger_integrity.ps1
+      - name: Verify thermal gate refuses to certify without thermal tests and recovers when they exist (negative control)
+        shell: pwsh
+        run: ./scripts/test_thermal_gate_refusal.ps1
       - name: Verify certification remains held without receipts
         shell: pwsh
         run: |
