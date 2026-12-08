@@ -4178,6 +4178,11 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/FusedLiveController.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy.cpp
+            # K2LivePolicy_Hysteresis.cpp owns the sticky state and the hysteresis-aware
+            # K2LivePolicy_Decide (original 19359c21e7 behavior); listed in the three
+            # historical root targets (SOURCES, INFERENCE_ENGINE_SOURCES, Win32IDE
+            # link closure) which are consolidated into deep2_engine_lib here.
+            ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy_Hysteresis.cpp
             # Cert probes / device manager (declared, definitions live in .cpp)
             ${CMAKE_SOURCE_DIR}/src/deep2/DualGPUHook.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/GhostCache.cpp
