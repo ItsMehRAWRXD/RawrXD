@@ -159,10 +159,20 @@ bool containsXssPattern(std::string_view lower)
 bool containsTraversalOrEscape(std::string_view s)
 {
     static constexpr std::string_view kBad[] = {
-        "..", "%2e%2e", "%2f", "%5c", "\\\\", "~", "::", "$env", "${", "\n", "\r"
+        "..", "%2e%2e", "%2f", "%5c", "\\\\", "::", "$env", "${", "\n", "\r"
     };
     for (auto p : kBad) {
         if (s.find(p) != std::string_view::npos) return true;
+    }
+    // Tilde expansion ("~", "~/x", "~user/x") only happens where '~' begins a
+    // path component (or follows ':'/'=' in shell assignments). A '~' inside a
+    // component is an ordinary file-name character and is how Windows 8.3
+    // short names are spelled (C:/Users/RUNNER~1/AppData/Local/Temp), so it
+    // must not make every path under such a directory look like an escape.
+    for (size_t i = s.find('~'); i != std::string_view::npos; i = s.find('~', i + 1)) {
+        if (i == 0) return true;
+        const char prev = s[i - 1];
+        if (prev == '/' || prev == '\\' || prev == ':' || prev == '=') return true;
     }
     return false;
 }

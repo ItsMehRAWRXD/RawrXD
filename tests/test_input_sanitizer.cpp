@@ -114,6 +114,25 @@ TEST(InputSanitizer, AcceptsPathInsideBaseDirectory) {
     CHECK_EQ(S().lastResult(), ValidationResult::Ok);
 }
 
+TEST(InputSanitizer, AcceptsWindowsShortNameComponentInsideBase) {
+    // B282: Windows 8.3 short names (C:/Users/RUNNER~1/...) contain '~' inside
+    // a component; that is not shell tilde expansion and must be accepted.
+    const std::string base = makeDir("short~1");
+    const std::string good = base + "/model.gguf";
+    CHECK(tryPath(good, base));
+    CHECK_EQ(S().lastResult(), ValidationResult::Ok);
+}
+
+TEST(InputSanitizer, RejectsTildeExpansionComponents) {
+    const std::string base = makeDir("base_tilde");
+    for (const std::string& bad : {
+            std::string("~"), std::string("~/model.gguf"), std::string("~root/model.gguf"),
+            base + "/~/model.gguf", base + "/~root/model.gguf", base + "\\~\\model.gguf" }) {
+        CHECK_FALSE(tryPath(bad, base));
+        CHECK_EQ(S().lastResult(), ValidationResult::PathTraversal);
+    }
+}
+
 TEST(InputSanitizer, RejectsPrefixConfusionWithBaseDirectory) {
     // Classic bypass: base "/srv/models" must not accept "/srv/models-evil".
     const std::string root = makeDir("models");
