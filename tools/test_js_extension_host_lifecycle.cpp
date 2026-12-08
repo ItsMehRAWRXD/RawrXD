@@ -15,7 +15,7 @@
 //
 // No GPU, no model, no IDE window. Build (MSVC, Debug so QuickJS asserts on
 // leaked JS objects at JS_FreeRuntime):
-//   cl /std:c++20 /EHsc /MDd /W3 /I 3rdparty/quickjs_ng
+//   cl /std:c++20 /EHsc /MDd /W3 /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I 3rdparty/quickjs_ng
 //      tools/test_js_extension_host_lifecycle.cpp src/core/js_extension_host.cpp
 //      src/core/extension_polyfill_engine.cpp qjs.lib
 

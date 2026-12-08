@@ -49,3 +49,12 @@ RawrXD-IDE stays in the default WIN32 build. No stub header was written.
 * 1512b40a0: Native-Ext block only: `RAWR_QUICKJS_STUB=1` (EXT-001), AgentSession ownership
   comment (EXT-002), `FATAL_ERROR` when `RAWRXD_NATIVE_IDE_EXT=ON` cannot be built (EXT-003).
   Inside the `if(RAWRXD_NATIVE_IDE_EXT)` block (default OFF); revert on request.
+
+## R5 build-windows-clang: `/VOLATILE:ISO` rejected by clang-cl (run 47997482512, a97bec4e2)
+`clang-cl: error: no such file or directory: '/VOLATILE:ISO'` for every ggml-base TU.
+CMakeLists.txt:185 adds `/VOLATILE:ISO` under `$<CONFIG:Release,...>` for all MSVC-like
+compilers; clang-cl has no `/volatile:` switch. Proposed: emit it only when
+`CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"` (clang-cl reports `Clang` with
+`CMAKE_CXX_COMPILER_FRONTEND_VARIANT MSVC`), e.g.
+`$<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release,RelWithDebInfo,MinSizeRel>>:/VOLATILE:ISO>`.
+Not edited here: root CMakeLists.txt is owned by the other lane.
