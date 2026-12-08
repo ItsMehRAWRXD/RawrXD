@@ -97,6 +97,41 @@ int main() {
         max_abs = std::max(max_abs, std::abs(O_test_ref[i] - O_test_flash[i]));
     }
     std::printf("Max abs diff (seq=%d): %.6f\n", test_seq, max_abs);
+    // Numerical-correctness gate: a speedup never counts if the kernel output
+    // diverges from the reference attention.
+    const float kMaxAbsTolerance = 1e-4f;
+    if (!(max_abs <= kMaxAbsTolerance)) {
+        std::printf("FLASH-ATTENTION CORRECTNESS FAIL: max abs diff %.6g > %.1g\n",
+                    max_abs, kMaxAbsTolerance);
+        return 2;
+    }
+    // Shape sweep: ragged sequence tails and every supported head_dim
+    // (including head dims served by the exact fallback path).
+    {
+        std::mt19937 srng(7);
+        std::uniform_real_distribution<float> sdist(-1.0f, 1.0f);
+        const int dims[] = {8, 16, 24, 32, 64, 128, 256};
+        const int lens[] = {1, 3, 5, 63, 65, 130};
+        for (int d : dims) {
+            for (int n : lens) {
+                std::vector<float> q(n * d), k(n * d), v(n * d), o_ref(n * d), o_fl(n * d);
+                for (auto& x : q) x = sdist(srng);
+                for (auto& x : k) x = sdist(srng);
+                for (auto& x : v) x = sdist(srng);
+                standard_attention(q.data(), k.data(), v.data(), o_ref.data(), n, d,
+                                   1.0f / std::sqrt(static_cast<float>(d)));
+                flash_attn_forward(q.data(), k.data(), v.data(), o_fl.data(), n, d, false);
+                float err = 0.0f;
+                for (int i = 0; i < n * d; ++i) err = std::max(err, std::abs(o_ref[i] - o_fl[i]));
+                if (!(err <= kMaxAbsTolerance)) {
+                    std::printf("FLASH-ATTENTION CORRECTNESS FAIL: seq=%d head_dim=%d max abs diff %.6g\n",
+                                n, d, err);
+                    return 2;
+                }
+            }
+        }
+        std::puts("Correctness: reference parity within 1e-4 for seq 1..130, head_dim 8..256");
+    }
 
     // Benchmark on full 4K context
     const int iters = 5;
