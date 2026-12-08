@@ -38,6 +38,7 @@ int main(){
  check(!RawrXD_JSExt_IsInitialized(),"no-runtime remains uninitialized");
  check(!RawrXD_JSExt_LoadExtension((root/"extension").string().c_str()),"no-runtime extension load fails closed");
  RawrXD_JSExt_Shutdown();check(!RawrXD_JSExt_IsInitialized(),"shutdown remains closed");
+ in.close(); // Windows cannot remove a file that is still open (sharing violation)
  fs::remove_all(root,ec);check(!ec,"fixture cleanup");
  std::cout<<"INTEGRATED_FIXTURE failures="<<failures<<'\n';return failures?1:0;
 }
