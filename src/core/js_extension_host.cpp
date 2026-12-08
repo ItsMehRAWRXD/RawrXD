@@ -654,16 +654,11 @@ PatchResult JSExtensionHost::shutdown() {
         queueEvent = m_queueEvent;
         m_hostThread = nullptr;
 
-        // CRITICAL ORDER: detach module loader WHILE runtime is still alive and
-        // BEFORE joining the host thread / FreeRuntime. Otherwise a host-thread
-        // require() past the m_initialized guard races FreeRuntime → 0xC0000005
-        // in moduleLoader (WM_DESTROY / observed 0xC000041D).
-        if (rt)
-            JS_SetModuleLoaderFunc(rt, nullptr, nullptr, nullptr);
-
+        // Stop accepting work. The module loader refuses require() once
+        // m_initialized/m_running are false, so a deactivate() that calls
+        // require() gets a JS exception instead of re-entering a dying loader.
         m_running.store(false, std::memory_order_release);
         m_initialized = false;
-        m_shutdownCompleted = true;
         // Keep m_jsRuntime/m_jsContext until after host thread join.
     }
 
@@ -680,11 +675,44 @@ PatchResult JSExtensionHost::shutdown() {
     if (queueEvent)
         SetEvent(queueEvent);
 
+    // EXT-006: the join result decides whether the runtime may be freed.
+    // A host thread that is still running could be inside QuickJS; freeing the
+    // runtime under it is a use-after-free, so on timeout/failure the runtime
+    // is deliberately retained and shutdown reports an error.
+    bool hostStopped = true;
     if (hostThread) {
-        WaitForSingleObject(hostThread, 5000);
+        const DWORD waitResult = WaitForSingleObject(hostThread, 5000);
+        hostStopped = (waitResult == WAIT_OBJECT_0);
         CloseHandle(hostThread);
         hostThread = nullptr;
     }
+    if (!hostStopped) {
+        if (rt) JS_SetModuleLoaderFunc(rt, nullptr, nullptr, nullptr);
+        m_shutdownCompleted = true;
+        OutputDebugStringA("[JSExtensionHost] Host thread did not stop within 5s; "
+                           "QuickJS runtime retained to avoid use-after-free\n");
+        return PatchResult::error("JSExtensionHost host thread did not stop within 5s; runtime retained");
+    }
+
+    // EXT-005: with the host thread joined, no other thread runs JS on this
+    // runtime, so every activated extension gets its JS deactivate() callback
+    // before contexts are released.
+    size_t deactivateFailures = 0;
+    {
+        std::vector<std::string> active;
+        {
+            std::lock_guard<std::mutex> lock(m_extensionsMutex);
+            for (const auto& [id, state] : m_extensions)
+                if (state && state->activated) active.push_back(id);
+        }
+        for (const auto& id : active) {
+            if (!deactivateExtension(id.c_str()).success) ++deactivateFailures;
+        }
+    }
+
+    if (rt)
+        JS_SetModuleLoaderFunc(rt, nullptr, nullptr, nullptr);
+    m_shutdownCompleted = true;
 
     {
         std::lock_guard<std::mutex> life(m_lifecycleMutex);
@@ -695,20 +723,8 @@ PatchResult JSExtensionHost::shutdown() {
         m_queueEvent = nullptr;
     }
 
-    // Invalidate native command trampolines before destroying any QuickJS context.
-    // The registry may retain binding addresses beyond host shutdown.
-    {
-        std::lock_guard<std::mutex> commandLock(s_jsCommandMutex);
-        for (auto& binding : s_jsCommands) {
-            if (binding.ctx) {
-                JS_FreeValue(binding.ctx, binding.callback);
-                binding.callback = JS_UNDEFINED;
-                binding.ctx = nullptr;
-            }
-        }
-    }
-
-    // Drop extensions without JS deactivate (eval re-entered moduleLoader → AV).
+    // Release remaining (inactive or failed) extension contexts. Command
+    // callbacks owned by a context are invalidated before it is freed.
     {
         std::lock_guard<std::mutex> lock(m_extensionsMutex);
         for (auto& [id, state] : m_extensions) {
@@ -718,6 +734,16 @@ PatchResult JSExtensionHost::shutdown() {
             state->activated = false;
             if (state->jsContext && state->jsContext != mainCtx) {
                 JSContext* extCtx = static_cast<JSContext*>(state->jsContext);
+                {
+                    std::lock_guard<std::mutex> commandLock(s_jsCommandMutex);
+                    for (auto& binding : s_jsCommands) {
+                        if (binding.ctx == extCtx) {
+                            JS_FreeValue(extCtx, binding.callback);
+                            binding.callback = JS_UNDEFINED;
+                            binding.ctx = nullptr;
+                        }
+                    }
+                }
                 JS_SetContextOpaque(extCtx, nullptr);
                 JS_FreeContext(extCtx);
             }
@@ -748,6 +774,8 @@ PatchResult JSExtensionHost::shutdown() {
     PolyfillEngine::instance().shutdown();
 
     OutputDebugStringA("[JSExtensionHost] Shutdown complete\n");
+    if (deactivateFailures)
+        return PatchResult::error("JSExtensionHost shutdown: one or more deactivate() callbacks failed");
     return PatchResult::ok("JSExtensionHost shutdown");
 }
 
@@ -2578,20 +2606,24 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
     wrapper << "      console.warn('[RawrXD] require(' + name + ') error: ' + e.message);\n";
     wrapper << "    }\n";
     wrapper << "\n";
-    wrapper << "    // Fallback stub for unknown modules (never for vscode — handled above)\n";
-    wrapper << "    console.warn('[RawrXD] require(' + name + '): module not found, returning stub');\n";
-    wrapper << "    __moduleCache[name] = {};\n";
-    wrapper << "    return __moduleCache[name];\n";
+    wrapper << "    // EXT-004: unknown modules are UNSUPPORTED and fail like Node's\n";
+    wrapper << "    // MODULE_NOT_FOUND instead of returning an empty stub object.\n";
+    wrapper << "    var __nf = new Error('UNSUPPORTED: require(' + name + '): module not available in RawrXD extension host');\n";
+    wrapper << "    __nf.code = 'MODULE_NOT_FOUND';\n";
+    wrapper << "    throw __nf;\n";
     wrapper << "  }\n";
     wrapper << "\n";
     wrapper << "  // Extension source\n";
     wrapper << source;
     wrapper << "\n\n";
-    wrapper << "  // Call activate\n";
-    wrapper << "  if (typeof module.exports.activate === 'function') {\n";
-    wrapper << "    module.exports.activate(globalThis.__extensionContext);\n";
-    wrapper << "  } else if (typeof exports.activate === 'function') {\n";
-    wrapper << "    exports.activate(globalThis.__extensionContext);\n";
+    wrapper << "  // Call activate (EXT-008: an extension without activate() is not\n";
+    wrapper << "  // reported as activated; a rejected activate() Promise fails it).\n";
+    wrapper << "  var __activateFn = (typeof module.exports.activate === 'function') ? module.exports.activate\n";
+    wrapper << "                   : ((typeof exports.activate === 'function') ? exports.activate : null);\n";
+    wrapper << "  if (!__activateFn) throw new Error('extension exports no activate() function');\n";
+    wrapper << "  var __activation = __activateFn(globalThis.__extensionContext);\n";
+    wrapper << "  if (__activation && typeof __activation.then === 'function') {\n";
+    wrapper << "    __activation.then(null, function(e) { globalThis.__rawrxdActivateError = String(e && e.stack || e); });\n";
     wrapper << "  }\n";
     wrapper << "\n";
     wrapper << "  // Store deactivate for later\n";
@@ -2657,6 +2689,18 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
         int jobResult = 0;
         while ((jobResult = JS_ExecutePendingJob(
                     static_cast<JSRuntime*>(m_jsRuntime), &pendingCtx)) > 0) {}
+        // EXT-008: a rejected activate() Promise is an activation failure.
+        // (A missing activate() export already threw synchronously above.)
+        {
+            JSValue global = JS_GetGlobalObject(extCtx);
+            JSValue aerr = JS_GetPropertyStr(extCtx, global, "__rawrxdActivateError");
+            if (jobResult >= 0 && !JS_IsUndefined(aerr)) {
+                jobResult = -1;
+                pendingCtx = nullptr;  // no pending exception to collect
+            }
+            JS_FreeValue(extCtx, aerr);
+            JS_FreeValue(extCtx, global);
+        }
         if (jobResult < 0) {
             if (pendingCtx) {
                 JSValue exc = JS_GetException(pendingCtx);
@@ -2702,12 +2746,18 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
 PatchResult JSExtensionHost::deactivateExtension(const char* extensionId) {
     if (!extensionId) return PatchResult::error("Null extensionId");
 
-    std::lock_guard<std::mutex> lock(m_extensionsMutex);
-    auto it = m_extensions.find(extensionId);
-    if (it == m_extensions.end()) return PatchResult::error("Extension not found");
-
-    JSExtensionState* state = it->second.get();
-    if (!state->activated) return PatchResult::ok("Already deactivated");
+    // Claim the deactivation under the registry lock, then RELEASE it before
+    // JS_Eval: deactivate() may call vscode.* APIs that take m_extensionsMutex
+    // (same non-recursive-mutex deadlock activateExtension avoids).
+    JSExtensionState* state = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_extensionsMutex);
+        auto it = m_extensions.find(extensionId);
+        if (it == m_extensions.end()) return PatchResult::error("Extension not found");
+        state = it->second.get();
+        if (!state->activated) return PatchResult::ok("Already deactivated");
+        state->activated = false;  // concurrent callers now see "Already deactivated"
+    }
 
     // Deactivation destroys the per-extension context, so reactivation
     // creates a fresh one rather than leaking the previous context.
@@ -2715,7 +2765,10 @@ PatchResult JSExtensionHost::deactivateExtension(const char* extensionId) {
     JSContext* extCtx = static_cast<JSContext*>(state->jsContext);
     if (state->hasDeactivate && extCtx) {
         constexpr char deactivateScript[] =
-            "if(typeof globalThis.__deactivate==='function')globalThis.__deactivate();";
+            "if(typeof globalThis.__deactivate==='function'){"
+            "var __d=globalThis.__deactivate();"
+            "if(__d&&typeof __d.then==='function')__d.then(null,function(e){"
+            "globalThis.__rawrxdDeactivateError=String(e&&e.stack||e);});}";
         JSValue result = JS_Eval(extCtx, deactivateScript,
             sizeof(deactivateScript) - 1, "<deactivate>", JS_EVAL_TYPE_GLOBAL);
         deactivateFailed = JS_IsException(result);
@@ -2723,8 +2776,28 @@ PatchResult JSExtensionHost::deactivateExtension(const char* extensionId) {
         if (deactivateFailed) {
             JSValue exc = JS_GetException(extCtx);
             JS_FreeValue(extCtx, exc);
+        } else if (m_jsRuntime) {
+            // Settle a Promise returned by deactivate(); a rejection or a
+            // throwing job is a deactivation failure, not a silent success.
+            JSContext* pendingCtx = nullptr;
+            int jobResult = 0;
+            while ((jobResult = JS_ExecutePendingJob(
+                        static_cast<JSRuntime*>(m_jsRuntime), &pendingCtx)) > 0) {}
+            if (jobResult < 0) {
+                deactivateFailed = true;
+                if (pendingCtx) {
+                    JSValue exc = JS_GetException(pendingCtx);
+                    JS_FreeValue(pendingCtx, exc);
+                }
+            }
+            JSValue global = JS_GetGlobalObject(extCtx);
+            JSValue derr = JS_GetPropertyStr(extCtx, global, "__rawrxdDeactivateError");
+            if (!JS_IsUndefined(derr)) deactivateFailed = true;
+            JS_FreeValue(extCtx, derr);
+            JS_FreeValue(extCtx, global);
         }
     }
+    std::lock_guard<std::mutex> lock(m_extensionsMutex);
     if (extCtx) {
         {
             std::lock_guard<std::mutex> commandLock(s_jsCommandMutex);
@@ -2741,7 +2814,6 @@ PatchResult JSExtensionHost::deactivateExtension(const char* extensionId) {
     }
     state->hasDeactivate = false;
 
-    state->activated = false;
     if (m_stats.jsExtensionsActive > 0) m_stats.jsExtensionsActive--;
 
     OutputDebugStringA("[JSExtensionHost] Deactivated: ");
