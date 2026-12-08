@@ -1,0 +1,1842 @@
+--- a/rgie_core.asm
++++ b/rgie_core.asm
+@@ -137,12 +137,9 @@
+         PUBLIC  RgieCore_LastError
+ 
+         ; Genesis* aliases for supporting modules
+-        PUBLIC  GenesisSize
+-        PUBLIC  GenesisInit
+         PUBLIC  GenesisIntern
+         PUBLIC  GenesisLearn
+         PUBLIC  GenesisEspScore
+-        PUBLIC  GenesisAim
+         PUBLIC  GenesisGenerate
+         PUBLIC  GenesisArithmetic
+         PUBLIC  GenesisPing
+@@ -156,19 +153,17 @@
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Size -> rax = required caller-owned state bytes
+ ;------------------------------------------------------------------------------
+-RgieCore_Size PROC
+-GenesisSize::
++RgieCoreImpl_Size PROC
+         mov     rax, GS_TOTAL
+         ret
+-RgieCore_Size ENDP
++RgieCoreImpl_Size ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Init(rcx=state) -> rax = 0 ok / ERR_NULLPTR
+ ; Zeroes the block, seeds RNG, sets defaults. Host must call
+ ; RgieCore_SetTscPerMs after calibrating TSC frequency.
+ ;------------------------------------------------------------------------------
+-RgieCore_Init PROC
+-GenesisInit::
++RgieCoreImpl_Init PROC
+         test    rcx, rcx
+         jnz     gi_ok
+         mov     eax, ERR_NULLPTR
+@@ -187,7 +182,7 @@
+         mov     qword ptr [r8+GS_EXEC_PREV], -1
+         xor     eax, eax
+         ret
+-RgieCore_Init ENDP
++RgieCoreImpl_Init ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; gIsDelim(al=char) -> ZF=1 if delimiter. clobbers r10,r11 only.
+@@ -277,22 +272,20 @@
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Intern(rcx=state, rdx=ptr, r8=len) -> rax = id or -1
+ ;------------------------------------------------------------------------------
+-RgieCore_Intern PROC
+-GenesisIntern::
++RgieCoreImpl_Intern PROC
+         push    rbx
+         mov     rbx, rcx
+         call    gIntern
+         pop     rbx
+         ret
+-RgieCore_Intern ENDP
++RgieCoreImpl_Intern ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Learn(rcx=state, rdx=text, r8=len) -> rax = tokens ingested
+ ; Tokenizes on delimiters, interns, counts occurrences, learns transitions
+ ; (prev -> cur) in the 256x256 dword matrix. First-order Markov backbone.
+ ;------------------------------------------------------------------------------
+-RgieCore_Learn PROC
+-GenesisLearn::
++RgieCoreImpl_Learn PROC
+         push    rbp
+         push    rbx
+         push    r12
+@@ -359,7 +352,7 @@
+         pop     rbx
+         pop     rbp
+         ret
+-RgieCore_Learn ENDP
++RgieCoreImpl_Learn ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; gRand(rbx=state) -> rax = xorshift64*... plain xorshift64, clobbers rdx
+@@ -429,8 +422,7 @@
+ ;------------------------------------------------------------------------------
+ ; RgieCore_EspScore(rcx=state, edx=a, r8d=b) -> rax score
+ ;------------------------------------------------------------------------------
+-RgieCore_EspScore PROC
+-GenesisEspScore::
++RgieCoreImpl_EspScore PROC
+         push    rbx
+         mov     rbx, rcx
+         mov     ecx, edx
+@@ -438,7 +430,7 @@
+         call    gEspScore
+         pop     rbx
+         ret
+-RgieCore_EspScore ENDP
++RgieCoreImpl_EspScore ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; gAim(rbx=state, rcx=ctx dword ids, edx=count) -> fills GS_SCORES (256 q),
+@@ -528,8 +520,7 @@
+ ; RgieCore_Aim(rcx=state, rdx=ctx ids, r8d=count, r9=outScores qwords[256])
+ ; Copies GS_SCORES to caller buffer. -> rax = candidate count
+ ;------------------------------------------------------------------------------
+-RgieCore_Aim PROC
+-GenesisAim::
++RgieCoreImpl_Aim PROC
+         push    rbx
+         push    r12
+         push    r13
+@@ -548,7 +539,7 @@
+         pop     r12
+         pop     rbx
+         ret
+-RgieCore_Aim ENDP
++RgieCoreImpl_Aim ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; gRingPush(ecx=id, rbx=state): push id onto CTX ring (shift if full)
+@@ -601,8 +592,7 @@
+ ; Autonomous bounded continuation: AIM-scored greedy selection with RNG
+ ; tie-break, per-token RDTSC latency accumulation vs ping budget.
+ ;------------------------------------------------------------------------------
+-RgieCore_Generate PROC
+-GenesisGenerate::
++RgieCoreImpl_Generate PROC
+         push    rbp
+         mov     ebp, dword ptr [rsp+30h]        ; maxLen (5th arg)
+         push    rbx
+@@ -691,15 +681,14 @@
+         pop     rbx
+         pop     rbp
+         ret
+-RgieCore_Generate ENDP
++RgieCoreImpl_Generate ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Arithmetic(rcx=state, edx=op, r8=a, r9=b, [rsp+28h]=out128)
+ ; -> rax = 0 ok, 1 overflow, 2 div0, 4 bad op, 8 null out. Exact integer
+ ; arithmetic, 128-bit results for mul; carry/borrow/overflow via RFLAGS.
+ ;------------------------------------------------------------------------------
+-RgieCore_Arithmetic PROC
+-GenesisArithmetic::
++RgieCoreImpl_Arithmetic PROC
+         push    rbp
+         mov     rbp, [rsp+30h]          ; out128 (5th arg)
+         push    rbx
+@@ -775,13 +764,12 @@
+         pop     rbx
+         pop     rbp
+         ret
+-RgieCore_Arithmetic ENDP
++RgieCoreImpl_Arithmetic ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Ping(rcx=state, edx=latencyMs): EWMA update (fixed 16.16, 1/8 alpha)
+ ;------------------------------------------------------------------------------
+-RgieCore_Ping PROC
+-GenesisPing::
++RgieCoreImpl_Ping PROC
+         mov     r8, rcx
+         mov     eax, edx
+         shl     rax, 16                 ; ms -> 16.16
+@@ -792,24 +780,22 @@
+         add     rcx, rdx
+         mov     [r8+GS_PING_EWMA], rcx
+         ret
+-RgieCore_Ping ENDP
++RgieCoreImpl_Ping ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_SetTscPerMs(rcx=state, rdx=ticks): host calibration hook
+ ;------------------------------------------------------------------------------
+-RgieCore_SetTscPerMs PROC
+-GenesisSetTscPerMs::
++RgieCoreImpl_SetTscPerMs PROC
+         mov     [rcx+GS_TSC_PER_MS], rdx
+         ret
+-RgieCore_SetTscPerMs ENDP
++RgieCoreImpl_SetTscPerMs ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Plan(rcx=state, rdx=goalIds, r8d=goalCount, r9=outPlan[PLAN_MAX])
+ ; Goal decomposition: goals first, then each goal's top-2 learned
+ ; continuations as subgoals. -> rax = plan length. Resets execution state.
+ ;------------------------------------------------------------------------------
+-RgieCore_Plan PROC
+-GenesisPlan::
++RgieCoreImpl_Plan PROC
+         push    rbx
+         push    r12
+         push    r13
+@@ -912,15 +898,14 @@
+         pop     r12
+         pop     rbx
+         ret
+-RgieCore_Plan ENDP
++RgieCoreImpl_Plan ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Verify(rcx=state, rdx=planIds, r8d=count) -> rax=0 pass, else step+1
+ ; Evaluation: every adjacent pair must be linked by a learned transition
+ ; (or be identical). Failures set FL_VERIFY_FAIL and LAST_ERR=100+idx.
+ ;------------------------------------------------------------------------------
+-RgieCore_Verify PROC
+-GenesisVerify::
++RgieCoreImpl_Verify PROC
+         push    rbx
+         push    r12
+         push    r13
+@@ -972,7 +957,7 @@
+         pop     r12
+         pop     rbx
+         ret
+-RgieCore_Verify ENDP
++RgieCoreImpl_Verify ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; gExecId(ecx=id, rbx=state): bounded execution of one id - validates against
+@@ -1011,8 +996,7 @@
+ ; RgieCore_Tick(rcx=state) -> rax: 0 working, 1 plan complete, 2 ping budget hit,
+ ; 3 verify failure, 4 dry. One step of the autonomous execution loop.
+ ;------------------------------------------------------------------------------
+-RgieCore_Tick PROC
+-GenesisTick::
++RgieCoreImpl_Tick PROC
+         push    rbx
+         mov     rbx, rcx
+         rdtsc
+@@ -1089,15 +1073,14 @@
+         mov     eax, 3
+         pop     rbx
+         ret
+-RgieCore_Tick ENDP
++RgieCoreImpl_Tick ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_Execute(rcx=state, edx=maxSteps) -> rax final Tick status.
+ ; Autonomous bounded loop: tick -> on verify failure attempt correction
+ ; (replace failed step with best AIM continuation, up to 3 tries), continue.
+ ;------------------------------------------------------------------------------
+-RgieCore_Execute PROC
+-GenesisExecute::
++RgieCoreImpl_Execute PROC
+         push    rbx
+         push    r12
+         push    r13
+@@ -1175,16 +1158,80 @@
+         pop     r12
+         pop     rbx
+         ret
+-RgieCore_Execute ENDP
++RgieCoreImpl_Execute ENDP
+ 
+ ;------------------------------------------------------------------------------
+ ; RgieCore_LastError(rcx=state) -> rax = GS_LAST_ERR
+ ;------------------------------------------------------------------------------
+-RgieCore_LastError PROC
+-GenesisLastError::
++RgieCoreImpl_LastError PROC
+         mov     rax, [rcx+GS_LAST_ERR]
+         ret
+-RgieCore_LastError ENDP
++RgieCoreImpl_LastError ENDP
++
++;==============================================================================
++; ABI-preserving export wrappers (added 2026-12-07 by Grok Bot verification run)
++; The implementation procs (RgieCoreImpl_*) use RSI/RDI (rep stos/movs, scratch)
++; without saving them, which violates the Windows x64 ABI and crashed every C
++; caller.  Each export now saves all eight non-volatile GPRs, forwards the 5th
++; stack argument unchanged, and calls the unmodified implementation.
++; GenesisSize/GenesisInit/GenesisAim aliases removed: those names are owned by
++; genesis_core.asm (different state layout); keeping both forced /FORCE links.
++;==============================================================================
++RGIE_ABI_WRAP MACRO pubname:REQ, implname:REQ, aliasname
++pubname PROC FRAME
++IFNB <aliasname>
++aliasname::
++ENDIF
++        push    rbx
++        .pushreg rbx
++        push    rbp
++        .pushreg rbp
++        push    rsi
++        .pushreg rsi
++        push    rdi
++        .pushreg rdi
++        push    r12
++        .pushreg r12
++        push    r13
++        .pushreg r13
++        push    r14
++        .pushreg r14
++        push    r15
++        .pushreg r15
++        sub     rsp, 28h
++        .allocstack 28h
++        .endprolog
++        mov     rax, [rsp+90h]          ; caller 5th arg (28h + 8*8 + 28h)
++        mov     [rsp+20h], rax
++        call    implname
++        add     rsp, 28h
++        pop     r15
++        pop     r14
++        pop     r13
++        pop     r12
++        pop     rdi
++        pop     rsi
++        pop     rbp
++        pop     rbx
++        ret
++pubname ENDP
++ENDM
++
++        RGIE_ABI_WRAP RgieCore_Size, RgieCoreImpl_Size
++        RGIE_ABI_WRAP RgieCore_Init, RgieCoreImpl_Init
++        RGIE_ABI_WRAP RgieCore_Intern, RgieCoreImpl_Intern, GenesisIntern
++        RGIE_ABI_WRAP RgieCore_Learn, RgieCoreImpl_Learn, GenesisLearn
++        RGIE_ABI_WRAP RgieCore_EspScore, RgieCoreImpl_EspScore, GenesisEspScore
++        RGIE_ABI_WRAP RgieCore_Aim, RgieCoreImpl_Aim
++        RGIE_ABI_WRAP RgieCore_Generate, RgieCoreImpl_Generate, GenesisGenerate
++        RGIE_ABI_WRAP RgieCore_Arithmetic, RgieCoreImpl_Arithmetic, GenesisArithmetic
++        RGIE_ABI_WRAP RgieCore_Ping, RgieCoreImpl_Ping, GenesisPing
++        RGIE_ABI_WRAP RgieCore_SetTscPerMs, RgieCoreImpl_SetTscPerMs, GenesisSetTscPerMs
++        RGIE_ABI_WRAP RgieCore_Plan, RgieCoreImpl_Plan, GenesisPlan
++        RGIE_ABI_WRAP RgieCore_Verify, RgieCoreImpl_Verify, GenesisVerify
++        RGIE_ABI_WRAP RgieCore_Tick, RgieCoreImpl_Tick, GenesisTick
++        RGIE_ABI_WRAP RgieCore_Execute, RgieCoreImpl_Execute, GenesisExecute
++        RGIE_ABI_WRAP RgieCore_LastError, RgieCoreImpl_LastError, GenesisLastError
+ 
+         END
+ END
+--- a/rgie_search.asm
++++ b/rgie_search.asm
+@@ -1,10 +1,10 @@
+ option casemap:none
+ externdef GenesisSize:proc
+-externdef GenesisInit:proc
++externdef RgieCore_Init:proc
+ externdef GenesisIntern:proc
+ externdef GenesisLearn:proc
+ externdef GenesisEspScore:proc
+-externdef GenesisAim:proc
++externdef RgieCore_Aim:proc
+ externdef GenesisGenerate:proc
+ externdef GenesisArithmetic:proc
+ externdef GenesisPing:proc
+@@ -21,7 +21,7 @@
+ sub rsp, 40
+ .allocstack 40
+ .endprolog
+-call GenesisAim
++call RgieCore_Aim
+ add rsp, 40
+ ret
+ rgie_search_esp_aim endp
+--- a/rgie_demo.asm
++++ b/rgie_demo.asm
+@@ -1,10 +1,10 @@
+ option casemap:none
+ externdef GenesisSize:proc
+-externdef GenesisInit:proc
++externdef RgieCore_Init:proc
+ externdef GenesisIntern:proc
+ externdef GenesisLearn:proc
+ externdef GenesisEspScore:proc
+-externdef GenesisAim:proc
++externdef RgieCore_Aim:proc
+ externdef GenesisGenerate:proc
+ externdef GenesisArithmetic:proc
+ externdef GenesisPing:proc
+@@ -31,7 +31,7 @@
+ test eax, eax
+ jz @@fail
+ mov rcx, rbx
+-call GenesisInit
++call RgieCore_Init
+ mov rcx, rbx
+ call GenesisVerify
+ test eax, eax
+--- a/rgie_cert_harness.cpp
++++ b/rgie_cert_harness.cpp
+@@ -57,16 +57,16 @@
+     if (learned <= 0) { printf("  FAIL: Learn returned %lld\n", (long long)learned); failures++; }
+ 
+     // 5. GenesisArithmetic - ADD: 40 + 2 = 42
+-    int64_t arith_result = 0;
+-    int arith_rc = RgieCore_Arithmetic(state.data(), 0, 40, 2, &arith_result);
+-    printf("[TEST] GenesisArithmetic ADD 40+2: rc=%d result=%lld\n", arith_rc, (long long)arith_result);
++    int64_t arith_result[2] = {0, 0}; /* out128: RgieCore_Arithmetic writes 16 bytes */
++    int arith_rc = RgieCore_Arithmetic(state.data(), 0, 40, 2, arith_result);
++    printf("[TEST] GenesisArithmetic ADD 40+2: rc=%d result=%lld\n", arith_rc, (long long)arith_result[0]);
+     fflush(stdout);
+     if (arith_rc != 0) { printf("  FAIL: ADD returned %d\n", arith_rc); failures++; }
+-    if (arith_result != 42) { printf("  FAIL: ADD result %lld != 42\n", (long long)arith_result); failures++; }
++    if (arith_result[0] != 42) { printf("  FAIL: ADD result %lld != 42\n", (long long)arith_result[0]); failures++; }
+ 
+     // 6. GenesisArithmetic - DIV by zero should return ERR_DIVZERO = 3
+-    int64_t div_result = 0;
+-    int div_rc = RgieCore_Arithmetic(state.data(), 3, 1, 0, &div_result); // DIV by zero
++    int64_t div_result[2] = {0, 0};
++    int div_rc = RgieCore_Arithmetic(state.data(), 3, 1, 0, div_result); // DIV by zero
+     printf("[TEST] GenesisArithmetic DIV by zero: rc=%d (expect 3)\n", div_rc);
+     fflush(stdout);
+     if (div_rc != 3) { printf("  FAIL: DIV by zero should return 3\n"); failures++; }
+--- a/rgie_full_cert.cpp
++++ b/rgie_full_cert.cpp
+@@ -147,6 +147,7 @@
+ }
+ 
+ int main() {
++    setvbuf(stdout, NULL, _IONBF, 0); /* unbuffered so output survives a crash */
+     std::printf("[DEBUG] Full certification started\n");
+     std::fflush(stdout);
+     int failures = 0;
+@@ -169,12 +170,12 @@
+     int64_t learned = RgieCore_Learn(state.data(), "alpha beta alpha gamma alpha beta", 32);
+     Record("CORE-04", "GenesisLearn", learned > 0, std::to_string(learned) + " tokens");
+ 
+-    int64_t arith_result = 0;
+-    int arith_rc = RgieCore_Arithmetic(state.data(), 0, 40, 2, &arith_result);
+-    Record("CORE-05", "GenesisArithmetic ADD", arith_rc == 0 && arith_result == 42, "result=" + std::to_string(arith_result));
++    int64_t arith_result[2] = {0, 0}; /* out128: RgieCore_Arithmetic writes 16 bytes */
++    int arith_rc = RgieCore_Arithmetic(state.data(), 0, 40, 2, arith_result);
++    Record("CORE-05", "GenesisArithmetic ADD", arith_rc == 0 && arith_result[0] == 42, "result=" + std::to_string(arith_result[0]));
+ 
+-    int64_t div_result = 0;
+-    int div_rc = RgieCore_Arithmetic(state.data(), 3, 1, 0, &div_result);
++    int64_t div_result[2] = {0, 0};
++    int div_rc = RgieCore_Arithmetic(state.data(), 3, 1, 0, div_result);
+     Record("CORE-06", "GenesisArithmetic DIV/0", div_rc == 3, "rc=" + std::to_string(div_rc));
+ 
+     uint32_t empty_plan[1] = {0};
+@@ -193,7 +194,7 @@
+ 
+     // Aim
+     uint32_t ctx[4] = {1,2,3,4};
+-    uint64_t scores[4] = {0};
++    uint64_t scores[256] = {0}; /* RgieCore_Aim copies 256 qwords */
+     int64_t aim_rc = RgieCore_Aim(state.data(), ctx, 4, scores);
+     Record("CORE-11", "GenesisAim", aim_rc >= 0, std::to_string(aim_rc));
+ 
+@@ -205,7 +206,7 @@
+ 
+     // Plan
+     uint32_t goals[2] = {1,2};
+-    uint32_t plan[8] = {0};
++    uint32_t plan[64] = {0}; /* PLAN_MAX */
+     int64_t plan_rc = RgieCore_Plan(state.data(), goals, 2, plan);
+     Record("CORE-13", "GenesisPlan", plan_rc >= 0, std::to_string(plan_rc));
+ 
+@@ -380,18 +381,18 @@
+     // ============================================================
+     // MATH (1 export)
+     // ============================================================
+-    int64_t math_out = 0;
+-    int math_rc = rgie_math_eval(state.data(), 0, 10, 5, &math_out); // ADD
+-    Record("MATH-01", "Math ADD", math_rc == 0 && math_out == 15, "result=" + std::to_string(math_out));
++    int64_t math_out[2] = {0, 0}; /* out128 */
++    int math_rc = rgie_math_eval(state.data(), 0, 10, 5, math_out); // ADD
++    Record("MATH-01", "Math ADD", math_rc == 0 && math_out[0] == 15, "result=" + std::to_string(math_out[0]));
+ 
+-    math_rc = rgie_math_eval(state.data(), 1, 10, 5, &math_out); // SUB
+-    Record("MATH-02", "Math SUB", math_rc == 0 && math_out == 5, "result=" + std::to_string(math_out));
++    math_rc = rgie_math_eval(state.data(), 1, 10, 5, math_out); // SUB
++    Record("MATH-02", "Math SUB", math_rc == 0 && math_out[0] == 5, "result=" + std::to_string(math_out[0]));
+ 
+-    math_rc = rgie_math_eval(state.data(), 2, 10, 5, &math_out); // MUL
+-    Record("MATH-03", "Math MUL", math_rc == 0 && math_out == 50, "result=" + std::to_string(math_out));
++    math_rc = rgie_math_eval(state.data(), 2, 10, 5, math_out); // MUL
++    Record("MATH-03", "Math MUL", math_rc == 0 && math_out[0] == 50, "result=" + std::to_string(math_out[0]));
+ 
+-    math_rc = rgie_math_eval(state.data(), 3, 10, 5, &math_out); // DIV
+-    Record("MATH-04", "Math DIV", math_rc == 0 && math_out == 2, "result=" + std::to_string(math_out));
++    math_rc = rgie_math_eval(state.data(), 3, 10, 5, math_out); // DIV
++    Record("MATH-04", "Math DIV", math_rc == 0 && math_out[0] == 2, "result=" + std::to_string(math_out[0]));
+ 
+     // ============================================================
+     // CONSTRAINTS (1 export)
+@@ -405,7 +406,7 @@
+     // ============================================================
+     // PLANNER (1 export)
+     // ============================================================
+-    uint32_t plan_out[8] = {0};
++    uint32_t plan_out[64] = {0}; /* PLAN_MAX */
+     int64_t plan2_rc = rgie_plan_path(state.data(), 1, 5, plan_out);
+     Record("PLAN-01", "Plan path", plan2_rc >= 0, "rc=" + std::to_string(plan2_rc));
+ 
+--- a/genesis_entry.asm
++++ b/genesis_entry.asm
+@@ -1,411 +1,466 @@
+ ; ==============================================================================
+-; genesis_entry.asm
+-; Pure x64 MASM (ml64.exe) - RGIE + Genesis Unified Entry Point
+-; ==============================================================================
+-; Zero CRT / Links all RGIE modules + Genesis Core + Curriculum + RAMF/REAP
++; genesis_entry.asm  -  RGIE + Genesis + Curriculum + RAMF unified entry point
++; Rewritten 2026-12-07 by Grok Bot verification run (previous 6:23 PM version kept
++; in F:\rawrxd_rgie_alt_snapshot_20261207_183432\tree\genesis_entry.asm).
++; Previous version: called GenesisArithmetic with 21 as the out pointer, treated
++; GenesisInit/CurriculumInit success (1) as failure, mixed rgie_core/genesis_core
++; state layouts, and printed "All 35 modules linked" before testing anything.
++;
++; This entry point only calls existing exported APIs with their documented
++; contracts, prints each real return value, and exits with the failure count.
++; Usage: rgie.exe [1|2|3|4]  (1 RGIE core, 2 RAMF+exec graph, 3 Curriculum,
++;        4 Genesis core; default runs all in that order)
++; Every call is routed through AbiProbeCall (rgie_abi_probe.asm) so non-volatile
++; register / XMM6-15 clobbers are reported too.  No hardcoded results.
++; Pure MASM64, kernel32 only (GetStdHandle, WriteFile, VirtualAlloc, ExitProcess).
+ ; ==============================================================================
+ option casemap:none
+ 
+-; RGIE Core exports
++externdef AbiProbeCall:proc
++externdef AbiProbeLastMask:proc
++; RGIE core
+ externdef RgieCore_Size:proc
+ externdef RgieCore_Init:proc
+ externdef RgieCore_Intern:proc
+ externdef RgieCore_Learn:proc
+-externdef RgieCore_EspScore:proc
+-externdef RgieCore_Aim:proc
+ externdef RgieCore_Generate:proc
+ externdef RgieCore_Arithmetic:proc
+-externdef RgieCore_Ping:proc
+-externdef RgieCore_SetTscPerMs:proc
+-externdef RgieCore_Plan:proc
+-externdef RgieCore_Verify:proc
+-externdef RgieCore_Tick:proc
+-externdef RgieCore_Execute:proc
+-externdef RgieCore_LastError:proc
+-
+-; Genesis aliases (from rgie_core.asm)
++; Genesis core (genesis_core.asm)
+ externdef GenesisSize:proc
+ externdef GenesisInit:proc
+-externdef GenesisIntern:proc
+-externdef GenesisLearn:proc
+-externdef GenesisEspScore:proc
++externdef GenesisDictIntern:proc
++externdef GenesisDictLookup:proc
++externdef GenesisObserve:proc
+ externdef GenesisAim:proc
+-externdef GenesisGenerate:proc
+-externdef GenesisArithmetic:proc
+-externdef GenesisPing:proc
+-externdef GenesisSetTscPerMs:proc
+-externdef GenesisPlan:proc
+-externdef GenesisVerify:proc
+-externdef GenesisTick:proc
+-externdef GenesisExecute:proc
+-externdef GenesisLastError:proc
+-
+-; Curriculum exports
+-externdef CurriculumInit:proc
++externdef GenesisTraverseNeighbors:proc
++; Genesis Curriculum (genesis_curriculum.asm)
+ externdef CurriculumSize:proc
++externdef CurriculumInit:proc
+ externdef CurriculumInternWord:proc
+-externdef CurriculumObserveText:proc
+-externdef CurriculumContextCreate:proc
+-externdef CurriculumContextDestroy:proc
+-externdef CurriculumAssociateConcepts:proc
+ externdef CurriculumConceptId:proc
+-externdef CurriculumConfidenceScore:proc
+-externdef CurriculumDetectContradiction:proc
+-externdef CurriculumEvidenceLog:proc
+-externdef CurriculumExecuteVerified:proc
+-externdef CurriculumFeedbackAndCorrection:proc
+-externdef CurriculumGeneralizationTest:proc
+-externdef CurriculumRankCandidates:proc
++externdef CurriculumObserveText:proc
+ externdef CurriculumPersistState:proc
+ externdef CurriculumRestoreState:proc
+ externdef CurriculumNormalizeUTF8:proc
+-
+-; RAMF exports
+-externdef ramf_init:proc
+-externdef ramf_forward:proc
+-externdef ramf_token:proc
+-externdef ramf_query:proc
+-externdef ramf_verify:proc
++; RAMF prototype + execution graph (ramf_proto.asm, genesis_exec_graph.asm)
+ externdef ramf_get_api:proc
+-externdef ramf_free:proc
+-
+-; Win32
++externdef GenesisCompileAndRun:proc
++; kernel32
+ externdef GetStdHandle:proc
+ externdef WriteFile:proc
++externdef VirtualAlloc:proc
+ externdef ExitProcess:proc
+ externdef GetCommandLineA:proc
+-externdef GetModuleHandleA:proc
+-externdef LoadLibraryA:proc
+-externdef GetProcAddress:proc
+-externdef VirtualAlloc:proc
+-externdef VirtualFree:proc
+-externdef SetProcessWorkingSetSizeEx:proc
+ 
+-STD_OUTPUT_HANDLE           equ -11
+-MEM_COMMIT                  equ 00001000h
+-MEM_RESERVE                 equ 00002000h
+-PAGE_READWRITE              equ 00000004h
+-TOKEN_RING_BYTES            equ 1048576
++STD_OUTPUT_HANDLE   equ -11
++MEM_COMMIT_RESERVE  equ 3000h
++PAGE_READWRITE      equ 4
++
++DEFSTR MACRO name:REQ, text:REQ
++name db text
++name&_L equ $ - name
++    db 0
++ENDM
+ 
+ .const
+-szBannerReady               db "[RGIE-GENESIS] Unified runtime ready. All 35 modules + Genesis + Curriculum + RAMF linked.", 13, 10, 0
+-szBannerGenesisTest         db "[GENESIS] Testing core engine...", 13, 10, 0
+-szBannerCurriculumTest      db "[CURRICULUM] Testing curriculum engine...", 13, 10, 0
+-szBannerRAMFTest            db "[RAMF] Testing RAMF interface...", 13, 10, 0
+-szBannerAllPass             db "[RGIE-GENESIS] ALL SUBSYSTEMS OPERATIONAL", 13, 10, 0
+-szNewline                   db 13, 10, 0
++DEFSTR szHello,   "[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph"
++DEFSTR szSecR,    "-- P3-10 RGIE core"
++DEFSTR szSecG,    "-- P3-11a Genesis Curriculum"
++DEFSTR szSecG2,   "-- P3-11b Genesis core (genesis_core.asm)"
++DEFSTR szSecF,    "-- P3-12 RAMF prototype + Genesis execution graph"
++DEFSTR szPass,    "[PASS] "
++DEFSTR szFail,    "[FAIL] "
++DEFSTR szAbi,     "[ABI-VIOLATION] mask=0x"
++DEFSTR szIn,      " in "
++DEFSTR szAct,     "  actual=0x"
++DEFSTR szSum1,    "SUMMARY failures=0x"
++DEFSTR szSum2,    " abi_violations=0x"
++DEFSTR szSum3,    " checks=0x"
++DEFSTR szCRLF,    <13,10>
++DEFSTR szTxtA,    "a b c a b c a b c"
++DEFSTR szA,       "a"
++DEFSTR szB,       "b"
++DEFSTR szCat,     "cat"
++DEFSTR szThe,     "the"
++DEFSTR szZebra,   "zebra"
++DEFSTR szObs,     "the cat sat on the mat the cat ran"
++DEFSTR szRiver,   "river"
++DEFSTR szDesert,  "desert"
++DEFSTR szSea,     "the river flows to the sea"
++DEFSTR szBadU8,   <0C3h>
++DEFSTR szProg42,  "set r0 21; set r1 2; mul r0 r1; emit r0"
++DEFSTR szProgDz,  "set r0 10; set r1 0; div r0 r1; emit r0"
++hexdig db "0123456789ABCDEF"
+ 
+ .data
+ align 16
+-g_hStdOut                   dq 0
+-g_pTokenRing                dq 0
+-g_GenesisState              dq 0
+-g_CurriculumState           dq 0
++g_hOut      dq 0
++g_Sel       dq 0        ; 0 = all sections, 1 RGIE, 2 RAMF, 3 Curriculum, 4 Genesis core
++g_Fail      dq 0
++g_AbiFail   dq 0
++g_Checks    dq 0
++g_LastRet   dq 0
++g_CurName   dq 0
++g_CurNameL  dq 0
++g_R         dq 0        ; RGIE state
++g_G         dq 0        ; Genesis core state
++g_C         dq 0        ; Curriculum state
++g_C2        dq 0        ; Curriculum restore target
++g_Buf       dq 0        ; persist buffer
++g_Tmp1      dq 0
++g_Tmp2      dq 0
++g_Tmp3      dq 0
++g_Ids       dd 16 dup(0)
++g_Pairs     dd 64 dup(0)
++g_Out128    dq 2 dup(0)
++g_U8Out     db 16 dup(0)
++g_ApiBuf    db 256 dup(0)
++g_ExecOut   db 64 dup(0)
++g_HexBuf    db 16 dup(0)
+ 
+ .code
+-
+-WriteConsoleAscii proc frame
+-    push rbx
+-    .pushreg rbx
+-    push rsi
+-    .pushreg rsi
+-    sub rsp, 40
+-    .allocstack 40
++; ---- Write(rcx=ptr, rdx=len) ------------------------------------------------
++Write PROC FRAME
++    sub rsp, 38h
++    .allocstack 38h
+     .endprolog
+-
+-    mov rsi, rcx
+-    xor ebx, ebx
+-@@len_loop:
+-    cmp byte ptr [rsi + rbx], 0
+-    je @@do_write
+-    inc ebx
+-    jmp @@len_loop
+-
+-@@do_write:
+-    test ebx, ebx
+-    jz @@done
+-    mov rcx, g_hStdOut
+-    mov rdx, rsi
+-    mov r8d, ebx
+-    lea r9, [rsp + 32]
+-    mov qword ptr [rsp + 32], 0
++    mov r8, rdx
++    mov rdx, rcx
++    mov rcx, g_hOut
++    lea r9, [rsp+30h]
++    mov qword ptr [rsp+20h], 0
+     call WriteFile
++    add rsp, 38h
++    ret
++Write ENDP
+ 
+-@@done:
+-    add rsp, 40
+-    pop rsi
+-    pop rbx
++; ---- WriteHex(rcx=value) ----------------------------------------------------
++WriteHex PROC FRAME
++    sub rsp, 28h
++    .allocstack 28h
++    .endprolog
++    lea r8, g_HexBuf
++    lea r9, hexdig
++    mov r10d, 16
++@@: mov rax, rcx
++    shr rax, 60
++    mov al, [r9+rax]
++    mov [r8], al
++    inc r8
++    shl rcx, 4
++    dec r10d
++    jnz @B
++    lea rcx, g_HexBuf
++    mov edx, 16
++    call Write
++    add rsp, 28h
+     ret
+-WriteConsoleAscii endp
++WriteHex ENDP
+ 
+-; ==============================================================================
+-; Genesis engine test sequence
+-; ==============================================================================
+-TestGenesis proc frame
++; ---- AfterCall: check probe mask for the call named g_CurName ----------------
++AfterCall PROC FRAME
+     push rbx
+     .pushreg rbx
+-    push rsi
+-    .pushreg rsi
+-    push rdi
+-    .pushreg rdi
+-    sub rsp, 40
+-    .allocstack 40
++    sub rsp, 20h
++    .allocstack 20h
+     .endprolog
+-
+-    lea rcx, szBannerGenesisTest
+-    call WriteConsoleAscii
+-
+-    ; Get required state size
+-    call GenesisSize
+-    mov rdi, rax
++    call AbiProbeLastMask
+     test rax, rax
+-    jz @@fail
+-
+-    ; Allocate state
+-    xor ecx, ecx
+-    mov rdx, rdi
+-    mov r8d, MEM_COMMIT or MEM_RESERVE
+-    mov r9d, PAGE_READWRITE
+-    call VirtualAlloc
++    jz @F
+     mov rbx, rax
+-    test rax, rax
+-    jz @@fail
+-
+-    mov g_GenesisState, rbx
+-
+-    ; Initialize
+-    mov rcx, rbx
+-    call GenesisInit
+-    test eax, eax
+-    jnz @@fail
+-
+-    ; Test intern
+-    lea rcx, [rbx]
+-    mov rdx, offset szTestWord
+-    call GenesisIntern
+-    test eax, eax
+-    jz @@fail
+-
+-    ; Test learn
+-    mov rcx, rbx
+-    mov edx, 1
+-    mov r8d, 2
+-    call GenesisLearn
+-
+-    ; Test esp score
+-    mov rcx, rbx
+-    mov edx, 1
+-    call GenesisEspScore
+-    test rax, rax
+-    jz @@fail
+-
+-    ; Test aim
+-    mov rcx, rbx
+-    call GenesisAim
+-
+-    ; Test plan
+-    mov rcx, rbx
+-    call GenesisPlan
+-    test rax, rax
+-    jz @@fail
+-
+-    ; Test verify
+-    mov rcx, rbx
+-    lea rdx, [rbx]  ; dummy plan
+-    mov r8d, 1
+-    call GenesisVerify
+-
+-    ; Test tick
+-    mov rcx, rbx
+-    call GenesisTick
+-
+-    ; Test execute
+-    mov rcx, rbx
+-    mov edx, 10
+-    call GenesisExecute
+-
+-    ; Test last error
+-    mov rcx, rbx
+-    call GenesisLastError
+-
+-    ; Test arithmetic
+-    mov rcx, rbx
+-    mov edx, 0      ; OP_ADD
+-    mov r8d, 21
+-    mov r9d, 21
+-    call GenesisArithmetic
+-    cmp rax, 42
+-    jne @@fail
+-
+-    lea rcx, szBannerAllPass
+-    call WriteConsoleAscii
+-    mov rax, 1
+-    jmp @@done
+-
+-@@fail:
+-    xor rax, rax
+-@@done:
+-    add rsp, 40
+-    pop rdi
+-    pop rsi
++    inc g_AbiFail
++    lea rcx, szAbi
++    mov edx, szAbi_L
++    call Write
++    mov rcx, rbx
++    call WriteHex
++    lea rcx, szIn
++    mov edx, szIn_L
++    call Write
++    mov rcx, g_CurName
++    mov rdx, g_CurNameL
++    call Write
++    lea rcx, szCRLF
++    mov edx, szCRLF_L
++    call Write
++@@: add rsp, 20h
+     pop rbx
+     ret
+-TestGenesis endp
++AfterCall ENDP
+ 
+-; ==============================================================================
+-; Curriculum engine test
+-; ==============================================================================
+-TestCurriculum proc frame
++; ---- Report(ecx=ok, rdx=label, r8=labellen, r9=actual) -----------------------
++Report PROC FRAME
+     push rbx
+     .pushreg rbx
+     push rsi
+     .pushreg rsi
+     push rdi
+     .pushreg rdi
+-    sub rsp, 40
+-    .allocstack 40
++    sub rsp, 20h
++    .allocstack 20h
+     .endprolog
+-
+-    lea rcx, szBannerCurriculumTest
+-    call WriteConsoleAscii
+-
+-    call CurriculumSize
+-    mov rdi, rax
+-    test rax, rax
+-    jz @@fail
+-
+-    xor ecx, ecx
++    mov rsi, rdx
++    mov rdi, r8
++    mov rbx, r9
++    inc g_Checks
++    test ecx, ecx
++    jnz @F
++    inc g_Fail
++    lea rcx, szFail
++    mov edx, szFail_L
++    call Write
++    jmp rp_l
++@@: lea rcx, szPass
++    mov edx, szPass_L
++    call Write
++rp_l:
++    mov rcx, rsi
+     mov rdx, rdi
+-    mov r8d, MEM_COMMIT or MEM_RESERVE
+-    mov r9d, PAGE_READWRITE
+-    call VirtualAlloc
+-    mov rbx, rax
+-    test rax, rax
+-    jz @@fail
+-
+-    mov g_CurriculumState, rbx
+-
+-    mov rcx, rbx
+-    call CurriculumInit
+-    test eax, eax
+-    jnz @@fail
+-
+-    ; Test observe
+-    mov rcx, rbx
+-    lea rdx, szTestPrompt
+-    call CurriculumObserveText
+-
+-    ; Test context
+-    mov rcx, rbx
+-    call CurriculumContextCreate
+-
+-    ; Test intern word
+-    mov rcx, rbx
+-    lea rdx, szTestWord
+-    call CurriculumInternWord
+-
+-    ; Test concept id
+-    mov rcx, rbx
+-    lea rdx, szTestWord
+-    call CurriculumConceptId
+-
+-    lea rcx, szBannerAllPass
+-    call WriteConsoleAscii
+-    mov rax, 1
+-    jmp @@done
+-
+-@@fail:
+-    xor rax, rax
+-@@done:
+-    add rsp, 40
++    call Write
++    lea rcx, szAct
++    mov edx, szAct_L
++    call Write
++    mov rcx, rbx
++    call WriteHex
++    lea rcx, szCRLF
++    mov edx, szCRLF_L
++    call Write
++    add rsp, 20h
+     pop rdi
+     pop rsi
+     pop rbx
+     ret
+-TestCurriculum endp
++Report ENDP
+ 
+-; ==============================================================================
+-; RAMF interface test
+-; ==============================================================================
+-TestRAMF proc frame
+-    push rbx
+-    .pushreg rbx
+-    push rsi
+-    .pushreg rsi
+-    sub rsp, 40
+-    .allocstack 40
+-    .endprolog
+-
+-    lea rcx, szBannerRAMFTest
+-    call WriteConsoleAscii
++SAY MACRO s
++    lea rcx, s
++    mov edx, s&_L
++    call Write
++    lea rcx, szCRLF
++    mov edx, szCRLF_L
++    call Write
++ENDM
++
++; PCALL fn, a1..a6 : rax = fn(a1..a6) via AbiProbeCall; also stored in g_LastRet
++PCALL MACRO fn:REQ, a1:=<0>, a2:=<0>, a3:=<0>, a4:=<0>, a5:=<0>, a6:=<0>
++    LOCAL nm, nmL
++    .const
++nm  db "&fn"
++nmL equ $ - nm
++    .code
++    lea rax, nm
++    mov g_CurName, rax
++    mov g_CurNameL, nmL
++    mov rax, a4
++    mov [rsp+20h], rax
++    mov rax, a5
++    mov [rsp+28h], rax
++    mov rax, a6
++    mov [rsp+30h], rax
++    mov r9, a3
++    mov r8, a2
++    mov rdx, a1
++    lea rcx, fn
++    call AbiProbeCall
++    mov g_LastRet, rax
++    call AfterCall
++    mov rax, g_LastRet
++ENDM
++
++; EXPECT actual, expected, cc, "label"   (cc = e, ne, ge, g, l ...; signed compare)
++EXPECT MACRO actual:REQ, expected:REQ, cc:REQ, label:REQ
++    LOCAL lb, lbL
++    .const
++lb  db label
++lbL equ $ - lb
++    .code
++    mov r9, actual
++    mov rax, expected
++    xor ecx, ecx
++    cmp r9, rax
++    set&cc cl
++    lea rdx, lb
++    mov r8d, lbL
++    call Report
++ENDM
+ 
+-    mov rcx, 0
+-    call ramf_init
+-    test eax, eax
+-    jnz @@fail
+-
+-    ; Verify
+-    mov rcx, 0
+-    lea rdx, [rsp+24]
+-    call ramf_verify
+-    test eax, eax
+-    jnz @@fail
+-
+-    lea rcx, szBannerAllPass
+-    call WriteConsoleAscii
+-    mov rax, 1
+-    jmp @@done
+-
+-@@fail:
+-    xor rax, rax
+-@@done:
+-    add rsp, 40
+-    pop rsi
+-    pop rbx
+-    ret
+-TestRAMF endp
++ALLOC MACRO dst:REQ, sizeexpr:REQ
++    xor ecx, ecx
++    mov rdx, sizeexpr
++    add rdx, 4096
++    mov r8d, MEM_COMMIT_RESERVE
++    mov r9d, PAGE_READWRITE
++    call VirtualAlloc
++    mov dst, rax
++ENDM
+ 
+-; ==============================================================================
+-; EntryPoint
+-; ==============================================================================
+ public EntryPoint
+-EntryPoint proc frame
+-    sub rsp, 88
+-    .allocstack 88
++EntryPoint PROC FRAME
++    sub rsp, 48h
++    .allocstack 48h
+     .endprolog
+-
+     mov ecx, STD_OUTPUT_HANDLE
+     call GetStdHandle
+-    mov g_hStdOut, rax
+-
+-    lea rcx, szBannerReady
+-    call WriteConsoleAscii
+-
+-    call TestGenesis
+-    test rax, rax
+-    jz @@exit_fail
+-
+-    call TestCurriculum
+-    test rax, rax
+-    jz @@exit_fail
+-
+-    call TestRAMF
+-    test rax, rax
+-    jz @@exit_fail
+-
+-    lea rcx, szBannerAllPass
+-    call WriteConsoleAscii
++    mov g_hOut, rax
++    SAY szHello
+ 
+-    xor ecx, ecx
++    ; ---- optional section selector: last char of command line '1'..'4'
++    call GetCommandLineA
++    mov rcx, rax
++cl_end:
++    cmp byte ptr [rcx], 0
++    je cl_back
++    inc rcx
++    jmp cl_end
++cl_back:
++    cmp rcx, rax
++    jbe cl_done
++    dec rcx
++    cmp byte ptr [rcx], ' '
++    je cl_back
++    movzx edx, byte ptr [rcx]
++    sub edx, '0'
++    cmp edx, 1
++    jb cl_done
++    cmp edx, 4
++    ja cl_done
++    mov g_Sel, rdx
++cl_done:
++    cmp g_Sel, 0
++    je  sec1_run
++    cmp g_Sel, 1
++    jne sec1_skip
++sec1_run:
++    ; ================= P3-10: RGIE core =================
++    SAY szSecR
++    PCALL RgieCore_Size
++    mov g_Tmp1, rax
++    EXPECT g_Tmp1, 0, g, "RgieCore_Size > 0"
++    ALLOC g_R, g_Tmp1
++    EXPECT g_R, 0, ne, "VirtualAlloc RGIE state"
++    PCALL RgieCore_Init, g_R
++    EXPECT rax, 0, e, "RgieCore_Init == 0 (RGIE_OK)"
++    PCALL RgieCore_Learn, g_R, OFFSET szTxtA, szTxtA_L
++    EXPECT rax, 9, e, "RgieCore_Learn('a b c a b c a b c') == 9 tokens"
++    PCALL RgieCore_Intern, g_R, OFFSET szA, szA_L
++    mov g_Ids, eax
++    PCALL RgieCore_Intern, g_R, OFFSET szB, szB_L
++    mov g_Tmp2, rax
++    PCALL RgieCore_Generate, g_R, OFFSET g_Ids, 1, OFFSET g_Ids+16, 4
++    EXPECT rax, 1, ge, "RgieCore_Generate(seed=a max=4) length >= 1"
++    mov eax, dword ptr [g_Ids+16]
++    EXPECT rax, g_Tmp2, e, "RgieCore_Generate first token == id('b')"
++    PCALL RgieCore_Arithmetic, g_R, 2, 0FFFFFFFFFFFFFFFFh, 2, OFFSET g_Out128
++    EXPECT rax, 1, e, "RgieCore_Arithmetic MUL 2^64-1 * 2 reports overflow (1)"
++    EXPECT g_Out128+8, 1, e, "RgieCore_Arithmetic MUL high qword == 1"
++
++sec1_skip:
++    cmp g_Sel, 0
++    je  sec2_run
++    cmp g_Sel, 2
++    jne sec2_skip
++sec2_run:
++    ; ================= P3-12: RAMF + execution graph =================
++    SAY szSecF
++    PCALL ramf_get_api, OFFSET g_ApiBuf
++    EXPECT rax, 0, e, "ramf_get_api == 0 (TRIVIAL: header fields are all zero)"
++    PCALL GenesisCompileAndRun, OFFSET szProg42, szProg42_L, OFFSET g_ExecOut, 63
++    EXPECT rax, 2, e, "GenesisCompileAndRun(21*2) emits 2 bytes"
++    movzx eax, word ptr [g_ExecOut]
++    EXPECT rax, 3234h, e, "GenesisCompileAndRun output text == '42'"
++    mov qword ptr [g_ExecOut], 0
++    PCALL GenesisCompileAndRun, OFFSET szProgDz, szProgDz_L, OFFSET g_ExecOut, 63
++    EXPECT rax, 0, e, "GenesisCompileAndRun(div by zero) suppressed (0 bytes)"
++
++sec2_skip:
++    cmp g_Sel, 0
++    je  sec3_run
++    cmp g_Sel, 3
++    jne sec3_skip
++sec3_run:
++    ; ================= P3-11: Genesis core + Curriculum =================
++    SAY szSecG
++    PCALL CurriculumSize
++    mov g_Tmp1, rax
++    EXPECT g_Tmp1, 272448, e, "CurriculumSize == 272448 (documented)"
++    ALLOC g_C, g_Tmp1
++    ALLOC g_C2, g_Tmp1
++    ALLOC g_Buf, g_Tmp1
++    PCALL CurriculumInit, g_C
++    EXPECT rax, 1, e, "CurriculumInit == 1 (ok)"
++    PCALL CurriculumInternWord, g_C, OFFSET szRiver, szRiver_L
++    mov g_Tmp2, rax
++    PCALL CurriculumInternWord, g_C, OFFSET szRiver, szRiver_L
++    EXPECT rax, g_Tmp2, e, "CurriculumInternWord('river') dedup"
++    PCALL CurriculumConceptId, g_C, OFFSET szRiver, szRiver_L
++    EXPECT rax, g_Tmp2, e, "CurriculumConceptId('river') == interned id"
++    PCALL CurriculumConceptId, g_C, OFFSET szDesert, szDesert_L
++    EXPECT rax, -1, e, "CurriculumConceptId('desert') == -1 (unknown)"
++    PCALL CurriculumObserveText, g_C, OFFSET szSea, szSea_L
++    EXPECT rax, 6, e, "CurriculumObserveText(6 words) == 6"
++    PCALL CurriculumNormalizeUTF8, OFFSET szBadU8, szBadU8_L, OFFSET g_U8Out, 16
++    EXPECT rax, -1, e, "CurriculumNormalizeUTF8(truncated C3) == -1"
++    PCALL CurriculumPersistState, g_C, g_Buf, g_Tmp1
++    mov g_Tmp3, rax
++    EXPECT g_Tmp3, 0, g, "CurriculumPersistState bytes > 0"
++    PCALL CurriculumRestoreState, g_C2, g_Buf, g_Tmp3
++    EXPECT rax, g_Tmp1, e, "CurriculumRestoreState == state size"
++    PCALL CurriculumConceptId, g_C2, OFFSET szRiver, szRiver_L
++    EXPECT rax, g_Tmp2, e, "restored state still knows 'river' (round trip)"
++
++sec3_skip:
++    cmp g_Sel, 0
++    je  sec4_run
++    cmp g_Sel, 4
++    jne sec4_skip
++sec4_run:
++    ; ---- Genesis core runs last: GenesisInit faulted in the first run of this file
++    SAY szSecG2
++    PCALL GenesisSize
++    mov g_Tmp1, rax
++    EXPECT g_Tmp1, 49216, e, "GenesisSize == 49216 (documented arena size)"
++    ALLOC g_G, g_Tmp1
++    PCALL GenesisInit, g_G
++    EXPECT rax, 1, e, "GenesisInit == 1 (ok)"
++    PCALL GenesisDictIntern, g_G, OFFSET szCat, szCat_L
++    mov g_Tmp2, rax
++    EXPECT g_Tmp2, 0, ge, "GenesisDictIntern('cat') returns slot"
++    PCALL GenesisDictIntern, g_G, OFFSET szCat, szCat_L
++    EXPECT rax, g_Tmp2, e, "GenesisDictIntern('cat') again == same slot (dedup)"
++    PCALL GenesisDictLookup, g_G, OFFSET szZebra, szZebra_L
++    EXPECT rax, -1, e, "GenesisDictLookup('zebra') == -1 (absent)"
++    PCALL GenesisObserve, g_G, OFFSET szObs, szObs_L
++    EXPECT rax, 9, e, "GenesisObserve(9-word sentence) == 9 tokens"
++    PCALL GenesisDictLookup, g_G, OFFSET szThe, szThe_L
++    mov g_Tmp3, rax
++    PCALL GenesisAim, g_G, g_Tmp3, 0
++    EXPECT rax, g_Tmp2, e, "GenesisAim(from 'the') == 'cat' (strongest learned edge)"
++    PCALL GenesisTraverseNeighbors, g_G, g_Tmp3, OFFSET g_Pairs, 32
++    EXPECT rax, 2, ge, "GenesisTraverseNeighbors('the') >= 2 edges"
++
++
++sec4_skip:
++    ; ================= summary =================
++    lea rcx, szSum1
++    mov edx, szSum1_L
++    call Write
++    mov rcx, g_Fail
++    call WriteHex
++    lea rcx, szSum2
++    mov edx, szSum2_L
++    call Write
++    mov rcx, g_AbiFail
++    call WriteHex
++    lea rcx, szSum3
++    mov edx, szSum3_L
++    call Write
++    mov rcx, g_Checks
++    call WriteHex
++    lea rcx, szCRLF
++    mov edx, szCRLF_L
++    call Write
++    mov rcx, g_Fail
++    add rcx, g_AbiFail
+     call ExitProcess
+-
+-@@exit_fail:
+-    mov ecx, 1
+-    call ExitProcess
+-EntryPoint endp
+-
+-; Test strings
+-szTestWord    db "hello", 0
+-szTestPrompt  db "Genesis curriculum RAMF unified test", 0
+-
+-end
+\ No newline at end of file
++EntryPoint ENDP
++END
+--- /dev/null
++++ b/rgie_abi_probe.asm
+@@ -0,0 +1,256 @@
++; ==============================================================================
++; rgie_abi_probe.asm  -  Windows x64 ABI conformance probe (test infrastructure)
++; Written 2026-12-07 by Grok Bot verification run. Native MASM64, no imports.
++; AbiProbeCall(fn, a1, a2, a3, a4, a5, a6) -> rax = fn(a1..a6)
++;   Loads distinct canaries into RBX,RBP,RSI,RDI,R12-R15 and XMM6-XMM15, calls fn,
++;   then compares every non-volatile register against its canary.
++;   AbiProbeLastMask() -> bit0..7 = GPR clobbered (rbx,rbp,rsi,rdi,r12..r15),
++;                         bit8..17 = XMM6..XMM15 clobbered, bit18 = DF left set.
++;   AbiProbeLastXmm0() -> low qword of XMM0 after the call (float/double returns).
++; ==============================================================================
++option casemap:none
++.const
++align 16
++AbiXmmCanary LABEL XMMWORD
++        dq 05EED000000000633h, 07ACE000000060077h   ; xmm6
++        dq 05EED000000000733h, 07ACE000000070077h   ; xmm7
++        dq 05EED000000000833h, 07ACE000000080077h   ; xmm8
++        dq 05EED000000000933h, 07ACE000000090077h   ; xmm9
++        dq 05EED000000000A33h, 07ACE0000000A0077h   ; xmm10
++        dq 05EED000000000B33h, 07ACE0000000B0077h   ; xmm11
++        dq 05EED000000000C33h, 07ACE0000000C0077h   ; xmm12
++        dq 05EED000000000D33h, 07ACE0000000D0077h   ; xmm13
++        dq 05EED000000000E33h, 07ACE0000000E0077h   ; xmm14
++        dq 05EED000000000F33h, 07ACE0000000F0077h   ; xmm15
++.data
++align 8
++g_AbiLastMask  dq 0
++g_AbiLastXmm0  dq 0
++.code
++PUBLIC AbiProbeCall
++PUBLIC AbiProbeLastMask
++PUBLIC AbiProbeLastXmm0
++AbiProbeCall PROC FRAME
++        push    rbx
++        .pushreg rbx
++        push    rbp
++        .pushreg rbp
++        push    rsi
++        .pushreg rsi
++        push    rdi
++        .pushreg rdi
++        push    r12
++        .pushreg r12
++        push    r13
++        .pushreg r13
++        push    r14
++        .pushreg r14
++        push    r15
++        .pushreg r15
++        sub     rsp, 0D8h
++        .allocstack 0D8h
++        movdqa  xmmword ptr [rsp+030h], xmm6
++        .savexmm128 xmm6, 030h
++        movdqa  xmmword ptr [rsp+040h], xmm7
++        .savexmm128 xmm7, 040h
++        movdqa  xmmword ptr [rsp+050h], xmm8
++        .savexmm128 xmm8, 050h
++        movdqa  xmmword ptr [rsp+060h], xmm9
++        .savexmm128 xmm9, 060h
++        movdqa  xmmword ptr [rsp+070h], xmm10
++        .savexmm128 xmm10, 070h
++        movdqa  xmmword ptr [rsp+080h], xmm11
++        .savexmm128 xmm11, 080h
++        movdqa  xmmword ptr [rsp+090h], xmm12
++        .savexmm128 xmm12, 090h
++        movdqa  xmmword ptr [rsp+0A0h], xmm13
++        .savexmm128 xmm13, 0A0h
++        movdqa  xmmword ptr [rsp+0B0h], xmm14
++        .savexmm128 xmm14, 0B0h
++        movdqa  xmmword ptr [rsp+0C0h], xmm15
++        .savexmm128 xmm15, 0C0h
++        .endprolog
++        mov     r10, rcx                ; target
++        mov     rax, [rsp+148h]         ; a5 (caller [rsp+30h])
++        mov     [rsp+20h], rax
++        mov     rax, [rsp+150h]         ; a6 (caller [rsp+38h])
++        mov     [rsp+28h], rax
++        mov     rcx, rdx                ; a1
++        mov     rdx, r8                 ; a2
++        mov     r8, r9                  ; a3
++        mov     r9, [rsp+140h]          ; a4 (caller [rsp+28h])
++        mov     rbx, 0C0DE0000000000A1h
++        mov     rbp, 0C0DE00000000A102h
++        mov     rsi, 0C0DE000000A10003h
++        mov     rdi, 0C0DE0000A1000004h
++        mov     r12, 0C0DE00A100000005h
++        mov     r13, 0C0DE0000000000A7h
++        mov     r14, 0C0DE00000000A107h
++        mov     r15, 0C0DE000000A10008h
++        lea     rax, AbiXmmCanary
++        movdqa  xmm6, xmmword ptr [rax+0]
++        movdqa  xmm7, xmmword ptr [rax+16]
++        movdqa  xmm8, xmmword ptr [rax+32]
++        movdqa  xmm9, xmmword ptr [rax+48]
++        movdqa  xmm10, xmmword ptr [rax+64]
++        movdqa  xmm11, xmmword ptr [rax+80]
++        movdqa  xmm12, xmmword ptr [rax+96]
++        movdqa  xmm13, xmmword ptr [rax+112]
++        movdqa  xmm14, xmmword ptr [rax+128]
++        movdqa  xmm15, xmmword ptr [rax+144]
++        call    r10
++        mov     r11, rax                ; preserve result
++        movq    qword ptr [g_AbiLastXmm0], xmm0
++        xor     r10d, r10d
++        mov     rax, 0C0DE0000000000A1h
++        cmp     rbx, rax
++        je      @F
++        or      r10d, 1
++@@:
++        mov     rax, 0C0DE00000000A102h
++        cmp     rbp, rax
++        je      @F
++        or      r10d, 2
++@@:
++        mov     rax, 0C0DE000000A10003h
++        cmp     rsi, rax
++        je      @F
++        or      r10d, 4
++@@:
++        mov     rax, 0C0DE0000A1000004h
++        cmp     rdi, rax
++        je      @F
++        or      r10d, 8
++@@:
++        mov     rax, 0C0DE00A100000005h
++        cmp     r12, rax
++        je      @F
++        or      r10d, 16
++@@:
++        mov     rax, 0C0DE0000000000A7h
++        cmp     r13, rax
++        je      @F
++        or      r10d, 32
++@@:
++        mov     rax, 0C0DE00000000A107h
++        cmp     r14, rax
++        je      @F
++        or      r10d, 64
++@@:
++        mov     rax, 0C0DE000000A10008h
++        cmp     r15, rax
++        je      @F
++        or      r10d, 128
++@@:
++        lea     rax, AbiXmmCanary
++        movdqa  xmm0, xmmword ptr [rax+0]
++        pcmpeqb xmm0, xmm6
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 256
++@@:
++        movdqa  xmm0, xmmword ptr [rax+16]
++        pcmpeqb xmm0, xmm7
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 512
++@@:
++        movdqa  xmm0, xmmword ptr [rax+32]
++        pcmpeqb xmm0, xmm8
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 1024
++@@:
++        movdqa  xmm0, xmmword ptr [rax+48]
++        pcmpeqb xmm0, xmm9
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 2048
++@@:
++        movdqa  xmm0, xmmword ptr [rax+64]
++        pcmpeqb xmm0, xmm10
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 4096
++@@:
++        movdqa  xmm0, xmmword ptr [rax+80]
++        pcmpeqb xmm0, xmm11
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 8192
++@@:
++        movdqa  xmm0, xmmword ptr [rax+96]
++        pcmpeqb xmm0, xmm12
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 16384
++@@:
++        movdqa  xmm0, xmmword ptr [rax+112]
++        pcmpeqb xmm0, xmm13
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 32768
++@@:
++        movdqa  xmm0, xmmword ptr [rax+128]
++        pcmpeqb xmm0, xmm14
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 65536
++@@:
++        movdqa  xmm0, xmmword ptr [rax+144]
++        pcmpeqb xmm0, xmm15
++        pmovmskb ecx, xmm0
++        cmp     ecx, 0FFFFh
++        je      @F
++        or      r10d, 131072
++@@:
++        pushfq
++        pop     rax
++        test    eax, 400h
++        jz      @F
++        or      r10d, 262144
++        cld
++@@:
++        mov     qword ptr [g_AbiLastMask], r10
++        mov     rax, r11
++        movdqa  xmm6, xmmword ptr [rsp+030h]
++        movdqa  xmm7, xmmword ptr [rsp+040h]
++        movdqa  xmm8, xmmword ptr [rsp+050h]
++        movdqa  xmm9, xmmword ptr [rsp+060h]
++        movdqa  xmm10, xmmword ptr [rsp+070h]
++        movdqa  xmm11, xmmword ptr [rsp+080h]
++        movdqa  xmm12, xmmword ptr [rsp+090h]
++        movdqa  xmm13, xmmword ptr [rsp+0A0h]
++        movdqa  xmm14, xmmword ptr [rsp+0B0h]
++        movdqa  xmm15, xmmword ptr [rsp+0C0h]
++        add     rsp, 0D8h
++        pop     r15
++        pop     r14
++        pop     r13
++        pop     r12
++        pop     rdi
++        pop     rsi
++        pop     rbp
++        pop     rbx
++        ret
++AbiProbeCall ENDP
++
++AbiProbeLastMask PROC
++        mov     rax, qword ptr [g_AbiLastMask]
++        ret
++AbiProbeLastMask ENDP
++
++AbiProbeLastXmm0 PROC
++        mov     rax, qword ptr [g_AbiLastXmm0]
++        ret
++AbiProbeLastXmm0 ENDP
++END
+--- /dev/null
++++ b/rgie_p3_cert.c
+@@ -0,0 +1,276 @@
++/* rgie_p3_cert.c - Phase 3 behavioral certification harness (RGIE-01..15, SELF-01..06)
++ * Written 2026-12-07 by Grok Bot verification run.
++ * NOTE: no definition of RGIE-01..15 / SELF-01..06 exists anywhere in F:\rawrxd
++ * (only gate names in execute_phase2_to_phase3.ps1). The assertions below are
++ * defined here from each module's own header comment contract, and are recorded
++ * verbatim in the receipt so they can be reviewed.
++ * Every module call goes through AbiProbeCall (rgie_abi_probe.asm), which checks
++ * RBX,RBP,RSI,RDI,R12-R15 and XMM6-XMM15 preservation. Each test runs in its own
++ * child process so a crash in one module is recorded (exit code) without hiding
++ * the others. Exit: 0 = pass, 1 = assertion failure, 2 = ABI violation only,
++ * other = crash/NTSTATUS. */
++#include <windows.h>
++#include <stdio.h>
++#include <stdint.h>
++#include <string.h>
++
++typedef uint64_t u64; typedef int64_t i64; typedef uint32_t u32; typedef int32_t i32;
++extern u64 AbiProbeCall(void* fn, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6);
++extern u64 AbiProbeLastMask(void);
++extern u64 AbiProbeLastXmm0(void);
++
++#define X(n) extern void n(void);
++X(RgieCore_Size) X(RgieCore_Init) X(RgieCore_Intern) X(RgieCore_Learn) X(RgieCore_EspScore)
++X(RgieCore_Aim) X(RgieCore_Generate) X(RgieCore_Arithmetic) X(RgieCore_Ping) X(RgieCore_SetTscPerMs)
++X(RgieCore_Plan) X(RgieCore_Verify) X(RgieCore_Tick) X(RgieCore_Execute) X(RgieCore_LastError)
++X(rgie_utf8_validate) X(rgie_utf8_decode_one) X(rgie_tokenize_buffer) X(rgie_morph_stem_len)
++X(rgie_syntax_check_balanced) X(rgie_semantic_score) X(rgie_classify_intent) X(rgie_extract_entities)
++X(rgie_encode_relation_triple) X(rgie_context_push_token) X(rgie_context_peek_token)
++X(rgie_graph_upsert_edge) X(rgie_retrieve_term_freq) X(rgie_hebbian_associate) X(rgie_vec_dot_f32_avx2)
++X(rgie_logic_modus_ponens) X(rgie_infer_step) X(rgie_deduce_closure) X(rgie_induce_invariant_mask)
++X(rgie_abduce_best_hypothesis) X(rgie_math_eval) X(rgie_check_constraints) X(rgie_plan_path)
++X(rgie_search_esp_aim) X(rgie_prob_basis_points) X(rgie_select_top_candidate) X(rgie_rank_candidates_desc)
++X(rgie_detect_contradiction) X(rgie_fold_evidence_chain) X(rgie_verify_state) X(rgie_self_correct_mask)
++X(rgie_grammar_verify_output) X(rgie_generate_next) X(rgie_stream_tokens) X(rgie_calibrate_confidence)
++X(rgie_verify_x64_abi)
++#undef X
++
++static int g_fail = 0; static u64 g_abi = 0; static const char* g_abi_fn = 0;
++#define C0(f)                 call_(#f,(void*)f,0,0,0,0,0,0)
++#define C1(f,a)               call_(#f,(void*)f,(u64)(a),0,0,0,0,0)
++#define C2(f,a,b)             call_(#f,(void*)f,(u64)(a),(u64)(b),0,0,0,0)
++#define C3(f,a,b,c)           call_(#f,(void*)f,(u64)(a),(u64)(b),(u64)(c),0,0,0)
++#define C4(f,a,b,c,d)         call_(#f,(void*)f,(u64)(a),(u64)(b),(u64)(c),(u64)(d),0,0)
++#define C5(f,a,b,c,d,e)       call_(#f,(void*)f,(u64)(a),(u64)(b),(u64)(c),(u64)(d),(u64)(e),0)
++static u64 call_(const char* name, void* fn, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f) {
++    printf("  call %s\n", name); fflush(stdout);
++    u64 r = AbiProbeCall(fn, a, b, c, d, e, f);
++    u64 m = AbiProbeLastMask();
++    if (m) { printf("  ABI VIOLATION in %s: mask=0x%llX\n", name, (unsigned long long)m); fflush(stdout); g_abi |= m; g_abi_fn = name; }
++    return r;
++}
++#define EXPECT(cond, ...) do { int ok_=!!(cond); printf("  [%s] ", ok_?"ok":"FAIL"); printf(__VA_ARGS__); printf("   (%s)\n", #cond); fflush(stdout); if(!ok_) g_fail++; } while(0)
++
++static uint8_t* new_state(void) {
++    u64 sz = C0(RgieCore_Size);
++    uint8_t* s = (uint8_t*)VirtualAlloc(NULL, sz + 4096, MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
++    if (!s) { printf("VirtualAlloc failed\n"); ExitProcess(3); }
++    EXPECT(C1(RgieCore_Init, s) == 0, "RgieCore_Init rc==0 (size=%llu)", (unsigned long long)sz);
++    return s;
++}
++static i64 intern(uint8_t* s, const char* w) { return (i64)C3(RgieCore_Intern, s, w, strlen(w)); }
++
++/* ---------------- RGIE-01..15 ---------------- */
++static void RGIE_01(void){ /* perceive: UTF-8 */
++    const char* t = "h\xC3\xA9llo \xE2\x9C\x93"; /* h é l l o space ✓ = 7 codepoints */
++    i64 n=(i64)C2(rgie_utf8_validate,t,strlen(t)); EXPECT(n==7,"validate mixed text -> %lld codepoints",n);
++    uint8_t ovl[2]={0xC0,0xAF}; n=(i64)C2(rgie_utf8_validate,ovl,2); EXPECT(n==-1,"overlong C0 AF rejected -> %lld",n);
++    uint8_t tr[2]={0xE2,0x82}; n=(i64)C2(rgie_utf8_validate,tr,2); EXPECT(n==-1,"truncated E2 82 rejected -> %lld",n);
++    uint8_t sur[3]={0xED,0xA0,0x80}; n=(i64)C2(rgie_utf8_validate,sur,3); EXPECT(n==-1,"UTF-16 surrogate ED A0 80 rejected -> %lld",n);
++    u32 cp=0; i64 k=(i64)C2(rgie_utf8_decode_one,"\xE2\x9C\x93",&cp); EXPECT(k==3&&cp==0x2713,"decode U+2713 -> len %lld cp 0x%X",k,cp);
++}
++static void RGIE_02(void){ /* tokenize + intern dedup */
++    uint8_t* s=new_state(); u32 ids[256]; memset(ids,0xEE,sizeof ids);
++    const char* t="the cat sat the cat"; i64 n=(i64)C4(rgie_tokenize_buffer,s,t,strlen(t),ids);
++    EXPECT(n==5,"token count %lld",n);
++    EXPECT(ids[0]==ids[3]&&ids[1]==ids[4]&&ids[0]!=ids[1]&&ids[2]!=ids[0],"ids %u %u %u %u %u dedup",ids[0],ids[1],ids[2],ids[3],ids[4]);
++    EXPECT((i64)ids[0]==intern(s,"the")&&(i64)ids[1]==intern(s,"cat"),"tokenizer ids match RgieCore_Intern");
++}
++static void RGIE_03(void){ /* morphology */
++    i64 a=(i64)C2(rgie_morph_stem_len,"jumping",7), b=(i64)C2(rgie_morph_stem_len,"played",6), c=(i64)C2(rgie_morph_stem_len,"cats",4), d=(i64)C2(rgie_morph_stem_len,"go",2);
++    EXPECT(a==4&&b==4&&c==3&&d==2,"stems jumping=%lld played=%lld cats=%lld go=%lld",a,b,c,d);
++}
++static void RGIE_04(void){ /* syntax balance */
++    char buf[64]; strcpy(buf,"f(a[1]{x})");
++    i64 a=(i64)C2(rgie_syntax_check_balanced,buf,strlen(buf)); EXPECT(a==1,"'f(a[1]{x})' balanced -> %lld",a);
++    strcpy(buf,"({[})"); a=(i64)C2(rgie_syntax_check_balanced,buf,5); EXPECT(a==0,"'({[})' rejected -> %lld",a);
++    strcpy(buf,")("); a=(i64)C2(rgie_syntax_check_balanced,buf,2); EXPECT(a==0,"')(' rejected -> %lld",a);
++    a=(i64)C2(rgie_syntax_check_balanced,buf,0); EXPECT(a==1,"empty input balanced -> %lld",a);
++}
++static void RGIE_05(void){ /* semantics, intent, entities */
++    u32 x[3]={1,2,3}, y[3]={3,2,1};
++    u32 s1=(u32)C3(rgie_semantic_score,x,3,0x1234), s2=(u32)C3(rgie_semantic_score,x,3,0x1234), s3=(u32)C3(rgie_semantic_score,y,3,0x1234);
++    EXPECT(s1==s2&&s1!=s3,"semantic score deterministic & order-sensitive %u %u %u",s1,s2,s3);
++    i32 i1=(i32)C2(rgie_classify_intent,"fix the bug",11), i2=(i32)C2(rgie_classify_intent,"verify output",13), i3=(i32)C2(rgie_classify_intent,"generate docs",13), i4=(i32)C2(rgie_classify_intent,"what is this",12), i5=(i32)C2(rgie_classify_intent,"can you verify this",19);
++    EXPECT(i1==2&&i2==3&&i3==4&&i4==1,"leading verbs fix=%d verify=%d generate=%d query=%d",i1,i2,i3,i4);
++    EXPECT(i5==3,"embedded verb 'can you verify this' -> %d (header says leading/embedded)",i5);
++    u64 h[64]={0}; const char* t="Alice met Bob in Paris"; i64 n=(i64)C3(rgie_extract_entities,t,strlen(t),h);
++    EXPECT(n==3&&h[0]!=h[1]&&h[1]!=h[2],"entities %lld",n);
++}
++static void RGIE_06(void){ /* relations + context ring */
++    u64 a=C3(rgie_encode_relation_triple,111,7,222), b=C3(rgie_encode_relation_triple,111,7,222), c=C3(rgie_encode_relation_triple,222,7,111), d=C3(rgie_encode_relation_triple,111,8,222);
++    EXPECT(a==b&&a!=c&&a!=d,"triple key deterministic and directional");
++    C1(rgie_context_push_token,10); C1(rgie_context_push_token,20); C1(rgie_context_push_token,30);
++    u32 p0=(u32)C1(rgie_context_peek_token,0), p2=(u32)C1(rgie_context_peek_token,2);
++    EXPECT(p0==30&&p2==10,"context peek0=%u peek2=%u",p0,p2);
++}
++static void RGIE_07(void){ /* graph upsert must be observable through the engine */
++    uint8_t* s=new_state(); i64 a=intern(s,"alpha"), b=intern(s,"beta");
++    u64 before=C3(RgieCore_EspScore,s,a,b);
++    i64 r=(i64)C4(rgie_graph_upsert_edge,s,(u32)a,(u32)b,5);
++    u64 after=C3(RgieCore_EspScore,s,a,b);
++    EXPECT(r>=0 && after>before,"graph_upsert_edge rc=%lld esp before=%llu after=%llu",r,(unsigned long long)before,(unsigned long long)after);
++}
++static void RGIE_08(void){ /* retrieval, hebbian, vector */
++    u32 corp[6]={4,9,4,1,4,7}; i64 tf=(i64)C3(rgie_retrieve_term_freq,corp,6,4); EXPECT(tf==3,"tf=%lld",tf);
++    i32 w1=(i32)C3(rgie_hebbian_associate,256,256,10), w2=(i32)C3(rgie_hebbian_associate,30000,30000,0), w3=(i32)C3(rgie_hebbian_associate,-30000,30000,0);
++    EXPECT(w1==266&&w2==32767&&w3==-32768,"hebbian %d %d %d",w1,w2,w3);
++    __declspec(align(32)) float va[16], vb[16]; double ref=0; for(int i=0;i<16;i++){va[i]=(float)(i+1);vb[i]=(float)(16-i)*0.5f;ref+=(double)va[i]*vb[i];}
++    C3(rgie_vec_dot_f32_avx2,va,vb,16); u64 x0=AbiProbeLastXmm0(); float got; memcpy(&got,&x0,4);
++    EXPECT(got==(float)ref,"avx2 dot = %f (ref %f)",got,ref);
++}
++static void RGIE_09(void){ /* logic family */
++    u32 mp=(u32)C3(rgie_logic_modus_ponens,0x3,0x3,0x10), mn=(u32)C3(rgie_logic_modus_ponens,0x1,0x3,0x10);
++    EXPECT(mp==0x10&&mn==0,"modus ponens fire=0x%X nofire=0x%X",mp,mn);
++    u32 rules[6]={0x1,0x2, 0x2,0x4, 0x8,0x10}; u32 cl=(u32)C3(rgie_deduce_closure,rules,3,0x1);
++    EXPECT(cl==0x7,"deductive closure 0x%X (expect 0x7)",cl);
++    u32 obs[3]={0xF3,0x73,0x31}; u32 inv=(u32)C2(rgie_induce_invariant_mask,obs,3); EXPECT(inv==0x31,"induced invariant 0x%X",inv);
++    u32 hyp[3]={0x1,0x6,0x3}; i64 best=(i64)C3(rgie_abduce_best_hypothesis,0x7,hyp,3); EXPECT(best==1,"abduction best=%lld",best);
++}
++static void RGIE_10(void){ /* math */
++    uint8_t* s=new_state(); i64 out[2]={0,0};
++    i64 rc=(i64)C5(rgie_math_eval,s,0,40,2,out); EXPECT(rc==0&&out[0]==42,"ADD 40+2 rc=%lld out=%lld",rc,out[0]);
++    rc=(i64)C5(rgie_math_eval,s,2,(u64)1<<32,(u64)1<<32,out); EXPECT(rc==1&&out[0]==0&&out[1]==1,"MUL 2^32*2^32 overflow flag rc=%lld hi=%lld",rc,out[1]);
++    rc=(i64)C5(rgie_math_eval,s,3,1,0,out); EXPECT(rc==3&&(i64)C1(RgieCore_LastError,s)==3,"DIV/0 rc=%lld lastErr=%lld",rc,(i64)C1(RgieCore_LastError,s));
++    rc=(i64)C5(rgie_math_eval,s,4,17,5,out); EXPECT(rc==0&&out[0]==2,"MOD 17%%5 -> %lld",out[0]);
++}
++static void RGIE_11(void){ /* constraints, planner, search */
++    EXPECT(C3(rgie_check_constraints,0x7,0x3,0x8)==1 && C3(rgie_check_constraints,0x7,0x3,0x4)==0 && C3(rgie_check_constraints,0x1,0x3,0)==0,"constraints");
++    uint8_t* s=new_state(); C3(RgieCore_Learn,s,"a b c a b c a b c",17); i64 a=intern(s,"a"), c=intern(s,"c");
++    u32 path[64]; memset(path,0xEE,sizeof path);
++    i64 n=(i64)C4(rgie_plan_path,s,(u32)a,(u32)c,path);
++    EXPECT(n>0&&n<=64&&path[0]==(u32)a,"plan_path a->c len=%lld path0=%u",n,path[0]);
++    i64 nx=(i64)C3(rgie_search_esp_aim,s,(u32)a,0); i64 b=intern(s,"b");
++    EXPECT(nx==b,"search_esp_aim from 'a' -> %lld (expect id(b)=%lld)",nx,b);
++}
++static void RGIE_12(void){ /* probability, candidates, rank */
++    EXPECT(C2(rgie_prob_basis_points,1,4)==2500&&C2(rgie_prob_basis_points,5,0)==0&&C2(rgie_prob_basis_points,3,3)==10000,"basis points");
++    u32 ids[5]={10,11,12,13,14}; i32 sc[5]={5,-2,9,9,1};
++    i64 top=(i64)C3(rgie_select_top_candidate,ids,sc,5); EXPECT(top==2,"top index %lld",top);
++    C3(rgie_rank_candidates_desc,ids,sc,5); int okk=1; for(int i=1;i<5;i++) if(sc[i]>sc[i-1]) okk=0;
++    int pair=1; for(int i=0;i<5;i++){ i32 e = ids[i]==10?5:ids[i]==11?-2:ids[i]==12?9:ids[i]==13?9:1; if(sc[i]!=e) pair=0; }
++    EXPECT(okk&&pair,"rank desc sorted=%d id/score pairing kept=%d",okk,pair);
++}
++static void RGIE_13(void){ /* contradiction, evidence, verify, correct */
++    EXPECT(C2(rgie_detect_contradiction,0xF,0x4)==0x4&&C2(rgie_detect_contradiction,0x3,0xC)==0,"contradiction mask");
++    u64 e1[3]={1,2,3}, e2[3]={3,2,1}; EXPECT(C2(rgie_fold_evidence_chain,e1,3)!=C2(rgie_fold_evidence_chain,e2,3),"evidence chain order-sensitive");
++    EXPECT(C3(rgie_self_correct_mask,0xF,0x4,0x10)==0x1B,"self-correct 0x%llX",(unsigned long long)C3(rgie_self_correct_mask,0xF,0x4,0x10));
++    uint8_t* s=new_state(); C3(RgieCore_Learn,s,"a b c a b c",11);
++    i64 v=(i64)C1(rgie_verify_state,s); EXPECT(v==0,"rgie_verify_state(state) -> %lld  (WEAK: bridge forwards no plan; probe passes count=0 so verify is vacuous)",v);
++}
++static i64 g_seen=0; static i64 cb_stop2(u32 id, void* ctx){ (void)id; i64* c=(i64*)ctx; (*c)++; return (*c)<2; }
++static void RGIE_14(void){ /* generate, grammar, stream */
++    uint8_t* s=new_state(); C3(RgieCore_Learn,s,"a b c a b c a b c a b c",23);
++    i64 a=intern(s,"a"), b=intern(s,"b"), c=intern(s,"c"); u32 seed[1]={(u32)a}, out[16]; memset(out,0xEE,sizeof out);
++    i64 n=(i64)C5(RgieCore_Generate,s,seed,1,out,6);
++    EXPECT(n>=2 && out[0]==(u32)b && out[1]==(u32)c,"RgieCore_Generate from a -> len %lld [%u %u] expect [%lld %lld]",n,out[0],out[1],b,c);
++    i64 g=(i64)C3(rgie_generate_next,s,(u32)a,0); EXPECT(g==b,"rgie_generate_next(seed=a) -> %lld (expect %lld)",g,b);
++    EXPECT(C2(rgie_grammar_verify_output,"valid output",12)==1&&C2(rgie_grammar_verify_output,"",0)==0&&C2(rgie_grammar_verify_output,"bad\0nul",7)==0,"grammar check");
++    u32 ids[3]={100,200,300}; i64 cnt=0; i64 st=(i64)C4(rgie_stream_tokens,ids,3,cb_stop2,&cnt);
++    EXPECT(cnt==2&&st==1,"stream stops when callback returns 0: callbacks=%lld accepted=%lld",cnt,st);
++}
++static void RGIE_15(void){ /* confidence + self-reported ABI */
++    i32 c1=(i32)C3(rgie_calibrate_confidence,8500,0,1), c2=(i32)C3(rgie_calibrate_confidence,8500,1,1), c3=(i32)C3(rgie_calibrate_confidence,20000,0,1);
++    EXPECT(c1==8500&&c2==0,"confidence pass=%d contradiction=%d",c1,c2);
++    EXPECT(c3==10000,"confidence clamps 20000 -> %d (header: 0..10000)",c3);
++    EXPECT(C0(rgie_verify_x64_abi)==1,"rgie_verify_x64_abi()==1 (TRIVIAL: only checks RSP alignment)");
++}
++/* ---------------- SELF-01..06 ---------------- */
++static void run_gen(u32* out, i64* n){ uint8_t* s=new_state(); C3(RgieCore_Learn,s,"red green blue red green blue red green",39); u32 seed[1]={(u32)intern(s,"red")}; memset(out,0,64); *n=(i64)C5(RgieCore_Generate,s,seed,1,out,8); }
++static void SELF_01(void){ u32 o1[16],o2[16]; i64 n1,n2; run_gen(o1,&n1); run_gen(o2,&n2);
++    EXPECT(n1>0&&n1==n2&&memcmp(o1,o2,sizeof(u32)*(size_t)(n1>0?n1:0))==0,"deterministic generation len %lld/%lld",n1,n2); }
++static void SELF_02(void){ /* ABI sweep over every export with safe arguments */
++    uint8_t* s=new_state(); i64 out[2]; u32 ids[256]; u64 sc[256]; u32 plan[64];
++    C3(RgieCore_Learn,s,"one two three one two three",27); intern(s,"one"); C3(RgieCore_EspScore,s,0,0);
++    u32 ctx[2]={0,1}; C5(RgieCore_Arithmetic,s,0,1,2,out);
++    C2(RgieCore_Ping,s,5); C2(RgieCore_SetTscPerMs,s,3000000); i64 pn=(i64)C4(RgieCore_Plan,s,ctx,1,plan); C3(RgieCore_Verify,s,plan,(u32)(pn>0?pn:0));
++    C1(RgieCore_Tick,s); C1(RgieCore_LastError,s);
++    (void)sc;
++    printf("  (excluded because they crash in the first run, reported separately: RgieCore_Aim/Generate/Execute [gEspScore index bug], rgie_math_eval [5th arg not forwarded])\n");
++    C2(rgie_utf8_validate,"abc",3); u32 cp; C2(rgie_utf8_decode_one,"a",&cp); C4(rgie_tokenize_buffer,s,"one two",7,ids);
++    C2(rgie_morph_stem_len,"walked",6); C2(rgie_syntax_check_balanced,"()",2); C3(rgie_semantic_score,ctx,2,1); C2(rgie_classify_intent,"fix",3);
++    u64 h[64]; C3(rgie_extract_entities,"Bob",3,h); C3(rgie_encode_relation_triple,1,2,3); C1(rgie_context_push_token,1); C1(rgie_context_peek_token,0);
++    C3(rgie_retrieve_term_freq,ctx,2,1); C3(rgie_hebbian_associate,1,1,1); __declspec(align(32)) float v[8]={1,1,1,1,1,1,1,1}; C3(rgie_vec_dot_f32_avx2,v,v,8);
++    C3(rgie_logic_modus_ponens,1,1,2); u32 r[2]={1,2}; C3(rgie_deduce_closure,r,1,1); C2(rgie_induce_invariant_mask,ctx,2); C3(rgie_abduce_best_hypothesis,1,ctx,2);
++    C3(rgie_check_constraints,1,1,0); C2(rgie_prob_basis_points,1,2); i32 si[2]={1,2}; C3(rgie_select_top_candidate,ctx,si,2);
++    C3(rgie_rank_candidates_desc,ctx,si,2); C2(rgie_detect_contradiction,1,1); u64 e[1]={1}; C2(rgie_fold_evidence_chain,e,1); C3(rgie_self_correct_mask,1,1,0);
++    C2(rgie_grammar_verify_output,"x",1); i64 cnt=0; C4(rgie_stream_tokens,ctx,2,cb_stop2,&cnt); C3(rgie_calibrate_confidence,1,0,1); C0(rgie_verify_x64_abi);
++    printf("  (bridge modules graph/infer/plan/search/verify/generate excluded here; covered by RGIE-07/11/13/14)\n");
++    EXPECT(g_abi==0,"no non-volatile register clobbered across %s","all safe-argument exports");
++}
++static void SELF_03(void){ uint8_t* s=new_state(); i64 out[2];
++    i64 r=(i64)C3(RgieCore_Intern,s,"x",0); EXPECT(r==-1&&(i64)C1(RgieCore_LastError,s)==2,"empty token -> -1, LastError=2");
++    r=(i64)C5(RgieCore_Arithmetic,s,9,1,1,out); EXPECT(r==4&&(i64)C1(RgieCore_LastError,s)==4,"bad opcode -> 4, LastError=4 (got %lld)",r);
++    r=(i64)C5(RgieCore_Arithmetic,s,0,1,1,0); EXPECT(r==5,"null out pointer -> ERR_NULLPTR(5) (got %lld)",r);
++    r=(i64)C1(RgieCore_Init,0); EXPECT(r==5,"Init(NULL) -> 5 (got %lld)",r); }
++static void SELF_04(void){ u32 asserted=0x0F, negated=0x05; u32 c=(u32)C2(rgie_detect_contradiction,asserted,negated);
++    u32 fixed=(u32)C3(rgie_self_correct_mask,asserted,c,0x20); u32 c2=(u32)C2(rgie_detect_contradiction,fixed,negated);
++    i32 before=(i32)C3(rgie_calibrate_confidence,9000,c,1), after=(i32)C3(rgie_calibrate_confidence,9000,c2,1);
++    EXPECT(c==0x5&&c2==0&&before==0&&after==9000,"contradiction 0x%X -> corrected 0x%X -> residual 0x%X, confidence %d -> %d",c,fixed,c2,before,after); }
++static void SELF_05(void){ uint8_t* s=new_state(); C3(RgieCore_Learn,s,"open file read data close file open file read data close file",61);
++    u32 goal[1]={(u32)intern(s,"open")}, plan[64]; i64 n=(i64)C4(RgieCore_Plan,s,goal,1,plan);
++    i64 v=(i64)C3(RgieCore_Verify,s,plan,(u32)(n>0?n:0)); i64 x=(i64)C2(RgieCore_Execute,s,64); i64 le=(i64)C1(RgieCore_LastError,s);
++    printf("  plan len=%lld verify=%lld execute=%lld lastErr=%lld\n",n,v,x,le);
++    EXPECT(n>0&&v==0&&x==1&&le==0,"plan -> verify(0) -> execute reaches 'plan complete'(1) with LastError 0"); }
++static void SELF_06(void){ uint8_t* s=new_state(); char w[16]; int okc=1;
++    for(int i=0;i<256;i++){ sprintf(w,"w%03d",i); if(intern(s,w)!=i) okc=0; }
++    i64 over=intern(s,"overflow"); i64 le=(i64)C1(RgieCore_LastError,s); i64 again=intern(s,"w000");
++    EXPECT(okc&&over==-1&&le==1&&again==0,"256 unique ids sequential=%d, 257th=%lld lastErr=%lld, re-intern w000=%lld",okc,over,le,again); }
++
++typedef void (*tfn)(void); struct T { const char* id; const char* what; tfn f; };
++static struct T TESTS[] = {
++ {"RGIE-01","Perceive: UTF-8 validate/decode (rgie_utf8)",RGIE_01},
++ {"RGIE-02","Tokenize + intern dedup (rgie_tokenizer -> RgieCore_Intern)",RGIE_02},
++ {"RGIE-03","Morphology stems (rgie_morphology)",RGIE_03},
++ {"RGIE-04","Syntax delimiter balance (rgie_syntax)",RGIE_04},
++ {"RGIE-05","Semantics/intent/entities",RGIE_05},
++ {"RGIE-06","Relations key + context ring",RGIE_06},
++ {"RGIE-07","Graph upsert visible in engine (rgie_graph bridge)",RGIE_07},
++ {"RGIE-08","Retrieval/Hebbian/AVX2 dot",RGIE_08},
++ {"RGIE-09","Logic/deduction/induction/abduction",RGIE_09},
++ {"RGIE-10","Exact arithmetic via rgie_math -> RgieCore_Arithmetic",RGIE_10},
++ {"RGIE-11","Constraints + planner/search bridges",RGIE_11},
++ {"RGIE-12","Probability/candidates/rank",RGIE_12},
++ {"RGIE-13","Contradiction/evidence/correct/verify bridge",RGIE_13},
++ {"RGIE-14","Generate (core + bridge)/grammar/stream",RGIE_14},
++ {"RGIE-15","Confidence calibration + rgie_verify_x64_abi",RGIE_15},
++ {"SELF-01","Deterministic generation",SELF_01},
++ {"SELF-02","ABI sweep: non-volatile GPR + XMM6-15 preserved",SELF_02},
++ {"SELF-03","Error paths set documented codes",SELF_03},
++ {"SELF-04","Contradiction -> self-correction -> confidence",SELF_04},
++ {"SELF-05","Plan -> verify -> execute to completion",SELF_05},
++ {"SELF-06","Vocabulary capacity + full handling",SELF_06},
++};
++#define NT (int)(sizeof TESTS/sizeof TESTS[0])
++
++int main(int argc, char** argv) {
++    setvbuf(stdout, NULL, _IONBF, 0);
++    if (argc == 3 && !strcmp(argv[1], "--one")) {
++        for (int i=0;i<NT;i++) if(!strcmp(argv[2],TESTS[i].id)) {
++            printf("== %s: %s\n", TESTS[i].id, TESTS[i].what);
++            TESTS[i].f();
++            if (g_fail) return 1; if (g_abi) return 2; return 0; }
++        return 99;
++    }
++    const char* jpath = argc==2 ? argv[1] : "rgie_p3_cert_results.json";
++    char self[MAX_PATH]; GetModuleFileNameA(NULL, self, MAX_PATH);
++    FILE* j = fopen(jpath, "w"); int pass=0;
++    fprintf(j, "{\n  \"harness\": \"rgie_p3_cert\",\n  \"tests\": [\n");
++    for (int i=0;i<NT;i++) {
++        char cmd[MAX_PATH+64]; sprintf(cmd, "\"%s\" --one %s", self, TESTS[i].id);
++        STARTUPINFOA si; PROCESS_INFORMATION pi; memset(&si,0,sizeof si); si.cb=sizeof si; memset(&pi,0,sizeof pi);
++        DWORD code=0xFFFFFFFF;
++        if (CreateProcessA(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
++            if (WaitForSingleObject(pi.hProcess, 30000) == WAIT_TIMEOUT) { TerminateProcess(pi.hProcess, 0xDEAD); }
++            GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
++        }
++        const char* verdict = code==0?"PASS":code==1?"FAIL":code==2?"FAIL_ABI":code==0xDEAD?"TIMEOUT":"CRASH";
++        if (code==0) pass++;
++        printf(">> %s %s exit=0x%08lX  %s\n", TESTS[i].id, verdict, code, TESTS[i].what);
++        fprintf(j, "    {\"id\": \"%s\", \"what\": \"%s\", \"verdict\": \"%s\", \"exit_code\": \"0x%08lX\"}%s\n",
++            TESTS[i].id, TESTS[i].what, verdict, code, i+1<NT?",":"");
++    }
++    fprintf(j, "  ],\n  \"passed\": %d,\n  \"total\": %d\n}\n", pass, NT); fclose(j);
++    printf("\n=== rgie_p3_cert: %d/%d passed ===\n", pass, NT);
++    return NT - pass;
++}

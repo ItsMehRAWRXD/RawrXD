@@ -1,0 +1,87 @@
+ASM_ENTRY_EXIT=0
+LINK_RGIE_EXE_EXIT=0 (no /FORCE)
+rgie.exe SHA256=FEAE17E5B168AEC3137299B9746B9EBBEDBE584913123860CE37D391ED0407FB
+=== RUN rgie_exe_sec1 exit=2 (0x00000002)
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-10 RGIE core
+[PASS] RgieCore_Size > 0  actual=0x0000000000043324
+[PASS] VirtualAlloc RGIE state  actual=0x00000171CBC00000
+[PASS] RgieCore_Init == 0 (RGIE_OK)  actual=0x0000000000000000
+[FAIL] RgieCore_Learn('a b c a b c a b c') == 9 tokens  actual=0x0000000000000008
+[PASS] RgieCore_Generate(seed=a max=4) length >= 1  actual=0x0000000000000001
+[FAIL] RgieCore_Generate first token == id('b')  actual=0x0000000000000000
+[PASS] RgieCore_Arithmetic MUL 2^64-1 * 2 reports overflow (1)  actual=0x0000000000000001
+[PASS] RgieCore_Arithmetic MUL high qword == 1  actual=0x0000000000000001
+SUMMARY failures=0x0000000000000002 abi_violations=0x0000000000000000 checks=0x0000000000000008
+=== RUN rgie_exe_sec2 exit=0 (0x00000000)
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-12 RAMF prototype + Genesis execution graph
+[PASS] ramf_get_api == 0 (TRIVIAL: header fields are all zero)  actual=0x0000000000000000
+[PASS] GenesisCompileAndRun(21*2) emits 2 bytes  actual=0x0000000000000002
+[PASS] GenesisCompileAndRun output text == '42'  actual=0x0000000000003234
+[PASS] GenesisCompileAndRun(div by zero) suppressed (0 bytes)  actual=0x0000000000000000
+SUMMARY failures=0x0000000000000000 abi_violations=0x0000000000000000 checks=0x0000000000000004
+=== RUN rgie_exe_sec3 exit=TIMEOUT_45s (TIMEOUT_45s)
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-11a Genesis Curriculum
+[PASS] CurriculumSize == 272448 (documented)  actual=0x0000000000042840
+[PASS] CurriculumInit == 1 (ok)  actual=0x0000000000000001
+[ABI-VIOLATION] mask=0x0000000000000020 in CurriculumInternWord
+[ABI-VIOLATION] mask=0x0000000000000020 in CurriculumInternWord
+[PASS] CurriculumInternWord('river') dedup  actual=0x00000000000000D1
+[ABI-VIOLATION] mask=0x0000000000000008 in CurriculumConceptId
+[FAIL] CurriculumConceptId('river') == interned id  actual=0xFFFFFFFFFFFFFFFF
+[ABI-VIOLATION] mask=0x0000000000000008 in CurriculumConceptId
+[PASS] CurriculumConceptId('desert') == -1 (unknown)  actual=0xFFFFFFFFFFFFFFFF
+=== RUN rgie_exe_sec4 exit=-1073741819 (0xC0000005)
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-11b Genesis core (genesis_core.asm)
+[PASS] GenesisSize == 49216 (documented arena size)  actual=0x000000000000C040
+=== RUN rgie_exe_all exit=TIMEOUT_45s (TIMEOUT_45s)
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-10 RGIE core
+[PASS] RgieCore_Size > 0  actual=0x0000000000043324
+[PASS] VirtualAlloc RGIE state  actual=0x000001B4B1890000
+[PASS] RgieCore_Init == 0 (RGIE_OK)  actual=0x0000000000000000
+[FAIL] RgieCore_Learn('a b c a b c a b c') == 9 tokens  actual=0x0000000000000008
+[PASS] RgieCore_Generate(seed=a max=4) length >= 1  actual=0x0000000000000001
+[FAIL] RgieCore_Generate first token == id('b')  actual=0x0000000000000000
+[PASS] RgieCore_Arithmetic MUL 2^64-1 * 2 reports overflow (1)  actual=0x0000000000000001
+[PASS] RgieCore_Arithmetic MUL high qword == 1  actual=0x0000000000000001
+-- P3-12 RAMF prototype + Genesis execution graph
+[PASS] ramf_get_api == 0 (TRIVIAL: header fields are all zero)  actual=0x0000000000000000
+[PASS] GenesisCompileAndRun(21*2) emits 2 bytes  actual=0x0000000000000002
+[PASS] GenesisCompileAndRun output text == '42'  actual=0x0000000000003234
+[PASS] GenesisCompileAndRun(div by zero) suppressed (0 bytes)  actual=0x0000000000000000
+-- P3-11a Genesis Curriculum
+[PASS] CurriculumSize == 272448 (documented)  actual=0x0000000000042840
+[PASS] CurriculumInit == 1 (ok)  actual=0x0000000000000001
+[ABI-VIOLATION] mask=0x0000000000000020 in CurriculumInternWord
+[ABI-VIOLATION] mask=0x0000000000000020 in CurriculumInternWord
+[PASS] CurriculumInternWord('river') dedup  actual=0x00000000000000D1
+[ABI-VIOLATION] mask=0x0000000000000008 in CurriculumConceptId
+[FAIL] CurriculumConceptId('river') == interned id  actual=0xFFFFFFFFFFFFFFFF
+[ABI-VIOLATION] mask=0x0000000000000008 in CurriculumConceptId
+[PASS] CurriculumConceptId('desert') == -1 (unknown)  actual=0xFFFFFFFFFFFFFFFF
+=== full_cert (fixed harness) last 12 lines:
+[PASS] MORPH-03 - Morph stem cats (len=3)
+[PASS] SYN-01 - Syntax balanced (ok)
+[FAIL] SYN-02 - Syntax unbalanced (rejected)
+[FAIL] SYN-03 - Syntax empty (empty is balanced)
+[PASS] SEM-01 - Semantic score (560530511)
+[PASS] INT-01 - Intent classify fix (PATCH=2)
+[PASS] INT-02 - Intent classify verify (VERIFY=3)
+[PASS] INT-03 - Intent classify generate (GENERATE=4)
+[PASS] ENT-01 - Extract entities (64 entities)
+[PASS] REL-01 - Encode relation triple (9228901918921326534)
+[PASS] CTX-01 - Context push (pos=1)
+[PASS] CTX-02 - Context peek (token=42)
+full_cert PASS count: 28  FAIL count: 7
+=== recent crash events for rgie.exe/full_cert:
+Faulting application name: rgie.exe, version: 0.0.0.0, time stamp: 0x6b17477b / Faulting module name: rgie.exe, version: 0.0.0.0, time stamp: 0x6b17477b / Exception code: 0xc0000005 / Fault offset: 0x0000000000002a5b / Faulting process id: 0x51F4
+Faulting application name: demo_patched_dbg.exe, version: 0.0.0.0, time stamp: 0x6b174785 / Faulting module name: unknown, version: 0.0.0.0, time stamp: 0x00000000 / Exception code: 0xc0000005 / Fault offset: 0x0000000000000000 / Faulting process id: 0x94C4
+Faulting application name: demo_patched_dbg.exe, version: 0.0.0.0, time stamp: 0x6b17476f / Faulting module name: unknown, version: 0.0.0.0, time stamp: 0x00000000 / Exception code: 0xc0000005 / Fault offset: 0x0000000000000000 / Faulting process id: 0x9E8C
+Faulting application name: rgie_full_cert.exe, version: 0.0.0.0, time stamp: 0x6b1746a8 / Faulting module name: rgie_full_cert.exe, version: 0.0.0.0, time stamp: 0x6b1746a8 / Exception code: 0xc0000005 / Fault offset: 0x0000000000005ff1 / Faulting process id: 0x8604
+Faulting application name: demo_patched.exe, version: 0.0.0.0, time stamp: 0x6b17473a / Faulting module name: unknown, version: 0.0.0.0, time stamp: 0x00000000 / Exception code: 0xc0000005 / Fault offset: 0x0000000000000000 / Faulting process id: 0x5FD4
+Faulting application name: rgie_p3_cert.exe, version: 0.0.0.0, time stamp: 0x6b1746a7 / Faulting module name: rgie_p3_cert.exe, version: 0.0.0.0, time stamp: 0x6b1746a7 / Exception code: 0xc0000005 / Fault offset: 0x0000000000009c0c / Faulting process id: 0x828C
+RUN5_DONE
