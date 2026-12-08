@@ -362,3 +362,18 @@ Evidence: `docs/consolidation/evidence/b291/` (README.md, SHA256SUMS). Tools: `t
 | M13 | Declared-not-defined in target headers | RECORDED, NOT CLOSED | 335 prototypes in 479 included headers have no body and are uncalled (`target_decl_audit_native.tsv`); top: Win32IDE.h 71, core/model_memory_hotpatch.hpp 51, deep2/GGMLBackend.hpp 31, HotPatcherSafety.hpp 24, HotPatcher.hpp 23, ollama_blob_parser.h 22, Deep2Locality64.hpp 18 |
 | M14 | Win32IDE.h history recovery | ATTEMPTED, NOT APPLIED | 30 have historical bodies (mostly snapshot `1e80dccb12`), 9 do not compile against the canonical class, 41 never implemented. Handed to the owner's PC IDE-completion job (not duplicated here) |
 | M15 | MSVC/ml64 link of RawrXD-Win32IDE-Native | UNVERIFIED | Windows CI only |
+
+## B292 — Genesis (path checkout from `work/v0-first-divergence`)
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Path-checkout the 27 Genesis product files absent here | DONE | `4f1fb69394`; 27/27 blob hashes equal `889e2b249a`; 0 conflict markers; `docs/consolidation/b292/genesis_transplant_27.tsv` |
+| M02 | Regression check vs every historical variant | DONE | normalised (UTF-16→UTF-8, CRLF, BOM) comparison over `git log --all`: v0 is the largest content except `b6ac948b17` variants which contain `<<<<<<< HEAD` markers (rejected) |
+| M03 | Genesis Curriculum / RGIE / RAMF | SKIPPED | owner's PC job; no curriculum file in the set (grep -ci curriculum = 0 for all 27) |
+| M04 | `omni/OmniGenesisEngine.cpp` mingw `-fsyntax-only` | PASS | exit 0 |
+| M05 | `src/asm/genesis_exports.cpp` syntax | PASS | exit 0 with Vulkan headers |
+| M06 | `omni/OmniGenesisLoop.cpp` | BLOCKED | `omni/OmniGenesisLoop.hpp:99` and `:101` declare `s_lastFrameTime` twice (`std::atomic<float>` and `steady_clock::time_point`); only version on any ref; intent ambiguous (cpp:55 assigns a time_point, cpp:129 loads a float) — not guessed |
+| M07 | `ide/OmniGenesisPanel.cpp` | BLOCKED | needs `imgui.h` (not vendored) |
+| M08 | Genesis MASM (`src/genesis.asm`, `GenesisP0_*.asm`, `genesis_masm64.asm`) | UNVERIFIED | ml64 only; Windows CI |
+| M09 | Build integration | NOT DONE | no CMake target exists on v0 or here; scripts are PowerShell (`tools/genesis_build.ps1`) — Windows only |
+| M10–M15 | Runtime / self-hosting checks | NOT RUN | Windows + MASM toolchain required |
