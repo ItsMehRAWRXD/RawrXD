@@ -29,9 +29,9 @@ function RunExe([string]$exe, [string]$a, [string]$tag, [int]$ms) {
 switch ($Step) {
  'hash' { Get-ChildItem $S -File | Sort-Object Name | % { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name }; & $ml64 2>&1 | Select-Object -First 1 }
  'regress' {
-   $r = 0; foreach ($m in 'rgie_core','rgie_utf8','rgie_syntax') { $o = @(Asm $m); $o | Select-Object -SkipLast 1; $r += [int]$o[-1] }
+   $r = 0; foreach ($m in 'rgie_core','rgie_utf8','rgie_syntax','rgie_abi_probe') { $o = @(Asm $m); $o | Select-Object -SkipLast 1; $r += [int]$o[-1] }
    if ($r -ne 0) { 'ASM_FAILED'; break }
-   ClCmd "cl /nologo /W3 /O1 /Zi /I `"$S`" `"$S\rgie_genesis_regress.c`" `"$S\obj\rgie_core.obj`" `"$S\obj\rgie_utf8.obj`" `"$S\obj\rgie_syntax.obj`" /Fe:rgie_genesis_regress.exe /link /MAP:rgie_genesis_regress.map" 'cl_regress.log' | Out-Host
+   ClCmd "cl /nologo /W3 /O1 /Zi /I `"$S`" `"$S\rgie_genesis_regress.c`" `"$S\obj\rgie_core.obj`" `"$S\obj\rgie_utf8.obj`" `"$S\obj\rgie_syntax.obj`" `"$S\obj\rgie_abi_probe.obj`" /Fe:rgie_genesis_regress.exe /link /MAP:rgie_genesis_regress.map" 'cl_regress.log' | Out-Host
    if (Test-Path "$S\bin\rgie_genesis_regress.exe") { Mem; RunExe "$S\bin\rgie_genesis_regress.exe" $null 'regress' 600000 }
    Get-ChildItem "$S\obj\*.obj","$S\bin\*.exe" -ErrorAction SilentlyContinue | % { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash, $_.Name } }
  'p3' {
