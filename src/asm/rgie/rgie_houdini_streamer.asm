@@ -257,8 +257,8 @@ InternalPurgeLayerLease proc frame
     .pushreg rsi
     push rdi
     .pushreg rdi
-    sub rsp, 40
-    .allocstack 40
+    sub rsp, 48                 ; entry 8 + 3 pushes 24 + 48 = 80: 16-byte aligned at every call
+    .allocstack 48
     .endprolog
 
     mov rbx, rcx
@@ -311,7 +311,7 @@ InternalPurgeLayerLease proc frame
     mov qword ptr [rbx + LAYER_SLICE_LEASE.pLayerData], rax
     mov qword ptr [rbx + LAYER_SLICE_LEASE.cbLayerData], rax
 @@purge_done:
-    add rsp, 40
+    add rsp, 48
     pop rdi
     pop rsi
     pop rbx
@@ -327,13 +327,13 @@ public RGIEHoudiniInit
 RGIEHoudiniInit proc frame
     push rbx
     .pushreg rbx
-    sub rsp, 88
-    .allocstack 88
+    sub rsp, 80                 ; entry 8 + push 8 + 80 = 96: 16-byte aligned (was 88: misaligned -> #GP in ntdll)
+    .allocstack 80
     .endprolog
 
     lea rcx, [rsp + 32]
     call GetSystemInfo
-    mov eax, dword ptr [rsp + 32 + 28]
+    mov eax, dword ptr [rsp + 32 + 40]   ; SYSTEM_INFO.dwAllocationGranularity is at offset 40 (28 was inside dwActiveProcessorMask)
     test eax, eax
     jz @@load_apis
     mov qword ptr [g_AllocGranularity], rax
@@ -436,7 +436,7 @@ RGIEHoudiniInit proc frame
 @@fail:
     xor eax, eax
 @@done:
-    add rsp, 88
+    add rsp, 80
     pop rbx
     ret
 RGIEHoudiniInit endp
@@ -535,8 +535,8 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
     .pushreg r14
     push r15
     .pushreg r15
-    sub rsp, 200                ; 48B MBI + 72B VkSubmitInfo + 24B VkBufferCopy + 56B shadow/args
-    .allocstack 200
+    sub rsp, 208                ; 48B MBI + 72B VkSubmitInfo + 24B VkBufferCopy + shadow/args; entry 8 + 7 pushes 56 + 208 = 272: 16-byte aligned
+    .allocstack 208
     .endprolog
 
     cmp ecx, dword ptr [g_ActiveGpuCount]
@@ -555,7 +555,7 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
     mov edi, edx                        ; edi = ShardIndex
     mov r12, r8                         ; r12 = qwFileOffset
     mov r13, r9                         ; r13 = cbLayerBytes
-    mov r14, qword ptr [rsp + 256 + 40] ; r14 = dstVramOffset
+    mov r14, qword ptr [rsp + 264 + 40] ; r14 = dstVramOffset (5th arg: 7 pushes 56 + 208 frame = 264, + 8 ret + 32 shadow = +40)
 
     ; Continuous boundary audit before touching hardware queues
     mov rcx, qword ptr [g_vkQueueSubmit]
@@ -723,7 +723,7 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
 @@stream_fail:
     xor eax, eax
 @@stream_done:
-    add rsp, 200
+    add rsp, 208
     pop r15
     pop r14
     pop r13
