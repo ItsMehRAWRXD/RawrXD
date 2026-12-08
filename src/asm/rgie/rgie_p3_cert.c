@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+#include "rgie_crashdiag.h"   /* P86: VEH records code/RVA/regs/AV target, exits nonzero */
 
 typedef uint64_t u64; typedef int64_t i64; typedef uint32_t u32; typedef int32_t i32;
 extern u64 AbiProbeCall(void* fn, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6);
@@ -247,7 +248,8 @@ int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc == 3 && !strcmp(argv[1], "--one")) {
         for (int i=0;i<NT;i++) if(!strcmp(argv[2],TESTS[i].id)) {
-            printf("== %s: %s\n", TESTS[i].id, TESTS[i].what);
+            rgie_crashdiag_install(TESTS[i].id);
+            printf("== %s: %s\n", TESTS[i].id, TESTS[i].what); fflush(stdout);
             TESTS[i].f();
             if (g_fail) return 1; if (g_abi) return 2; return 0; }
         return 99;
@@ -257,6 +259,7 @@ int main(int argc, char** argv) {
     FILE* j = fopen(jpath, "w"); int pass=0;
     fprintf(j, "{\n  \"harness\": \"rgie_p3_cert\",\n  \"tests\": [\n");
     for (int i=0;i<NT;i++) {
+        printf(">> START %s\n", TESTS[i].id); fflush(stdout);
         char cmd[MAX_PATH+64]; sprintf(cmd, "\"%s\" --one %s", self, TESTS[i].id);
         STARTUPINFOA si; PROCESS_INFORMATION pi; memset(&si,0,sizeof si); si.cb=sizeof si; memset(&pi,0,sizeof pi);
         DWORD code=0xFFFFFFFF;
