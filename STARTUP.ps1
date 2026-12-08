@@ -1,5 +1,8 @@
 #requires -Version 5.1
-[CmdletBinding()]
+# PositionalBinding=$false: arguments meant for the launched executable must
+# never be bound positionally to -Mode/-BuildDir/-Configuration (B282: '/c' was
+# bound as BuildDir and 'exit 17' failed Configuration's ValidateSet).
+[CmdletBinding(PositionalBinding=$false)]
 param(
     [ValidateSet('ide','cli')][string]$Mode = 'ide',
     [string]$BuildDir = (Join-Path $PSScriptRoot 'build_native'),

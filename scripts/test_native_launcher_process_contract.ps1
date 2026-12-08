@@ -14,14 +14,29 @@ try {
     Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $binDir 'RawrXD-Win32IDE-Native.exe')
     $ps = Join-Path $PSHOME 'powershell.exe'
     if (-not (Test-Path -LiteralPath $ps -PathType Leaf)) { throw 'Windows PowerShell 5.1 not found' }
+    # Run STARTUP in a child Windows PowerShell. Child stderr is captured as data:
+    # under PS 5.1, 'Stop' + 2>&1 would turn any stderr line into a terminating
+    # NativeCommandError before the exit code could be asserted.
+    function Invoke-Startup([string[]]$StartupArgs) {
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $out = @(& $ps -NoLogo -NoProfile -ExecutionPolicy Bypass -File $startup @StartupArgs 2>&1)
+            $script:childExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prev
+        }
+        return ,$out
+    }
 
     # STARTUP must propagate the native child's nonzero status, not PowerShell's success.
-    $null = & $ps -NoLogo -NoProfile -ExecutionPolicy Bypass -File $startup -Mode ide -Arguments '/d' '/c' 'exit 17' 2>&1
-    if ($LASTEXITCODE -ne 17) { throw "Child exit code was not propagated (actual=$LASTEXITCODE, expected=17)" }
+    # Forwarded arguments follow the launcher's named parameters (remaining args).
+    $output = Invoke-Startup @('-Mode', 'ide', '/d', '/c', 'exit 17')
+    if ($script:childExit -ne 17) { throw "Child exit code was not propagated (actual=$script:childExit, expected=17): $($output -join ' | ')" }
 
     # A child must run from checkout root, regardless of caller's current directory.
-    $output = @(& $ps -NoLogo -NoProfile -ExecutionPolicy Bypass -File $startup -Mode ide -Arguments '/d' '/c' 'cd' 2>&1)
-    if ($LASTEXITCODE -ne 0) { throw "Child cwd command failed: $LASTEXITCODE" }
+    $output = Invoke-Startup @('-Mode', 'ide', '/d', '/c', 'cd')
+    if ($script:childExit -ne 0) { throw "Child cwd command failed: $script:childExit : $($output -join ' | ')" }
     $actualCwd = ($output | Where-Object { $_ -is [string] -and $_ -notmatch '^RAWRXD_LAUNCH_' } | Select-Object -Last 1)
     if ([IO.Path]::GetFullPath([string]$actualCwd).TrimEnd('\\') -ine [IO.Path]::GetFullPath($root).TrimEnd('\\')) {
         throw "Child working directory mismatch: '$actualCwd' != '$root'"
@@ -30,8 +45,8 @@ try {
     # Explicit build selection must not silently execute a historical fallback.
     $emptyBuild = Join-Path $root 'empty_build'
     New-Item -ItemType Directory -Path $emptyBuild | Out-Null
-    $null = & $ps -NoLogo -NoProfile -ExecutionPolicy Bypass -File $startup -Mode ide -BuildDir $emptyBuild -ResolveOnly 2>&1
-    if ($LASTEXITCODE -ne 2) { throw "Explicit empty build did not fail closed: $LASTEXITCODE" }
+    $output = Invoke-Startup @('-Mode', 'ide', '-BuildDir', $emptyBuild, '-ResolveOnly')
+    if ($script:childExit -ne 2) { throw "Explicit empty build did not fail closed: $script:childExit : $($output -join ' | ')" }
 
     Write-Output 'NATIVE_LAUNCH_PROCESS_EXIT=PASS'
     Write-Output 'NATIVE_LAUNCH_PROCESS_CWD=PASS'
