@@ -127,7 +127,7 @@ jobs:
       - name: Compile and run JS extension host lifecycle test
         shell: pwsh
         run: |
-          cl /nologo /std:c++20 /EHsc /MDd /W3 /I 3rdparty\quickjs_ng /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DRAWRXD_REQUIRE_QUICKJS=1 /Fe:js_host_lifecycle.exe tools\test_js_extension_host_lifecycle.cpp src\core\js_extension_host.cpp src\core\extension_polyfill_engine.cpp build-qjs\qjs.lib /link /STACK:8388608
+          cl /nologo /std:c++20 /EHsc /MDd /W3 /I 3rdparty\quickjs_ng /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DRAWRXD_REQUIRE_QUICKJS=1 /Fe:js_host_lifecycle.exe tools\test_js_extension_host_lifecycle.cpp src\core\js_extension_host.cpp src\core\extension_polyfill_engine.cpp build-qjs\qjs.lib user32.lib shell32.lib /link /STACK:8388608
           if ($LASTEXITCODE -ne 0) { throw "JS_HOST_LIFECYCLE_COMPILE_FAILED_$LASTEXITCODE" }
           .\js_host_lifecycle.exe
           if ($LASTEXITCODE -ne 0) { throw "JS_HOST_LIFECYCLE_TEST_FAILED_$LASTEXITCODE" }
