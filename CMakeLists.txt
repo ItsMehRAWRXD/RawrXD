@@ -3109,6 +3109,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/universal_model_router.cpp
         src/cloud_api_client.cpp
     )
+    # B282 Batch 1 (B04): quant_dot_dispatch.cpp above calls ReapWeightProjection
+    # (src/deep2/reap_weight_eight.asm). deep2_engine_lib is declared later in
+    # this file, so its rawrxd_gpu_compute copy of the object never reaches this
+    # target (LNK2001 ReapWeightProjection); give it its own scoped ml64 object.
+    rawrxd_add_reap_weight_eight_obj(deep2_agentic_loop)
     target_include_directories(deep2_agentic_loop PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
@@ -3704,7 +3709,14 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        # B282 Batch 1 (B04): owners of Deep2::VulkanCompute::NoteVkResult /
+        # DeviceIsLost (called by src/deep2/vulkan_compute.cpp) and of
+        # ::VulkanCompute::ExecuteAttnDecodeGqa (called by quant_dot_dispatch.cpp);
+        # same set deep2_prefill_parity compiles.
+        src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
@@ -3712,6 +3724,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         src/utils/input_sanitizer.cpp
     )
     rawrxd_add_reap_weight_eight_obj(deep2_exec_trace)
+    # B282 Batch 1 (B04): gguf_loader.cpp calls rawrxd::compression::compress /
+    # decompress, owned by rawrxd_compression_core (src/codec/compression_core.cpp).
+    if(TARGET rawrxd_compression_core)
+        target_link_libraries(deep2_exec_trace PRIVATE rawrxd_compression_core)
+    endif()
     target_include_directories(deep2_exec_trace PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
@@ -3951,7 +3968,15 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
     message(STATUS "rawrxd_gpu_compute enabled: Deep2::VulkanCompute buildable from the main tree")
 
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_zero_mla_test.cpp")
-        add_executable(reap_zero_mla_test tools/reap_zero_mla_test.cpp)
+        add_executable(reap_zero_mla_test
+            tools/reap_zero_mla_test.cpp
+            # B282 Batch 1 (B04): rawrxd_gpu_compute's src/deep2/vulkan_compute.cpp
+            # calls RawrXD::Deep2::GenericVulkan::MatVec / MatVecBatch, owned by
+            # the canonical generic GGML Vulkan adapter. This target links only
+            # rawrxd_gpu_compute, so it compiles that production owner itself,
+            # exactly as deep2_vulkan_gdn_dispatch_probe does (never the
+            # unavailable stub).
+            src/deep2/generic_vulkan_matmul.cpp)
         target_link_libraries(reap_zero_mla_test PRIVATE rawrxd_gpu_compute)
         target_include_directories(reap_zero_mla_test PRIVATE
             ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2)

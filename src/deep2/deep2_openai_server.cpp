@@ -5,11 +5,15 @@
 // chunked transfer encoding, graceful shutdown, comprehensive error handling.
 // ============================================================================
 
+// winsock2.h must precede every header that can pull in <windows.h>: the
+// Deep2Engine.h include chain reaches <windows.h>, which without this order
+// drags in the legacy winsock.h and redefines sockaddr/fd_set/accept/...
+// (C2011/C2375 in the B282 vulkan Release build).
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include "deep2_openai_server.h"
 #include "ChatTemplate.hpp"
 #include <nlohmann/json.hpp>
-#include <winsock2.h>
-#include <ws2tcpip.h>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
