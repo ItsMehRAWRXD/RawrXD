@@ -163,6 +163,7 @@ void OmniGenesisLoop::LoopThreadFunc() {
     
     int tickCountThisSecond = 0;
     int frameCountThisSecond = 0;
+    double frameTimeAccumSeconds = 0.0;
     
     while (s_state != OmniGenesisLoopState::Stopping) {
         if (s_state == OmniGenesisLoopState::Paused) {
@@ -197,14 +198,20 @@ void OmniGenesisLoop::LoopThreadFunc() {
             const float deltaSeconds = duration<float>(now - s_lastFrameTimestamp).count();
             s_lastFrameTime.store(deltaSeconds, std::memory_order_release);
             s_lastFrameTimestamp = now;
+            frameTimeAccumSeconds += deltaSeconds;
             lastFrame = now;
             
             // Metrics update
             if (s_config.enableMetrics && now - lastMetricsUpdate >= seconds(1)) {
                 s_currentTPS = static_cast<float>(tickCountThisSecond);
                 s_currentFPS = static_cast<float>(frameCountThisSecond);
+                if (frameCountThisSecond > 0) {
+                    s_averageFrameTime.store(static_cast<float>(frameTimeAccumSeconds / frameCountThisSecond),
+                                             std::memory_order_release);
+                }
                 tickCountThisSecond = 0;
                 frameCountThisSecond = 0;
+                frameTimeAccumSeconds = 0.0;
                 lastMetricsUpdate = now;
             }
         }
