@@ -5,7 +5,10 @@ option casemap:none
 ; Extracts capitalized/identifier entity spans and hashes each with FNV-1a 64.
 ; Returns RAX = entity count extracted.
 public rgie_extract_entities
-rgie_extract_entities proc
+rgie_extract_entities proc frame
+    push rsi                    ; RSI is non-volatile in the Win64 ABI
+    .pushreg rsi
+    .endprolog
     xor rsi, rsi                ; entity count in RSI
     xor r9, r9                  ; index
     mov r10, rcx                ; save text base
@@ -34,8 +37,7 @@ rgie_extract_entities proc
     ja @@store
     xor r11, rcx
     mov rax, 1099511628211
-    mul r11              ; RAX = low 64 bits of r11 * 1099511628211
-    mov r11, rax
+    imul r11, rax        ; low 64 bits of r11 * FNV prime; 'mul' overwrote RDX (= byte length)
     inc r9
     jmp @@hash_span
 
@@ -51,6 +53,7 @@ rgie_extract_entities proc
 
 @@done:
     mov rax, rsi
+    pop rsi
     ret
 rgie_extract_entities endp
 end
