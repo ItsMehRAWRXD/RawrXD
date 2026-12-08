@@ -424,10 +424,23 @@ ge_next:
         inc     r10d
         jmp     ge_loop
 ge_done:
-        mov     eax, r9d
-        cmp     eax, 0FFFFh
-        jbe     ge_ret
+        ; Shared-predecessor sum plus direct edge observations,
+        ; saturated at 0FFFFh (existing same-id score is unchanged).
+        mov     eax, ecx
+        shl     eax, 8
+        add     eax, dword ptr [rsp]
+        lea     r11, [rbx+GS_TRANS]
+        mov     edx, [r11+rax*4]       ; a -> b
+        add     r9, rdx
+        mov     eax, dword ptr [rsp]
+        shl     eax, 8
+        add     eax, ecx
+        mov     edx, [r11+rax*4]       ; b -> a
+        add     r9, rdx
         mov     eax, 0FFFFh
+        cmp     r9, rax
+        jae     ge_ret
+        mov     eax, r9d
 ge_ret:
         pop     rdx
         ret
