@@ -53,6 +53,56 @@ bool takeFlag(std::string& rest, const char* flag, std::string& value) {
     return true;
 }
 
+// EXT-012: measured, not assumed. The wire runs in-process, so "alive" means
+// the extension host survived the operation and is still initialized.
+void measureAlive(ExtHostWireResult* out) {
+    if (out) out->processAlive = JSExtensionHost::instance().isInitialized();
+}
+
+// EXT-010: no hard-coded drive. Explicit env path wins; otherwise the receipt
+// goes under the user's temp directory.
+std::string defaultReceiptPath() {
+    const char* receiptEnv = std::getenv("RAWRXD_EXT_RUNTIME_RECEIPT");
+    if (receiptEnv && receiptEnv[0]) return receiptEnv;
+    std::error_code ec;
+    fs::path tmp = fs::temp_directory_path(ec);
+    if (ec || tmp.empty()) return {};
+    return (tmp / "RawrXD" / "ext_runtime_receipt.txt").string();
+}
+
+// EXT-013: report write failures instead of silently dropping the receipt.
+bool writeReceiptChecked(const ExtHostWireResult& r, const std::string& receiptPath) {
+    if (receiptPath.empty()) {
+        OutputDebugStringA("[ExtHostWire] receipt NOT written: no receipt path\n");
+        return false;
+    }
+    std::error_code ec;
+    const fs::path parent = fs::path(receiptPath).parent_path();
+    if (!parent.empty()) fs::create_directories(parent, ec);
+    std::ofstream out(receiptPath, std::ios::trunc);
+    if (!out) {
+        OutputDebugStringA(("[ExtHostWire] receipt NOT written (open failed): " + receiptPath + "\n").c_str());
+        return false;
+    }
+    out << "ATTEMPTED=" << (r.attempted ? 1 : 0) << "\n"
+        << "INIT_OK=" << (r.initOk ? 1 : 0) << "\n"
+        << "LOAD_OK=" << (r.loadOk ? 1 : 0) << "\n"
+        << "ACTIVATE_OK=" << (r.activateOk ? 1 : 0) << "\n"
+        << "CMD_OK=" << (r.cmdOk ? 1 : 0) << "\n"
+        << "DEACTIVATE_OK=" << (r.deactivateOk ? 1 : 0) << "\n"
+        << "RELOAD_OK=" << (r.reloadOk ? 1 : 0) << "\n"
+        << "FAULT_ISOLATED=" << (r.faultIsolated ? 1 : 0) << "\n"
+        << "PROCESS_ALIVE=" << (r.processAlive ? 1 : 0) << "\n"
+        << "EXTENSION_ID=" << r.extensionId << "\n"
+        << "DETAIL=" << r.detail << "\n";
+    out.flush();
+    if (!out) {
+        OutputDebugStringA(("[ExtHostWire] receipt NOT written (write failed): " + receiptPath + "\n").c_str());
+        return false;
+    }
+    return true;
+}
+
 bool ensureInit(ExtHostWireResult* out) {
     auto& host = JSExtensionHost::instance();
     if (host.isInitialized()) {
@@ -119,12 +169,13 @@ bool RawrXD_ExtHost_InstallPath(const std::string& pathOrId, ExtHostWireResult* 
     ExtHostWireResult* r = out ? out : &local;
     std::memset(r, 0, sizeof(*r));
     r->attempted = true;
-    r->processAlive = true;
     if (pathOrId.empty()) {
         setDetail(r, "empty path");
         return false;
     }
-    if (!loadPath(pathOrId, r)) return false;
+    const bool loaded = loadPath(pathOrId, r);
+    measureAlive(r);
+    if (!loaded) return false;
 
     std::string id = readExtIdFromDir(pathOrId);
     if (id.empty() && pathOrId.size() >= 5 &&
@@ -141,6 +192,7 @@ bool RawrXD_ExtHost_InstallPath(const std::string& pathOrId, ExtHostWireResult* 
     PatchResult act = JSExtensionHost::instance().activateExtension(id.c_str());
     r->activateOk = act.success;
     if (!act.success) setDetail(r, act.detail.empty() ? "activate failed" : act.detail);
+    measureAlive(r);
     return act.success;
 }
 
@@ -148,7 +200,6 @@ bool RawrXD_ExtHost_HandleCmdLine(const char* lpCmdLine, ExtHostWireResult* out)
     ExtHostWireResult local{};
     ExtHostWireResult* r = out ? out : &local;
     std::memset(r, 0, sizeof(*r));
-    r->processAlive = true;
     if (!lpCmdLine || !*lpCmdLine) return false;
     std::string rest = trim(lpCmdLine);
     if (rest.find("--ext-") == std::string::npos && rest.find("--vsix") == std::string::npos)
@@ -178,6 +229,7 @@ bool RawrXD_ExtHost_HandleCmdLine(const char* lpCmdLine, ExtHostWireResult* out)
 
     if (!malformed.empty()) {
         bool ok = loadPath(malformed, r);
+        measureAlive(r);
         r->faultIsolated = (!ok) && r->processAlive;
         r->loadOk = false;
         if (r->faultIsolated) setDetail(r, "malformed rejected; process alive");
@@ -211,15 +263,15 @@ bool RawrXD_ExtHost_HandleCmdLine(const char* lpCmdLine, ExtHostWireResult* out)
         }
     }
 
-    const char* receiptEnv = std::getenv("RAWRXD_EXT_RUNTIME_RECEIPT");
-    const char* receipt = (receiptEnv && receiptEnv[0])
-        ? receiptEnv
-        : "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\ext_runtime_receipt.txt";
+    const std::string receipt = defaultReceiptPath();
     if (!cmd.empty() && r->extensionId[0]) {
-        // Headless-safe: invoke registered JS command via C++ trampoline.
-        // JS executeCommand → vsapi → bridgeCommandToIDM can hang/abort without a pump.
+        // EXT-009: invokeRegisteredCommand dispatches through the
+        // VSCodeExtensionAPI command registry (normal command path) and only
+        // for ids registered by a JS extension, so the IDM miss fallback that
+        // can block without a message pump is never reached from here.
         setDetail(r, "ext-cmd pending");
-        RawrXD_ExtHost_WriteReceipt(*r, receipt);
+        measureAlive(r);
+        (void)writeReceiptChecked(*r, receipt);  // pre-command breadcrumb; final write is checked below
         PatchResult ex =
             JSExtensionHost::instance().invokeRegisteredCommand(cmd.c_str());
         r->cmdOk = ex.success;
@@ -243,10 +295,22 @@ bool RawrXD_ExtHost_HandleCmdLine(const char* lpCmdLine, ExtHostWireResult* out)
         PatchResult de = JSExtensionHost::instance().deactivateExtension(r->extensionId);
         r->deactivateOk = de.success;
         PatchResult un = JSExtensionHost::instance().unloadExtension(r->extensionId);
-        r->reloadOk = un.success;
+        // EXT-011: unload is not a reload. RELOAD_OK stays 0 on this path and
+        // the unload outcome is reported in DETAIL (struct layout unchanged).
+        r->reloadOk = false;
+        if (un.success) {
+            if (!r->detail[0]) setDetail(r, "UNLOAD_OK=1");
+        } else {
+            setDetail(r, std::string("UNLOAD_OK=0: ") +
+                             (un.detail.empty() ? "unload failed" : un.detail));
+        }
     }
 
-    RawrXD_ExtHost_WriteReceipt(*r, receipt);
+    measureAlive(r);
+    if (!writeReceiptChecked(*r, receipt)) {
+        setDetail(r, std::string("receipt write failed: ") +
+                         (receipt.empty() ? "<no path>" : receipt));
+    }
 
     // Quit ownership: main_win32 DestroyWindow→onDestroy→PostQuitMessage(+re-arm).
     // PostQuitMessage-only here left HWND alive and ~Win32IDE joined discovery
@@ -256,20 +320,9 @@ bool RawrXD_ExtHost_HandleCmdLine(const char* lpCmdLine, ExtHostWireResult* out)
 }
 
 void RawrXD_ExtHost_WriteReceipt(const ExtHostWireResult& r, const char* receiptPath) {
-    if (!receiptPath) return;
-    std::error_code ec;
-    fs::create_directories(fs::path(receiptPath).parent_path(), ec);
-    std::ofstream out(receiptPath, std::ios::trunc);
-    if (!out) return;
-    out << "ATTEMPTED=" << (r.attempted ? 1 : 0) << "\n"
-        << "INIT_OK=" << (r.initOk ? 1 : 0) << "\n"
-        << "LOAD_OK=" << (r.loadOk ? 1 : 0) << "\n"
-        << "ACTIVATE_OK=" << (r.activateOk ? 1 : 0) << "\n"
-        << "CMD_OK=" << (r.cmdOk ? 1 : 0) << "\n"
-        << "DEACTIVATE_OK=" << (r.deactivateOk ? 1 : 0) << "\n"
-        << "RELOAD_OK=" << (r.reloadOk ? 1 : 0) << "\n"
-        << "FAULT_ISOLATED=" << (r.faultIsolated ? 1 : 0) << "\n"
-        << "PROCESS_ALIVE=" << (r.processAlive ? 1 : 0) << "\n"
-        << "EXTENSION_ID=" << r.extensionId << "\n"
-        << "DETAIL=" << r.detail << "\n";
+    if (!receiptPath) {
+        OutputDebugStringA("[ExtHostWire] receipt NOT written: null path\n");
+        return;
+    }
+    (void)writeReceiptChecked(r, receiptPath);
 }

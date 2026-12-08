@@ -188,8 +188,14 @@ static std::mutex              s_jsCommandMutex;
 static std::deque<JSCommandBinding> s_jsCommands;
 
 // C++ trampoline: called by VSCodeExtensionAPI when command fires
+// Set by jsCommandTrampoline on the dispatching thread so callers that go
+// through the VSCodeExtensionAPI registry (void(*)(void*) handlers) can tell a
+// throwing or invalidated JS command from a successful one.
+static thread_local bool s_lastJsCommandFailed = false;
+
 static void jsCommandTrampoline(void* ctx) {
     auto* binding = static_cast<JSCommandBinding*>(ctx);
+    s_lastJsCommandFailed = true;
     if (!binding || !binding->ctx) return;
 
     // Call the JS function from the extension's context
@@ -205,6 +211,8 @@ static void jsCommandTrampoline(void* ctx) {
         OutputDebugStringA(err);
         if (excStr) JS_FreeCString(binding->ctx, excStr);
         JS_FreeValue(binding->ctx, exc);
+    } else {
+        s_lastJsCommandFailed = false;
     }
     JS_FreeValue(binding->ctx, ret);
 }
@@ -785,15 +793,13 @@ PatchResult JSExtensionHost::shutdown() {
 // Each bind function creates a JS namespace object and registers C functions
 // that bridge to the existing C++ VSCodeExtensionAPI singleton.
 
+// EXT-010: activation breadcrumbs go to the debugger stream, not a fixed
+// F:\ evidence path that may not exist (or may belong to another tree).
 static void extHostBreadcrumb(const char* step) {
-    FILE* f = nullptr;
-    if (fopen_s(&f,
-                "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\"
-                "ext_activate_breadcrumb.txt",
-                "a") == 0 && f) {
-        fprintf(f, "%s\n", step);
-        fclose(f);
-    }
+    if (!step) return;
+    OutputDebugStringA("[JSExtensionHost] breadcrumb: ");
+    OutputDebugStringA(step);
+    OutputDebugStringA("\n");
 }
 
 void JSExtensionHost::bindVSCodeAPI(void* ctx) {
@@ -2945,8 +2951,20 @@ PatchResult JSExtensionHost::invokeRegisteredCommand(const char* commandId) {
         }
     }
     if (!binding) return PatchResult::error("command not registered");
-    jsCommandTrampoline(binding);
-    return PatchResult::ok("command invoked");
+    // EXT-009: dispatch through the VSCodeExtensionAPI command registry — the
+    // same path the command palette / IDE command routing uses — instead of
+    // calling the JS trampoline directly. The binding check above guarantees
+    // the id is a registered JS command, so the registry miss fallback
+    // (bridgeCommandToIDM) is not reached for unknown ids.
+    s_lastJsCommandFailed = true;
+    const auto dispatched = vsapi().executeCommand(commandId);
+    if (!dispatched.success)
+        return PatchResult::error(dispatched.detail && *dispatched.detail
+                                      ? dispatched.detail
+                                      : "command dispatch failed");
+    if (s_lastJsCommandFailed)
+        return PatchResult::error("command handler threw or was invalidated");
+    return PatchResult::ok("command executed via command registry");
 }
 
 PatchResult JSExtensionHost::executeScript(const char* extensionId,
