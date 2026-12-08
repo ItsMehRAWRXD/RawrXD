@@ -89,8 +89,7 @@ foreach ($required in @(
         throw "Required file omitted: $required"
     }
 }
-$ideSha = (Get-FileHash -LiteralPath
-    (Join-Path $root 'RawrXD-Win32IDE-Native-Ext.exe') -Algorithm SHA256).Hash
+$ideSha = (Get-FileHash -LiteralPath (Join-Path $root 'RawrXD-Win32IDE-Native-Ext.exe') -Algorithm SHA256).Hash
 if ($ideSha -ne [string]$manifest.ide_sha256) {
     throw 'IDE identity does not match release metadata.'
 }
