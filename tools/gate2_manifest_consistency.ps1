@@ -73,7 +73,10 @@ $reg = Get-Content $registryJson -Raw | ConvertFrom-Json
 
 # ---- C2: CLI manifest ---------------------------------------------------------
 $cliJson = Join-Path $EvidenceDir "cli_manifest.json"
-& $CliExe capabilities --json --out $cliJson | Out-Null
+# The CLI defaults its workspace root to the persisted/F:\rawrxd root; pin it to
+# the repo this gate checks so C3 compares the same tree (B282: CI checkouts
+# are not at F:\rawrxd, which made source_revision "(git unavailable)").
+& $CliExe --root $RepoRoot capabilities --json --out $cliJson | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "rawr capabilities exited $LASTEXITCODE" }
 $cli = Get-Content $cliJson -Raw | ConvertFrom-Json
 Say "C2 rawr capabilities           PASS (exit 0, tools=$($cli.tool_count), revision=$($cli.source_revision))"
