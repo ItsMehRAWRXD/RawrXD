@@ -1,0 +1,28 @@
+path	source_commit	type	date	subject
+tests/headless_mock_protocol_smoke.py	9a926caee6b552644228cc81c542ef3d23713da3	blob	2026-11-06	test: add deterministic model-free protocol fixture with explicit simulation boundary
+tools/ci/extension_policy_smoke.cpp	7e04ebeab257f6132809f2518d88367a3903bfbf	blob	2026-11-06	test(extensions): add model-free C++ manifest and path policy smoke gates
+tools/test_js_extension_bridge.cpp	7e9b2960a3b00fb25ac0c96f4c03be7a2097be32	blob	2026-11-05	test(extensions): qualify namespace of C-linkage JS bridge symbols
+tools/test_command_registry_headless.cpp	c34ac0c37529ea7d12a8d317ae9ec9c5b5773a83	blob	2026-11-05	test(commands): retain success-handled contract after confirming registry sets handled true
+tools/test_extension_central_integration.cpp	9d7a9f9e5aeb8a972049c18d5170adc89870145a	blob	2026-11-05	test(extensions): clarify integration fixture counts callbacks, not disk writes
+tools/test_cli_numeric_policy.c	e115a38c3f7b0f0d1e78b180025ea0a9f99e9f4e	blob	2026-11-05	test(cli): add five float-conversion and whitespace negative controls
+tools/test_cert_preflight.py	e8e76183075a84facbd11deb71655c85c6083440	blob	2026-11-05	test(cert): add 15 adversarial validation regression cases
+tests/extension_policy_smoke.cpp	6b54ae78228a8aff6b09a7a76edd5ffc2714f48b	blob	2026-11-06	test(extensions): cover Windows console aliases and valid dollar filenames
+tests/extension_policy_gates.cpp	44e69d1f2c2d556302bc646a4b5ee4605ddd34e7	blob	2026-11-06	test(extensions): regression gate for bare dot main entry
+tools/test_extension_host_bridge.cpp	f7a6f58486d4344056229de6f54970f07abdae96	blob	2026-11-05	test(extensions): add 12 ownership isolation and unload acceptance cases
+tools/test_agent_registry.cpp	bed7afc0affb23969937789ac7e8cb477c87e4b8	blob	2026-11-05	test(registry): verify executable root containment and symlink escape rejection
+tools/cert_preflight.py	34b68002f62cf95a576c3dee100641e735df89b6	blob	2026-11-05	refactor(cert): explicit type-safe SHA comparisons
+scripts/SourceWiringDigest.ps1	f9b6a47f64bd5489c05c19bc4daf86aeb1133c2d	blob	2026-11-11	Preserve source snapshot: main Original commit: 78be7274c4043caec69fcc3f6acfac2685b1b5ee No release acceptance is claimed.
+tests/headless	f2b15758b5c0187bb9d0ae07a014d35553e9dac1	tree	2026-11-06	test: prioritize MSVC cl.exe for Windows native compiler acceptance
+tools/acceptance	9d0a72bc0090dfbfbd886160af9ed4de5f66fabe	tree	2026-11-06	fix(build-test): correct generated negative fixture newline escapes
+~dev/rawrxd/tests/smoke_js_extension_bridge.py	2628f5454b2c99d37014ab9d6f165d80ecede9a9	blob	2026-11-06	test(extension): guard callback invalidation before context unload
+~dev/rawrxd/tests/extension_policy_smoke.cpp	a4b2d5c9c689b30869e8a1d54d800e20158e0e66	blob	2026-11-06	test(extensions): cover Windows console device alias rejection
+~dev/rawrxd/src/core/extension_entry_policy.hpp	fa6a47979f2e8845602bbf3be19f7e55aef09082	blob	2026-11-06	fix(extensions): reject Windows console device aliases in manifest entries
+~dev/rawrxd/src/core/extension_manifest_policy.hpp	ae4ef9536e87a3859b5ca6e1f3a4afb2bbc6e51d	blob	2026-11-06	fix(extension): reject ambiguous leading-zero numeric manifest versions
+~dev/rawrxd/src/core/cli_numeric_policy.h	d6d6880dd6d748cb597121a0aecdb7e6d83c5b23	blob	2026-11-05	fix(cli): reject float conversion overflow, underflow and out-of-range rounding
+~dev/rawrxd/tests/extension_read_smoke.cpp	f86ba9d597be055f001b3e54498c9342ebd8404a	blob	2026-11-06	fix(ci): import writeExactly in extension read/write smoke test
+tests/extension_policy	5acd1437940da19ab043036d0e2eda3feff9d79b	tree	2026-11-06	build(vsix): register extraction filesystem regression test in CTest
+tools/run_headless_acceptance.py	66aeaac1cec619533f891bd4b6880e33f247c094	blob	2026-11-05	test(e2e): require exact acceptance marker and every expected case PASS
+~dev/rawrxd/src/core/extension_read_policy.hpp	453df377105c83267eb511fc0fb59a130d006e41	blob	2026-11-06	fix(extensions): add reusable exact-write helper for partial Win32 writes
+~dev/rawrxd/src/core/extension_signature_policy.hpp	6a6025795b971bcfe81723d3e9f3835b1acef56f	blob	2026-11-05	fix(extensions): define fail-closed unsigned VSIX opt-in policy
+tests/extension_bridge_failclosed.cpp	d99d33fd349ee76bd39a075ed701f3080233322a	blob	2026-11-06	test(extensions): make bridge assertions active in release builds
+tests/extension_extract_policy_gates.cpp	dd6c26fedaaf3640d8dc64519d35bf624802b638	blob	2026-11-06	test(extensions): avoid destructive fixed-name temp directory cleanup

@@ -1,0 +1,22 @@
+PASS hep-policy
+PASS hep-mock
+PASS eps-dev
+PASS eps-read
+PASS eps-edge
+PASS eps-extra
+FAIL epg :: FAIL 27_relative_main_allowed FAIL 41_leading_dot_allowed FAIL 44_default_main_allowed 
+FAIL epg-cmake :: /workspace/rawrxd-b282/repo/~dev/rawrxd/src/core/js_extension_host_production.cpp:6:10: fatal error: windows.h: No such file or directory gmake[2]: *** [CMakeFiles/rawrxd_extension_bridge_failclosed.dir/build.make:93: CMakeFiles/rawrxd_extension_bridge_failclosed.dir/workspace/rawrxd-b282/repo/~dev/rawrxd/src/core/js_extension_host_production.cpp.o] Error  gmake[1]: *** [CMakeFiles/Makefile2:125: CMakeFiles/rawrxd_extension_bridge_failclosed.dir/all] Error 2 
+FAIL ebn-test_extension_host_bridge :: tools/../~dev/rawrxd/src/core/extension_host_production.cpp:4:10: fatal error: windows.h: No such file or directory 
+FAIL ebn-test_js_extension_bridge :: tools/../~dev/rawrxd/src/core/js_extension_host_production.cpp:6:10: fatal error: windows.h: No such file or directory 
+FAIL ebn-test_command_registry_headless :: tools/../~dev/rawrxd/src/core/command_registry.cpp:3:10: fatal error: windows.h: No such file or directory 
+FAIL ebn-test_extension_central_integration :: tools/../~dev/rawrxd/src/core/command_registry.cpp:3:10: fatal error: windows.h: No such file or directory 
+PASS ebn-cli
+FAIL ebn-receipt :: extension_bridge: FAIL js_bridge: FAIL central_registry: FAIL 
+FAIL reg :: 
+FAIL reg-dispatch :: ~dev/src/rawr_agent_dispatch.cpp:240:39: error: unused parameter ‘req’ [-Werror=unused-parameter] cc1plus: all warnings being treated as errors 
+PASS sim
+FAIL cmdbridge :: tests/headless/../../~dev/rawrxd/src/core/extension_host_production.cpp:4:10: fatal error: windows.h: No such file or directory 
+PASS ehc-unit
+FAIL ehc-json ::       "detail": "Source-contract only: explicit unsupported error"       "detail": "Source-contract only: explicit unsupported error"       "detail": "Source-contract only: explicit unsupported error" 
+FAIL ebs ::     raise RuntimeError(f"FAIL: {label} invariant missing") RuntimeError: FAIL: unload callback invalidation invariant missing 
+PASS cert
