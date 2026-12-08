@@ -2632,9 +2632,14 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
     wrapper << "    throw __nf;\n";
     wrapper << "  }\n";
     wrapper << "\n";
-    wrapper << "  // Extension source\n";
+    // C05: run the extension source in its own CommonJS function scope, as
+    // Node does. Sharing the wrapper scope made the canonical VS Code header
+    // `const vscode = require('vscode');` a SyntaxError (redefinition of the
+    // wrapper's lexical `vscode`), so real extensions never activated.
+    wrapper << "  // Extension source (CommonJS module scope)\n";
+    wrapper << "  (function (exports, require, module, __filename, __dirname) {\n";
     wrapper << source;
-    wrapper << "\n\n";
+    wrapper << "\n  }).call(module.exports, exports, require, module, __filename, __dirname);\n\n";
     wrapper << "  // Call activate (EXT-008: an extension without activate() is not\n";
     wrapper << "  // reported as activated; a rejected activate() Promise fails it).\n";
     wrapper << "  var __activateFn = (typeof module.exports.activate === 'function') ? module.exports.activate\n";
