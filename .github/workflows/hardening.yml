@@ -99,31 +99,24 @@ jobs:
 
       - name: Run fuzz harness (JSON codec, tool validator, path guards)
         run: |
-          # MSVC's ASan runtime lives in the VC toolset of the installation that
-          # built the binary. Resolve it through vswhere (VS 2022 lives under
-          # Program Files (x86) only for Build Tools; VS 18/2026 Enterprise is
-          # under Program Files\Microsoft Visual Studio\18). Previously the
-          # search missed VS 18, the exe died with STATUS_DLL_NOT_FOUND before
-          # printing anything, and the step misreported an invariant violation.
-          $vswhere = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $roots = @()
-          if (Test-Path $vswhere) { $roots += & $vswhere -all -products '*' -property installationPath }
-          $roots += "C:\Program Files\Microsoft Visual Studio", "C:\Program Files (x86)\Microsoft Visual Studio"
-          $rt = $null
-          foreach ($r in $roots | Where-Object { $_ -and (Test-Path $_) }) {
-            $rt = Get-ChildItem $r -Recurse -Filter clang_rt.asan_dynamic-x86_64.dll -ErrorAction SilentlyContinue |
-                  Where-Object { $_.DirectoryName -match 'Hostx64\\x64' } | Select-Object -First 1
-            if ($rt) { break }
-          }
-          if (-not $rt) { throw "BLOCKED: MSVC ASan runtime clang_rt.asan_dynamic-x86_64.dll not found (searched: $($roots -join '; '))" }
+          # MSVC's ASan runtime must come from the SAME toolset that compiled the
+          # binary: VS 18 ships several MSVC toolsets (e.g. 14.44 and 14.52) and a
+          # runtime from the older one fails with STATUS_ENTRYPOINT_NOT_FOUND
+          # (0xC0000139). Take the compiler path from the ASan build's CMakeCache.
+          $cache = 'tools/rawrxd_parity_final/build_asan/CMakeCache.txt'
+          $cxx = (Select-String -LiteralPath $cache -Pattern '^CMAKE_CXX_COMPILER:\w+=(.+)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if (-not $cxx) { throw "BLOCKED: CMAKE_CXX_COMPILER not found in $cache" }
+          $rtPath = Join-Path (Split-Path -Parent $cxx) 'clang_rt.asan_dynamic-x86_64.dll'
+          if (-not (Test-Path -LiteralPath $rtPath)) { throw "BLOCKED: ASan runtime not beside the compiler: $rtPath" }
+          $rt = Get-Item -LiteralPath $rtPath
           Write-Host "ASan runtime: $($rt.FullName)"
           $env:PATH = "$($rt.DirectoryName);$env:PATH"
           $env:ASAN_OPTIONS = "detect_leaks=0:halt_on_error=0"
           & tools/rawrxd_parity_final/build_asan/Debug/rawr_fuzz_parsers.exe 20000
           $fuzzExit = $LASTEXITCODE
           if ($fuzzExit -ne 0) {
-            $hex = '0x{0:X8}' -f ([uint32]([int64]$fuzzExit -band 0xFFFFFFFF))
-            if ($hex -eq '0xC0000135') { throw "fuzz harness did not start: STATUS_DLL_NOT_FOUND ($hex)" }
+            $hex = '0x{0:X8}' -f [int]$fuzzExit
+            if ($hex -eq '0xC0000135' -or $hex -eq '0xC0000139') { throw "fuzz harness did not start: loader failure $hex (DLL/entry point not found)" }
             throw "fuzz harness failed (parser or path guard invariant violated), exit $fuzzExit ($hex)"
           }
 

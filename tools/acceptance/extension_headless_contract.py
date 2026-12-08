@@ -49,7 +49,10 @@ def check_sources(root=ROOT):
     ok = bool(loaded and "*outCount = 0" in loaded.group(1))
     results.append({"gate": "loaded_count_zero", "status": "PASS" if ok else "FAIL", "detail": "Source-contract only"})
     # No fake VSIX verification success.
-    verify = re.search(r"JSExtensionHost::verifyVSIX\s*\([^)]*\)\s*const\s*\{([^}]*)\}", s, re.S)
+    # Match the whole function body (up to the closing brace at column 0):
+    # `VSIXVerificationResult r{};` contains a '}' that truncated [^}]* before
+    # the isValid/signatureVerified assignments were reached.
+    verify = re.search(r"JSExtensionHost::verifyVSIX\s*\([^)]*\)\s*const\s*\{(.*?)\n\}", s, re.S)
     ok = bool(verify and "r.isValid = false" in verify.group(1) and "r.signatureVerified = false" in verify.group(1))
     results.append({"gate": "vsix_verification_fails_closed", "status": "PASS" if ok else "FAIL", "detail": "Source-contract only"})
     # No fake JS execution result when unsupported.
