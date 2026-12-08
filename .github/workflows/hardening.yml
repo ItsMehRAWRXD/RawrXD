@@ -102,28 +102,84 @@ jobs:
           # MSVC's ASan runtime must come from the SAME toolset that compiled the
           # binary: VS 18 ships several MSVC toolsets (e.g. 14.44 and 14.52) and a
           # runtime from the older one fails with STATUS_ENTRYPOINT_NOT_FOUND
-          # (0xC0000139). Take the compiler CMake recorded for the ASan build. The
-          # Visual Studio generator keeps it in CMakeFiles/<ver>/CMakeCXXCompiler.cmake,
-          # not as a CMakeCache.txt entry.
-          $compilerFile = Get-ChildItem -LiteralPath 'tools/rawrxd_parity_final/build_asan/CMakeFiles' -Recurse -Filter 'CMakeCXXCompiler.cmake' | Select-Object -First 1
-          if (-not $compilerFile) { throw "BLOCKED: CMakeCXXCompiler.cmake not found under build_asan/CMakeFiles" }
-          $match = Select-String -LiteralPath $compilerFile.FullName -Pattern '^set\(CMAKE_CXX_COMPILER "(.+)"\)' | Select-Object -First 1
-          if (-not $match) { throw "BLOCKED: CMAKE_CXX_COMPILER not recorded in $($compilerFile.FullName)" }
-          $cxx = $match.Matches[0].Groups[1].Value
+          # (0xC0000139). Take the compiler CMake recorded for the ASan build.
+          # The Visual Studio generator keeps it in
+          # CMakeFiles/<ver>/CMakeCXXCompiler.cmake, not as a CMakeCache.txt entry
+          # (a97bec4e, run 47997482386: 'Cannot index into a null array').
+          # Every lookup below fails loudly (BLOCKED) instead of continuing with a null.
+          function Find-ASanBuildCompiler([string]$BuildDir) {
+              $found = @()
+              $cache = Join-Path $BuildDir 'CMakeCache.txt'
+              if (Test-Path -LiteralPath $cache -PathType Leaf) {
+                  $found += @(Select-String -LiteralPath $cache -Pattern '^CMAKE_CXX_COMPILER:[A-Z]+=(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
+              }
+              $files = @(Get-ChildItem -LiteralPath (Join-Path $BuildDir 'CMakeFiles') -Recurse -Filter 'CMakeCXXCompiler.cmake' -ErrorAction SilentlyContinue)
+              foreach ($f in $files) {
+                  $found += @(Select-String -LiteralPath $f.FullName -Pattern '^set\(CMAKE_CXX_COMPILER "(.*)"\)' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
+              }
+              $uniq = @($found | Where-Object { $_ } | Sort-Object -Unique)
+              if ($uniq.Count -eq 0) { throw "BLOCKED: CMAKE_CXX_COMPILER not recorded in $cache or any CMakeCXXCompiler.cmake under $BuildDir/CMakeFiles" }
+              if ($uniq.Count -gt 1) { throw "BLOCKED: conflicting CMAKE_CXX_COMPILER records: $($uniq -join ' | ')" }
+              return $uniq[0]
+          }
+
+          $buildDir = 'tools/rawrxd_parity_final/build_asan'
+          $cxx = Find-ASanBuildCompiler $buildDir
           Write-Host "ASan build compiler: $cxx"
           $rtPath = Join-Path (Split-Path -Parent $cxx) 'clang_rt.asan_dynamic-x86_64.dll'
-          if (-not (Test-Path -LiteralPath $rtPath)) { throw "BLOCKED: ASan runtime not beside the compiler: $rtPath" }
+          if (-not (Test-Path -LiteralPath $rtPath -PathType Leaf)) { throw "BLOCKED: ASan runtime not beside the compiler: $rtPath" }
           $rt = Get-Item -LiteralPath $rtPath
           Write-Host "ASan runtime: $($rt.FullName)"
           $env:PATH = "$($rt.DirectoryName);$env:PATH"
-          $env:ASAN_OPTIONS = "detect_leaks=0:halt_on_error=0"
-          & tools/rawrxd_parity_final/build_asan/Debug/rawr_fuzz_parsers.exe 20000
+
+          $exe = Join-Path $buildDir 'Debug/rawr_fuzz_parsers.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "BLOCKED: fuzz harness not built: $exe" }
+
+          # The harness is built with /fsanitize=address in its Debug config. Prove the
+          # binary is actually instrumented rather than trusting the build log (the
+          # linker prints 'LINK : warning LNK4044: unrecognized option /fsanitize=address').
+          # This job has no MSVC dev prompt on PATH, so dumpbin is taken from the same
+          # toolset directory as the compiler CMake recorded.
+          $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          $dumpbinPath = if ($dumpbin) { $dumpbin.Source } else { Join-Path (Split-Path -Parent $cxx) 'dumpbin.exe' }
+          if (-not (Test-Path -LiteralPath $dumpbinPath -PathType Leaf)) { throw "BLOCKED: dumpbin.exe not found on PATH or beside the compiler: $dumpbinPath" }
+          $deps = (& $dumpbinPath /nologo /dependents $exe) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "BLOCKED: dumpbin failed on $exe" }
+          if ($deps -notmatch '(?im)^\s*clang_rt\.asan_dynamic-x86_64\.dll\s*$') { throw 'FAIL: fuzz harness does not import clang_rt.asan_dynamic-x86_64.dll; it was not built with AddressSanitizer' }
+          Write-Host 'ASAN_INSTRUMENTED=YES (imports clang_rt.asan_dynamic-x86_64.dll)'
+
+          # ASan reports must fail the step.
+          $env:ASAN_OPTIONS = 'halt_on_error=1:abort_on_error=0'
+          $iters = 20000
+          $out = @(& $exe $iters 2>&1 | ForEach-Object { "$_" })
           $fuzzExit = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
           if ($fuzzExit -ne 0) {
             $hex = '0x{0:X8}' -f [int]$fuzzExit
             if ($hex -eq '0xC0000135' -or $hex -eq '0xC0000139') { throw "fuzz harness did not start: loader failure $hex (DLL/entry point not found)" }
-            throw "fuzz harness failed (parser or path guard invariant violated), exit $fuzzExit ($hex)"
+            throw "fuzz harness failed (parser or path guard invariant violated, or ASan report), exit $fuzzExit ($hex)"
           }
+          $text = $out -join "`n"
+          if ($text -match 'ERROR: AddressSanitizer') { throw 'fuzz harness reported an AddressSanitizer error' }
+
+          # Verify the real amount of work: the harness runs two JSON fuzz loops of
+          # <iters> inputs each, four frame inputs per iteration, and one random tool
+          # check per iteration plus 38 fixed tool-name checks (measured locally:
+          # 20000 -> JSON 40000, FRAME 80000, TOOL 20038; 1 -> TOOL 39).
+          $expected = [ordered]@{
+            'FUZZ JSON\s+inputs=(\d+)'  = 2 * $iters
+            'FUZZ FRAME\s+inputs=(\d+)' = 4 * $iters
+            'FUZZ TOOL\s+checks=(\d+)'  = $iters + 38
+          }
+          foreach ($k in $expected.Keys) {
+            $m = [regex]::Matches($text, $k)
+            if ($m.Count -ne 1) { throw "fuzz harness output is missing its counter line matching '$k'" }
+            $got = [long]$m[0].Groups[1].Value
+            if ($got -ne $expected[$k]) { throw "fuzz harness did not run the full $iters iterations: '$k' = $got, expected $($expected[$k])" }
+          }
+          $pass = [regex]::Matches($text, '(?m)^FUZZ_RESULT=PASS\b')
+          if ($pass.Count -ne 1) { throw 'fuzz harness did not print FUZZ_RESULT=PASS' }
+          Write-Host "FUZZ_ASAN_ITERATIONS_VERIFIED=$iters"
 
       - name: Run fuzz harness in Release (hardened flags)
         run: |
