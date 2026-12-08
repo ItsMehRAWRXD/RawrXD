@@ -4163,7 +4163,21 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
             # the same symbols and would collide (LNK2005).
             # lavapath: free-token micro-zones + future consumer page ownership
             ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FreeTokenMicroZone.cpp
-            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumerSpace.cpp
+            # Deep2::future is owned by the original split implementation
+            # (89b8a13698): it defines every FutureConsumerSpace.hpp /
+            # FutureConsumer_Internal.hpp declaration, including EmitExec,
+            # Exec, PhysicalPoolBytes, BindContinuation, ConsumerCount,
+            # NotePhysicalOverwrite and NoteStaleGenerationRead, which
+            # HostFutureConsumerPrefetch_Seal.cpp and StreamerParity_Post.cpp
+            # call. FutureConsumerSpace.cpp (6cdb628456) is a reduced
+            # subset of it and is NOT listed: both would own the same symbols.
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_Space.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_Register.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_Advance.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_Chair.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_Notes.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_Emit.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumer_EmitExec.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/execution_policy/ExecutionPolicy.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/execution_policy/ExecutionPolicyApply.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/execution_policy/ExecutionPolicyStore.cpp
@@ -4224,9 +4238,9 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
             # Patch safety: SHA-256, stack canary, crash recovery, pre-flight
             # and the RAII guards the hot-patcher constructs.
             ${CMAKE_SOURCE_DIR}/src/deep2/HotPatcherSafety.cpp
-            # Completion for the two lavapath contracts that were left with a few
-            # unimplemented members. Owns FindHotByKey/PickZone/EmitWitness and
-            # ConsumerCount/NotePhysicalOverwrite only.
+            # Completion for the freetoken lavapath contract. Owns
+            # FindHotByKey/PickZone/EmitWitness only (Deep2::future members are
+            # owned by the FutureConsumer_*.cpp split implementation above).
             ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FreeTokenFutureCompletion.cpp
             # Stream engine lifecycle (ctor/dtor/Initialize/unreverseHot/
             # ReviveLayer/GetState). StreamEngine.cpp was simply not in the list.
