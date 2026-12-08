@@ -11,6 +11,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   extension-policy:
     name: Extension policy (real headers, no model)

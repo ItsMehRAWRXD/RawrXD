@@ -6,6 +6,10 @@ on:
       - 'tests/closure_wave/test_concurrent_branch_diagnostic.py'
       - '.github/workflows/closure-branch-conflict-diagnostics.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   read-only-conflict-diagnostic:
     runs-on: ubuntu-latest

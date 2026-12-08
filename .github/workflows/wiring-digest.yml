@@ -12,6 +12,10 @@ on:
       - 'scripts/*.ps1'
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   wiring-validation:
     runs-on: windows-latest

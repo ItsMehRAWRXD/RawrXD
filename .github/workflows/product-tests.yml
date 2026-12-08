@@ -12,6 +12,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   product-tests:
     runs-on: windows-latest

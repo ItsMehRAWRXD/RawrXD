@@ -15,6 +15,10 @@ on:
       - 'tests/closure_wave/test_target_evidence_validator.py'
       - '.github/workflows/closure-target-inventory.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   closure-ledger-inventory:
     runs-on: ubuntu-latest

@@ -13,6 +13,10 @@ on:
       - 'src/deep2/**'
       - '.github/workflows/native-win32-nodeps-build.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   native-ide:
     runs-on: windows-2022

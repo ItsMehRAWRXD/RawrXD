@@ -27,6 +27,10 @@ on:
       - '~dev/rawrxd/src/core/extension_signature_policy.hpp'
       - '.github/workflows/extension-policy-gates.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   linux:
     runs-on: ubuntu-latest

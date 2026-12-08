@@ -13,6 +13,10 @@ on:
       - 'scripts/closure/validate_wave15_inventory.py'
       - 'tests/closure_wave/test_wave15_inventory.py'
       - '.github/workflows/wave15-inventory.yml'
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   inventory:
     runs-on: ubuntu-latest

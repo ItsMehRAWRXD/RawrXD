@@ -19,6 +19,10 @@ on:
       - '.github/workflows/deep2-kv-q5-regression.yml'
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   native-regressions:
     name: ${{ matrix.os }} / ${{ matrix.test }}

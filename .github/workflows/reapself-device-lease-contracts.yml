@@ -7,6 +7,10 @@ on:
       - 'tests/closure_wave/test_reapself_device_lease_contract.py'
       - '.github/workflows/reapself-device-lease-contracts.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   device-lease-contracts:
     runs-on: ubuntu-latest

@@ -16,6 +16,10 @@ on:
       - 'tests/closure_wave/model_provenance_regression.cpp'
       - 'tests/closure_wave/provenance/**'
       - '.github/workflows/wave14-deep2-provenance-contracts.yml'
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   portable-contracts:
     name: wave14-portable-${{ matrix.os }}

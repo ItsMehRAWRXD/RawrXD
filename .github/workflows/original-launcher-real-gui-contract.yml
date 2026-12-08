@@ -6,6 +6,10 @@ on:
       - 'tests/test_original_launcher_gui_contract.ps1'
       - '.github/workflows/original-launcher-real-gui-contract.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   original-launcher-static-contract:
     runs-on: windows-latest

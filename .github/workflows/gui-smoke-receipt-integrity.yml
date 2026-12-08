@@ -12,6 +12,10 @@ on:
       - 'tests/closure_wave/test_gui_smoke_receipt.py'
       - '.github/workflows/gui-smoke-receipt-integrity.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   gui-receipt-integrity:
     runs-on: ubuntu-latest

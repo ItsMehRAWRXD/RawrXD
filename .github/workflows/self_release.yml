@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   self_release:
     runs-on: windows-latest

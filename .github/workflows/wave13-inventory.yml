@@ -7,6 +7,10 @@ on:
       - 'tests/closure_wave/test_wave13_inventory.py'
       - '.github/workflows/wave13-inventory.yml'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   structural-inventory:
     runs-on: ubuntu-latest

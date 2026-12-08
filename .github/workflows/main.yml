@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:   # allows the "Run workflow" button
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: windows-latest

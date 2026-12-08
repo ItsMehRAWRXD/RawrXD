@@ -15,6 +15,10 @@ on:
       - agentic-ide-production
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   # ============================================================
   # Static Code Analysis with Clang-Tidy

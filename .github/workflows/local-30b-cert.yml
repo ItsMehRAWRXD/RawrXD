@@ -7,6 +7,10 @@ on:
       - local-30b-backend
   pull_request:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   source-audit:
     runs-on: ubuntu-24.04

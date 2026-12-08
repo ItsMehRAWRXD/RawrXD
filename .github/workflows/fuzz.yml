@@ -10,6 +10,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   fuzz:
     runs-on: windows-latest
