@@ -88,6 +88,23 @@ ModelReply parseReply(const std::string& raw) {
     const std::string cleaned = stripFences(raw);
     const std::string tool = between(cleaned, "<tool>", "</tool>");
     if (!tool.empty()) {
+        // A tool reply is exactly one frame: <tool>..</tool> with an optional
+        // <args>..</args>. Anything non-blank after the end of that frame -
+        // stray text, or a second tool/args frame - is a protocol error, never
+        // a dispatchable call (fail closed; the loop stops on ProtocolError).
+        const size_t toolEnd = cleaned.find("</tool>", cleaned.find("<tool>")) + 7;
+        size_t frameEnd = toolEnd;
+        const size_t argsOpen = cleaned.find("<args>");
+        if (argsOpen != std::string::npos) {
+            const size_t argsClose = cleaned.find("</args>", argsOpen + 6);
+            if (argsClose != std::string::npos && argsClose + 7 > frameEnd)
+                frameEnd = argsClose + 7;
+        }
+        if (!trim(cleaned.substr(frameEnd)).empty()) {
+            r.kind = ModelReply::Kind::ProtocolError;
+            r.text = raw;
+            return r;
+        }
         r.kind = ModelReply::Kind::ToolCall;
         r.tool = trim(tool);
         r.args = between(cleaned, "<args>", "</args>");

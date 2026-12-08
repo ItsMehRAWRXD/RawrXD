@@ -62,6 +62,20 @@ void expectTool(const std::string& raw,
                 p.args.c_str());
 }
 
+// Fail-closed framing: a reply that is not exactly one tool frame must never
+// parse as a dispatchable tool call.
+void expectNotTool(const std::string& raw, const char* why) {
+    const ProtocolParseResultForTest p = parseModelReplyForTest(raw);
+    if (p.isTool) {
+        std::printf("FAIL(framing)        : %s accepted as tool '%s'\n", why,
+                    p.tool.c_str());
+        ++parseFailures;
+        ++failures;
+        return;
+    }
+    std::printf("PASS: rejected %s\n", why);
+}
+
 } // namespace
 
 int main() {
@@ -90,6 +104,17 @@ int main() {
     check("```workspace.list {\"limit\":100}```");
     check("audit.coverage {}");
     check("audit-coverage {}");
+
+    // Frame-shape controls (P86). Valid framing variants still dispatch:
+    check("<tool>workspace.list</tool>");
+    check("<tool>workspace.list</tool>\n<args>{\"limit\":1}</args>\n  \n");
+    check("```\n<tool>workspace.list</tool>\n<args>{}</args>\n```");
+    // Malformed framing is rejected:
+    ++cases; expectNotTool("<tool>workspace.list</tool><args>{}</args>TRAILING", "trailing text after args");
+    ++cases; expectNotTool("<tool>workspace.list</tool>TRAILING", "trailing text after tool with no args");
+    ++cases; expectNotTool("<tool>workspace.list</tool><args>{}</args><tool>file.read</tool><args>{}</args>", "duplicate tool frames");
+    ++cases; expectNotTool("<tool>workspace.list</tool><tool>file.read</tool>", "duplicate tool tags without args");
+    ++cases; expectNotTool("<tool>workspace.list</tool><args>{}</args><args>{}</args>", "duplicate args frames");
 
     std::printf("CASES=%d\n", cases);
     std::printf("PARSE_FAILURES=%d\n", parseFailures);
