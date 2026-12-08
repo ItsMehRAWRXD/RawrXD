@@ -737,16 +737,16 @@ CurriculumEvidenceLog ENDP
 ; GEN-10: CurriculumConfidenceScore(RCX = state, RDX = candidate_id) -> RAX = score
 ; ==============================================================================
 CurriculumConfidenceScore PROC FRAME
+    ; Repaired 2026-12-08: wrote RBX (non-volatile) without saving it; read a QWORD from a DWORD matrix
+    ; (two adjacent cells). Now volatile registers only and a DWORD read of the documented 4-byte cell.
+    ; Addressing kept as written (cell [0][candidate_id]); its intended meaning is not specified.
     .endprolog
     test    rcx, rcx
     jz      @@cc_err
     cmp     rdx, MAX_CURR_WORDS
     jae     @@cc_err
-
-    mov     rbx, rcx
-    mov     rax, QWORD PTR [rbx + OFF_CURR_MATRIX + rdx * 4]
+    mov     eax, DWORD PTR [rcx + OFF_CURR_MATRIX + rdx * 4]
     ret
-
 @@cc_err:
     xor     eax, eax
     ret
@@ -757,6 +757,8 @@ CurriculumConfidenceScore ENDP
 ;                                    -> RAX = contradiction_score or -1
 ; ==============================================================================
 CurriculumDetectContradiction PROC FRAME
+    ; Repaired 2026-12-08: wrote RBX (non-volatile) without saving it; QWORD reads of DWORD cells.
+    ; Now volatile registers only, DWORD cells sign-extended, result = cell[src] - cell[dst] as before.
     .endprolog
     test    rcx, rcx
     jz      @@cd_err
@@ -764,13 +766,10 @@ CurriculumDetectContradiction PROC FRAME
     jae     @@cd_err
     cmp     r8, MAX_CURR_WORDS
     jae     @@cd_err
-
-    mov     rbx, rcx
-    mov     rax, QWORD PTR [rbx + OFF_CURR_MATRIX + rdx * 4]
-    mov     rcx, QWORD PTR [rbx + OFF_CURR_MATRIX + r8 * 4]
-    sub     rax, rcx
+    movsxd  rax, DWORD PTR [rcx + OFF_CURR_MATRIX + rdx * 4]
+    movsxd  r10, DWORD PTR [rcx + OFF_CURR_MATRIX + r8 * 4]
+    sub     rax, r10
     ret
-
 @@cd_err:
     mov     rax, -1
     ret
@@ -781,6 +780,10 @@ CurriculumDetectContradiction ENDP
 ;                                  R8 = out_buf, R9 = max_out) -> RAX = count
 ; ==============================================================================
 CurriculumRankCandidates PROC FRAME
+    ; Repaired 2026-12-08: wrote RBX and RSI (non-volatile) without saving them; used a matrix CELL VALUE
+    ; as the row pointer (wild read); wrote 8-byte pairs at a 4-byte stride (each pair overwrote the
+    ; previous weight). Now: row = &matrix[src_id][0], out_buf receives max_out pairs {DWORD id, DWORD weight}
+    ; at an 8-byte stride for every non-zero cell, in id order. Returns the pair count.
     .endprolog
     test    rcx, rcx
     jz      @@cr_err
@@ -789,29 +792,28 @@ CurriculumRankCandidates PROC FRAME
     cmp     rdx, MAX_CURR_WORDS
     jae     @@cr_err
 
-    mov     rbx, rcx
-    mov     rsi, QWORD PTR [rbx + OFF_CURR_MATRIX + rdx * 4]
-    xor     rcx, rcx
+    mov     r11, rdx
+    shl     r11, 10                     ; src_id * 256 cells * 4 bytes
+    lea     r11, [rcx + OFF_CURR_MATRIX + r11]
+    xor     ecx, ecx
     xor     r10, r10
 @@cr_scan:
-    cmp     rcx, MAX_CURR_WORDS
+    cmp     ecx, MAX_CURR_WORDS
     jae     @@cr_done
-    mov     eax, DWORD PTR [rsi + rcx * 4]
+    mov     eax, DWORD PTR [r11 + rcx * 4]
     test    eax, eax
     jz      @@cr_next
     cmp     r10, r9
     jae     @@cr_done
-    mov     DWORD PTR [r8 + r10 * 4], ecx
-    mov     DWORD PTR [r8 + r10 * 4 + 4], eax
+    mov     DWORD PTR [r8 + r10 * 8], ecx
+    mov     DWORD PTR [r8 + r10 * 8 + 4], eax
     inc     r10
 @@cr_next:
-    inc     rcx
+    inc     ecx
     jmp     @@cr_scan
-
 @@cr_done:
     mov     rax, r10
     ret
-
 @@cr_err:
     xor     eax, eax
     ret
@@ -823,14 +825,14 @@ CurriculumRankCandidates ENDP
 ;                                   -> RAX = bytes emitted or -1
 ; ==============================================================================
 CurriculumExecuteVerified PROC FRAME
-    push    rbx
-    .pushreg rbx
-    push    rsi
-    .pushreg rsi
-    push    rdi
-    .pushreg rdi
-    sub     rsp, 32
-    .allocstack 32
+    ; Repaired 2026-12-08: stored R9 at [rsp+32] - after 3 pushes and sub 32 that is the saved RDI slot, so
+    ; RDI came back as out_buf (ABI violation); passed (state, dsl, len, out) to GenesisCompileAndRun, whose
+    ; contract is (prompt, prompt_len, out_buf, max_len); dropped the caller's out_cap (5th argument); and
+    ; returned the out_buf pointer as "bytes emitted". Now: GenesisCompileAndRun(dsl, dsl_len, out_buf,
+    ; out_cap) and its byte count is returned (0 = failed closed -> -1). Frame: entry 8 + 40 = 48 (aligned);
+    ; the caller's 5th argument is at [rsp + 40 + 8 + 32].
+    sub     rsp, 40
+    .allocstack 40
     .endprolog
 
     test    rcx, rcx
@@ -839,27 +841,22 @@ CurriculumExecuteVerified PROC FRAME
     jz      @@ce_err
     test    r8, r8
     jz      @@ce_err
-
-    mov     rbx, rcx
-    mov     rsi, rdx
-    mov     rdi, r8
-
-    mov     QWORD PTR [rsp + 32], r9
-
-    call    GenesisCompileAndRun
-    test    eax, eax
+    test    r9, r9
     jz      @@ce_err
 
-    mov     rax, QWORD PTR [rsp + 32]
+    mov     rcx, rdx                    ; prompt   = dsl
+    mov     rdx, r8                     ; length   = dsl_len
+    mov     r8, r9                      ; out_buf
+    mov     r9, QWORD PTR [rsp + 40 + 8 + 32]   ; out_cap (caller's 5th argument)
+    call    GenesisCompileAndRun
+    test    rax, rax
+    jz      @@ce_err
     jmp     @@ce_exit
 
 @@ce_err:
     mov     rax, -1
 @@ce_exit:
-    add     rsp, 32
-    pop     rdi
-    pop     rsi
-    pop     rbx
+    add     rsp, 40
     ret
 CurriculumExecuteVerified ENDP
 
@@ -869,26 +866,27 @@ CurriculumExecuteVerified ENDP
 ;                                    -> RAX = adjusted_score
 ; ==============================================================================
 CurriculumFeedbackAndCorrection PROC FRAME
+    ; Repaired 2026-12-08: wrote RBX (non-volatile) without saving it; QWORD read/write of a DWORD cell
+    ; (clobbered the neighbouring cell). Now volatile registers only, DWORD cell, saturating at 07FFFFFFFh
+    ; and flooring at 0. Addressing kept as written (cell [0][candidate_id]); intended meaning unspecified.
     .endprolog
     test    rcx, rcx
     jz      @@cf_err
     cmp     rdx, MAX_CURR_WORDS
     jae     @@cf_err
-
-    mov     rbx, rcx
-    mov     rax, QWORD PTR [rbx + OFF_CURR_MATRIX + rdx * 4]
-    mov     rcx, r8
-    add     rax, rcx
-    cmp     rax, 07FFFFFFFh
-    jg      @@cf_sat
-    mov     QWORD PTR [rbx + OFF_CURR_MATRIX + rdx * 4], rax
+    movsxd  rax, DWORD PTR [rcx + OFF_CURR_MATRIX + rdx * 4]
+    add     rax, r8
+    mov     r10, 07FFFFFFFh
+    cmp     rax, r10
+    jle     @@cf_lo
+    mov     rax, r10
+@@cf_lo:
+    test    rax, rax
+    jns     @@cf_store
+    xor     eax, eax
+@@cf_store:
+    mov     DWORD PTR [rcx + OFF_CURR_MATRIX + rdx * 4], eax
     ret
-
-@@cf_sat:
-    mov     QWORD PTR [rbx + OFF_CURR_MATRIX + rdx * 4], 07FFFFFFFh
-    mov     rax, 07FFFFFFFh
-    ret
-
 @@cf_err:
     mov     rax, -1
     ret
@@ -900,14 +898,14 @@ CurriculumFeedbackAndCorrection ENDP
 ;                                      [RSP+40] = out_cap) -> RAX = bytes emitted
 ; ==============================================================================
 CurriculumGeneralizationTest PROC FRAME
-    push    rbx
-    .pushreg rbx
-    push    rsi
-    .pushreg rsi
-    push    rdi
-    .pushreg rdi
-    sub     rsp, 32
-    .allocstack 32
+    ; Repaired 2026-12-08: stored R9 at [rsp+32] - after 3 pushes and sub 32 that is the saved RDI slot, so
+    ; RDI came back as out_buf (ABI violation); passed (state, dsl, len, out) to GenesisCompileAndRun, whose
+    ; contract is (prompt, prompt_len, out_buf, max_len); dropped the caller's out_cap (5th argument); and
+    ; returned the out_buf pointer as "bytes emitted". Now: GenesisCompileAndRun(dsl, dsl_len, out_buf,
+    ; out_cap) and its byte count is returned (0 = failed closed -> -1). Frame: entry 8 + 40 = 48 (aligned);
+    ; the caller's 5th argument is at [rsp + 40 + 8 + 32].
+    sub     rsp, 40
+    .allocstack 40
     .endprolog
 
     test    rcx, rcx
@@ -916,27 +914,22 @@ CurriculumGeneralizationTest PROC FRAME
     jz      @@cg_err
     test    r8, r8
     jz      @@cg_err
-
-    mov     rbx, rcx
-    mov     rsi, rdx
-    mov     rdi, r8
-
-    mov     QWORD PTR [rsp + 32], r9
-
-    call    GenesisCompileAndRun
-    test    eax, eax
+    test    r9, r9
     jz      @@cg_err
 
-    mov     rax, QWORD PTR [rsp + 32]
+    mov     rcx, rdx                    ; prompt   = dsl
+    mov     rdx, r8                     ; length   = dsl_len
+    mov     r8, r9                      ; out_buf
+    mov     r9, QWORD PTR [rsp + 40 + 8 + 32]   ; out_cap (caller's 5th argument)
+    call    GenesisCompileAndRun
+    test    rax, rax
+    jz      @@cg_err
     jmp     @@cg_exit
 
 @@cg_err:
     mov     rax, -1
 @@cg_exit:
-    add     rsp, 32
-    pop     rdi
-    pop     rsi
-    pop     rbx
+    add     rsp, 40
     ret
 CurriculumGeneralizationTest ENDP
 
@@ -945,6 +938,9 @@ CurriculumGeneralizationTest ENDP
 ; GEN-04b: CurriculumContextDestroy(state) -> void
 ; ==============================================================================
 CurriculumContextCreate PROC FRAME
+    ; Repaired 2026-12-08: the body returned with RSP still lowered by 28h and RBP still pushed, so RET jumped
+    ; to a stack value (crash) and RBP was clobbered. The epilogue is restored. NOTE: the body itself is
+    ; still the original placeholder (returns 0); no allocation contract is specified - reported, not invented.
     push    rbp
     .pushreg rbp
     mov     rbp, rsp
@@ -954,10 +950,15 @@ CurriculumContextCreate PROC FRAME
     .endprolog
 
     xor     eax, eax
+    mov     rsp, rbp
+    pop     rbp
     ret
 CurriculumContextCreate ENDP
 
 CurriculumContextDestroy PROC FRAME
+    ; Repaired 2026-12-08: the body returned with RSP still lowered by 28h and RBP still pushed, so RET jumped
+    ; to a stack value (crash) and RBP was clobbered. The epilogue is restored. NOTE: the body itself is
+    ; still the original placeholder (returns 0); no allocation contract is specified - reported, not invented.
     push    rbp
     .pushreg rbp
     mov     rbp, rsp
@@ -967,6 +968,8 @@ CurriculumContextDestroy PROC FRAME
     .endprolog
 
     xor     eax, eax
+    mov     rsp, rbp
+    pop     rbp
     ret
 CurriculumContextDestroy ENDP
 
