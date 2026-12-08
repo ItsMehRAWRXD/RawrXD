@@ -26,3 +26,8 @@ tools/run_headless_acceptance.py	66aeaac1cec619533f891bd4b6880e33f247c094	blob	2
 ~dev/rawrxd/src/core/extension_signature_policy.hpp	6a6025795b971bcfe81723d3e9f3835b1acef56f	blob	2026-11-05	fix(extensions): define fail-closed unsigned VSIX opt-in policy
 tests/extension_bridge_failclosed.cpp	d99d33fd349ee76bd39a075ed701f3080233322a	blob	2026-11-06	test(extensions): make bridge assertions active in release builds
 tests/extension_extract_policy_gates.cpp	dd6c26fedaaf3640d8dc64519d35bf624802b638	blob	2026-11-06	test(extensions): avoid destructive fixed-name temp directory cleanup
+~dev/rawrxd/src/core/js_extension_host_production.cpp	e9dee6471e9f219cbd33d270d00f904f82977794	blob	2026-11-06	ci(extensions): run integrated model-free fixture on Linux and Windows [restored over fake-success regression from 74eaefb26]
+~dev/rawrxd/src/core/extension_host_production.cpp	1d5ba802db4c2c30d4badbcee9d9f4f4293ed62a	blob	2026-11-06	test: cover extension owner NUL, DEL and length limits in production bridge [restored over fake-success regression from 74eaefb26]
+tools/ci/extension_bridge_smoke.cpp	e9dee6471e9f219cbd33d270d00f904f82977794	blob	2026-11-06	ci(extensions): run integrated model-free fixture on Linux and Windows
+tools/ci/test_extension_contract.py	e9dee6471e9f219cbd33d270d00f904f82977794	blob	2026-11-06	ci(extensions): run integrated model-free fixture on Linux and Windows
+tests/extension_integrated_fixture.cpp	c70ba046d1ebe7159cc2f5f817faf622d0032734	blob	2026-11-06	fix(test): isolate concurrent integration fixtures and prevent short-read length underflow
