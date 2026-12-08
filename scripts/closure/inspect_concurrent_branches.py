@@ -40,6 +40,11 @@ def inspect(repo, base, head, peers, expected=None):
     actual = {'base': base_sha, 'head': head_sha}
     for ref in peers:
         actual[ref] = git(repo, 'rev-parse', '--verify', ref + '^{commit}')
+    # Leases may name the inspected base/head by their literal ref names as
+    # well as by the reserved 'base'/'head' aliases; both resolve to the SHAs
+    # read above. Refs outside base/head/peers remain uninspected and rejected.
+    actual.setdefault(base, base_sha)
+    actual.setdefault(head, head_sha)
     for ref, sha in expected.items():
         if ref not in actual:
             raise ValueError('Expected SHA refers to uninspected ref: ' + ref)
