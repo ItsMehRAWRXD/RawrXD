@@ -112,7 +112,7 @@ GPU_STREAM_CONTEXT ends
 VK_BUFFER_COPY struct 8
     srcOffset               dq ?
     dstOffset               dq ?
-    size                    dq ?
+    copySize                dq ?        ; VkBufferCopy::size (SIZE is a MASM operator)
 VK_BUFFER_COPY ends
 
 MEMORY_BASIC_INFORMATION struct 8
@@ -124,7 +124,7 @@ MEMORY_BASIC_INFORMATION struct 8
     RegionSize              dq ?
     State                   dd ?
     Protect                 dd ?
-    Type                    dd ?
+    lType                   dd ?        ; MEMORY_BASIC_INFORMATION::Type (TYPE is a MASM operator)
     Pad2                    dd ?
 MEMORY_BASIC_INFORMATION ends
 
@@ -154,7 +154,10 @@ g_ShardTable                SLICER_SHARD_HANDLE MAX_SLICER_SHARDS dup(<0, 0, 0>)
 g_ShardCount                dd 0
 g_AllocGranularity          dq DEFAULT_ALLOC_GRANULARITY
 
-g_GpuContexts               GPU_STREAM_CONTEXT MAX_STREAM_GPUS dup(<>)
+align 8
+; ml64 rejects '<>' for a struct that contains an array of nested structs (A2177).
+; Same size/zero contents; all access is via [base + GPU_STREAM_CONTEXT.field].
+g_GpuContexts               db (SIZEOF GPU_STREAM_CONTEXT * MAX_STREAM_GPUS) dup(0)
 g_ActiveGpuCount            dd 0
 
 ; Live Telemetry & Security Counters
@@ -457,7 +460,8 @@ RGIEHoudiniRegisterShardA proc frame
     jae @@reg_fail
     mov ebx, eax
     imul rsi, rbx, sizeof SLICER_SHARD_HANDLE
-    lea rsi, [g_ShardTable + rsi]
+    lea r11, g_ShardTable               ; RIP-relative base (r11 unused in this module)
+    lea rsi, [r11 + rsi]
 
     mov edx, GENERIC_READ
     mov r8d, FILE_SHARE_READ
@@ -545,7 +549,8 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
     ja @@stream_fail
 
     imul rbx, rcx, sizeof GPU_STREAM_CONTEXT
-    lea rbx, [g_GpuContexts + rbx]      ; rbx = GPU_STREAM_CONTEXT*
+    lea r11, g_GpuContexts
+    lea rbx, [r11 + rbx]                ; rbx = GPU_STREAM_CONTEXT*
 
     mov edi, edx                        ; edi = ShardIndex
     mov r12, r8                         ; r12 = qwFileOffset
@@ -586,7 +591,8 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
 @@map_new_slice:
     ; 2. Map strictly the minimal 64 KB-aligned window for this layer slice
     imul rsi, rdi, sizeof SLICER_SHARD_HANDLE
-    lea rsi, [g_ShardTable + rsi]
+    lea r11, g_ShardTable
+    lea rsi, [r11 + rsi]
 
     mov rax, r12
     add rax, r13
@@ -637,7 +643,7 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
     jz @@purge_and_fail
     cmp dword ptr [rsp + 48 + MEMORY_BASIC_INFORMATION.State], MEM_COMMIT
     jne @@purge_and_fail
-    cmp dword ptr [rsp + 48 + MEMORY_BASIC_INFORMATION.Type], MEM_MAPPED
+    cmp dword ptr [rsp + 48 + MEMORY_BASIC_INFORMATION.lType], MEM_MAPPED
     jne @@purge_and_fail
 
     ; 4. Non-temporal AVX2 streaming copy (vmovntdq) into Host-Coherent staging slot
@@ -676,7 +682,7 @@ RGIEHoudiniStreamDiskSliceToVram proc frame
 
     mov qword ptr [rsp + 96 + VK_BUFFER_COPY.srcOffset], 0
     mov qword ptr [rsp + 96 + VK_BUFFER_COPY.dstOffset], r14
-    mov qword ptr [rsp + 96 + VK_BUFFER_COPY.size], r13
+    mov qword ptr [rsp + 96 + VK_BUFFER_COPY.copySize], r13
 
     mov rcx, qword ptr [r15 + DMA_PIPE_SLOT.VkCmdBuffer]
     mov rdx, qword ptr [r15 + DMA_PIPE_SLOT.VkHostStageBuffer]
@@ -750,7 +756,8 @@ RGIEHoudiniDrainAndPurgeAll proc frame
     jae @@drain_fail
 
     imul rbx, rcx, sizeof GPU_STREAM_CONTEXT
-    lea rbx, [g_GpuContexts + rbx]
+    lea r11, g_GpuContexts
+    lea rbx, [r11 + rbx]
 
     xor esi, esi
 @@slot_drain:
