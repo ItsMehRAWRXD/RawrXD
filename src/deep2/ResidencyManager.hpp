@@ -347,7 +347,9 @@ private:
     size_t AlignedSize(size_t bytes) const;
     size_t AlignedOffset(size_t offset) const;
     void UpdatePeakBytes();
-    void InvokeCounterCallbacks();
+    // InvokeCounterCallbacks() was declared here but never defined or called on
+    // any branch; counter callbacks are delivered through
+    // DeferredResidencyCallbacks (outside mutex_) instead.
 };
 
 // ============================================================================
