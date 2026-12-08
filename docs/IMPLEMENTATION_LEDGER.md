@@ -420,3 +420,25 @@ Evidence: `docs/consolidation/evidence/b295/`.
 | M08 | `STARTUP.ps1`, `scripts/test_native_launcher_process_contract.ps1`, `tests/test_original_launcher_gui_contract.ps1` | NOT RUN | PowerShell + Windows GUI; no pwsh on the box |
 | M09 | Real STARTUP child → native GUI window → clean close | UNVERIFIED | Windows CI (`native-launcher-process-contract.yml`, `original-launcher-receipt-integrity.yml`) |
 | M10–M15 | Portable release packaging (wave18/20/21 receipts) runtime | UNVERIFIED | Windows CI only |
+
+## B296 — Certification of `rawrxd/consolidation` (pre-promotion)
+
+Evidence: `docs/consolidation/evidence/b296/` (logs at HEAD `229d08197c`, `b296_unmerged.tsv` = ref/ahead/date/merge-base/files, `b296_small.tsv` = ref/ahead/date/files/paths differing from HEAD).
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Linux build, Vulkan OFF (gcc Release, `RAWRXD_REQUIRE_PRODUCT_DEPS=OFF`) | PASS | configure 0, build 0; ctest 80 run, 78 pass, 2 skipped, 0 fail (`ctest.log`) |
+| M02 | Linux build, Vulkan ON | BUILD PASS / 2 FAIL | build 0; ctest 84: 78 pass; `deep2_argmax_fixtures`, `deep2_vulkan_matvec_fixtures` FAIL (no Vulkan device on box); `deep2_vulkan_gdn_dispatch`, `rawr_reap_runtime_plan` NOT RUN (required binary not built in this config) (`vk-ctest.log`) |
+| M03 | Linux build, TESTS=ON | PASS | 87/87 (`testson-ctest.log`) |
+| M04 | closure_wave project | PASS | 32/32 (`cw-ctest.log`) |
+| M05 | Thermal check | PASS | exit 0 (`thermal.log`) |
+| M06 | Win32IDE-Native mingw cross link (at `35f08991fd`, recorded in B291 evidence) | 0 DUPLICATE SYMBOLS | 101 unresolved, all environment (Vulkan loader 65, MASM 32, ggml-vulkan 2, `__imp__dupenv_s`, `_exception_code`); MSVC link UNVERIFIED |
+| M07 | Declared-vs-defined audit (IDE / deep2 / reap) | RECORDED | B291 section + `evidence/b291/`; 335 declared-not-defined prototypes, none referenced by the link; ResidencyManager 38/38 defined. IDE completion owned by PC job (`F:\rawrxd\src\deep2`) |
+| M08 | GitHub Actions on `229d08197c` (128 check runs) | NOT COMPLETE | at time of recording: 6 completed/skipped, rest queued; no Windows/MSVC/ml64 result yet |
+| M09 | Remote branch inventory | DONE | 745 remote refs; 448 have commits not in consolidation |
+| M10 | Classification of the 448 | DONE | 138 unrelated history, 96 huge (>20k files), 15 large, 72 medium, 127 small |
+| M11 | Small/medium (≤200 files, 199 branches) content check | DONE | 3 content-contained (0 differing paths: `codex/closure-conflict-diagnostics-20261207`, `codex/closure-wave12-model-fit-safe-budget-20261207`, `codex/wave15-81-100-evidence-rotation-20261207`); 196 have differing paths (may be older versions of files HEAD already has newer) |
+| M12 | Per-branch disposition of the 196 + 249 larger/unrelated | NOT DONE | needs owner triage; nothing silently excluded — full lists in TSVs |
+| M13 | Genesis (`omni/OmniGenesisLoop.hpp:99/101` duplicate `s_lastFrameTime`), `ide/OmniGenesisPanel.cpp` needs `imgui.h` | OPEN BLOCKER | see B292 |
+| M14 | Windows-only items (MSVC, ml64 MASM, Win32 GUI, STARTUP.ps1, Sunshine D3D, ScreenPilot capture) | UNVERIFIED | Windows CI only |
+| M15 | B297 main promotion / branch archival | NOT STARTED | requires explicit owner approval |
