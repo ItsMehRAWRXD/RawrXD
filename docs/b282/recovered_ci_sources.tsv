@@ -39,3 +39,5 @@ tests/extension_integrated_fixture.cpp	c70ba046d1ebe7159cc2f5f817faf622d0032734	
 ~dev/rawrxd/src/core/js_extension_host_headless_impl.cpp	c3cd0652105fd132667786be1bfda92420463f40	blob	2026-11-06	fix(headless): initialize JS extension host state deterministically [hardening lineage restored over 74eaefb26 snapshot]
 ~dev/rawrxd/src/deep2/AgentToolRegistry.hpp	44ae700cc44a73bd0bd6ccab50ac11ec0dffefc1	blob	2026-11-05	fix(registry): prevent relative executable traversal and symlink escape from search roots [hardening lineage restored over 74eaefb26 snapshot]
 ~dev/src/rawr_agent_dispatch.cpp	89b5b45e2056acdce04fec111edc8d5cd258bf66	blob+edit	2026-11-05	fix(agent) hardening lineage restored; B282 edit: toolGit rejects caller arguments (was unused 'req')
+src/ide_window.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2026-11-11	Preserve source snapshot: worktree/detached-f68bebfa24ae (original f68bebfa24ae9f727675ee13605320a168e48bf0), blob 2878de95; HexMag RawrXD-IDE header chain
+src/engine/react_ide_generator.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2026-11-11	same snapshot, blob 347a0c19; included by src/ide_window.h
