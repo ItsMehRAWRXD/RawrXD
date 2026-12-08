@@ -51,6 +51,7 @@ try {
     Write-Output 'NATIVE_LAUNCH_PROCESS_EXIT=PASS'
     Write-Output 'NATIVE_LAUNCH_PROCESS_CWD=PASS'
     Write-Output 'NATIVE_LAUNCH_EXPLICIT_BUILD_ISOLATION=PASS'
+    exit 0  # do not leak an intentional nonzero child $LASTEXITCODE as the step result
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

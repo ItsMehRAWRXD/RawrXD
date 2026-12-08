@@ -41,3 +41,6 @@ try {
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
+# All assertions passed. The last native call intentionally exited 2; do not leak
+# that $LASTEXITCODE as the step result (pwsh -command returns it).
+exit 0

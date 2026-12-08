@@ -30,6 +30,7 @@ try {
     $batch = Join-Path $repo 'STARTUP.bat'
     if (-not (Test-Path -LiteralPath $batch -PathType Leaf)) { throw 'Batch launcher missing' }
     Write-Host 'STARTUP_RESOLUTION_ASSERTIONS=6'
+    exit 0  # do not leak an intentional nonzero child $LASTEXITCODE as the step result
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
