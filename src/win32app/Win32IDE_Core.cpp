@@ -166,16 +166,19 @@ extern void AIWorkersProcessInvokeQueue();
 // ============================================================================
 Win32IDE::~Win32IDE()
 {
-    // Ensure shutdown flag is set (may already be from onDestroy)
-    m_shuttingDown.store(true, std::memory_order_release);
-
-    // If onDestroy wasn't called (abnormal exit), do the thread wait here
-    if (m_activeDetachedThreads.load(std::memory_order_acquire) > 0)
+    // Ensure shutdown flag is set (may already be from onDestroy).  Serialize
+    // with worker registration so no new worker can enter after this point.
     {
-        for (int i = 0; i < 300 && m_activeDetachedThreads.load(std::memory_order_acquire) > 0; ++i)
-        {
-            Sleep(10);
-        }
+        std::lock_guard<std::mutex> lock(m_detachedThreadsMutex);
+        m_shuttingDown.store(true, std::memory_order_release);
+    }
+
+    // If onDestroy wasn't called (abnormal exit), wait for detached workers.
+    {
+        std::unique_lock<std::mutex> lock(m_detachedThreadsMutex);
+        m_detachedThreadsCv.wait_for(lock, std::chrono::seconds(3), [this] {
+            return m_activeDetachedThreads.load(std::memory_order_acquire) == 0;
+        });
     }
 
     // Explicitly destroy objects that detached threads reference BEFORE
@@ -1665,7 +1668,10 @@ LRESULT Win32IDE::handleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             // Parent WM_DESTROY is top-down: children still exist. Detach QuickJS
             // hosts only. Native FreeLibrary / VSCodeExtensionAPI::shutdown /
             // ExtensionLoader unload wait for WM_NCDESTROY (bottom-up).
-            m_shuttingDown.store(true, std::memory_order_release);
+            {
+                std::lock_guard<std::mutex> lock(m_detachedThreadsMutex);
+                m_shuttingDown.store(true, std::memory_order_release);
+            }
             m_inferenceStopRequested = true;
             m_planExecutionCancelled.store(true);
             stopVisibilityWatchdog();
@@ -2396,13 +2402,6 @@ bool Win32IDE::createWindow()
         p0StartupCk("before config scope exit");
     }
     p0StartupCk("after config scope exit");
-
-    // Bisect D: config scope destroyed; SettingsManager not yet touched.
-    if (p0BisectEquals("after_config_scope"))
-    {
-        p0StartupCk("RETURNING AFTER CONFIG SCOPE EXIT (bisect D)");
-        return true;
-    }
 
     // ====================================================================
     // Initialize Settings Manager for persistent preferences
@@ -4174,7 +4173,8 @@ DWORD WINAPI Win32IDE::deferredHeavyInitThreadProc(LPVOID param)
 #ifdef RAWRXD_P1_PRODUCT_RUNTIME_AUTHORITY
     P1PRA_ThreadStartWitness("deferred_heavy_init");
 #endif
-    DetachedThreadGuard _guard(self->m_activeDetachedThreads, self->m_shuttingDown);
+    DetachedThreadGuard _guard(self->m_activeDetachedThreads, self->m_shuttingDown,
+                               self->m_detachedThreadsMutex, self->m_detachedThreadsCv);
     if (_guard.cancelled) {
 #ifdef RAWRXD_P1_PRODUCT_RUNTIME_AUTHORITY
         P1PRA_ThreadStopWitness("deferred_heavy_init");
@@ -5050,8 +5050,12 @@ void Win32IDE::onDestroy()
 
     clearInferenceLayerProgressCallback();
 
-    // Signal ALL detached threads to stop touching 'this'
-    m_shuttingDown.store(true, std::memory_order_release);
+    // Signal ALL detached threads to stop touching 'this'.  Serialize with
+    // worker registration so the active count cannot increase afterwards.
+    {
+        std::lock_guard<std::mutex> lock(m_detachedThreadsMutex);
+        m_shuttingDown.store(true, std::memory_order_release);
+    }
 
     RawrXD::CommandTelemetry::CmdDiagBreadcrumb(-1, "onDestroy_BEFORE_watchdog");
     // Stop visibility watchdog thread first so it cannot race on HWND usage
@@ -5063,16 +5067,16 @@ void Win32IDE::onDestroy()
     m_inferenceStopRequested = true;
     m_planExecutionCancelled.store(true);
 
-    // Wait for all detached threads to notice the flag and exit (up to 3s).
-    // TODO: Replace polling with condition_variable + thread handle wait
-    for (int i = 0; i < 300 && m_activeDetachedThreads.load(std::memory_order_acquire) > 0; ++i)
+    // Wait for detached workers to notice the flag and exit (bounded 3s).
     {
-        Sleep(10);
+        std::unique_lock<std::mutex> lock(m_detachedThreadsMutex);
+        m_detachedThreadsCv.wait_for(lock, std::chrono::seconds(3), [this] {
+            return m_activeDetachedThreads.load(std::memory_order_acquire) == 0;
+        });
     }
     if (m_activeDetachedThreads.load(std::memory_order_acquire) > 0)
     {
         OutputDebugStringA("onDestroy: WARNING — detached threads still active after 3s\n");
-        Sleep(50);  // Reduced grace period
     }
     RawrXD::CommandTelemetry::CmdDiagBreadcrumb(-1, "onDestroy_AFTER_detached_wait");
 
@@ -5087,14 +5091,13 @@ void Win32IDE::onDestroy()
             RawrXD::CommandTelemetry::CmdDiagBreadcrumb(
                 -1, "onDestroy_PATHB_BODY_DONE_EXIT0");
             PostQuitMessage(0);
-            ::ExitProcess(0);
         }
     }
 
     // Invoked from WM_NCDESTROY: child HWNDs are already destroyed. Safe to free.
     stopLocalServer();
-    try { m_ggufLoader.reset(); } catch (...) {}
-    try { m_modelResolver.reset(); } catch (...) {}
+    try { m_ggufLoader.reset(); } catch (...) { LOG_ERROR("gguf loader reset failed during shutdown"); }
+    try { m_modelResolver.reset(); } catch (...) { LOG_ERROR("model resolver reset failed during shutdown"); }
     RawrXD::CommandTelemetry::CmdDiagBreadcrumb(-1, "onDestroy_AFTER_loader_reset");
     // JS hosts already detached in WM_DESTROY. Native FreeLibrary + API facade
     // shutdown only here (WM_NCDESTROY: children already destroyed).

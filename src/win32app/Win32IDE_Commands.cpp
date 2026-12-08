@@ -26,6 +26,9 @@ std::string buildEvidencePath(const char* filename, const char* fallback)
     char directory[32768]{};
     const DWORD length = GetEnvironmentVariableA("RAWRXD_LOG_DIR", directory, sizeof(directory));
     if (length && length < sizeof(directory)) return std::string(directory) + "\\" + filename;
+    char temp[MAX_PATH]{};
+    const DWORD tempLen = GetTempPathA(MAX_PATH, temp);
+    if (tempLen && tempLen < MAX_PATH) return std::string(temp) + filename;
     return fallback;
 }
 

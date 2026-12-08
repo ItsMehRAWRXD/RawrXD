@@ -16,13 +16,20 @@ bool CheckExtensionSignature(const std::string& extensionPath) {
     if (extensionPath.empty()) return false;
     WINTRUST_FILE_INFO file{};
     file.cbStruct = sizeof(file);
-    std::wstring wide(extensionPath.begin(), extensionPath.end());
+    std::wstring wide;
+    if (!extensionPath.empty()) {
+        const int n = MultiByteToWideChar(CP_UTF8, 0, extensionPath.c_str(), -1, nullptr, 0);
+        if (n > 0) {
+            wide.resize(static_cast<size_t>(n - 1));
+            MultiByteToWideChar(CP_UTF8, 0, extensionPath.c_str(), -1, &wide[0], n);
+        }
+    }
     file.pcwszFilePath = wide.c_str();
     GUID policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
     WINTRUST_DATA trust{};
     trust.cbStruct = sizeof(trust);
     trust.dwUIChoice = WTD_UI_NONE;
-    trust.fdwRevocationChecks = WTD_REVOKE_NONE;
+    trust.fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN;
     trust.dwUnionChoice = WTD_CHOICE_FILE;
     trust.pFile = &file;
     trust.dwStateAction = WTD_STATEACTION_VERIFY;

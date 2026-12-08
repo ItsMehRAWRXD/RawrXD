@@ -315,8 +315,8 @@ void Win32IDE::cmdRefreshSemanticTokens() {
     std::string uri = filePathToUri(m_currentFile);
 
     // Run in background thread
-    std::thread([this, uri]() {
-        auto result = lspSemanticTokensFull(uri);
+    spawnDetached([this, uri]() {
+                auto result = lspSemanticTokensFull(uri);
 
         if (result.valid) {
             auto legend = getSemanticTokensLegend(detectLanguageForFile(uriToFilePath(uri)));
@@ -328,7 +328,7 @@ void Win32IDE::cmdRefreshSemanticTokens() {
         } else {
             PostMessageA(m_hwndMain, WM_APP + 521, 0, 0);
         }
-    }).detach();
+    });
 
     appendToOutput("[SemanticTokens] Refreshing semantic tokens...", "General", OutputSeverity::Info);
 }

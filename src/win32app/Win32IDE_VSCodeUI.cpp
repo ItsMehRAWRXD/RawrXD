@@ -1,4 +1,4 @@
-﻿// Win32IDE_VSCodeUI.cpp - VS Code-like UI Components Implementation
+// Win32IDE_VSCodeUI.cpp - VS Code-like UI Components Implementation
 // Activity Bar, Secondary Sidebar, Panel (Terminal/Output/Problems/Debug Console), Enhanced Status Bar
 
 #include "Win32IDE.h"
@@ -12,16 +12,18 @@
 #include <vector>
 #include "QtLogCompat.h"
 
-// Heap-allocated strings retained by ListView/Tab controls (LVIF_TEXT / TCIF_TEXT
-// do not copy text; they retain the pointer).  Cleared when the owning items
-// are deleted or replaced.
-static std::vector<char*> g_panelStringHeap;
-static std::vector<char*> g_problemStringHeap;
+#include "Win32IDE_StringHeap.h"
 
-// ProblemStringHeap bundles file+msg heap allocations for a problems ListView
-// item so they can be freed together when the item is deleted/replaced.
-struct ProblemStringHeap { char* file; char* msg; };
-static std::vector<ProblemStringHeap*> g_problemHeapObjects;
+// RAII heaps for strings retained by ListView/Tab controls (LVIF_TEXT /
+// TCIF_TEXT do not copy text; they retain the pointer).  Each buffer is
+// individually heap-allocated at a stable address; the owning heap releases
+// them on clear()/destruction.
+static rawrxd::ide::CharHeap g_panelStringHeap;
+static rawrxd::ide::CharHeap g_problemStringHeap;
+
+// Bundles file+msg buffers for a problems ListView item (stable heap address
+// stored in lParam; released together).
+static std::vector<std::unique_ptr<rawrxd::ide::ProblemStringBundle>> g_problemHeapObjects;
 
 // Define GET_X_LPARAM and GET_Y_LPARAM if not available
 #ifndef GET_X_LPARAM
@@ -1214,13 +1216,10 @@ void Win32IDE::updatePanelContent()
         problemsTabText = oss.str();
     }
     
-    // Free previous panel tab text (TabCtrl_SetItem retains pszText).
-    for (auto* ptr : g_panelStringHeap) delete[] ptr;
+    // Release previous panel tab text (TabCtrl_SetItem retains pszText).
     g_panelStringHeap.clear();
-    
-    char* tabTextHeap = new char[problemsTabText.length() + 1];
-    strcpy_s(tabTextHeap, problemsTabText.length() + 1, problemsTabText.c_str());
-    g_panelStringHeap.push_back(tabTextHeap);
+
+    char* tabTextHeap = g_panelStringHeap.add(problemsTabText);
     
     TCITEMA tie = { TCIF_TEXT };
     tie.pszText = tabTextHeap;
@@ -1228,109 +1227,14 @@ void Win32IDE::updatePanelContent()
     SendMessageA(m_hwndPanelTabs, TCM_SETITEMA, 2, reinterpret_cast<LPARAM>(&tie));
 }
 
-#if 0 // DUP_addProblem BATCH17_DUP_DISABLE
-void Win32IDE::addProblem(const std::string& file, int line, int col, const std::string& msg, int severity)
-{
-    ProblemItem problem;
-    problem.file = file;
-    problem.line = line;
-    problem.column = col;
-    problem.message = msg;
-    problem.severity = severity;
-    m_problems.push_back(problem);
-    
-    // Update counts
-    if (severity == 0) m_errorCount++;
-    else if (severity == 1) m_warningCount++;
 
-    // Model always updates; ListView is optional until the panel HWND exists.
-    if (!m_hwndProblemsListView || !IsWindow(m_hwndProblemsListView)) {
-        updatePanelContent();
-        updateEnhancedStatusBar();
-        return;
-    }
-    
-    // Add to list view
-    LVITEMA lvi = { 0 };
-    lvi.mask = LVIF_TEXT | LVIF_PARAM;
-    lvi.iItem = static_cast<int>(m_problems.size() - 1);
-    
-    const char* severityStr = (severity == 0) ? "Error" : (severity == 1) ? "Warning" : "Info";
-    lvi.pszText = const_cast<char*>(severityStr);
-    lvi.lParam = reinterpret_cast<LPARAM>(new ProblemStringHeap{});
-    auto* problemHeap = reinterpret_cast<ProblemStringHeap*>(lvi.lParam);
-    problemHeap->file = new char[file.length() + 1];
-    strcpy_s(problemHeap->file, file.length() + 1, file.c_str());
-    problemHeap->msg = new char[msg.length() + 1];
-    strcpy_s(problemHeap->msg, msg.length() + 1, msg.c_str());
-    g_problemHeapObjects.push_back(problemHeap);
-    // ANSI insert: control is WC_LISTVIEWA, lvi is LVITEMA. See createPanel().
-    SendMessageA(m_hwndProblemsListView, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));
-    
-    // Set item text using direct SendMessage calls with ANSI structures
-    LVITEMA lviSet = { 0 };
-    lviSet.iSubItem = 1;
-    lviSet.pszText = problemHeap->msg;
-    lviSet.lParam = reinterpret_cast<LPARAM>(problemHeap);
-    SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&lviSet);
-    
-    lviSet.iSubItem = 2;
-    lviSet.pszText = problemHeap->file;
-    lviSet.lParam = reinterpret_cast<LPARAM>(problemHeap);
-    SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&lviSet);
-    
-    char lineStrBuf[32];
-    _snprintf_s(lineStrBuf, sizeof(lineStrBuf), _TRUNCATE, "%d", line);
-    char* lineHeap = new char[strlen(lineStrBuf) + 1];
-    strcpy_s(lineHeap, strlen(lineStrBuf) + 1, lineStrBuf);
-    g_problemStringHeap.push_back(lineHeap);
-    lviSet.iSubItem = 3;
-    lviSet.pszText = lineHeap;
-    lviSet.lParam = reinterpret_cast<LPARAM>(lineHeap);
-    SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&lviSet);
-    
-    // Surface Problems tab when real diagnostics arrive.
-    switchPanelTab(PanelTab::Problems);
-    updatePanelContent();
-    updateEnhancedStatusBar();
-}
-#endif // DUP_addProblem
-
-#if 0 // DUP_clearProblems BATCH17_DUP_DISABLE
-void Win32IDE::clearProblems()
-{
-    // Free heap-allocated problem strings before deleting items.
-    for (auto* heapObj : g_problemHeapObjects) {
-        delete[] heapObj->file;
-        delete[] heapObj->msg;
-        delete heapObj;
-    }
-    g_problemHeapObjects.clear();
-    for (auto* ptr : g_problemStringHeap) {
-        delete[] ptr;
-    }
-    g_problemStringHeap.clear();
-    m_problems.clear();
-    m_errorCount = 0;
-    m_warningCount = 0;
-    for (auto& pane : m_terminalPanes) {
-        pane.diagCarry.clear();
-    }
-    if (m_hwndProblemsListView) {
-        ListView_DeleteAllItems(m_hwndProblemsListView);
-    }
-    updatePanelContent();
-    updateEnhancedStatusBar();
-}
-#endif // DUP_clearProblems
 
 void cleanupVSCodeUIStrings()
 {
-    // Free VSCodeUI panel heap-allocated control strings on window destruction.
-    for (auto* ptr : g_panelStringHeap) delete[] ptr;
+    // Release VSCodeUI panel/problem control strings on window destruction.
     g_panelStringHeap.clear();
-    for (auto* ptr : g_problemStringHeap) delete[] ptr;
     g_problemStringHeap.clear();
+    g_problemHeapObjects.clear();
 }
 
 void Win32IDE::goToProblem(int index)
@@ -1823,9 +1727,7 @@ void Win32IDE::onESPEvent(const rawrxd::esp::Event& event)
     // Sequence number
     char seqBuf[32];
     std::snprintf(seqBuf, sizeof(seqBuf), "%llu", (unsigned long long)event.sequence);
-    char* seqHeap = new char[strlen(seqBuf) + 1];
-    strcpy_s(seqHeap, strlen(seqBuf) + 1, seqBuf);
-    g_panelStringHeap.push_back(seqHeap);
+    char* seqHeap = g_panelStringHeap.add(std::string(seqBuf));
     lvi.pszText = seqHeap;
     // ANSI insert: control is WC_LISTVIEWA, lvi is LVITEMA.
     SendMessageA(m_hwndESPList, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&lvi));

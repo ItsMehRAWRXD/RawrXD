@@ -3446,5 +3446,62 @@ private:
     void ensureNativeDebugBackend();
     bool launchNativeDebuggee();
     void applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap);
-    LRESULT handleNativeDebugState(WPARAM wParam, LPARAM lParam);
+    LRESULT handleNativeDebugState(WPARAM wParam, LPARAM lParam);
+
+    // Detached-worker lifecycle ownership.  Registration and shutdown flag
+    // transitions are serialized by m_detachedThreadsMutex so a worker can
+    // never increment the active count after shutdown has begun waiting.
+    std::atomic<bool> m_shuttingDown{false};
+    std::atomic<int> m_activeDetachedThreads{0};
+    std::mutex m_detachedThreadsMutex;
+    std::condition_variable m_detachedThreadsCv;
+
+    struct DetachedThreadGuard {
+        std::atomic<int>& counter;
+        std::mutex& mutex;
+        std::condition_variable& cv;
+        bool cancelled;
+
+        DetachedThreadGuard(std::atomic<int>& c, const std::atomic<bool>& shutting,
+                            std::mutex& m, std::condition_variable& v)
+            : counter(c), mutex(m), cv(v), cancelled(false) {
+            std::lock_guard<std::mutex> lock(mutex);
+            cancelled = shutting.load(std::memory_order_acquire);
+            counter.fetch_add(1, std::memory_order_acq_rel);
+        }
+        ~DetachedThreadGuard() {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                counter.fetch_sub(1, std::memory_order_acq_rel);
+            }
+            cv.notify_all();
+        }
+        DetachedThreadGuard(const DetachedThreadGuard&) = delete;
+        DetachedThreadGuard& operator=(const DetachedThreadGuard&) = delete;
+    };
+
+    bool isShuttingDown() const { return m_shuttingDown.load(std::memory_order_acquire); }
+
+    std::shared_ptr<DetachedThreadGuard> reserveDetachedWorker() {
+        return std::make_shared<DetachedThreadGuard>(
+            m_activeDetachedThreads, m_shuttingDown,
+            m_detachedThreadsMutex, m_detachedThreadsCv);
+    }
+
+    // Reserves ownership BEFORE creating the OS thread.  The reservation is
+    // captured by the thread and released exactly once on every exit path.
+    template <typename Fn>
+    bool spawnDetached(Fn&& fn) {
+        auto reservation = reserveDetachedWorker();
+        if (!reservation || reservation->cancelled) return false;
+        try {
+            std::thread([reservation, f = std::forward<Fn>(fn)]() mutable {
+                if (!reservation || reservation->cancelled) return;
+                f();
+            }).detach();
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
 };

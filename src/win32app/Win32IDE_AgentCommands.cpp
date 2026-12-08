@@ -217,8 +217,8 @@ void Win32IDE::onAgentStartLoop() {
     if (m_hwndMain) SetTimer(m_hwndMain, IDT_AGENT_THOUGHT, 250, nullptr);
     if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, TRUE);
     
-    std::thread([this, promptStr]() {
-        const bool ok = m_agenticBridge->StartAgentLoop(promptStr, 10);
+    spawnDetached([this, promptStr]() {
+                const bool ok = m_agenticBridge->StartAgentLoop(promptStr, 10);
         if (ok) {
             LOG_INFO("Agent loop completed successfully");
         } else {
@@ -226,7 +226,7 @@ void Win32IDE::onAgentStartLoop() {
         }
         PostMessageA(m_hwndMain, kRawrxdLegacyAgentComplete, ok ? 1 : 0,
                      (LPARAM)new std::string(ok ? "legacy agent loop finished" : "legacy agent loop failed"));
-    }).detach();
+    });
 }
 
 // Execute single agent command
@@ -263,8 +263,8 @@ void Win32IDE::onAgentExecuteCommand() {
         if (m_hwndMain) SetTimer(m_hwndMain, IDT_AGENT_THOUGHT, 250, nullptr);
         
         // Execute in background — tools route via dispatchAgentTool → ExecuteToolCall.
-        std::thread([this, command]() {
-            AgentResponse response = m_agenticBridge->ExecuteAgentCommand(command);
+        spawnDetached([this, command]() {
+                    AgentResponse response = m_agenticBridge->ExecuteAgentCommand(command);
             
             std::string output = "Agent Response:\n";
             output += "Type: " + std::to_string((int)response.type) + "\n";
@@ -281,7 +281,7 @@ void Win32IDE::onAgentExecuteCommand() {
             appendToOutput(output, "Output", OutputSeverity::Info);
             PostMessageA(m_hwndMain, kRawrxdLegacyAgentComplete, 1,
                          (LPARAM)new std::string(response.content.empty() ? "command finished" : response.content));
-        }).detach();
+        });
         
         // Clear input
         SetWindowTextW(m_hwndCopilotChatInput, L"");
@@ -290,170 +290,6 @@ void Win32IDE::onAgentExecuteCommand() {
     }
 }
 
-#if 0
-// Configure AI model (legacy nested modal implementation; retained for reference)
-void Win32IDE::onAgentConfigureModel() {
-    LOG_INFO("onAgentConfigureModel called");
-    
-    if (!m_agenticBridge) {
-        initializeAgenticBridge();
-    }
-    
-    if (!m_agenticBridge) {
-        return;
-    }
-    
-    // Retrieve available models from the local model service (fallback to defaults)
-    std::vector<std::string> availableModels;
-    try {
-        ModelConnection connection;
-        availableModels = connection.getAvailableModels();
-    } catch (...) {
-        availableModels.clear();
-    }
-
-    if (availableModels.empty()) {
-        availableModels = {
-            "bigdaddyg-personalized-agentic:latest",
-            "codestral:latest",
-            "llama3.3:latest"
-        };
-    }
-
-    // Ensure current model is present and pre-selected
-    const std::string currentModel = m_agenticBridge->GetCurrentModel();
-    if (std::find(availableModels.begin(), availableModels.end(), currentModel) == availableModels.end()) {
-        availableModels.insert(availableModels.begin(), currentModel);
-    }
-
-    // Create a lightweight modal selection dialog (no resource template required)
-    const int dlgWidth = 480;
-    const int dlgHeight = 240;
-    RECT parentRect{};
-    GetWindowRect(m_hwndMain, &parentRect);
-    HMONITOR monitor = MonitorFromWindow(m_hwndMain, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO monitorInfo{sizeof(monitorInfo)};
-    RECT workArea = parentRect;
-    if (monitor && GetMonitorInfoA(monitor, &monitorInfo)) {
-        workArea = monitorInfo.rcWork;
-    }
-    const int availableWidth = workArea.right - workArea.left;
-    const int availableHeight = workArea.bottom - workArea.top;
-    const int dlgX = (std::max)(workArea.left,
-        workArea.left + ((availableWidth - dlgWidth) / 2));
-    const int dlgY = (std::max)(workArea.top,
-        workArea.top + ((availableHeight - dlgHeight) / 2));
-
-    EnableWindow(m_hwndMain, FALSE);
-
-    HWND hwndDlg = CreateWindowExA(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT,
-        "STATIC", "Select Agent Model",
-        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE | WS_CLIPCHILDREN,
-        dlgX, dlgY, dlgWidth, dlgHeight, m_hwndMain, nullptr, m_hInstance, nullptr);
-
-    if (!hwndDlg) {
-        EnableWindow(m_hwndMain, TRUE);
-        MessageBoxA(m_hwndMain, "Failed to create model selection dialog", "Agent", MB_OK | MB_ICONERROR);
-        return;
-    }
-
-    HWND hwndPrompt = CreateWindowExA(0, "STATIC", "Choose an available model:",
-        WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP,
-        18, 14, dlgWidth - 36, 24, hwndDlg, nullptr, m_hInstance, nullptr);
-
-    HWND hwndCombo = CreateWindowExA(WS_EX_CLIENTEDGE, "COMBOBOX", "",
-        WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
-        18, 48, dlgWidth - 36, 112, hwndDlg,
-        reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), m_hInstance, nullptr);
-
-    int selectedIndex = 0;
-    for (size_t i = 0; i < availableModels.size(); ++i) {
-        const auto& model = availableModels[i];
-        SendMessageA(hwndCombo, CB_ADDSTRING, 0, (LPARAM)model.c_str());
-        if (model == currentModel) {
-            selectedIndex = static_cast<int>(i);
-        }
-    }
-    SendMessageA(hwndCombo, CB_SETCURSEL, selectedIndex, 0);
-    HFONT dialogFont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-    if (hwndPrompt) SendMessageA(hwndPrompt, WM_SETFONT,
-        reinterpret_cast<WPARAM>(dialogFont), TRUE);
-    SendMessageA(hwndCombo, WM_SETFONT, reinterpret_cast<WPARAM>(dialogFont), TRUE);
-
-    HWND hwndOk = CreateWindowExA(0, "BUTTON", "Use Model",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-        dlgWidth - 220, dlgHeight - 68, 96, 32, hwndDlg,
-        (HMENU)IDOK, m_hInstance, nullptr);
-    HWND hwndCancel = CreateWindowExA(0, "BUTTON", "Cancel",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-        dlgWidth - 114, dlgHeight - 68, 96, 32, hwndDlg,
-        (HMENU)IDCANCEL, m_hInstance, nullptr);
-    if (hwndOk) SendMessageA(hwndOk, WM_SETFONT,
-        reinterpret_cast<WPARAM>(dialogFont), TRUE);
-    if (hwndCancel) SendMessageA(hwndCancel, WM_SETFONT,
-        reinterpret_cast<WPARAM>(dialogFont), TRUE);
-
-    // The popup is owned by the IDE, but the main window is disabled while it
-    // is active.  Explicitly raise and focus it so it can never appear behind
-    // the disabled IDE and look like a frozen application.
-    SetWindowPos(hwndDlg, HWND_TOP, dlgX, dlgY, dlgWidth, dlgHeight,
-                 SWP_SHOWWINDOW);
-    SetForegroundWindow(hwndDlg);
-    SetActiveWindow(hwndDlg);
-    SetFocus(hwndCombo);
-
-    bool accepted = false;
-    std::string selectedModel = currentModel;
-
-    MSG msg{};
-    while (IsWindow(hwndDlg) && GetMessage(&msg, nullptr, 0, 0) > 0) {
-        // A STATIC-class popup has no dialog procedure of its own.  Handle
-        // close/escape here before dispatching so the disabled IDE is always
-        // released even when the user clicks the title-bar X or presses Esc.
-        if ((msg.message == WM_CLOSE && msg.hwnd == hwndDlg) ||
-            (msg.message == WM_SYSCOMMAND && msg.hwnd == hwndDlg &&
-             (msg.wParam & 0xFFF0u) == SC_CLOSE) ||
-            (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE &&
-             (msg.hwnd == hwndDlg || IsChild(hwndDlg, msg.hwnd)))) {
-            DestroyWindow(hwndDlg);
-            break;
-        }
-        if (msg.message == WM_COMMAND) {
-            const WORD cmdId = LOWORD(msg.wParam);
-            const WORD cmdCode = HIWORD(msg.wParam);
-            HWND sender = (HWND)msg.hwnd;
-
-            if (cmdId == IDOK && cmdCode == BN_CLICKED) {
-                int sel = (int)SendMessageA(hwndCombo, CB_GETCURSEL, 0, 0);
-                if (sel != CB_ERR) {
-                    char buffer[256] = {0};
-                    SendMessageA(hwndCombo, CB_GETLBTEXT, sel, (LPARAM)buffer);
-                    selectedModel = buffer;
-                    accepted = true;
-                }
-                DestroyWindow(hwndDlg);
-                break;
-            } else if (cmdId == IDCANCEL && cmdCode == BN_CLICKED) {
-                DestroyWindow(hwndDlg);
-                break;
-            }
-        }
-
-        TranslateMessage(&msg);
-        DispatchMessage(&msg);
-    }
-
-    EnableWindow(m_hwndMain, TRUE);
-    SetForegroundWindow(m_hwndMain);
-
-    if (accepted && !selectedModel.empty()) {
-        m_agenticBridge->SetModel(selectedModel);
-        appendToOutput(" Agent model set to: " + selectedModel + "\n", "Output", OutputSeverity::Info);
-        MessageBoxA(m_hwndMain, ("Model updated to: " + selectedModel).c_str(), "Agent Model", MB_OK | MB_ICONINFORMATION);
-    }
-}
-
-#endif
 
 LRESULT CALLBACK Win32IDE::AgentModelDialogProc(HWND hwnd, UINT message,
                                                  WPARAM wParam, LPARAM lParam)
@@ -921,14 +757,14 @@ void Win32IDE::onDeep2LoadModel() {
         appendToOutput(" Loading model: " + std::string(modelPath) + "\n", "Output", OutputSeverity::Info);
         
         // Run in background thread
-        std::thread([this, modelPath]() {
-            if (m_deep2Bridge->LoadModel(modelPath)) {
+        spawnDetached([this, modelPath]() {
+                    if (m_deep2Bridge->LoadModel(modelPath)) {
                 std::string info = m_deep2Bridge->GetModelInfo();
                 appendToOutput(" Model loaded successfully:\n" + info + "\n", "Output", OutputSeverity::Info);
             } else {
                 appendToOutput(" Failed to load model: " + std::string(modelPath) + "\n", "Errors", OutputSeverity::Error);
             }
-        }).detach();
+        });
     }
 }
 
@@ -964,8 +800,8 @@ void Win32IDE::onDeep2Generate() {
         SetWindowTextW(m_hwndCopilotChatInput, L"");
         
         // Stream generation in background
-        std::thread([this, prompt]() {
-            m_deep2Bridge->GenerateStream(prompt,
+        spawnDetached([this, prompt]() {
+                    m_deep2Bridge->GenerateStream(prompt,
                 [this](const std::string& token, bool isComplete) {
                     // This callback runs on the generation thread
                     // Post to UI thread for safe UI updates
@@ -982,7 +818,7 @@ void Win32IDE::onDeep2Generate() {
                 0.9f,  // topP
                 40     // topK
             );
-        }).detach();
+        });
     } else {
         MessageBoxA(m_hwndMain, "Copilot Chat input not available", "Deep2 Error", MB_OK | MB_ICONERROR);
     }

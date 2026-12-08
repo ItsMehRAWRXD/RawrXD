@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // Win32IDE_LSPClient.cpp — Phase 9A: LSP Client Bridge
 // ============================================================================
 // Minimal Language Server Protocol integration for three languages:
@@ -2420,78 +2420,6 @@ void Win32IDE::handleLSPStatusEndpoint(SOCKET client)
 //   Returns structured SemanticToken vector for the editor to apply highlighting.
 // ============================================================================
 
-#if 0 // DUP_lspSemanticTokensFull BATCH17_DUP_DISABLE
-Win32IDE::SemanticTokensResult Win32IDE::lspSemanticTokensFull(const std::string& uri)
-{
-    SemanticTokensResult resultOut;
-
-    LSPLanguage lang = detectLanguageForFile(uriToFilePath(uri));
-    if (lang >= LSPLanguage::Count || m_lspStatuses[(size_t)lang].state != LSPServerState::Running)
-    {
-        return resultOut;
-    }
-
-    // Check server capability for semantic tokens
-    nlohmann::json params;
-    params["textDocument"]["uri"] = uri;
-
-    int id = sendLSPRequest(lang, "textDocument/semanticTokens/full", params);
-    if (id < 0)
-        return resultOut;
-
-    nlohmann::json resp = readLSPResponse(lang, id, 10000);  // semantic tokens can be slow
-    if (!resp.contains("result") || resp["result"].is_null())
-        return resultOut;
-
-    const auto& result = resp["result"];
-    if (!result.contains("data") || !result["data"].is_array())
-        return resultOut;
-
-    const auto& data = result["data"];
-    if (data.size() % 5 != 0)
-    {
-        fprintf(stderr, "[LSP] Semantic tokens data array size not multiple of 5: %zu\n", data.size());
-        return resultOut;
-    }
-
-    // Decode the delta-encoded token stream
-    int currentLine = 0;
-    int currentChar = 0;
-
-    for (size_t i = 0; i + 4 < data.size(); i += 5)
-    {
-        int deltaLine = data[i].get<int>();
-        int deltaStartChar = data[i + 1].get<int>();
-        int length = data[i + 2].get<int>();
-        int tokenType = data[i + 3].get<int>();
-        int tokenModifiers = data[i + 4].get<int>();
-
-        if (deltaLine > 0)
-        {
-            currentLine += deltaLine;
-            currentChar = deltaStartChar;
-        }
-        else
-        {
-            currentChar += deltaStartChar;
-        }
-
-        SemanticToken tok;
-        tok.line = currentLine;
-        tok.character = currentChar;
-        tok.length = length;
-        tok.tokenType = tokenType;
-        tok.tokenModifiers = tokenModifiers;
-
-        resultOut.tokens.push_back(tok);
-    }
-
-    resultOut.valid = true;
-    fprintf(stderr, "[LSP] Semantic tokens: %zu tokens for %s\n",
-            resultOut.tokens.size(), uri.c_str());
-    return resultOut;
-}
-#endif // DUP_lspSemanticTokensFull
 
 void Win32IDE::handleLSPDiagnosticsEndpoint(SOCKET client)
 {
