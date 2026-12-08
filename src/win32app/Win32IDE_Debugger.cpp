@@ -1255,6 +1255,12 @@ std::vector<std::pair<uint32_t, std::string>> Win32IDE::getDebugThreads() const
 // Public debugger API used by DAP and command routing.
 void Win32IDE::startDebugging()
 {
+    appendToOutput("[Debug] startDebugging\n", "Debug", OutputSeverity::Info);
+    // Reveal the debugger panel now that a session is starting (moved from
+    // Win32IDE_LinkGapHelpers.cpp, whose duplicate definition was LNK2005).
+    if (m_hwndDebuggerContainer && IsWindow(m_hwndDebuggerContainer)) {
+        ShowWindow(m_hwndDebuggerContainer, SW_SHOW);
+    }
     ensureNativeDebugBackend();
     if (m_debuggerAttached || m_debuggingActive) return;
     attachDebugger();

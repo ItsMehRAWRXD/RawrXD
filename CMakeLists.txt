@@ -3852,7 +3852,9 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         # keep the policy definition in the same library so consumers do not need
         # executable-specific symbol injection.
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        # reap_weight_eight.asm is added below as an explicit ml64 object: as a
+        # genex-conditioned ASM_MASM source it was never assembled by the Visual
+        # Studio generator (B282: LNK2019 ReapWeightProjection in CLI-V2/IDE).
         src/deep2/QuantKernelRegistry.cpp
         # QuantKernelRegistry's real fallback/registration owners live in the
         # shared Deep2 asm_stubs translation unit.  Keep this dependency on
@@ -3878,6 +3880,21 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
     endif()
     if(TARGET deep2_entropy_decode_shader)
         add_dependencies(rawrxd_gpu_compute deep2_entropy_decode_shader)
+    endif()
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        if(NOT CMAKE_ASM_MASM_COMPILER)
+            message(FATAL_ERROR "MASM assembler (ml64) not found -- reap_weight_eight.asm is required by quant_dot_dispatch.cpp")
+        endif()
+        set(_reap_weight_obj ${CMAKE_CURRENT_BINARY_DIR}/reap_masm/reap_weight_eight.obj)
+        add_custom_command(
+            OUTPUT ${_reap_weight_obj}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/reap_masm
+            COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Fo${_reap_weight_obj} ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            DEPENDS ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            VERBATIM
+            COMMENT "Assembling reap_weight_eight.asm with ml64"
+        )
+        target_sources(rawrxd_gpu_compute PRIVATE ${_reap_weight_obj})
     endif()
     target_include_directories(rawrxd_gpu_compute PUBLIC
         ${CMAKE_SOURCE_DIR}
