@@ -44,3 +44,4 @@ src/engine/react_ide_generator.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2
 tools/test_extension_entry_policy.cpp	104df3bb16b337ae0c766831ac2d6d19cd571330	blob	2026-11-05	test(extensions): 15-case portable production entry containment smoke including symlink escape
 tools/test_extension_manifest_policy.cpp	7e19f833cac9ed1b36e42c35202e8f6596444877	blob	2026-11-05	test(extensions): correct literal newline and UTF-8 negative fixture
 tools/test_extension_signature_policy.cpp	ab7140c924e65d366d883e36295af553036aebfe	blob	2026-11-05	test(extensions): correct newline fixture and output formatting
+tools/test_fake_model_registry_e2e.cpp	c10ad6abbde74b64cb64f60c121715d6cb0f1b21	blob	2026-11-05	test(agent): reject malformed and duplicate tool frames in fake-model smoke (blob 522e1ff53; line 54 compile fix only, see docs/b282/README_p86_registry_parser.md)
