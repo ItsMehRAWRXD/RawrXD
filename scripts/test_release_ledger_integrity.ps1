@@ -7,6 +7,9 @@ $count = 0
 function Assert-Exit([string]$Script,[string[]]$ArgsList,[int]$Expected,[string]$Name) {
     $null = & $hostExe -NoProfile -File (Join-Path $repo $Script) @ArgsList
     if ($LASTEXITCODE -ne $Expected) { throw "$Name expected $Expected got $LASTEXITCODE" }
+    # The expected exit (including a negative control's nonzero) is now asserted;
+    # clear it so it cannot leak as this script's own result. Real failures throw above.
+    $global:LASTEXITCODE = 0
     $script:count++
 }
 function Write-Json([string]$Path,$Object) {
