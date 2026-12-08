@@ -40,6 +40,23 @@ jobs:
           $env:PATH += ";C:\Program Files\NASM"
 
 
+      # The IDE links Deep2 (deep2_engine_lib -> rawrxd_gpu_compute -> Vulkan::Vulkan),
+      # so the Vulkan SDK headers/loader are a build dependency of the product.
+      # Same installer and options as build.yml / native-ide-build-smoke.yml.
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
+
+      - name: Verify Vulkan SDK (fail closed)
+        shell: pwsh
+        run: |
+          if (-not $env:VULKAN_SDK) { throw "VULKAN_SDK not set after SDK install" }
+          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+
       - name: Clean build folder
         shell: pwsh
         run: |
@@ -49,7 +66,7 @@ jobs:
           }
 
       - name: Build Win32 IDE
-        run: .\scripts\build.ps1 -Config Release -A x64 -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DGGML_VULKAN=OFF
+        run: .\scripts\build.ps1 -Config Release -A x64 -DENABLE_VULKAN=ON -DRAWRXD_REQUIRE_PRODUCT_DEPS=ON -DGGML_VULKAN=ON
 
       - name: Set up Python
         uses: actions/setup-python@v5
