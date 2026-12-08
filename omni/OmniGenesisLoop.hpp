@@ -40,7 +40,8 @@ public:
     };
 
     // Initialization
-    static void Init(const Config& config = Config{});
+    static void Init(const Config& config);
+    static void Init() { Init(Config{}); }
     static void Shutdown();
     static bool IsInitialized();
     static bool IsRunning();
