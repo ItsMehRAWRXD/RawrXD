@@ -1,0 +1,147 @@
+status	header	line	scope	name	signature
+UNDEFINED_REFERENCED	src/deep2/ElasticResidencyManager.hpp	308	Deep2::ElasticResidencyManager	ElasticResidencyManager	()
+UNDEFINED_REFERENCED	src/deep2/K2TensorResidencyBridge.hpp	52	Deep2	K2Fabric_TryGetDeviceAddress	(const char * name,size_t bytes,uint64_t & devAddr,bool triggerMigrate=true)
+UNDEFINED_REFERENCED	src/deep2/K2TensorResidencyBridge.hpp	57	Deep2	K2Fabric_ReleaseLease	(const char * name)
+UNDEFINED_REFERENCED	src/deep2/ResidencyLease.hpp	51	Deep2::ResidencyLease	Acquire	(ResidencyManager & manager,const std::string & tensorName,size_t expectedBytes)
+UNDEFINED_REFERENCED	src/deep2/ResidencyLease.hpp	57	Deep2::ResidencyLease	IsValid	() const
+UNDEFINED_REFERENCED	src/deep2/ResidencyLease.hpp	84	Deep2::ResidencyLease	Release	()
+UNDEFINED_REFERENCED	src/deep2/ResidencyLease.hpp	87	Deep2::ResidencyLease	Invalidate	()
+UNDEFINED_REFERENCED	src/deep2/ResidencyLease.hpp	91	Deep2::ResidencyLease	Print	() const
+UNDEFINED_REFERENCED	src/deep2/ResidencyLease.hpp	115	Deep2::ResidencyLease	Reset	()
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	41	Deep2	K2Fabric_Init	(std::shared_ptr<rawramxd::RawRamXDFabric> fabric)
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	45	Deep2	K2Fabric_RegisterWeight	(const char * name,size_t bytes,const void * initialData)
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	60	Deep2	K2Fabric_ResetCounters	()
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	63	Deep2	K2Fabric_GetCounters	()
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	66	Deep2	K2Fabric_EmitCounters	(FILE * f)
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	69	Deep2	K2Fabric_Available	()
+UNDEFINED_UNREFERENCED	src/deep2/K2TensorResidencyBridge.hpp	72	Deep2	K2Fabric_Shutdown	()
+UNDEFINED_UNREFERENCED	src/deep2/ResidencyLease.hpp	90	Deep2::ResidencyLease	StateString	() const
+UNDEFINED_UNREFERENCED	src/deep2/ResidencyLease.hpp	116	Deep2::ResidencyLease	MoveFrom	(ResidencyLease && other)
+UNDEFINED_UNREFERENCED	src/deep2/ResidencyManager.hpp	350	Deep2::ResidencyManager	InvokeCounterCallbacks	()
+DEFINED	src/deep2/ElasticResidencyManager.hpp	309	Deep2::ElasticResidencyManager	~ElasticResidencyManager	()
+DEFINED	src/deep2/ElasticResidencyManager.hpp	316	Deep2::ElasticResidencyManager	Initialize	(const ElasticResidencyConfig & config)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	317	Deep2::ElasticResidencyManager	Shutdown	()
+DEFINED	src/deep2/ElasticResidencyManager.hpp	321	Deep2::ElasticResidencyManager	RegisterTensor	(const std::string & name,uint32_t layerIndex,uint32_t expertIndex,size_t fileOffset,size_t compressedBytes,TensorFormat nativeFormat,const void * sourceData=nullptr,uint32_t shardId=0)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	331	Deep2::ElasticResidencyManager	SetPhysicalBackend	(vwa::IPhysicalBackend * backend)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	340	Deep2::ElasticResidencyManager	SetPlannedPlacement	(const std::string & name,int plannedGpu,bool pinned)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	341	Deep2::ElasticResidencyManager	ListTensorNames	() const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	342	Deep2::ElasticResidencyManager	GetPlannedGpu	(const std::string & name) const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	345	Deep2::ElasticResidencyManager	GetTensorState	(const std::string & name) const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	346	Deep2::ElasticResidencyManager	IsTensorReadyForCompute	(const std::string & name) const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	371	Deep2::ElasticResidencyManager	AcquireTensor	(const std::string & name,uint32_t priority,uint64_t deadlineTicks,ResidencyHandle & outHandle)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	378	Deep2::ElasticResidencyManager	ReleaseTensor	(const std::string & name)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	385	Deep2::ElasticResidencyManager	ReleaseTensorLease	(const std::string & name,uint32_t generation)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	390	Deep2::ElasticResidencyManager	ValidateLease	(const std::string & name,uint32_t generation) const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	395	Deep2::ElasticResidencyManager	IsLeasePinned	(const std::string & name) const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	399	Deep2::ElasticResidencyManager	AcquireRange	(const RangeRequest & request,RangeHandle & out)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	400	Deep2::ElasticResidencyManager	ReleaseRange	(uint64_t leaseId)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	403	Deep2::ElasticResidencyManager	AcquireForCpu	(const std::string & name,TensorFormat desiredFormat)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	404	Deep2::ElasticResidencyManager	ReleaseFromCpu	(const std::string & name)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	405	Deep2::ElasticResidencyManager	PrefetchForCpu	(const std::string & name,uint32_t targetLayer)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	406	Deep2::ElasticResidencyManager	PrefetchToGpu	(const std::string & name,uint32_t targetLayer)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	409	Deep2::ElasticResidencyManager	EnqueueUnifiedAsyncMove	(const std::string & name,uint32_t priority)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	410	Deep2::ElasticResidencyManager	WaitHotReady	(const std::string & name,uint32_t timeoutMs)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	411	Deep2::ElasticResidencyManager	BindForGpuCompute	(const std::string & name)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	412	Deep2::ElasticResidencyManager	UnbindFromGpuCompute	(const std::string & name)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	416	Deep2::ElasticResidencyManager	SetExpertPredictor	(std::shared_ptr<IExpertPredictor> predictor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	419	Deep2::ElasticResidencyManager	PredictLayerNeeds	(uint32_t nextLayer,const void * routerHiddenState,size_t hiddenDim)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	424	Deep2::ElasticResidencyManager	PrefetchExperts	(uint32_t layer,const uint32_t * expertIds,size_t expertCount)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	429	Deep2::ElasticResidencyManager	PrefetchHitRatePct	() const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	432	Deep2::ElasticResidencyManager	EvictLeastRecentlyUsed	(size_t bytesNeeded)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	433	Deep2::ElasticResidencyManager	EvictAllHot	()
+DEFINED	src/deep2/ElasticResidencyManager.hpp	437	Deep2::ElasticResidencyManager	PrintTelemetry	() const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	440	Deep2::ElasticResidencyManager	ApplyDynamicCaps	(const ElasticResidencyConfig & caps)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	448	Deep2::ElasticResidencyManager	SchedulerThreadBody	()
+DEFINED	src/deep2/ElasticResidencyManager.hpp	454	Deep2::ElasticResidencyManager	TryTransition	(const std::string & name,ResidencyState expected,ResidencyState desired)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	463	Deep2::ElasticResidencyManager	TryTransitionLocked	(ElasticResidentTensor & t,ResidencyState expected,ResidencyState desired)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	471	Deep2::ElasticResidencyManager	AdvanceGeneration	(ElasticResidentTensor & t)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	480	Deep2::ElasticResidencyManager	TakeLeaseAtomic	(const std::shared_ptr<ElasticResidentTensor> & t,ResidencyState expected,ResidencyHandle & outHandle)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	485	Deep2::ElasticResidencyManager	ExecuteNvmeToRam	(ElasticResidentTensor & tensor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	486	Deep2::ElasticResidencyManager	ExecuteDequantStage	(ElasticResidentTensor & tensor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	487	Deep2::ElasticResidencyManager	ExecuteRamToVram	(ElasticResidentTensor & tensor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	488	Deep2::ElasticResidencyManager	ExecuteVramToRam	(ElasticResidentTensor & tensor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	489	Deep2::ElasticResidencyManager	ExecuteFreeStaged	(ElasticResidentTensor & tensor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	490	Deep2::ElasticResidencyManager	ExecuteUnifiedAsyncMove	(ElasticResidentTensor & tensor)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	493	Deep2::ElasticResidencyManager	ReserveWarmCompressed	(size_t bytes)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	494	Deep2::ElasticResidencyManager	ReserveWarmStaged	(size_t bytes)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	495	Deep2::ElasticResidencyManager	ReserveHot	(size_t bytes)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	496	Deep2::ElasticResidencyManager	ReleaseWarmCompressed	(size_t bytes)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	497	Deep2::ElasticResidencyManager	ReleaseWarmStaged	(size_t bytes)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	498	Deep2::ElasticResidencyManager	ReleaseHot	(size_t bytes)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	502	Deep2::ElasticResidencyManager	FindTensor	(const std::string & name)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	503	Deep2::ElasticResidencyManager	FindTensor	(const std::string & name) const
+DEFINED	src/deep2/ElasticResidencyManager.hpp	504	Deep2::ElasticResidencyManager	EnqueueRequest	(TransferRequest::Type type,const std::string & name,uint32_t priority)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	513	Deep2::ElasticResidencyManager	EnqueueLatchGatedPrefetch	(const std::string & name,uint32_t priority)
+DEFINED	src/deep2/ElasticResidencyManager.hpp	516	Deep2::ElasticResidencyManager	AccountGhostAccess	(const std::string & name,uint32_t layerIndex)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	53	Deep2::MoEExpertResidencyPlace	Reset	()
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	54	Deep2::MoEExpertResidencyPlace	SetBudget	(uint64_t budgetBytes,uint64_t expertBytes)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	55	Deep2::MoEExpertResidencyPlace	SetStickCount	(uint32_t sticks)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	56	Deep2::MoEExpertResidencyPlace	SetProbe	(MoEPlaceProbeFn fn,void * ctx)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	62	Deep2::MoEExpertResidencyPlace	Place	(int layer,const MoEPlaceIn * in,uint32_t n,uint64_t identity=0)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	66	Deep2::MoEExpertResidencyPlace	MarkHot	(int layer,int expert,uint32_t stick,uint64_t bytes,uint64_t identity=0)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	68	Deep2::MoEExpertResidencyPlace	MarkCold	(int layer,int expert,uint64_t identity=0)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	69	Deep2::MoEExpertResidencyPlace	IsHot	(int layer,int expert,uint64_t identity=0) const
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	70	Deep2::MoEExpertResidencyPlace	HotStick	(int layer,int expert,uint64_t identity=0) const
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	73	Deep2::MoEExpertResidencyPlace	EmitTrace	(FILE * f) const
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	79	Deep2::MoEExpertResidencyPlace	SetTransformedBudget	(uint64_t b)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	80	Deep2::MoEExpertResidencyPlace	AcquireTransformed	(uint64_t identity,uint64_t bytes,void * handle,uint64_t * outGeneration)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	82	Deep2::MoEExpertResidencyPlace	ReleaseTransformed	(uint64_t identity)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	83	Deep2::MoEExpertResidencyPlace	SetTransformedPinned	(uint64_t identity,bool pinned)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	107	Deep2::MoEExpertResidencyPlace	FindHot	(int layer,int expert,uint64_t identity) const
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	108	Deep2::MoEExpertResidencyPlace	Touch	(int idx)
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	109	Deep2::MoEExpertResidencyPlace	EvictOne	()
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	125	Deep2::MoEExpertResidencyPlace	FindOwn	(uint64_t identity) const
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	126	Deep2::MoEExpertResidencyPlace	EvictOwnOne	()
+DEFINED	src/deep2/MoEExpertResidencyPlace.hpp	129	Deep2	MoEPlaceGlobal	()
+DEFINED	src/deep2/ResidencyLease.hpp	45	Deep2::ResidencyLease	ResidencyLease	(ResidencyLease && other)
+DEFINED	src/deep2/ResidencyLease.hpp	46	Deep2::ResidencyLease	operator =	(ResidencyLease && other)
+DEFINED	src/deep2/ResidencyManager.hpp	44	Deep2::ResidencyLease	ResidencyLease	(ResidencyManager * mgr,std::string name,void * data,size_t bytes,uint64_t generation)
+DEFINED	src/deep2/ResidencyManager.hpp	46	Deep2::ResidencyLease	~ResidencyLease	()
+DEFINED	src/deep2/ResidencyManager.hpp	49	Deep2::ResidencyLease	ResidencyLease	(ResidencyLease && other)
+DEFINED	src/deep2/ResidencyManager.hpp	50	Deep2::ResidencyLease	operator =	(ResidencyLease && other)
+DEFINED	src/deep2/ResidencyManager.hpp	60	Deep2::ResidencyLease	release	()
+DEFINED	src/deep2/ResidencyManager.hpp	139	Deep2::ResidencyManager	~ResidencyManager	()
+DEFINED	src/deep2/ResidencyManager.hpp	146	Deep2::ResidencyManager	Initialize	(const ResidencyConfig & config)
+DEFINED	src/deep2/ResidencyManager.hpp	150	Deep2::ResidencyManager	Shutdown	()
+DEFINED	src/deep2/ResidencyManager.hpp	153	Deep2::ResidencyManager	Reset	()
+DEFINED	src/deep2/ResidencyManager.hpp	157	Deep2::ResidencyManager	RegisterTensor	(const std::string & name,size_t fileOffset,size_t tensorBytes,const void * sourceData,uint32_t shardId=0)
+DEFINED	src/deep2/ResidencyManager.hpp	163	Deep2::ResidencyManager	RegisterOwnedTensor	(const std::string & name,size_t fileOffset,size_t tensorBytes,std::shared_ptr<const void> source,uint32_t shardId=0)
+DEFINED	src/deep2/ResidencyManager.hpp	169	Deep2::ResidencyManager	RegisterFileTensor	(const std::string & name,const std::string & path,size_t fileOffset,size_t tensorBytes,uint32_t shardId=0)
+DEFINED	src/deep2/ResidencyManager.hpp	173	Deep2::ResidencyManager	UnregisterTensor	(const std::string & name)
+DEFINED	src/deep2/ResidencyManager.hpp	178	Deep2::ResidencyManager	AcquireTensor	(const std::string & name,void * & outData,size_t & outBytes,uint64_t & outGeneration)
+DEFINED	src/deep2/ResidencyManager.hpp	184	Deep2::ResidencyManager	AcquireLease	(const std::string & name)
+DEFINED	src/deep2/ResidencyManager.hpp	188	Deep2::ResidencyManager	AcquireAsync	(const std::string & name)
+DEFINED	src/deep2/ResidencyManager.hpp	191	Deep2::ResidencyManager	PrefetchAsync	(const std::string & name)
+DEFINED	src/deep2/ResidencyManager.hpp	193	Deep2::ResidencyManager	CancelQueuedAsync	()
+DEFINED	src/deep2/ResidencyManager.hpp	195	Deep2::ResidencyManager	GetPendingAsyncCount	()
+DEFINED	src/deep2/ResidencyManager.hpp	199	Deep2::ResidencyManager	ReleaseTensor	(const std::string & name)
+DEFINED	src/deep2/ResidencyManager.hpp	201	Deep2::ResidencyManager	ReleaseTensor	(const std::string & name,uint64_t generation)
+DEFINED	src/deep2/ResidencyManager.hpp	205	Deep2::ResidencyManager	ValidateLease	(const std::string & name,uint64_t generation) const
+DEFINED	src/deep2/ResidencyManager.hpp	210	Deep2::ResidencyManager	EvictTensor	(const std::string & name)
+DEFINED	src/deep2/ResidencyManager.hpp	213	Deep2::ResidencyManager	EvictToMakeRoom	(size_t needBytes)
+DEFINED	src/deep2/ResidencyManager.hpp	223	Deep2::ResidencyManager	GetActiveLeaseCount	() const
+DEFINED	src/deep2/ResidencyManager.hpp	224	Deep2::ResidencyManager	GetRegisteredTensorCount	() const
+DEFINED	src/deep2/ResidencyManager.hpp	225	Deep2::ResidencyManager	GetRegisteredBytes	() const
+DEFINED	src/deep2/ResidencyManager.hpp	226	Deep2::ResidencyManager	GetOpenBackingFileCount	() const
+DEFINED	src/deep2/ResidencyManager.hpp	260	Deep2::ResidencyManager	GetTensorState	(const std::string & name) const
+DEFINED	src/deep2/ResidencyManager.hpp	263	Deep2::ResidencyManager	PrintStats	() const
+DEFINED	src/deep2/ResidencyManager.hpp	264	Deep2::ResidencyManager	DumpResidentTensors	() const
+DEFINED	src/deep2/ResidencyManager.hpp	267	Deep2::ResidencyManager	SetCounterCallbacks	(std::function<void (size_t)> onAcquire,std::function<void (size_t)> onRelease,std::function<void (size_t)> onMap,std::function<void (size_t)> onUnmap,std::function<void (size_t)> onEvict,std::function<void ()> onStaleLease,std::function<void ()> onResidencyError)
+DEFINED	src/deep2/ResidencyManager.hpp	323	Deep2::ResidencyManager	StopPrefetch	()
+DEFINED	src/deep2/ResidencyManager.hpp	334	Deep2::ResidencyManager	RegisterTensorImpl	(const std::string & name,size_t fileOffset,size_t tensorBytes,const void * sourceData,uint32_t shardId,std::shared_ptr<const void> sourceOwner)
+DEFINED	src/deep2/ResidencyManager.hpp	337	Deep2::ResidencyManager	AcquireTensorImpl	(const std::string & name,void * & outData,size_t & outBytes,uint64_t & outGeneration,std::optional<uint64_t> epoch)
+DEFINED	src/deep2/ResidencyManager.hpp	339	Deep2::ResidencyManager	AcquireLeaseForEpoch	(const std::string & name,uint64_t epoch)
+DEFINED	src/deep2/ResidencyManager.hpp	340	Deep2::ResidencyManager	ReleaseTensorImpl	(const std::string & name,std::optional<uint64_t> generation)
+DEFINED	src/deep2/ResidencyManager.hpp	343	Deep2::ResidencyManager	EvictToMakeRoomLocked	(size_t needBytes,DeferredResidencyCallbacks & observers)
+DEFINED	src/deep2/ResidencyManager.hpp	344	Deep2::ResidencyManager	MapTensor	(const std::string & name,ResidentTensor & entry)
+DEFINED	src/deep2/ResidencyManager.hpp	345	Deep2::ResidencyManager	UnmapTensor	(const std::string & name,ResidentTensor & entry)
+DEFINED	src/deep2/ResidencyManager.hpp	346	Deep2::ResidencyManager	RemapTensor	(const std::string & name,ResidentTensor & entry)
+DEFINED	src/deep2/ResidencyManager.hpp	347	Deep2::ResidencyManager	AlignedSize	(size_t bytes) const
+DEFINED	src/deep2/ResidencyManager.hpp	348	Deep2::ResidencyManager	AlignedOffset	(size_t offset) const
+DEFINED	src/deep2/ResidencyManager.hpp	349	Deep2::ResidencyManager	UpdatePeakBytes	()
+DEFINED	src/deep2/ResidencyTrace.hpp	15		TraceInit	(const char * filename)
+DEFINED	src/deep2/ResidencyTrace.hpp	18		TraceShutdown	(void)
+DEFINED	src/deep2/ResidencyTrace.hpp	23		TraceBegin	(uint32_t token,uint32_t layer,uint32_t tensorId,uint64_t sizeBytes,uint32_t sourceTier,uint32_t requestedTier)
+DEFINED	src/deep2/ResidencyTrace.hpp	33		TraceSetDestination	(ResidencyEvent * ev,uint32_t actualTier,uint64_t cpuAddress,uint64_t vkBuffer,uint64_t vkMemory,uint32_t memoryType,uint32_t heapIndex)
+DEFINED	src/deep2/ResidencyTrace.hpp	44		TraceComplete	(ResidencyEvent * ev,uint64_t fence,uint64_t queue,int success)
+DEFINED	src/deep2/ResidencyTrace.hpp	47		TraceFlush	(void)

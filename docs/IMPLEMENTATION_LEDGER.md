@@ -325,3 +325,40 @@ Work branch `wip/b287` (from `8722c263`), merged no-ff into
 | M13 | `rawr_reap_runtime_plan` | NOT RUN | needs `deep2_engine_lib` (B288-M11) |
 | M14 | Real-model REAPSELF reconstruction, GPU entropy decode | NOT RUN | no model or GPU |
 | M15 | MSVC build of `rawr-reap` | UNVERIFIED | Windows CI only |
+
+## B290 — Win32IDE transplant (path checkout from `work/v0-first-divergence`)
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Path-checkout 314 `src/win32app/Win32IDE_*` files missing from consolidation (309 C++ + 5 asm) from `889e2b249a` | DONE | `921e105d33`; 314/314 blob hashes equal source; 0 conflict markers; `.bak_orig`/`.g_ui_excluded` excluded; `docs/consolidation/b290/win32ide_transplant_314.tsv` |
+| M02 | No merge of `work/v0-first-divergence` | DONE | path checkout only; branch not an ancestor |
+| M03 | Transplant not added to any target | DONE | no CMake change in `921e105d33`; only includer of the one header whose basename collides (`Win32IDE_AgenticIntegration.h`) is the transplanted .cpp itself |
+| M04 | Per-file mingw syntax triage of the 314 | RECORDED | 72 PASS, 101 MISSING_HEADER, 81 ERROR, 55 headers, 5 asm; 4 flagged stub (tsv column) |
+| M05 | v0 `RawrXD-Win32IDE` target dependency closure | BLOCKED | needs 577 sources absent here (563 exist on v0, incl. 70 deep2 + 171 src/core): `docs/consolidation/b290/v0_win32ide_target_missing_deps_577.tsv`; also option-name clash `RAWRXD_BUILD_WIN32IDE` (OFF on v0, ON for Native here) |
+| M06 | Expanded `RawrXD-Win32IDE` target enabled | NOT DONE | blocked by M05; enabling it would add a second owner for Win32IDE symbols already owned by Native |
+| M07 | Baseline Native Win32IDE units | RECORDED | 121 units, 115 mingw syntax PASS before B291 |
+| M08 | Merge into consolidation | DONE | `b00b6f5718` (no-ff, with B291-M01..M07) |
+| M09 | Linux verify after merge | PASS | see B291-M11 |
+| M10–M15 | MSVC build / run of transplanted IDE code | UNVERIFIED | Windows CI only; not in any target |
+
+## B291 — IDE + Deep2 target-level declared-vs-defined audit
+
+Evidence: `docs/consolidation/evidence/b291/` (README.md, SHA256SUMS). Tools: `tools/consolidation/`.
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | win32app placeholder `::GGUFLoader` (Load() returned false, never implemented on any ref) → forward to real `RawrXD::GGUFLoader`; AgentExecutor loads via Open/ParseHeader/ParseMetadata/BuildTensorIndex | DONE | `49bc0e40de` |
+| M02 | Real compile errors found by Native cross-compile: DAPServer notify* undeclared (C2039 class), BreakpointManagerPanel `<cstdint>`, DebugWatchFormat incomplete type (from `f3e3f0ad48`), NSDMI default args | FIXED | `e37f5bed65` |
+| M03 | Duplicate definitions `Win32IDE::setBreakpoint(const std::string&,int)` / `Win32IDE::startDebugging()` in Win32IDE_Debugger.cpp and Win32IDE_LinkGapHelpers.cpp (both in Native; LNK2005) | FIXED | `3823762738`; Debugger.cpp single owner |
+| M04 | Duplicate MedusaDecoder implementation (engine_subsystems.cpp vs MedusaDecoder.cpp, both in deep2_engine_lib) | FIXED | `4b665dfafb` |
+| M05 | `Deep2::future::EmitExec` unresolved (callers in deep2_engine_lib); lib listed reduced `FutureConsumerSpace.cpp` (6cdb628456) instead of original split `FutureConsumer_*.cpp` (89b8a13698) | FIXED | `0862185c10`; 7 split TUs listed, filler ConsumerCount (counter never incremented) removed |
+| M06 | `Deep2::transformMoEGGUF` unresolved (ReapPhysicalReduceExport.cpp in lib) | FIXED | `fab38f7810` |
+| M07 | `ResidencyManager::InvokeCounterCallbacks` declared, never defined on any ref (`git log --all -S`) | FIXED | `6296a5d667`; ResidencyManager.hpp 38 names / 38 defined (`dda_residency.tsv`). The 16 methods reported lost on the PC are all present. `04be584d` is not in the mirror or any remote ref |
+| M08 | Merge wip/b290 | DONE | `b00b6f5718`, pushed |
+| M09 | Merge `origin/reconcile/ncert-linkage` (12 IDE commits incl. `cb56b83663` 44 sidebar methods recovered) | DONE | `945a2d32d3`; conflicts resolved as in commit message |
+| M10 | StaleProcessScanner GCC default-arg | FIXED | `35f08991fd` |
+| M11 | Linux verify @ `35f08991fd` | PASS (same as B289 baseline) | VK OFF 80 run/78 pass/2 skipped/0 fail; VK ON 84 run/78 pass, `deep2_argmax_fixtures`/`deep2_vulkan_matvec_fixtures` FAIL (no GPU), `deep2_vulkan_gdn_dispatch`/`rawr_reap_runtime_plan` NOT RUN (need deep2_engine_lib); TESTS=ON 87/87 (85 pass, 2 skipped); closure_wave 32/32; thermal exit 0 (`linux_verify_status.log`, `ctest_*.log`) |
+| M12 | Native full mingw link (391 objects + ggml) | RECORDED | 0 multiple definitions; 101 unresolved, all environment (65 Vulkan loader, 32 MASM, 2 ggml-vulkan, `_dupenv_s`, `_exception_code`); 0 project C++ symbols |
+| M13 | Declared-not-defined in target headers | RECORDED, NOT CLOSED | 335 prototypes in 479 included headers have no body and are uncalled (`target_decl_audit_native.tsv`); top: Win32IDE.h 71, core/model_memory_hotpatch.hpp 51, deep2/GGMLBackend.hpp 31, HotPatcherSafety.hpp 24, HotPatcher.hpp 23, ollama_blob_parser.h 22, Deep2Locality64.hpp 18 |
+| M14 | Win32IDE.h history recovery | ATTEMPTED, NOT APPLIED | 30 have historical bodies (mostly snapshot `1e80dccb12`), 9 do not compile against the canonical class, 41 never implemented. Handed to the owner's PC IDE-completion job (not duplicated here) |
+| M15 | MSVC/ml64 link of RawrXD-Win32IDE-Native | UNVERIFIED | Windows CI only |
