@@ -124,7 +124,9 @@ bool ProcessEnumerator::get_process_name(HANDLE hproc, std::wstring& out_name, s
 
 SIZE_T ProcessEnumerator::get_working_set(HANDLE hproc) {
     PROCESS_MEMORY_COUNTERS_EX pmc{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PPROCESS_MEMORY_COUNTERS>(&pmc), sizeof(pmc))) {
+    // B282: query the target process, not the guard itself (C4100 exposed that
+    // hproc was ignored and every process reported the guard's working set).
+    if (GetProcessMemoryInfo(hproc, reinterpret_cast<PPROCESS_MEMORY_COUNTERS>(&pmc), sizeof(pmc))) {
         return pmc.WorkingSetSize;
     }
     return 0;
@@ -298,7 +300,9 @@ TerminationResult ProcessTerminator::terminate(DWORD pid, bool confirmed) const 
         // CRITICAL: Re-validate PID identity immediately before termination
         // to prevent PID-reuse errors (PID may have been recycled)
         FILETIME creation_time_before, exit_time_before, kernel_time_before, user_time_before;
-        if (!GetProcessTimes(hproc, &creation_time_before, nullptr, nullptr, nullptr)) {
+        // GetProcessTimes requires all four output pointers (nullptr is invalid).
+        if (!GetProcessTimes(hproc, &creation_time_before, &exit_time_before,
+                             &kernel_time_before, &user_time_before)) {
             result.success = false;
             result.reason = L"Failed to get process times for re-validation";
             CloseHandle(hproc);
@@ -319,11 +323,11 @@ TerminationResult ProcessTerminator::terminate(DWORD pid, bool confirmed) const 
             creation_time_before.dwHighDateTime != creation_time_after.dwHighDateTime) {
             result.success = false;
             result.reason = L"PID was recycled during termination; target process may be different";
+            CloseHandle(hproc);
             return result;
         }
     }
 
-    DWORD exit_code = 0;
     GetExitCodeProcess(hproc, &result.exit_code);
     result.success = true;
     result.reason = L"Terminated";
