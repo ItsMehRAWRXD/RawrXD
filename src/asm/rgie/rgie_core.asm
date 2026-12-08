@@ -580,12 +580,16 @@ gRingPush ENDP
 
 ;------------------------------------------------------------------------------
 ; gCheckBudget(rbx=state) -> eax=1 if LAT_ACCUM > ewma(ms)*tsc_per_ms
+; No budget limit (eax=0) while tsc_per_ms == 0 or PING_EWMA == 0, i.e. until the
+; first Ping establishes an EWMA (owner decision 2026-12-08).
 ;------------------------------------------------------------------------------
 gCheckBudget PROC
         mov     rax, [rbx+GS_TSC_PER_MS]
         test    rax, rax
         jz      cb_ok
         mov     rcx, [rbx+GS_PING_EWMA]
+        test    rcx, rcx
+        jz      cb_ok                   ; EWMA == 0: no Ping yet -> no budget limit
         imul    rcx, rax
         shr     rcx, 16                 ; fixed 16.16 -> ticks
         cmp     [rbx+GS_LAT_ACCUM], rcx
