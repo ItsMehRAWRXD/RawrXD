@@ -115,11 +115,16 @@ static bool inside(fs::path root,fs::path path){
  }return true;
 }
 static std::optional<fs::path> secured_path(fs::path root,std::string rel,bool create=false){
- try{if(rel.empty()||rel.find('\0')!=std::string::npos)return{};fs::path input=path_from_utf8(rel);fs::path full=input.is_absolute()?input:root/input;full=full.lexically_normal();
+ try{if(rel.empty()||rel.find('\0')!=std::string::npos)return{};
+ // Canonical comparisons must use a canonical root: a root spelled via a symlink
+ // or a Windows 8.3 short name (C:\\Users\\RUNNER~1\\...\\Temp) otherwise makes
+ // every legitimate path look escaped. The returned path keeps the caller's spelling.
+ const fs::path canonical_root=fs::weakly_canonical(root);
+ fs::path input=path_from_utf8(rel);fs::path full=input.is_absolute()?input:root/input;full=full.lexically_normal();
  if(!inside(root,full))return{};fs::path probe=full;while(!fs::exists(probe)&&probe!=probe.root_path())probe=probe.parent_path();
- if(!inside(root,fs::weakly_canonical(probe)))return{};
+ if(!inside(canonical_root,fs::weakly_canonical(probe)))return{};
  if(!create&&!fs::is_regular_file(full)&&!fs::is_directory(full))return{};
- if(fs::exists(full)&&!inside(root,fs::canonical(full)))return{};return full;
+ if(fs::exists(full)&&!inside(canonical_root,fs::canonical(full)))return{};return full;
  }catch(...){return{};}
 }
 static bool ignored(fs::path p){for(auto&part:p){auto s=lower(part.string());if(s==".git"||s=="build_cmake"||s==".vs"||s=="models"||s=="ollamamodels"||s=="node_modules"||s=="__pycache__")return true;}return false;}
