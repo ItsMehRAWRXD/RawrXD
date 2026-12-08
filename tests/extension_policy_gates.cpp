@@ -6,6 +6,7 @@
 #include "extension_entry_policy.hpp"
 #include "extension_signature_policy.hpp"
 #include <filesystem>
+#include <chrono>
 #include <iostream>
 #include <string>
 #include <cstdlib>
@@ -61,6 +62,40 @@ int main() {
     gate("42_trailing_dot_rejected", !validRelativeMain("dist/main."));
     gate("43_reserved_question_mark_rejected", !validRelativeMain("dist/main?.js"));
     gate("44_default_main_allowed", validRelativeMain("./extension.js"));
+    // Owner path matrix for manifest "main" through the shared rule
+    // checkManifestMain (syntax + containment), which the real loader calls.
+    {
+        const auto allowed = [&](const char* m) {
+            return checkManifestMain(m, root) == ManifestMainStatus::Allowed;
+        };
+        gate("M1_matrix_out_extension_allowed", allowed("out/extension.js"));
+        gate("M2_matrix_dot_slash_out_extension_allowed", allowed("./out/extension.js"));
+        gate("M3_matrix_repeated_dot_slash_rejected", !allowed("././out/extension.js"));
+        gate("M4_matrix_parent_rejected", !allowed("../extension.js"));
+        gate("M5_matrix_interior_parent_rejected", !allowed("out/../extension.js"));
+        gate("M6_matrix_windows_absolute_rejected",
+             !allowed("C:/outside/extension.js") && !allowed("C:\\outside\\extension.js") &&
+             !allowed("\\\\server\\share\\extension.js"));
+        gate("M7_matrix_unix_absolute_rejected", !allowed("/outside/extension.js"));
+        // A symlinked directory inside the root that points outside the root.
+        std::error_code mec;
+        const fs::path mbase = fs::temp_directory_path() /
+            ("rawrxd_main_matrix_" + std::to_string(
+                std::chrono::steady_clock::now().time_since_epoch().count()));
+        const fs::path mroot = mbase / "ext";
+        const fs::path moutside = mbase / "outside";
+        fs::create_directories(mroot, mec);
+        if (!mec) fs::create_directories(moutside, mec);
+        if (!mec) fs::create_directory_symlink(moutside, mroot / "link", mec);
+        if (mec) {
+            ++skipped;
+            std::cout << "SKIP M8_matrix_symlink_escape_rejected: " << mec.message() << '\n';
+        } else {
+            gate("M8_matrix_symlink_escape_rejected",
+                 checkManifestMain("link/extension.js", mroot) == ManifestMainStatus::EscapesRoot);
+        }
+        fs::remove_all(mbase, mec);
+    }
     gate("45_reserved_device_rejected", !validRelativeMain("dist/CON.js"));
     gate("46_reserved_serial_rejected", !validRelativeMain("dist/com1.js"));
     gate("47_reserved_printer_rejected", !validRelativeMain("dist/LPT9.js"));

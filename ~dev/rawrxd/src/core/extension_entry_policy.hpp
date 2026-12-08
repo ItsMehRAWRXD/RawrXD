@@ -5,13 +5,19 @@
 namespace rawrxd::extensions {
 // Manifest entry paths must be relative on Windows as well as POSIX.
 // A Windows drive prefix is invalid even when tested by a Linux CI runner.
-inline bool validRelativeMain(std::string_view entry) noexcept {
-    if (entry.empty() || entry == ".") return false;
-    // VS Code manifests conventionally write "main": "./out/extension.js".
-    // Accept exactly one leading "./" (or ".\\") prefix; every other "."
-    // component (e.g. "././x", "dist/./x") is still rejected below (B282).
+// VS Code manifests conventionally write "main": "./out/extension.js".
+// Exactly one leading "./" or ".\\" prefix is accepted and removed once.
+inline std::string_view stripOneLeadingDotSlash(std::string_view entry) noexcept {
     if (entry.size() > 2 && entry[0] == '.' && (entry[1] == '/' || entry[1] == 92))
         entry.remove_prefix(2);
+    return entry;
+}
+
+inline bool validRelativeMain(std::string_view entry) noexcept {
+    if (entry.empty() || entry == ".") return false;
+    // Strip exactly one leading "./" / ".\\" (VS Code convention); every other
+    // "." component (e.g. "././x", "dist/./x") is still rejected below (B282).
+    entry = stripOneLeadingDotSlash(entry);
     if (entry[0] == '/' || entry[0] == 92) return false;
     if (entry.size() >= 2 &&
         ((entry[0] >= 'A' && entry[0] <= 'Z') ||
@@ -79,4 +85,25 @@ inline bool entryWithinRoot(const std::filesystem::path& root,
     }
     return t != target.end(); // Entry must be a child, not the directory itself.
 }
+
+enum class ManifestMainStatus { Allowed, InvalidSyntax, EscapesRoot };
+
+// Single rule set for a manifest "main" (owner decision: allow exactly one
+// leading "./"; reject "../", absolute paths, repeated "./" and anything that
+// resolves outside the extension root). The syntax check is validRelativeMain
+// (which strips exactly one leading "./" or ".\\"); containment is
+// entryWithinRoot on root/<stripped main>. The real loader and the policy
+// tests call this one function, so they cannot diverge.
+inline ManifestMainStatus checkManifestMain(std::string_view entry,
+                                            const std::filesystem::path& extensionRoot) {
+    if (!validRelativeMain(entry)) return ManifestMainStatus::InvalidSyntax;
+    const std::string_view relative = stripOneLeadingDotSlash(entry);
+    std::error_code ec;
+    const auto root = std::filesystem::absolute(extensionRoot, ec);
+    if (ec || root.empty()) return ManifestMainStatus::EscapesRoot;
+    const std::filesystem::path candidate = root / std::filesystem::path(std::string(relative));
+    if (!entryWithinRoot(root, candidate)) return ManifestMainStatus::EscapesRoot;
+    return ManifestMainStatus::Allowed;
+}
+
 }

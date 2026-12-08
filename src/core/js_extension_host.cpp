@@ -2314,6 +2314,8 @@ PatchResult JSExtensionHost::loadExtensionFromDir(const char* extensionDir) {
     // Reject drive-qualified and rooted paths before string concatenation,
     // which would otherwise obscure an absolute-path request.
     const std::filesystem::path manifestMain(mainEntry);
+    // Early syntax gate (same validRelativeMain that checkManifestMain applies
+    // below together with root containment).
     if (!rawrxd::extensions::validRelativeMain(mainEntry) ||
         manifestMain.is_absolute() || manifestMain.has_root_name() ||
         manifestMain.has_root_directory()) {
@@ -2329,6 +2331,17 @@ PatchResult JSExtensionHost::loadExtensionFromDir(const char* extensionDir) {
     }
 
     // ---- Resolve main entry point ----
+    // Shared manifest-main rule (syntax incl. one leading "./", plus root
+    // containment) -- the same function the policy gates test.
+    const auto mainStatus = rawrxd::extensions::checkManifestMain(
+        mainEntry, std::filesystem::absolute(std::filesystem::path(extRoot)));
+    if (mainStatus == rawrxd::extensions::ManifestMainStatus::InvalidSyntax) {
+        return PatchResult::error("Extension main must be a relative path");
+    }
+    if (mainStatus == rawrxd::extensions::ManifestMainStatus::EscapesRoot) {
+        return PatchResult::error("Extension main entry escapes installation root");
+    }
+
     std::string mainPath = extRoot + "\\" + mainEntry;
     // Normalize path separators
     std::replace(mainPath.begin(), mainPath.end(), '/', '\\');

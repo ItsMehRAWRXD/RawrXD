@@ -3,6 +3,7 @@
 #include <iostream>
 #include <cstdlib>
 #include <fstream>
+#include <string>
 #include <chrono>
 namespace fs = std::filesystem;
 int main() {
