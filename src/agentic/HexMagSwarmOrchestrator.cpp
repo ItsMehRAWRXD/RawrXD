@@ -14,6 +14,7 @@
 // =============================================================================
 
 #include "HexMagSwarmOrchestrator.hpp"
+#include "HexMagSubtaskScheduler.hpp"
 #include "agent_history.h"
 #include "agent_policy.h"
 #include "agentic_autonomous_config.h"
@@ -1009,74 +1010,85 @@ SwarmExecutionResult HexMagSwarmOrchestrator::executeParallelAgents(
     const std::vector<std::string>& prompts, const TaskDecomposition& decomp) {
     SwarmExecutionResult result;
 
-    // Dependency-aware scheduling: only launch subtasks whose prerequisites are complete.
-    std::unordered_map<size_t, std::vector<size_t>> prereqs;
-    for (const auto& [task, dep] : decomp.dependencies) prereqs[(size_t)task].push_back((size_t)dep);
+    if (prompts.empty()) {
+        result.evidence["agents"] = 0;
+        result.evidence["errors"] = result.errors;
+        return result;
+    }
+    if (decomp.assignedSpecialists.empty()) {
+        // idx % assignedSpecialists.size() below would divide by zero.
+        result.errors.push_back("task decomposition has no assigned specialists");
+        result.evidence["agents"] = 0;
+        result.evidence["errors"] = result.errors;
+        return result;
+    }
 
-    std::unordered_map<size_t, std::future<std::string>> futures;
-    std::unordered_map<size_t, bool> complete;
+    // -----------------------------------------------------------------
+    // Delegated agent registration (CERTIFIED DelegationManager).
+    //
+    // The previous implementation launched subtasks with unbounded
+    // std::async - no resource quotas, no depth cap, and no cooperative
+    // cancellation, so a large decomposition could spawn every subtask at
+    // once with no regard for token/time budget.
+    //
+    // Each subtask is now registered as a delegated agent with explicit
+    // capability and quota enforcement. Because spawn decisions are made
+    // here rather than by the manager's own scheduler, the manager is used
+    // for its authoritative ACCOUNTING (quotas, depth, lifecycle) while
+    // scheduling stays dependency-aware in scheduleSubtasks().
+    // -----------------------------------------------------------------
+    if (!m_delegationManager) {
+        Delegation::DelegationManager::Config dcfg;
+        dcfg.maxConcurrentAgents = kDelegationConcurrency;
+        dcfg.maxDelegationDepth = kDelegationMaxDepth;
+        dcfg.enforceQuotas = true;
+        dcfg.autoStart = false;      // this loop owns execution
+        m_delegationManager = std::make_unique<Delegation::DelegationManager>(dcfg);
+        m_delegationManager->setAgentWorkFn(
+            [](Delegation::DelegatedAgent&, const Delegation::DelegatedTask&) -> std::string {
+                // Real work happens in std::async below; the manager tracks
+                // lifecycle and quotas only. Returning success here would be
+                // a fabricated result, so this must never run.
+                throw std::runtime_error(
+                    "delegation work function invoked without an executor wired");
+            });
+    }
+    Delegation::DelegationManager* const delegation = m_delegationManager.get();
 
-       size_t launched = 0;
+    // Launch one subtask: register it as a delegated agent, then run it. An
+    // invalid future tells the scheduler the launch was rejected (terminal).
+    auto launch = [&](size_t idx) -> std::future<std::string> {
+        const auto spec = getDefaultSpecialist(decomp.assignedSpecialists[idx % decomp.assignedSpecialists.size()]);
 
-       // -----------------------------------------------------------------
-       // Delegated agent registration (CERTIFIED DelegationManager).
-       //
-       // The previous implementation launched subtasks with unbounded
-       // std::async - no resource quotas, no depth cap, and no cooperative
-       // cancellation, so a large decomposition could spawn every subtask at
-       // once with no regard for token/time budget.
-       //
-       // Each subtask is now registered as a delegated agent with explicit
-       // capability and quota enforcement. Because spawn decisions are made
-       // here rather than by the manager's own scheduler, the manager is used
-       // for its authoritative ACCOUNTING (quotas, depth, lifecycle) while
-       // scheduling stays dependency-aware in this loop.
-       // -----------------------------------------------------------------
-       static const std::string kDelegationLabel = "HexMagSwarm";
-       if (!m_delegationManager) {
-           Delegation::DelegationManager::Config dcfg;
-           dcfg.maxConcurrentAgents = kDelegationConcurrency;
-           dcfg.maxDelegationDepth = kDelegationMaxDepth;
-           dcfg.enforceQuotas = true;
-           dcfg.autoStart = false;      // this loop owns execution
-           m_delegationManager = std::make_unique<Delegation::DelegationManager>(dcfg);
-           m_delegationManager->setAgentWorkFn(
-               [](Delegation::DelegatedAgent&, const Delegation::DelegatedTask&) -> std::string {
-                   // Real work happens in std::async below; the manager tracks
-                   // lifecycle and quotas only. Returning success here would be
-                   // a fabricated result, so this must never run.
-                   throw std::runtime_error(
-                       "delegation work function invoked without an executor wired");
-               });
-       }
+        // Every subtask gets an explicit quota, so a runaway subtask cannot
+        // consume the whole swarm's budget.
+        Delegation::ResourceLimits limits;
+        limits.maxTokens = 200000;      // generous: specialists reason in-context
+        limits.maxWallTimeMs = 300000;
+        limits.maxCpuTimeMs = 120000;
+        limits.maxToolCalls = 100;
+        limits.maxFileEdits = 25;
+        limits.maxSubProcesses = 4;
+        limits.maxSubAgents = 2;
 
-       auto launch = [&](size_t idx) {
-           const auto spec = getDefaultSpecialist(decomp.assignedSpecialists[idx % decomp.assignedSpecialists.size()]);
-           result.agentsSpawned++;
+        const std::string agentId = delegation->createAgent(
+            "specialist_" + std::to_string(idx), delegationCapabilities(spec), limits);
+        if (agentId.empty()) return std::future<std::string>();   // rejected by quota/depth policy
+        result.agentsSpawned++;
 
-           // Every subtask gets an explicit quota, so a runaway subtask cannot
-           // consume the whole swarm's budget.
-           Delegation::ResourceLimits limits;
-           limits.maxTokens = 200000;      // generous: specialists reason in-context
-           limits.maxWallTimeMs = 300000;
-           limits.maxCpuTimeMs = 120000;
-           limits.maxToolCalls = 100;
-           limits.maxFileEdits = 25;
-           limits.maxSubProcesses = 4;
-           limits.maxSubAgents = 2;
+        return std::async(std::launch::async,
+                          [this, delegation, agentId, idx, prompt = prompts[idx], spec]() -> std::string {
+            // The agent's accounting entry is released when the subtask ends,
+            // on every path (normal return or exception), so finished agents
+            // no longer accumulate in the manager.
+            struct AgentRelease {
+                Delegation::DelegationManager* mgr;
+                std::string id;
+                ~AgentRelease() { mgr->removeAgent(id); }
+            } release{delegation, agentId};
 
-           const std::string agentId = m_delegationManager->createAgent(
-               "specialist_" + std::to_string(idx), delegationCapabilities(spec), limits);
-           if (agentId.empty()) {
-               result.errors.push_back("subtask " + std::to_string(idx) +
-                                       " rejected by delegation quota/depth policy");
-               complete[idx] = false;
-               return;
-           }
-
-           futures[idx] = std::async(std::launch::async, [this, idx, prompt = prompts[idx], spec]() -> std::string {
-               reportToolActivity("agent_" + std::to_string(idx), "specialist_init", "OK " + spec.name);
-               std::string out = executeWithRepeatTuner(prompt, spec);
+            reportToolActivity("agent_" + std::to_string(idx), "specialist_init", "OK " + spec.name);
+            std::string out = executeWithRepeatTuner(prompt, spec);
             if (out.find("[ERROR]") == 0 && out.find("[HexMag] verified") == std::string::npos) {
                 // parse hex mag tool calls from the model output
                 std::string toolResult;
@@ -1088,44 +1100,37 @@ SwarmExecutionResult HexMagSwarmOrchestrator::executeParallelAgents(
             }
             return out;
         });
-        launched++;
     };
 
-    // Schedule loop with a bounded parallel limit
-    while (complete.size() < prompts.size()) {
-        for (size_t i = 0; i < prompts.size(); ++i) {
-            if (complete.count(i) || futures.count(i)) continue;
-            bool ready = true;
-            if (prereqs.count(i)) {
-                for (size_t p : prereqs[i]) {
-                    if (!complete.count(p)) { ready = false; break; }
-                    else if (!complete[p]) { result.errors.push_back("subtask " + std::to_string(i) + " blocked by prereq " + std::to_string(p)); ready = false; break; }
-                }
-            }
-            if (!ready) continue;
-            if (launched - complete.size() >= (size_t)m_maxParallelAgents) continue;
-            launch(i);
-        }
+    auto isFailure = [](const std::string& res) {
+        return res.find("[ERROR]") != std::string::npos || res.find("failed") != std::string::npos;
+    };
 
-        // Collect any completed
-        for (auto& [idx, fut] : futures) {
-            if (complete.count(idx)) continue;
-            if (fut.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
-            std::string res = fut.get();
-            result.agentResults.push_back(res);
-            complete[idx] = res.find("[ERROR]") == std::string::npos && res.find("failed") == std::string::npos;
-            result.agentsCompleted++;
-            if (!complete[idx]) {
-                result.agentsFailed++;
-                result.errors.push_back("subtask " + std::to_string(idx) + " failed");
-            }
+    const SubtaskScheduleReport report = scheduleSubtasks(
+        prompts.size(), decomp.dependencies,
+        m_maxParallelAgents < 1 ? size_t{1} : static_cast<size_t>(m_maxParallelAgents),
+        launch, isFailure);
+
+    // Results in completion order, as before.
+    for (size_t idx : report.completionOrder) {
+        result.agentResults.push_back(report.output[idx]);
+        result.agentsCompleted++;
+        if (report.state[idx] == SubtaskState::Failed) {
+            result.agentsFailed++;
+            result.errors.push_back("subtask " + std::to_string(idx) + " failed");
         }
-        if (complete.size() == futures.size() && launched == complete.size()) break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-
-    // Join
-    for (auto& [idx, fut] : futures) if (fut.valid()) fut.wait();
+    // Each rejected / blocked subtask is reported exactly once.
+    for (size_t idx = 0; idx < report.state.size(); ++idx) {
+        if (report.state[idx] == SubtaskState::Rejected) {
+            result.agentsFailed++;
+            result.errors.push_back("subtask " + std::to_string(idx) +
+                                    " rejected by delegation quota/depth policy");
+        } else if (report.state[idx] == SubtaskState::Blocked) {
+            result.agentsFailed++;
+        }
+    }
+    for (const auto& d : report.diagnostics) result.errors.push_back(d);
 
     // Merge
     std::ostringstream merged;

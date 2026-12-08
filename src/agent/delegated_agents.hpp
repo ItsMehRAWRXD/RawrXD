@@ -400,6 +400,7 @@ private:
         DelegatedTask task;
         std::string agentId;
         std::string resultId;
+        bool started = false;   // claimed by exactly one runAgent() (under m_mutex)
         bool done = false;
         DelegatedResult result;
     };
@@ -416,12 +417,26 @@ private:
     std::vector<AgentMessage> m_messages;
     std::unordered_map<std::string, std::vector<size_t>> m_messageIndex; // agentId -> indices
 
+    // Locking model: m_mutex is the ONE mutex that guards all manager state,
+    // including m_readyQueue, m_activeAgents transitions and the runner-thread
+    // registry. m_queueCv/m_idleCv wait on m_mutex, so a push + notify can
+    // never be missed by the scheduler. User callbacks (state / message) are
+    // always invoked with m_mutex RELEASED so they may call back into the
+    // manager. m_logMutex is a leaf lock (never held while taking m_mutex).
     std::thread m_scheduler;
     std::atomic<bool> m_running{false};
     std::atomic<bool> m_shutdown{false};
-    std::mutex m_queueMutex;
-    std::condition_variable m_queueCv;
-    std::condition_variable m_idleCv;
+    std::condition_variable m_queueCv;   // scheduler wake-ups (work / slot / shutdown)
+    std::condition_variable m_idleCv;    // task / agent completion
+
+    // runAgent() threads are owned, not detached: the scheduler reaps finished
+    // ones and the destructor joins the rest, so no thread outlives the manager.
+    std::unordered_map<uint64_t, std::thread> m_runners;
+    std::vector<uint64_t> m_finishedRunners;
+    uint64_t m_nextRunnerId = 0;
+
+    mutable std::mutex m_logMutex;
+    std::string m_logPath;
 
     std::atomic<int> m_activeAgents{0};
     std::atomic<int> m_totalCreated{0};
@@ -430,7 +445,12 @@ private:
     std::atomic<int> m_totalMessages{0};
 
     void schedulerLoop();
+    void runnerMain(uint64_t runnerId, std::string agentId);
+    void onRunnerExit(uint64_t runnerId);
     void runAgent(const std::string& agentId);
+    // Caller MUST hold m_mutex: resolve every task still waiting in the ready
+    // queue as cancelled (used on shutdown so no waiter is left hanging).
+    void cancelQueuedLocked(const char* reason);
     // Internal: assumes m_mutex is ALREADY held by the caller.
     std::string createAgentLocked(const std::string& label,
                                   const std::vector<AgentCapability>& capabilities,
