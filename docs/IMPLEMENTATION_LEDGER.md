@@ -135,3 +135,46 @@ List: `docs/b282/ci_cancelled_superseded_runs.tsv`.
 38 `codex/closure-*-20261207` branches (not ~60): all share history with
 closure; 12 are fully contained in closure `2827d862`; 26 carry 2–14
 unmerged commits each. Not merged in B282 (`docs/b282/sibling_closure_branches.tsv`).
+
+### B282 CI recovery on PR #258 (2026-12-07, after 682b66a6)
+
+All of these are ordinary commits on `rawrxd/b282-build-recovery`, with no force-push.
+
+| Commit | Fix |
+|---|---|
+| 431a9c1e9 | `.gitmodules` maps five orphan gitlinks (colibri → JustVugg/colibri@e479104; reference-only links `update = none`) |
+| b3fb3b201 | beaconism_completion_regression redeclaration |
+| 22b42082e | 37 CI sources recovered as exact blobs (`docs/b282/recovered_ci_sources.tsv`) |
+| e072a877d | test_agent_registry designated-init warning; rawr_agent_dispatch `<cstring>` |
+| 57a6539ea | model_provenance_regression lvalue argument and reason assertion |
+| cdba02aa4 | inspect_concurrent_branches literal ref-name leases |
+| a4ddc6fcc | Win32IDE_DebugWatchFormat incomplete type (C2027) |
+| 0481c1a42 | Win32IDE_DAPServer notify* declarations (C2039/C3861) |
+| 3ac3383d3 | CodeQL: least-privilege `permissions:` in 32 workflows (57 alerts) |
+| 6e1c0f1a8 | Tiled FlashAttention-2 AVX2 kernel and correctness gate |
+| 0eabcb900 | residency_manager C3493; release-integrity Write-Host capture |
+| f308e60a8 | secured_path compares against a canonical root (8.3 / symlinked TEMP) |
+| e58aee1d7 | native IDE workflows and product-tests install the Vulkan SDK, ENABLE_VULKAN=ON |
+| 50f8e0b42 | InputSanitizer: `~` rejected only at a component start (8.3 short names) |
+| f58a2d040 | test-summary: dispatch-only suites are NOT_RUN, never PASS |
+| d0d3b2014 | per-file source audit treats gitlinks as present |
+| cb2acade6 | snap_process_guard: working set of the target, not the guard; valid GetProcessTimes outputs; handle closed on PID reuse (compiler-warnings /WX) |
+| 8d85ed710 | UTF-8 streaming sanitizer drains decidable bytes and fails fast on impossible prefixes; local-30b-cert Vulkan SDK |
+| 600f7446c | STARTUP.ps1 `PositionalBinding=$false` (forwarded args had been bound as BuildDir/Configuration); contract test captures child stderr |
+| d34c973b2 | Fail-closed extension bridges restored over the 74eaefb26 fake-success versions, which also had an unused `windows.h`; bridge smoke, integrated fixture and contract script recovered |
+| 4c52b79a8 | STARTUP.ps1 default BuildDir resolved after binding (PS 5.1 empty `$PSScriptRoot` in param default) |
+
+Cancelled superseded queued PR #258 runs: `docs/b282/ci_cancelled_superseded_pr258_runs.tsv`.
+177 runs were cancelled (HTTP 202). 10 returned 409 because they had already started or finished.
+
+CodeQL: 59 alerts. 57 `actions/missing-workflow-permissions` alerts are real and fixed. 2 `js/xss-through-dom` alerts in
+`Cursor_Source_Extracted/electron_source_app/extensions/media-preview/media/{imagePreview.js:314,videoPreview.js:32}`
+are false positives. That code is unmodified upstream VS Code: it assigns a CSP-restricted webview URI from the
+extension-host-written `data-settings` attribute to `img/video.src`, with no HTML parsing, and neither file is built or
+shipped. Neither alert was dismissed or suppressed.
+
+Still unrecovered (B283 or later; not counted as PASS):
+- `~dev/rawrxd/src/core/command_registry.cpp` and `.h`: the two CI tests need different historical versions, and the current version includes `windows.h`.
+- `tools/ci/test_extension_contract.py` truthfully FAILS: 6 failures and 2 errors against the QuickJS host and Win32IDE_AgenticBridge sources.
+- `smoke_js_extension_bridge.py` (unload callback invariant), extension_policy_gates cases 27/41/44, extension_extract_policy.hpp, the test_agent_registry duplicate alias, and the rawr_agent_dispatch unused parameter.
+- `tests/thermal`, `cmake/MASMCompiler.cmake` (clang-cl ASM), the HexMag `ide_window.h` chain, and the Copilot-instructions targets (RawrXD-QtShell, self_test_gate, quant_utils).
