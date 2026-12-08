@@ -372,11 +372,16 @@ Evidence: `docs/consolidation/evidence/b291/` (README.md, SHA256SUMS). Tools: `t
 | M03 | Genesis Curriculum / RGIE / RAMF | SKIPPED | owner's PC job; no curriculum file in the set (grep -ci curriculum = 0 for all 27) |
 | M04 | `omni/OmniGenesisEngine.cpp` mingw `-fsyntax-only` | PASS | exit 0 |
 | M05 | `src/asm/genesis_exports.cpp` syntax | PASS | exit 0 with Vulkan headers |
-| M06 | `omni/OmniGenesisLoop.cpp` | BLOCKED | `omni/OmniGenesisLoop.hpp:99` and `:101` declare `s_lastFrameTime` twice (`std::atomic<float>` and `steady_clock::time_point`); only version on any ref; intent ambiguous (cpp:55 assigns a time_point, cpp:129 loads a float) — not guessed |
-| M07 | `ide/OmniGenesisPanel.cpp` | BLOCKED | needs `imgui.h` (not vendored) |
+| M06 | `omni/OmniGenesisLoop.cpp` | RESOLVED by M14–M17 (was BLOCKED) | `omni/OmniGenesisLoop.hpp:99` and `:101` declare `s_lastFrameTime` twice (`std::atomic<float>` and `steady_clock::time_point`); only version on any ref; intent ambiguous (cpp:55 assigns a time_point, cpp:129 loads a float) — not guessed |
+| M07 | `ide/OmniGenesisPanel.cpp` | RESOLVED by M18 (was BLOCKED) | needed `imgui.h` (not vendored); presentation layer rewritten in native Win32 |
 | M08 | Genesis MASM (`src/genesis.asm`, `GenesisP0_*.asm`, `genesis_masm64.asm`) | UNVERIFIED | ml64 only; Windows CI |
-| M09 | Build integration | NOT DONE | no CMake target exists on v0 or here; scripts are PowerShell (`tools/genesis_build.ps1`) — Windows only |
-| M10–M15 | Runtime / self-hosting checks | NOT RUN | Windows + MASM toolchain required |
+| M09 | Build integration | DONE for omni core + panel (M17/M18); Genesis MASM still NOT DONE | no CMake target exists on v0 or here; scripts are PowerShell (`tools/genesis_build.ps1`) — Windows only |
+| M10–M13 | Runtime / self-hosting checks | NOT RUN | Windows + MASM toolchain required (ids M14+ were reused for the OmniGenesis fixes below) |
+| M14 | Loop: rename time_point to `s_lastFrameTimestamp`, store `s_lastFrameTime` | DONE | `2e59b9dbe2` |
+| M15 | Loop: `Init(const Config&)` + inline `Init()` (CWG1397) | DONE | `c4f53eac3a` |
+| M16 | Loop: average frame time over the per-second window | DONE | `5ad8260710` |
+| M17 | `rawrxd_omni_genesis_core` STATIC + CTests `omni_genesis_loop_behavior` / `omni_genesis_engine`; lifecycle (Stop/Shutdown from callback, repeated cycles, joiners), Resume resets window/frame/tick counters, metrics unpublished before samples or with `enableMetrics=false`; synchronized config getters | DONE | `f9fced9bc9`; GCC 14 TESTS=ON 89/89, Clang 19 2/2, GCC TSan 2/2 (0 reports) |
+| M18 | Native Win32 `OmniGenesisPanel` (all 173 ImGui calls mapped; real `RegisterHotKey`), `OmniGenesisPanelHost.h`, View > Omni Genesis Panel (`IDM_VIEW_OMNI_GENESIS` 2036), WIN32-only `rawrxd_omni_genesis_panel` linked into Native(-Ext), Windows smoke CTest | DONE / Windows run UNVERIFIED | `116b6d4ff8`; GCC 14 TESTS=ON 89/89, Clang 19 2/2, GCC TSan 2/2 (0 reports, getter reads 1,418,526, bad 0); mingw-w64 GCC 14 panel + smoke `-Wall -Wextra` 0 warnings, static link exit 0 (imports COMCTL32/GDI32/USER32/KERNEL32/msvcrt); `Win32IDE.cpp`/`Win32IDE_Commands.cpp` mingw objects exit 0 with Native defines. Smoke test NOT RUN (no Windows runtime on box); MSVC NOT RUN (PC offline) |
 
 ## B293 — RGIE / RAMF / Genesis Curriculum
 
@@ -439,6 +444,6 @@ Evidence: `docs/consolidation/evidence/b296/` (logs at HEAD `229d08197c`, `b296_
 | M10 | Classification of the 448 | DONE | 138 unrelated history, 96 huge (>20k files), 15 large, 72 medium, 127 small |
 | M11 | Small/medium (≤200 files, 199 branches) content check | DONE | 3 content-contained (0 differing paths: `codex/closure-conflict-diagnostics-20261207`, `codex/closure-wave12-model-fit-safe-budget-20261207`, `codex/wave15-81-100-evidence-rotation-20261207`); 196 have differing paths (may be older versions of files HEAD already has newer) |
 | M12 | Per-branch disposition of the 196 + 249 larger/unrelated | NOT DONE | needs owner triage; nothing silently excluded — full lists in TSVs |
-| M13 | Genesis (`omni/OmniGenesisLoop.hpp:99/101` duplicate `s_lastFrameTime`), `ide/OmniGenesisPanel.cpp` needs `imgui.h` | OPEN BLOCKER | see B292 |
+| M13 | Genesis (`omni/OmniGenesisLoop.hpp:99/101` duplicate `s_lastFrameTime`), `ide/OmniGenesisPanel.cpp` needs `imgui.h` | RESOLVED (B292-M14–M18); MSVC/Windows runtime UNVERIFIED | see B292 |
 | M14 | Windows-only items (MSVC, ml64 MASM, Win32 GUI, STARTUP.ps1, Sunshine D3D, ScreenPilot capture) | UNVERIFIED | Windows CI only |
 | M15 | B297 main promotion / branch archival | NOT STARTED | requires explicit owner approval |
