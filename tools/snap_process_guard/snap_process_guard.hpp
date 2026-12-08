@@ -200,7 +200,10 @@ public:
         bool emit_esp_events = true;       // Emit Agent ESP events
     };
 
-    explicit StaleProcessScanner(const Config& config = {});
+    // Delegating default ctor instead of `= {}`: GCC rejects a default
+    // argument that needs the nested Config NSDMIs before the class is complete.
+    StaleProcessScanner() : StaleProcessScanner(Config{}) {}
+    explicit StaleProcessScanner(const Config& config);
 
     // Scan for stale processes matching target executable.
     StaleProcessReport scan() const;
