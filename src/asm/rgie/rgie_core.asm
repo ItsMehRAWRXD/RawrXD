@@ -383,11 +383,15 @@ gRand PROC
 gRand ENDP
 
 ;------------------------------------------------------------------------------
-; gEspScore(ecx=a, edx=b, rbx=state) -> eax = shared-context similarity
-; Semantic proxy: sum over predecessors p of min(trans[p][a], trans[p][b]),
-; saturated at 0xFFFF. No vector units required - scalar loop.
+; gEspShared(ecx=a, edx=b, rbx=state) -> eax = shared-predecessor similarity only
+;   sum over predecessors p of min(trans[p][a], trans[p][b]), accumulated in 64 bits,
+;   saturated at 0xFFFF; a == b -> 10000h; ids >= VOCAB_MAX -> 0, LastError ERR_BADID.
+;   Used by gAim for its x8 context boost (the direct edge ctx->candidate is already the
+;   AIM transition term there; adding direct edges again made generation step back along
+;   reverse edges - regress P79-GENERATE/BUDGET, P82-EXECUTE). Clobbers rax, r8-r11, esi.
+; No vector units required - scalar loop.
 ;------------------------------------------------------------------------------
-gEspScore PROC
+gEspShared PROC
         cmp     ecx, VOCAB_MAX          ; ids index a 256-row matrix: reject out-of-range ids
         jae     ge_oob
         cmp     edx, VOCAB_MAX
@@ -400,7 +404,7 @@ gEspScore PROC
         ret
 ge_go:
         mov     r8d, [rbx+GS_VOCAB_CNT]
-        xor     r9d, r9d                ; sum
+        xor     r9d, r9d                ; sum (64-bit accumulate: no 32-bit wrap before saturation)
         xor     r10d, r10d              ; p
 ge_loop:
         cmp     r10d, r8d
@@ -419,25 +423,12 @@ ge_loop:
         jbe     ge_min
         mov     esi, edx
 ge_min:
-        add     r9d, esi
+        add     r9, rsi                 ; rsi = zero-extended esi; 64-bit (was add r9d: wrapped at 2^32)
 ge_next:
         inc     r10d
         jmp     ge_loop
 ge_done:
-        ; Shared-predecessor sum plus direct edge observations,
-        ; saturated at 0FFFFh (existing same-id score is unchanged).
-        mov     eax, ecx
-        shl     eax, 8
-        add     eax, dword ptr [rsp]
-        lea     r11, [rbx+GS_TRANS]
-        mov     edx, [r11+rax*4]       ; a -> b
-        add     r9, rdx
-        mov     eax, dword ptr [rsp]
-        shl     eax, 8
-        add     eax, ecx
-        mov     edx, [r11+rax*4]       ; b -> a
-        add     r9, rdx
-        mov     eax, 0FFFFh
+        mov     eax, 0FFFFh             ; saturate the 64-bit sum
         cmp     r9, rax
         jae     ge_ret
         mov     eax, r9d
@@ -445,6 +436,49 @@ ge_ret:
         pop     rdx
         ret
 ge_oob:
+        mov     qword ptr [rbx+GS_LAST_ERR], ERR_BADID
+        xor     eax, eax
+        ret
+gEspShared ENDP
+
+;------------------------------------------------------------------------------
+; gEspScore(ecx=a, edx=b, rbx=state) -> eax = ESP similarity (exported by RgieCore_EspScore)
+; score(a,b) = sum over predecessors p of min(trans[p][a], trans[p][b])   (shared predecessors)
+;            + trans[a][b] + trans[b][a]                                (direct edges, either direction)
+; 64-bit sum saturated at 0xFFFF (min(min(S,FFFF)+D,FFFF) == min(S+D,FFFF) for S,D >= 0);
+; a == b -> 10000h; ids >= VOCAB_MAX -> 0, LastError ERR_BADID.
+; Direct-edge term: Oh G decision 2026-12-08 02:46 ET (docs/rgie/BRIDGE_ABI_PROPOSAL.md).
+; Clobbers rax, r8-r11, esi (the exported wrapper saves RSI); preserves ecx, edx.
+;------------------------------------------------------------------------------
+gEspScore PROC
+        cmp     ecx, VOCAB_MAX
+        jae     es_oob
+        cmp     edx, VOCAB_MAX
+        jae     es_oob
+        cmp     ecx, edx
+        je      es_shared_only          ; identical ids: 10000h from gEspShared, no direct term
+        call    gEspShared              ; eax = shared part (<= 0FFFFh); ecx/edx preserved
+        mov     r9d, eax                ; 64-bit sum (upper half zeroed)
+        lea     r11, [rbx+GS_TRANS]
+        mov     eax, ecx
+        shl     eax, 8
+        add     eax, edx                ; a*256 + b (both < VOCAB_MAX: in bounds)
+        mov     esi, [r11+rax*4]        ; trans[a][b]
+        add     r9, rsi
+        mov     eax, edx
+        shl     eax, 8
+        add     eax, ecx                ; b*256 + a
+        mov     esi, [r11+rax*4]        ; trans[b][a]
+        add     r9, rsi
+        mov     eax, 0FFFFh
+        cmp     r9, rax
+        jae     es_ret
+        mov     eax, r9d
+es_ret:
+        ret
+es_shared_only:
+        jmp     gEspShared
+es_oob:
         mov     qword ptr [rbx+GS_LAST_ERR], ERR_BADID
         xor     eax, eax
         ret
@@ -565,8 +599,8 @@ ga_eloop:
         je      ga_enext
         mov     ecx, r15d
         mov     edx, r9d
-        push    r9                      ; gEspScore clobbers r8-r11 (r9d = its sum)
-        call    gEspScore               ; rax = score
+        push    r9                      ; gEspShared clobbers r8-r11 (r9 = its sum)
+        call    gEspShared              ; rax = shared-predecessor score (see gEspShared)
         pop     r9
         shl     eax, 3                  ; x8 boost
         lea     rsi, [rbx+GS_SCORES]
