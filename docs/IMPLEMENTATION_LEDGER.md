@@ -377,3 +377,29 @@ Evidence: `docs/consolidation/evidence/b291/` (README.md, SHA256SUMS). Tools: `t
 | M08 | Genesis MASM (`src/genesis.asm`, `GenesisP0_*.asm`, `genesis_masm64.asm`) | UNVERIFIED | ml64 only; Windows CI |
 | M09 | Build integration | NOT DONE | no CMake target exists on v0 or here; scripts are PowerShell (`tools/genesis_build.ps1`) — Windows only |
 | M10–M15 | Runtime / self-hosting checks | NOT RUN | Windows + MASM toolchain required |
+
+## B293 — RGIE / RAMF / Genesis Curriculum
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01–M15 | All | SKIPPED | owner's PC job. `F:\rawrxd\src\asm\rgie` is untracked in git and certified 9/21 RGIE/SELF tests on the PC; not consolidated as a verified component |
+
+## B294 — Sunshine (original lineage) and ScreenPilot
+
+Evidence: `docs/consolidation/evidence/b294/`.
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Sunshine world generator path checkout (17 files) from `feature/sunshine-world-generator` `b207870ddd` | DONE | `7d15216f6d`; 17/17 blobs equal; single normalised variant per file on all refs (test tool: other variant smaller) |
+| M02 | Linux build fix `src/voxel/PngWriter.hpp:116` `fopen_s` not declared | FIXED | `ea95ca491f` |
+| M03 | `tools/sunshine_world_test.cpp` certification | PASS | `g++ -std=c++20 -O2 -Isrc tools/sunshine_world_test.cpp src/voxel/{VoxelMesher,VoxelRasterizer,VoxelWorld}.cpp src/voxel/sunshine/WorldGen.cpp`, exit 0, 19 PASS, `=== ALL CHECKS PASSED ===` (`sunshine_world_test_output.txt`) |
+| M04 | Determinism vs branch evidence | PASS | sunshine_island/worldmap/hero PNG sha256 byte-identical to `evidence/sunshine_world_generator_20261021/*.png` on the branch (`sunshine_png_sha256.txt`) |
+| M05 | `SunshineSubsystem.cpp`, `Sunshine_Compositor.asm`, `VoxelRenderer` (D3D/Win32) | UNVERIFIED | Windows / ml64 only; no CMake target |
+| M06 | Sunshine in a CMake target / CTest | NOT DONE | none exists on the branch; command recorded above |
+| M07 | ScreenPilot inventory vs `beacon-residency-001` / `master` (no shared history; layout mirrored as `~dev/rawrxd/`) | DONE | agent_v2.cpp/.h, tool_policy_v2.h, web/screenpilot_authority.js already present with equal blobs; 4 files missing |
+| M08 | ScreenPilot tool-authority bridge + self-test + fixture | DONE | `f6e8cb2868`; 4/4 blobs equal beacon = master |
+| M09 | `ScreenPilotToolAuthorityBridgeSelfTest` | PASS | built against consolidation's `~dev/rawrxd` AgentToolRegistry.hpp + AgentToolAuthority.cpp, run exit 0, `VERDICT=PASS`, 1 registry invocation, 1 approval (`screenpilot_tool_authority_selftest.txt`) |
+| M10 | `~dev/rawrxd/src/deep2/AgentToolRegistry.hpp` variant | NOT CHANGED | beacon's copy (841bc13cdb, Sep 23) has +129 lines vs consolidation's (74eaefb267, Nov 11); kept consolidation's (test passes on it) — flagged for owner review |
+| M11 | Win32 ScreenPilot capture (`src/win32app/ScreenPilotCapture.cpp`, already in consolidation) | UNVERIFIED | Windows only |
+| M12 | 1,300+ source-drop / staging copies on beacon (`rawrxd_screenpilot_e2e_final_source_drop*`, `_next_missing_batches_002`, ...) | NOT TRANSPLANTED | duplicates of the above, not product paths |
+| M13–M15 | Browser/web ScreenPilot E2E (`certify_screenpilot_e2e.ps1`) | NOT RUN | PowerShell + browser + local server |
