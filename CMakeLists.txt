@@ -182,7 +182,9 @@ if(RAWRXD_ENABLE_HARDENING)
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/GS>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/guard:cf>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/guard:ehcont>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/VOLATILE:ISO>
+            # clang-cl (MSVC=TRUE, CXX_COMPILER_ID=Clang) rejects /VOLATILE:ISO
+            # (unknown argument); it is a cl.exe option, so scope it to real MSVC.
+            $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release,RelWithDebInfo,MinSizeRel>>:/VOLATILE:ISO>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/W4>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/Zc:strictStrings>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/Zc:throwingNew>
