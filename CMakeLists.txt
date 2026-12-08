@@ -3934,6 +3934,13 @@ if(NOT RAWRXD_BUILD_DEEP2_ENGINE)
             target_link_libraries(k2_livepolicy_policy_checks PRIVATE Threads::Threads)
         endif()
         add_test(NAME k2_livepolicy_policy_checks COMMAND k2_livepolicy_policy_checks)
+        # Run the checks once after every link so the result is in the build log
+        # of every CPU leg, including legs whose CTest step is skipped because an
+        # unrelated target failed. A failing check fails this target's build.
+        add_custom_command(TARGET k2_livepolicy_policy_checks POST_BUILD
+            COMMAND $<TARGET_FILE:k2_livepolicy_policy_checks>
+            COMMENT "K2-HYSTERESIS: running k2_livepolicy_policy_checks"
+            VERBATIM)
     endif()
 endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
