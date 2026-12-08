@@ -3,6 +3,12 @@
 #include <condition_variable>
 #include <cstdint>
 #include <thread>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace OmniGenesis {
 
@@ -44,6 +50,50 @@ bool OnLoopThread() {
     return g_loopThreadId.load(std::memory_order_acquire) == std::this_thread::get_id();
 }
 
+#ifdef _WIN32
+// MSVC's std::this_thread::sleep_for rounds short waits up to the ~15.6 ms
+// system timer tick, so the loop's idle wait turned a 60 TPS target into ~32.
+// A high-resolution waitable timer (Windows 10 1803+) waits with ~0.5 ms
+// granularity without changing the global timer resolution. One timer per
+// thread; falls back to sleep_for if the timer cannot be created.
+class HighResolutionTimer {
+public:
+    HighResolutionTimer() {
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+        m_handle =
+            ::CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    }
+    ~HighResolutionTimer() {
+        if (m_handle) CloseHandle(m_handle);
+    }
+    HighResolutionTimer(const HighResolutionTimer&) = delete;
+    HighResolutionTimer& operator=(const HighResolutionTimer&) = delete;
+    HANDLE get() const { return m_handle; }
+
+private:
+    HANDLE m_handle = nullptr;
+};
+#endif
+
+template <class Rep, class Period>
+void PreciseSleepFor(std::chrono::duration<Rep, Period> d) {
+    if (d <= std::chrono::duration<Rep, Period>::zero()) return;
+#ifdef _WIN32
+    thread_local HighResolutionTimer timer;
+    if (timer.get()) {
+        const auto hundredNs = std::chrono::duration_cast<std::chrono::nanoseconds>(d).count() / 100;
+        LARGE_INTEGER due;
+        due.QuadPart = -static_cast<LONGLONG>(hundredNs > 0 ? hundredNs : 1);  // relative
+        if (SetWaitableTimer(timer.get(), &due, 0, nullptr, nullptr, FALSE)) {
+            WaitForSingleObject(timer.get(), INFINITE);
+            return;
+        }
+    }
+#endif
+    std::this_thread::sleep_for(d);
+}
 } // namespace
 
 // Joins a loop thread whose stop was requested (state Stopping) and publishes
@@ -262,7 +312,7 @@ void OmniGenesisLoop::LoopThreadFunc() {
 
     while (s_state != OmniGenesisLoopState::Stopping) {
         if (s_state == OmniGenesisLoopState::Paused) {
-            std::this_thread::sleep_for(milliseconds(10));
+            PreciseSleepFor(milliseconds(10));
             continue;
         }
 
@@ -299,7 +349,7 @@ void OmniGenesisLoop::LoopThreadFunc() {
             if (cfg.enableFrameLimiting) {
                 auto frameInterval = duration<double>(1.0 / cfg.maxFPS);
                 if (now - lastFrame < frameInterval) {
-                    std::this_thread::sleep_for(frameInterval - (now - lastFrame));
+                    PreciseSleepFor(frameInterval - (now - lastFrame));
                     now = steady_clock::now();
                 }
             }
@@ -335,7 +385,7 @@ void OmniGenesisLoop::LoopThreadFunc() {
         }
 
         // Small sleep to prevent busy-waiting
-        std::this_thread::sleep_for(microseconds(100));
+        PreciseSleepFor(microseconds(100));
     }
 
     g_loopThreadId.store(std::thread::id{}, std::memory_order_release);

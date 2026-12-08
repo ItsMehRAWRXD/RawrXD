@@ -284,8 +284,10 @@ static void testStopFromCallback() {
     CHECK(OmniGenesisLoop::IsRunning(), "Start did not restart after reaping");
     sleepMs(50);
     OmniGenesisLoop::UnregisterAllCallbacks();
+    // ">=" rather than "== 3": about 50 ms have passed since the restart, i.e.
+    // ~3 ticks at 60 TPS, so tick 3 may already be gone when this registers.
     OmniGenesisLoop::RegisterTickCallback([](int64_t n) {
-        if (n == 3) OmniGenesisLoop::Shutdown();
+        if (n >= 3) OmniGenesisLoop::Shutdown();
     });
     sleepMs(300);
     CHECK(!OmniGenesisLoop::IsInitialized(), "in-callback Shutdown did not deinitialize");
