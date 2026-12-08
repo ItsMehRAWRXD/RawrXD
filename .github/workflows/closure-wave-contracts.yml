@@ -189,3 +189,6 @@ jobs:
         run: |
           & ./scripts/verify_deep2_release_evidence.ps1 -EvidenceDir ./nonexistent-cert-receipts -ExpectedCommitSha $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 3) { throw "missing certification evidence did not fail closed" }
+          # The expected HELD exit 3 is asserted above; clear it so the runner's trailing
+          # 'exit $LASTEXITCODE' does not turn the asserted refusal into a step failure.
+          $global:LASTEXITCODE = 0
