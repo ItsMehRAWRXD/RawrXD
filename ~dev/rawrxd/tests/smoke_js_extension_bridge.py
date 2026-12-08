@@ -57,41 +57,57 @@ def main():
         else:
             command = [compiler, "-std=c++17", "-shared", "-fPIC", str(SOURCE), "-o", str(libpath)]
         subprocess.run(command, check=True, capture_output=True, text=True, cwd=tmp)
-        lib = ctypes.CDLL(str(libpath))
-        for name in ("RawrXD_JSExt_Initialize", "RawrXD_JSExt_IsInitialized"):
-            getattr(lib, name).restype = ctypes.c_bool
-        for name in ("RawrXD_JSExt_ExecuteScript", "RawrXD_JSExt_LoadExtension"):
-            fn = getattr(lib, name)
-            fn.argtypes = [ctypes.c_char_p]
-            fn.restype = ctypes.c_bool
-        lib.RawrXD_JSExt_Shutdown.restype = None
-        if lib.RawrXD_JSExt_IsInitialized():
-            raise RuntimeError("FAIL: starts initialized without an engine")
-        if lib.RawrXD_JSExt_Initialize():
-            raise RuntimeError("FAIL: false-positive runtime initialization")
-        if lib.RawrXD_JSExt_ExecuteScript(b"throw Error('must not execute')"):
-            raise RuntimeError("FAIL: false-positive script execution")
-        if lib.RawrXD_JSExt_LoadExtension(b"/nonexistent/extension.vsix"):
-            raise RuntimeError("FAIL: false-positive extension load")
-        if lib.RawrXD_JSExt_ExecuteScript(None):
-            raise RuntimeError("FAIL: null script accepted")
-        if lib.RawrXD_JSExt_LoadExtension(None):
-            raise RuntimeError("FAIL: null extension path accepted")
-        if lib.RawrXD_JSExt_ExecuteScript(b""):
-            raise RuntimeError("FAIL: empty script accepted")
-        if lib.RawrXD_JSExt_LoadExtension(b""):
-            raise RuntimeError("FAIL: empty extension path accepted")
-        if lib.RawrXD_JSExt_Initialize():
-            raise RuntimeError("FAIL: repeated initialization returned success without an engine")
-        lib.RawrXD_JSExt_Shutdown()
-        if lib.RawrXD_JSExt_IsInitialized():
-            raise RuntimeError("FAIL: shutdown did not clear state")
-        lib.RawrXD_JSExt_Shutdown()
-        if lib.RawrXD_JSExt_IsInitialized():
-            raise RuntimeError("FAIL: repeated shutdown changed initialization state")
-        print("PASS: native bridge fail-closed contract (11 assertions)")
+        # Load the DLL only in a child process that exits before cleanup.
+        child = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--probe", str(libpath)],
+                               capture_output=True, text=True)
+        sys.stdout.write(child.stdout)
+        sys.stderr.write(child.stderr)
+        if child.returncode != 0:
+            raise RuntimeError(f"FAIL: bridge probe process exited {child.returncode}")
         print("BLOCKED: real JavaScript execution / VSIX activation (no engine in this bridge)")
 
 
+def probe(libpath):
+    """Load the bridge and run the fail-closed assertions. Runs in a dedicated
+    child process so the DLL is unloaded (process exit) before the parent
+    removes the temporary directory; Windows cannot delete a loaded DLL."""
+    lib = ctypes.CDLL(str(libpath))
+    for name in ("RawrXD_JSExt_Initialize", "RawrXD_JSExt_IsInitialized"):
+        getattr(lib, name).restype = ctypes.c_bool
+    for name in ("RawrXD_JSExt_ExecuteScript", "RawrXD_JSExt_LoadExtension"):
+        fn = getattr(lib, name)
+        fn.argtypes = [ctypes.c_char_p]
+        fn.restype = ctypes.c_bool
+    lib.RawrXD_JSExt_Shutdown.restype = None
+    if lib.RawrXD_JSExt_IsInitialized():
+        raise RuntimeError("FAIL: starts initialized without an engine")
+    if lib.RawrXD_JSExt_Initialize():
+        raise RuntimeError("FAIL: false-positive runtime initialization")
+    if lib.RawrXD_JSExt_ExecuteScript(b"throw Error('must not execute')"):
+        raise RuntimeError("FAIL: false-positive script execution")
+    if lib.RawrXD_JSExt_LoadExtension(b"/nonexistent/extension.vsix"):
+        raise RuntimeError("FAIL: false-positive extension load")
+    if lib.RawrXD_JSExt_ExecuteScript(None):
+        raise RuntimeError("FAIL: null script accepted")
+    if lib.RawrXD_JSExt_LoadExtension(None):
+        raise RuntimeError("FAIL: null extension path accepted")
+    if lib.RawrXD_JSExt_ExecuteScript(b""):
+        raise RuntimeError("FAIL: empty script accepted")
+    if lib.RawrXD_JSExt_LoadExtension(b""):
+        raise RuntimeError("FAIL: empty extension path accepted")
+    if lib.RawrXD_JSExt_Initialize():
+        raise RuntimeError("FAIL: repeated initialization returned success without an engine")
+    lib.RawrXD_JSExt_Shutdown()
+    if lib.RawrXD_JSExt_IsInitialized():
+        raise RuntimeError("FAIL: shutdown did not clear state")
+    lib.RawrXD_JSExt_Shutdown()
+    if lib.RawrXD_JSExt_IsInitialized():
+        raise RuntimeError("FAIL: repeated shutdown changed initialization state")
+    print("PASS: native bridge fail-closed contract (11 assertions)")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--probe":
+        probe(sys.argv[2])
+    else:
+        main()

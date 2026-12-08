@@ -102,10 +102,15 @@ jobs:
           # MSVC's ASan runtime must come from the SAME toolset that compiled the
           # binary: VS 18 ships several MSVC toolsets (e.g. 14.44 and 14.52) and a
           # runtime from the older one fails with STATUS_ENTRYPOINT_NOT_FOUND
-          # (0xC0000139). Take the compiler path from the ASan build's CMakeCache.
-          $cache = 'tools/rawrxd_parity_final/build_asan/CMakeCache.txt'
-          $cxx = (Select-String -LiteralPath $cache -Pattern '^CMAKE_CXX_COMPILER:\w+=(.+)$' | Select-Object -First 1).Matches[0].Groups[1].Value
-          if (-not $cxx) { throw "BLOCKED: CMAKE_CXX_COMPILER not found in $cache" }
+          # (0xC0000139). Take the compiler CMake recorded for the ASan build. The
+          # Visual Studio generator keeps it in CMakeFiles/<ver>/CMakeCXXCompiler.cmake,
+          # not as a CMakeCache.txt entry.
+          $compilerFile = Get-ChildItem -LiteralPath 'tools/rawrxd_parity_final/build_asan/CMakeFiles' -Recurse -Filter 'CMakeCXXCompiler.cmake' | Select-Object -First 1
+          if (-not $compilerFile) { throw "BLOCKED: CMakeCXXCompiler.cmake not found under build_asan/CMakeFiles" }
+          $match = Select-String -LiteralPath $compilerFile.FullName -Pattern '^set\(CMAKE_CXX_COMPILER "(.+)"\)' | Select-Object -First 1
+          if (-not $match) { throw "BLOCKED: CMAKE_CXX_COMPILER not recorded in $($compilerFile.FullName)" }
+          $cxx = $match.Matches[0].Groups[1].Value
+          Write-Host "ASan build compiler: $cxx"
           $rtPath = Join-Path (Split-Path -Parent $cxx) 'clang_rt.asan_dynamic-x86_64.dll'
           if (-not (Test-Path -LiteralPath $rtPath)) { throw "BLOCKED: ASan runtime not beside the compiler: $rtPath" }
           $rt = Get-Item -LiteralPath $rtPath
