@@ -42,7 +42,8 @@ int main() {
     check(changed.exists&&changed.fileBytes==baseline.fileBytes &&
           changed.locatorHash!=baseline.locatorHash,
           "same aggregate sizes and timestamps cannot hide shard rename");
-    check(!validate(begin((root/"absent.gguf").string())),
+    auto absent=begin((root/"absent.gguf").string());
+    check(!validate(absent) && absent.why=="MODEL_LOCATION_NOT_FOUND",
           "missing model source fails closed");
     // Identically sized and time-stamped case-sensitive POSIX files remain
     // distinct model locations even though they differ only by case.
