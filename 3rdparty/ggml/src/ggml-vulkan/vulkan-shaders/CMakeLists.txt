@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.19)
 project("vulkan-shaders-gen" C CXX)
-# Add custom include path for Windows SDK headers
-if(WIN32)
-    include_directories(BEFORE SYSTEM "D:/temp/RawrXD-q8-wire/RawrXD-ModelLoader/include")
-endif()
+# (B282-M07: removed a hard-coded include_directories() of a developer path,
+# D:/temp/RawrXD-q8-wire/RawrXD-ModelLoader/include, that does not exist on
+# any CI runner.)
 
 
 find_package (Threads REQUIRED)

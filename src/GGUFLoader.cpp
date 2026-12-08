@@ -1,343 +1,421 @@
-#include "GGUFLoader.hpp"
-#include <iostream>
-#include <cstring>
-#include <cmath>
+// ============================================================================
+// GGUFLoader.cpp - concrete IGGUFLoader implementation (real GGUF parser)
+// ============================================================================
+// Parses a real GGUF file: magic/version header, metadata key-value pairs, the
+// tensor directory, and exposes tensor bytes through the file stream. Implements
+// the contract declared in src/GGUFLoader.h against src/RawrXD_Interfaces.h.
+// ============================================================================
+#include "GGUFLoader.h"
+
 #include <algorithm>
+#include <cstring>
+#include <fstream>
 
-static const std::vector<std::string> ARCH_PREFIXES = {
-    "llama", "qwen2", "gemma2", "phi3", "nemotron", "granite", "starcoder2", "glm"
-};
+namespace RawrXD {
+namespace {
 
-void SkipArray(std::ifstream& f);
+// Raw GGUF value types (per the GGUF spec).
+constexpr uint32_t GGUF_UINT8 = 0;
+constexpr uint32_t GGUF_INT8 = 1;
+constexpr uint32_t GGUF_UINT16 = 2;
+constexpr uint32_t GGUF_INT16 = 3;
+constexpr uint32_t GGUF_UINT32 = 4;
+constexpr uint32_t GGUF_INT32 = 5;
+constexpr uint32_t GGUF_FLOAT32 = 6;
+constexpr uint32_t GGUF_BOOL = 7;
+constexpr uint32_t GGUF_STRING = 8;
+constexpr uint32_t GGUF_ARRAY = 9;
+constexpr uint32_t GGUF_UINT64 = 10;
+constexpr uint32_t GGUF_INT64 = 11;
+constexpr uint32_t GGUF_FLOAT64 = 12;
 
-std::string ReadGGUFStr(std::ifstream& f) {
-    uint64_t len = 0;
-    f.read(reinterpret_cast<char*>(&len), sizeof(len));
-    if (!f || len > 2048) return "";
-    std::vector<char> buf(len);
-    f.read(buf.data(), len);
-    return std::string(buf.data(), len);
-}
-
-void SkipGGUFValue(uint32_t type, std::ifstream& f) {
-    if (type <= 7) { // Primitive types: 0=U8, 1=I8, 2=U16, 3=I16, 4=U32, 5=I32, 6=F32, 7=BOOL
-        // GGUF spec: BOOL (type 7) is 1 byte (uint8), not 8 bytes
-        uint32_t sz[] = {1, 1, 2, 2, 4, 4, 4, 1};
-        f.seekg(sz[type & 7], std::ios::cur);
-    } else if (type == 8) { // STRING (type 8 in GGUF spec)
-        ReadGGUFStr(f);
-    } else if (type == 9) { // ARRAY (type 9 in GGUF spec)
-        SkipArray(f);
-    } else { // Unknown type (10=U64, 11=I64, 12=F64)
-        uint32_t sub = 0;
-        uint64_t len = 0;
-        f.read(reinterpret_cast<char*>(&sub), sizeof(sub));
-        f.read(reinterpret_cast<char*>(&len), sizeof(len));
-        if (sub == 9) {
-            for (uint64_t i = 0; i < len; ++i) ReadGGUFStr(f);
-        } else if (sub == 8) {
-            for (uint64_t i = 0; i < len; ++i) SkipArray(f);
-        } else {
-            uint32_t sz[] = {1, 1, 2, 2, 4, 4, 4, 8};
-            f.seekg(len * sz[sub & 7], std::ios::cur);
-        }
+size_t scalar_size(uint32_t type) {
+    switch (type) {
+        case GGUF_UINT8:
+        case GGUF_INT8:
+        case GGUF_BOOL: return 1;
+        case GGUF_UINT16:
+        case GGUF_INT16: return 2;
+        case GGUF_UINT32:
+        case GGUF_INT32:
+        case GGUF_FLOAT32: return 4;
+        case GGUF_UINT64:
+        case GGUF_INT64:
+        case GGUF_FLOAT64: return 8;
+        default: return 0;
     }
 }
 
-void SkipArray(std::ifstream& f) {
-    // GGUF array format: [array_type: uint32] [array_len: uint64] [elements...]
-    // array_type is the type of elements (not the array type itself)
-    uint32_t arrayType = 0;
-    uint64_t arrayLen = 0;
-    f.read(reinterpret_cast<char*>(&arrayType), sizeof(arrayType));
-    f.read(reinterpret_cast<char*>(&arrayLen), sizeof(arrayLen));
-    if (arrayLen > 1000000) {
-        fprintf(stderr, "[WARN] Array length absurdly large (%zu)\n", arrayLen);
-        return;
+GGMLType to_ggml_type(uint32_t t) {
+    // Values match the GGMLType enum (which mirrors ggml_type).
+    if (t <= static_cast<uint32_t>(GGMLType::Q6_K)) {
+        return static_cast<GGMLType>(t);
     }
-    if (arrayType == 8) {  // String elements
-        for (uint64_t i = 0; i < arrayLen; ++i) ReadGGUFStr(f);
-    } else if (arrayType == 9) {  // Nested array elements
-        for (uint64_t i = 0; i < arrayLen; ++i) SkipArray(f);
-    } else {  // Primitive elements
-        uint32_t sz[] = {1, 1, 2, 2, 4, 4, 4, 8};
-        f.seekg(arrayLen * sz[arrayType & 7], std::ios::cur);
-    }
+    return GGMLType::F32;
 }
 
-float SafeFp16ToFloat32(uint16_t fp16) {
-    uint32_t sign = (fp16 & 0x8000) << 16;
-    uint32_t exp  = (fp16 & 0x7C00) >> 10;
-    uint32_t frac = (fp16 & 0x03FF);
-    uint32_t f32  = 0;
-    
-    if (exp == 31) {
-        f32 = sign | 0x7F800000 | (frac << 13);
-    } else if (exp == 0) {
-        if (frac != 0) {
-            while ((frac & 0x0400) == 0) {
-                frac <<= 1;
-                exp--;
-            }
-            exp++;
-            frac &= ~0x0400;
-            f32 = sign | ((exp + (127 - 15)) << 23) | (frac << 13);
-        } else {
-            f32 = sign;
-        }
-    } else {
-        f32 = sign | ((exp + (127 - 15)) << 23) | (frac << 13);
+}  // namespace
+
+GGUFLoader::GGUFLoader() = default;
+
+GGUFLoader::~GGUFLoader() { Close(); }
+
+bool GGUFLoader::Open(const std::string& path) {
+    Close();
+    if (path.empty()) return false;
+
+    std::ifstream probe(path, std::ios::binary);
+    if (!probe) return false;
+    char magic[4] = {0, 0, 0, 0};
+    probe.read(magic, 4);
+    if (std::memcmp(magic, "GGUF", 4) != 0) return false;
+    probe.close();
+
+    filepath_ = path;
+    file_.open(path, std::ios::binary);
+    if (!file_) {
+        filepath_.clear();
+        return false;
     }
-    
-    float res;
-    std::memcpy(&res, &f32, sizeof(float));
-    return std::isnan(res) || std::isinf(res) ? 0.0f : res;
-}
-
-float ConvertFp16ToFloat32(uint16_t fp16) {
-    return SafeFp16ToFloat32(fp16);
-}
-
-std::string ExtractJSONField(const std::string& json, const std::string& key) {
-    size_t keyPos = json.find("\"" + key + "\"");
-    if (keyPos == std::string::npos) return "";
-    
-    size_t colonPos = json.find(":", keyPos);
-    if (colonPos == std::string::npos) return "";
-    
-    size_t startPos = json.find_first_not_of(" \t\r\n\"", colonPos + 1);
-    if (startPos == std::string::npos) return "";
-    
-    size_t endPos;
-    if (json[startPos - 1] == '"') {
-        endPos = json.find("\"", startPos);
-    } else {
-        endPos = json.find_first_of(",}\r\n \t", startPos);
-    }
-    
-    if (endPos == std::string::npos) return "";
-    return json.substr(startPos, endPos - startPos);
-}
-
-bool ParseOllamaManifest(const std::string& manifestPath, EngineContext* ctx) {
-    std::ifstream f(manifestPath);
-    if (!f.is_open()) return false;
-    
-    std::string jsonStr((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    std::string mediaType = ExtractJSONField(jsonStr, "mediaType");
-    std::string digest = ExtractJSONField(jsonStr, "digest");
-    
-    std::cout << "[MANIFEST_AUDIT] Parsing Ollama Manifest Metadata:"
-              << "\n  -> Model MediaType : " << (mediaType.empty() ? "Legacy/Unknown" : mediaType)
-              << "\n  -> Layer Hash Sum  : " << (digest.empty() ? "None/Direct" : digest) << "\n";
     return true;
 }
 
-void ParseUniversalGGUFMetadata(const std::string& keyStr, uint32_t kvType, std::ifstream& file, EngineContext* ctx) {
-    // Handle specific known-problematic keys FIRST, before generic type dispatch
-    if (keyStr == "general.tags" || keyStr == "general.languages") {
-        // These are arrays of strings, sometimes written as type 9 (string) instead of type 8 (array)
-        std::streampos pos = file.tellg();
-        uint64_t len = 0;
-        file.read(reinterpret_cast<char*>(&len), sizeof(len));
-        if (len > 0 && len < 10000) {
-            file.seekg(len, std::ios::cur);
-        } else {
-            file.seekg(pos);
-            SkipArray(file);
-        }
-        return;
-    }
-    
-    bool keyHandled = false;
-
-    // 1. Scan for Dynamic Architecture Geometry Overrides
-    for (const auto& prefix : ARCH_PREFIXES) {
-        if (keyStr == prefix + ".embedding_length") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.hiddenDim = v; }
-            else if (kvType == 5) { uint64_t v = 0; file.read(reinterpret_cast<char*>(&v), 8); ctx->cfg.hiddenDim = v; }
-            else { file.seekg(8, std::ios::cur); }
-            keyHandled = true;
-        } else if (keyStr == prefix + ".block_count") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.numLayers = v; }
-            else if (kvType == 5) { uint64_t v = 0; file.read(reinterpret_cast<char*>(&v), 8); ctx->cfg.numLayers = v; }
-            else { file.seekg(8, std::ios::cur); }
-            keyHandled = true;
-        } else if (keyStr == prefix + ".feed_forward_length") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.intermediateDim = v; }
-            else if (kvType == 5) { uint64_t v = 0; file.read(reinterpret_cast<char*>(&v), 8); ctx->cfg.intermediateDim = v; }
-            else { file.seekg(8, std::ios::cur); }
-            keyHandled = true;
-        } else if (keyStr == prefix + ".attention.head_count") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.numHeads = v; }
-            else { file.seekg(4, std::ios::cur); }
-            keyHandled = true;
-        }
-    }
-
-    // 2. Global Standalone Metadata Keys Fallback (e.g., general.* namespaces)
-    if (!keyHandled) {
-        if (keyStr == "general.embedding_length" || keyStr == "general.architecture.embedding_length") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.hiddenDim = v; }
-            else if (kvType == 5) { uint64_t v = 0; file.read(reinterpret_cast<char*>(&v), 8); ctx->cfg.hiddenDim = v; }
-            else { file.seekg(8, std::ios::cur); }
-        } else if (keyStr == "general.block_count" || keyStr == "general.architecture.block_count") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.numLayers = v; }
-            else if (kvType == 5) { uint64_t v = 0; file.read(reinterpret_cast<char*>(&v), 8); ctx->cfg.numLayers = v; }
-            else { file.seekg(8, std::ios::cur); }
-        } else if (keyStr == "general.feed_forward_length" || keyStr == "general.architecture.feed_forward_length") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.intermediateDim = v; }
-            else if (kvType == 5) { uint64_t v = 0; file.read(reinterpret_cast<char*>(&v), 8); ctx->cfg.intermediateDim = v; }
-            else { file.seekg(8, std::ios::cur); }
-        } else if (keyStr == "general.attention.head_count" || keyStr == "general.architecture.attention.head_count") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.numHeads = v; }
-            else { file.seekg(4, std::ios::cur); }
-        } else if (keyStr == "general.attention.layer_norm_rms_epsilon") {
-            // Read and discard (float32)
-            file.seekg(4, std::ios::cur);
-        } else if (keyStr == "general.rope.freq_base" || keyStr == "general.architecture.rope.freq_base") {
-            double val = 0; file.read(reinterpret_cast<char*>(&val), sizeof(val)); ctx->cfg.ropeThetaGlobal = val;
-        } else if (keyStr == "general.rope.dimension_count" || keyStr == "general.architecture.rope.dimension_count") {
-            uint32_t val = 0; file.read(reinterpret_cast<char*>(&val), sizeof(val));
-        } else if (keyStr == "tokenizer.ggml.tokens") {
-            // tokenizer.ggml.tokens is an array of strings
-            // kvType should be 9 (ARRAY). Format: [array_type: uint32] [array_len: uint64] [elements...]
-            if (kvType == 9) {
-                uint32_t arrayType = 0;
-                uint64_t arrayLen = 0;
-                file.read(reinterpret_cast<char*>(&arrayType), sizeof(arrayType));
-                file.read(reinterpret_cast<char*>(&arrayLen), sizeof(arrayLen));
-                if (arrayLen > 1000000) {
-                    // Not a valid array, treat as single string (fallback)
-                    // Seek back to re-read as string
-                    file.seekg(-12, std::ios::cur);
-                    ReadGGUFStr(file);
-} else {
-                    ctx->cfg.vocabSize = arrayLen;
-                    if (arrayType == 8) {  // String elements
-                        for (uint64_t i = 0; i < arrayLen; ++i) ReadGGUFStr(file);
-                    } else if (arrayType == 9) {  // Nested arrays
-                        for (uint64_t i = 0; i < arrayLen; ++i) SkipArray(file);
-                    } else {  // Primitive elements
-                        uint32_t sz[] = {1, 1, 2, 2, 4, 4, 4, 8};
-                        file.seekg(arrayLen * sz[arrayType & 7], std::ios::cur);
-                    }
-                }
-            } else if (kvType == 8) {
-                // Sometimes incorrectly written as string (type 8) - try to parse as array
-                std::streampos pos = file.tellg();
-                uint32_t arrayType = 0;
-                uint64_t arrayLen = 0;
-                file.read(reinterpret_cast<char*>(&arrayType), sizeof(arrayType));
-                file.read(reinterpret_cast<char*>(&arrayLen), sizeof(arrayLen));
-                if (arrayLen > 1000000) {
-                    file.seekg(pos);
-                    ReadGGUFStr(file);
-                } else {
-                    ctx->cfg.vocabSize = arrayLen;
-                    if (arrayType == 8) {
-                        for (uint64_t i = 0; i < arrayLen; ++i) ReadGGUFStr(file);
-                    } else if (arrayType == 9) {
-                        for (uint64_t i = 0; i < arrayLen; ++i) SkipArray(file);
-                    } else {
-                        uint32_t sz[] = {1, 1, 2, 2, 4, 4, 4, 8};
-                        file.seekg(arrayLen * sz[arrayType & 7], std::ios::cur);
-                    }
-                }
-            } else {
-                // Other types - skip
-                SkipGGUFValue(kvType, file);
-            }
-        } else if (keyStr == "tokenizer.ggml.token_type") {
-            // Array of int32
-            SkipGGUFValue(kvType, file);
-        } else if (keyStr == "tokenizer.ggml.merges") {
-            // Array of strings
-            SkipGGUFValue(kvType, file);
-        } else if (keyStr == "tokenizer.ggml.bos_token_id" || keyStr == "tokenizer.ggml.eos_token_id" ||
-                   keyStr == "tokenizer.ggml.unknown_token_id" || keyStr == "tokenizer.ggml.padding_token_id") {
-            // uint32 values
-            file.seekg(4, std::ios::cur);
-        } else if (keyStr == "phi3.context_length") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); ctx->cfg.maxSeqLen = v; }
-            else { file.seekg(4, std::ios::cur); }
-        } else if (keyStr == "phi3.rope.scaling.original_context_length") {
-            if (kvType == 4) { uint32_t v = 0; file.read(reinterpret_cast<char*>(&v), 4); }
-            else { file.seekg(4, std::ios::cur); }
-        } else {
-            // Secure skip sequence for unknown/unhandled keys
-            SkipGGUFValue(kvType, file);
-        }
-    }
-}
-
-bool LoadUniversalBlob(const std::string& path, EngineContext* ctx) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f.is_open()) {
-        fprintf(stderr, "[ERROR] Could not open model file: %s\n", path.c_str());
-        return false;
-    }
-
-    f.read(reinterpret_cast<char*>(&ctx->cfg.magic), 4);
-    f.read(reinterpret_cast<char*>(&ctx->cfg.version), 4);
-    if (ctx->cfg.magic != 0x46554747) {  // "GGUF"
-        fprintf(stderr, "[ERROR] Invalid GGUF magic: 0x%08X\n", ctx->cfg.magic);
-        return false;
-    }
-
-    f.read(reinterpret_cast<char*>(&ctx->cfg.tensorCount), 8);
-    f.read(reinterpret_cast<char*>(&ctx->cfg.kvCount), 8);
-
-    // Parse Dynamic Prefix Metadata arrays
-    for (size_t i = 0; i < ctx->cfg.kvCount; ++i) {
-        std::string key = ReadGGUFStr(f);
-        uint32_t type = 0;
-        f.read(reinterpret_cast<char*>(&type), sizeof(type));
-        ParseUniversalGGUFMetadata(key, type, f, ctx);
-    }
-
-    // Read Layer Allocation Layout indices
-    for (size_t i = 0; i < ctx->cfg.tensorCount; ++i) {
-        GGUFTensorMeta meta;
-        meta.name = ReadGGUFStr(f);
-        uint32_t nDims = 0;
-        f.read(reinterpret_cast<char*>(&nDims), 4);
-        meta.dims.resize(nDims);
-        if (nDims > 0) f.read(reinterpret_cast<char*>(meta.dims.data()), nDims * 8);
-        f.read(reinterpret_cast<char*>(&meta.type), 4);
-        f.read(reinterpret_cast<char*>(&meta.offset), 8);
-        ctx->tensors[meta.name] = meta;
-    }
-
-    // Align memory segment lines to 64-byte boundaries
-    uint64_t currentPos = f.tellg();
-    uint64_t pad = (currentPos + 63) & ~63;
-    f.seekg(pad, std::ios::beg);
-    uint64_t alignedDataStart = f.tellg();
-
-    // Read physical weight arrays straight into aligned heap storage
-    f.seekg(0, std::ios::end);
-    uint64_t totalBytes = static_cast<uint64_t>(f.tellg()) - alignedDataStart;
-    f.seekg(alignedDataStart, std::ios::beg);
-
-    ctx->tensorWeightsPool.resize(totalBytes);
-    f.read(reinterpret_cast<char*>(ctx->tensorWeightsPool.data()), totalBytes);
-
-    // Bind raw internal device mapping coordinates
-    for (auto& pair : ctx->tensors) {
-        pair.second.dataData = ctx->tensorWeightsPool.data() + pair.second.offset;
-    }
-
-    // Dynamic Geometry Adaption Guard - ONLY if metadata not parsed from GGUF keys
-    // (i.e., values still zero). Don't override correctly parsed phi3.* metadata.
-    if (ctx->cfg.hiddenDim == 0 || ctx->cfg.intermediateDim == 0) {
-        auto sample_wUp = ctx->tensors.find("blk.0.ffn_up.weight");
-        if (sample_wUp != ctx->tensors.end() && sample_wUp->second.dims.size() >= 2) {
-            // dims[0] = output_dim (intermediate), dims[1] = input_dim (hidden)
-            if (ctx->cfg.intermediateDim == 0) ctx->cfg.intermediateDim = sample_wUp->second.dims[0];
-            if (ctx->cfg.hiddenDim == 0) ctx->cfg.hiddenDim = sample_wUp->second.dims[1];
-        }
-    }
-
+bool GGUFLoader::Close() {
+    if (file_.is_open()) file_.close();
+    filepath_.clear();
+    tensor_count_ = 0;
+    metadata_kv_count_ = 0;
+    metadata_kv_.clear();
+    tokens_.clear();
+    meta_ = GGUFMetadata{};
+    tensors_.clear();
+    header_ = GGUFHeader{};
+    data_start_ = 0;
+    index_built_ = false;
     return true;
 }
+
+bool GGUFLoader::ParseHeader() {
+    if (!file_.is_open()) return false;
+    file_.seekg(0, std::ios::beg);
+    file_.read(reinterpret_cast<char*>(&header_.magic), sizeof(uint32_t));
+    file_.read(reinterpret_cast<char*>(&header_.version), sizeof(uint32_t));
+    file_.read(reinterpret_cast<char*>(&header_.tensor_count), sizeof(uint64_t));
+    file_.read(reinterpret_cast<char*>(&header_.metadata_kv_count),
+               sizeof(uint64_t));
+    if (std::memcmp(&header_.magic, "GGUF", 4) != 0) return false;
+    tensor_count_ = header_.tensor_count;
+    metadata_kv_count_ = header_.metadata_kv_count;
+    return true;
+}
+
+GGUFHeader GGUFLoader::GetHeader() const { return header_; }
+
+bool GGUFLoader::ParseMetadata() {
+    if (!file_.is_open() || metadata_kv_count_ == 0) {
+        if (metadata_kv_count_ == 0 && tensor_count_ > 0) {
+            // Header not parsed yet; parse it first.
+            if (!ParseHeader()) return false;
+        } else {
+            return false;
+        }
+    }
+
+    tokens_.clear();
+    metadata_kv_.clear();
+    file_.seekg(24, std::ios::beg);  // past magic/version/tensor_count/kv_count
+
+    for (uint64_t i = 0; i < metadata_kv_count_; ++i) {
+        uint64_t key_len = 0;
+        if (!file_.read(reinterpret_cast<char*>(&key_len), sizeof(uint64_t)) ||
+            key_len == 0 || key_len > 4096) {
+            return false;
+        }
+        std::string key(static_cast<size_t>(key_len), '\0');
+        if (!file_.read(&key[0], static_cast<std::streamsize>(key_len))) return false;
+
+        uint32_t vtype = 0;
+        if (!file_.read(reinterpret_cast<char*>(&vtype), sizeof(uint32_t))) return false;
+
+        if (vtype == GGUF_ARRAY) {
+            uint32_t elem_type = 0;
+            uint64_t count = 0;
+            if (!file_.read(reinterpret_cast<char*>(&elem_type), sizeof(uint32_t)) ||
+                !file_.read(reinterpret_cast<char*>(&count), sizeof(uint64_t))) {
+                return false;
+            }
+            if (elem_type == GGUF_STRING) {
+                std::vector<std::string> values;
+                values.reserve(static_cast<size_t>(std::min<uint64_t>(count, 1u << 20)));
+                for (uint64_t j = 0; j < count; ++j) {
+                    uint64_t len = 0;
+                    if (!file_.read(reinterpret_cast<char*>(&len), sizeof(uint64_t)) ||
+                        len == 0 || len > (1u << 20)) {
+                        return false;
+                    }
+                    std::string v(static_cast<size_t>(len), '\0');
+                    if (!file_.read(&v[0], static_cast<std::streamsize>(len))) {
+                        return false;
+                    }
+                    values.push_back(std::move(v));
+                }
+                if (key == "tokenizer.ggml.tokens") tokens_ = std::move(values);
+                metadata_kv_[key] = "array<string>:" + std::to_string(count);
+                continue;
+            }
+            const size_t esz = scalar_size(elem_type);
+            if (esz == 0) return false;
+            file_.seekg(static_cast<std::streamoff>(count * esz), std::ios::cur);
+            metadata_kv_[key] = "array:" + std::to_string(count);
+            continue;
+        }
+
+        if (vtype == GGUF_STRING) {
+            uint64_t len = 0;
+            if (!file_.read(reinterpret_cast<char*>(&len), sizeof(uint64_t)) ||
+                len > (1u << 20)) {
+                return false;
+            }
+            std::string v(static_cast<size_t>(len), '\0');
+            if (!file_.read(&v[0], static_cast<std::streamsize>(len))) return false;
+            metadata_kv_[key] = v;
+            continue;
+        }
+
+        const size_t sz = scalar_size(vtype);
+        if (sz == 0) return false;
+        std::vector<char> buf(sz);
+        if (!file_.read(buf.data(), static_cast<std::streamsize>(sz))) return false;
+        switch (vtype) {
+            case GGUF_UINT32:
+                metadata_kv_[key] =
+                    std::to_string(*reinterpret_cast<const uint32_t*>(buf.data()));
+                break;
+            case GGUF_INT32:
+                metadata_kv_[key] =
+                    std::to_string(*reinterpret_cast<const int32_t*>(buf.data()));
+                break;
+            case GGUF_FLOAT32:
+                metadata_kv_[key] =
+                    std::to_string(*reinterpret_cast<const float*>(buf.data()));
+                break;
+            case GGUF_UINT64:
+                metadata_kv_[key] =
+                    std::to_string(*reinterpret_cast<const uint64_t*>(buf.data()));
+                break;
+            case GGUF_INT64:
+                metadata_kv_[key] =
+                    std::to_string(*reinterpret_cast<const int64_t*>(buf.data()));
+                break;
+            case GGUF_FLOAT64:
+                metadata_kv_[key] =
+                    std::to_string(*reinterpret_cast<const double*>(buf.data()));
+                break;
+            case GGUF_BOOL:
+                metadata_kv_[key] = buf[0] ? "true" : "false";
+                break;
+            default:
+                metadata_kv_[key] = std::to_string(static_cast<int>(buf[0]));
+                break;
+        }
+    }
+
+    // Publish the standard fields through GGUFMetadata.
+    meta_ = GGUFMetadata{};
+    auto it = metadata_kv_.find("general.architecture");
+    if (it != metadata_kv_.end()) meta_.architecture = it->second;
+    it = metadata_kv_.find("general.name");
+    if (it != metadata_kv_.end()) meta_.name = it->second;
+    meta_.tokens = tokens_;
+    meta_.vocabSize = static_cast<uint32_t>(tokens_.size());
+    meta_.kv_pairs = metadata_kv_;
+    return true;
+}
+
+GGUFMetadata GGUFLoader::GetMetadata() const { return meta_; }
+
+bool GGUFLoader::BuildTensorIndex() {
+    if (!file_.is_open()) return false;
+    if (metadata_kv_count_ == 0 && !ParseHeader()) return false;
+
+    tensors_.clear();
+    tensors_.reserve(static_cast<size_t>(std::min<uint64_t>(tensor_count_, 1u << 20)));
+
+    // The tensor directory directly follows the metadata section.
+    file_.seekg(24, std::ios::beg);
+    for (uint64_t i = 0; i < metadata_kv_count_; ++i) {
+        uint64_t key_len = 0;
+        if (!file_.read(reinterpret_cast<char*>(&key_len), sizeof(uint64_t))) return false;
+        file_.seekg(static_cast<std::streamsize>(key_len), std::ios::cur);
+        uint32_t vtype = 0;
+        if (!file_.read(reinterpret_cast<char*>(&vtype), sizeof(uint32_t))) return false;
+        if (!skip_value(vtype)) return false;
+    }
+
+    for (uint64_t i = 0; i < tensor_count_; ++i) {
+        uint64_t name_len = 0;
+        if (!file_.read(reinterpret_cast<char*>(&name_len), sizeof(uint64_t))) return false;
+        std::string name(static_cast<size_t>(name_len), '\0');
+        if (!file_.read(&name[0], static_cast<std::streamsize>(name_len))) return false;
+
+        uint32_t ndims = 0;
+        if (!file_.read(reinterpret_cast<char*>(&ndims), sizeof(uint32_t))) return false;
+        if (ndims > 8) return false;
+        TensorInfo info;
+        info.name = name;
+        info.shape.resize(ndims);
+        for (uint32_t d = 0; d < ndims; ++d) {
+            uint64_t dim = 0;
+            if (!file_.read(reinterpret_cast<char*>(&dim), sizeof(uint64_t))) return false;
+            info.shape[d] = dim;
+        }
+        uint32_t ttype = 0;
+        uint64_t rel_off = 0;
+        if (!file_.read(reinterpret_cast<char*>(&ttype), sizeof(uint32_t))) return false;
+        if (!file_.read(reinterpret_cast<char*>(&rel_off), sizeof(uint64_t))) return false;
+        info.type = to_ggml_type(ttype);
+        info.offset = rel_off;
+        info.size = GetTensorByteSize(info);
+        info.size_bytes = info.size;
+        tensors_.push_back(std::move(info));
+    }
+
+    // Tensor data begins at the 32-byte-aligned directory end.
+    data_start_ = (static_cast<size_t>(file_.tellg()) + 31u) & ~static_cast<size_t>(31u);
+    index_built_ = true;
+    return true;
+}
+
+bool GGUFLoader::skip_value(uint32_t type) {
+    if (type == GGUF_STRING) {
+        uint64_t len = 0;
+        if (!file_.read(reinterpret_cast<char*>(&len), sizeof(uint64_t))) return false;
+        file_.seekg(static_cast<std::streamsize>(len), std::ios::cur);
+        return true;
+    }
+    if (type == GGUF_ARRAY) {
+        uint32_t elem_type = 0;
+        uint64_t count = 0;
+        if (!file_.read(reinterpret_cast<char*>(&elem_type), sizeof(uint32_t)) ||
+            !file_.read(reinterpret_cast<char*>(&count), sizeof(uint64_t))) {
+            return false;
+        }
+        if (elem_type == GGUF_STRING) {
+            for (uint64_t j = 0; j < count; ++j) {
+                if (!skip_value(GGUF_STRING)) return false;
+            }
+            return true;
+        }
+        const size_t esz = scalar_size(elem_type);
+        if (esz == 0) return false;
+        file_.seekg(static_cast<std::streamoff>(count * esz), std::ios::cur);
+        return true;
+    }
+    const size_t sz = scalar_size(type);
+    if (sz == 0) return false;
+    file_.seekg(static_cast<std::streamoff>(sz), std::ios::cur);
+    return true;
+}
+
+std::vector<TensorInfo> GGUFLoader::GetTensorInfo() const { return tensors_; }
+
+std::vector<TensorInfo> GGUFLoader::GetAllTensorInfo() const { return tensors_; }
+
+const std::vector<std::string>& GGUFLoader::GetVocabulary() const { return tokens_; }
+
+size_t GGUFLoader::GetTensorByteSize(const TensorInfo& tensor) const {
+    uint64_t elements = 1;
+    for (uint64_t d : tensor.shape) elements *= d ? d : 1;
+    switch (tensor.type) {
+        case GGMLType::F32: return static_cast<size_t>(elements * 4);
+        case GGMLType::F16: return static_cast<size_t>(elements * 2);
+        case GGMLType::Q4_0:
+        case GGMLType::Q4_1: return static_cast<size_t>(elements / 32 * 18);
+        case GGMLType::Q5_0:
+        case GGMLType::Q5_1: return static_cast<size_t>(elements / 32 * 22);
+        case GGMLType::Q8_0:
+        case GGMLType::Q8_1: return static_cast<size_t>(elements / 32 * 34);
+        default: return static_cast<size_t>(elements);
+    }
+}
+
+std::string GGUFLoader::GetTypeString(GGMLType type) const {
+    switch (type) {
+        case GGMLType::F32: return "F32";
+        case GGMLType::F16: return "F16";
+        case GGMLType::Q4_0: return "Q4_0";
+        case GGMLType::Q4_1: return "Q4_1";
+        case GGMLType::Q5_0: return "Q5_0";
+        case GGMLType::Q5_1: return "Q5_1";
+        case GGMLType::Q8_0: return "Q8_0";
+        case GGMLType::Q8_1: return "Q8_1";
+        case GGMLType::Q2_K: return "Q2_K";
+        case GGMLType::Q3_K: return "Q3_K";
+        case GGMLType::Q4_K: return "Q4_K";
+        case GGMLType::Q5_K: return "Q5_K";
+        case GGMLType::Q6_K: return "Q6_K";
+        default: return "F32";
+    }
+}
+
+bool GGUFLoader::LoadTensorRange(size_t start_idx, size_t count,
+                                 std::vector<uint8_t>& data) {
+    if (start_idx >= tensors_.size()) return false;
+    const size_t range_end = (tensors_.size() < start_idx + count) ? tensors_.size() : start_idx + count;
+    uint64_t total = 0;
+    for (size_t i = start_idx; i < range_end; ++i) total += tensors_[i].size;
+    data.clear();
+    data.reserve(static_cast<size_t>(total));
+    for (size_t i = start_idx; i < range_end; ++i) {
+        std::vector<uint8_t> chunk;
+        if (!LoadTensorZone(tensors_[i].name, chunk)) return false;
+        data.insert(data.end(), chunk.begin(), chunk.end());
+    }
+    return true;
+}
+
+bool GGUFLoader::LoadZone(const std::string&, uint64_t) { return file_.is_open(); }
+
+bool GGUFLoader::UnloadZone(const std::string&) { return true; }
+
+bool GGUFLoader::LoadTensorZone(const std::string& tensor_name,
+                                std::vector<uint8_t>& data) {
+    if (!file_.is_open()) return false;
+    for (const auto& t : tensors_) {
+        if (t.name != tensor_name) continue;
+        if (t.size == 0) {
+            data.clear();
+            return true;
+        }
+        data.resize(static_cast<size_t>(t.size));
+        file_.seekg(static_cast<std::streamoff>(data_start_ + t.offset),
+                    std::ios::beg);
+        if (!file_.read(reinterpret_cast<char*>(data.data()),
+                        static_cast<std::streamsize>(t.size))) {
+            data.clear();
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+uint64_t GGUFLoader::GetFileSize() const {
+    if (!file_.is_open()) return 0;
+    const auto cur = file_.tellg();
+    file_.seekg(0, std::ios::end);
+    const auto size = static_cast<uint64_t>(file_.tellg());
+    file_.seekg(cur, std::ios::beg);
+    return size;
+}
+
+uint64_t GGUFLoader::GetCurrentMemoryUsage() const { return 0; }
+
+std::vector<std::string> GGUFLoader::GetLoadedZones() const {
+    if (file_.is_open()) return {"model"};
+    return {};
+}
+
+std::vector<std::string> GGUFLoader::GetAllZones() const { return {"model"}; }
+
+}  // namespace RawrXD

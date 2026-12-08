@@ -129,6 +129,8 @@ if(FALSE AND MSVC) # Disabled until headers exist
         src/win32app/Win32IDE_AgenticBridge.h
         src/win32app/Win32IDE_AgenticBridge.cpp
         src/win32app/Win32IDE_AgentCommands.cpp
+        src/win32app/Win32IDE_AgentStepTimeline.cpp
+        src/win32app/Win32IDE_lifecycle.cpp
         src/win32app/Win32IDE_Autonomy.h
         src/win32app/Win32IDE_Autonomy.cpp
         src/gguf_loader.cpp
@@ -474,6 +476,8 @@ add_executable(RawrXD-TestRunner
     src/win32app/Win32IDE_VSCodeUI.cpp
     src/win32app/Win32IDE_AgenticBridge.cpp
     src/win32app/Win32IDE_AgentCommands.cpp
+    src/win32app/Win32IDE_AgentStepTimeline.cpp
+    src/win32app/Win32IDE_lifecycle.cpp
     src/win32app/Win32TerminalManager.cpp
     src/win32app/TransparentRenderer.cpp
     src/win32app/VulkanRenderer.cpp
@@ -503,6 +507,18 @@ target_compile_options(RawrXD-TestRunner PRIVATE -O2)
 target_compile_definitions(RawrXD-TestRunner PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 endif()
 
+# Keep ISA compilation confined to explicit AVX2 benchmark targets.
+# The compiler supplies __AVX2__; never spoof the feature macro.
+function(rawrxd_configure_avx2_bench target_name)
+    if(MSVC OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        target_compile_options(${target_name} PRIVATE /arch:AVX2 /O2)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+        target_compile_options(${target_name} PRIVATE -mavx2 -mfma -mf16c -O2)
+    else()
+        message(FATAL_ERROR "AVX2 benchmark compiler is unsupported: ${CMAKE_CXX_COMPILER_ID}")
+    endif()
+endfunction()
+
 # Q8_0 AVX2 end-to-end bench
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_q8_0_end2end.cpp")
     add_executable(bench_q8_0_end2end
@@ -511,8 +527,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_q8_0_end2end.cpp")
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_q8_0_end2end PRIVATE ${CMAKE_SOURCE_DIR})
-    target_compile_options(bench_q8_0_end2end PRIVATE /arch:AVX2 /O2)
-    target_compile_definitions(bench_q8_0_end2end PRIVATE __AVX2__=1)
+    rawrxd_configure_avx2_bench(bench_q8_0_end2end)
     set_target_properties(bench_q8_0_end2end PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -526,8 +541,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_attn.cpp")
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_flash_attn PRIVATE ${CMAKE_SOURCE_DIR})
-    target_compile_options(bench_flash_attn PRIVATE /arch:AVX2 /O2)
-    target_compile_definitions(bench_flash_attn PRIVATE __AVX2__=1)
+    rawrxd_configure_avx2_bench(bench_flash_attn)
     set_target_properties(bench_flash_attn PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -540,8 +554,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_all_quant.cpp")
         kernels/matmul_kernel_avx2.cc
     )
     target_include_directories(bench_flash_all_quant PRIVATE ${CMAKE_SOURCE_DIR})
-    target_compile_options(bench_flash_all_quant PRIVATE /arch:AVX2 /O2)
-    target_compile_definitions(bench_flash_all_quant PRIVATE __AVX2__=1)
+    rawrxd_configure_avx2_bench(bench_flash_all_quant)
     set_target_properties(bench_flash_all_quant PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
@@ -558,8 +571,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/bench_flash_asm_puppeteer.cpp")
             kernels/flash_attn_asm_avx2.asm
         )
         target_include_directories(bench_flash_asm_puppeteer PRIVATE ${CMAKE_SOURCE_DIR})
-        target_compile_options(bench_flash_asm_puppeteer PRIVATE /arch:AVX2 /O2)
-        target_compile_definitions(bench_flash_asm_puppeteer PRIVATE __AVX2__=1)
+        rawrxd_configure_avx2_bench(bench_flash_asm_puppeteer)
         set_target_properties(bench_flash_asm_puppeteer PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
         )

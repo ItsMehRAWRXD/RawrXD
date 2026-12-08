@@ -1,0 +1,19 @@
+name: Wave 13 300-target inventory gate
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_41_60_300_execution_checks_20261207.md'
+      - 'scripts/closure/validate_wave13_inventory.py'
+      - 'tests/closure_wave/test_wave13_inventory.py'
+      - '.github/workflows/wave13-inventory.yml'
+  workflow_dispatch:
+jobs:
+  structural-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify 20 batches and 300 unique checks
+        run: python3 scripts/closure/validate_wave13_inventory.py --ledger docs/closure/batches_41_60_300_execution_checks_20261207.md
+      - name: Negative regression tests
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave13_inventory.py -v

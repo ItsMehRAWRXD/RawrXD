@@ -1,0 +1,5 @@
+model=qwen3.6-colibri
+tokens32_tps=0.80214
+tokens128_tps=1.47102
+note=short-run includes per-request overhead
+tokens512_tps=1.85768

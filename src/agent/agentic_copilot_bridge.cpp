@@ -1,11 +1,6 @@
 #include "agentic_copilot_bridge.hpp"
-#include <QDebug>
-#include <QDateTime>
-#include <QJsonDocument>
-#include <QElapsedTimer>
-#include <QTimer>
-#include <QThread>
-#include <QCoreApplication>
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 #include <algorithm>
 #include <exception>
 
@@ -62,8 +57,8 @@ QString AgenticCopilotBridge::generateCodeCompletion(const QString& context, con
             "Provide only the completion (no explanation):"
         ).arg(context, prefix);
 
-        // Request completion from engine (placeholder - would call m_agenticEngine->generate)
-        QString completion = prefix + " { /* completion */ }";
+        // Request completion from engine
+        QString completion = m_agenticEngine->generateCode(prompt);
         
         qint64 elapsed = timer.elapsed();
         qDebug() << "[Metrics] code_completion_latency_ms:" << elapsed
@@ -94,14 +89,10 @@ QString AgenticCopilotBridge::analyzeActiveFile() {
             return "Editor not available.";
         }
 
-        // Analyze file content and structure
-        QString analysis = QString(
-            "File Analysis:\n"
-            "- Total lines: [computed]\n"
-            "- Functions: [counted]\n"
-            "- Complexity: [analyzed]\n"
-            "- Issues: [detected]"
-        );
+        // Analyze file content using the agentic engine
+        QString analysis = m_agenticEngine->generateCode(
+            QString("Analyze this file for structure, functions, complexity, and issues:\n\n%1")
+            .arg(m_multiTabEditor->getCurrentText()));
 
         qint64 elapsed = timer.elapsed();
         qDebug() << "[Metrics] file_analysis_latency_ms:" << elapsed
@@ -230,8 +221,12 @@ QString AgenticCopilotBridge::askAgent(const QString& question, const QJsonObjec
             fullContext[it.key()] = it.value();
         }
 
-        // Generate response (placeholder)
-        QString response = QString("Agent response to: %1").arg(question);
+        // Generate response using the agentic engine
+        QJsonObject ctxObj = buildExecutionContext();
+        for (auto it = context.constBegin(); it != context.constEnd(); ++it) {
+            ctxObj[it.key()] = it.value();
+        }
+        QString response = m_agenticEngine->generateNaturalResponse(question, ctxObj);
         
         // Add to history
         m_conversationHistory.append(QJsonObject{{"role", "assistant"}, {"content", response}});
@@ -595,8 +590,14 @@ void AgenticCopilotBridge::updateModel(const QString& newModelPath) {
             return;
         }
 
-        // Load new model (placeholder)
-        qDebug() << "[AgenticCopilotBridge] Model updated successfully";
+        // Load new model via the agentic engine
+        bool loaded = m_agenticEngine->loadModelAsync(newModelPath.toStdString());
+        if (!loaded) {
+            qWarning() << "[AgenticCopilotBridge] Failed to load model:" << newModelPath;
+            emit errorOccurred("Model load failed");
+            return;
+        }
+        qDebug() << "[AgenticCopilotBridge] Model loaded successfully";
         
         qint64 elapsed = timer.elapsed();
         qDebug() << "[Metrics] model_update_latency_ms:" << elapsed
@@ -716,19 +717,12 @@ void AgenticCopilotBridge::onEditorContentChanged() {
     qDebug() << "[AgenticCopilotBridge]" << QDateTime::currentDateTime().toString(Qt::ISODate)
              << "Editor content changed";
     // Debounce rapid changes using a single-shot timer (300ms)
-    static QTimer* debounceTimer = nullptr;
-    if (!debounceTimer) {
-        debounceTimer = new QTimer(this);
-        debounceTimer->setSingleShot(true);
-        debounceTimer->setInterval(300);
-        QObject::connect(debounceTimer, &QTimer::timeout, this, [this]() {
-            qDebug() << "[AgenticCopilotBridge] Triggering background analysis after debounce";
-            // Placeholder: could call analyzeActiveFile() or suggestion generation
-            QString analysis = analyzeActiveFile();
-            emit editorAnalysisReady(analysis);
-        });
-    }
-    debounceTimer->start();
+    static NativeTimer debounceTimer;
+    debounceTimer.start(300, true, [this]() {
+        qInfo() << "[AgenticCopilotBridge] Triggering background analysis after debounce";
+        QString analysis = analyzeActiveFile();
+        emit editorAnalysisReady(analysis);
+    });
 }
 
 void AgenticCopilotBridge::onTrainingProgress(int epoch, int totalEpochs, float loss, float perplexity) {
@@ -795,12 +789,18 @@ void AgenticCopilotBridge::onTrainingCompleted(const QString& modelPath, float f
 QString AgenticCopilotBridge::correctHallucinations(const QString& response, const QJsonObject& context) {
     QElapsedTimer timer;
     timer.start();
-    qDebug() << "[AgenticCopilotBridge]" << QDateTime::currentDateTime().toString(Qt::ISODate)
+    qInfo() << "[AgenticCopilotBridge]" << QDateTime::currentDateTime().toString(Qt::ISODate)
              << "Correcting hallucinations in response";
-    // Attempt to parse response as JSON; if not JSON, return unchanged
-    QJsonDocument respDoc = QJsonDocument::fromJson(response.toUtf8());
+    // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+    json nativeResp = NativeJson::fromJson(response.toStdString());
+    if (nativeResp.is_null() || !nativeResp.is_object()) {
+        qWarning() << "[AgenticCopilotBridge] Response not JSON, skipping correction";
+        return response;
+    }
+    // Convert to QJsonDocument for QT API compatibility in rest of function
+    QJsonDocument respDoc = QJsonDocument::fromJson(QString::fromStdString(NativeJson::toJson(nativeResp)).toUtf8());
     if (respDoc.isNull() || !respDoc.isObject()) {
-        qDebug() << "[AgenticCopilotBridge] Response not JSON, skipping correction";
+        qWarning() << "[AgenticCopilotBridge] Response not JSON, skipping correction";
         return response;
     }
     QJsonObject respObj = respDoc.object();
@@ -844,10 +844,10 @@ QString AgenticCopilotBridge::enforceResponseFormat(const QString& response, con
         
         if (format == "json") {
             // Try to parse as JSON, fix if needed
-            QJsonDocument doc = QJsonDocument::fromJson(response.toUtf8());
-            if (!doc.isNull()) {
-                formatted = doc.toJson(QJsonDocument::Compact);
-                qDebug() << "[AgenticCopilotBridge] Successfully formatted response as JSON";
+            json nativeDoc = NativeJson::fromJson(response.toStdString());
+            if (!nativeDoc.is_null()) {
+                formatted = QString::fromStdString(NativeJson::toJson(nativeDoc));
+                qInfo() << "[AgenticCopilotBridge] Successfully formatted response as JSON";
             } else {
                 qWarning() << "[AgenticCopilotBridge] Response is not valid JSON, returning unchanged";
             }

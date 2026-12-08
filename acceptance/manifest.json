@@ -1,0 +1,87 @@
+{
+  "schema": "rawrxd.acceptance/1",
+  "generated": "2026-11-30T05:15:04.903054+00:00",
+  "source": {
+    "commit": "8011d891db02d30c34c35e5215755387d98fa11e",
+    "branch": "integration/combined-2026-11-25",
+    "dirty": true
+  },
+  "hardware": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "gpus": [
+      "Virtual Display Driver",
+      "AMD Radeon(TM) Graphics",
+      "AMD Radeon AI PRO R9700",
+      "AMD Radeon RX 7800 XT"
+    ]
+  },
+  "certified": 0,
+  "promote": 0,
+  "release": "HELD",
+  "tracks": {
+    "colibri": {
+      "track": "colibri",
+      "authoritative_counts": {
+        "total": 2,
+        "pass": 2,
+        "fail": 0,
+        "blocked": 0
+      },
+      "historical_denominator_provisional": true,
+      "results": [
+        {
+          "id": "colibri.header_parity",
+          "category": "transport_connectivity",
+          "description": "Colibri backend loader header parity (4 tests)",
+          "command": [
+            "C:\\Users\\Garrett\\.local\\bin\\python3.11.exe",
+            "test_backend_loader_header_parity.py"
+          ],
+          "cwd": "F:\\rawrxd\\3rdparty\\colibri\\c\\tests",
+          "model": "none (transport)",
+          "backend": "CPU / Python 3.11",
+          "reference": "test_backend_loader_header_parity.py",
+          "expected_rc": 0,
+          "started": "2026-11-30T05:15:07.319418+00:00",
+          "exe": {
+            "path": "C:\\Users\\Garrett\\.local\\bin\\python3.11.exe",
+            "sha256": "920d3ce0a58a252ae4ed42cf0a78a08aa04e78810add3a4d71d7a02bdf2d0a8e"
+          },
+          "verdict": "PASS",
+          "reason": "",
+          "rc": 0,
+          "duration_s": 0.119,
+          "stdout_tail": "",
+          "stderr_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK\n"
+        },
+        {
+          "id": "colibri.loader_transport",
+          "category": "transport_connectivity",
+          "description": "Colibri backend loader transport (10 run; 14 tooling-skipped: MSYS2 objdump absent)",
+          "command": [
+            "C:\\Users\\Garrett\\.local\\bin\\python3.11.exe",
+            "-m",
+            "unittest",
+            "test_backend_loader"
+          ],
+          "cwd": "F:\\rawrxd\\3rdparty\\colibri\\c\\tests",
+          "model": "none (transport)",
+          "backend": "CPU / Python 3.11",
+          "reference": "test_backend_loader.py",
+          "expected_rc": 0,
+          "started": "2026-11-30T05:15:07.440183+00:00",
+          "exe": {
+            "path": "C:\\Users\\Garrett\\.local\\bin\\python3.11.exe",
+            "sha256": "920d3ce0a58a252ae4ed42cf0a78a08aa04e78810add3a4d71d7a02bdf2d0a8e"
+          },
+          "verdict": "PASS",
+          "reason": "",
+          "rc": 0,
+          "duration_s": 0.303,
+          "stdout_tail": "",
+          "stderr_tail": "ssssssss.......sssss..s\n----------------------------------------------------------------------\nRan 10 tests in 0.167s\n\nOK (skipped=14)\n"
+        }
+      ]
+    }
+  }
+}

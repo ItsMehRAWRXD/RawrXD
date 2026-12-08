@@ -92,7 +92,7 @@ std::string DelegatedResult::toJSON() const {
 // ============================================================================
 
 DelegationManager::DelegationManager(const Config& config)
-    : m_config(config) {
+    : m_config(config), m_logPath(config.logPath) {
     if (!m_config.defaultLimits.isValid()) {
         m_config.defaultLimits = ResourceLimits{};
     }
@@ -110,17 +110,45 @@ DelegationManager::DelegationManager(const Config& config)
 }
 
 DelegationManager::~DelegationManager() {
-    m_shutdown.store(true);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_shutdown.store(true);
+        // Ask running agents to stop cooperatively; queued tasks are resolved
+        // as cancelled by the scheduler as it exits.
+        for (auto& pair : m_agents) {
+            if (pair.second->cancelToken) pair.second->cancelToken->store(true);
+        }
+    }
     m_queueCv.notify_all();
     m_idleCv.notify_all();
     if (m_scheduler.joinable()) m_scheduler.join();
+
+    // The scheduler is gone, so nothing can start a new runner. Join every
+    // runner that is still registered: after this destructor body no thread
+    // touches this object (previously they were detached -> use-after-free).
+    std::unordered_map<uint64_t, std::thread> runners;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        runners.swap(m_runners);
+        m_finishedRunners.clear();
+    }
+    for (auto& entry : runners) {
+        if (entry.second.joinable()) entry.second.join();
+    }
 }
 
 void DelegationManager::setConfig(const Config& config) {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_config = config;
-    if (m_config.maxConcurrentAgents < 1) m_config.maxConcurrentAgents = 1;
-    if (m_config.maxDelegationDepth < 1) m_config.maxDelegationDepth = 1;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_config = config;
+        if (m_config.maxConcurrentAgents < 1) m_config.maxConcurrentAgents = 1;
+        if (m_config.maxDelegationDepth < 1) m_config.maxDelegationDepth = 1;
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_logMutex);
+        m_logPath = config.logPath;
+    }
+    m_queueCv.notify_all();   // the concurrency limit may have been raised
 }
 
 DelegationManager::Config DelegationManager::getConfig() const {
@@ -149,15 +177,26 @@ std::string DelegationManager::makeId(const char* prefix) const {
 void DelegationManager::setAgentState(const std::shared_ptr<DelegatedAgent>& agent,
                                       AgentState newState) {
     if (!agent) return;
-    AgentState old = agent->state;
-    if (old == newState) return;
-    agent->state = newState;
-    if (newState == AgentState::Completed || newState == AgentState::Failed ||
-        newState == AgentState::Cancelled || newState == AgentState::TimedOut) {
-        agent->finishedAt = nowMs();
+    AgentState old;
+    EventCallback cb;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        old = agent->state;
+        if (old == newState) return;
+        agent->state = newState;
+        if (newState == AgentState::Completed || newState == AgentState::Failed ||
+            newState == AgentState::Cancelled || newState == AgentState::TimedOut) {
+            agent->finishedAt = nowMs();
+        }
+        cb = m_stateCb;   // copy under the lock, call it outside
     }
-    if (m_stateCb) {
-        m_stateCb(agent->agentId, newState);
+    // Callbacks run with no manager lock held so they may re-enter the manager.
+    if (cb) {
+        try {
+            cb(agent->agentId, newState);
+        } catch (...) {
+            auditLog("{\"event\":\"state_callback_threw\",\"agent\":\"" + agent->agentId + "\"}");
+        }
     }
 
     std::ostringstream log;
@@ -168,8 +207,9 @@ void DelegationManager::setAgentState(const std::shared_ptr<DelegatedAgent>& age
 }
 
 void DelegationManager::auditLog(const std::string& json) const {
-    if (m_config.logPath.empty()) return;
-    std::ofstream f(m_config.logPath, std::ios::app);
+    std::lock_guard<std::mutex> lock(m_logMutex);   // leaf lock; also serialises appends
+    if (m_logPath.empty()) return;
+    std::ofstream f(m_logPath, std::ios::app);
     if (f.is_open()) f << json << "\n";
 }
 
@@ -293,8 +333,14 @@ std::string DelegationManager::delegate(const DelegatedTask& task, const std::st
     pending->task.taskId = pending->resultId;
     pending->task.createdAt = pending->task.createdAt ? pending->task.createdAt : nowMs();
 
+    bool autoStart = false;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_shutdown.load()) {
+            auditLog("{\"event\":\"delegation_refused\",\"reason\":\"shutting_down\"}");
+            return "";
+        }
+        autoStart = m_config.autoStart;
 
         // Resolve target agent
         if (!task.parentAgentId.empty() && toAgentId.empty()) {
@@ -318,6 +364,7 @@ std::string DelegationManager::delegate(const DelegatedTask& task, const std::st
                 // Only agents that are idle and non-terminal can take new work.
                 if (candidate->isTerminal()) continue;
                 if (candidate->state != AgentState::Created) continue;
+                if (candidate->hasTask) continue;   // already has a queued task
 
                 if (hasRequirement) {
                     bool all = true;
@@ -374,7 +421,7 @@ std::string DelegationManager::delegate(const DelegatedTask& task, const std::st
     auditLog("{\"event\":\"delegated\",\"task\":\"" + pending->resultId + "\",\"agent\":\"" +
              (agent ? agent->agentId : std::string()) + "\"}");
 
-    if (m_config.autoStart) {
+    if (autoStart) {
         m_queueCv.notify_one();
     }
     return pending->resultId;
@@ -393,168 +440,235 @@ std::string DelegationManager::delegateToNew(const DelegatedTask& task,
     return delegate(task, id);
 }
 
-void DelegationManager::schedulerLoop() {
-    while (true) {
-        std::string agentId;
-        {
-            std::unique_lock<std::mutex> lock(m_queueMutex);
-            m_queueCv.wait(lock, [this]() { return m_shutdown.load() || !m_readyQueue.empty(); });
-            if (m_shutdown.load() && m_readyQueue.empty()) return;
-
-            // Respect concurrency limit
-            if (m_activeAgents.load() >= m_config.maxConcurrentAgents) {
-                // Wait for a slot
-                m_idleCv.wait_for(lock, std::chrono::milliseconds(50));
-                continue;
+void DelegationManager::cancelQueuedLocked(const char* reason) {
+    while (!m_readyQueue.empty()) {
+        const std::string agentId = m_readyQueue.front();
+        m_readyQueue.pop();
+        for (auto& pair : m_tasks) {
+            if (pair.second->agentId == agentId && !pair.second->done) {
+                pair.second->result.taskId = pair.second->task.taskId;
+                pair.second->result.agentId = agentId;
+                pair.second->result.success = false;
+                pair.second->result.errorMessage = reason;
+                pair.second->result.completedAt = nowMs();
+                pair.second->done = true;
             }
-            agentId = m_readyQueue.front();
-            m_readyQueue.pop();
         }
-        if (agentId.empty()) continue;
-
-        // The ActiveAgentGuard inside runAgent() owns the matching decrement.
-        m_activeAgents++;
-        std::thread([this, agentId]() {
-            runAgent(agentId);
-        }).detach();
     }
 }
 
-// RAII guard: guarantees the active-agent counter is decremented and waiters
-// are notified even when runAgent() returns early (missing agent, no pending
-// task, or an exception). Without this the counter underflows to negative.
-class ActiveAgentGuard {
-public:
-    explicit ActiveAgentGuard(std::atomic<int>& counter, std::condition_variable& cv)
-        : m_counter(counter), m_cv(cv) {}
-    ~ActiveAgentGuard() {
-        m_counter--;
-        m_cv.notify_all();
+// The scheduler is the only consumer of m_readyQueue and runs entirely under
+// m_mutex (the same mutex producers push under), waiting on m_queueCv. The
+// wait predicate covers every wake-up reason, so there is no window in which a
+// push, a freed slot, a finished runner or shutdown can be missed.
+void DelegationManager::schedulerLoop() {
+    std::unique_lock<std::mutex> lock(m_mutex);
+    while (true) {
+        m_queueCv.wait(lock, [this]() {
+            return m_shutdown.load() || !m_finishedRunners.empty() ||
+                   (!m_readyQueue.empty() && m_activeAgents.load() < m_config.maxConcurrentAgents);
+        });
+
+        // Reap finished runner threads (join outside the lock).
+        if (!m_finishedRunners.empty()) {
+            std::vector<std::thread> done;
+            for (uint64_t id : m_finishedRunners) {
+                auto it = m_runners.find(id);
+                if (it != m_runners.end()) {
+                    done.push_back(std::move(it->second));
+                    m_runners.erase(it);
+                }
+            }
+            m_finishedRunners.clear();
+            lock.unlock();
+            for (auto& t : done) if (t.joinable()) t.join();
+            lock.lock();
+        }
+
+        if (m_shutdown.load()) {
+            cancelQueuedLocked("Cancelled: delegation manager shut down before the task started");
+            m_idleCv.notify_all();
+            return;
+        }
+
+        while (!m_readyQueue.empty() && m_activeAgents.load() < m_config.maxConcurrentAgents) {
+            std::string agentId = m_readyQueue.front();
+            m_readyQueue.pop();
+            if (agentId.empty()) continue;
+            const uint64_t id = m_nextRunnerId++;
+            m_activeAgents++;   // decremented in onRunnerExit() under m_mutex
+            m_runners.emplace(id, std::thread([this, id, agentId]() { runnerMain(id, agentId); }));
+        }
     }
-    ActiveAgentGuard(const ActiveAgentGuard&) = delete;
-    ActiveAgentGuard& operator=(const ActiveAgentGuard&) = delete;
-private:
-    std::atomic<int>& m_counter;
-    std::condition_variable& m_cv;
-};
+}
+
+void DelegationManager::onRunnerExit(uint64_t runnerId) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_activeAgents--;
+        m_finishedRunners.push_back(runnerId);
+    }
+    // The runner is still registered in m_runners until the scheduler / destructor
+    // joins it, so the manager (and these condition variables) outlive this call.
+    m_queueCv.notify_all();
+    m_idleCv.notify_all();
+}
+
+void DelegationManager::runnerMain(uint64_t runnerId, std::string agentId) {
+    // Any return path (including exceptions) releases the slot exactly once.
+    struct Exit {
+        DelegationManager* self;
+        uint64_t id;
+        ~Exit() { self->onRunnerExit(id); }
+    } exitGuard{this, runnerId};
+    runAgent(agentId);
+}
 
 void DelegationManager::runAgent(const std::string& agentId) {
-    // Any early return below still decrements the counter via the guard.
-    ActiveAgentGuard activeGuard(m_activeAgents, m_idleCv);
-
     std::shared_ptr<DelegatedAgent> agent;
     std::shared_ptr<PendingTask> task;
+    AgentWorkFn workFn;
+    bool enforceQuotas = true;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_agents.find(agentId);
         if (it == m_agents.end()) return;
         agent = it->second;
         if (!agent->hasTask) return;
+        // Claim ONE unstarted task atomically. Two runners for the same agent
+        // (agent targeted by several delegate() calls) must never both pick the
+        // same task, or the other task would never run and its waiter would hang.
         for (auto& pair : m_tasks) {
-            if (pair.second->agentId == agentId && !pair.second->done) { task = pair.second; break; }
+            if (pair.second->agentId == agentId && !pair.second->done && !pair.second->started) {
+                task = pair.second;
+                task->started = true;
+                break;
+            }
         }
+        workFn = m_workFn;
+        enforceQuotas = m_config.enforceQuotas;
     }
     if (!task) return;
 
     setAgentState(agent, AgentState::Running);
-    agent->startedAt = nowMs();
-    agent->usage.wallTimeMs = 0;   // will be finalized
-    agent->usage.cpuTimeMs = 0;
-    int64_t startTime = nowMs();
+    const int64_t startTime = nowMs();
 
     DelegatedResult result;
     result.taskId = task->task.taskId;
     result.agentId = agentId;
     result.startedAt = startTime;
 
-    const ResourceLimits& limits = agent->limits;
-    auto checkQuota = [&]() -> std::string {
-        if (!m_config.enforceQuotas) return std::string();
-        // Zero-budget resources are forbidden outright.
-        std::string forbidden = agent->usage.forbiddenResource(limits);
-        if (!forbidden.empty()) return forbidden;
-        return agent->usage.violatedLimit(limits);
-    };
+    // Pre-flight checks (quota / cancellation) under the lock.
+    std::string preViolation;
+    bool cancelledBeforeStart = false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        agent->startedAt = startTime;
+        agent->usage.wallTimeMs = 0;   // will be finalized
+        agent->usage.cpuTimeMs = 0;
+        if (enforceQuotas) {
+            // Zero-budget resources are forbidden outright.
+            preViolation = agent->usage.forbiddenResource(agent->limits);
+            if (preViolation.empty()) preViolation = agent->usage.violatedLimit(agent->limits);
+        }
+        cancelledBeforeStart = agent->cancelToken && agent->cancelToken->load();
+    }
 
-    // Cooperative execution loop. The injected work function is synchronous;
-    // we wrap it with quota checks and cancellation. Real agent loops would
-    // observe the cancel token between steps, which the engine does.
-    std::string preViolation = checkQuota();
     if (!preViolation.empty()) {
-        result.success = false;
-        result.errorMessage = "Resource limit '" + preViolation + "' already exceeded before start";
-        result.completedAt = nowMs();
-        result.usage = agent->usage;
-        task->done = true;
-        task->result = result;
-        agent->lastError = result.errorMessage;
-        agent->tasksFailed++;
-        setAgentState(agent, AgentState::Failed);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            result.success = false;
+            result.errorMessage = "Resource limit '" + preViolation + "' already exceeded before start";
+            result.completedAt = nowMs();
+            result.usage = agent->usage;
+            agent->lastError = result.errorMessage;
+            agent->tasksFailed++;
+        }
         m_totalFailed++;
+        setAgentState(agent, AgentState::Failed);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            task->done = true;
+            task->result = result;
+        }
         m_idleCv.notify_all();
         return;
     }
 
-    if (agent->cancelToken && agent->cancelToken->load()) {
-        result.success = false;
-        result.errorMessage = "Cancelled before start";
-        result.completedAt = nowMs();
-        result.usage = agent->usage;
-        task->done = true;
-        task->result = result;
+    if (cancelledBeforeStart) {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            result.success = false;
+            result.errorMessage = "Cancelled before start";
+            result.completedAt = nowMs();
+            result.usage = agent->usage;
+        }
         setAgentState(agent, AgentState::Cancelled);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            task->done = true;
+            task->result = result;
+        }
         m_idleCv.notify_all();
         return;
     }
 
+    // Execute the injected work function with NO manager lock held.
+    std::string output;
+    std::string failure;
+    bool ok = false;
     try {
-        if (!m_workFn) {
+        if (!workFn) {
             // No engine wired. Fail honestly instead of inventing a result.
             throw std::runtime_error(
                 "no work function configured (call setAgentWorkFn); refusing to report a result");
         }
-        std::string output = m_workFn(*agent, task->task);
-        result.output = output;
-        result.success = true;
-
-        // Deadline enforcement
-        int64_t elapsed = nowMs() - startTime;
-        if (task->task.deadlineMs > 0 && elapsed > task->task.deadlineMs) {
-            result.success = false;
-            result.errorMessage = "Deadline exceeded: " + std::to_string(elapsed) + "ms > " +
-                           std::to_string(task->task.deadlineMs) + "ms";
-            agent->tasksFailed++;
-            m_totalFailed++;
-            setAgentState(agent, AgentState::Failed);
-        } else {
-            agent->tasksCompleted++;
-            m_totalCompleted++;
-            setAgentState(agent, AgentState::Completed);
-        }
+        output = workFn(*agent, task->task);
+        ok = true;
     } catch (const std::exception& e) {
-        result.success = false;
-        result.errorMessage = std::string("Exception: ") + e.what();
-        agent->lastError = result.errorMessage;
-        agent->tasksFailed++;
-        m_totalFailed++;
-        setAgentState(agent, AgentState::Failed);
+        failure = std::string("Exception: ") + e.what();
     } catch (...) {
-        result.success = false;
-        result.errorMessage = "Unknown exception";
-        agent->lastError = result.errorMessage;
-        agent->tasksFailed++;
-        m_totalFailed++;
-        setAgentState(agent, AgentState::Failed);
+        failure = "Unknown exception";
     }
 
-    int64_t endTime = nowMs();
-    agent->usage.wallTimeMs = endTime - startTime;
-    agent->usage.cpuTimeMs = agent->usage.wallTimeMs;   // no separate cpu accounting here
-    result.completedAt = endTime;
-    result.usage = agent->usage;
+    const int64_t endTime = nowMs();
+    const int64_t elapsed = endTime - startTime;
+    AgentState finalState = AgentState::Completed;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (ok) {
+            result.output = output;
+            result.success = true;
+            // Deadline enforcement
+            if (task->task.deadlineMs > 0 && elapsed > task->task.deadlineMs) {
+                result.success = false;
+                result.errorMessage = "Deadline exceeded: " + std::to_string(elapsed) + "ms > " +
+                                      std::to_string(task->task.deadlineMs) + "ms";
+                agent->tasksFailed++;
+                finalState = AgentState::Failed;
+            } else {
+                agent->tasksCompleted++;
+            }
+        } else {
+            result.success = false;
+            result.errorMessage = failure;
+            agent->lastError = failure;
+            agent->tasksFailed++;
+            finalState = AgentState::Failed;
+        }
+        agent->usage.wallTimeMs = elapsed;
+        agent->usage.cpuTimeMs = agent->usage.wallTimeMs;   // no separate cpu accounting here
+        result.completedAt = endTime;
+        result.usage = agent->usage;
+    }
+    if (finalState == AgentState::Completed) m_totalCompleted++; else m_totalFailed++;
+    setAgentState(agent, finalState);
 
-    task->done = true;
-    task->result = result;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        task->done = true;
+        task->result = result;
+    }
 
     std::ostringstream log;
     log << "{\"event\":\"task_finished\",\"task\":\"" << result.taskId
@@ -568,13 +682,11 @@ void DelegationManager::runAgent(const std::string& agentId) {
 DelegatedResult DelegationManager::waitForTask(const std::string& taskId, int timeoutMs) {
     int64_t start = nowMs();
     while (true) {
-        std::shared_ptr<PendingTask> task;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             auto it = m_tasks.find(taskId);
-            if (it != m_tasks.end()) task = it->second;
+            if (it != m_tasks.end() && it->second->done) return it->second->result;
         }
-        if (task && task->done) return task->result;
 
         if (nowMs() - start > timeoutMs) {
             DelegatedResult r;
@@ -639,6 +751,9 @@ bool DelegationManager::cancelTask(const std::string& taskId) {
 }
 
 bool DelegationManager::sendMessage(const AgentMessage& message) {
+    AgentMessage stored;
+    MessageCallback cb;
+    {
     std::lock_guard<std::mutex> lock(m_mutex);
 
     // Recipient must exist (or be a broadcast with empty toAgentId).
@@ -649,7 +764,7 @@ bool DelegationManager::sendMessage(const AgentMessage& message) {
         return false;
     }
 
-    AgentMessage stored = message;
+    stored = message;
     if (stored.messageId.empty()) stored.messageId = makeId("msg");
     stored.sentAt = nowMs();
 
@@ -661,10 +776,14 @@ bool DelegationManager::sendMessage(const AgentMessage& message) {
     auditLog("{\"event\":\"message\",\"id\":\"" + stored.messageId + "\",\"from\":\"" +
              stored.fromAgentId + "\",\"to\":\"" + stored.toAgentId + "\"}");
 
-    if (m_messageCb) {
-        // Call outside the lock would require copying; safe here since callbacks
-        // are expected to be short-lived UI hooks.
-        m_messageCb(stored);
+    cb = m_messageCb;   // copy under the lock, invoke after releasing it
+    }
+    if (cb) {
+        try {
+            cb(stored);
+        } catch (...) {
+            auditLog("{\"event\":\"message_callback_threw\",\"id\":\"" + stored.messageId + "\"}");
+        }
     }
     return true;
 }

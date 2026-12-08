@@ -1,0 +1,137 @@
+[backend.provider_contract] PASS
+provider_acceptance_contract: PASS
+
+
+[backend.subagent] PASS
+A6 acceptance start
+[PASS] history.count
+[PASS] history.byType
+[PASS] history.jsonl_roundtrip
+[PASS] policy.empty_failclosed
+[PASS] policy.add
+[PASS] policy.match
+[PASS] policy.approval_flag
+[PASS] policy.disable
+[PASS] policy.persistence
+[PASS] bulkfix.failclosed
+[PASS] bulkfix.engine_fixed
+[PASS] bulkfix.file_written
+[PASS] bulkfix.stats
+[PASS] subagent.failclosed
+[PASS] subagent.spawn_id
+[PASS] subagent.completed
+[PASS] subagent.result
+[PASS] swarm.init
+[PASS] swarm.active
+[PASS] swarm.task_failclosed
+[PASS] swarm.shard
+[PASS] swarm.shard_count
+[PASS] swarm.shutdown
+SUBAGENT_ACCEPTANCE PASS (failures=0)
+
+
+[backend.hexmag] PASS
+hexmag acceptance start
+[PASS] hexmag.initialize=1
+[INFO] status: HexMagSwarm: initialized=1 running=0 tasks=0 ok=0 fail=0 deep2=0
+[INFO] executeTask -> [HexMag] no native model loaded; promot-level planning only
+---
+[HexMag] no native model loaded; promot-level planning only
+---
+
+[INFO] tuner initRc=0 fp=3 gen=3 blocking=3 queue=1 wd=0
+[INFO] direct RepeatSession valid=1
+HEXMAG_ACCEPTANCE PASS (failures=0)
+[StreamEngine] Shutdown
+
+
+[backend.g51_inline] PASS
+PASS editor_created
+PASS engine_initialize
+PASS suggestion_appears
+PASS metrics_total_requests_1
+PASS render_position_valid
+PASS accept_inserts_text
+PASS accept_clears_suggestion
+PASS metrics_accepted_1
+PASS suggestion2_appears
+PASS esc_dismisses
+PASS esc_does_not_insert
+PASS suggestion3_appears
+PASS typing_dismisses_stale
+PASS empty_response_no_suggestion
+FAIL_COUNT=0
+PROMOTE=0
+
+
+[backend.g52_problems] PASS
+PASS problems_listview_created
+PASS item_severity_error
+PASS item_text_message
+PASS item_text_file
+PASS item_text_line
+PASS item_severity_warning
+PASS item_severity_info
+PASS problems_count_3
+PASS editor_control_created
+PASS navigation_lineindex_valid
+PASS navigation_caret_line2_col12
+PASS navigation_caret_within_line
+PASS navigation_selection_set
+FAIL_COUNT=0
+PROMOTE=0
+
+
+[backend.agent_smoke] PASS
+MODE=negative
+EXIT=0
+TIMED_OUT=false
+ACCEPTED=false
+FIRST_FAILURE=missing_stderr_marker=BRIDGE_GEN_MARKER
+PASS: gate rejected no-evidence success (firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER)
+
+
+[backend.agent_propagation] PASS
+PASS build_default_not_evaluated_fails
+PASS build_evaluated_gate_required
+PASS build_evaluated_passed_succeeds
+PASS build_evaluated_failed_rejects
+PASS build_nonzero_exit_rejects
+PASS test_default_not_evaluated_fails
+PASS test_evaluated_gate_required
+PASS test_evaluated_passed_succeeds
+PASS test_evaluated_failed_rejects
+PASS test_with_failures_rejects
+PASS gate_timeout_rejects
+PASS gate_not_launched_rejects
+PASS runprocess_positive_stderr_marker_accepted
+PASS runprocess_missing_marker_rejected
+PASS runprocess_missing_marker_reason
+PASS runprocess_stdout_only_marker_rejected
+PASS runprocess_nonzero_with_marker_rejected
+PASS runprocess_ordinary_command_accepted
+PASS concurrent_request_A_accepted
+PASS concurrent_request_B_rejected
+PASS ledger_build_passed_false_after_rejected_acceptance
+PASS ledger_tests_passed_false_after_rejected_acceptance
+PASS ledger_records_acceptance_failure_reason
+PASS terminal_stderr_marker_accepted
+PASS terminal_missing_marker_rejected
+PASS terminal_stdout_only_marker_rejected
+PASS terminal_nonzero_with_marker_rejected
+PASS terminal_ordinary_command_accepted
+PASS terminal_authorization_denied
+PASS terminal_timeout_rejected
+PASS terminal_concurrent_A_accepted
+PASS terminal_concurrent_B_rejected
+PASS terminal_high_volume_completes
+PASS terminal_high_volume_no_deadlock
+FAIL_COUNT=0
+PROMOTE=0
+[TOOL_ACCEPTANCE] accepted=1 firstFailure=
+[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER
+[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER
+[TOOL_ACCEPTANCE] accepted=0 firstFailure=exit=1 expected=0
+[TOOL_ACCEPTANCE] accepted=1 firstFailure=
+[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER
+[TOOL_ACCEPTANCE] accepted=1 firstFailure=

@@ -1,0 +1,21 @@
+{
+  "tag": "lg_cpu",
+  "model": "F:\rawrxd\llama3.2-3b-Q2_K.gguf",
+  "prompt_text": "Hello",
+  "prompt_tokens": 1,
+  "prompt_ids": [9906],
+  "generate_tokens": 1,
+  "generated_ids": [14924],
+  "cancelled": false,
+  "bind_ms": 4142.75,
+  "prefill_ms": 2129.7,
+  "decode_ms": 1671.7,
+  "total_ms": 7944.15,
+  "decode_tps": 0.598193,
+  "gpu_calls": 0,
+  "cpu_calls": 394,
+  "fallback": "k-quant dot: force_cpu (weight=blk.0.attn_q.weight)",
+  "nonfinite_logits": 0,
+  "expert_ledger": {"observations": 0, "hits": 0, "misses": 0, "evictions": 0, "hit_rate": 0, "distinct_experts": 0},
+  "cleanup": "ok"
+}

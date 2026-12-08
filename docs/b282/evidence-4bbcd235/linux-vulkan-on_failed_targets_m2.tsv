@@ -1,0 +1,20 @@
+deep2_parity_trace	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_argmax_fixtures	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/quant_dot_dispatch.cpp:747:14: error: ‘memcpy’ is not a member of ‘std’; did you mean ‘wmemcpy’?
+deep2_descriptor_stress	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/quant_dot_dispatch.cpp:747:14: error: ‘memcpy’ is not a member of ‘std’; did you mean ‘wmemcpy’?
+deep2_production_greedy	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/quant_dot_dispatch.cpp:747:14: error: ‘memcpy’ is not a member of ‘std’; did you mean ‘wmemcpy’?
+deep2_bench_tps	tools/deep2_bench_tps.cpp:36:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_gpu_certify	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_lifecycle_probe	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_strata_chat	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_strata_chat_session	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_strata_chat_multiturn	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+strata_bridge_acceptance	src/GGUFLoader.h:1:1: error: stray ‘\377’ in program | src/GGUFLoader.h:1:2: error: stray ‘\376’ in program
+deep2_strata_bench	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_dualgpu_forward	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_d1_prefill_parity	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_spec_bench	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_context_scaling	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_gguf_lifecycle	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_agentic_repair	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_exec_trace	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory
+deep2_prefill_parity	src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory | src/deep2/deep2_execution_trace.hpp:10:10: fatal error: windows.h: No such file or directory

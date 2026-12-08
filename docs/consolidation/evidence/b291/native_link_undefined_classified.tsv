@@ -1,0 +1,101 @@
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitBounds
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitDecodeTpsQ32_32
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitDeviceExecution
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitDeviceSelected
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitFirstTokenBoundary
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitForwardComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitHiddenLast
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitHiddenProbe
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitKVHotsetReady
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitLogitsComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitLogitsEntry
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitParity
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitPrefillComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitPrefillEntry
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitSampleComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitStreamAbort
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitStreamComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitStreamError
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitTeardownComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitTeardownEntry
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitTeardownFault
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitTokenizeComplete
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitValid
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitWallNs
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceEmitWeightRangeReady
+MASM(_DEEP2_MASM_OBJECTS, ml64)	EvidenceInit512
+MASM(_DEEP2_MASM_OBJECTS, ml64)	K2RowsToBlockRangeX64_Fixed
+MASM(_DEEP2_MASM_OBJECTS, ml64)	K3C_ConsumeResolved
+MASM(_DEEP2_MASM_OBJECTS, ml64)	KN_O3KKEN
+MASM(_DEEP2_MASM_OBJECTS, ml64)	VwaRangeSetEqual64
+MASM(_DEEP2_MASM_OBJECTS, ml64)	VwaRangeSetHash64
+MASM(_DEEP2_MASM_OBJECTS, ml64)	VwaRangeSetSumBytes64
+ENV_MINGW_MSVCRT(no _dupenv_s; MSVC UCRT has it)	__imp__dupenv_s
+ENV_ANALYSIS_SEH_SHIM	_exception_code
+ENV_GGML_VULKAN(ggml-vulkan, needs Vulkan SDK)	ggml_backend_vk_get_device_count
+ENV_GGML_VULKAN(ggml-vulkan, needs Vulkan SDK)	ggml_backend_vk_init
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkAllocateCommandBuffers
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkAllocateDescriptorSets
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkAllocateMemory
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkBeginCommandBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkBindBufferMemory
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdBindDescriptorSets
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdBindPipeline
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdCopyBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdDispatch
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdFillBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdPipelineBarrier
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdPushConstants
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdResetQueryPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCmdWriteTimestamp
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateCommandPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateComputePipelines
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateDescriptorPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateDescriptorSetLayout
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateDevice
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateFence
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateInstance
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreatePipelineLayout
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateQueryPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkCreateShaderModule
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyCommandPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyDescriptorPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyDescriptorSetLayout
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyDevice
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyFence
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyInstance
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyPipeline
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyPipelineLayout
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyQueryPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDestroyShaderModule
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkDeviceWaitIdle
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkEndCommandBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkEnumerateDeviceExtensionProperties
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkEnumeratePhysicalDevices
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkFreeCommandBuffers
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkFreeDescriptorSets
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkFreeMemory
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetBufferMemoryRequirements
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetDeviceProcAddr
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetDeviceQueue
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetFenceStatus
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetInstanceProcAddr
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetPhysicalDeviceMemoryProperties
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetPhysicalDeviceMemoryProperties2
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetPhysicalDeviceProperties
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetPhysicalDeviceProperties2
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetPhysicalDeviceQueueFamilyProperties
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetQueryPoolResults
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkGetSemaphoreCounterValue
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkMapMemory
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkQueueSubmit
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkQueueWaitIdle
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkResetCommandBuffer
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkResetDescriptorPool
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkResetFences
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkUnmapMemory
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkUpdateDescriptorSets
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkWaitForFences
+ENV_VULKAN_LOADER(vulkan-1.lib)	vkWaitSemaphores

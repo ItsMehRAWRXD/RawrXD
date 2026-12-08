@@ -5,16 +5,15 @@
  * Provides synchronous and asynchronous wish→plan transformation
  * with support for Ollama (local) and cloud LLMs.
  */
-
 #include "model_invoker.hpp"
 
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QUrl>
-#include <QJsonDocument>
 #include <QJsonValue>
 #include <QRegularExpression>
-#include <QTimer>
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 #include <QEventLoop>
 #include <QDebug>
 #include <QStandardPaths>
@@ -314,8 +313,8 @@ QJsonObject ModelInvoker::sendOllamaRequest(const QString& model,
     payload["num_predict"] = maxTokens;
     payload["stream"] = false;
 
-    QJsonDocument doc(payload);
-    QByteArray data = doc.toJson();
+    // Use NativeJson for real serialization (fixes QJsonDocument::toJson)
+    QByteArray data = QString::fromStdString(NativeJson::toJson(payload)).toUtf8();
 
     qDebug() << "[ModelInvoker] Sending request to Ollama:" << url.toString();
 
@@ -325,7 +324,8 @@ QJsonObject ModelInvoker::sendOllamaRequest(const QString& model,
 
     connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
 
-    QTimer::singleShot(30000, &loop, &QEventLoop::quit); // 30s timeout
+    // Use NativeSingleShotTimer instead of QTimer::singleShot stub
+    NativeSingleShotTimer::run(30000, [&loop]() { loop.quit(); });
 
     loop.exec();
 
@@ -338,7 +338,14 @@ QJsonObject ModelInvoker::sendOllamaRequest(const QString& model,
     QByteArray responseData = reply->readAll();
     reply->deleteLater();
 
-    QJsonDocument responseDoc = QJsonDocument::fromJson(responseData);
+    // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+    json nativeResp = NativeJson::fromJson(responseData.toStdString());
+    if (nativeResp.is_null() || !nativeResp.is_object()) {
+        qWarning() << "[ModelInvoker] Invalid JSON response";
+        return QJsonObject();
+    }
+    QJsonDocument responseDoc = QJsonDocument::fromJson(
+        QString::fromStdString(NativeJson::toJson(nativeResp)).toUtf8());
     return responseDoc.object();
 }
 
@@ -367,13 +374,13 @@ QJsonObject ModelInvoker::sendClaudeRequest(const QString& prompt,
     messages.append(message);
     payload["messages"] = messages;
 
-    QJsonDocument doc(payload);
-    QByteArray data = doc.toJson();
+    // Use NativeJson for real serialization (fixes QJsonDocument::toJson)
+    QByteArray data = QString::fromStdString(NativeJson::toJson(payload)).toUtf8();
 
     QEventLoop loop;
     QNetworkReply* reply = m_networkManager->post(request, data);
     connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QTimer::singleShot(30000, &loop, &QEventLoop::quit);
+    NativeSingleShotTimer::run(30000, [&loop]() { loop.quit(); });
     loop.exec();
 
     if (reply->error() != QNetworkReply::NoError) {
@@ -385,21 +392,50 @@ QJsonObject ModelInvoker::sendClaudeRequest(const QString& prompt,
     QByteArray responseData = reply->readAll();
     reply->deleteLater();
 
-    QJsonDocument responseDoc = QJsonDocument::fromJson(responseData);
+    // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+    json nativeResp = NativeJson::fromJson(responseData.toStdString());
+    if (nativeResp.is_null() || !nativeResp.is_object()) {
+        qWarning() << "[ModelInvoker] Invalid JSON response";
+        return QJsonObject();
+    }
+    QJsonDocument responseDoc = QJsonDocument::fromJson(
+        QString::fromStdString(NativeJson::toJson(nativeResp)).toUtf8());
     return responseDoc.object();
 }
 
 /**
- * @brief Send request to OpenAI API
+ * @brief Send request to OpenAI-compatible API (OpenAI, llama.cpp, etc.)
  */
 QJsonObject ModelInvoker::sendOpenAIRequest(const QString& prompt,
                                             int maxTokens,
                                             double temperature)
 {
-    QUrl url("https://api.openai.com/v1/chat/completions");
+    // Use m_endpoint if set, otherwise default to OpenAI
+    QString baseUrl = m_endpoint;
+    if (baseUrl.isEmpty()) {
+        baseUrl = "https://api.openai.com/v1";
+    }
+    // Ensure endpoint ends with /v1 or similar, then append /chat/completions
+    QString urlStr = baseUrl;
+    if (!urlStr.endsWith("/v1") && !urlStr.endsWith("/v1/")) {
+        if (!urlStr.endsWith("/")) {
+            urlStr += "/";
+        }
+        urlStr += "v1";
+    }
+    if (!urlStr.endsWith("/")) {
+        urlStr += "/";
+    }
+    urlStr += "chat/completions";
+
+    QUrl url(urlStr);
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    request.setRawHeader("Authorization", ("Bearer " + m_apiKey).toUtf8());
+    
+    // Only add Authorization header if apiKey is provided
+    if (!m_apiKey.isEmpty()) {
+        request.setRawHeader("Authorization", ("Bearer " + m_apiKey).toUtf8());
+    }
 
     QJsonObject payload;
     payload["model"] = m_model;
@@ -413,17 +449,17 @@ QJsonObject ModelInvoker::sendOpenAIRequest(const QString& prompt,
     messages.append(message);
     payload["messages"] = messages;
 
-    QJsonDocument doc(payload);
-    QByteArray data = doc.toJson();
+    // Use NativeJson for real serialization (fixes QJsonDocument::toJson)
+    QByteArray data = QString::fromStdString(NativeJson::toJson(payload)).toUtf8();
 
     QEventLoop loop;
     QNetworkReply* reply = m_networkManager->post(request, data);
     connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QTimer::singleShot(30000, &loop, &QEventLoop::quit);
+    NativeSingleShotTimer::run(30000, [&loop]() { loop.quit(); });
     loop.exec();
 
     if (reply->error() != QNetworkReply::NoError) {
-        qWarning() << "[ModelInvoker] OpenAI API error:" << reply->errorString();
+        qWarning() << "[ModelInvoker] OpenAI-compatible API error:" << reply->errorString();
         reply->deleteLater();
         return QJsonObject();
     }
@@ -431,7 +467,14 @@ QJsonObject ModelInvoker::sendOpenAIRequest(const QString& prompt,
     QByteArray responseData = reply->readAll();
     reply->deleteLater();
 
-    QJsonDocument responseDoc = QJsonDocument::fromJson(responseData);
+    // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+    json nativeResp = NativeJson::fromJson(responseData.toStdString());
+    if (nativeResp.is_null() || !nativeResp.is_object()) {
+        qWarning() << "[ModelInvoker] Invalid JSON response";
+        return QJsonObject();
+    }
+    QJsonDocument responseDoc = QJsonDocument::fromJson(
+        QString::fromStdString(NativeJson::toJson(nativeResp)).toUtf8());
     return responseDoc.object();
 }
 
@@ -447,15 +490,21 @@ QJsonArray ModelInvoker::parsePlan(const QString& llmOutput)
 
     if (match.hasMatch()) {
         QString jsonStr = match.captured(1);
-        QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
-        if (doc.isArray()) {
+        // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+        json nativeDoc = NativeJson::fromJson(jsonStr.toStdString());
+        if (nativeDoc.is_array()) {
+            QJsonDocument doc = QJsonDocument::fromJson(
+                QString::fromStdString(NativeJson::toJson(nativeDoc)).toUtf8());
             return doc.array();
         }
     }
 
     // Strategy 2: Try parsing entire output as JSON
-    QJsonDocument doc = QJsonDocument::fromJson(llmOutput.toUtf8());
-    if (doc.isArray()) {
+    // Use NativeJson for real parsing
+    json nativeDoc2 = NativeJson::fromJson(llmOutput.toStdString());
+    if (nativeDoc2.is_array()) {
+        QJsonDocument doc = QJsonDocument::fromJson(
+            QString::fromStdString(NativeJson::toJson(nativeDoc2)).toUtf8());
         return doc.array();
     }
 

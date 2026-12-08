@@ -1,0 +1,21 @@
+name: Original launcher receipt integrity
+on:
+  pull_request:
+    paths:
+      - 'scripts/closure/verify_original_launcher_receipt.py'
+      - 'tests/closure_wave/test_original_launcher_receipt.py'
+      - '.github/workflows/original-launcher-receipt-integrity.yml'
+  workflow_dispatch:
+jobs:
+  launcher-receipt-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate real Git and PE fixture receipt binding
+        run: python3 -m unittest discover -s tests/closure_wave -p test_original_launcher_receipt.py -v
+      - name: Report certification boundary
+        run: echo "Smoke-only receipt integrity; interactive Windows launcher/GUI and physical AMD hardware remain unverified."

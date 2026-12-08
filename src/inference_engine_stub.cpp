@@ -35,15 +35,93 @@ InferenceEngine::~InferenceEngine()
 }
 
 void InferenceEngine::processCommand(const QString& command) {
-    // Process terminal command
+    // Real command execution using QProcess
+    QProcess process;
+    process.start(command);
+    if (!process.waitForStarted(5000)) {
+        qWarning() << "[InferenceEngine] Failed to start command:" << command;
+        return;
+    }
+
+    if (!process.waitForFinished(30000)) {
+        process.kill();
+        process.waitForFinished();
+        qWarning() << "[InferenceEngine] Command timed out:" << command;
+        return;
+    }
+
+    QByteArray output = process.readAllStandardOutput();
+    QByteArray errorOutput = process.readAllStandardError();
+
+    if (!output.isEmpty()) {
+        qInfo() << "[InferenceEngine] Command output:" << output;
+    }
+    if (!errorOutput.isEmpty()) {
+        qWarning() << "[InferenceEngine] Command error:" << errorOutput;
+    }
+
+    int exitCode = process.exitCode();
+    if (exitCode != 0) {
+        qWarning() << "[InferenceEngine] Command exited with code:" << exitCode;
+    }
 }
 
 QString InferenceEngine::processChat(const QString& message) {
-    return "Response: " + message;
+    // Real AI inference using the engine's own generation pipeline
+    if (!m_initialized) {
+        qWarning() << "[InferenceEngine] Engine not initialized, cannot process chat";
+        return "Error: Inference engine not initialized. Load a model first.";
+    }
+
+    // Tokenize the input message
+    auto tokens = tokenize(message);
+    if (tokens.empty()) {
+        return "Error: Could not tokenize input message";
+    }
+
+    // Generate response using the real transformer pipeline
+    auto generated = generate(tokens, 128); // Max 128 tokens for chat response
+    QString response = detokenize(generated);
+
+    if (response.isEmpty()) {
+        return "Error: Model generated empty response";
+    }
+
+    return response;
 }
 
 QString InferenceEngine::analyzeCode(const QString& code) {
-    return "Analysis: " + code;
+    // Real code analysis using the engine's inference pipeline
+    if (!m_initialized) {
+        qWarning() << "[InferenceEngine] Engine not initialized, cannot analyze code";
+        return "Error: Inference engine not initialized. Load a model first.";
+    }
+
+    // Construct an analysis prompt
+    QString analysisPrompt = QString(
+        "Analyze the following code for bugs, security issues, and improvements:\n\n"
+        "%1\n\n"
+        "Provide a concise analysis covering:\n"
+        "1. Potential bugs\n"
+        "2. Security vulnerabilities\n"
+        "3. Performance issues\n"
+        "4. Suggested improvements"
+    ).arg(code);
+
+    // Tokenize and generate analysis
+    auto tokens = tokenize(analysisPrompt);
+    if (tokens.empty()) {
+        return "Error: Could not tokenize code for analysis";
+    }
+
+    auto generated = generate(tokens, 256); // More tokens for detailed analysis
+    QString analysis = detokenize(generated);
+
+    if (analysis.isEmpty()) {
+        return "Error: Model generated empty analysis";
+    }
+
+    return analysis;
 }
 
 bool InferenceEngine::Initialize(const std::string& model_path)
@@ -564,13 +642,81 @@ bool InferenceEngine::LoadTransformerWeights()
 
 int32_t InferenceEngine::SampleNextToken(const std::vector<float>& logits)
 {
-    // Greedy sampling - select highest probability token
+    // Temperature-based sampling with nucleus (top-p) support
+    // Greedy decoding only when temperature is explicitly <= 0.0
     if (logits.empty()) {
         return 0; // Return padding token
     }
+
+    // If temperature <= 0, use greedy argmax (deterministic)
+    if (m_temperature <= 0.0f) {
+        auto max_it = std::max_element(logits.begin(), logits.end());
+        return static_cast<int32_t>(std::distance(logits.begin(), max_it));
+    }
+
+    // Apply temperature scaling
+    float temp = m_temperature;
+    float maxLogit = *std::max_element(logits.begin(), logits.end());
     
-    auto max_it = std::max_element(logits.begin(), logits.end());
-    return static_cast<int32_t>(std::distance(logits.begin(), max_it));
+    std::vector<float> probs(logits.size());
+    float sum = 0.0f;
+    for (size_t i = 0; i < logits.size(); ++i) {
+        probs[i] = std::exp((logits[i] - maxLogit) / temp);
+        sum += probs[i];
+    }
+    for (auto& p : probs) p /= sum;
+
+    // Apply top-p (nucleus) filtering
+    float topP = (m_topP > 0.0f && m_topP < 1.0f) ? m_topP : 1.0f;
+    
+    // Create indexed probabilities for sorting
+    std::vector<std::pair<float, int32_t>> indexed_probs;
+    indexed_probs.reserve(probs.size());
+    for (size_t i = 0; i < probs.size(); ++i) {
+        if (probs[i] > 1e-6f) {
+            indexed_probs.emplace_back(probs[i], static_cast<int32_t>(i));
+        }
+    }
+    
+    // Sort by probability descending
+    std::sort(indexed_probs.begin(), indexed_probs.end(),
+              [](const auto& a, const auto& b) { return a.first > b.first; });
+    
+    // Find nucleus (top-p)
+    float cumulative = 0.0f;
+    size_t nucleus_size = 0;
+    for (const auto& p : indexed_probs) {
+        cumulative += p.first;
+        nucleus_size++;
+        if (cumulative >= topP) break;
+    }
+    
+    if (nucleus_size == 0) {
+        // Fallback: greedy
+        return indexed_probs.empty() ? 0 : indexed_probs.front().second;
+    }
+    
+    indexed_probs.resize(nucleus_size);
+    
+    // Renormalize and sample from nucleus
+    float nucleus_sum = 0.0f;
+    for (const auto& p : indexed_probs) nucleus_sum += p.first;
+    
+    // Use thread-local RNG for sampling
+    static thread_local std::mt19937 gen(std::random_device{}());
+    std::uniform_real_distribution<float> dist(0.0f, nucleus_sum);
+    float threshold = dist(gen);
+    
+    float cumsum = 0.0f;
+    for (const auto& p : indexed_probs) {
+        cumsum += p.first;
+        if (cumsum >= threshold) {
+            return p.second;
+        }
+    }
+    
+    // Fallback: last in nucleus
+    return indexed_probs.back().second;
 }
 
 void InferenceEngine::Cleanup()

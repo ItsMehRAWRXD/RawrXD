@@ -1,0 +1,41 @@
+#version 450
+// V02: group-local gated RMSNorm (Nemotron-H Mamba-2).
+//   u_i = x_i * silu(z_i)            (gate BEFORE norm)
+//   r_g = 1/sqrt(mean(u_g^2) + eps)  (INDEPENDENT per group of W=D/G)
+//   y_i = u_i * r_g * w_i
+// Geometry is pushed (D, G, eps); W=D/G is derived. No hardcoded dims.
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 0) readonly  buffer X { float x[]; };
+layout(set = 0, binding = 1) readonly  buffer Z { float z[]; };
+layout(set = 0, binding = 2) readonly  buffer W { float w[]; };
+layout(set = 0, binding = 3) writeonly buffer Y { float y[]; };
+
+layout(push_constant) uniform Push {
+    uint  D;
+    uint  G;
+    float eps;
+} pc;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.D) return;
+    if (pc.G == 0u) return;
+    const uint W = pc.D / pc.G;
+    const uint base = (i / W) * W;
+
+    // Gate before norm.
+    const float zi = z[i];
+    const float u  = x[i] * (zi / (1.0 + exp(-zi)));
+
+    // Independent group sum of squares.
+    float ss = 0.0;
+    for (uint j = 0u; j < W; ++j) {
+        const uint k = base + j;
+        const float zk = z[k];
+        const float uk = x[k] * (zk / (1.0 + exp(-zk)));
+        ss += uk * uk;
+    }
+    const float rms = sqrt(ss / float(W) + pc.eps);
+    y[i] = (u / rms) * w[i];
+}

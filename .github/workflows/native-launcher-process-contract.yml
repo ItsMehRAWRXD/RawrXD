@@ -1,0 +1,17 @@
+name: Native launcher child-process contract
+on:
+  pull_request:
+    paths:
+      - 'STARTUP.ps1'
+      - 'scripts/test_native_launcher_process_contract.ps1'
+      - '.github/workflows/native-launcher-process-contract.yml'
+  workflow_dispatch:
+jobs:
+  child-process-contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise real PE launcher process contract
+        shell: powershell
+        run: ./scripts/test_native_launcher_process_contract.ps1

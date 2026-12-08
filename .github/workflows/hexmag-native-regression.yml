@@ -1,0 +1,86 @@
+name: HexMag Native Regression (delegation + subtask scheduler)
+
+# Standalone headless regression tests for the native HexMag swarm core. No CMake
+# target, no third-party dependencies: each test is one g++/clang++ command. Runs
+# under ThreadSanitizer (repeatedly) and AddressSanitizer+UBSan; any sanitizer
+# report, failed check or hang (the tests have their own watchdogs) fails the job.
+
+on:
+  push:
+    branches: [ main, dev, 'feature/**', 'feat/**', 'bugfix/**', 'hotfix/**' ]
+    paths:
+      - 'src/agent/delegated_agents.*'
+      - 'src/agentic/HexMagSubtaskScheduler.hpp'
+      - 'src/agentic/HexMagSwarmOrchestrator.*'
+      - 'tests/delegation_manager_regression.cpp'
+      - 'tests/hexmag_subtask_scheduler_regression.cpp'
+      - '.github/workflows/hexmag-native-regression.yml'
+  pull_request:
+    paths:
+      - 'src/agent/delegated_agents.*'
+      - 'src/agentic/HexMagSubtaskScheduler.hpp'
+      - 'src/agentic/HexMagSwarmOrchestrator.*'
+      - 'tests/delegation_manager_regression.cpp'
+      - 'tests/hexmag_subtask_scheduler_regression.cpp'
+      - '.github/workflows/hexmag-native-regression.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  native-regression:
+    runs-on: ubuntu-latest
+    # Fail-closed safety net only; the whole job normally takes about a minute.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [ g++, clang++ ]
+        sanitizer: [ thread, 'address,undefined' ]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Toolchain versions
+        run: |
+          ${{ matrix.compiler }} --version
+
+      - name: Build delegation manager regression (-fsanitize=${{ matrix.sanitizer }})
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O1 -g -Wall -Wextra -fsanitize=${{ matrix.sanitizer }} \
+            -fno-omit-frame-pointer -Isrc/agent \
+            tests/delegation_manager_regression.cpp src/agent/delegated_agents.cpp \
+            -o delegation_manager_regression -pthread
+
+      - name: Build subtask scheduler regression (-fsanitize=${{ matrix.sanitizer }})
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O1 -g -Wall -Wextra -fsanitize=${{ matrix.sanitizer }} \
+            -fno-omit-frame-pointer -Isrc/agentic \
+            tests/hexmag_subtask_scheduler_regression.cpp \
+            -o hexmag_subtask_scheduler_regression -pthread
+
+      # Race/deadlock bugs are probabilistic: run each binary several times.
+      - name: Run delegation manager regression (x5)
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+          UBSAN_OPTIONS: halt_on_error=1 print_stacktrace=1
+        run: |
+          for i in 1 2 3 4 5; do
+            echo "== run $i"
+            timeout 300 ./delegation_manager_regression
+          done
+
+      - name: Run subtask scheduler regression (x5)
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+          UBSAN_OPTIONS: halt_on_error=1 print_stacktrace=1
+        run: |
+          for i in 1 2 3 4 5; do
+            echo "== run $i"
+            timeout 300 ./hexmag_subtask_scheduler_regression
+          done

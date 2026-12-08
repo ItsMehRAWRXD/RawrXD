@@ -1,6 +1,7 @@
 #pragma once
 #include "cpu_inference_engine.h"
 #include "advanced_agent_features.hpp"
+#include "IDELogger.h"
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <regex>
 #include <thread>
 #include <chrono>
+#include <atomic>
 
 namespace RawrXD {
 
@@ -17,7 +19,7 @@ class NativeAgent {
 public:
     using OutputCallback = std::function<void(const std::string&)>;
 
-    NativeAgent(CPUInference::CPUInferenceEngine* engine) : m_engine(engine) {}
+    NativeAgent(RawrXD::CPUInferenceEngine* engine) : m_engine(engine), m_nextRequestId(1) {}
 
     void SetOutputCallback(OutputCallback cb) { m_callback = cb; }
     void SetDeepThink(bool enabled) { m_deepThink = enabled; }
@@ -25,16 +27,59 @@ public:
     void SetNoRefusal(bool enabled) { m_noRefusal = enabled; }
     void SetMaxMode(bool enabled) { m_maxMode = enabled; if(m_engine) m_engine->SetThreadCount(enabled ? std::thread::hardware_concurrency() : 4); }
 
-    void Ask(const std::string& query) {
+    // Generate a new request ID and mark it as the current active request
+    uint64_t StartRequest() {
+        uint64_t id = m_nextRequestId.fetch_add(1, std::memory_order_relaxed);
+        m_activeRequest.store(id, std::memory_order_release);
+        m_cancelRequested.store(false, std::memory_order_release);
+        LOG_INFO("NativeAgent: started request id=" + std::to_string(id));
+        return id;
+    }
+
+    // Request cancellation - returns true if cancellation was already pending
+    bool CancelRequest() {
+        bool was_cancelled = m_cancelRequested.exchange(true, std::memory_order_acq_rel);
+        LOG_INFO("NativeAgent: cancel_requested id=" + std::to_string(m_activeRequest.load(std::memory_order_acquire)) 
+                 + " was_cancelled=" + std::to_string(was_cancelled));
+        return was_cancelled;
+    }
+
+    // Check if cancellation has been acknowledged/completed (no more output will come)
+    bool IsCancelled() const {
+        return m_cancelRequested.load(std::memory_order_acquire) && 
+               m_activeRequest.load(std::memory_order_acquire) == 0;
+    }
+
+    // Reset cancellation state for a new request
+    void ResetCancellation() {
+        m_cancelRequested.store(false, std::memory_order_release);
+        // Do NOT reset m_activeRequest here - the new request will set its own ID
+    }
+
+    // Get the currently active request ID (0 if none)
+    uint64_t GetActiveRequestId() const {
+        return m_activeRequest.load(std::memory_order_acquire);
+    }
+
+    // Cancel any active generation
+    void Cancel() {
+        m_cancelRequested.store(true, std::memory_order_release);
+        LOG_INFO("NativeAgent: cancel requested");
+    }
+
+    bool Ask(const std::string& query) {
         if (!m_engine || !m_engine->IsModelLoaded()) {
             Print("[Agent] No model loaded. Use /load <path> first.\n");
-            return;
+            return false;
         }
+
+        uint64_t requestId = StartRequest();
+        LOG_INFO("NativeAgent: Ask requestId=" + std::to_string(requestId));
 
         std::string fullPrompt = BuildPrompt(query);
         Print("[Agent] Generating response...\n");
 
-        // Streaming generation
+        // Streaming generation with cancellation-aware callback
         std::vector<int32_t> input_ids = m_engine->Tokenize(fullPrompt);
         
         int tokensGenerated = 0;
@@ -42,6 +87,13 @@ public:
 
         m_engine->GenerateStreaming(input_ids, 2048, 
             [&](const std::string& token) {
+                // Check if this token belongs to a newer request - if so, reject it
+                if (m_activeRequest.load(std::memory_order_acquire) != requestId) {
+                    LOG_INFO("NativeAgent: stale token rejected for request id=" + std::to_string(requestId) 
+                             + " current active id=" + std::to_string(m_activeRequest.load(std::memory_order_acquire)));
+                    return; // Stale token from canceled/older request
+                }
+                
                 // Handling <thought> visibility
                 if (token.find("<thought>") != std::string::npos) inThought = true;
                 
@@ -58,9 +110,25 @@ public:
                 tokensGenerated++;
             },
             [&]() {
-                Print("\n[Done]\n");
+                // Check if we were cancelled before completion, and ensure this
+                // completion belongs to the current active request (not a newer one).
+                uint64_t currentActiveId = m_activeRequest.load(std::memory_order_acquire);
+                bool is_cancelled = m_cancelRequested.load(std::memory_order_acquire);
+                bool is_stale = (currentActiveId != requestId && currentActiveId > 0);
+                
+                if (is_stale) {
+                    LOG_INFO("NativeAgent: completion callback stale for request id=" + std::to_string(requestId) 
+                             + " current active id=" + std::to_string(currentActiveId));
+                    // Don't print anything - the new request will produce its own output
+                } else if (is_cancelled) {
+                    LOG_INFO("NativeAgent: generation completed with cancellation for request id=" + std::to_string(requestId));
+                    Print("\n[Cancelled]\n");
+                } else {
+                    Print("\n[Done]\n");
+                }
             }
         );
+        return true;
     }
 
     void CreateReactServerPlan() {
@@ -102,13 +170,34 @@ public:
         Ask(prompt);
     }
 
+    // Clear pending state - only affects the currently active request
+    void ClearPendingState() {
+        uint64_t currentId = m_activeRequest.load(std::memory_order_acquire);
+        if (currentId > 0) {
+            LOG_INFO("NativeAgent: clearing pending state for request id=" + std::to_string(currentId));
+            // Reset cancellation for this request id
+            m_cancelRequested.store(false, std::memory_order_release);
+            // Mark as no longer active (will be replaced by new request)
+            m_activeRequest.store(0, std::memory_order_release);
+        }
+    }
+
 private:
-    CPUInference::CPUInferenceEngine* m_engine;
+    RawrXD::CPUInferenceEngine* m_engine;
     OutputCallback m_callback;
     bool m_deepThink = false;
     bool m_deepResearch = false;
     bool m_noRefusal = false;
     bool m_maxMode = false;
+    
+    // Request ID tracking - monotonically increasing
+    std::atomic<uint64_t> m_nextRequestId;
+    
+    // Currently active request ID (0 if no active request)
+    std::atomic<uint64_t> m_activeRequest;
+    
+    // Cancellation state for the current request
+    std::atomic<bool> m_cancelRequested;
 
     void Print(const std::string& s) {
         if (m_callback) m_callback(s);

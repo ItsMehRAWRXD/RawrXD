@@ -1,0 +1,6 @@
+chat_total=100/100 PASS
+first20=20/20
+21_100=71/80
+retry_9=9/9
+binary_sha256_prefix=E4AFF7E798A6
+model=llama3.2:3b
