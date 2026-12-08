@@ -8336,6 +8336,38 @@ if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/entropy_tick
     set_tests_properties(entropy_ticket_identity_regression PROPERTIES TIMEOUT 60)
 endif()
 
+# OmniGenesis core (omni/): fixed-rate loop + engine data model behind the
+# OmniGenesis IDE panel. Portable C++20; depends only on the vendored
+# nlohmann/json and the platform thread library, so it builds on every host.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/omni/OmniGenesisLoop.cpp")
+    find_package(Threads REQUIRED)
+    add_library(rawrxd_omni_genesis_core STATIC
+        omni/OmniGenesisLoop.cpp
+        omni/OmniGenesisEngine.cpp)
+    target_include_directories(rawrxd_omni_genesis_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/omni")
+    target_compile_features(rawrxd_omni_genesis_core PUBLIC cxx_std_20)
+    target_link_libraries(rawrxd_omni_genesis_core PUBLIC nlohmann_json::nlohmann_json Threads::Threads)
+    if(MSVC)
+        target_compile_options(rawrxd_omni_genesis_core PRIVATE /EHsc)
+    endif()
+
+    if(RAWRXD_BUILD_TESTS)
+        add_executable(omni_genesis_loop_behavior_test tests/omni_genesis_loop_behavior_test.cpp)
+        target_link_libraries(omni_genesis_loop_behavior_test PRIVATE rawrxd_omni_genesis_core)
+        add_executable(omni_genesis_engine_test tests/omni_genesis_engine_test.cpp)
+        target_link_libraries(omni_genesis_engine_test PRIVATE rawrxd_omni_genesis_core)
+        if(MSVC)
+            target_compile_options(omni_genesis_loop_behavior_test PRIVATE /EHsc)
+            target_compile_options(omni_genesis_engine_test PRIVATE /EHsc)
+        endif()
+        add_test(NAME omni_genesis_loop_behavior COMMAND omni_genesis_loop_behavior_test)
+        add_test(NAME omni_genesis_engine COMMAND omni_genesis_engine_test)
+        # Wall-clock behavioral test (~11 s); generous timeout for loaded CI hosts.
+        set_tests_properties(omni_genesis_loop_behavior PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
+        set_tests_properties(omni_genesis_engine PROPERTIES TIMEOUT 60)
+    endif()
+endif()
+
 # Standalone scalar regression: intentionally excludes MASM and engine libraries.
 add_executable(rawr-reap-scalar-q4-layout-test tests/reap_scalar_q4_layout_fixture.cpp src/deep2/asm_stubs.cpp)
 target_compile_features(rawr-reap-scalar-q4-layout-test PRIVATE cxx_std_20)
