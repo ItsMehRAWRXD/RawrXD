@@ -3862,6 +3862,16 @@ endif()
 if(RAWRXD_BUILD_DEEP2_ENGINE AND NOT EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp)
     message(FATAL_ERROR "RAWRXD_BUILD_DEEP2_ENGINE=ON but src/deep2/Deep2Engine.cpp is missing")
 endif()
+# K2-HYSTERESIS H10: CPU-only compile coverage for the K2 live policy TUs.
+# deep2_engine_lib (Vulkan-only) is their sole consumer, so CPU-only legs never
+# compiled them. Compile-only static library, no consumers, no Vulkan headers;
+# not configured when the Deep2 engine (which already compiles these TUs) is on.
+if(NOT RAWRXD_BUILD_DEEP2_ENGINE)
+    add_library(k2_livepolicy_cpu STATIC
+        ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy.cpp
+        ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy_Hysteresis.cpp
+        ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy_Apply.cpp)
+endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
     add_library(rawrxd_gpu_compute STATIC
         src/deep2/vulkan_compute.cpp
