@@ -151,9 +151,12 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
             if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
                 $PSNativeCommandUseErrorActionPreference = $false
             }
-            $LASTEXITCODE = 0
+            # Reset/read the GLOBAL automatic variable: assigning $LASTEXITCODE
+            # here creates a script-scope shadow that the native call never
+            # updates, so every child exit was reported as 0 (B282).
+            $global:LASTEXITCODE = 0
             & $candidate @Arguments | Out-Default
-            $code = [int]$LASTEXITCODE
+            $code = [int]$global:LASTEXITCODE
         } catch {
             [Console]::Error.WriteLine("Failed to launch $candidate : $($_.Exception.Message)")
             exit 3
