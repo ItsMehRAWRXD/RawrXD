@@ -1,0 +1,5 @@
+COLIBRI_GENERATE=PASS
+TPS=0.80214
+RESPONSE={"id":"chatcmpl-2e34223682484fa9bb3040b6ccf13422","object":"chat.completion","created":1795904568,"model":"qwen3.6-colibri","choices":[{"index":0,"message":{"role":"assistant","content":"Here is the count from 1 to 200:\n\n1, 2, 3, 4, 5, 6, ","refusal":null},"logprobs":null,"finish_reason":"length"}],"usage":{"prompt_tokens":22,"completion_tokens":32,"total_tokens":54}}
+ERROR=
+OVERALL=PASS

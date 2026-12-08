@@ -1,0 +1,11 @@
+=== REAL OLLAMA TOOL-EXECUTION ACCEPTANCE ===
+ENDPOINT=http://127.0.0.1:11434
+MODEL=qwen3:8b
+WORKSPACE=.
+BACKEND_HEALTHY=true
+MODELS_LISTED=63
+  MODEL[0]=hf.co/KookiesXy/Inkling-2-Mini-Uncensored-GGUF:Q4_0-Q8_0
+  MODEL[1]=kimi-k2-reap-q3k-template-test:latest
+  MODEL[2]=kimi-k2-reap-q3k-experimental:latest
+  MODEL[3]=kimi-k2-reap-merged-8:latest
+  MODEL[4]=kimi-k2-reap-merged-v5:latest

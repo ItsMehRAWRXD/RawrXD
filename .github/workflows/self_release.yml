@@ -3,13 +3,17 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   self_release:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build native project
-        run: cmake -B build -A x64 -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF && cmake --build build --config Release
+        run: cmake -B build -A x64 -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DGGML_VULKAN=OFF && cmake --build build --config Release
       - name: Let IDE improve itself
         shell: pwsh
         run: |

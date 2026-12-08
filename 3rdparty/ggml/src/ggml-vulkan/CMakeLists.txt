@@ -152,8 +152,11 @@ if (Vulkan_FOUND)
         CMAKE_ARGS -DCMAKE_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/$<CONFIG>
                    -DCMAKE_INSTALL_BINDIR=.
                    -DCMAKE_BUILD_TYPE=$<CONFIG>
-                   "-DCMAKE_CXX_FLAGS=/I D:/temp/RawrXD-q8-wire/RawrXD-ModelLoader/include"
-                   "-DCMAKE_C_FLAGS=/I D:/temp/RawrXD-q8-wire/RawrXD-ModelLoader/include"
+                   # B282-M07: removed hard-coded developer flags
+                   # "-DCMAKE_{C,CXX}_FLAGS=/I D:/temp/RawrXD-q8-wire/..." which
+                   # broke every non-Windows configure ("/I" handed to GCC) and,
+                   # on MSVC, replaced the default flags with a non-existent
+                   # include dir. vulkan-shaders-gen needs no extra includes.
                    ${VULKAN_SHADER_GEN_CMAKE_ARGS}
 
         BUILD_COMMAND ${CMAKE_COMMAND} --build . --config $<CONFIG>

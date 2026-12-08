@@ -1,0 +1,5507 @@
+{
+  "schema": "RAWRXD_REAP_CALIBRATION_001",
+  "model": "sha256-e7b273f9636059a689e3ddcab3716e4f65abe0143ac978e46673ad0e52d09efb",
+  "model_sha256": "e7b273f9636059a689e3ddcab3716e4f65abe0143ac978e46673ad0e52d09efb",
+  "total_tokens": 1656,
+  "num_layers": 24,
+  "num_experts": 32,
+  "top_k": 4,
+  "layers": [
+    {
+      "layer": 0,
+      "experts": [
+        {
+          "expert_id": 25,
+          "route_count": 38,
+          "activation_sum": 14.2507,
+          "weight_sum": 14.2507,
+          "importance_score": 0.00860549
+        },
+        {
+          "expert_id": 4,
+          "route_count": 65,
+          "activation_sum": 10.0766,
+          "weight_sum": 10.0766,
+          "importance_score": 0.00608489
+        },
+        {
+          "expert_id": 8,
+          "route_count": 19,
+          "activation_sum": 8.50755,
+          "weight_sum": 8.50755,
+          "importance_score": 0.00513741
+        },
+        {
+          "expert_id": 14,
+          "route_count": 16,
+          "activation_sum": 8.47764,
+          "weight_sum": 8.47764,
+          "importance_score": 0.00511935
+        },
+        {
+          "expert_id": 13,
+          "route_count": 18,
+          "activation_sum": 5.39838,
+          "weight_sum": 5.39838,
+          "importance_score": 0.00325989
+        },
+        {
+          "expert_id": 15,
+          "route_count": 26,
+          "activation_sum": 4.93606,
+          "weight_sum": 4.93606,
+          "importance_score": 0.00298072
+        },
+        {
+          "expert_id": 19,
+          "route_count": 17,
+          "activation_sum": 3.25517,
+          "weight_sum": 3.25517,
+          "importance_score": 0.00196568
+        },
+        {
+          "expert_id": 10,
+          "route_count": 20,
+          "activation_sum": 2.59868,
+          "weight_sum": 2.59868,
+          "importance_score": 0.00156925
+        },
+        {
+          "expert_id": 23,
+          "route_count": 3,
+          "activation_sum": 1.7223,
+          "weight_sum": 1.7223,
+          "importance_score": 0.00104003
+        },
+        {
+          "expert_id": 2,
+          "route_count": 4,
+          "activation_sum": 1.11777,
+          "weight_sum": 1.11777,
+          "importance_score": 0.000674984
+        },
+        {
+          "expert_id": 3,
+          "route_count": 7,
+          "activation_sum": 1.09072,
+          "weight_sum": 1.09072,
+          "importance_score": 0.000658648
+        },
+        {
+          "expert_id": 22,
+          "route_count": 4,
+          "activation_sum": 0.900221,
+          "weight_sum": 0.900221,
+          "importance_score": 0.000543612
+        },
+        {
+          "expert_id": 1,
+          "route_count": 4,
+          "activation_sum": 0.750634,
+          "weight_sum": 0.750634,
+          "importance_score": 0.000453281
+        },
+        {
+          "expert_id": 12,
+          "route_count": 4,
+          "activation_sum": 0.731103,
+          "weight_sum": 0.731103,
+          "importance_score": 0.000441487
+        },
+        {
+          "expert_id": 21,
+          "route_count": 2,
+          "activation_sum": 0.689409,
+          "weight_sum": 0.689409,
+          "importance_score": 0.00041631
+        },
+        {
+          "expert_id": 0,
+          "route_count": 1,
+          "activation_sum": 0.676385,
+          "weight_sum": 0.676385,
+          "importance_score": 0.000408445
+        },
+        {
+          "expert_id": 17,
+          "route_count": 12,
+          "activation_sum": 0.67454,
+          "weight_sum": 0.67454,
+          "importance_score": 0.000407331
+        },
+        {
+          "expert_id": 28,
+          "route_count": 5,
+          "activation_sum": 0.517992,
+          "weight_sum": 0.517992,
+          "importance_score": 0.000312797
+        },
+        {
+          "expert_id": 26,
+          "route_count": 2,
+          "activation_sum": 0.464289,
+          "weight_sum": 0.464289,
+          "importance_score": 0.000280368
+        },
+        {
+          "expert_id": 30,
+          "route_count": 2,
+          "activation_sum": 0.46033,
+          "weight_sum": 0.46033,
+          "importance_score": 0.000277977
+        },
+        {
+          "expert_id": 11,
+          "route_count": 3,
+          "activation_sum": 0.426069,
+          "weight_sum": 0.426069,
+          "importance_score": 0.000257288
+        },
+        {
+          "expert_id": 27,
+          "route_count": 1,
+          "activation_sum": 0.386558,
+          "weight_sum": 0.386558,
+          "importance_score": 0.000233429
+        },
+        {
+          "expert_id": 7,
+          "route_count": 1,
+          "activation_sum": 0.355666,
+          "weight_sum": 0.355666,
+          "importance_score": 0.000214774
+        },
+        {
+          "expert_id": 20,
+          "route_count": 1,
+          "activation_sum": 0.325473,
+          "weight_sum": 0.325473,
+          "importance_score": 0.000196542
+        },
+        {
+          "expert_id": 18,
+          "route_count": 1,
+          "activation_sum": 0.209795,
+          "weight_sum": 0.209795,
+          "importance_score": 0.000126688
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 1,
+      "experts": [
+        {
+          "expert_id": 15,
+          "route_count": 49,
+          "activation_sum": 13.1105,
+          "weight_sum": 13.1105,
+          "importance_score": 0.007917
+        },
+        {
+          "expert_id": 11,
+          "route_count": 27,
+          "activation_sum": 5.87035,
+          "weight_sum": 5.87035,
+          "importance_score": 0.0035449
+        },
+        {
+          "expert_id": 19,
+          "route_count": 25,
+          "activation_sum": 5.31734,
+          "weight_sum": 5.31734,
+          "importance_score": 0.00321095
+        },
+        {
+          "expert_id": 3,
+          "route_count": 14,
+          "activation_sum": 4.67003,
+          "weight_sum": 4.67003,
+          "importance_score": 0.00282006
+        },
+        {
+          "expert_id": 21,
+          "route_count": 18,
+          "activation_sum": 4.50362,
+          "weight_sum": 4.50362,
+          "importance_score": 0.00271958
+        },
+        {
+          "expert_id": 20,
+          "route_count": 16,
+          "activation_sum": 4.46151,
+          "weight_sum": 4.46151,
+          "importance_score": 0.00269415
+        },
+        {
+          "expert_id": 27,
+          "route_count": 15,
+          "activation_sum": 4.42449,
+          "weight_sum": 4.42449,
+          "importance_score": 0.00267179
+        },
+        {
+          "expert_id": 9,
+          "route_count": 14,
+          "activation_sum": 3.11816,
+          "weight_sum": 3.11816,
+          "importance_score": 0.00188294
+        },
+        {
+          "expert_id": 30,
+          "route_count": 13,
+          "activation_sum": 2.88911,
+          "weight_sum": 2.88911,
+          "importance_score": 0.00174463
+        },
+        {
+          "expert_id": 31,
+          "route_count": 10,
+          "activation_sum": 2.72971,
+          "weight_sum": 2.72971,
+          "importance_score": 0.00164837
+        },
+        {
+          "expert_id": 24,
+          "route_count": 13,
+          "activation_sum": 2.71319,
+          "weight_sum": 2.71319,
+          "importance_score": 0.0016384
+        },
+        {
+          "expert_id": 26,
+          "route_count": 11,
+          "activation_sum": 2.63791,
+          "weight_sum": 2.63791,
+          "importance_score": 0.00159294
+        },
+        {
+          "expert_id": 22,
+          "route_count": 7,
+          "activation_sum": 1.80061,
+          "weight_sum": 1.80061,
+          "importance_score": 0.00108732
+        },
+        {
+          "expert_id": 18,
+          "route_count": 7,
+          "activation_sum": 1.7573,
+          "weight_sum": 1.7573,
+          "importance_score": 0.00106117
+        },
+        {
+          "expert_id": 13,
+          "route_count": 5,
+          "activation_sum": 1.55091,
+          "weight_sum": 1.55091,
+          "importance_score": 0.00093654
+        },
+        {
+          "expert_id": 16,
+          "route_count": 6,
+          "activation_sum": 1.32783,
+          "weight_sum": 1.32783,
+          "importance_score": 0.00080183
+        },
+        {
+          "expert_id": 28,
+          "route_count": 5,
+          "activation_sum": 1.14965,
+          "weight_sum": 1.14965,
+          "importance_score": 0.000694232
+        },
+        {
+          "expert_id": 1,
+          "route_count": 4,
+          "activation_sum": 0.984446,
+          "weight_sum": 0.984446,
+          "importance_score": 0.000594472
+        },
+        {
+          "expert_id": 2,
+          "route_count": 4,
+          "activation_sum": 0.905449,
+          "weight_sum": 0.905449,
+          "importance_score": 0.000546768
+        },
+        {
+          "expert_id": 8,
+          "route_count": 4,
+          "activation_sum": 0.849975,
+          "weight_sum": 0.849975,
+          "importance_score": 0.00051327
+        },
+        {
+          "expert_id": 6,
+          "route_count": 2,
+          "activation_sum": 0.573551,
+          "weight_sum": 0.573551,
+          "importance_score": 0.000346347
+        },
+        {
+          "expert_id": 10,
+          "route_count": 2,
+          "activation_sum": 0.444307,
+          "weight_sum": 0.444307,
+          "importance_score": 0.000268301
+        },
+        {
+          "expert_id": 12,
+          "route_count": 2,
+          "activation_sum": 0.421922,
+          "weight_sum": 0.421922,
+          "importance_score": 0.000254784
+        },
+        {
+          "expert_id": 23,
+          "route_count": 1,
+          "activation_sum": 0.314345,
+          "weight_sum": 0.314345,
+          "importance_score": 0.000189822
+        },
+        {
+          "expert_id": 25,
+          "route_count": 1,
+          "activation_sum": 0.260632,
+          "weight_sum": 0.260632,
+          "importance_score": 0.000157386
+        },
+        {
+          "expert_id": 5,
+          "route_count": 1,
+          "activation_sum": 0.21313,
+          "weight_sum": 0.21313,
+          "importance_score": 0.000128702
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 2,
+      "experts": [
+        {
+          "expert_id": 28,
+          "route_count": 41,
+          "activation_sum": 10.1293,
+          "weight_sum": 10.1293,
+          "importance_score": 0.00611671
+        },
+        {
+          "expert_id": 25,
+          "route_count": 34,
+          "activation_sum": 8.69422,
+          "weight_sum": 8.69422,
+          "importance_score": 0.00525013
+        },
+        {
+          "expert_id": 31,
+          "route_count": 30,
+          "activation_sum": 8.02733,
+          "weight_sum": 8.02733,
+          "importance_score": 0.00484742
+        },
+        {
+          "expert_id": 13,
+          "route_count": 21,
+          "activation_sum": 6.5643,
+          "weight_sum": 6.5643,
+          "importance_score": 0.00396395
+        },
+        {
+          "expert_id": 24,
+          "route_count": 18,
+          "activation_sum": 4.87545,
+          "weight_sum": 4.87545,
+          "importance_score": 0.00294411
+        },
+        {
+          "expert_id": 18,
+          "route_count": 16,
+          "activation_sum": 3.65518,
+          "weight_sum": 3.65518,
+          "importance_score": 0.00220723
+        },
+        {
+          "expert_id": 20,
+          "route_count": 14,
+          "activation_sum": 3.48206,
+          "weight_sum": 3.48206,
+          "importance_score": 0.0021027
+        },
+        {
+          "expert_id": 16,
+          "route_count": 15,
+          "activation_sum": 3.39381,
+          "weight_sum": 3.39381,
+          "importance_score": 0.0020494
+        },
+        {
+          "expert_id": 4,
+          "route_count": 15,
+          "activation_sum": 3.35947,
+          "weight_sum": 3.35947,
+          "importance_score": 0.00202867
+        },
+        {
+          "expert_id": 27,
+          "route_count": 10,
+          "activation_sum": 2.5392,
+          "weight_sum": 2.5392,
+          "importance_score": 0.00153334
+        },
+        {
+          "expert_id": 9,
+          "route_count": 10,
+          "activation_sum": 2.18095,
+          "weight_sum": 2.18095,
+          "importance_score": 0.001317
+        },
+        {
+          "expert_id": 5,
+          "route_count": 9,
+          "activation_sum": 2.08038,
+          "weight_sum": 2.08038,
+          "importance_score": 0.00125627
+        },
+        {
+          "expert_id": 10,
+          "route_count": 8,
+          "activation_sum": 1.91051,
+          "weight_sum": 1.91051,
+          "importance_score": 0.00115369
+        },
+        {
+          "expert_id": 26,
+          "route_count": 6,
+          "activation_sum": 1.62719,
+          "weight_sum": 1.62719,
+          "importance_score": 0.000982605
+        },
+        {
+          "expert_id": 2,
+          "route_count": 6,
+          "activation_sum": 1.24953,
+          "weight_sum": 1.24953,
+          "importance_score": 0.000754548
+        },
+        {
+          "expert_id": 14,
+          "route_count": 5,
+          "activation_sum": 1.07874,
+          "weight_sum": 1.07874,
+          "importance_score": 0.000651414
+        },
+        {
+          "expert_id": 22,
+          "route_count": 4,
+          "activation_sum": 0.940185,
+          "weight_sum": 0.940185,
+          "importance_score": 0.000567744
+        },
+        {
+          "expert_id": 29,
+          "route_count": 3,
+          "activation_sum": 0.767253,
+          "weight_sum": 0.767253,
+          "importance_score": 0.000463317
+        },
+        {
+          "expert_id": 12,
+          "route_count": 2,
+          "activation_sum": 0.469384,
+          "weight_sum": 0.469384,
+          "importance_score": 0.000283444
+        },
+        {
+          "expert_id": 1,
+          "route_count": 2,
+          "activation_sum": 0.428691,
+          "weight_sum": 0.428691,
+          "importance_score": 0.000258872
+        },
+        {
+          "expert_id": 30,
+          "route_count": 2,
+          "activation_sum": 0.423835,
+          "weight_sum": 0.423835,
+          "importance_score": 0.000255939
+        },
+        {
+          "expert_id": 11,
+          "route_count": 1,
+          "activation_sum": 0.260354,
+          "weight_sum": 0.260354,
+          "importance_score": 0.000157218
+        },
+        {
+          "expert_id": 17,
+          "route_count": 1,
+          "activation_sum": 0.255669,
+          "weight_sum": 0.255669,
+          "importance_score": 0.000154389
+        },
+        {
+          "expert_id": 3,
+          "route_count": 1,
+          "activation_sum": 0.23295,
+          "weight_sum": 0.23295,
+          "importance_score": 0.00014067
+        },
+        {
+          "expert_id": 21,
+          "route_count": 1,
+          "activation_sum": 0.216064,
+          "weight_sum": 0.216064,
+          "importance_score": 0.000130473
+        },
+        {
+          "expert_id": 6,
+          "route_count": 1,
+          "activation_sum": 0.158006,
+          "weight_sum": 0.158006,
+          "importance_score": 9.5414e-05
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 3,
+      "experts": [
+        {
+          "expert_id": 0,
+          "route_count": 40,
+          "activation_sum": 11.7292,
+          "weight_sum": 11.7292,
+          "importance_score": 0.00708287
+        },
+        {
+          "expert_id": 28,
+          "route_count": 31,
+          "activation_sum": 7.89148,
+          "weight_sum": 7.89148,
+          "importance_score": 0.00476538
+        },
+        {
+          "expert_id": 27,
+          "route_count": 30,
+          "activation_sum": 7.22651,
+          "weight_sum": 7.22651,
+          "importance_score": 0.00436383
+        },
+        {
+          "expert_id": 21,
+          "route_count": 23,
+          "activation_sum": 5.3631,
+          "weight_sum": 5.3631,
+          "importance_score": 0.00323859
+        },
+        {
+          "expert_id": 23,
+          "route_count": 22,
+          "activation_sum": 5.17791,
+          "weight_sum": 5.17791,
+          "importance_score": 0.00312676
+        },
+        {
+          "expert_id": 20,
+          "route_count": 17,
+          "activation_sum": 4.91114,
+          "weight_sum": 4.91114,
+          "importance_score": 0.00296566
+        },
+        {
+          "expert_id": 18,
+          "route_count": 20,
+          "activation_sum": 4.74055,
+          "weight_sum": 4.74055,
+          "importance_score": 0.00286265
+        },
+        {
+          "expert_id": 3,
+          "route_count": 14,
+          "activation_sum": 3.50324,
+          "weight_sum": 3.50324,
+          "importance_score": 0.00211549
+        },
+        {
+          "expert_id": 6,
+          "route_count": 14,
+          "activation_sum": 3.48754,
+          "weight_sum": 3.48754,
+          "importance_score": 0.00210601
+        },
+        {
+          "expert_id": 31,
+          "route_count": 11,
+          "activation_sum": 2.69886,
+          "weight_sum": 2.69886,
+          "importance_score": 0.00162975
+        },
+        {
+          "expert_id": 11,
+          "route_count": 11,
+          "activation_sum": 2.52565,
+          "weight_sum": 2.52565,
+          "importance_score": 0.00152515
+        },
+        {
+          "expert_id": 25,
+          "route_count": 11,
+          "activation_sum": 2.41674,
+          "weight_sum": 2.41674,
+          "importance_score": 0.00145938
+        },
+        {
+          "expert_id": 22,
+          "route_count": 8,
+          "activation_sum": 1.88768,
+          "weight_sum": 1.88768,
+          "importance_score": 0.00113991
+        },
+        {
+          "expert_id": 9,
+          "route_count": 9,
+          "activation_sum": 1.83709,
+          "weight_sum": 1.83709,
+          "importance_score": 0.00110935
+        },
+        {
+          "expert_id": 5,
+          "route_count": 6,
+          "activation_sum": 1.47779,
+          "weight_sum": 1.47779,
+          "importance_score": 0.000892383
+        },
+        {
+          "expert_id": 29,
+          "route_count": 5,
+          "activation_sum": 1.07192,
+          "weight_sum": 1.07192,
+          "importance_score": 0.000647294
+        },
+        {
+          "expert_id": 12,
+          "route_count": 2,
+          "activation_sum": 0.54164,
+          "weight_sum": 0.54164,
+          "importance_score": 0.000327077
+        },
+        {
+          "expert_id": 2,
+          "route_count": 1,
+          "activation_sum": 0.258375,
+          "weight_sum": 0.258375,
+          "importance_score": 0.000156024
+        },
+        {
+          "expert_id": 30,
+          "route_count": 1,
+          "activation_sum": 0.25354,
+          "weight_sum": 0.25354,
+          "importance_score": 0.000153104
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 4,
+      "experts": [
+        {
+          "expert_id": 8,
+          "route_count": 56,
+          "activation_sum": 15.8045,
+          "weight_sum": 15.8045,
+          "importance_score": 0.00954377
+        },
+        {
+          "expert_id": 24,
+          "route_count": 45,
+          "activation_sum": 13.2068,
+          "weight_sum": 13.2068,
+          "importance_score": 0.0079751
+        },
+        {
+          "expert_id": 26,
+          "route_count": 26,
+          "activation_sum": 6.43462,
+          "weight_sum": 6.43462,
+          "importance_score": 0.00388564
+        },
+        {
+          "expert_id": 4,
+          "route_count": 26,
+          "activation_sum": 6.23904,
+          "weight_sum": 6.23904,
+          "importance_score": 0.00376753
+        },
+        {
+          "expert_id": 23,
+          "route_count": 24,
+          "activation_sum": 5.28661,
+          "weight_sum": 5.28661,
+          "importance_score": 0.0031924
+        },
+        {
+          "expert_id": 0,
+          "route_count": 21,
+          "activation_sum": 4.51046,
+          "weight_sum": 4.51046,
+          "importance_score": 0.0027237
+        },
+        {
+          "expert_id": 14,
+          "route_count": 14,
+          "activation_sum": 2.99576,
+          "weight_sum": 2.99576,
+          "importance_score": 0.00180903
+        },
+        {
+          "expert_id": 13,
+          "route_count": 12,
+          "activation_sum": 2.66113,
+          "weight_sum": 2.66113,
+          "importance_score": 0.00160696
+        },
+        {
+          "expert_id": 19,
+          "route_count": 9,
+          "activation_sum": 2.0835,
+          "weight_sum": 2.0835,
+          "importance_score": 0.00125816
+        },
+        {
+          "expert_id": 22,
+          "route_count": 9,
+          "activation_sum": 2.05381,
+          "weight_sum": 2.05381,
+          "importance_score": 0.00124023
+        },
+        {
+          "expert_id": 17,
+          "route_count": 9,
+          "activation_sum": 1.98049,
+          "weight_sum": 1.98049,
+          "importance_score": 0.00119595
+        },
+        {
+          "expert_id": 6,
+          "route_count": 5,
+          "activation_sum": 1.28965,
+          "weight_sum": 1.28965,
+          "importance_score": 0.000778776
+        },
+        {
+          "expert_id": 21,
+          "route_count": 6,
+          "activation_sum": 1.28172,
+          "weight_sum": 1.28172,
+          "importance_score": 0.000773987
+        },
+        {
+          "expert_id": 31,
+          "route_count": 5,
+          "activation_sum": 1.06841,
+          "weight_sum": 1.06841,
+          "importance_score": 0.000645173
+        },
+        {
+          "expert_id": 7,
+          "route_count": 3,
+          "activation_sum": 0.641589,
+          "weight_sum": 0.641589,
+          "importance_score": 0.000387433
+        },
+        {
+          "expert_id": 15,
+          "route_count": 2,
+          "activation_sum": 0.563377,
+          "weight_sum": 0.563377,
+          "importance_score": 0.000340204
+        },
+        {
+          "expert_id": 5,
+          "route_count": 1,
+          "activation_sum": 0.268192,
+          "weight_sum": 0.268192,
+          "importance_score": 0.000161951
+        },
+        {
+          "expert_id": 28,
+          "route_count": 1,
+          "activation_sum": 0.228855,
+          "weight_sum": 0.228855,
+          "importance_score": 0.000138198
+        },
+        {
+          "expert_id": 18,
+          "route_count": 1,
+          "activation_sum": 0.202717,
+          "weight_sum": 0.202717,
+          "importance_score": 0.000122414
+        },
+        {
+          "expert_id": 25,
+          "route_count": 1,
+          "activation_sum": 0.198826,
+          "weight_sum": 0.198826,
+          "importance_score": 0.000120064
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 5,
+      "experts": [
+        {
+          "expert_id": 18,
+          "route_count": 62,
+          "activation_sum": 15.6937,
+          "weight_sum": 15.6937,
+          "importance_score": 0.00947684
+        },
+        {
+          "expert_id": 15,
+          "route_count": 52,
+          "activation_sum": 13.8679,
+          "weight_sum": 13.8679,
+          "importance_score": 0.00837433
+        },
+        {
+          "expert_id": 22,
+          "route_count": 35,
+          "activation_sum": 8.96485,
+          "weight_sum": 8.96485,
+          "importance_score": 0.00541356
+        },
+        {
+          "expert_id": 31,
+          "route_count": 23,
+          "activation_sum": 6.59677,
+          "weight_sum": 6.59677,
+          "importance_score": 0.00398355
+        },
+        {
+          "expert_id": 4,
+          "route_count": 27,
+          "activation_sum": 6.18142,
+          "weight_sum": 6.18142,
+          "importance_score": 0.00373274
+        },
+        {
+          "expert_id": 21,
+          "route_count": 13,
+          "activation_sum": 2.95934,
+          "weight_sum": 2.95934,
+          "importance_score": 0.00178704
+        },
+        {
+          "expert_id": 6,
+          "route_count": 12,
+          "activation_sum": 2.8267,
+          "weight_sum": 2.8267,
+          "importance_score": 0.00170695
+        },
+        {
+          "expert_id": 28,
+          "route_count": 10,
+          "activation_sum": 2.35814,
+          "weight_sum": 2.35814,
+          "importance_score": 0.001424
+        },
+        {
+          "expert_id": 23,
+          "route_count": 8,
+          "activation_sum": 1.82079,
+          "weight_sum": 1.82079,
+          "importance_score": 0.00109951
+        },
+        {
+          "expert_id": 14,
+          "route_count": 7,
+          "activation_sum": 1.78562,
+          "weight_sum": 1.78562,
+          "importance_score": 0.00107827
+        },
+        {
+          "expert_id": 29,
+          "route_count": 8,
+          "activation_sum": 1.72389,
+          "weight_sum": 1.72389,
+          "importance_score": 0.001041
+        },
+        {
+          "expert_id": 12,
+          "route_count": 6,
+          "activation_sum": 1.31948,
+          "weight_sum": 1.31948,
+          "importance_score": 0.000796789
+        },
+        {
+          "expert_id": 8,
+          "route_count": 5,
+          "activation_sum": 1.09436,
+          "weight_sum": 1.09436,
+          "importance_score": 0.000660843
+        },
+        {
+          "expert_id": 19,
+          "route_count": 2,
+          "activation_sum": 0.463146,
+          "weight_sum": 0.463146,
+          "importance_score": 0.000279677
+        },
+        {
+          "expert_id": 13,
+          "route_count": 2,
+          "activation_sum": 0.384164,
+          "weight_sum": 0.384164,
+          "importance_score": 0.000231983
+        },
+        {
+          "expert_id": 9,
+          "route_count": 1,
+          "activation_sum": 0.271335,
+          "weight_sum": 0.271335,
+          "importance_score": 0.00016385
+        },
+        {
+          "expert_id": 11,
+          "route_count": 1,
+          "activation_sum": 0.254646,
+          "weight_sum": 0.254646,
+          "importance_score": 0.000153772
+        },
+        {
+          "expert_id": 16,
+          "route_count": 1,
+          "activation_sum": 0.243562,
+          "weight_sum": 0.243562,
+          "importance_score": 0.000147079
+        },
+        {
+          "expert_id": 20,
+          "route_count": 1,
+          "activation_sum": 0.190256,
+          "weight_sum": 0.190256,
+          "importance_score": 0.000114889
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 6,
+      "experts": [
+        {
+          "expert_id": 27,
+          "route_count": 68,
+          "activation_sum": 21.643,
+          "weight_sum": 21.643,
+          "importance_score": 0.0130695
+        },
+        {
+          "expert_id": 24,
+          "route_count": 51,
+          "activation_sum": 11.4077,
+          "weight_sum": 11.4077,
+          "importance_score": 0.00688871
+        },
+        {
+          "expert_id": 9,
+          "route_count": 29,
+          "activation_sum": 6.69661,
+          "weight_sum": 6.69661,
+          "importance_score": 0.00404385
+        },
+        {
+          "expert_id": 29,
+          "route_count": 28,
+          "activation_sum": 6.45752,
+          "weight_sum": 6.45752,
+          "importance_score": 0.00389947
+        },
+        {
+          "expert_id": 18,
+          "route_count": 29,
+          "activation_sum": 6.1352,
+          "weight_sum": 6.1352,
+          "importance_score": 0.00370483
+        },
+        {
+          "expert_id": 11,
+          "route_count": 19,
+          "activation_sum": 4.81987,
+          "weight_sum": 4.81987,
+          "importance_score": 0.00291055
+        },
+        {
+          "expert_id": 15,
+          "route_count": 12,
+          "activation_sum": 3.06391,
+          "weight_sum": 3.06391,
+          "importance_score": 0.00185019
+        },
+        {
+          "expert_id": 2,
+          "route_count": 11,
+          "activation_sum": 2.4271,
+          "weight_sum": 2.4271,
+          "importance_score": 0.00146564
+        },
+        {
+          "expert_id": 3,
+          "route_count": 7,
+          "activation_sum": 1.45189,
+          "weight_sum": 1.45189,
+          "importance_score": 0.000876746
+        },
+        {
+          "expert_id": 6,
+          "route_count": 6,
+          "activation_sum": 1.37948,
+          "weight_sum": 1.37948,
+          "importance_score": 0.000833016
+        },
+        {
+          "expert_id": 23,
+          "route_count": 6,
+          "activation_sum": 1.2929,
+          "weight_sum": 1.2929,
+          "importance_score": 0.000780739
+        },
+        {
+          "expert_id": 19,
+          "route_count": 2,
+          "activation_sum": 0.465368,
+          "weight_sum": 0.465368,
+          "importance_score": 0.000281019
+        },
+        {
+          "expert_id": 4,
+          "route_count": 2,
+          "activation_sum": 0.453735,
+          "weight_sum": 0.453735,
+          "importance_score": 0.000273995
+        },
+        {
+          "expert_id": 13,
+          "route_count": 1,
+          "activation_sum": 0.245465,
+          "weight_sum": 0.245465,
+          "importance_score": 0.000148227
+        },
+        {
+          "expert_id": 0,
+          "route_count": 1,
+          "activation_sum": 0.242162,
+          "weight_sum": 0.242162,
+          "importance_score": 0.000146233
+        },
+        {
+          "expert_id": 22,
+          "route_count": 1,
+          "activation_sum": 0.228538,
+          "weight_sum": 0.228538,
+          "importance_score": 0.000138006
+        },
+        {
+          "expert_id": 1,
+          "route_count": 1,
+          "activation_sum": 0.224358,
+          "weight_sum": 0.224358,
+          "importance_score": 0.000135482
+        },
+        {
+          "expert_id": 14,
+          "route_count": 1,
+          "activation_sum": 0.194145,
+          "weight_sum": 0.194145,
+          "importance_score": 0.000117238
+        },
+        {
+          "expert_id": 30,
+          "route_count": 1,
+          "activation_sum": 0.171032,
+          "weight_sum": 0.171032,
+          "importance_score": 0.00010328
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 7,
+      "experts": [
+        {
+          "expert_id": 29,
+          "route_count": 62,
+          "activation_sum": 16.4532,
+          "weight_sum": 16.4532,
+          "importance_score": 0.00993553
+        },
+        {
+          "expert_id": 5,
+          "route_count": 58,
+          "activation_sum": 14.3292,
+          "weight_sum": 14.3292,
+          "importance_score": 0.00865291
+        },
+        {
+          "expert_id": 20,
+          "route_count": 58,
+          "activation_sum": 13.83,
+          "weight_sum": 13.83,
+          "importance_score": 0.00835144
+        },
+        {
+          "expert_id": 10,
+          "route_count": 48,
+          "activation_sum": 13.0248,
+          "weight_sum": 13.0248,
+          "importance_score": 0.00786521
+        },
+        {
+          "expert_id": 1,
+          "route_count": 13,
+          "activation_sum": 2.93198,
+          "weight_sum": 2.93198,
+          "importance_score": 0.00177052
+        },
+        {
+          "expert_id": 4,
+          "route_count": 7,
+          "activation_sum": 1.7586,
+          "weight_sum": 1.7586,
+          "importance_score": 0.00106196
+        },
+        {
+          "expert_id": 26,
+          "route_count": 8,
+          "activation_sum": 1.72644,
+          "weight_sum": 1.72644,
+          "importance_score": 0.00104253
+        },
+        {
+          "expert_id": 6,
+          "route_count": 6,
+          "activation_sum": 1.40706,
+          "weight_sum": 1.40706,
+          "importance_score": 0.000849674
+        },
+        {
+          "expert_id": 2,
+          "route_count": 5,
+          "activation_sum": 1.04952,
+          "weight_sum": 1.04952,
+          "importance_score": 0.000633768
+        },
+        {
+          "expert_id": 25,
+          "route_count": 4,
+          "activation_sum": 0.988555,
+          "weight_sum": 0.988555,
+          "importance_score": 0.000596953
+        },
+        {
+          "expert_id": 23,
+          "route_count": 4,
+          "activation_sum": 0.808331,
+          "weight_sum": 0.808331,
+          "importance_score": 0.000488123
+        },
+        {
+          "expert_id": 27,
+          "route_count": 2,
+          "activation_sum": 0.464302,
+          "weight_sum": 0.464302,
+          "importance_score": 0.000280376
+        },
+        {
+          "expert_id": 15,
+          "route_count": 1,
+          "activation_sum": 0.22797,
+          "weight_sum": 0.22797,
+          "importance_score": 0.000137663
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 8,
+      "experts": [
+        {
+          "expert_id": 20,
+          "route_count": 69,
+          "activation_sum": 27.1467,
+          "weight_sum": 27.1467,
+          "importance_score": 0.0163929
+        },
+        {
+          "expert_id": 23,
+          "route_count": 48,
+          "activation_sum": 10.1695,
+          "weight_sum": 10.1695,
+          "importance_score": 0.00614102
+        },
+        {
+          "expert_id": 4,
+          "route_count": 45,
+          "activation_sum": 9.34726,
+          "weight_sum": 9.34726,
+          "importance_score": 0.00564448
+        },
+        {
+          "expert_id": 17,
+          "route_count": 32,
+          "activation_sum": 6.43822,
+          "weight_sum": 6.43822,
+          "importance_score": 0.00388781
+        },
+        {
+          "expert_id": 6,
+          "route_count": 30,
+          "activation_sum": 5.83862,
+          "weight_sum": 5.83862,
+          "importance_score": 0.00352574
+        },
+        {
+          "expert_id": 30,
+          "route_count": 29,
+          "activation_sum": 5.51438,
+          "weight_sum": 5.51438,
+          "importance_score": 0.00332994
+        },
+        {
+          "expert_id": 5,
+          "route_count": 14,
+          "activation_sum": 2.77146,
+          "weight_sum": 2.77146,
+          "importance_score": 0.00167359
+        },
+        {
+          "expert_id": 26,
+          "route_count": 5,
+          "activation_sum": 1.05772,
+          "weight_sum": 1.05772,
+          "importance_score": 0.000638719
+        },
+        {
+          "expert_id": 9,
+          "route_count": 3,
+          "activation_sum": 0.530456,
+          "weight_sum": 0.530456,
+          "importance_score": 0.000320323
+        },
+        {
+          "expert_id": 25,
+          "route_count": 1,
+          "activation_sum": 0.185658,
+          "weight_sum": 0.185658,
+          "importance_score": 0.000112112
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 9,
+      "experts": [
+        {
+          "expert_id": 4,
+          "route_count": 69,
+          "activation_sum": 19.4992,
+          "weight_sum": 19.4992,
+          "importance_score": 0.0117749
+        },
+        {
+          "expert_id": 16,
+          "route_count": 60,
+          "activation_sum": 16.6874,
+          "weight_sum": 16.6874,
+          "importance_score": 0.010077
+        },
+        {
+          "expert_id": 15,
+          "route_count": 60,
+          "activation_sum": 13.8786,
+          "weight_sum": 13.8786,
+          "importance_score": 0.00838081
+        },
+        {
+          "expert_id": 14,
+          "route_count": 56,
+          "activation_sum": 12.6941,
+          "weight_sum": 12.6941,
+          "importance_score": 0.00766552
+        },
+        {
+          "expert_id": 18,
+          "route_count": 12,
+          "activation_sum": 2.45415,
+          "weight_sum": 2.45415,
+          "importance_score": 0.00148197
+        },
+        {
+          "expert_id": 31,
+          "route_count": 9,
+          "activation_sum": 1.71937,
+          "weight_sum": 1.71937,
+          "importance_score": 0.00103827
+        },
+        {
+          "expert_id": 8,
+          "route_count": 5,
+          "activation_sum": 1.05421,
+          "weight_sum": 1.05421,
+          "importance_score": 0.000636602
+        },
+        {
+          "expert_id": 26,
+          "route_count": 2,
+          "activation_sum": 0.405269,
+          "weight_sum": 0.405269,
+          "importance_score": 0.000244728
+        },
+        {
+          "expert_id": 5,
+          "route_count": 1,
+          "activation_sum": 0.229261,
+          "weight_sum": 0.229261,
+          "importance_score": 0.000138443
+        },
+        {
+          "expert_id": 1,
+          "route_count": 1,
+          "activation_sum": 0.190195,
+          "weight_sum": 0.190195,
+          "importance_score": 0.000114852
+        },
+        {
+          "expert_id": 3,
+          "route_count": 1,
+          "activation_sum": 0.188198,
+          "weight_sum": 0.188198,
+          "importance_score": 0.000113646
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 10,
+      "experts": [
+        {
+          "expert_id": 19,
+          "route_count": 68,
+          "activation_sum": 20.3527,
+          "weight_sum": 20.3527,
+          "importance_score": 0.0122903
+        },
+        {
+          "expert_id": 25,
+          "route_count": 62,
+          "activation_sum": 17.001,
+          "weight_sum": 17.001,
+          "importance_score": 0.0102663
+        },
+        {
+          "expert_id": 30,
+          "route_count": 32,
+          "activation_sum": 7.3273,
+          "weight_sum": 7.3273,
+          "importance_score": 0.0044247
+        },
+        {
+          "expert_id": 10,
+          "route_count": 33,
+          "activation_sum": 6.60762,
+          "weight_sum": 6.60762,
+          "importance_score": 0.00399011
+        },
+        {
+          "expert_id": 9,
+          "route_count": 25,
+          "activation_sum": 6.05838,
+          "weight_sum": 6.05838,
+          "importance_score": 0.00365844
+        },
+        {
+          "expert_id": 13,
+          "route_count": 28,
+          "activation_sum": 5.9918,
+          "weight_sum": 5.9918,
+          "importance_score": 0.00361824
+        },
+        {
+          "expert_id": 7,
+          "route_count": 12,
+          "activation_sum": 2.43822,
+          "weight_sum": 2.43822,
+          "importance_score": 0.00147236
+        },
+        {
+          "expert_id": 28,
+          "route_count": 7,
+          "activation_sum": 1.40771,
+          "weight_sum": 1.40771,
+          "importance_score": 0.000850069
+        },
+        {
+          "expert_id": 8,
+          "route_count": 6,
+          "activation_sum": 1.19944,
+          "weight_sum": 1.19944,
+          "importance_score": 0.000724299
+        },
+        {
+          "expert_id": 29,
+          "route_count": 1,
+          "activation_sum": 0.231054,
+          "weight_sum": 0.231054,
+          "importance_score": 0.000139525
+        },
+        {
+          "expert_id": 1,
+          "route_count": 1,
+          "activation_sum": 0.219933,
+          "weight_sum": 0.219933,
+          "importance_score": 0.00013281
+        },
+        {
+          "expert_id": 12,
+          "route_count": 1,
+          "activation_sum": 0.164859,
+          "weight_sum": 0.164859,
+          "importance_score": 9.95526e-05
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 11,
+      "experts": [
+        {
+          "expert_id": 25,
+          "route_count": 69,
+          "activation_sum": 27.5809,
+          "weight_sum": 27.5809,
+          "importance_score": 0.0166551
+        },
+        {
+          "expert_id": 5,
+          "route_count": 69,
+          "activation_sum": 16.7736,
+          "weight_sum": 16.7736,
+          "importance_score": 0.010129
+        },
+        {
+          "expert_id": 18,
+          "route_count": 51,
+          "activation_sum": 9.60815,
+          "weight_sum": 9.60815,
+          "importance_score": 0.00580202
+        },
+        {
+          "expert_id": 15,
+          "route_count": 34,
+          "activation_sum": 5.87318,
+          "weight_sum": 5.87318,
+          "importance_score": 0.00354661
+        },
+        {
+          "expert_id": 10,
+          "route_count": 27,
+          "activation_sum": 4.62222,
+          "weight_sum": 4.62222,
+          "importance_score": 0.0027912
+        },
+        {
+          "expert_id": 24,
+          "route_count": 9,
+          "activation_sum": 1.60012,
+          "weight_sum": 1.60012,
+          "importance_score": 0.000966254
+        },
+        {
+          "expert_id": 30,
+          "route_count": 7,
+          "activation_sum": 1.25735,
+          "weight_sum": 1.25735,
+          "importance_score": 0.000759267
+        },
+        {
+          "expert_id": 21,
+          "route_count": 5,
+          "activation_sum": 0.895683,
+          "weight_sum": 0.895683,
+          "importance_score": 0.000540872
+        },
+        {
+          "expert_id": 22,
+          "route_count": 4,
+          "activation_sum": 0.619911,
+          "weight_sum": 0.619911,
+          "importance_score": 0.000374342
+        },
+        {
+          "expert_id": 19,
+          "route_count": 1,
+          "activation_sum": 0.16891,
+          "weight_sum": 0.16891,
+          "importance_score": 0.000101999
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 12,
+      "experts": [
+        {
+          "expert_id": 8,
+          "route_count": 69,
+          "activation_sum": 24.9098,
+          "weight_sum": 24.9098,
+          "importance_score": 0.0150421
+        },
+        {
+          "expert_id": 21,
+          "route_count": 69,
+          "activation_sum": 19.3824,
+          "weight_sum": 19.3824,
+          "importance_score": 0.0117043
+        },
+        {
+          "expert_id": 6,
+          "route_count": 64,
+          "activation_sum": 12.9086,
+          "weight_sum": 12.9086,
+          "importance_score": 0.00779503
+        },
+        {
+          "expert_id": 31,
+          "route_count": 51,
+          "activation_sum": 8.26092,
+          "weight_sum": 8.26092,
+          "importance_score": 0.00498848
+        },
+        {
+          "expert_id": 15,
+          "route_count": 9,
+          "activation_sum": 1.30443,
+          "weight_sum": 1.30443,
+          "importance_score": 0.0007877
+        },
+        {
+          "expert_id": 26,
+          "route_count": 5,
+          "activation_sum": 0.763155,
+          "weight_sum": 0.763155,
+          "importance_score": 0.000460842
+        },
+        {
+          "expert_id": 18,
+          "route_count": 4,
+          "activation_sum": 0.700087,
+          "weight_sum": 0.700087,
+          "importance_score": 0.000422758
+        },
+        {
+          "expert_id": 14,
+          "route_count": 2,
+          "activation_sum": 0.279728,
+          "weight_sum": 0.279728,
+          "importance_score": 0.000168918
+        },
+        {
+          "expert_id": 25,
+          "route_count": 1,
+          "activation_sum": 0.185023,
+          "weight_sum": 0.185023,
+          "importance_score": 0.000111729
+        },
+        {
+          "expert_id": 22,
+          "route_count": 1,
+          "activation_sum": 0.18028,
+          "weight_sum": 0.18028,
+          "importance_score": 0.000108865
+        },
+        {
+          "expert_id": 17,
+          "route_count": 1,
+          "activation_sum": 0.125661,
+          "weight_sum": 0.125661,
+          "importance_score": 7.5882e-05
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 13,
+      "experts": [
+        {
+          "expert_id": 25,
+          "route_count": 66,
+          "activation_sum": 17.1875,
+          "weight_sum": 17.1875,
+          "importance_score": 0.0103789
+        },
+        {
+          "expert_id": 9,
+          "route_count": 54,
+          "activation_sum": 13.5079,
+          "weight_sum": 13.5079,
+          "importance_score": 0.00815692
+        },
+        {
+          "expert_id": 5,
+          "route_count": 48,
+          "activation_sum": 12.2417,
+          "weight_sum": 12.2417,
+          "importance_score": 0.00739231
+        },
+        {
+          "expert_id": 10,
+          "route_count": 48,
+          "activation_sum": 11.6674,
+          "weight_sum": 11.6674,
+          "importance_score": 0.00704554
+        },
+        {
+          "expert_id": 27,
+          "route_count": 20,
+          "activation_sum": 4.97174,
+          "weight_sum": 4.97174,
+          "importance_score": 0.00300226
+        },
+        {
+          "expert_id": 1,
+          "route_count": 19,
+          "activation_sum": 4.57464,
+          "weight_sum": 4.57464,
+          "importance_score": 0.00276246
+        },
+        {
+          "expert_id": 21,
+          "route_count": 19,
+          "activation_sum": 4.40001,
+          "weight_sum": 4.40001,
+          "importance_score": 0.00265701
+        },
+        {
+          "expert_id": 24,
+          "route_count": 1,
+          "activation_sum": 0.226906,
+          "weight_sum": 0.226906,
+          "importance_score": 0.00013702
+        },
+        {
+          "expert_id": 14,
+          "route_count": 1,
+          "activation_sum": 0.222326,
+          "weight_sum": 0.222326,
+          "importance_score": 0.000134255
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 14,
+      "experts": [
+        {
+          "expert_id": 6,
+          "route_count": 69,
+          "activation_sum": 25.8931,
+          "weight_sum": 25.8931,
+          "importance_score": 0.0156359
+        },
+        {
+          "expert_id": 16,
+          "route_count": 69,
+          "activation_sum": 19.0136,
+          "weight_sum": 19.0136,
+          "importance_score": 0.0114816
+        },
+        {
+          "expert_id": 15,
+          "route_count": 43,
+          "activation_sum": 7.61328,
+          "weight_sum": 7.61328,
+          "importance_score": 0.00459739
+        },
+        {
+          "expert_id": 30,
+          "route_count": 34,
+          "activation_sum": 5.88329,
+          "weight_sum": 5.88329,
+          "importance_score": 0.00355271
+        },
+        {
+          "expert_id": 0,
+          "route_count": 25,
+          "activation_sum": 4.36642,
+          "weight_sum": 4.36642,
+          "importance_score": 0.00263673
+        },
+        {
+          "expert_id": 10,
+          "route_count": 22,
+          "activation_sum": 3.78802,
+          "weight_sum": 3.78802,
+          "importance_score": 0.00228745
+        },
+        {
+          "expert_id": 3,
+          "route_count": 7,
+          "activation_sum": 1.16834,
+          "weight_sum": 1.16834,
+          "importance_score": 0.000705522
+        },
+        {
+          "expert_id": 23,
+          "route_count": 5,
+          "activation_sum": 0.960366,
+          "weight_sum": 0.960366,
+          "importance_score": 0.000579931
+        },
+        {
+          "expert_id": 31,
+          "route_count": 2,
+          "activation_sum": 0.313598,
+          "weight_sum": 0.313598,
+          "importance_score": 0.000189371
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 15,
+      "experts": [
+        {
+          "expert_id": 18,
+          "route_count": 69,
+          "activation_sum": 24.8046,
+          "weight_sum": 24.8046,
+          "importance_score": 0.0149786
+        },
+        {
+          "expert_id": 1,
+          "route_count": 69,
+          "activation_sum": 15.5488,
+          "weight_sum": 15.5488,
+          "importance_score": 0.00938939
+        },
+        {
+          "expert_id": 27,
+          "route_count": 64,
+          "activation_sum": 14.1418,
+          "weight_sum": 14.1418,
+          "importance_score": 0.00853971
+        },
+        {
+          "expert_id": 21,
+          "route_count": 47,
+          "activation_sum": 9.42079,
+          "weight_sum": 9.42079,
+          "importance_score": 0.00568888
+        },
+        {
+          "expert_id": 19,
+          "route_count": 19,
+          "activation_sum": 3.48409,
+          "weight_sum": 3.48409,
+          "importance_score": 0.00210392
+        },
+        {
+          "expert_id": 7,
+          "route_count": 8,
+          "activation_sum": 1.59994,
+          "weight_sum": 1.59994,
+          "importance_score": 0.000966146
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 16,
+      "experts": [
+        {
+          "expert_id": 31,
+          "route_count": 69,
+          "activation_sum": 20.4183,
+          "weight_sum": 20.4183,
+          "importance_score": 0.0123299
+        },
+        {
+          "expert_id": 2,
+          "route_count": 69,
+          "activation_sum": 19.3914,
+          "weight_sum": 19.3914,
+          "importance_score": 0.0117098
+        },
+        {
+          "expert_id": 30,
+          "route_count": 50,
+          "activation_sum": 11.4681,
+          "weight_sum": 11.4681,
+          "importance_score": 0.00692519
+        },
+        {
+          "expert_id": 1,
+          "route_count": 29,
+          "activation_sum": 5.73244,
+          "weight_sum": 5.73244,
+          "importance_score": 0.00346162
+        },
+        {
+          "expert_id": 14,
+          "route_count": 22,
+          "activation_sum": 4.61386,
+          "weight_sum": 4.61386,
+          "importance_score": 0.00278615
+        },
+        {
+          "expert_id": 9,
+          "route_count": 18,
+          "activation_sum": 3.68752,
+          "weight_sum": 3.68752,
+          "importance_score": 0.00222676
+        },
+        {
+          "expert_id": 24,
+          "route_count": 11,
+          "activation_sum": 2.05764,
+          "weight_sum": 2.05764,
+          "importance_score": 0.00124253
+        },
+        {
+          "expert_id": 22,
+          "route_count": 8,
+          "activation_sum": 1.63072,
+          "weight_sum": 1.63072,
+          "importance_score": 0.000984734
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 17,
+      "experts": [
+        {
+          "expert_id": 5,
+          "route_count": 69,
+          "activation_sum": 23.3359,
+          "weight_sum": 23.3359,
+          "importance_score": 0.0140917
+        },
+        {
+          "expert_id": 14,
+          "route_count": 69,
+          "activation_sum": 20.3562,
+          "weight_sum": 20.3562,
+          "importance_score": 0.0122924
+        },
+        {
+          "expert_id": 24,
+          "route_count": 58,
+          "activation_sum": 10.8888,
+          "weight_sum": 10.8888,
+          "importance_score": 0.00657534
+        },
+        {
+          "expert_id": 21,
+          "route_count": 33,
+          "activation_sum": 6.34214,
+          "weight_sum": 6.34214,
+          "importance_score": 0.00382979
+        },
+        {
+          "expert_id": 3,
+          "route_count": 27,
+          "activation_sum": 4.87331,
+          "weight_sum": 4.87331,
+          "importance_score": 0.00294282
+        },
+        {
+          "expert_id": 26,
+          "route_count": 9,
+          "activation_sum": 1.51947,
+          "weight_sum": 1.51947,
+          "importance_score": 0.000917553
+        },
+        {
+          "expert_id": 12,
+          "route_count": 5,
+          "activation_sum": 0.78601,
+          "weight_sum": 0.78601,
+          "importance_score": 0.000474644
+        },
+        {
+          "expert_id": 22,
+          "route_count": 4,
+          "activation_sum": 0.599766,
+          "weight_sum": 0.599766,
+          "importance_score": 0.000362178
+        },
+        {
+          "expert_id": 30,
+          "route_count": 2,
+          "activation_sum": 0.298447,
+          "weight_sum": 0.298447,
+          "importance_score": 0.000180222
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 18,
+      "experts": [
+        {
+          "expert_id": 1,
+          "route_count": 69,
+          "activation_sum": 26.4414,
+          "weight_sum": 26.4414,
+          "importance_score": 0.015967
+        },
+        {
+          "expert_id": 18,
+          "route_count": 51,
+          "activation_sum": 11.1022,
+          "weight_sum": 11.1022,
+          "importance_score": 0.00670421
+        },
+        {
+          "expert_id": 14,
+          "route_count": 40,
+          "activation_sum": 7.8936,
+          "weight_sum": 7.8936,
+          "importance_score": 0.00476667
+        },
+        {
+          "expert_id": 30,
+          "route_count": 37,
+          "activation_sum": 7.38936,
+          "weight_sum": 7.38936,
+          "importance_score": 0.00446217
+        },
+        {
+          "expert_id": 7,
+          "route_count": 26,
+          "activation_sum": 5.34621,
+          "weight_sum": 5.34621,
+          "importance_score": 0.00322839
+        },
+        {
+          "expert_id": 17,
+          "route_count": 24,
+          "activation_sum": 4.79701,
+          "weight_sum": 4.79701,
+          "importance_score": 0.00289674
+        },
+        {
+          "expert_id": 0,
+          "route_count": 16,
+          "activation_sum": 3.70546,
+          "weight_sum": 3.70546,
+          "importance_score": 0.0022376
+        },
+        {
+          "expert_id": 24,
+          "route_count": 9,
+          "activation_sum": 1.61902,
+          "weight_sum": 1.61902,
+          "importance_score": 0.000977671
+        },
+        {
+          "expert_id": 22,
+          "route_count": 3,
+          "activation_sum": 0.542379,
+          "weight_sum": 0.542379,
+          "importance_score": 0.000327523
+        },
+        {
+          "expert_id": 3,
+          "route_count": 1,
+          "activation_sum": 0.163426,
+          "weight_sum": 0.163426,
+          "importance_score": 9.86872e-05
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 19,
+      "experts": [
+        {
+          "expert_id": 6,
+          "route_count": 69,
+          "activation_sum": 25.0305,
+          "weight_sum": 25.0305,
+          "importance_score": 0.015115
+        },
+        {
+          "expert_id": 4,
+          "route_count": 60,
+          "activation_sum": 13.0353,
+          "weight_sum": 13.0353,
+          "importance_score": 0.00787154
+        },
+        {
+          "expert_id": 17,
+          "route_count": 40,
+          "activation_sum": 8.74001,
+          "weight_sum": 8.74001,
+          "importance_score": 0.00527778
+        },
+        {
+          "expert_id": 22,
+          "route_count": 36,
+          "activation_sum": 7.43973,
+          "weight_sum": 7.43973,
+          "importance_score": 0.00449259
+        },
+        {
+          "expert_id": 0,
+          "route_count": 24,
+          "activation_sum": 5.24293,
+          "weight_sum": 5.24293,
+          "importance_score": 0.00316602
+        },
+        {
+          "expert_id": 28,
+          "route_count": 14,
+          "activation_sum": 2.63702,
+          "weight_sum": 2.63702,
+          "importance_score": 0.0015924
+        },
+        {
+          "expert_id": 13,
+          "route_count": 8,
+          "activation_sum": 1.78258,
+          "weight_sum": 1.78258,
+          "importance_score": 0.00107644
+        },
+        {
+          "expert_id": 25,
+          "route_count": 9,
+          "activation_sum": 1.74049,
+          "weight_sum": 1.74049,
+          "importance_score": 0.00105102
+        },
+        {
+          "expert_id": 19,
+          "route_count": 8,
+          "activation_sum": 1.59671,
+          "weight_sum": 1.59671,
+          "importance_score": 0.000964197
+        },
+        {
+          "expert_id": 30,
+          "route_count": 4,
+          "activation_sum": 0.906539,
+          "weight_sum": 0.906539,
+          "importance_score": 0.000547427
+        },
+        {
+          "expert_id": 14,
+          "route_count": 1,
+          "activation_sum": 0.254938,
+          "weight_sum": 0.254938,
+          "importance_score": 0.000153948
+        },
+        {
+          "expert_id": 3,
+          "route_count": 1,
+          "activation_sum": 0.205676,
+          "weight_sum": 0.205676,
+          "importance_score": 0.0001242
+        },
+        {
+          "expert_id": 15,
+          "route_count": 1,
+          "activation_sum": 0.198796,
+          "weight_sum": 0.198796,
+          "importance_score": 0.000120046
+        },
+        {
+          "expert_id": 26,
+          "route_count": 1,
+          "activation_sum": 0.18886,
+          "weight_sum": 0.18886,
+          "importance_score": 0.000114046
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 20,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 20,
+      "experts": [
+        {
+          "expert_id": 12,
+          "route_count": 67,
+          "activation_sum": 17.7252,
+          "weight_sum": 17.7252,
+          "importance_score": 0.0107036
+        },
+        {
+          "expert_id": 23,
+          "route_count": 51,
+          "activation_sum": 13.6753,
+          "weight_sum": 13.6753,
+          "importance_score": 0.00825805
+        },
+        {
+          "expert_id": 5,
+          "route_count": 37,
+          "activation_sum": 9.7094,
+          "weight_sum": 9.7094,
+          "importance_score": 0.00586317
+        },
+        {
+          "expert_id": 14,
+          "route_count": 29,
+          "activation_sum": 6.5576,
+          "weight_sum": 6.5576,
+          "importance_score": 0.00395991
+        },
+        {
+          "expert_id": 26,
+          "route_count": 29,
+          "activation_sum": 6.47787,
+          "weight_sum": 6.47787,
+          "importance_score": 0.00391176
+        },
+        {
+          "expert_id": 22,
+          "route_count": 13,
+          "activation_sum": 3.38492,
+          "weight_sum": 3.38492,
+          "importance_score": 0.00204404
+        },
+        {
+          "expert_id": 24,
+          "route_count": 12,
+          "activation_sum": 2.65593,
+          "weight_sum": 2.65593,
+          "importance_score": 0.00160382
+        },
+        {
+          "expert_id": 7,
+          "route_count": 10,
+          "activation_sum": 2.30594,
+          "weight_sum": 2.30594,
+          "importance_score": 0.00139248
+        },
+        {
+          "expert_id": 15,
+          "route_count": 9,
+          "activation_sum": 2.12812,
+          "weight_sum": 2.12812,
+          "importance_score": 0.0012851
+        },
+        {
+          "expert_id": 10,
+          "route_count": 9,
+          "activation_sum": 2.06054,
+          "weight_sum": 2.06054,
+          "importance_score": 0.00124429
+        },
+        {
+          "expert_id": 28,
+          "route_count": 5,
+          "activation_sum": 1.15178,
+          "weight_sum": 1.15178,
+          "importance_score": 0.000695519
+        },
+        {
+          "expert_id": 20,
+          "route_count": 4,
+          "activation_sum": 0.924807,
+          "weight_sum": 0.924807,
+          "importance_score": 0.000558458
+        },
+        {
+          "expert_id": 3,
+          "route_count": 1,
+          "activation_sum": 0.242584,
+          "weight_sum": 0.242584,
+          "importance_score": 0.000146488
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 16,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 21,
+      "experts": [
+        {
+          "expert_id": 9,
+          "route_count": 69,
+          "activation_sum": 23.0486,
+          "weight_sum": 23.0486,
+          "importance_score": 0.0139182
+        },
+        {
+          "expert_id": 10,
+          "route_count": 54,
+          "activation_sum": 12.8549,
+          "weight_sum": 12.8549,
+          "importance_score": 0.00776259
+        },
+        {
+          "expert_id": 20,
+          "route_count": 38,
+          "activation_sum": 8.13758,
+          "weight_sum": 8.13758,
+          "importance_score": 0.004914
+        },
+        {
+          "expert_id": 7,
+          "route_count": 32,
+          "activation_sum": 6.95075,
+          "weight_sum": 6.95075,
+          "importance_score": 0.00419731
+        },
+        {
+          "expert_id": 16,
+          "route_count": 28,
+          "activation_sum": 6.41493,
+          "weight_sum": 6.41493,
+          "importance_score": 0.00387375
+        },
+        {
+          "expert_id": 3,
+          "route_count": 21,
+          "activation_sum": 4.15342,
+          "weight_sum": 4.15342,
+          "importance_score": 0.0025081
+        },
+        {
+          "expert_id": 11,
+          "route_count": 15,
+          "activation_sum": 3.22881,
+          "weight_sum": 3.22881,
+          "importance_score": 0.00194976
+        },
+        {
+          "expert_id": 14,
+          "route_count": 12,
+          "activation_sum": 2.66654,
+          "weight_sum": 2.66654,
+          "importance_score": 0.00161023
+        },
+        {
+          "expert_id": 4,
+          "route_count": 4,
+          "activation_sum": 0.841474,
+          "weight_sum": 0.841474,
+          "importance_score": 0.000508136
+        },
+        {
+          "expert_id": 30,
+          "route_count": 3,
+          "activation_sum": 0.703055,
+          "weight_sum": 0.703055,
+          "importance_score": 0.00042455
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 26,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 22,
+      "experts": [
+        {
+          "expert_id": 13,
+          "route_count": 69,
+          "activation_sum": 21.4154,
+          "weight_sum": 21.4154,
+          "importance_score": 0.012932
+        },
+        {
+          "expert_id": 27,
+          "route_count": 63,
+          "activation_sum": 15.6451,
+          "weight_sum": 15.6451,
+          "importance_score": 0.00944751
+        },
+        {
+          "expert_id": 25,
+          "route_count": 31,
+          "activation_sum": 7.29078,
+          "weight_sum": 7.29078,
+          "importance_score": 0.00440265
+        },
+        {
+          "expert_id": 1,
+          "route_count": 29,
+          "activation_sum": 6.45979,
+          "weight_sum": 6.45979,
+          "importance_score": 0.00390084
+        },
+        {
+          "expert_id": 20,
+          "route_count": 23,
+          "activation_sum": 4.5938,
+          "weight_sum": 4.5938,
+          "importance_score": 0.00277403
+        },
+        {
+          "expert_id": 5,
+          "route_count": 14,
+          "activation_sum": 3.41564,
+          "weight_sum": 3.41564,
+          "importance_score": 0.00206258
+        },
+        {
+          "expert_id": 16,
+          "route_count": 16,
+          "activation_sum": 3.37817,
+          "weight_sum": 3.37817,
+          "importance_score": 0.00203996
+        },
+        {
+          "expert_id": 19,
+          "route_count": 15,
+          "activation_sum": 3.3048,
+          "weight_sum": 3.3048,
+          "importance_score": 0.00199565
+        },
+        {
+          "expert_id": 26,
+          "route_count": 9,
+          "activation_sum": 2.03573,
+          "weight_sum": 2.03573,
+          "importance_score": 0.00122931
+        },
+        {
+          "expert_id": 0,
+          "route_count": 7,
+          "activation_sum": 1.4608,
+          "weight_sum": 1.4608,
+          "importance_score": 0.000882129
+        },
+        {
+          "expert_id": 2,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 4,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 14,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 18,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 22,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 23,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 28,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 29,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 31,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    },
+    {
+      "layer": 23,
+      "experts": [
+        {
+          "expert_id": 16,
+          "route_count": 69,
+          "activation_sum": 21.0755,
+          "weight_sum": 21.0755,
+          "importance_score": 0.0127268
+        },
+        {
+          "expert_id": 18,
+          "route_count": 38,
+          "activation_sum": 9.20226,
+          "weight_sum": 9.20226,
+          "importance_score": 0.00555692
+        },
+        {
+          "expert_id": 29,
+          "route_count": 43,
+          "activation_sum": 9.13614,
+          "weight_sum": 9.13614,
+          "importance_score": 0.00551699
+        },
+        {
+          "expert_id": 31,
+          "route_count": 26,
+          "activation_sum": 8.17503,
+          "weight_sum": 8.17503,
+          "importance_score": 0.00493661
+        },
+        {
+          "expert_id": 14,
+          "route_count": 36,
+          "activation_sum": 7.8958,
+          "weight_sum": 7.8958,
+          "importance_score": 0.004768
+        },
+        {
+          "expert_id": 2,
+          "route_count": 34,
+          "activation_sum": 7.49244,
+          "weight_sum": 7.49244,
+          "importance_score": 0.00452442
+        },
+        {
+          "expert_id": 23,
+          "route_count": 18,
+          "activation_sum": 3.75517,
+          "weight_sum": 3.75517,
+          "importance_score": 0.00226761
+        },
+        {
+          "expert_id": 22,
+          "route_count": 6,
+          "activation_sum": 1.09273,
+          "weight_sum": 1.09273,
+          "importance_score": 0.000659859
+        },
+        {
+          "expert_id": 26,
+          "route_count": 2,
+          "activation_sum": 0.417836,
+          "weight_sum": 0.417836,
+          "importance_score": 0.000252316
+        },
+        {
+          "expert_id": 28,
+          "route_count": 2,
+          "activation_sum": 0.356655,
+          "weight_sum": 0.356655,
+          "importance_score": 0.000215371
+        },
+        {
+          "expert_id": 4,
+          "route_count": 1,
+          "activation_sum": 0.205999,
+          "weight_sum": 0.205999,
+          "importance_score": 0.000124396
+        },
+        {
+          "expert_id": 20,
+          "route_count": 1,
+          "activation_sum": 0.194397,
+          "weight_sum": 0.194397,
+          "importance_score": 0.00011739
+        },
+        {
+          "expert_id": 0,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 1,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 3,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 5,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 6,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 7,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 8,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 9,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 10,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 11,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 12,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 13,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 15,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 17,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 19,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 21,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 24,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 25,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 27,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        },
+        {
+          "expert_id": 30,
+          "route_count": 0,
+          "activation_sum": 0,
+          "weight_sum": 0,
+          "importance_score": 0
+        }
+      ]
+    }
+  ]
+}

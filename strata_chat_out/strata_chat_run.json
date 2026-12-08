@@ -1,0 +1,21 @@
+{
+  "tag": "run",
+  "model": "F:\rawrxd\llama3.2-3b-Q2_K.gguf",
+  "prompt_text": """,
+  "prompt_tokens": 1,
+  "prompt_ids": [1],
+  "generate_tokens": 32,
+  "generated_ids": [14924, 25, 3639, 374, 279, 1888, 1648, 311, 4148, 279, 6784, 315, 264, 47846, 5380, 16533, 25, 578, 1888, 1648, 311, 4148, 279, 6784, 315, 264, 47846, 374, 311, 5471, 55403, 505],
+  "cancelled": false,
+  "bind_ms": 4718.27,
+  "prefill_ms": 2358.69,
+  "decode_ms": 17877.6,
+  "total_ms": 24954.6,
+  "decode_tps": 1.78995,
+  "gpu_calls": 6501,
+  "cpu_calls": 0,
+  "fallback": "<none>",
+  "nonfinite_logits": 0,
+  "expert_ledger": {"observations": 0, "hits": 0, "misses": 0, "evictions": 0, "hit_rate": 0, "distinct_experts": 0},
+  "cleanup": "ok"
+}

@@ -6,11 +6,20 @@
 #include <cstdint>
 #include <fstream>
 #include <unordered_map>
-#include "vulkan_compute.h"
 #include "brutal_gzip.h"
-#include "deflate_brutal_qt.hpp"
-
-class VulkanCompute;
+// This header owns std::unordered_map<std::string, VulkanTensor> members and
+// VulkanCompute* calls, so the full VulkanTensor type is required here. The
+// forward-declaration-only variant (dangling autostash 46eace849f, which assumed
+// pointer-only members) does not compile on this branch: restoring the include.
+// The Vulkan SDK ships in this workspace's build include paths.
+#include "vulkan_compute.h"
+#if defined(__has_include)
+#  if __has_include(<QtCore/QByteArray>)
+#    include "deflate_brutal_qt.hpp"
+#  endif
+#else
+#  include "deflate_brutal_qt.hpp"
+#endif
 
 // Compression type enumeration for GGUF tensors
 enum class CompressionType : uint32_t {
@@ -21,18 +30,51 @@ enum class CompressionType : uint32_t {
 };
 
 enum class GGMLType : uint32_t {
+    // Canonical ggml_type IDs (matches 3rdparty/ggml/include/ggml.h and
+    // src/deep2/QuantTypeTable.hpp). These values are the on-disk GGUF tensor
+    // type tags, so they MUST stay in sync with llama.cpp/ggml. The previous
+    // enum had several K-quant and Q8_0/Q5_1 values swapped (e.g. Q4_K was 10
+    // instead of 12, Q8_0 was 7 instead of 8), which caused on-disk tensors to
+    // be mislabeled and mis-sized.
     F32 = 0,
     F16 = 1,
     Q4_0 = 2,
     Q4_1 = 3,
-    Q4_K = 10,
-    Q5_K = 11,
-    Q3_K = 12,
-    Q2_K = 9,
-    Q6_K = 13,
-    Q8_0 = 7,
-    Q5_1 = 5,
-    F16_HALF = 4,
+    // 4,5 removed in ggml (Q4_2/Q4_3 support dropped)
+    Q5_0 = 6,
+    Q5_1 = 7,
+    Q8_0 = 8,
+    Q8_1 = 9,
+    Q2_K = 10,
+    Q3_K = 11,
+    Q4_K = 12,
+    Q5_K = 13,
+    Q6_K = 14,
+    Q8_K = 15,
+    IQ2_XXS = 16,
+    IQ2_XS = 17,
+    IQ3_XXS = 18,
+    IQ1_S = 19,
+    IQ4_NL = 20,
+    IQ3_S = 21,
+    IQ2_S = 22,
+    IQ4_XS = 23,
+    I8 = 24,
+    I16 = 25,
+    I32 = 26,
+    I64 = 27,
+    F64 = 28,
+    IQ1_M = 29,
+    BF16 = 30,
+    // 31-33 removed (Q4_0_x_x variants)
+    TQ1_0 = 34,
+    TQ2_0 = 35,
+    // 36-38 removed (IQ4_NL_x_x variants)
+    MXFP4 = 39,
+    NVFP4 = 40,
+    Q1_0 = 41,
+    Q2_0 = 42,
+    COUNT = 43,
 };
 
 struct GGUFHeader {
@@ -146,14 +188,21 @@ public:
     std::vector<UnsupportedTypeInfo> GetUnsupportedQuantizationTypes() const;
     std::string GetRecommendedConversionType() const;
     
-    // Streaming interface stubs (non-streaming loader - minimal implementations)
+    // Streaming interface stubs (non-streaming loader - minimal implementations).
+    // Parameter names are omitted deliberately: these are unused stubs, and
+    // naming them invites future confusion about whether the arguments matter.
     bool BuildTensorIndex() override { return true; }  // Already built during ParseHeader
-    bool LoadZone(const std::string& zone_name, uint64_t max_memory_mb = 512) override { return true; }
-    bool UnloadZone(const std::string& zone_name) override { return true; }
+    bool LoadZone(const std::string&, uint64_t = 512) override { return true; }
+    bool UnloadZone(const std::string&) override { return true; }
     std::vector<std::string> GetLoadedZones() const override { return {"all"}; }
     std::vector<std::string> GetAllZones() const override { return {"all"}; }
     std::vector<TensorInfo> GetAllTensorInfo() const override { return tensors_; }
     uint64_t GetCurrentMemoryUsage() const override { return 0; }
+
+    /// Human-readable reason the last Open() failed. Empty on success.
+    /// Populated when Open() returns false so callers/UI can show a real
+    /// diagnosis instead of a generic "failed to open".
+    const std::string& GetLastOpenError() const { return last_open_error_; }
 
 private:
     std::string filepath_;
@@ -168,6 +217,9 @@ private:
     std::unordered_map<std::string, VulkanTensor> vulkan_tensors_;
     bool use_dummy_mode_{false};  // Skip tensor loading for huge files
     uint64_t file_size_{0};
+
+    /// Reason Open() most recently failed (empty when the last Open succeeded).
+    std::string last_open_error_;
     
     // Unsupported type tracking (for IDE conversion workflow)
     std::vector<UnsupportedTypeInfo> unsupported_types_;

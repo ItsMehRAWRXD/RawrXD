@@ -3,6 +3,7 @@
 // Safe includes - these will only be loaded when factory methods are called
 // This prevents static initialization issues
 #include <QDebug>
+#include "../agent/action_executor.hpp"
 
 // Agent system headers - included only here for factory implementation
 // Forward declarations are used in the header to prevent static initialization
@@ -12,26 +13,19 @@
 
 InferenceEngine* ComponentFactory::createInferenceEngine(const QString& ggufPath, QObject* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating InferenceEngine...";
-        auto engine = new InferenceEngine(parent);
+        auto engine = new InferenceEngine(ggufPath, parent);
         qDebug() << "ComponentFactory: InferenceEngine created successfully";
         return engine;
     } catch (const std::exception& e) {
         qCritical() << "ComponentFactory: Failed to create InferenceEngine:" << e.what();
         return nullptr;
     }
-    */
 }
 
 GGUFServer* ComponentFactory::createGGUFServer(InferenceEngine* engine, QObject* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating GGUFServer...";
         auto server = new GGUFServer(engine, parent);
@@ -41,14 +35,10 @@ GGUFServer* ComponentFactory::createGGUFServer(InferenceEngine* engine, QObject*
         qCritical() << "ComponentFactory: Failed to create GGUFServer:" << e.what();
         return nullptr;
     }
-    */
 }
 
 StreamingInference* ComponentFactory::createStreamingInference(QPlainTextEdit* outputEdit, QObject* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating StreamingInference...";
         auto streaming = new StreamingInference(outputEdit, parent);
@@ -58,14 +48,10 @@ StreamingInference* ComponentFactory::createStreamingInference(QPlainTextEdit* o
         qCritical() << "ComponentFactory: Failed to create StreamingInference:" << e.what();
         return nullptr;
     }
-    */
 }
 
 CommandPalette* ComponentFactory::createCommandPalette(QWidget* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating CommandPalette...";
         auto palette = new CommandPalette(parent);
@@ -75,14 +61,10 @@ CommandPalette* ComponentFactory::createCommandPalette(QWidget* parent)
         qCritical() << "ComponentFactory: Failed to create CommandPalette:" << e.what();
         return nullptr;
     }
-    */
 }
 
 AIChatPanel* ComponentFactory::createAIChatPanel(QWidget* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating AIChatPanel...";
         auto panel = new AIChatPanel(parent);
@@ -92,14 +74,10 @@ AIChatPanel* ComponentFactory::createAIChatPanel(QWidget* parent)
         qCritical() << "ComponentFactory: Failed to create AIChatPanel:" << e.what();
         return nullptr;
     }
-    */
 }
 
 LayerQuantWidget* ComponentFactory::createLayerQuantWidget(QWidget* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating LayerQuantWidget...";
         auto widget = new LayerQuantWidget(parent);
@@ -109,14 +87,10 @@ LayerQuantWidget* ComponentFactory::createLayerQuantWidget(QWidget* parent)
         qCritical() << "ComponentFactory: Failed to create LayerQuantWidget:" << e.what();
         return nullptr;
     }
-    */
 }
 
 ModelMonitor* ComponentFactory::createModelMonitor(InferenceEngine* engine, QWidget* parent)
 {
-    // STUBBED FOR DEBUGGING
-    return nullptr;
-    /*
     try {
         qDebug() << "ComponentFactory: Creating ModelMonitor...";
         auto monitor = new ModelMonitor(engine, parent);
@@ -126,7 +100,6 @@ ModelMonitor* ComponentFactory::createModelMonitor(InferenceEngine* engine, QWid
         qCritical() << "ComponentFactory: Failed to create ModelMonitor:" << e.what();
         return nullptr;
     }
-    */
 }
 
 // Helper functions to convert components to QObject for signal connections
@@ -153,9 +126,7 @@ QObject* ComponentFactory::asQObject(MetaPlanner* planner) {
 }
 
 QObject* ComponentFactory::asQObject(ActionExecutor* executor) {
-    // For now, return the object directly cast as QObject using reinterpret_cast
-    // This is safe since we're creating mock QObjects in createActionExecutor
-    return reinterpret_cast<QObject*>(executor);
+    return executor;
 }
 
 QObject* ComponentFactory::asQObject(ExecutionContext* context) {
@@ -185,12 +156,9 @@ ActionExecutor* ComponentFactory::createActionExecutor(QObject* parent)
 {
     try {
         qDebug() << "ComponentFactory: Creating ActionExecutor...";
-        // For now, create a simple mock object instead of real ActionExecutor to avoid static initialization
-        // TODO: Replace with real ActionExecutor when headers are properly implemented
-        auto executor = new QObject(parent);
-        executor->setObjectName("MockActionExecutor");
-        qDebug() << "ComponentFactory: MockActionExecutor created successfully";
-        return reinterpret_cast<ActionExecutor*>(executor);
+        auto executor = new ActionExecutor(parent);
+        qDebug() << "ComponentFactory: ActionExecutor created successfully";
+        return executor;
     } catch (const std::exception& e) {
         qCritical() << "ComponentFactory: Failed to create ActionExecutor:" << e.what();
         return nullptr;

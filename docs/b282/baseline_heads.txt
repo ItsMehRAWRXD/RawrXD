@@ -1,0 +1,8 @@
+# B282-M01 preserved baselines (recorded 2026-12-07T19:09:11Z)
+main                           b5ff7a07313e1be4ab68e50625a7656f106bf004  files=8011  commits=3199  roots=4
+codex/reap-production-closure  2827d86298c7b6a283bb3f3e9da2e726eb472249  files=35603 commits=3023  roots=1
+merge-base(main, closure)      NONE (unrelated histories)
+inventory sha256:
+  main_b5ff7a07_inventory.tsv (uncompressed)     8d12d2e1ef10f74e4464c3fb31225e4f76a521c5061dae066384a5946f21451c
+  closure_2827d862_inventory.tsv (uncompressed)  7e0dd71f0effb9806abcec3d82d2eaf1b2611f5aae826db757f7e7384594de56
+inventory format: <mode>\t<type>\t<blob-sha>\t<path> (git ls-tree -r -z)

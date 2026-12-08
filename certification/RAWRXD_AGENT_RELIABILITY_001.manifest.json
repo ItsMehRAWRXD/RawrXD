@@ -1,6 +1,6 @@
 {
   "certification_id": "RAWRXD_AGENT_RELIABILITY_001",
-  "generated_utc": "2026-10-10T22:35:50Z",
+  "generated_utc": "2026-10-10T22:58:45Z",
   "environment": {
     "os": "Microsoft Windows NT 10.0.26200.0",
     "architecture": "AMD64",
@@ -8,17 +8,17 @@
     "compiler": "MSVC (from VS BuildTools)"
   },
   "source": {
-    "commit": "07dee937bb5738671660118775c4e30a63c78f90",
+    "commit": "22975efe4063e2a0e0f952ce83bf62672d58d164",
     "branch": "ci/github-control-loop-001",
     "dirty_in_scope": [],
-    "source_tree_sha1": "edfd24fb00d369ca51e60b5d69dd3b49934684e3",
+    "source_tree_sha1": "c0bbb62a80a747121de12529f4fcfb75a74d255c",
     "note": "Only files covered by this certification are checked; the workspace contains many pre-existing untracked artifacts outside this scope."
   },
   "artifact": {
     "name": "agentic-resilience-tests.exe",
-    "sha256": "45411ce23d0bc703e4f0a77317700e7d4db9825fca301d0b1ba9f7ecd700b7d2",
-    "size_bytes": 424448,
-    "path": "build-certification/Release/agentic-resilience-tests.exe",
+    "sha256": "a30b02b489161b54bb5ee9fcfe2c464b3c81bf0636ba6ed22a97b0cc55f0fd3d",
+    "size_bytes": 423936,
+    "path": "build-certification/agentic-resilience-tests.exe",
     "reproducibility_note": "IMPORTANT: MSVC builds are NOT bit-for-bit deterministic (timestamps and local paths are embedded), so this SHA256 will differ on every rebuild even from identical sources. It identifies the specific binary that was executed for this certification; it is NOT a reproducible-build proof. For reproducible provenance use source.source_tree_sha1, or re-run the suite and confirm the same 148/148 pass."
   },
   "results": {
@@ -70,8 +70,8 @@
   },
   "reproduction": [
     "pwsh -File scripts\\certify_agent_reliability.ps1",
-    "cmake -B build-certification -G \"Visual Studio 17 2022\" -A x64 -DRAWRXD_BUILD_TESTS=ON -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF -DUSE_ZLIB_FETCHCONTENT=OFF",
-    "cmake --build build-certification --config Release --target agentic-resilience-tests",
-    "build-certification\\bin\\Release\\agentic-resilience-tests.exe"
+    "cmake -B build-certification -S tests/agentic_resilience -G Ninja -DCMAKE_BUILD_TYPE=Release",
+    "cmake --build build-certification",
+    "build-certification\\agentic-resilience-tests.exe"
   ]
 }

@@ -1,0 +1,47 @@
+path	source_commit	type	date	subject
+tests/headless_mock_protocol_smoke.py	9a926caee6b552644228cc81c542ef3d23713da3	blob	2026-11-06	test: add deterministic model-free protocol fixture with explicit simulation boundary
+tools/ci/extension_policy_smoke.cpp	7e04ebeab257f6132809f2518d88367a3903bfbf	blob	2026-11-06	test(extensions): add model-free C++ manifest and path policy smoke gates
+tools/test_js_extension_bridge.cpp	7e9b2960a3b00fb25ac0c96f4c03be7a2097be32	blob	2026-11-05	test(extensions): qualify namespace of C-linkage JS bridge symbols
+tools/test_command_registry_headless.cpp	c34ac0c37529ea7d12a8d317ae9ec9c5b5773a83	blob	2026-11-05	test(commands): retain success-handled contract after confirming registry sets handled true
+tools/test_extension_central_integration.cpp	9d7a9f9e5aeb8a972049c18d5170adc89870145a	blob	2026-11-05	test(extensions): clarify integration fixture counts callbacks, not disk writes
+tools/test_cli_numeric_policy.c	e115a38c3f7b0f0d1e78b180025ea0a9f99e9f4e	blob	2026-11-05	test(cli): add five float-conversion and whitespace negative controls
+tools/test_cert_preflight.py	e8e76183075a84facbd11deb71655c85c6083440	blob	2026-11-05	test(cert): add 15 adversarial validation regression cases
+tests/extension_policy_smoke.cpp	6b54ae78228a8aff6b09a7a76edd5ffc2714f48b	blob	2026-11-06	test(extensions): cover Windows console aliases and valid dollar filenames
+tests/extension_policy_gates.cpp	44e69d1f2c2d556302bc646a4b5ee4605ddd34e7	blob	2026-11-06	test(extensions): regression gate for bare dot main entry
+tools/test_extension_host_bridge.cpp	f7a6f58486d4344056229de6f54970f07abdae96	blob	2026-11-05	test(extensions): add 12 ownership isolation and unload acceptance cases
+tools/test_agent_registry.cpp	bed7afc0affb23969937789ac7e8cb477c87e4b8	blob	2026-11-05	test(registry): verify executable root containment and symlink escape rejection
+tools/cert_preflight.py	34b68002f62cf95a576c3dee100641e735df89b6	blob	2026-11-05	refactor(cert): explicit type-safe SHA comparisons
+scripts/SourceWiringDigest.ps1	f9b6a47f64bd5489c05c19bc4daf86aeb1133c2d	blob	2026-11-11	Preserve source snapshot: main Original commit: 78be7274c4043caec69fcc3f6acfac2685b1b5ee No release acceptance is claimed.
+tests/headless	f2b15758b5c0187bb9d0ae07a014d35553e9dac1	tree	2026-11-06	test: prioritize MSVC cl.exe for Windows native compiler acceptance
+tools/acceptance	9d0a72bc0090dfbfbd886160af9ed4de5f66fabe	tree	2026-11-06	fix(build-test): correct generated negative fixture newline escapes
+~dev/rawrxd/tests/smoke_js_extension_bridge.py	2628f5454b2c99d37014ab9d6f165d80ecede9a9	blob	2026-11-06	test(extension): guard callback invalidation before context unload
+~dev/rawrxd/tests/extension_policy_smoke.cpp	a4b2d5c9c689b30869e8a1d54d800e20158e0e66	blob	2026-11-06	test(extensions): cover Windows console device alias rejection
+~dev/rawrxd/src/core/extension_entry_policy.hpp	fa6a47979f2e8845602bbf3be19f7e55aef09082	blob	2026-11-06	fix(extensions): reject Windows console device aliases in manifest entries
+~dev/rawrxd/src/core/extension_manifest_policy.hpp	ae4ef9536e87a3859b5ca6e1f3a4afb2bbc6e51d	blob	2026-11-06	fix(extension): reject ambiguous leading-zero numeric manifest versions
+~dev/rawrxd/src/core/cli_numeric_policy.h	d6d6880dd6d748cb597121a0aecdb7e6d83c5b23	blob	2026-11-05	fix(cli): reject float conversion overflow, underflow and out-of-range rounding
+~dev/rawrxd/tests/extension_read_smoke.cpp	f86ba9d597be055f001b3e54498c9342ebd8404a	blob	2026-11-06	fix(ci): import writeExactly in extension read/write smoke test
+tests/extension_policy	5acd1437940da19ab043036d0e2eda3feff9d79b	tree	2026-11-06	build(vsix): register extraction filesystem regression test in CTest
+tools/run_headless_acceptance.py	66aeaac1cec619533f891bd4b6880e33f247c094	blob	2026-11-05	test(e2e): require exact acceptance marker and every expected case PASS
+~dev/rawrxd/src/core/extension_read_policy.hpp	453df377105c83267eb511fc0fb59a130d006e41	blob	2026-11-06	fix(extensions): add reusable exact-write helper for partial Win32 writes
+~dev/rawrxd/src/core/extension_signature_policy.hpp	6a6025795b971bcfe81723d3e9f3835b1acef56f	blob	2026-11-05	fix(extensions): define fail-closed unsigned VSIX opt-in policy
+tests/extension_bridge_failclosed.cpp	d99d33fd349ee76bd39a075ed701f3080233322a	blob	2026-11-06	test(extensions): make bridge assertions active in release builds
+tests/extension_extract_policy_gates.cpp	dd6c26fedaaf3640d8dc64519d35bf624802b638	blob	2026-11-06	test(extensions): avoid destructive fixed-name temp directory cleanup
+~dev/rawrxd/src/core/js_extension_host_production.cpp	e9dee6471e9f219cbd33d270d00f904f82977794	blob	2026-11-06	ci(extensions): run integrated model-free fixture on Linux and Windows [restored over fake-success regression from 74eaefb26]
+~dev/rawrxd/src/core/extension_host_production.cpp	1d5ba802db4c2c30d4badbcee9d9f4f4293ed62a	blob	2026-11-06	test: cover extension owner NUL, DEL and length limits in production bridge [restored over fake-success regression from 74eaefb26]
+tools/ci/extension_bridge_smoke.cpp	e9dee6471e9f219cbd33d270d00f904f82977794	blob	2026-11-06	ci(extensions): run integrated model-free fixture on Linux and Windows
+tools/ci/test_extension_contract.py	e9dee6471e9f219cbd33d270d00f904f82977794	blob	2026-11-06	ci(extensions): run integrated model-free fixture on Linux and Windows
+tests/extension_integrated_fixture.cpp	c70ba046d1ebe7159cc2f5f817faf622d0032734	blob	2026-11-06	fix(test): isolate concurrent integration fixtures and prevent short-read length underflow
+~dev/rawrxd/src/core/command_registry.cpp	de8d1e1e25b07d840c99a35db752b239e2f9443d	blob	2026-11-05	fix(commands): reset reused execution context and record invoked command ID [hardening lineage restored over 74eaefb26 snapshot]
+~dev/rawrxd/src/core/command_registry.h	fc6f5e7c0fb0845904e3a8ae44aeace5d26ba55c	blob	2026-11-05	docs(commands): specify legacy command pointer lifetime and safe alternative [hardening lineage restored over 74eaefb26 snapshot]
+~dev/rawrxd/src/core/extension_manifest_policy.hpp	cfbcf3d09951d6ec9c5eee39ad0a197f393e9a47	blob	2026-11-05	fix(extensions): add portable manifest identity and version validation policy [hardening lineage restored over 74eaefb26 snapshot]
+~dev/rawrxd/src/core/extension_extract_policy.hpp	adfdd52d8219b3bba0c224049135c984d0b9e5d6	blob	2026-11-06	feat(vsix): isolate fail-closed extraction destination policy for headless tests [hardening lineage restored over 74eaefb26 snapshot]
+~dev/rawrxd/src/core/js_extension_host.cpp	f61820d75c344e3ba1a685ad82c4faed95b15631	blob	2026-11-06	fix(extensions): align manifest parser main validation with runtime loader [hardening lineage restored over 74eaefb26 snapshot]
+~dev/rawrxd/src/core/js_extension_host_headless_impl.cpp	c3cd0652105fd132667786be1bfda92420463f40	blob	2026-11-06	fix(headless): initialize JS extension host state deterministically [hardening lineage restored over 74eaefb26 snapshot]
+~dev/rawrxd/src/deep2/AgentToolRegistry.hpp	44ae700cc44a73bd0bd6ccab50ac11ec0dffefc1	blob	2026-11-05	fix(registry): prevent relative executable traversal and symlink escape from search roots [hardening lineage restored over 74eaefb26 snapshot]
+~dev/src/rawr_agent_dispatch.cpp	89b5b45e2056acdce04fec111edc8d5cd258bf66	blob+edit	2026-11-05	fix(agent) hardening lineage restored; B282 edit: toolGit rejects caller arguments (was unused 'req')
+src/ide_window.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2026-11-11	Preserve source snapshot: worktree/detached-f68bebfa24ae (original f68bebfa24ae9f727675ee13605320a168e48bf0), blob 2878de95; HexMag RawrXD-IDE header chain
+src/engine/react_ide_generator.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2026-11-11	same snapshot, blob 347a0c19; included by src/ide_window.h
+tools/test_extension_entry_policy.cpp	104df3bb16b337ae0c766831ac2d6d19cd571330	blob	2026-11-05	test(extensions): 15-case portable production entry containment smoke including symlink escape
+tools/test_extension_manifest_policy.cpp	7e19f833cac9ed1b36e42c35202e8f6596444877	blob	2026-11-05	test(extensions): correct literal newline and UTF-8 negative fixture
+tools/test_extension_signature_policy.cpp	ab7140c924e65d366d883e36295af553036aebfe	blob	2026-11-05	test(extensions): correct newline fixture and output formatting
+tools/test_fake_model_registry_e2e.cpp	c10ad6abbde74b64cb64f60c121715d6cb0f1b21	blob	2026-11-05	test(agent): reject malformed and duplicate tool frames in fake-model smoke (blob 522e1ff53; line 54 compile fix only, see docs/b282/README_p86_registry_parser.md)

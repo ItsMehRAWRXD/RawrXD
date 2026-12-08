@@ -1,0 +1,1204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="91"
+	failures="0"
+	disabled="18"
+	skipped="2"
+	hostname=""
+	time="0"
+	timestamp="2026-12-07T14:19:06"
+	>
+	<testcase name="compression_roundtrip_test" classname="compression_roundtrip_test" time="0.00470701" status="run">
+		<properties/>
+		<system-out>compress=Unsupported decompress=Unsupported
+RESULT=UNSUPPORTED_BACKEND
+</system-out>
+	</testcase>
+	<testcase name="deep2_gdn_reference_contract" classname="deep2_gdn_reference_contract" time="0.00335162" status="run">
+		<properties/>
+		<system-out>GDN_GEOMETRY=PASS
+GDN_REFERENCE_FINITE=PASS
+GDN_STATE_CONTINUITY=PASS
+GDN_GPU_DISPATCHES=0
+GDN_CERTIFICATION=NOT_CERTIFIED
+</system-out>
+	</testcase>
+	<testcase name="deep2_qwen4exp_operator_contract" classname="deep2_qwen4exp_operator_contract" time="0.0208064" status="run">
+		<properties/>
+		<system-out>PLE_GEOMETRY=PASS state_length=9 state_elements=72
+HC_GEOMETRY=PASS width=32 gate_mix=PASS combine_norm=PASS
+QSA_GEOMETRY=PASS heads=4 key_dim=128 compression=4 top_k=2048 visible=4/2 selection=PASS
+SPARSE_MOE_ROUTE=PASS experts=512 top_k=10 normalized=PASS
+SPARSE_MOE_EXPERT_EXECUTION=FAIL_CLOSED_UNDEQUANTIZED
+QWEN4EXP_OPERATOR_HARNESS=PASS
+QWEN4EXP_FULL_MODEL=NOT_CERTIFIED
+</system-out>
+	</testcase>
+	<testcase name="deep2_q5_0_parity" classname="deep2_q5_0_parity" time="0.00349853" status="run">
+		<properties/>
+		<system-out>[QuantKernelRegistry] Q4_K GEMV=0x55f43bc6d090 dequant=0x55f43bc6c9a0 GetGEMV(12)=0x55f43bc6d090 match=1
+[QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
+[QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
+[Q5_0_PARITY] dequant_max_rel=0.000e+00 gemv_max_rel=0.000e+00 symmetric=1 dequant_ok=1 gemv_ok=1
+[Q5_0_SIGNED_OFFSET_001_VERDICT] PASS
+[Q5_0_SIGNED_OFFSET_001_RESULT] PASS
+</system-out>
+	</testcase>
+	<testcase name="deep2_cpu_state_probe" classname="deep2_cpu_state_probe" time="0.00225739" status="run">
+		<properties/>
+		<system-out>[QuantKernelRegistry] Q4_K GEMV=0x55699a49aad0 dequant=0x55699a49a3e0 GetGEMV(12)=0x55699a49aad0 match=1
+[QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
+[QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
+[CPU_STATE_PROBE]
+  cpuid_osxsave=1 cpuid_avx=1 cpuid_avx2=1 cpuid_avx512f=1 cpuid_avx512bw=1
+  xcr0=0x00000000000602E7 ymm_enabled=1 avx512_enabled=1
+  registry_avx2=1 registry_avx512=1 (expected avx2=1 avx512=1)
+[DEEP2_OS_XSAVE_STATE_001_VERDICT] PASS
+[DEEP2_OS_XSAVE_STATE_001_RESULT] PASS
+</system-out>
+	</testcase>
+	<testcase name="backend_modifiers_smoke" classname="backend_modifiers_smoke" time="0.00323669" status="run">
+		<properties/>
+		<system-out>backend_modifiers_smoke: PASS
+</system-out>
+	</testcase>
+	<testcase name="workspace_path_policy_smoke" classname="workspace_path_policy_smoke" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="agent_acceptance_propagation_smoke" classname="agent_acceptance_propagation_smoke" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="reap_activation_score_regression" classname="reap_activation_score_regression" time="0.0595721" status="run">
+		<properties/>
+		<system-out>-- PASS ranking
+-- PASS repeat
+-- PASS reorder
+-- PASS truncated
+-- PASS missing
+-- PASS extra
+-- PASS wrong_step
+-- PASS wrong_weight
+-- PASS duplicate
+-- PASS nan
+-- PASS missing_route
+-- PASS bad_expert
+-- PASS duplicate_route_id
+</system-out>
+	</testcase>
+	<testcase name="reap_selection_plan_regression" classname="reap_selection_plan_regression" time="0.0474917" status="run">
+		<properties/>
+		<system-out>-- PASS grouped
+-- PASS ungrouped
+-- PASS all_measured
+-- PASS insufficient_coverage
+-- PASS below_topk
+-- PASS group_capacity
+-- PASS nondivisible
+-- PASS zero_groups
+-- PASS missing_layer
+-- PASS duplicate_row
+-- PASS expert_out_of_range
+-- PASS mean_mismatch
+-- PASS nonfinite
+-- PASS partial_capture
+-- PASS receipt_count_mismatch
+-- PASS duplicate_layer
+-- PASS bad_hash
+-- PASS overflow
+</system-out>
+	</testcase>
+	<testcase name="reap_selection_pipeline_regression" classname="reap_selection_pipeline_regression" time="0.0200107" status="run">
+		<properties/>
+		<system-out>-- PASS binary capture -&gt; scoring -&gt; candidate selection
+-- PASS mismatched source-layer receipt rejected
+</system-out>
+	</testcase>
+	<testcase name="reap_budget_selection_regression" classname="reap_budget_selection_regression" time="0.045301" status="run">
+		<properties/>
+		<system-out>-- PASS measurement_limited
+-- PASS budget_limited
+-- PASS hash_mismatch
+-- PASS layer_mismatch
+-- PASS bank_mismatch
+-- PASS topk_mismatch
+-- PASS nondivisible_groups
+-- PASS invalid_groups_used
+-- PASS nondivisible_retention
+-- PASS prediction_over_budget
+-- PASS minimum_exceeds_prediction
+-- PASS no_feasible_bank
+-- PASS duplicate_field
+-- PASS duplicate_layer
+-- PASS rewrite_claim_rejected
+-- PASS unmeasured_group
+-- PASS unmeasured_four_group
+</system-out>
+	</testcase>
+	<testcase name="reap_tensor_bounds_test" classname="reap_tensor_bounds_test" time="0.00164699" status="run">
+		<properties/>
+		<system-out>PASS Kimi Q4_K packed rows
+PASS Kimi Q6_K packed rows
+PASS F32 router rows
+PASS partial quantization row rejected
+PASS zero dimensions rejected
+PASS row overflow rejected
+PASS outer dimension overflow rejected
+PASS unknown block geometry rejected
+PASS invalid quantized row clears stale bytes
+PASS overflowed row clears stale bytes
+PASS overflowed product clears stale output
+PASS whole expert slice
+PASS scalar expert bias stride
+PASS packed bias cannot be split into scalar experts
+PASS incorrect source byte count rejected
+PASS invalid packed stride clears previous tensor's stride
+PASS valid layer index
+PASS empty layer name component rejected
+PASS double separator suffix rejected
+PASS canonical zero layer
+PASS zero-prefixed layer aliases rejected
+PASS nonzero layer aliases rejected
+PASS long leading-zero layer rejected
+PASS numeric prefix rejected
+PASS negative layer rejected
+PASS wrapped layer rejected
+PASS invalid layer sentinels rejected
+PASS malformed tensor name clears stale layer index
+PASS empty tensor d...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="quant_scalar_smoke" classname="quant_scalar_smoke" time="0.0019745" status="run">
+		<properties/>
+		<system-out>quant_scalar_smoke: PASS (Q5/Q6, 132 short-tail cases)
+</system-out>
+	</testcase>
+	<testcase name="reap_q4k_to_q2k_test" classname="reap_q4k_to_q2k_test" time="0.00142517" status="run">
+		<properties/>
+		<system-out>PASS binary16 one
+PASS binary16 subnormal
+PASS binary16 min normal
+PASS binary16 max finite
+PASS ties to even
+PASS invalid scale rejected
+PASS zero block conversion
+PASS known Q4_K packed layout
+PASS upper scale bits
+PASS known Q2_K bitplanes
+PASS encode signed four-level grid
+PASS four-level reconstruction
+PASS negative constant
+PASS positive constant
+PASS NaN rejected without publishing
+PASS Q4_K to Q2_K actual conversion and error
+PASS R23 AVX2/scalar Q4_K decode parity
+PASS R23 AVX2/scalar Q4_K to Q2_K parity
+PASS nonfinite source rejected
+PASS exact Kimi row byte conversion
+PASS partial blocks and rows rejected
+PASS_COUNT=21 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_quant_range_test" classname="reap_quant_range_test" time="0.00255479" status="run">
+		<properties/>
+		<system-out>PASS multi-batch exact size
+PASS first and final block match codec
+PASS measured aggregate error
+PASS relative reconstruction metric
+PASS truncated batch rejected
+PASS partial block rejected
+PASS write failure retains prior stats
+PASS invalid block rejected
+PASS negative squared error rejected
+PASS infinite signal rejected
+PASS NaN maximum rejected
+PASS empty range does not consume input
+PASS block count overflow rejected
+PASS overflow preserves prior metrics
+PASS successive conversion accounting
+PASS successive output and error equivalence
+PASS late truncation preserves committed metrics; staging must be discarded
+PASS zero signal zero error
+PASS relative RMSE avoids quotient overflow
+PASS relative RMSE avoids quotient underflow
+PASS negative signal invalidates metric
+PASS_COUNT=21 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_general_encoder" classname="reap_general_encoder" time="0.00265333" status="run">
+		<properties/>
+		<system-out>MATRIX pass=24/24
+PASS matrix all supported conversions
+PASS zero constant Q4_K-&gt;Q2_K
+PASS insufficient capacity rejected
+PASS unsupported target rejected
+GENERAL_ENCODER pass=4 fail=0
+</system-out>
+	</testcase>
+	<testcase name="reap_writer_general_convert" classname="reap_writer_general_convert" time="0.00340369" status="run">
+		<properties/>
+		<system-out>PASS F32 GGUF -&gt; GENERAL_CONVERT
+PASS F16 GGUF -&gt; GENERAL_CONVERT
+PASS BF16 GGUF -&gt; GENERAL_CONVERT
+PASS PRESERVE byte-exact (0 transformed)
+WRITER_GENERAL_CONVERT pass=4 fail=0
+</system-out>
+	</testcase>
+	<testcase name="reap_q3k_codec_test" classname="reap_q3k_codec_test" time="0.00151614" status="run">
+		<properties/>
+		<system-out>PASS native Q3_K encoder
+PASS Q3_K physical block size
+PASS native Q3_K decoder
+PASS native Q3_K finite reconstruction
+PASS decode GGML Q3_K block
+PASS GGML/reference Q3_K decoder parity
+PASS native Q3_K encoding compatibility
+PASS nonfinite Q3_K input rejected without publishing
+PASS_COUNT=8 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_mixed_precision_plan_test" classname="reap_mixed_precision_plan_test" time="0.00180022" status="run">
+		<properties/>
+		<system-out>PASS mixed precision plan builds
+PASS allocation stays within hard budget
+PASS one allocation per expert
+PASS highest-importance expert reaches Q4_K
+PASS second high-importance expert reaches Q4_K
+PASS low-importance expert remains at Q2_K
+PASS quality objective is measured
+PASS allocation is deterministic
+PASS budget below Q2 floor rejected
+PASS nonfinite importance rejected
+PASS empty importance input rejected
+PASS_COUNT=11 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_activation_optimizer_test" classname="reap_activation_optimizer_test" time="0.00214013" status="run">
+		<properties/>
+		<system-out>PASS activation-weighted plan builds
+PASS activation plan stays within hard budget
+PASS activation-weighted reconstruction error improves
+PASS high-energy high-loss expert reaches Q4_K
+PASS low-energy expert remains at Q2_K
+PASS next best activation gain reaches Q3_K
+PASS activation allocation is deterministic
+PASS activation budget below Q2 floor rejected
+PASS nonfinite reconstruction metric rejected
+PASS_COUNT=9 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_quant_profile_regression" classname="reap_quant_profile_regression" time="0.0267192" status="run">
+		<properties/>
+		<system-out>-- PASS larger_quantized_bank
+-- PASS tie_preserves_precision
+-- PASS only_alternative_fits
+-- PASS different_budgets
+-- PASS different_topology
+-- PASS unknown_codec
+-- PASS duplicate_profile
+-- PASS calibration_caps_alternative
+</system-out>
+	</testcase>
+	<testcase name="reap_export_budget_test" classname="reap_export_budget_test" time="0.00206613" status="run">
+		<properties/>
+		<system-out>PASS grouped source
+PASS group capacity minimum
+PASS uniform groups
+PASS metadata fields
+PASS resolve source geometry
+PASS conflicting shard metadata
+PASS inconsistent group width
+PASS missing grouped top-k
+PASS ungrouped default
+PASS derive groups from width
+PASS balanced ordered group map
+PASS group imbalance rejected
+PASS group reorder rejected
+PASS duplicate rejected
+PASS out of range rejected
+PASS aligned serialized size
+PASS dense shard included
+PASS six experts exact size
+PASS budget selects largest feasible bank
+PASS exact boundary accepted
+PASS infeasible budget
+PASS all experts fit
+PASS invalid alignment
+PASS fractional expert bytes
+PASS header alignment overflow
+PASS payload overflow
+PASS empty source rejected
+PASS empty payload rejected
+PASS_COUNT=28 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_saliency_accumulator_test" classname="reap_saliency_accumulator_test" time="0.00170636" status="run">
+		<properties/>
+		<system-out>PASS actual observer order and reordered outputs
+PASS activation aware scorer compatible TSV
+PASS persistent state
+PASS legacy schema rejected
+PASS restore actual saliency
+PASS continue both accumulators
+PASS exact uninterrupted vs resumed scores
+PASS route before shared rejected
+PASS unexpected layer rejected
+PASS mismatched step rejected
+PASS duplicate route rejected
+PASS weight mismatch rejected
+PASS missing expected layer rejected
+PASS incomplete output rejected
+PASS nonfinite output rejected
+PASS duplicate output rejected
+PASS_COUNT=16 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_calibration_state_test" classname="reap_calibration_state_test" time="0.00210501" status="run">
+		<properties/>
+		<system-out>PASS serialize real counters
+PASS roundtrip ordered prompts and metrics
+PASS prompt order rejected
+PASS model mismatch
+PASS config mismatch
+PASS topology mismatch
+PASS truncated state rejected
+PASS trailing data rejected
+PASS noncontiguous progress
+PASS observation total mismatch
+PASS route total mismatch
+PASS duplicate expert
+PASS layer range
+PASS expert range
+PASS nonfinite metric
+PASS weight exceeds magnitude
+PASS progress overflow
+PASS disk checkpoint roundtrip
+PASS atomic checkpoint replacement
+PASS invalid update preserves prior checkpoint
+PASS_COUNT=20 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_resume_integration_test" classname="reap_resume_integration_test" time="0.001915" status="run">
+		<properties/>
+		<system-out>PASS canonical complete shard set
+PASS reject nonfirst shard
+PASS reject zero shards
+PASS reject oversized shard set
+PASS reject malformed shard count
+PASS single file
+PASS uppercase extension
+PASS production accumulator snapshot resumes
+PASS restored route observations
+PASS resumed equals uninterrupted exact metrics
+PASS_COUNT=10 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_capture_policy_test" classname="reap_capture_policy_test" time="0.0017625" status="run">
+		<properties/>
+		<system-out>PASS legacy first route
+PASS legacy once only
+PASS legacy layer sentinel disabled
+PASS stream subsequent route
+PASS stream all layers and steps
+PASS specific layer preserved
+PASS specific step preserved
+PASS expert output wildcard
+PASS legacy output wildcard disabled
+PASS Kimi top-eight coverage
+PASS top-six coverage
+PASS truncated top-eight rejected
+PASS missing shared record
+PASS extra routed record
+PASS bad total
+PASS empty rejected
+PASS zero top-k rejected
+PASS multiplication overflow rejected
+PASS addition overflow rejected
+PASS all routed layers present
+PASS missing routed layer
+PASS unexpected dense layer
+PASS per-layer incomplete output
+PASS no expected layers rejected
+PASS mismatched topology rejected
+PASS_COUNT=25 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_bank_contract_test" classname="reap_bank_contract_test" time="0.00196133" status="run">
+		<properties/>
+		<system-out>PASS empty inventory rejects export
+PASS first expert tensor
+PASS later expert shard
+PASS dense-only shard leaves bank unchanged
+PASS inconsistent shard rejected
+PASS zero bank rejected
+PASS oversized bank rejected
+PASS consistent top-k
+PASS conflicting top-k rejected
+PASS zero top-k rejected
+PASS oversized top-k rejected
+PASS valid retained counts
+PASS impossible retained counts
+PASS invalid source top-k
+PASS exact bank metadata
+PASS shared count preserved
+PASS top-k preserved
+PASS exact top-k metadata
+PASS unqualified field rejected
+PASS_COUNT=19 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="reap_transfer_failure_injection_test" classname="reap_transfer_failure_injection_test" time="0.00189196" status="run">
+		<properties/>
+		<system-out>=== P0-06C Transfer::Execute failure injection ===
+PASS: nominal: stage == Complete
+PASS: nominal: each stage called exactly once
+PASS: nominal: command submitted, not discarded
+PASS: nominal: MayReclaim true
+PASS: idle-fail: stage == Idle
+PASS: idle-fail: no downstream side effects
+PASS: idle-fail: no command acquired
+PASS: idle-fail: MayReclaim false (retain)
+PASS: begin-fail: stage == Begin
+PASS: begin-fail: record/submit not reached
+PASS: begin-fail: no command acquired
+PASS: begin-fail: MayReclaim false (retain)
+PASS: record-fail: stage == Record
+PASS: record-fail: submit not reached
+PASS: record-fail: acquired command discarded exactly once
+PASS: record-fail: command not submitted
+PASS: record-fail: MayReclaim false (retain)
+PASS: submit-fail: stage == Submit
+PASS: submit-fail: submit attempted once
+PASS: submit-fail: discard NOT called (submit owns the command)
+PASS: submit-fail: MayReclaim false (retain)
+PASS: invariant: MayReclaim true iff stage==Complete
+PASS: partial: record-fail discards exactly o...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="reap_moe_routing_core_test" classname="reap_moe_routing_core_test" time="0.00305197" status="run">
+		<properties/>
+		<system-out>=== REAP MoE routing core regression ===
+PASS: softmax basic: ids [2,1]
+PASS: softmax basic: normalized weights
+PASS: softmax basic: weights sum to 1
+PASS: sigmoid+bias: selection uses s+b (ids [2,0])
+PASS: sigmoid+bias: weights are unbiased (0.5,0.5)
+PASS: sigmoid: scores are sigmoid(logit)
+PASS: group: group limiting engaged
+PASS: group: only top group eligible (ids [7,4])
+PASS: group: selected ids within winning group
+PASS: group: selected ids within winning group
+PASS: routed scaling: weights scaled to sum=2.0
+PASS: routed scaling: sum equals factor
+PASS: norm=false: raw softmax weights
+PASS: norm=false: weights do not sum to 1
+PASS: reap mask: only retained experts routable (ids [1,0])
+PASS: reap mask: no pruned expert selected
+PASS: reap mask: no pruned expert selected
+PASS: reap mask: weights renormalized over retained
+PASS: tie-break: lower ids win (0,1,2)
+PASS: stability: softmax finite for large logits
+PASS: stability: softmax sums to 1
+PASS: stability: shifted softmax values correct
+PASS: stability...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="reap_moerouter_link_test" classname="reap_moerouter_link_test" time="0.00296216" status="run">
+		<properties/>
+		<system-out>PASS: A: two experts selected
+PASS: A: selection picks highest-logit experts (1,3)
+PASS: A: router logits = W.x (10 for experts 1,3)
+PASS: A: expert 1 normalized weight = 0.5
+PASS: A: expert 3 normalized weight = 0.5
+PASS: A: normalized weights sum to one
+PASS: B: correction bias changes SELECTION (expert 0 first)
+PASS: B: expert 0 weight = s0/(s0+s1) from UNBIASED activation
+PASS: B: weights sum to one despite bias
+PASS: B: expert 0 weight &lt; 0.5 (bias 5.0 did not leak)
+=== MoERouter link test: PASS ===
+</system-out>
+	</testcase>
+	<testcase name="deep2_mla_geometry_test" classname="deep2_mla_geometry_test" time="0.00192144" status="run">
+		<properties/>
+		<system-out>PASS asymmetric MLA geometry
+PASS key and value float counts
+PASS cache storage geometry
+PASS layer-position offsets
+PASS shader push constant ABI
+PASS dispatch covers values not keys or positions
+PASS partial workgroup
+PASS final position boundaries
+PASS first token geometry
+PASS zero heads rejected
+PASS zero key width rejected
+PASS zero value width rejected
+PASS invalid layer rejected
+PASS invalid position rejected
+PASS zero cache capacity rejected
+PASS shader element overflow rejected
+PASS cache product overflow rejected
+PASS dispatch limit rejected
+PASS failure clears output
+PASS_COUNT=19 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="deep2_download_ownership_test" classname="deep2_download_ownership_test" time="0.00295304" status="run">
+		<properties/>
+		<system-out>PASS initial empty
+PASS unique stable owners
+PASS stale generation lookup rejected
+PASS unsubmitted completion rejected
+PASS pre-submit cleanup
+PASS mark before submit
+PASS duplicate attempt rejected
+PASS attempted discard blocked
+PASS timeout retains owner
+PASS device loss retains until teardown
+PASS stale completion rejected
+PASS actual payload retained
+PASS unknown idle blocks drain
+PASS wrong-generation drain blocked
+PASS completion frees once
+PASS duplicate completion rejected
+PASS identity never recycled after recreation
+PASS terminal drain
+PASS empty drain idempotent
+PASS_COUNT=19 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="deep2_ring_ownership_test" classname="deep2_ring_ownership_test" time="0.00205023" status="run">
+		<properties/>
+		<system-out>PASS empty reset
+PASS initial slot
+PASS pending blocks reset
+PASS authorized teardown
+PASS second slot
+PASS wrap
+PASS full ring rejected
+PASS failure leaves cursor and output unchanged
+PASS skip outstanding slot
+PASS partial completion blocks reset
+PASS all consumed permits reset
+PASS cursor overflow safe
+PASS four-slot command ring
+PASS command ring full rejected
+PASS command reset rejects outstanding tickets
+PASS command teardown permitted
+PASS_COUNT=16 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="deep2_oneshot_ownership_test" classname="deep2_oneshot_ownership_test" time="0.00338377" status="run">
+		<properties/>
+		<system-out>PASS initial empty
+PASS empty completion rejected
+PASS own handles before submit
+PASS second acquisition rejected
+PASS timeout retains handles
+PASS device loss not ordinary completion
+PASS wrong ticket rejected
+PASS ambiguous idle retains handles
+PASS idle timeout retains handles
+PASS stale teardown rejected
+PASS idle success drains
+PASS original handles reclaimed exactly once
+PASS repeated drain idempotence
+PASS new generation acquisition
+PASS old ticket completion rejected
+PASS normal completion reclaims
+PASS next submission same generation, new ticket
+PASS stale same-generation ticket rejected
+PASS stale same-generation no release
+PASS normal completion t3 reclaims
+PASS new acquisition after t3
+PASS stale drain ticket rejected (H39)
+PASS stale drain no release (H39)
+PASS terminal loss permits teardown
+PASS terminal teardown owns correct handles
+PASS exact teardown result allowlist
+PASS foreign and ambiguous codes rejected
+PASS drain_unsubmitted_refused
+PASS drain_unsubmitted_no_release
+PASS drain_submitted...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="deep2_transfer_preflight_test" classname="deep2_transfer_preflight_test" time="0.00214568" status="run">
+		<properties/>
+		<system-out>PASS queue_idle
+PASS i
+PASS begin_command
+PASS ib
+PASS record_copy
+PASS ibrd
+PASS transfer_wait
+PASS ibrs
+PASS ok
+PASS ibrs
+PASS whole buffer
+PASS last byte
+PASS end offset
+PASS offset outside
+PASS zero bytes
+PASS empty buffer
+PASS addition overflow rejected
+PASS maximum boundary
+PASS huge transfer rejected
+PASS idle diagnostic
+PASS submit diagnostic
+PASS_COUNT=21 FAIL_COUNT=0
+</system-out>
+	</testcase>
+	<testcase name="deep2_submission_completion_test" classname="deep2_submission_completion_test" time="0.00617232" status="run">
+		<properties/>
+		<system-out>PASS completed
+PASS not_ready
+PASS timeout
+PASS event_set
+PASS unknown_error
+PASS foreign_result
+PASS device_lost_after_submit
+PASS device_lost_before_submit
+PASS confirmed_no_submission
+PASS reclaim
+PASS retain
+PASS terminal_no_normal_reclaim
+PASS initial_reuse
+PASS presubmit_pins
+PASS wait_without_submission_rejected
+PASS submit_pending
+PASS pending_blocks_reuse
+PASS pending_retains_pins
+PASS timeout_quarantine
+PASS timeout_blocks_reuse_and_unpin
+PASS late_proven_completion
+PASS completed_reuse_and_unpin
+PASS lost_submit_quarantine
+PASS lost_submit_retains_pins
+PASS lost_wait_quarantine
+PASS lost_idle_no_normal_cleanup
+PASS unknown_idle_no_normal_cleanup
+PASS timeout_idle_no_normal_cleanup
+PASS cleanup_failure_blocks_reuse
+PASS successful_idle_boundary
+PASS idle_policy_does_not_silently_clear_submission
+PASS failed_submit_retained_conservatively
+PASS inconsistent_failed_state_retains_pins
+PASS inconsistent_failed_state_blocks_reuse
+PASS_COUNT=34 FAIL_COUNT=0
+PROMOTE=0
+</system-out>
+	</testcase>
+	<testcase name="deep2_submission_lifecycle" classname="deep2_submission_lifecycle" time="0.116698" status="run">
+		<properties/>
+		<system-out>PASS initial admission closed
+PASS first initialized generation opened
+PASS native acquisition registered
+PASS double acquisition refused
+PASS submission without begin refused
+PASS unsubmitted completion refused
+PASS cleanup admission closed
+PASS cleanup rejects new acquisition
+PASS acquired resources protected
+PASS existing admitted submission may finish
+PASS submitting resources protected
+PASS in-progress submit cancellation refused
+PASS successful submission registered
+PASS pending GPU resources protected
+PASS confirmed submission completed
+PASS completed resources reclaimable
+PASS cleanup completed
+PASS cleanup does not reopen admission
+PASS fresh initialization reopens admission
+PASS device generation advances
+PASS stale generation submit refused
+PASS stale notification refused
+PASS stale completion refused
+PASS current unsubmitted ticket canceled
+PASS same-generation ABA ticket distinct
+PASS same-generation stale begin refused
+PASS same-generation stale mark refused
+PASS same-generation stale complete r...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="quarantine_registry_test" classname="quarantine_registry_test" time="0.00407121" status="run">
+		<properties/>
+		<system-out>PASS retain_monotonic_tickets
+PASS retain_tracks_entries
+PASS reclaim_without_confirm_refused
+PASS reclaim_without_confirm_keeps_entries
+PASS reclaim_generation_count
+PASS reclaim_executes_deleters
+PASS reclaim_destruction_order
+PASS reclaim_empties_registry
+PASS reclaim_gen1_count
+PASS reclaim_gen1_isolated
+PASS reclaim_gen1_only_destroys_gen1
+PASS reclaim_gen2_without_confirm_refused
+PASS reclaim_ticket_without_confirm_refused
+PASS reclaim_ticket_without_confirm_no_destroy
+PASS reclaim_ticket_without_confirm_keeps_entry
+PASS reclaim_ticket_found
+PASS reclaim_ticket_executes_deleter
+PASS reclaim_ticket_isolated
+PASS reclaim_ticket_idempotent_false
+PASS reclaim_ticket_no_double_destroy
+PASS capacity_overflow_returns_zero
+PASS capacity_overflow_not_registered
+PASS capacity_fills_to_limit
+PASS capacity_overflow_returns_zero
+PASS capacity_no_growth_beyond_limit
+PASS concurrent_retain_all_counted
+PASS noncopyable_contract
+PASS stale_confirm_refuses_reclaim
+PASS stale_confirm_keeps_entries
+PASS stale_confirm_no_de...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="reap_logit_quality_regression" classname="reap_logit_quality_regression" time="0.0329995" status="run">
+		<properties/>
+		<system-out>-- PASS identical
+-- PASS mismatch
+-- PASS nonfinite
+-- PASS mismatched_tokens
+-- PASS missing_position
+-- PASS reference_reuse
+-- PASS truncated
+-- PASS duplicate_capture
+-- PASS broken_teacher_forcing
+-- PASS position_gap
+-- PASS out_of_vocab
+-- PASS missing_file
+</system-out>
+	</testcase>
+	<testcase name="reap_cpu_capture_test" classname="reap_cpu_capture_test" time="0.00187634" status="run">
+		<properties/>
+		<system-out>PASS token parsing
+PASS invalid token suffix
+PASS negative token
+PASS overflow
+PASS empty
+PASS vocab rejection
+PASS short token sequence
+PASS existing directory
+PASS wrong shape
+PASS nonfinite
+PASS incomplete manifest
+PASS no manifest on incomplete capture
+PASS exact aligned manifest
+PASS binary length and count
+PASS duplicate finish
+PASS append after finish
+16 passed, 0 failed
+</system-out>
+	</testcase>
+	<testcase name="reap_visit_schedule_test" classname="reap_visit_schedule_test" time="0.00203467" status="run">
+		<properties/>
+		<system-out>PASS inclusive endpoint normalized
+PASS 24 layers plus 26 recurrent visits
+PASS prefix loop suffix execution order
+PASS contiguous ordinal
+PASS inventory multiplicity equals actual schedule
+PASS boundary layers
+PASS exclusive partial loop
+PASS legacy full loop
+PASS dense model
+PASS single pass includes all layers
+PASS inclusive single layer zero
+PASS exclusive default end
+PASS out of range inclusive
+PASS reversed range
+PASS empty range
+PASS visit overflow
+PASS block overflow
+PASS unmapped layer
+18 passed, 0 failed
+</system-out>
+	</testcase>
+	<testcase name="reap_partial_loop_graph_test" classname="reap_partial_loop_graph_test" time="0.00175144" status="run">
+		<properties/>
+		<system-out>PASS full topology with unchanged physical tensors
+PASS physical count
+PASS logical count includes both boundary layers and suffix
+PASS each visit references original physical weight
+PASS all layers covered exactly as expected
+PASS global embedding once
+PASS invalid scheduled layer
+PASS invalid tensor layer
+PASS parameter multiplication overflow
+PASS physical sum overflow
+PASS logical sum overflow
+11 passed, 0 failed
+</system-out>
+	</testcase>
+	<testcase name="reap_canonical_ir_test" classname="reap_canonical_ir_test" time="0.00187182" status="run">
+		<properties/>
+		<system-out>PASS visits_48_from_loop_metadata
+PASS physical_layers_24
+PASS physical_tensors_not_cloned
+PASS pass0_covers_physical_0_23
+PASS pass1_repeats_physical_0_23
+PASS visits_reference_physical_layers_only
+PASS parse_blk_layer
+PASS parse_global_tensor
+PASS dense_single_pass_visits
+PASS loop_end_exclusive_last_23
+FAIL_COUNT=0
+PROMOTE=0
+</system-out>
+	</testcase>
+	<testcase name="reap_graph_compile_test" classname="reap_graph_compile_test" time="0.00208084" status="run">
+		<properties/>
+		<system-out>PASS plan_visits_48
+PASS recurrent_multiplier_2
+PASS ops_reference_physical_indices
+PASS physical_tensors_unchanged
+PASS preamble_embedding
+PASS epilogue_output_head
+PASS each_visit_has_layer_ops
+PASS physical_param_count
+PASS logical_param_count_reuse
+PASS logical_gt_physical
+PASS dense_logical_equals_physical
+FAIL_COUNT=0
+PROMOTE=0
+</system-out>
+	</testcase>
+	<testcase name="agent_ledger_undo_smoke" classname="agent_ledger_undo_smoke" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="native_tool_protocol_smoke" classname="native_tool_protocol_smoke" time="0.0019589" status="run">
+		<properties/>
+		<system-out>PASS read_command_and_end_marker
+PASS write_payload_is_exact
+PASS build_is_bounded_host_command
+PASS prose_never_dispatches
+PASS trailing_model_chatter_rejected
+PASS arbitrary_shell_rejected
+FAIL_COUNT=0
+PROMOTE=0
+</system-out>
+	</testcase>
+	<testcase name="cursor_parity_registry_smoke" classname="cursor_parity_registry_smoke" time="0.00338463" status="run">
+		<properties/>
+		<system-out>PASS readFile
+PASS Read
+PASS listDirectory
+PASS fileSearch
+PASS Glob
+PASS textSearch
+PASS Grep
+PASS createDirectory
+PASS createFile
+PASS writeFile
+PASS Write
+PASS editFiles
+PASS StrReplace
+PASS deleteFile
+PASS Delete
+PASS runInTerminal
+PASS Shell
+PASS Shell_risk_eq_runInTerminal
+PASS outside_workspace_denied
+PASS Write_alias
+PASS Read_alias
+PASS Shell_echo
+PASS Ask_Shell_denied
+PASS Ask_runInTerminal_denied
+PASS Ask_Write_denied
+FAIL_COUNT=0
+PROMOTE=0
+</system-out>
+	</testcase>
+	<testcase name="q8k_edge_tests" classname="q8k_edge_tests" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="q8k_byte_parity" classname="q8k_byte_parity" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="quant_parity_cert" classname="quant_parity_cert" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="kquant_dot_parity" classname="kquant_dot_parity" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="ltt_q4k_gemv_proof" classname="ltt_q4k_gemv_proof" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="gate2_manifest_consistency" classname="gate2_manifest_consistency" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="rawr_reap_cli_contract" classname="rawr_reap_cli_contract" time="0.00140946" status="run">
+		<properties/>
+		<system-out>REAP_CLI_CONTRACT_PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr_reap_expert_layout" classname="rawr_reap_expert_layout" time="0.00185536" status="run">
+		<properties/>
+		<system-out>REAP_EXPERT_LAYOUT_TEST_PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr_reap_execution_seal" classname="rawr_reap_execution_seal" time="0.00192055" status="run">
+		<properties/>
+		<system-out>PASS: unknown arch fails closed despite full witness
+PASS: GenericFull certifies complete execution
+PASS: GptOss certifies complete execution
+PASS: ResetExec clears certification
+PASS: missing output finiteness blocks
+PASS: missing output shape blocks
+PASS: missing kv write blocks
+PASS: missing kv read blocks
+PASS: missing route metrics blocks
+PASS: missing residual metrics blocks
+PASS: missing forward entry blocks
+PASS: fallback path blocks
+PASS: unsafe path blocks
+PASS: MLA arch not certified by generic witness alone
+REAP_EXECUTION_SEAL_TEST failures=0
+</system-out>
+	</testcase>
+	<testcase name="rawr_reap_autofit_policy" classname="rawr_reap_autofit_policy" time="0.00189258" status="run">
+		<properties/>
+		<system-out>reap_autofit_policy: PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr_reap_autofit_ir" classname="rawr_reap_autofit_ir" time="0.00172449" status="run">
+		<properties/>
+		<system-out>reap_autofit_ir: PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr_provider_acceptance_contract" classname="rawr_provider_acceptance_contract" time="0.00170939" status="run">
+		<properties/>
+		<system-out>provider_acceptance_contract: PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr_tensor_residency_budget" classname="rawr_tensor_residency_budget" time="0.00192013" status="run">
+		<properties/>
+		<system-out>TENSOR_RESIDENCY_BUDGET_TEST_PASS
+</system-out>
+	</testcase>
+	<testcase name="deep2_residency_manager_regression" classname="deep2_residency_manager_regression" time="0.00776257" status="run">
+		<properties/>
+		<system-out>[ResidencyManager] ERROR: not initialized
+[ResidencyManager] ERROR: cannot make room for 'pinB' (4096 bytes)
+[ResidencyManager] Initialized: maxResidentBytes=4096, alignment=4096, granularity=65536
+[ResidencyManager] this=0x7ffc8b62cfe0  Registered 'drain': shard=0 offset=0 bytes=4096  |  registry_size=1  registeredBytes=4096  zeroOffset=1  maxResidentBytes=4096
+[ResidencyManager] Acquired 'drain': data=0x7fc60c001000 bytes=4096 gen=1
+[ResidencyManager] Released 'drain': leases remaining=1
+[ResidencyManager] Released 'drain': now evictable
+[ResidencyManager] Shutdown complete
+[ResidencyManager] Initialized: maxResidentBytes=4096, alignment=4096, granularity=65536
+[ResidencyManager] this=0x7ffc8b62cfe0  Registered 'drain': shard=0 offset=0 bytes=4096  |  registry_size=1  registeredBytes=4096  zeroOffset=1  maxResidentBytes=4096
+[ResidencyManager] Acquired 'drain': data=0x55a5c49d2000 bytes=4096 gen=2
+[ResidencyManager] Released 'drain': now evictable
+[ResidencyManager] Initialized: maxResidentBytes=4096, align...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="reap_moe_transform" classname="reap_moe_transform" time="0.0736153" status="run">
+		<properties/>
+		<system-out>R32_UNIVERSAL_COMPATIBILITY_PASS
+R22A_SHORT_WRITE_ROLLBACK_PASS
+R22A_PUBLICATION_FAILURE_ROLLBACK_PASS
+R22A_CONCURRENT_PUBLICATION_COLLISION_PASS
+R22B_STALE_TRANSACTION_RECOVERY_PASS
+R22B_ABRUPT_TERMINATION_RECOVERY_NOT_APPLICABLE=WINDOWS_ONLY
+NATIVE_Q2_TRANSFORM_PASS
+REAP_MOE_TRANSFORM_PASS
+SOURCE_BYTES=880
+OUTPUT_BYTES=944
+TRANSFORMED_TENSORS=5
+SOURCE_UNCHANGED=1
+RELOAD_PASS=1
+TARGET_ENFORCEMENT_PASS=1
+PARTIAL_OUTPUT_ROLLBACK_PASS=1
+</system-out>
+	</testcase>
+	<testcase name="deep2_mla_lifecycle_test" classname="deep2_mla_lifecycle_test" time="0.00177663" status="run">
+		<properties/>
+		<system-out>MLA_LIFECYCLE_TEST PASS
+</system-out>
+	</testcase>
+	<testcase name="reap_gguf_independent_reader_test" classname="reap_gguf_independent_reader_test" time="0.00145934" status="run">
+		<properties/>
+		<system-out>parse_ok                                 PASS got=1 exp=1
+tensor_fields                            PASS got=256 exp=256
+bad_magic_rejected                       PASS got=0 exp=0
+truncated_rejected                       PASS got=0 exp=0
+GGUF_READER_SELFTEST PASS (fail=0)
+</system-out>
+	</testcase>
+	<testcase name="reap-floor-audit-smoke" classname="reap-floor-audit-smoke" time="0.00151951" status="run">
+		<properties/>
+		<system-out>{
+  "schema": "reap.floor.audit.v1",
+  "input": "/workspace/rawrxd-b282/repo/tests/reap_floor_synthetic.tsv",
+  "tensor_count": 5,
+  "tensor_bytes": 165888,
+  "nonexpert_bytes": 12288,
+  "packed_expert_bytes": 153600,
+  "one_expert_slice_bytes": 400,
+  "one_expert_tensor_floor_bytes": 12688,
+  "target_bytes": 32212254720,
+  "active_experts_per_token": 8,
+  "metadata_and_alignment_overhead_included": false,
+  "quality_preservation_certified": false,
+  "rewrite_authorized": false,
+  "families": {
+    "attention": 4096,
+    "expert_down": 76800,
+    "expert_gate": 38400,
+    "expert_up": 38400,
+    "output": 8192
+  },
+  "scenarios": [
+    {"experts_per_layer": 1, "estimated_tensor_bytes": 12688, "within_target": true, "topk_feasible": false},
+    {"experts_per_layer": 2, "estimated_tensor_bytes": 13088, "within_target": true, "topk_feasible": false},
+    {"experts_per_layer": 4, "estimated_tensor_bytes": 13888, "within_target": true, "topk_feasible": false},
+    {"experts_per_layer": 8, "estimated_tensor_bytes":...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="agent_acceptance_smoke_negative" classname="agent_acceptance_smoke_negative" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="agent_acceptance_smoke_positive" classname="agent_acceptance_smoke_positive" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="agent_tool_exec_smoke" classname="agent_tool_exec_smoke" time="0" status="disabled">
+		<properties>
+			<property name="cmake_labels" value="agentic;ollama"/>
+		</properties>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="native_logit_parity_test" classname="native_logit_parity_test" time="0.00477663" status="run">
+		<properties/>
+		<system-out>NATIVE_LOGIT_PARITY_TEST=PASS
+</system-out>
+	</testcase>
+	<testcase name="DapService_test" classname="DapService_test" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="CallStackIntegration_test" classname="CallStackIntegration_test" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="markdown_rtf_test" classname="markdown_rtf_test" time="0.00131712" status="run">
+		<properties/>
+		<system-out>MARKDOWN_RTF=PASS bytes=101
+</system-out>
+	</testcase>
+	<testcase name="strata_chat_smoke" classname="strata_chat_smoke" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="q8k_dispatch_smoke" classname="q8k_dispatch_smoke" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="config_core_test" classname="config_core_test" time="0.00178345" status="run">
+		<properties/>
+		<system-out>config_core_test: PASS
+</system-out>
+	</testcase>
+	<testcase name="tts_engine_test" classname="tts_engine_test" time="0.00195564" status="notrun">
+		<skipped message="SKIP_RETURN_CODE=77"/>
+		<properties/>
+		<system-out>SKIP: TTS requires Windows SAPI
+</system-out>
+	</testcase>
+	<testcase name="stt_engine_test" classname="stt_engine_test" time="0.00187253" status="notrun">
+		<skipped message="SKIP_RETURN_CODE=77"/>
+		<properties/>
+		<system-out>SKIP: STT requires Windows SAPI
+</system-out>
+	</testcase>
+	<testcase name="reap_streaming_budget_regression" classname="reap_streaming_budget_regression" time="0.00249418" status="run">
+		<properties/>
+		<system-out>REAP_STREAMING_REGRESSION=PASS
+</system-out>
+	</testcase>
+	<testcase name="reap_writer_budget_regression" classname="reap_writer_budget_regression" time="0.00485258" status="run">
+		<properties/>
+		<system-out>REAP_WRITER_BUDGET_REGRESSION=PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr-reap-scalar-q4-layout-test" classname="rawr-reap-scalar-q4-layout-test" time="0.00131202" status="run">
+		<properties/>
+		<system-out>layout=PASS
+positions=PASS
+blocks=PASS
+rows=PASS
+scales=PASS
+boundary=PASS
+weighted=PASS
+zeroScale=PASS
+matrix=PASS
+nullArgs=PASS
+zeroDims=PASS
+overflow=PASS
+</system-out>
+	</testcase>
+	<testcase name="rawr-reap-scalar-rmsnorm-test" classname="rawr-reap-scalar-rmsnorm-test" time="0.00186302" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="rawr-reap-scalar-softmax-test" classname="rawr-reap-scalar-softmax-test" time="0.00189644" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="rawr-reap-scalar-silu-test" classname="rawr-reap-scalar-silu-test" time="0.00196806" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="rawr-reap-scalar-attention-test" classname="rawr-reap-scalar-attention-test" time="0.00220323" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="rawr-reap-scalar-fp16-test" classname="rawr-reap-scalar-fp16-test" time="0.00228683" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="deep2_snap_test" classname="deep2_snap_test" time="0.00215244" status="run">
+		<properties/>
+		<system-out>SNAP_TESTS_PASS
+</system-out>
+	</testcase>
+	<testcase name="snap_process_guard_test" classname="snap_process_guard_test" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="flight_recorder_smoke_test" classname="flight_recorder_smoke_test" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="rawr_run_self_test" classname="rawr_run_self_test" time="0.00970795" status="run">
+		<properties/>
+		<system-out>SELF_TEST PASS: JSON_UTF8, JSON_TOOL, SNAP_FRAME, INVALID_GASH, NO_EXTRA_BYTES, WRITE, READ, EDIT, PATH_GUARD, PROTECTED_MUTATION
+</system-out>
+	</testcase>
+	<testcase name="rawr_fuzz_parsers" classname="rawr_fuzz_parsers" time="0.220122" status="run">
+		<properties/>
+		<system-out>FUZZ JSON  inputs=40000 accepted=254 rejected=39746
+FUZZ FRAME inputs=80000 framed_calls=80000 non_framed=0
+FUZZ TOOL  checks=20038 rejected=31
+FUZZ PATH  escapes=32 blocked_or_resolved_inside=32
+FUZZ_RESULT=PASS (no crash, no OOB, no traversal escape, no tool bypass)
+</system-out>
+	</testcase>
+</testsuite>

@@ -1,0 +1,44 @@
+target	class	reason
+rawrxd_tts	WINDOWS_ONLY	Win32-only sources
+aggregate_decode_lib	WINDOWS_ONLY	Win32-only sources
+snap_process_guard	WINDOWS_ONLY	Win32-only sources
+snap_process_guard_cli	WINDOWS_ONLY	Win32-only sources
+deep2_enterprise_manifest	WINDOWS_ONLY	Win32-only sources
+deep2_agentic_loop	WINDOWS_ONLY	Win32-only sources
+test_api_server	WINDOWS_ONLY	Win32-only sources
+RawrXD-CLI-V2	WINDOWS_ONLY	Win32-only sources
+rawr-reap-corpus	WINDOWS_ONLY	Win32-only sources
+rawr-reap-mask	WINDOWS_ONLY	Win32-only sources
+reap-reference-receipt	WINDOWS_ONLY	Win32-only sources
+agent_acceptance_smoke	WINDOWS_ONLY	Win32-only sources
+DapService_test	WINDOWS_ONLY	Win32-only sources
+CallStackIntegration_test	WINDOWS_ONLY	Win32-only sources
+strata_chat_smoke	WINDOWS_ONLY	Win32-only sources
+flight_recorder_smoke	WINDOWS_ONLY	Win32-only sources
+rawr-reap	WINDOWS_ONLY	Win32-only sources
+rawrxd_agentic_backend	WINDOWS_ONLY	Win32-only sources
+deep2_production_generate_verify	NEEDS_DEEP2	deep2_engine_lib not configured
+deep2_argmax_summary_fixtures	NEEDS_DEEP2	deep2_engine_lib not configured
+q6k_row_differential_test	NEEDS_DEEP2	deep2_engine_lib not configured
+q8k_parity_tool	MSVC_FLAGS	unguarded MSVC option /EHsc
+q8k_edge_tests	MSVC_FLAGS	unguarded MSVC option /EHsc
+quant_parity_cert	MSVC_FLAGS	unguarded MSVC option /EHsc
+kquant_dot_parity	MSVC_FLAGS	unguarded MSVC option /EHsc
+reap-tensor-enum	NEEDS_DEEP2	deep2_engine_lib not configured
+reap-cert-parity	NEEDS_DEEP2	deep2_engine_lib not configured
+reap-tok-inspect	NEEDS_DEEP2	deep2_engine_lib not configured
+q8k_dispatch_smoke	NEEDS_DEEP2	deep2_engine_lib not configured
+workspace_path_policy_smoke	DEPENDS_ON	rawrxd_agentic_backend
+agent_acceptance_propagation_smoke	DEPENDS_ON	rawrxd_agentic_backend
+agent_ledger_undo_smoke	DEPENDS_ON	rawrxd_agentic_backend
+agent_tool_exec_smoke	DEPENDS_ON	rawrxd_agentic_backend
+tts_smoke	DEPENDS_ON	rawrxd_tts
+aggregate_decode_single_smoke	DEPENDS_ON	aggregate_decode_lib
+aggregate_decode_multi_smoke	DEPENDS_ON	aggregate_decode_lib
+q8k_byte_parity	TEST_DISABLED	requires q8k_parity_tool
+ltt_q4k_gemv_proof	TEST_DISABLED	requires kquant_dot_parity
+gate2_manifest_consistency	TEST_DISABLED	requires RawrXD-CLI-V2
+agent_acceptance_smoke_negative	TEST_DISABLED	requires agent_acceptance_smoke
+agent_acceptance_smoke_positive	TEST_DISABLED	requires agent_acceptance_smoke
+snap_process_guard_test	TEST_DISABLED	requires snap_process_guard_cli
+flight_recorder_smoke_test	TEST_DISABLED	requires flight_recorder_smoke
