@@ -1,4 +1,4 @@
-#include "gguf_loader.h"
+#include "../include/gguf_loader.h"  // explicit: src/win32app/gguf_loader.h forwards to RawrXD::GGUFLoader
 #include "gguf_vocab_resolver.h"
 #include "input_sanitizer.h"   // production hardening: model-path validation
 #include <algorithm>

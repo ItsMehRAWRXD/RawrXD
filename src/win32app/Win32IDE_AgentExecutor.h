@@ -5,14 +5,14 @@
 #include <memory>
 #include "Win32IDE_AgentExecutionFSM.h"
 
-class GGUFLoader;
+namespace RawrXD { class GGUFLoader; }
 class Win32IDE;
 class AgenticBridge;
 
 // Product agent task entry. Never invents success — dispatches real Bridge/Loop.
 class Win32IDE_AgentExecutor {
 private:
-    std::unique_ptr<GGUFLoader> loader_;
+    std::unique_ptr<RawrXD::GGUFLoader> loader_;
     bool initialized_ = false;
     Win32IDE* ide_ = nullptr;
     AgenticBridge* bridge_ = nullptr;

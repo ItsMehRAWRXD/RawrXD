@@ -4,7 +4,8 @@
 // Two lavapath contracts were left with unimplemented members:
 //
 //   Deep2::freetoken::FindHotByKey / PickZone / EmitWitness   (FreeTokenMicroZone)
-//   Deep2::future::ConsumerCount / NotePhysicalOverwrite       (FutureConsumerSpace)
+//   (Deep2::future::ConsumerCount / NotePhysicalOverwrite were here; now owned
+//    by the original FutureConsumer_Space.cpp / FutureConsumer_Notes.cpp.)
 //
 // The remaining members of both are implemented in
 // lavapath/FreeTokenMicroZone.cpp and lavapath/FutureConsumerSpace.cpp, which
@@ -93,24 +94,7 @@ void EmitWitness(FILE* f) {
 
 } // namespace freetoken
 
-namespace future {
-
-namespace {
-std::atomic<uint64_t> g_consumers{0};
-std::atomic<uint64_t> g_physicalOverwrites{0};
-} // namespace
-
-uint64_t ConsumerCount() {
-    return g_consumers.load();
-}
-
-void NotePhysicalOverwrite(uint32_t pageIdx) {
-    (void)pageIdx;
-    // A physical overwrite invalidates whatever the page held before, so the
-    // consumer that owned it can no longer be counted as live.
-    g_physicalOverwrites.fetch_add(1);
-    if (g_consumers.load() > 0) g_consumers.fetch_sub(1);
-}
-
-} // namespace future
+// Deep2::future::ConsumerCount / NotePhysicalOverwrite used to be defined
+// here against a counter nothing incremented. They are owned by the original
+// implementation in FutureConsumer_Space.cpp / FutureConsumer_Notes.cpp.
 } // namespace Deep2
