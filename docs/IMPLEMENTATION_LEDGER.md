@@ -403,3 +403,20 @@ Evidence: `docs/consolidation/evidence/b294/`.
 | M11 | Win32 ScreenPilot capture (`src/win32app/ScreenPilotCapture.cpp`, already in consolidation) | UNVERIFIED | Windows only |
 | M12 | 1,300+ source-drop / staging copies on beacon (`rawrxd_screenpilot_e2e_final_source_drop*`, `_next_missing_batches_002`, ...) | NOT TRANSPLANTED | duplicates of the above, not product paths |
 | M13–M15 | Browser/web ScreenPilot E2E (`certify_screenpilot_e2e.ps1`) | NOT RUN | PowerShell + browser + local server |
+
+## B295 — Launcher / packaging (STARTUP.ps1, closure waves 16, 18–21, 23)
+
+Evidence: `docs/consolidation/evidence/b295/`.
+
+| # | Milestone | Status | Evidence |
+| --- | --- | --- | --- |
+| M01 | Merge `codex/closure-launcher-process-contract-20261207` (`2819d590b0`) | DONE | `ccc1cad51f` (content already present; ancestry only) |
+| M02 | Merge `codex/original-launcher-real-gui-process-20261207` (`1999446f34`) | DONE | `1273362593` (content already present) |
+| M03 | Merge `codex/original-launcher-receipt-evidence-20261207` (`23f70d7f94`) | DONE | `40dafca7f4`: workflow + `scripts/closure/verify_original_launcher_receipt.py` + 17 tamper/provenance regressions |
+| M04 | Closure waves 16 (+comment fix), 18, 19, 20, 21, 23 (+startup-ancestor) | ALREADY CONTAINED | `git rev-list --count HEAD..<branch>` = 0 for all 8 branches |
+| M05 | `test_original_launcher_receipt.py` | PASS | 17 tests, OK, exit 0 |
+| M06 | closure_wave project | PASS | build 0; 32/32 |
+| M07 | Workflow python steps | NO NEW FAILURES | 76 OK / 27 fail; failing set identical to B289 (`wfpy.log`) |
+| M08 | `STARTUP.ps1`, `scripts/test_native_launcher_process_contract.ps1`, `tests/test_original_launcher_gui_contract.ps1` | NOT RUN | PowerShell + Windows GUI; no pwsh on the box |
+| M09 | Real STARTUP child → native GUI window → clean close | UNVERIFIED | Windows CI (`native-launcher-process-contract.yml`, `original-launcher-receipt-integrity.yml`) |
+| M10–M15 | Portable release packaging (wave18/20/21 receipts) runtime | UNVERIFIED | Windows CI only |
