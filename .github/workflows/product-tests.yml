@@ -29,8 +29,22 @@ jobs:
       - name: Add MSBuild
         uses: microsoft/setup-msbuild@v1.3
 
+      # B282: the product-msvc-tests preset uses the Ninja generator with cl,
+      # which needs an initialised MSVC developer environment on PATH.
+      - name: Set up MSVC developer environment (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # B282: choco's vulkan-sdk does not export VULKAN_SDK into this job's
+      # environment; use the same SDK action as build.yml (vulkan variant).
       - name: Install Vulkan SDK
-        run: choco install vulkan-sdk -y --no-progress
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
 
       - name: Configure product-tests preset
         shell: pwsh

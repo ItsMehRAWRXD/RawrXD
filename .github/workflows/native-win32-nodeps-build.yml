@@ -23,6 +23,17 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      # B282: the native IDE compiles Deep2 sources that include <vulkan/vulkan.h>
+      # (src/deep2/vulkan_compute.h, include/vulkan_compute.h); an engine-less
+      # ENABLE_VULKAN=OFF IDE build does not compile, so install the SDK the
+      # product requires (same action as build.yml's vulkan variant).
+      - name: Install Vulkan SDK (product dependency of the native IDE)
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
       - name: Inventory native toolchain
         shell: pwsh
         run: |
@@ -31,10 +42,10 @@ jobs:
           cmake -G 2>&1 | Out-Host
           Get-Command cl.exe, msbuild.exe -ErrorAction SilentlyContinue | Format-List Name, Source
           exit 0
-      - name: Configure native IDE without Qt or downloads
+      - name: Configure native IDE without Qt or downloads (Vulkan SDK installed above)
         shell: pwsh
         run: |
-          cmake -S . -B build-nodeps -G "Visual Studio 17 2022" -A x64 -DRAWRXD_REQUIRE_QT=OFF -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DUSE_ZLIB_FETCHCONTENT=OFF -DFETCHCONTENT_ZLIB=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=TRUE -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+          cmake -S . -B build-nodeps -G "Visual Studio 17 2022" -A x64 -DRAWRXD_REQUIRE_QT=OFF -DENABLE_VULKAN=ON -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DUSE_ZLIB_FETCHCONTENT=OFF -DFETCHCONTENT_ZLIB=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=TRUE -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build native IDE target
         shell: pwsh
