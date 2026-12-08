@@ -336,20 +336,39 @@ TerminationResult ProcessTerminator::terminate(DWORD pid, bool confirmed) const 
     return result;
 }
 
+namespace {
+struct GracefulCloseCtx {
+    DWORD pid;
+    unsigned posted;
+};
+
+BOOL CALLBACK post_close_to_pid_windows(HWND hwnd, LPARAM lparam) {
+    auto* ctx = reinterpret_cast<GracefulCloseCtx*>(lparam);
+    DWORD owner = 0;
+    GetWindowThreadProcessId(hwnd, &owner);
+    if (owner == ctx->pid && GetWindow(hwnd, GW_OWNER) == nullptr && IsWindowVisible(hwnd)) {
+        if (PostMessageW(hwnd, WM_CLOSE, 0, 0)) ++ctx->posted;
+    }
+    return TRUE;
+}
+}  // namespace
+
+// Graceful first: ask the target's top-level windows to close, then wait up
+// to timeout_ms on the TARGET process handle. Returns true only when the
+// target actually exited; a process with no windows (or one that ignores
+// WM_CLOSE) falls through to the PID-revalidated TerminateProcess path.
 bool ProcessTerminator::try_graceful(DWORD pid, DWORD timeout_ms) const {
     HANDLE hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
     if (!hproc) return false;
 
-    DWORD exit_code = STILL_ACTIVE;
-    DWORD start = GetTickCount();
-    while (GetExitCodeProcess(GetCurrentProcess(), &exit_code) && exit_code == STILL_ACTIVE) {
-        if (GetTickCount() - start >= 500) {
-            break;
-        }
-        Sleep(50);
+    GracefulCloseCtx ctx{pid, 0};
+    EnumWindows(post_close_to_pid_windows, reinterpret_cast<LPARAM>(&ctx));
+    bool exited = false;
+    if (ctx.posted > 0) {
+        exited = (WaitForSingleObject(hproc, timeout_ms) == WAIT_OBJECT_0);
     }
-    GetExitCodeProcess(GetCurrentProcess(), &pid);
-    return false;
+    CloseHandle(hproc);
+    return exited;
 }
 
 // ============================================================================
@@ -375,7 +394,7 @@ StaleProcessReport StaleProcessScanner::scan() const {
         }
 
         // Check working set
-        if (p.working_set_bytes > static_cast<SIZE_T>(config_.ram_warning_mb) * 1024 * 1024) {
+        if (p.working_set_bytes > warning_bytes) {
             std::wostringstream oss;
             oss << L"Process " << p.pid << L" (" << p.exe_name << L") working set: "
                 << (p.working_set_bytes / (1024.0 * 1024.0)) << L" MB exceeds warning threshold "
