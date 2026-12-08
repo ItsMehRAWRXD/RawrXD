@@ -53,7 +53,8 @@
 	const videoSrc = settings.src === null ? null : safeMediaSrc(settings.src);
 	const rejectedSrc = settings.src !== null && videoSrc === null;
 	if (videoSrc !== null) {
-		video.src = videoSrc;
+		// Set a validated URL as an attribute; never interpret it as HTML.
+		video.setAttribute('src', videoSrc);
 	}
 	video.playsInline = true;
 	video.controls = true;
