@@ -550,38 +550,39 @@ jobs:
       - name: Check Test Results
         shell: pwsh
         run: |
+          # B282: the six component suites are workflow_dispatch-only. On other
+          # events GitHub reports them 'skipped'; that is NOT_RUN (listed, never
+          # counted as PASS) rather than a failure. On workflow_dispatch every
+          # suite must succeed. test-suite must succeed on every event.
+          $manualOnly = "${{ github.event_name }}" -ne "workflow_dispatch"
           $failed = @()
-          
-          if ("${{ needs.test-suite.result }}" -ne "success") {
-            $failed += "Test Suite"
+          $notRun = @()
+          if ("${{ needs.test-suite.result }}" -ne "success") { $failed += "Test Suite" }
+          $suites = [ordered]@{
+            "VoiceProcessor Tests"       = "${{ needs.test-voice-processor.result }}"
+            "AIMergeResolver Tests"      = "${{ needs.test-ai-merge-resolver.result }}"
+            "SemanticDiffAnalyzer Tests" = "${{ needs.test-semantic-diff.result }}"
+            "ZeroRetentionManager Tests" = "${{ needs.test-zero-retention.result }}"
+            "SandboxedTerminal Tests"    = "${{ needs.test-sandboxed-terminal.result }}"
+            "ModelRegistry Tests"        = "${{ needs.test-model-registry.result }}"
           }
-          if ("${{ needs.test-voice-processor.result }}" -ne "success") {
-            $failed += "VoiceProcessor Tests"
+          foreach ($name in $suites.Keys) {
+            $result = $suites[$name]
+            if ($result -eq "success") { continue }
+            if ($manualOnly -and $result -eq "skipped") { $notRun += $name; continue }
+            $failed += "$name ($result)"
           }
-          if ("${{ needs.test-ai-merge-resolver.result }}" -ne "success") {
-            $failed += "AIMergeResolver Tests"
+          if ($notRun.Count -gt 0) {
+            Write-Host "NOT_RUN (workflow_dispatch-only, not counted as PASS):"
+            $notRun | ForEach-Object { Write-Host "  - $_" }
           }
-          if ("${{ needs.test-semantic-diff.result }}" -ne "success") {
-            $failed += "SemanticDiffAnalyzer Tests"
-          }
-          if ("${{ needs.test-zero-retention.result }}" -ne "success") {
-            $failed += "ZeroRetentionManager Tests"
-          }
-          if ("${{ needs.test-sandboxed-terminal.result }}" -ne "success") {
-            $failed += "SandboxedTerminal Tests"
-          }
-          if ("${{ needs.test-model-registry.result }}" -ne "success") {
-            $failed += "ModelRegistry Tests"
-          }
-          
           if ($failed.Count -gt 0) {
-            Write-Host "❌ FAILED TESTS:"
+            Write-Host "FAILED TESTS:"
             $failed | ForEach-Object { Write-Host "  - $_" }
             exit 1
-          } else {
-            Write-Host "✅ ALL TESTS PASSED"
-            exit 0
           }
+          Write-Host "Test Suite passed; component suites: $($suites.Count - $notRun.Count) passed, $($notRun.Count) NOT_RUN"
+          exit 0
 
       - name: Create Test Summary
         if: always()
