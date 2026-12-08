@@ -111,19 +111,23 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-      - name: Build vendored QuickJS-ng (Debug keeps the leaked-object asserts in JS_FreeRuntime)
+      - name: Build vendored QuickJS-ng library (no NDEBUG, so JS_FreeRuntime asserts on leaked JS objects)
         shell: pwsh
         run: |
-          cmake -S 3rdparty/quickjs_ng -B build-qjs -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=cl -DQJS_BUILD_EXAMPLES=OFF -DQJS_BUILD_LIBC=OFF
-          if ($LASTEXITCODE -ne 0) { throw "QJS_CONFIGURE_FAILED_$LASTEXITCODE" }
-          cmake --build build-qjs --target qjs
-          if ($LASTEXITCODE -ne 0) { throw "QJS_BUILD_FAILED_$LASTEXITCODE" }
+          # Compile the four library sources the upstream CMake 'qjs' target
+          # uses, with its MSVC flags and definitions. (The vendored tree has no
+          # gen/ sources for upstream's executable targets, so its CMake project
+          # cannot be configured as a whole.)
+          New-Item -ItemType Directory -Force build-qjs | Out-Null
+          $q = '3rdparty\quickjs_ng'
+          cl /nologo /c /std:c11 /experimental:c11atomics /MDd /Od /Zi /W3 /wd4018 /wd4061 /wd4100 /wd4200 /wd4242 /wd4244 /wd4245 /wd4267 /wd4388 /wd4389 /wd4456 /wd4457 /wd4996 /DQUICKJS_NG_BUILD /D_GNU_SOURCE /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0601 /Fobuild-qjs\ /Fdbuild-qjs\qjs.pdb "$q\dtoa.c" "$q\libregexp.c" "$q\libunicode.c" "$q\quickjs.c"
+          if ($LASTEXITCODE -ne 0) { throw "QJS_COMPILE_FAILED_$LASTEXITCODE" }
+          lib /nologo /OUT:build-qjs\qjs.lib build-qjs\dtoa.obj build-qjs\libregexp.obj build-qjs\libunicode.obj build-qjs\quickjs.obj
+          if ($LASTEXITCODE -ne 0) { throw "QJS_LIB_FAILED_$LASTEXITCODE" }
       - name: Compile and run JS extension host lifecycle test
         shell: pwsh
         run: |
-          $lib = Get-ChildItem build-qjs -Recurse -Filter qjs.lib | Select-Object -First 1
-          if (-not $lib) { throw "QJS_LIB_NOT_FOUND" }
-          cl /nologo /std:c++20 /EHsc /MDd /W3 /I 3rdparty\quickjs_ng /DRAWRXD_REQUIRE_QUICKJS=1 /Fe:js_host_lifecycle.exe tools\test_js_extension_host_lifecycle.cpp src\core\js_extension_host.cpp src\core\extension_polyfill_engine.cpp $lib.FullName
+          cl /nologo /std:c++20 /EHsc /MDd /W3 /I 3rdparty\quickjs_ng /DRAWRXD_REQUIRE_QUICKJS=1 /Fe:js_host_lifecycle.exe tools\test_js_extension_host_lifecycle.cpp src\core\js_extension_host.cpp src\core\extension_polyfill_engine.cpp build-qjs\qjs.lib /link /STACK:8388608
           if ($LASTEXITCODE -ne 0) { throw "JS_HOST_LIFECYCLE_COMPILE_FAILED_$LASTEXITCODE" }
           .\js_host_lifecycle.exe
           if ($LASTEXITCODE -ne 0) { throw "JS_HOST_LIFECYCLE_TEST_FAILED_$LASTEXITCODE" }

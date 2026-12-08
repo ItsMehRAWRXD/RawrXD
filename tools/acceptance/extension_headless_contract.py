@@ -21,6 +21,26 @@ METHODS = (
     "registerModuleResolver", "executeScript",
 )
 
+def _function_body(source, signature_regex):
+    """Return the brace-balanced body after signature_regex (which must end at
+    the opening brace), or None. Works for one-line and multi-line bodies and
+    for bodies containing nested braces such as `VSIXVerificationResult r{};`."""
+    m = re.search(signature_regex, source)
+    if not m:
+        return None
+    depth, i = 1, m.end()
+    while i < len(source):
+        c = source[i]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return source[m.end():i]
+        i += 1
+    return None
+
+
 def check_sources(root=ROOT):
     header = root / "~dev/rawrxd/src/core/js_extension_host.hpp"
     stub = root / "~dev/rawrxd/src/core/js_extension_host_headless_impl.cpp"
@@ -52,8 +72,9 @@ def check_sources(root=ROOT):
     # Match the whole function body (up to the closing brace at column 0):
     # `VSIXVerificationResult r{};` contains a '}' that truncated [^}]* before
     # the isValid/signatureVerified assignments were reached.
-    verify = re.search(r"JSExtensionHost::verifyVSIX\s*\([^)]*\)\s*const\s*\{(.*?)\n\}", s, re.S)
-    ok = bool(verify and "r.isValid = false" in verify.group(1) and "r.signatureVerified = false" in verify.group(1))
+    verify_body = _function_body(s, r"JSExtensionHost::verifyVSIX\s*\([^)]*\)\s*const\s*\{")
+    ok = bool(verify_body is not None and "r.isValid = false" in verify_body
+              and "r.signatureVerified = false" in verify_body)
     results.append({"gate": "vsix_verification_fails_closed", "status": "PASS" if ok else "FAIL", "detail": "Source-contract only"})
     # No fake JS execution result when unsupported.
     script = re.search(r"JSExtensionHost::executeScript\s*\([^)]*\)\s*\{([^}]*)\}", s, re.S)
