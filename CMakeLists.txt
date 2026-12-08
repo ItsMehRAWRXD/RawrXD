@@ -5316,7 +5316,12 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                     _CRT_SECURE_NO_WARNINGS
                     _MBCS
                     RAWR_HAS_QUICKJS=1
-                    RAWR_QUICKJS_STUB=0
+                    # EXT-001: JSExtensionHost (src/core) is the sole JS runtime
+                    # owner in this target. QuickJSExtensionHost is compiled as
+                    # its fail-closed stub (UNSUPPORTED); the guards in
+                    # quickjs_extension_host.cpp / quickjs_vscode_bindings.cpp
+                    # now test the value, so this define is honoured as written.
+                    RAWR_QUICKJS_STUB=1
                     RAWRXD_NATIVE_IDE_EXT=1
                     $<$<BOOL:${ENABLE_VULKAN}>:ENABLE_VULKAN=1>
                 )
@@ -5365,12 +5370,13 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                         RAWRXD_HAS_COMPUTER_USE=1)
                     message(STATUS "RawrXD-Win32IDE-Native-Ext: linked rawrxd_computer_use")
                 endif()
-                # H01 / Issue #49: AgentSession is compiled into Ext sources
-                # (see RAWRXD_NATIVE_IDE_EXT_SOURCES). Do not also link
-                # rawrxd_agentic_backend here — that duplicates AgentSession.
+                # H01 / Issue #49 (EXT-002): AgentSession.cpp is NOT in the
+                # Native/Ext source lists (BATCH17_USE_AGENTIC_LIB); its single
+                # owner is rawrxd_agentic_backend. Do not add AgentSession.cpp
+                # to RAWRXD_NATIVE_IDE_SOURCES — that would duplicate it.
                 target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
                     RAWRXD_HAS_AGENT_SESSION=1)
-                message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession compiled into Ext (Issue #49 H57)")
+                message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession provided by rawrxd_agentic_backend (Issue #49 H57)")
                 set_target_properties(RawrXD-Win32IDE-Native-Ext PROPERTIES
                     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
                     OUTPUT_NAME "RawrXD-Win32IDE-Native-Ext"
@@ -5378,7 +5384,9 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                 )
                 message(STATUS "RawrXD-Win32IDE-Native-Ext: tip_ext ExtensionHost target enabled (QuickJS=${RAWRXD_TIP_EXT_QUICKJS_DIR})")
             else()
-                message(WARNING "RawrXD-Win32IDE-Native-Ext SKIPPED: EXT sources complete=${RAWRXD_NATIVE_IDE_EXT_COMPLETE} QuickJS_DIR='${RAWRXD_TIP_EXT_QUICKJS_DIR}'")
+                # EXT-003: RAWRXD_NATIVE_IDE_EXT=ON was requested explicitly;
+                # silently skipping the target would report a build that never ran.
+                message(FATAL_ERROR "RawrXD-Win32IDE-Native-Ext requested (RAWRXD_NATIVE_IDE_EXT=ON) but cannot be built: EXT sources complete=${RAWRXD_NATIVE_IDE_EXT_COMPLETE} QuickJS_DIR='${RAWRXD_TIP_EXT_QUICKJS_DIR}'")
             endif()
         endif()
     else()

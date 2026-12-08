@@ -22,7 +22,7 @@
 #include "quickjs_extension_host.h"
 #include "vscode_extension_api.h"
 
-#ifndef RAWR_QUICKJS_STUB
+#if !(defined(RAWR_QUICKJS_STUB) && RAWR_QUICKJS_STUB)
 
 extern "C" {
 #include "quickjs.h"

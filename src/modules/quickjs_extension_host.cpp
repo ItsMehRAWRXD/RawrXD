@@ -18,7 +18,7 @@
 #include "../modules/vscode_extension_api.h"
 #include "../win32app/Win32IDE.h"
 
-#ifdef RAWR_QUICKJS_STUB
+#if defined(RAWR_QUICKJS_STUB) && RAWR_QUICKJS_STUB
 
 // ============================================================================
 // BUILD VARIANT: QuickJS not linked (RAWR_QUICKJS_STUB)
