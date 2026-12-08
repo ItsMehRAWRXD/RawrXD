@@ -7084,7 +7084,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         target_link_options(rawr-reap PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF
             "/MAP:$<TARGET_FILE_DIR:rawr-reap>/rawr-reap.map")
         if(TARGET deep2_engine_lib)
-            target_compile_options(deep2_engine_lib PRIVATE /Zi)
+            # B282: /Zi gives deep2_engine_lib a shared compile PDB. Its objects are
+            # /GL, so every consuming exe (RawrXD-CLI-V2, RawrXD-Win32IDE-Native,
+            # rawr-reap, ...) runs LTCG code generation that writes into
+            # deep2_engine_lib.pdb; parallel MSBuild links then race on that file
+            # (C1090 PDB API call failed '3' / LNK1257 in RawrXD-CLI-V2). /FS on
+            # this one target serializes those writes through mspdbsrv.
+            target_compile_options(deep2_engine_lib PRIVATE /Zi /FS)
         endif()
     endif()
     target_include_directories(rawr-reap PRIVATE
