@@ -1,5 +1,5 @@
 // k2_livepolicy_policy_checks.cpp - K2-HYSTERESIS HYS08: the 21 sequential policy
-// checks of the /tmp/k2o/c5 harness, linked against the real LivePath and
+// checks of the /tmp/k2o/c5 harness plus one HYS11 repeated-transition check, linked against the real LivePath and
 // K2LiveCache owners (Deep2LivePath.cpp, K2LivePathTensorCache.cpp,
 // FusedLiveController.cpp). No stubs.
 // The concurrent section was removed: it only counted invalid arm names and
@@ -77,6 +77,35 @@ int main(int argc, char** argv){
       expect("G-apply: Apply depth 6 (reuse 6 < cross 8) stays Tramp via sticky", A(6,1), K2LivePolicyMode::TrampolineOutput, "default_auto");
       expect("G-apply: Apply depth 3 -> Off", A(3,1), K2LivePolicyMode::Off, "default_auto");
       expect("G-apply: Apply depth 6 after Off -> held? (sticky Off) raw Off", A(6,1), K2LivePolicyMode::Off, "default_auto");
+      // HYS11: repeated state transitions. Same real Decide; 10000 cycles of a
+      // 9-step sequence crossing both hysteresis bands without ClearSticky
+      // between cycles. Every step must give the same mode/reason every cycle.
+      {
+        struct Step { uint32_t depth; K2LivePolicyMode m; const char* rp; };
+        const Step seq[] = {
+          {3,  K2LivePolicyMode::Off, "reuse_below_crossover"},
+          {8,  K2LivePolicyMode::Off, "hysteresis_hold_off"},
+          {12, K2LivePolicyMode::TrampolineOutput, "default_trampoline"},
+          {6,  K2LivePolicyMode::TrampolineOutput, "hysteresis_hold_on"},
+          {5,  K2LivePolicyMode::TrampolineOutput, "hysteresis_hold_on"},
+          {4,  K2LivePolicyMode::Off, "reuse_below_crossover"},
+          {11, K2LivePolicyMode::Off, "hysteresis_hold_off"},
+          {12, K2LivePolicyMode::TrampolineOutput, "default_trampoline"},
+          {3,  K2LivePolicyMode::Off, "reuse_below_crossover"},
+        };
+        K2LivePolicy_ClearSticky();
+        unsigned long long steps = 0, bad = 0;
+        for (int c = 0; c < 10000; ++c)
+          for (const Step& st : seq) {
+            R r = D(st.depth, 1); ++steps;
+            if (r.mode != st.m || r.reason.rfind(st.rp, 0) != 0) {
+              if (bad < 5) std::printf("HYS11 mismatch cycle=%d depth=%u mode=%s reason=%s\n", c, st.depth, mn(r.mode), r.reason.c_str());
+              ++bad;
+            }
+          }
+        ++checks; if (bad) ++fails;
+        std::printf("%s HYS11 repeated transitions: cycles=10000 steps=%llu mismatches=%llu\n", bad ? "FAIL" : "PASS", steps, bad);
+      }
       std::printf("SEQ checks=%d fails=%d\n", checks, fails);
     return fails?1:0;
 }

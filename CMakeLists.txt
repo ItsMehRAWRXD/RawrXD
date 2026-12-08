@@ -3873,27 +3873,67 @@ if(NOT RAWRXD_BUILD_DEEP2_ENGINE)
         ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePolicy_Apply.cpp)
     # K2-HYSTERESIS HYS03-HYS08: link the existing policy TUs with their real
     # LivePath / K2LiveCache owners (no stubs) into an executable that runs the
-    # 21 sequential policy checks. ELF linkers drop the unreferenced LivePath
-    # generate-path sections (Cyclone/TrailBrake/Mech/Pinball) via --gc-sections.
-    # COFF linkers keep them, so this target is ELF-only (Linux CPU CI).
-    if(NOT WIN32 AND NOT APPLE)
+    # 21 sequential policy checks (k2_livepolicy_policy_checks, registered with
+    # CTest).
+    if(WIN32)
+        # COFF linkers resolve every relocation of an included object, so the
+        # LivePath generate path (Cyclone, TrailBrake, GpuTransfer, Gate,
+        # Pinball, Mech, ElasticResidency, Fused_LawResetDepth, affinity) needs
+        # its owners. This is their symbol closure taken from the existing
+        # deep2_engine_lib source list (_DEEP2_ENGINE_SUBSYSTEM_SOURCES); every
+        # file below is listed there. No Vulkan headers in this closure.
+        target_sources(k2_livepolicy_cpu PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath_Gate.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath_Mech.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath_MechEnd.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath_Pinball.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath_Thermal.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePathTensorCache.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/FusedLiveController.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/engine_link_supplement.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/CycloneScheduler.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/TrailBrake.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/GpuTransfer_Emit.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/ElasticResidencyManager.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/GhostCache.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/K2ShardIo.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/NVMeStream.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/PlasmaGovernor.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/StreamEngine.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/VwaResolveBlocks.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FreeTokenFutureCompletion.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FreeTokenMicroZone.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/lavapath/FutureConsumerSpace.cpp)
+        target_include_directories(k2_livepolicy_cpu PRIVATE
+            ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2 ${CMAKE_SOURCE_DIR}/include)
+        if(MSVC)
+            # Same per-source flags deep2_engine_lib uses for these files.
+            target_compile_options(k2_livepolicy_cpu PRIVATE /EHsc /std:c++20)
+            target_compile_definitions(k2_livepolicy_cpu PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+        endif()
+    elseif(NOT APPLE)
+        # ELF linkers drop the unreferenced generate-path sections with
+        # --gc-sections, so only the direct owners are needed here.
         target_sources(k2_livepolicy_cpu PRIVATE
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2LivePath.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/K2LivePathTensorCache.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/FusedLiveController.cpp)
         target_compile_options(k2_livepolicy_cpu PRIVATE -ffunction-sections -fdata-sections)
+    endif()
+    if(WIN32 OR NOT APPLE)
         add_executable(k2_livepolicy_policy_checks
             ${CMAKE_SOURCE_DIR}/tests/k2_livepolicy/k2_livepolicy_policy_checks.cpp)
         target_include_directories(k2_livepolicy_policy_checks PRIVATE
             ${CMAKE_SOURCE_DIR}/src/deep2)
-        target_compile_options(k2_livepolicy_policy_checks PRIVATE -ffunction-sections -fdata-sections)
         target_link_libraries(k2_livepolicy_policy_checks PRIVATE k2_livepolicy_cpu)
-        target_link_options(k2_livepolicy_policy_checks PRIVATE -Wl,--gc-sections)
-        find_package(Threads REQUIRED)
-        target_link_libraries(k2_livepolicy_policy_checks PRIVATE Threads::Threads)
-        if(RAWRXD_BUILD_TESTS)
-            add_test(NAME k2_livepolicy_policy_checks COMMAND k2_livepolicy_policy_checks)
+        if(NOT WIN32)
+            target_compile_options(k2_livepolicy_policy_checks PRIVATE -ffunction-sections -fdata-sections)
+            target_link_options(k2_livepolicy_policy_checks PRIVATE -Wl,--gc-sections)
+            find_package(Threads REQUIRED)
+            target_link_libraries(k2_livepolicy_policy_checks PRIVATE Threads::Threads)
         endif()
+        add_test(NAME k2_livepolicy_policy_checks COMMAND k2_livepolicy_policy_checks)
     endif()
 endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
