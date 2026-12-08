@@ -29,7 +29,25 @@ def tracked():
     return sorted(p.decode("utf-8", "surrogateescape") for p in
                   result.stdout.split(b"\0") if p)
 
+def gitlinks():
+    # Submodule gitlinks (mode 160000) are commit pointers, not tracked files;
+    # with an uninitialised submodule the directory is legitimately empty.
+    result = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=ROOT, check=True,
+                            stdout=subprocess.PIPE)
+    links = set()
+    for entry in result.stdout.split(b"\0"):
+        if entry.startswith(b"160000 "):
+            links.add(entry.split(b"\t", 1)[1].decode("utf-8", "surrogateescape"))
+    return links
+
+GITLINKS = None
+
 def inspect(rel):
+    global GITLINKS
+    if GITLINKS is None:
+        GITLINKS = gitlinks()
+    if rel in GITLINKS:
+        return {"path": rel, "state": "present", "source": False, "gitlink": True}
     path = ROOT / rel
     if not path.is_file():
         return {"path": rel, "state": "tracked_missing"}
