@@ -230,9 +230,8 @@ DWORD Win32IDE::getTokenColor(int /*tokenType*/, int /*modifier*/, const Semanti
 
 void Win32IDE::initSymbolEngine() {}
 
-void Win32IDE::setBreakpoint(const std::string& file, int line) {
-    appendToOutput("[Debug] setBreakpoint " + file + ":" + std::to_string(line) + "\n", "Debug", OutputSeverity::Info);
-}
+// Win32IDE::setBreakpoint is owned by Win32IDE_Debugger.cpp (real addBreakpoint
+// path); the log-only copy here was a duplicate definition (LNK2005).
 
 void Win32IDE::createPrimarySidebar(HWND hwndParent) {
     // Sidebar chrome is created by Win32IDE_Sidebar / lifecycle; keep HWND affinity.
@@ -273,15 +272,8 @@ void Win32IDE::toggleSidebar() {
         ShowWindow(m_hwndSidebar, m_sidebarVisible ? SW_SHOW : SW_HIDE);
     }
 }
-void Win32IDE::startDebugging() {
-    appendToOutput("[Debug] startDebugging\n", "Debug", OutputSeverity::Info);
-    // Reveal the debugger panel now that a session is starting.
-    if (m_hwndDebuggerContainer && IsWindow(m_hwndDebuggerContainer)) {
-        ShowWindow(m_hwndDebuggerContainer, SW_SHOW);
-    }
-    ensureNativeDebugBackend();
-    launchNativeDebuggee();
-}
+// Win32IDE::startDebugging is owned by Win32IDE_Debugger.cpp, which now also
+// reveals the debugger panel (the behaviour this duplicate copy carried).
 void Win32IDE::stopDebugging() {
     appendToOutput("[Debug] stopDebugging\n", "Debug", OutputSeverity::Info);
     if (m_nativeDebug) {
