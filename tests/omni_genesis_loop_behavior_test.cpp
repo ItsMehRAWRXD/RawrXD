@@ -280,17 +280,40 @@ static void testStopFromCallback() {
     OmniGenesisLoop::Start();
     sleepMs(300);
     CHECK(OmniGenesisLoop::GetState() == OmniGenesisLoopState::Stopping, "second in-callback stop");
+    // Deterministic in-callback Shutdown: swap in the shutdown callback while
+    // the loop is still Stopping (its thread has exited and is only waiting to
+    // be joined), i.e. before the restart. Start() then resets the tick count
+    // to 0, so the new run's ticks are numbered 1, 2, 3, ... and tick 3 cannot
+    // be missed. No clock or tick hook exists in the public API; this ordering
+    // makes the exact-count assertion below independent of wall-clock timing.
+    OmniGenesisLoop::UnregisterAllCallbacks();
+    std::atomic<int> shutdownCallbackCalls{0};
+    std::atomic<int64_t> shutdownTick{-1};
+    OmniGenesisLoop::RegisterTickCallback([&](int64_t n) {
+        shutdownCallbackCalls.fetch_add(1);
+        if (n == 3 && shutdownTick.load() < 0) {
+            shutdownTick.store(n);
+            OmniGenesisLoop::Shutdown();
+        }
+    });
     OmniGenesisLoop::Start();
     CHECK(OmniGenesisLoop::IsRunning(), "Start did not restart after reaping");
-    sleepMs(50);
-    OmniGenesisLoop::UnregisterAllCallbacks();
-    // ">=" rather than "== 3": about 50 ms have passed since the restart, i.e.
-    // ~3 ticks at 60 TPS, so tick 3 may already be gone when this registers.
-    OmniGenesisLoop::RegisterTickCallback([](int64_t n) {
-        if (n >= 3) OmniGenesisLoop::Shutdown();
-    });
     sleepMs(300);
+    const int calls = shutdownCallbackCalls.load();
+    const long long total = static_cast<long long>(OmniGenesisLoop::GetTickCount());
+    std::printf("  in-callback Shutdown: callback tick=%lld callback calls=%d tick count=%lld\n",
+                static_cast<long long>(shutdownTick.load()), calls, total);
     CHECK(!OmniGenesisLoop::IsInitialized(), "in-callback Shutdown did not deinitialize");
+    CHECK(shutdownTick.load() == 3, "Shutdown requested on tick %lld, expected 3",
+          static_cast<long long>(shutdownTick.load()));
+    // Bounded on both sides: exactly 3 callback invocations and exactly 3 ticks.
+    // Lower bound 3: fewer means the callback never reached tick 3 (Shutdown not
+    // requested). Upper bound 3: more means the loop kept ticking after the
+    // in-callback Shutdown. The bound does not depend on TPS or timer jitter:
+    // the loop re-checks its state before every tick, and 300 ms allows >= 9
+    // ticks even at the ~32 TPS seen on MSVC before the high-resolution timer fix.
+    CHECK(calls == 3, "shutdown callback ran %d times, expected exactly 3", calls);
+    CHECK(total == 3, "tick count %lld after in-callback Shutdown, expected exactly 3", total);
     OmniGenesisLoop::Shutdown();  // joins the thread left by the in-callback shutdown
     CHECK(OmniGenesisLoop::GetState() == OmniGenesisLoopState::Stopped, "not stopped after outer Shutdown");
 }
