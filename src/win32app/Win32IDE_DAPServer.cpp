@@ -154,6 +154,14 @@ class Win32IDE_DAPServer
     void broadcastOutput(const std::string& text, const std::string& category = "console");
     void broadcastThread(int threadId, const std::string& reason);
 
+    // Debugger state hooks (public API declared in Win32IDE_DAPServer.h;
+    // defined below and forwarded to the broadcast helpers).
+    void notifyBreakpointHit(int threadId, const std::string& reason, int frameId = 0);
+    void notifyThreadCreated(int threadId, const std::string& threadName);
+    void notifyThreadExited(int threadId);
+    void notifyProgramTerminated();
+    void notifyDebugOutput(const std::string& text, const std::string& category = "console");
+
   private:
     Win32IDE* m_parentIDE = nullptr;
     SOCKET m_serverSocket = INVALID_SOCKET;
