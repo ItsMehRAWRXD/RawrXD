@@ -17,6 +17,11 @@
 #include <winhttp.h>
 #include <ole2.h>
 #include <oleidl.h>
+// WebView2 COM interfaces used by CreateWebBrowser() (vendored SDK header in
+// include/, loaded at run time through WebView2Loader.dll; no link dependency).
+#include "WebView2.h"
+// qWarning()/qInfo() in this Qt-free target route to IDELogger (header-only).
+#include "win32app/QtLogCompat.h"
 
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "ole32.lib")

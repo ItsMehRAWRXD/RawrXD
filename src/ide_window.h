@@ -26,10 +26,21 @@ struct ExtensionInfo {
     std::wstring author;
     std::wstring version;
     bool installed;
+    // Marketplace metadata used by src/ide_window.cpp (VS Code / VS marketplace
+    // queries, VSIX download and install); same fields as the original
+    // IDEWindow::ExtensionInfo (RawrXD-ModelLoader/include/ide_window.h).
+    std::wstring publisher;
+    std::wstring downloadUrl;
+    std::wstring iconUrl;
+    int downloads = 0;
+    float rating = 0.0f;
+    std::wstring installPath;
 };
 
 class IDEWindow {
 public:
+    using ExtensionInfo = ::ExtensionInfo;
+
     IDEWindow();
     ~IDEWindow();
 
@@ -67,7 +78,24 @@ private:
     void ExecutePaletteSelection();
     void HideParameterHint();
 
+    // Editor commands (defined in src/ide_window.cpp)
+    void FormatTrimTrailingWhitespace();
+    void ListFunctions();
+    void ToggleLineComment();
+    void DuplicateLine();
+    void DeleteLine();
+    void SortSelectedLines();
+    std::wstring DetectLanguage();
+
     // Marketplace
+    void CreateMarketplaceWindow();
+    void ShowMarketplace();
+    void PopulateMarketplaceList(const std::vector<ExtensionInfo>& extensions);
+    void LoadInstalledExtensions();
+    std::vector<ExtensionInfo> QueryVSCodeMarketplace(const std::wstring& query);
+    std::vector<ExtensionInfo> QueryVSMarketplace(const std::wstring& query);
+    bool DownloadFile(const std::wstring& url, const std::wstring& destPath);
+    bool ExtractVSIX(const std::wstring& vsixPath, const std::wstring& destPath);
     void SearchMarketplace(const std::wstring& searchText);
     void ShowExtensionDetails(const ExtensionInfo& ext);
     void InstallExtension(const ExtensionInfo& ext);
@@ -156,9 +184,14 @@ private:
     std::wstring currentFolderPath_;
     
     // Marketplace
+    HWND hMarketplaceWindow_ = nullptr;
     HWND hMarketplaceSearch_;
     HWND hMarketplaceList_;
+    HWND hMarketplaceDetails_ = nullptr;
+    HWND hMarketplaceInstallBtn_ = nullptr;
     std::vector<ExtensionInfo> marketplaceExtensions_;
+    std::vector<ExtensionInfo> installedExtensions_;
+    std::wstring extensionsPath_;
     
     // Autocomplete lists
     std::vector<std::wstring> cmdletList_;
