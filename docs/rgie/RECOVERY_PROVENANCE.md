@@ -138,3 +138,17 @@ Per-file table (SHA-256 / mtime / relation to phase3_verified):
 | `F:\rawrxd_vault_20261207_173125` | 2026-12-07 22:07 | 422 files |
 
 The bridge modules in the `rgie_alt_snapshot` copies are byte-identical to the phase3_verified ones (generator output of `emit_rgie_34.ps1`). The search for bridge-contract definitions across the F:\rawrxd and F:\rawrxd_* roots is reported in `docs/rgie/BRIDGE_ABI_PROPOSAL.md`.
+
+## 4. Phase 2 import: `genesis_curriculum.asm` (Oh G decision 2026-12-08 02:46 ET)
+
+Imported byte-identical to `src/asm/rgie/phase2/genesis_curriculum.asm` (blob written with `hash-object --no-filters`).
+
+| | |
+|---|---|
+| source path | `F:\rawrxd\genesis_curriculum.asm` (owner's PC) |
+| SHA-256 | `326CCCDA97636F7E729B1DC5FDE594C4415EBB266A14EF87E64C270235CF0BF9` |
+| size / mtime | 24605 bytes, 2026-12-07 16:23:30 ET |
+| identical copies | `F:\rawrxd_rgie_alt_verify_20261207_183906\p2\`, `F:\rawrxd_rgie_alt_snapshot_20261207_183432\_phase2_src\`, `F:\rawrxd_vault_20261207_173125\local_ip\files\`, `F:\rawrxd_vault_20261207_173125\other_local_changes\files\`, box `/workspace/rgie_alt/p2/` - only one version exists |
+| includes / headers | none (`OPTION CASEMAP:NONE`, no `INCLUDE`); link-time externs `GenesisDictIntern`, `GenesisDictLookup`, `GenesisEdgeAdd`, `GenesisObserve`, `GenesisAim`, `GenesisStep`, `GenesisTraverseNeighbors` (genesis_core.asm, SHA-256 `4FCA0CEFC0D11D2473525622F7EEDBE880B1C2594209D51824801CD40C1EA462`) and `GenesisCompileAndRun` (genesis_exec_graph.asm, `8F7F0E867927C77DD662A53ACF813A55018A9ACDAB3E57B55EDEBE421F0E914F`). Those two are NOT imported (not includes; not in the brief). |
+
+The repairs are separate commits on top of the import (see their messages for before/after SHA-256).
