@@ -41,3 +41,6 @@ tests/extension_integrated_fixture.cpp	c70ba046d1ebe7159cc2f5f817faf622d0032734	
 ~dev/src/rawr_agent_dispatch.cpp	89b5b45e2056acdce04fec111edc8d5cd258bf66	blob+edit	2026-11-05	fix(agent) hardening lineage restored; B282 edit: toolGit rejects caller arguments (was unused 'req')
 src/ide_window.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2026-11-11	Preserve source snapshot: worktree/detached-f68bebfa24ae (original f68bebfa24ae9f727675ee13605320a168e48bf0), blob 2878de95; HexMag RawrXD-IDE header chain
 src/engine/react_ide_generator.h	1e80dccb1230ad7777ece38012d0e14432f5caa4	blob	2026-11-11	same snapshot, blob 347a0c19; included by src/ide_window.h
+tools/test_extension_entry_policy.cpp	104df3bb16b337ae0c766831ac2d6d19cd571330	blob	2026-11-05	test(extensions): 15-case portable production entry containment smoke including symlink escape
+tools/test_extension_manifest_policy.cpp	7e19f833cac9ed1b36e42c35202e8f6596444877	blob	2026-11-05	test(extensions): correct literal newline and UTF-8 negative fixture
+tools/test_extension_signature_policy.cpp	ab7140c924e65d366d883e36295af553036aebfe	blob	2026-11-05	test(extensions): correct newline fixture and output formatting
