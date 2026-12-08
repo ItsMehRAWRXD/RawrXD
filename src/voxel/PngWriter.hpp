@@ -113,7 +113,12 @@ inline bool WritePng(const char* path, const std::vector<uint8_t>& rgba,
     PngPushChunk(png, "IEND", {});
 
     FILE* file = nullptr;
+#if defined(_MSC_VER)
     if (fopen_s(&file, path, "wb") != 0 || file == nullptr) return false;
+#else
+    file = std::fopen(path, "wb");
+    if (file == nullptr) return false;
+#endif
     const size_t written = fwrite(png.data(), 1, png.size(), file);
     fclose(file);
     return written == png.size();
