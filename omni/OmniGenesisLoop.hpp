@@ -98,7 +98,7 @@ private:
     static std::atomic<float> s_averageFrameTime;
     static std::atomic<float> s_lastFrameTime;
     static std::chrono::steady_clock::time_point s_lastTickTime;
-    static std::chrono::steady_clock::time_point s_lastFrameTime;
+    static std::chrono::steady_clock::time_point s_lastFrameTimestamp;
     static std::mutex s_metricsMutex;
 };
 

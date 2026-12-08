@@ -21,7 +21,7 @@ std::atomic<float> OmniGenesisLoop::s_currentFPS{0.0f};
 std::atomic<float> OmniGenesisLoop::s_averageFrameTime{0.0f};
 std::atomic<float> OmniGenesisLoop::s_lastFrameTime{0.0f};
 std::chrono::steady_clock::time_point OmniGenesisLoop::s_lastTickTime;
-std::chrono::steady_clock::time_point OmniGenesisLoop::s_lastFrameTime;
+std::chrono::steady_clock::time_point OmniGenesisLoop::s_lastFrameTimestamp;
 std::mutex OmniGenesisLoop::s_metricsMutex;
 
 void OmniGenesisLoop::Init(const Config& config) {
@@ -52,7 +52,7 @@ void OmniGenesisLoop::Start() {
     s_state = OmniGenesisLoopState::Starting;
     s_tickCount = 0;
     s_lastTickTime = std::chrono::steady_clock::now();
-    s_lastFrameTime = s_lastTickTime;
+    s_lastFrameTimestamp = s_lastTickTime;
     
     s_loopThread = std::make_unique<std::thread>(LoopThreadFunc);
     s_state = OmniGenesisLoopState::Running;
@@ -79,7 +79,7 @@ void OmniGenesisLoop::Resume() {
     if (s_state == OmniGenesisLoopState::Paused) {
         s_state = OmniGenesisLoopState::Running;
         s_lastTickTime = std::chrono::steady_clock::now();
-        s_lastFrameTime = s_lastTickTime;
+        s_lastFrameTimestamp = s_lastTickTime;
     }
 }
 
@@ -194,6 +194,9 @@ void OmniGenesisLoop::LoopThreadFunc() {
             
             NotifyRenderCallbacks();
             frameCountThisSecond++;
+            const float deltaSeconds = duration<float>(now - s_lastFrameTimestamp).count();
+            s_lastFrameTime.store(deltaSeconds, std::memory_order_release);
+            s_lastFrameTimestamp = now;
             lastFrame = now;
             
             // Metrics update
