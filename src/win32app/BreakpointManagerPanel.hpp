@@ -4,6 +4,7 @@
 // Integrates with DAPIntegrationBridge
 //=============================================================================
 #pragma once
+#include <cstdint>
 
 #include <windows.h>
 #include <commctrl.h>

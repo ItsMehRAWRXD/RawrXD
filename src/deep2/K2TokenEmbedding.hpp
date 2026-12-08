@@ -32,7 +32,10 @@ public:
         std::string error;
     };
 
-    explicit K2TokenEmbedding(const Config& config = Config{});
+    // GCC rejects a nested-class default argument with member initializers
+    // inside the enclosing class; delegate from an inline default ctor.
+    K2TokenEmbedding() : K2TokenEmbedding(Config{}) {}
+    explicit K2TokenEmbedding(const Config& config);
 
     bool initialize(const GlobalTensorIndex* index);
     Result lookup(std::uint32_t tokenId, float* output);

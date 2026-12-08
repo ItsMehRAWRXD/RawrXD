@@ -14,6 +14,7 @@
 // ============================================================================
 
 #include "Win32IDE.h"
+#include "Win32NativeDebugBackend.h"  // m_nativeDebug is dereferenced below
 #include <commctrl.h>
 #include <sstream>
 #include <iomanip>
