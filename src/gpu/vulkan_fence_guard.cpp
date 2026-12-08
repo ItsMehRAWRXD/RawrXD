@@ -102,7 +102,8 @@ FenceWaitDiagnostics WaitForFenceBounded(
         return diag;
     }
 
-    // Fast path: non-blocking status check if available
+    // Fast path: non-blocking status check if available.
+    // Handle VK_NOT_READY (1) by falling through to the bounded wait loop.
     if (pfn_status) {
         const RawVkResult st = pfn_status(device, fence);
         if (st == kRawVkSuccess) {
@@ -116,6 +117,7 @@ FenceWaitDiagnostics WaitForFenceBounded(
             diag.poll_iterations = 1;
             return diag;
         }
+        // VK_NOT_READY or any other value -> proceed to bounded wait loop below.
     }
 
     const uint64_t start_ns = QueryNowNs();
@@ -125,6 +127,22 @@ FenceWaitDiagnostics WaitForFenceBounded(
         ++diag.poll_iterations;
         const uint64_t now_ns = QueryNowNs();
         if (now_ns >= deadline_ns) {
+            // Deadline reached: do a final status check before declaring timeout.
+            // The fence may have been signaled between the last poll and now.
+            if (pfn_status) {
+                const RawVkResult st = pfn_status(device, fence);
+                if (st == kRawVkSuccess) {
+                    diag.elapsed_ns = QueryNowNs() - start_ns;
+                    diag.vk_result = kRawVkSuccess;
+                    return diag;
+                }
+                if (st == kRawVkErrorDeviceLost) {
+                    diag.elapsed_ns = QueryNowNs() - start_ns;
+                    diag.vk_result = kRawVkErrorDeviceLost;
+                    diag.device_lost = true;
+                    return diag;
+                }
+            }
             diag.elapsed_ns = now_ns - start_ns;
             diag.vk_result = kRawVkTimeout;
             diag.timed_out = true;
