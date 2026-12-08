@@ -24,8 +24,8 @@ namespace {
 struct ModelReply {
     enum class Kind { ToolCall, Final, ProtocolError } kind = Kind::ProtocolError;
     std::string tool;
-    std::string args;
-    std::string text;
+    std::string args;      // JSON object string
+    std::string text;      // final text or raw on error
 };
 
 std::string between(const std::string& s, const std::string& open,
@@ -44,6 +44,7 @@ std::string trim(std::string s) {
     return s.substr(b, e - b + 1);
 }
 
+// Strip markdown code fences that models habitually wrap around replies.
 std::string stripFences(std::string s) {
     auto eraseAll = [&](const std::string& t) {
         size_t p;
@@ -53,12 +54,16 @@ std::string stripFences(std::string s) {
     return s;
 }
 
+// Known tool names (filled at registration time by setKnownToolNames).
 std::vector<std::string>& knownTools() {
     static std::vector<std::string> names;
     return names;
 }
 
 bool isKnownTool(const std::string& name) {
+    // Registry IDs are canonicalized (dots/dashes/underscores are separators):
+    // 'workspace.list' == 'workspace-list' == 'workspace_list'. The catalog
+    // shows dotted names, the registry stores dashed ids — accept both.
     auto canon = [](const std::string& s) {
         std::string out;
         out.reserve(s.size());
@@ -89,11 +94,15 @@ ModelReply parseReply(const std::string& raw) {
         if (r.args.empty()) r.args = "{}";
         return r;
     }
+    // A bare <args> block with no tool is a protocol error.
     if (cleaned.find("<args>") != std::string::npos) {
         r.kind = ModelReply::Kind::ProtocolError;
         r.text = raw;
         return r;
     }
+    // Lenient parse: first line is exactly "tool.name {json}" where the name
+    // is a registered tool. Models sometimes emit the call bare (observed in
+    // the first smoke run); accept it rather than losing the turn.
     {
         std::istringstream lines(cleaned);
         std::string first;
