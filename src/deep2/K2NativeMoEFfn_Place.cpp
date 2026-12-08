@@ -60,7 +60,11 @@ uint64_t NowNs() {
     }
     LARGE_INTEGER c;
     QueryPerformanceCounter(&c);
-    return (uint64_t)((c.QuadPart * 1000000000ull) / (uint64_t)f.QuadPart);
+    // Split into whole seconds + remainder: QuadPart * 1e9 wraps uint64 after
+    // about 30 minutes of uptime at a 10 MHz QPC.
+    const uint64_t cnt = (uint64_t)c.QuadPart;
+    const uint64_t frq = (uint64_t)f.QuadPart;
+    return (cnt / frq) * 1000000000ull + ((cnt % frq) * 1000000000ull) / frq;
 #else
     return 0;
 #endif
