@@ -1,0 +1,6 @@
+== RGIE-03: Morphology stems (rgie_morphology)
+  call rgie_morph_stem_len
+  call rgie_morph_stem_len
+  call rgie_morph_stem_len
+  call rgie_morph_stem_len
+  [ok] stems jumping=4 played=4 cats=3 go=2   (a==4&&b==4&&c==3&&d==2)

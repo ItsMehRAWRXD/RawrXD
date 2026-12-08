@@ -1345,6 +1345,80 @@ public:
     const std::string& metadataJson() const noexcept { return metadata_; }
     uint64_t recordCount() const noexcept { return recordCount_; }
 
+    // Test-facing, read-only, bounded view of Enc::Entropy records. Backed by
+    // the package record table (records_ when resident, otherwise the on-disk
+    // table via readRecord). Payload bounds mirror decodeIntoUncached and the
+    // per-record decoded+encoded budget enforced at open() (blockBudget_).
+    struct EntropyRecordView {
+        uint64_t recordIndex = 0, logicalOffset = 0, payloadOffset = 0;
+        uint32_t decodedBytes = 0, encodedBytes = 0;
+    };
+    // Number of entropy records, or UINT64_MAX when the record table cannot be read.
+    uint64_t entropyRecordCount() {
+        uint64_t n = 0;
+        for (uint64_t i = 0; i < recordCount_; ++i) {
+            Record r;
+            if (!readRecord(i, r)) return UINT64_MAX;
+            if (r.enc == Enc::Entropy) ++n;
+        }
+        return n;
+    }
+    // Reads record metadata and its encoded payload bytes. Fails closed for
+    // non-entropy records and out-of-bounds payload ranges.
+    bool readEntropyRecord(uint64_t recordIndex, EntropyRecordView& view,
+                           std::vector<uint8_t>& encoded, std::string& error) {
+        Record r;
+        if (!readRecord(recordIndex, r)) { error = "entropy view: record table read failed"; return false; }
+        if (r.enc != Enc::Entropy) { error = "entropy view: record is not Enc::Entropy"; return false; }
+        if (r.encodedBytes < 5 || !r.decodedBytes) { error = "entropy view: invalid entropy record sizes"; return false; }
+        if (recordStart_ < payloadStart_ || r.payloadOffset > recordStart_ - payloadStart_ ||
+            r.encodedBytes > recordStart_ - payloadStart_ - r.payloadOffset) {
+            error = "entropy view: payload range outside package payload section"; return false;
+        }
+        if (uint64_t(r.decodedBytes) + r.encodedBytes > blockBudget_) {
+            error = "entropy view: record exceeds block budget"; return false;
+        }
+        try { encoded.resize(r.encodedBytes); } catch (...) { error = "entropy view: allocation failed"; return false; }
+        FILE* f = threadFile();
+        if (!f || !seekFile(f, payloadStart_ + r.payloadOffset) ||
+            std::fread(encoded.data(), 1, r.encodedBytes, f) != r.encodedBytes) {
+            error = "entropy view: payload read failed"; return false;
+        }
+        view.recordIndex = recordIndex; view.logicalOffset = r.logicalOffset;
+        view.payloadOffset = r.payloadOffset; view.decodedBytes = r.decodedBytes;
+        view.encodedBytes = r.encodedBytes;
+        return true;
+    }
+    // Visits every entropy record in table order. cb(view, enc, encBytes)
+    // returns false to stop early. Returns false (error set) on a read failure.
+    template <class Fn>
+    bool forEachEntropyRecord(Fn&& cb, std::string& error) {
+        std::vector<uint8_t> enc;
+        for (uint64_t i = 0; i < recordCount_; ++i) {
+            Record r;
+            if (!readRecord(i, r)) { error = "entropy view: record table read failed"; return false; }
+            if (r.enc != Enc::Entropy) continue;
+            EntropyRecordView v;
+            if (!readEntropyRecord(i, v, enc, error)) return false;
+            const EntropyRecordView& cv = v;
+            if (!cb(cv, static_cast<const uint8_t*>(enc.data()), enc.size())) return true;
+        }
+        return true;
+    }
+    // CPU reference decode of one entropy record through decodeIntoUncached
+    // (uncached, no cache publication). outBytes must equal decodedBytes.
+    // Refuses when a GPU decoder is installed (decodeIntoUncached would route
+    // to it) or strict host-entropy-GPU mode is on (CPU path disabled).
+    bool decodeEntropyRecordCpu(uint64_t recordIndex, uint8_t* out, size_t outBytes, std::string& error) {
+        Record r;
+        if (!readRecord(recordIndex, r)) { error = "entropy cpu: record table read failed"; return false; }
+        if (r.enc != Enc::Entropy) { error = "entropy cpu: record is not Enc::Entropy"; return false; }
+        if (gpuDecoder_) { error = "entropy cpu: GPU decoder installed; CPU reference unavailable"; return false; }
+        if (strictHostEntropyGpu_.load()) { error = "entropy cpu: strict host entropy GPU mode enabled"; return false; }
+        if (!decodeIntoUncached(recordIndex, r, out, outBytes, 0)) { error = "entropy cpu: decodeIntoUncached failed"; return false; }
+        return true;
+    }
+
     void setCacheBudgetBytes(uint64_t bytes) {
         std::lock_guard<std::mutex> lock(cacheMutex_);
         cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);

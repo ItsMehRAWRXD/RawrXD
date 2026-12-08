@@ -1,0 +1,46 @@
+
+Dump of file F:\rawrxd\_wave1_rgie_stage_20261208_004606\active.obj
+
+File Type: COFF OBJECT
+
+COFF SYMBOL TABLE
+000 0103899C ABS    notype       Static       | @comp.id
+001 00000010 ABS    notype       Static       | @feat.00
+002 00000000 SECT1  notype       Static       | .text$mn
+    Section length  9A7, #relocs    1, #linenums    0, checksum        0
+004 00000000 SECT2  notype       Static       | .data
+    Section length   E0, #relocs    0, #linenums    0, checksum        0
+006 00000000 SECT3  notype       Static       | .debug$S
+    Section length   84, #relocs    0, #linenums    0, checksum        0
+008 00000000 SECT2  notype       Label        | gDelimTab
+009 00000000 SECT1  notype ()    External     | RgieCore_Size
+00A 00000008 SECT1  notype ()    External     | RgieCore_Init
+00B 0000005A SECT1  notype ()    External     | gIsDelim
+00C 0000006B SECT1  notype ()    External     | gIntern
+00D 0000012B SECT1  notype ()    External     | RgieCore_Intern
+00E 00000136 SECT1  notype ()    External     | RgieCore_Learn
+00F 000001E2 SECT1  notype ()    External     | gRand
+010 00000209 SECT1  notype ()    External     | gEspScore
+011 00000263 SECT1  notype ()    External     | RgieCore_EspScore
+012 00000273 SECT1  notype ()    External     | gAim
+013 00000340 SECT1  notype ()    External     | RgieCore_Aim
+014 00000374 SECT1  notype ()    External     | gRingPush
+015 000003B5 SECT1  notype ()    External     | gCheckBudget
+016 000003E2 SECT1  notype ()    External     | RgieCore_Generate
+017 000004D3 SECT1  notype ()    External     | RgieCore_Arithmetic
+018 0000059E SECT1  notype ()    External     | RgieCore_Ping
+019 000005D0 SECT1  notype ()    External     | RgieCore_SetTscPerMs
+01A 000005EA SECT1  notype ()    External     | RgieCore_Plan
+01B 000006FE SECT1  notype ()    External     | RgieCore_Verify
+01C 00000782 SECT1  notype ()    External     | gExecId
+01D 000007D0 SECT1  notype ()    External     | RgieCore_Tick
+01E 000008B5 SECT1  notype ()    External     | RgieCore_Execute
+01F 0000099F SECT1  notype ()    External     | RgieCore_LastError
+
+String Table Size = 0x122 bytes
+
+  Summary
+
+          E0 .data
+          84 .debug$S
+         9A7 .text$mn

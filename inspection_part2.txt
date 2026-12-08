@@ -1,0 +1,837 @@
+﻿=== 1. ZLIB LOCAL CACHE CHECK ===
+F:\rawrxd\build\_deps\zlib-build\zconf.h
+F:\rawrxd\_deps\zlib-build\zconf.h
+
+=== 2. CMAKE TARGETS (rawr_native_toolchain & vulkan_fence_guard) ===
+
+  F:\rawrxd\CMakeLists.txt:3856:        # them accidentally.
+  F:\rawrxd\CMakeLists.txt:3857:        src/utils/Diagnostics.cpp
+> F:\rawrxd\CMakeLists.txt:3858:        # vulkan_fence_guard.cpp defines rawrxd::gpu::WaitForFenceBounded,
+  F:\rawrxd\CMakeLists.txt:3859:        # called by src/deep2/vulkan_compute.cpp in this same library.  Keep it
+  F:\rawrxd\CMakeLists.txt:3860:        # here so every consumer of rawrxd_gpu_compute links the symbol once.
+> F:\rawrxd\CMakeLists.txt:3861:        src/gpu/vulkan_fence_guard.cpp
+  F:\rawrxd\CMakeLists.txt:3862:    )
+  F:\rawrxd\CMakeLists.txt:3863:    if(TARGET deep2_resident_qgemv_shader)
+  F:\rawrxd\CMakeLists.txt:3864:        add_dependencies(rawrxd_gpu_compute deep2_resident_qgemv_shader)
+  F:\rawrxd\CMakeLists.txt:3865:    endif()
+  F:\rawrxd\CMakeLists.txt:3866:    if(TARGET deep2_tiled4x_qgemv_shader)
+  F:\rawrxd\CMakeLists.txt:4060:        file(MAKE_DIRECTORY ${_NATIVE_TOOLCHAIN_OBJ_DIR})
+  F:\rawrxd\CMakeLists.txt:4061:set(RAWRXD_NATIVE_TOOLCHAIN_OBJS)
+> F:\rawrxd\CMakeLists.txt:4062:        set(_tc_full 
+${CMAKE_SOURCE_DIR}/src/asm/toolchain/rawr_native_toolchain_unified.asm)
+> F:\rawrxd\CMakeLists.txt:4063:        set(_tc_obj ${_NATIVE_TOOLCHAIN_OBJ_DIR}/rawr_native_toolchain_unified.obj)
+  F:\rawrxd\CMakeLists.txt:4064:        add_custom_command(
+  F:\rawrxd\CMakeLists.txt:4065:            OUTPUT ${_tc_obj}
+  F:\rawrxd\CMakeLists.txt:4066:            COMMAND ${CMAKE_COMMAND} -E make_directory ${_NATIVE_TOOLCHAIN_OBJ_DIR}
+  F:\rawrxd\CMakeLists.txt:4067:            COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /W3 /Fo ${_tc_obj} 
+${_tc_full}
+  F:\rawrxd\CMakeLists.txt:4068:            DEPENDS ${_tc_full}
+  F:\rawrxd\CMakeLists.txt:4069:            VERBATIM
+> F:\rawrxd\CMakeLists.txt:4070:            COMMENT "Assembling rawr_native_toolchain_unified.asm (ml64.exe)"
+  F:\rawrxd\CMakeLists.txt:4071:        )
+  F:\rawrxd\CMakeLists.txt:4072:        list(APPEND RAWRXD_NATIVE_TOOLCHAIN_OBJS ${_tc_obj})
+> F:\rawrxd\CMakeLists.txt:4073:        message(STATUS "Native toolchain enabled: rawr_native_toolchain_unified.asm (1 
+unified object, ml64.exe)")
+  F:\rawrxd\CMakeLists.txt:4074:
+  F:\rawrxd\CMakeLists.txt:4075:    endif()
+  F:\rawrxd\CMakeLists.txt:4076:
+  F:\rawrxd\CMakeLists.txt:4077:    option(RAWRXD_BUILD_DEEP2_ENGINE
+  F:\rawrxd\CMakeLists.txt:4078:        "Build the experimental Deep2 engine and link it into dependent targets"
+  F:\rawrxd\CMakeLists.txt:5084:        )
+  F:\rawrxd\CMakeLists.txt:5085:        # Rawr Native Toolchain objects are added directly as sources at line 5029
+> F:\rawrxd\CMakeLists.txt:5086:        # (rawr_native_toolchain_unified.obj assembled by ml64.exe); no separate
+> F:\rawrxd\CMakeLists.txt:5087:        # rawr_native_toolchain link target exists.
+  F:\rawrxd\CMakeLists.txt:5088:        # RichEdit 2.0 ("RichEdit20A" / RICHEDIT_CLASSA) is used by the editor,
+  F:\rawrxd\CMakeLists.txt:5089:        # terminal and PowerShell-panel controls. The IDE reaches it only as a
+  F:\rawrxd\CMakeLists.txt:5090:        # registered window class (the PowerShell panel does
+  F:\rawrxd\CMakeLists.txt:5091:        # LoadLibrary("Riched20.dll")) plus window messages such as EM_SETTEXTEX,
+  F:\rawrxd\CMakeLists.txt:5092:        # EM_SETCHARFORMAT and EM_EXGETSEL, so no import library is strictly
+  F:\rawrxd\CMakeLists.txt:8333:    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b286_beacon_hexmag_memoryless.asm
+  F:\rawrxd\CMakeLists.txt:8334:    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b287_rgie_cognitive_runtime.asm
+> F:\rawrxd\CMakeLists.txt:8335:    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b288_native_asm_linker_pe.asm
+  F:\rawrxd\CMakeLists.txt:8336:    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b289_b291_ide_cert_harness.asm
+  F:\rawrxd\CMakeLists.txt:8337:)
+  F:\rawrxd\CMakeLists.txt:8338:set(_CLOSURE_ASM_OBJS "")
+  F:\rawrxd\CMakeLists.txt:8339:foreach(_asm_src IN LISTS _CLOSURE_ASM_SOURCES)
+  F:\rawrxd\CMakeLists.txt:8340:    get_filename_component(_asm_name ${_asm_src} NAME_WE)
+  F:\rawrxd\cmake\MASMCompiler.cmake:49:set(RAWR_MASM_TOOLCHAIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/asm/toolchain" 
+CACHE PATH "MASM toolchain source dir")
+  F:\rawrxd\cmake\MASMCompiler.cmake:50:
+> F:\rawrxd\cmake\MASMCompiler.cmake:51:rawr_add_masm_tool(rawr_native_toolchain   
+"${RAWR_MASM_TOOLCHAIN_DIR}/rawr_native_toolchain.asm")
+  F:\rawrxd\cmake\MASMCompiler.cmake:52:rawr_add_masm_tool(rawr_assembler_x64      
+"${RAWR_MASM_TOOLCHAIN_DIR}/rawr_assembler_x64.asm")
+  F:\rawrxd\cmake\MASMCompiler.cmake:53:rawr_add_masm_tool(rawr_elf_arm64          
+"${RAWR_MASM_TOOLCHAIN_DIR}/rawr_elf_arm64.asm")
+  F:\rawrxd\cmake\MASMCompiler.cmake:54:rawr_add_masm_tool(rawr_macho              
+"${RAWR_MASM_TOOLCHAIN_DIR}/rawr_macho.asm")
+  F:\rawrxd\cmake\MASMCompiler.cmake:55:rawr_add_masm_tool(rawr_coff_librarian     
+"${RAWR_MASM_TOOLCHAIN_DIR}/rawr_coff_librarian.asm")
+  F:\rawrxd\cmake\MASMCompiler.cmake:56:rawr_add_masm_tool(rawr_linker_core        
+"${RAWR_MASM_TOOLCHAIN_DIR}/rawr_linker_core.asm")
+
+
+
+
+=== 3. rgie_native_linker.cpp (FULL) ===
+// rgie_native_linker.cpp â€” Implements RgieCoff_AssembleAndLinkInMemory
+// Wraps the existing MASM64 native toolchain (RawrNativeAssembleSourceBuffer ->
+// RawrCoff_BuildMinimalObject -> RawrPe_BuildExe64) into a single in-memory
+// assembly + PE32+ emission call used by rgie_ide_async_bridge.cpp.
+
+#include <cstdint>
+#include <cstring>
+
+extern "C" {
+    // MASM64 native toolchain exports (from rawr_native_toolchain_unified.asm)
+    uint64_t RawrNativeAssembleSourceBuffer(
+        const char* srcUtf8,
+        uint64_t srcLen,
+        uint8_t* outCodeBuf,
+        uint64_t outCodeCap,
+        uint64_t* outCodeBytes);
+
+    int32_t RawrCoff_BuildMinimalObject(
+        const uint8_t* codeBuf,
+        uint64_t codeBytes,
+        uint8_t* outCoffBuf,
+        uint64_t outCoffCap,
+        uint64_t* outCoffBytes);
+
+    int32_t RawrPe_BuildExe64(
+        const uint8_t* codeBuf,
+        uint64_t codeBytes,
+        uint8_t* outPeBuf,
+        uint64_t outPeCap,
+        uint64_t* outPeBytes);
+}
+
+// Implements the deferred declaration in masm_cli_compiler.cpp and
+// rgie_ide_async_bridge.cpp. Zero external shell-outs â€” everything runs
+// in-process via the MASM toolchain objects linked into the IDE binary.
+extern "C" int __fastcall RgieCoff_AssembleAndLinkInMemory(
+    const char* asmSourceUtf8,
+    size_t asmLen,
+    uint8_t* outImageBuf,
+    size_t outImageCap,
+    size_t* outImageWritten,
+    bool emitDll)
+{
+    if (!asmSourceUtf8 || !outImageBuf || !outImageWritten) {
+        return -1;
+    }
+
+    // Stage 1: Assemble source text into machine code buffer
+    alignas(16) uint8_t codeBuf[1024 * 1024] = {};   // 1 MiB
+    uint64_t codeBytes = 0;
+
+    uint64_t asmRc = RawrNativeAssembleSourceBuffer(
+        asmSourceUtf8,
+        asmLen,
+        codeBuf,
+        sizeof(codeBuf),
+        &codeBytes);
+
+    if (asmRc != 0 || codeBytes == 0 || codeBytes > sizeof(codeBuf)) {
+        return static_cast<int>(asmRc);
+    }
+
+    // Stage 2: Emit COFF object from machine code
+    alignas(16) uint8_t coffBuf[256 * 1024] = {};   // 256 KiB
+    uint64_t coffBytes = 0;
+
+    int32_t coffRc = RawrCoff_BuildMinimalObject(
+        codeBuf,
+        codeBytes,
+        coffBuf,
+        sizeof(coffBuf),
+        &coffBytes);
+
+    if (coffRc != 0 || coffBytes == 0 || coffBytes > sizeof(coffBuf)) {
+        return coffRc;
+    }
+
+    // Stage 3: Emit PE32+ executable from COFF object
+    alignas(16) uint8_t peBuf[256 * 1024] = {};   // 256 KiB
+    uint64_t peBytes = 0;
+
+    int32_t peRc = RawrPe_BuildExe64(
+        coffBuf,
+        coffBytes,
+        peBuf,
+        sizeof(peBuf),
+        &peBytes);
+
+    if (peRc != 0 || peBytes == 0 || peBytes > sizeof(peBuf)) {
+        return peRc;
+    }
+
+    // Copy the PE32+ image into the caller's output buffer
+    if (peBytes > outImageCap) {
+        return -2; // output buffer too small
+    }
+
+    std::memcpy(outImageBuf, peBuf, static_cast<size_t>(peBytes));
+    *outImageWritten = static_cast<size_t>(peBytes);
+
+    return 0;
+}
+
+=== 4. Win32IDE_CompilerPanel.cpp (FULL) ===
+// Win32IDE_CompilerPanel.cpp â€” LIVE COMPILER OUTPUT DISPLAY (Batch 4 P08)
+// Shows real-time compiler/dumpbin output and drives the native MASM64
+// COFF/PE32+ emission pipeline directly in-process â€” zero external shell-outs.
+#include "Win32IDE.h"
+#include <windows.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+extern "C" {
+    // Pure x64 MASM64 native toolchain - Zero CRT, zero external shell-outs
+    // Produced by rawr_native_toolchain_unified.asm
+    uint64_t RawrNativeAssembleSourceBuffer(
+        const char* srcUtf8,
+        uint64_t srcLen,
+        uint8_t* outCodeBuf,
+        uint64_t outCodeCap,
+        uint64_t* outCodeBytes);
+
+    int32_t RawrCoff_BuildMinimalObject(
+        const uint8_t* codeBuf,
+        uint64_t codeBytes,
+        uint8_t* outCoffBuf,
+        uint64_t outCoffCap,
+        uint64_t* outCoffBytes);
+
+    int32_t RawrPe_BuildExe64(
+        const uint8_t* codeBuf,
+        uint64_t codeBytes,
+        uint8_t* outPeBuf,
+        uint64_t outPeCap,
+        uint64_t* outPeBytes);
+}
+
+namespace rawr::ide {
+
+struct NativeCompileResult {
+    bool success;
+    size_t pe_bytes;
+    std::wstring diagnostic;
+};
+
+static bool WriteBufferToFile(const std::wstring& path, const uint8_t* data, size_t size) {
+    HANDLE hFile = CreateFileW(
+        path.c_str(),
+        GENERIC_WRITE,
+        0,
+        nullptr,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+
+    DWORD totalWritten = 0;
+    while (totalWritten < static_cast<DWORD>(size)) {
+        DWORD chunk = 0;
+        if (!WriteFile(hFile, data + totalWritten, static_cast<DWORD>(size) - totalWritten, &chunk, nullptr)) {
+            CloseHandle(hFile);
+            return false;
+        }
+        totalWritten += chunk;
+    }
+
+    FlushFileBuffers(hFile);
+    CloseHandle(hFile);
+    return true;
+}
+
+static void AppendCompilerLog(HWND hLogEdit, const std::wstring& line) {
+    if (!hLogEdit || !IsWindow(hLogEdit)) return;
+    int len = GetWindowTextLengthW(hLogEdit);
+    SendMessageW(hLogEdit, EM_SETSEL, static_cast<WPARAM>(len), static_cast<LPARAM>(len));
+    std::wstring formatted = line + L"\r\n";
+    SendMessageW(hLogEdit, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(formatted.c_str()));
+}
+
+// Single-pass, zero-intermediate-copy native build directly from active editor HWND
+NativeCompileResult InvokeNativeCompilerPipeline(
+    HWND hwndEditor,
+    const std::wstring& outputDir,
+    const std::wstring& moduleBaseName)
+{
+    NativeCompileResult res{false, 0, L""};
+    AppendCompilerLog(hwndEditor ? hwndEditor : nullptr, L"[NativeMASM] Starting in-process x64 assembly & PE32+ emission...");
+
+    if (!hwndEditor || !IsWindow(hwndEditor)) {
+        res.diagnostic = L"[NativeMASM][ERROR] No active editor HWND.";
+        return res;
+    }
+
+    // Read active editor buffer directly (single copy, no intermediate .obj)
+    int textLen = GetWindowTextLengthA(hwndEditor);
+    if (textLen <= 0) {
+        res.diagnostic = L"[NativeMASM][ERROR] Active editor buffer is empty.";
+        return res;
+    }
+
+    std::string srcBuf(static_cast<size_t>(textLen) + 1, '\0');
+    int copied = GetWindowTextA(hwndEditor, srcBuf.data(), textLen + 1);
+    if (copied <= 0) {
+        res.diagnostic = L"[NativeMASM][ERROR] Failed reading editor buffer.";
+        return res;
+    }
+
+    // Single-pass, zero-stub native build pipeline:
+    //   Stage 1: Assemble source text -> machine code buffer (RawrNativeAssembleSourceBuffer)
+    //   Stage 2: Emit AMD64 COFF object (RawrCoff_BuildMinimalObject)
+    //   Stage 3: Emit Windows PE32+ executable (RawrPe_BuildExe64)
+    // Zero external shell-outs, zero synthetic stubs.
+    alignas(16) uint8_t codeBuf[1024 * 1024] = {};   // 1 MiB code assembly buffer
+    uint64_t codeBytes = 0;
+
+    int32_t asmRc = RawrNativeAssembleSourceBuffer(
+        srcBuf.data(),
+        static_cast<uint64_t>(copied),
+        codeBuf,
+        sizeof(codeBuf),
+        &codeBytes);
+
+    if (asmRc != 0 || codeBytes == 0 || codeBytes > sizeof(codeBuf)) {
+        res.diagnostic = L"[NativeMASM] ERROR: Assembly failed (rc=" + std::to_wstring(asmRc) +
+                         L", bytes=" + std::to_wstring(codeBytes) + L")\r\n";
+        AppendCompilerLog(nullptr, res.diagnostic);
+        return res;
+    }
+
+    // Stage 2: Emit COFF object from machine code
+    alignas(16) uint8_t coffBuf[256 * 1024] = {};   // 256 KiB COFF buffer
+    uint64_t coffBytes = 0;
+
+    int32_t coffRc = RawrCoff_BuildMinimalObject(
+        codeBuf,
+        codeBytes,
+        coffBuf,
+        sizeof(coffBuf),
+        &coffBytes);
+
+    if (coffRc != 0 || coffBytes == 0 || coffBytes > sizeof(coffBuf)) {
+        res.diagnostic = L"[NativeMASM] ERROR: COFF emit failed (rc=" + std::to_wstring(coffRc) +
+                         L", bytes=" + std::to_wstring(coffBytes) + L")\r\n";
+        AppendCompilerLog(nullptr, res.diagnostic);
+        return res;
+    }
+
+    // Stage 3: Emit PE32+ executable from COFF object
+    alignas(16) uint8_t peBuf[256 * 1024] = {};   // 256 KiB PE32+ buffer
+    uint64_t peBytes = 0;
+
+    int32_t peRc = RawrPe_BuildExe64(
+        coffBuf,
+        coffBytes,
+        peBuf,
+        sizeof(peBuf),
+        &peBytes);
+
+    if (peRc != 0 || peBytes == 0 || peBytes > sizeof(peBuf)) {
+        res.diagnostic = L"[NativeMASM] ERROR: PE32+ emit failed (rc=" + std::to_wstring(peRc) +
+                         L", bytes=" + std::to_wstring(peBytes) + L")\r\n";
+        AppendCompilerLog(nullptr, res.diagnostic);
+        return res;
+    }
+
+    res.pe_bytes = static_cast<size_t>(peBytes);
+
+    // Write PE32+ executable to disk
+    CreateDirectoryW(outputDir.c_str(), nullptr);
+    std::wstring exePath = outputDir + L"\\" + moduleBaseName + L".exe";
+
+    if (!WriteBufferToFile(exePath, peBuf, res.pe_bytes)) {
+        res.diagnostic = L"[NativeMASM][ERROR] Failed writing PE32+ binary: " + exePath;
+        return res;
+    }
+
+    wchar_t summary[512]{};
+    std::swprintf(
+        summary,
+        512,
+        L"[NativeMASM][PASS] Emitted %zuB PE32+ executable -> %s",
+        res.pe_bytes,
+        exePath.c_str());
+
+    res.success = true;
+    res.diagnostic = summary;
+    AppendCompilerLog(nullptr, res.diagnostic);
+    return res;
+}
+
+// Command handler wired to Win32IDE WM_COMMAND Build trigger
+extern "C" void Win32IDE_OnNativeBuildCommand(HWND hMainWnd, HWND hCompilerLogEdit) {
+    wchar_t cwd[MAX_PATH]{};
+    GetCurrentDirectoryW(MAX_PATH, cwd);
+    std::wstring outDir = std::wstring(cwd) + L"\\build\\native_out";
+
+    HWND hEditor = hMainWnd ? GetDlgItem(hMainWnd, 1001) : nullptr; // Editor edit control ID
+    NativeCompileResult r = InvokeNativeCompilerPipeline(
+        hEditor,
+        outDir,
+        L"rawr_native_smoke");
+
+    if (!r.success && hMainWnd) {
+        MessageBoxW(hMainWnd, r.diagnostic.c_str(), L"RawrXD Native Compiler Error", MB_ICONERROR | MB_OK);
+    } else if (hCompilerLogEdit && IsWindow(hCompilerLogEdit)) {
+        AppendCompilerLog(hCompilerLogEdit, r.diagnostic);
+    }
+}
+
+} // namespace rawr::ide
+
+void Win32IDE::ShowCompilerOutput() {
+    if (!m_hwndTerminal) return;
+
+    SetWindowTextA(m_hwndTerminal, "");
+
+    std::string activeFile = getCurrentFilePath();
+    if (activeFile.empty()) {
+        AppendTerminalText("âŒ No file open\r\n");
+        return;
+    }
+
+    AppendTerminalText("â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\r\n");
+    AppendTerminalText("  FORTRESS COMPILER - LIVE OUTPUT\r\n");
+    AppendTerminalText("â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\r\n\r\n");
+
+    bool is_asm = (activeFile.rfind(".asm") == activeFile.length() - 4);
+    bool is_cpp = (activeFile.rfind(".cpp") == activeFile.length() - 4) ||
+                  (activeFile.rfind(".c") == activeFile.length() - 2);
+
+    if (is_asm) {
+        AppendTerminalText("ðŸ”¨ Native MASM64 Assembler Starting...\r\n");
+        AppendTerminalText("File: " + activeFile + "\r\n\r\n");
+        AppendTerminalText("Using in-process B288_AssembleAndBuildPe64 pipeline.\r\n\r\n");
+    } else if (is_cpp) {
+        AppendTerminalText("ðŸ”¨ C++ Compilation Starting...\r\n");
+        AppendTerminalText("File: " + activeFile + "\r\n\r\n");
+    }
+
+    AppendTerminalText("Compiler output displayed in terminal panel.\r\n");
+    AppendTerminalText("Click on error lines to navigate to source.\r\n");
+}
+
+void Win32IDE::navigateToError(const std::string& file, int line) {
+    appendToOutput("[Compiler] Navigate to: " + file + ":" + std::to_string(line) + "\n", "Output", OutputSeverity::Info);
+}
+
+=== 5. Win32IDE_lifecycle.cpp (WM_COMMAND & EDITOR ACCESSOR) ===
+
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:673:            return DefWindowProcA(hwnd, uMsg, wParam, lParam);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:674:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:675:        case WM_APP + 201: {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:676:            // C1 acceptance marshal (diagnostic-only): one 
+in-thread BM_CLICK on
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:677:            // the production Send button. No WM_COMMAND, no 
+HandleCopilotSend.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:678:            std::fprintf(stderr, "[ROOT_MARSHAL_ENTRY] hwnd=%p 
+msg=0x%04x\n",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:679:                         (void*)hwnd, (unsigned)uMsg);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:680:            std::fflush(stderr);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:681:            std::fprintf(stderr, "[ROOT_MARSHAL_CASE] hwnd=%p\n", 
+(void*)hwnd);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:682:            std::fflush(stderr);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:683:            extern void RunInProcClickDiag();
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:684:            RunInProcClickDiag();
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:685:            return 0;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1060:            }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1061:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1062:            return DefWindowProcA(hwnd, uMsg, wParam, lParam);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1063:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1064:        case WM_COMMAND:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1065:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1066:            if (ide) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1067:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1068:                // The dedicated PowerShell edit control emits 
+EN_CHANGE and
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1069:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1070:                // EN_UPDATE notifications through the main 
+window.  They are
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1071:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1072:                // input notifications, never menu/command IDs; 
+consuming them
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1090:                }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1091:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1092:                const int command = 
+static_cast<int>(LOWORD(wParam));
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1093:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1094:                ExecTrace("WM_COMMAND hwnd=%p id=%d code=%u 
+lparam=%p expectExec=%p",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1095:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1096:                          (void*)hwnd, command, 
+(unsigned)HIWORD(wParam),
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1097:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1098:                          (void*)lParam, 
+(void*)ide->m_hwndPanelTerminalExecute);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1099:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1100:                // Execute on the docked Terminal panel. The 
+control id comes from
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1101:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1102:                // Win32IDE.h (single declaration shared with the 
+creation site) and
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1120:                    char text[8192]{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1121:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1122:                    if (ide->m_hwndPanelTerminalInput) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1123:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1124:                        
+GetWindowTextA(ide->m_hwndPanelTerminalInput, text,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1125:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1126:                                       
+static_cast<int>(sizeof(text)));
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1127:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1128:                        ExecTrace("EXECUTE id_match=%d 
+sender_match=%d input_len=%d",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1129:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1130:                                  command == 
+IDC_PANEL_TERMINAL_EXECUTE ? 1 : 0,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1131:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1132:                                  reinterpret_cast<HWND>(lParam) 
+==
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1238:                    if (action == 2 && pane->input) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1239:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1240:                        char text[8192]{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1241:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1242:                        GetWindowTextA(pane->input, text, 
+static_cast<int>(sizeof(text)));
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1243:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1244:                        if (text[0] && pane->manager) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1245:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1246:                            // Reuse the established command path 
+so chat-mode,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1247:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1248:                            // terminal routing and output-thread 
+ownership remain
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1249:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1250:                            // identical to the legacy command 
+box.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1514:                        nmhdr->code == LVN_ITEMACTIVATE)) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1515:                const auto* activation =
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1516:                    reinterpret_cast<const 
+NMITEMACTIVATE*>(lParam);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1517:                if (activation && activation->iItem >= 0) {
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1518:                    PostMessageW(hwnd, WM_COMMAND, 1400,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1519:                                 (LPARAM)activation->iItem);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1520:                }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1521:            } else if (nmhdr->idFrom == kPanelProblemsListId &&
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1522:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1523:                       (nmhdr->code == NM_DBLCLK || nmhdr->code 
+== NM_CLICK ||
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1524:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1525:                        nmhdr->code == LVN_ITEMACTIVATE)) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1526:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1527:                // Resolve row, then PostMessage WM_COMMAND 1399 
+? goToProblem.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1528:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1529:                // Never call goToProblem inline from WM_NOTIFY 
+(0xC000041D).
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1530:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1531:                int idx = -1;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1532:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1533:                if (nmhdr->code == LVN_ITEMACTIVATE || 
+nmhdr->code == NM_DBLCLK ||
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1534:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1535:                    nmhdr->code == NM_CLICK) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1581:                }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1582:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1583:                if (idx >= 0 && ide->m_hwndMain) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1584:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1585:                    PostMessageA(ide->m_hwndMain, WM_COMMAND,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1586:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1587:                                 MAKEWPARAM(1399, 0),
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1588:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1589:                                 static_cast<LPARAM>(idx));
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1590:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1591:                }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1592:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:1593:            } else if (nmhdr->idFrom == IDC_FILE_EXPLORER &&
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2211:            [](HWND control, UINT message, WPARAM wp, LPARAM lp,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2212:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2213:               UINT_PTR, DWORD_PTR) -> LRESULT {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2214:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2215:                if (message == WM_COMMAND) return 
+SendMessageA(GetParent(control), message, wp, lp);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2216:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2217:                if (message == WM_ERASEBKGND) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2218:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2219:                    HDC hdc = reinterpret_cast<HDC>(wp);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2220:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2221:                    RECT rc{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2222:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2223:                    GetClientRect(control, &rc);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2265:                    if (item->CtlID == IDC_TITLE_TEXT) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2266:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2267:                        char title[512]{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2268:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2269:                        GetWindowTextA(item->hwndItem, title,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2270:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2271:                                       
+static_cast<int>(sizeof(title)));
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2272:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2273:                        DrawTextA(item->hDC, title, -1, 
+&item->rcItem,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2274:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2275:                                  DT_CENTER | DT_VCENTER | 
+DT_SINGLELINE | DT_NOPREFIX);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2276:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2277:                    } else if (item->CtlID == IDC_BTN_SETTINGS) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2319:    const SUBCLASSPROC forwardPaneNotifications =
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2320:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2321:        [](HWND pane, UINT message, WPARAM wp, LPARAM lp, 
+UINT_PTR, DWORD_PTR) -> LRESULT {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2322:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2323:            if (message == WM_COMMAND || message == WM_NOTIFY) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2324:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2325:                return SendMessageA(GetParent(pane), message, wp, 
+lp);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2326:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2327:            }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2328:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2329:            return DefSubclassProc(pane, message, wp, lp);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2330:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2331:        };
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2488:    if (id == 1204 && codeNotify == BN_CLICKED) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2489:        std::fprintf(stderr, "[SEND_CLICK] send button reached 
+the central dispatcher\n");
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2490:        std::fflush(stderr);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2491:    }
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2492:    // Synthetic cross-process WM_COMMAND probes have no 
+originating control.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2493:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2494:    // Keep diagnostic/debug probes side-effect free; real 
+menu/button paths
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2495:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2496:    // carry a command source and continue through the normal 
+router.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2497:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2498:    if (hwndCtl == nullptr && codeNotify == 0 &&
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2499:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2500:        (id >= 2100 && id <= 2108 || id == 4001 ||
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2508:        return;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2509:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2510:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2511:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2512:    // A null-control WM_COMMAND is a synthetic menu/probe 
+dispatch.  Sidebar
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2513:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2514:    // visibility changes synchronously resize and repaint a 
+large HWND tree;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2515:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2516:    // do not perform that re-entrant operation without an 
+originating menu or
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2517:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2518:    // button event.  Real activity-bar/menu events carry a 
+control or are
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2519:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2520:    // routed through routeCommand with their normal command 
+source.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2521:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2522:    if (id == IDM_VIEW_SIDEBAR && hwndCtl == nullptr && 
+codeNotify == 0) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2523:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2524:        appendToOutput("Sidebar command deferred (synthetic 
+WM_COMMAND)\n",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2525:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2526:                       "Output", OutputSeverity::Info);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2527:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2528:        return;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2529:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2530:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2531:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2532:    if (id >= IDC_ACTBAR_EXPLORER && id <= IDC_ACTBAR_ACCOUNTS &&
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2572:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2573:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2574:    // Match Send/Clear/Stop by control HWND or by dialog ID so 
+cross-process
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2575:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2576:    // BM_CLICK / synthetic WM_COMMAND (lParam may be null) still 
+reach the
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2577:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2578:    // same HandleCopilotSend path as a real button press.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2579:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2580:    // Agent mode: route to AgenticLoopBridge 
+(chat→AgentSession→tools), not
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2581:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2582:    // Copilot text-only inference.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2583:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2584:    if (codeNotify == BN_CLICKED &&
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2592:        sprintf_s(line,
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2593:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2594:            "INPUT_EVENT source=button kind=BUTTON_CLICK "
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2595:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2596:            "path=WM_COMMAND_BN_CLICKED hwnd=0x%p session=%d 
+pane=copilot_sidebar",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2597:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2598:            static_cast<void*>(hwndCtl ? hwndCtl : 
+m_hwndCopilotSendBtn), sid);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2599:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2600:        WriteInputEventEvidence(line);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2601:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2602:        if (isAgentModeActive()) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2603:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:2604:            WriteInputEventEvidence(
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3160:    if (id == 9612 || id == IDM_AGENT_SHELL_CANCEL_PROBE) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3161:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3162:        // C34: product shell tool + cancel � run a bounded cmd 
+echo then cancel agent loop.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3163:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3164:        // Never SendMessage cancel here (nested WM_COMMAND 
+deadlock on UI thread).
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3165:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3166:        char outPath[MAX_PATH]{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3167:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3168:        sprintf_s(outPath, 
+"F:\\rawrxd\\evidence\\TOP25_C34_SHELL_OUT.txt");
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3169:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3170:        DeleteFileA(outPath);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3171:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3172:        STARTUPINFOA si{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3240:        }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3241:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3242:        if (m_hwndMain && IsWindow(m_hwndMain)) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3243:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3244:            PostMessage(m_hwndMain, WM_COMMAND, 
+MAKEWPARAM(IDM_AGENTIC_LOOP_CANCEL, 0), 0);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3245:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3246:            PostMessage(m_hwndMain, WM_COMMAND, 
+MAKEWPARAM(IDM_AGENT_STOP, 0), 0);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3247:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3248:        }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3249:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3250:        return;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3251:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3252:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3253:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3254:    if (id == 9613 || id == IDM_GHOSTTEXT_RACE_PROBE) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3759:        // C21: cancel must not kill the IDE process.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3760:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3761:        if (m_hwndMain && IsWindow(m_hwndMain)) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3762:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3763:            PostMessage(m_hwndMain, WM_COMMAND, 
+MAKEWPARAM(IDM_AGENTIC_LOOP_CANCEL, 0), 0);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3764:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3765:            PostMessage(m_hwndMain, WM_COMMAND, 
+MAKEWPARAM(IDM_AGENT_STOP, 0), 0);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3766:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3767:        }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3768:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3769:        const int alive = (m_hwndMain && IsWindow(m_hwndMain)) ? 
+1 : 0;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3770:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3771:        {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3772:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:3773:            FILE* f = nullptr;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4757:        int started = 0;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4758:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4759:        if (panel) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4760:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4761:            PostMessageW(panel, WM_COMMAND, MAKEWPARAM(1, 0), 0);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4762:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4763:            const DWORD deadline = GetTickCount() + 2000;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4764:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4765:            while (GetTickCount() < deadline && !started) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4766:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4767:                MSG msg{};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4768:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4769:                while (PeekMessageA(&msg, nullptr, 0, 0, 
+PM_REMOVE)) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4777:                HWND status = FindWindowExW(panel, nullptr, 
+L"STATIC", nullptr);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4778:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4779:                wchar_t st[256] = {};
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4780:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4781:                if (status) GetWindowTextW(status, st, 256);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4782:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4783:                if (wcsstr(st, L"Server running") != nullptr) 
+started = 1;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4784:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4785:                else Sleep(40);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4786:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4787:            }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4788:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4789:            PostMessageW(panel, WM_COMMAND, MAKEWPARAM(2, 0), 0);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4790:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4791:        }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4792:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4793:        {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4794:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4795:            FILE* f = nullptr;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4796:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4797:            if (fopen_s(&f, 
+"F:\\rawrxd\\evidence\\TOP25_C46_COLLAB.log",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4959:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4960:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4961:    // Panel tab strip / Problems list BEFORE hwndCtl 
+early-return.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4962:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4963:    // Harness posts WM_COMMAND 1301 with lParam=tabs HWND; prior 
+path hit
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4964:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4965:    // default:return inside the hwndCtl BN_CLICKED switch and 
+never showed
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4966:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4967:    // Problems/Debug/Terminal/Output bodies (P07 ABSENT/HIDDEN).
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4968:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4969:    if (id == kPanelTabsId) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4970:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:4971:        if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5005:            std::ofstream 
+crumb("F:\\rawrxd\\evidence\\B12_NAVIGATE_LATEST.log",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5006:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5007:                                std::ios::trunc);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5008:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5009:            if (crumb) crumb << "wm_command_1312=1 idx=" << idx 
+<< "\n";
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5010:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5011:        }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5012:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5013:        if (idx >= 0) goToProblem(idx);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5014:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5015:        return;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5016:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5017:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5027:            std::ofstream 
+crumb("F:\\rawrxd\\evidence\\B12_NAVIGATE_LATEST.log",
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5028:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5029:                                std::ios::trunc);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5030:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5031:            if (crumb) crumb << "wm_command_1399=1 idx=" << idx 
+<< "\n";
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5032:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5033:        }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5034:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5035:        goToProblem(idx);
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5036:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5037:        return;
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5038:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5039:    }
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5179:        // queues that can wedge WM_CLOSE (harness S13). Real 
+clicks (lParam
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5180:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5181:        // control HWND / non-SendMessage) still execute below.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5182:
+> F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5183:        // Cross-process acceptance probes send a synthetic 
+WM_COMMAND with a
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5184:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5185:        // null control HWND.  It must never enter debugger state 
+transitions:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5186:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5187:        // without a real originating control there is no valid 
+debugger
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5188:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5189:        // session or command context to act on.
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5190:
+  F:\rawrxd\src\win32app\Win32IDE_lifecycle.cpp:5191:        if (InSendMessage() || hwndCtl == nullptr) {
+
+
+

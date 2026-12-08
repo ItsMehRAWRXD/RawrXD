@@ -1,0 +1,93 @@
+﻿Microsoft (R) COFF/PE Dumper Version 14.44.35228.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file F:\rawrxd\_phase2_isolated_20261207_232404\obj\genesis_exec_graph.obj
+
+File Type: COFF OBJECT
+
+COFF SYMBOL TABLE
+000 0103899C ABS    notype       Static       | @comp.id
+001 00000010 ABS    notype       Static       | @feat.00
+002 00000000 SECT1  notype       Static       | .text$mn
+    Section length  58F, #relocs    0, #linenums    0, checksum        0
+004 00000000 SECT2  notype       Static       | .data
+    Section length    0, #relocs    0, #linenums    0, checksum        0
+006 00000000 SECT3  notype       Static       | .rdata
+    Section length    0, #relocs    0, #linenums    0, checksum        0
+008 00000000 SECT4  notype       Static       | .pdata
+    Section length   3C, #relocs    F, #linenums    0, checksum        0
+00A 00000000 SECT5  notype       Static       | .xdata
+    Section length   38, #relocs    0, #linenums    0, checksum        0
+00C 00000000 SECT6  notype       Static       | .debug$S
+    Section length 13E8, #relocs   70, #linenums    0, checksum        0
+00E 00000000 SECT7  notype       Static       | .debug$T
+    Section length  13C, #relocs    0, #linenums    0, checksum        0
+010 00000000 SECT1  notype ()    External     | ParseNextToken
+011 00000000 SECT5  notype       Static       | $xdatasym
+012 00000066 SECT1  notype ()    External     | ParseOperandClean
+013 00000140 SECT1  notype ()    External     | ClassifyOpcode
+014 000001ED SECT1  notype ()    External     | FormatInt64
+015 0000025C SECT1  notype ()    External     | GenesisCompileAndRun
+016 00000000 SECT1  notype       Static       | $$000000
+017 00000217 SECT1  notype       Label        | @@conv_loop
+018 0000023A SECT1  notype       Label        | @@copy_out
+019 00000252 SECT1  notype       Label        | @@fmt_err
+01A 00000013 SECT1  notype       Label        | @@skip_ws
+01B 0000002B SECT1  notype       Label        | @@adv_ws
+01C 00000030 SECT1  notype       Label        | @@tok_begin
+01D 0000003A SECT1  notype       Label        | @@tok_scan
+01E 00000055 SECT1  notype       Label        | @@tok_end
+01F 00000062 SECT1  notype       Label        | @@eof
+020 00000155 SECT1  notype       Label        | @@len3
+021 00000187 SECT1  notype       Label        | @@len4
+022 00000198 SECT1  notype       Label        | @@len9
+023 000001BA SECT1  notype       Label        | @@unk
+024 000001BD SECT1  notype       Label        | @@op_set
+025 000001C3 SECT1  notype       Label        | @@op_add
+026 000001C9 SECT1  notype       Label        | @@op_sub
+027 000001CF SECT1  notype       Label        | @@op_mul
+028 000001D5 SECT1  notype       Label        | @@op_div
+029 000001DB SECT1  notype       Label        | @@op_aeq
+02A 000001E1 SECT1  notype       Label        | @@op_agt
+02B 000001E7 SECT1  notype       Label        | @@op_emit
+02C 000002BD SECT1  notype       Label        | @@compile_loop
+02D 00000411 SECT1  notype       Label        | @@op2_reg
+02E 00000427 SECT1  notype       Label        | @@node_committed
+02F 0000042F SECT1  notype       Label        | @@phase2_execute
+030 00000448 SECT1  notype       Label        | @@exec_loop
+031 000004A5 SECT1  notype       Label        | @@ex_set
+032 000004B2 SECT1  notype       Label        | @@ex_add
+033 000004C6 SECT1  notype       Label        | @@ex_sub
+034 000004DA SECT1  notype       Label        | @@ex_mul
+035 000004EF SECT1  notype       Label        | @@ex_div
+036 00000511 SECT1  notype       Label        | @@do_idiv
+037 0000051C SECT1  notype       Label        | @@ex_aeq
+038 00000528 SECT1  notype       Label        | @@ex_agt
+039 00000534 SECT1  notype       Label        | @@ex_emit
+03A 0000053E SECT1  notype       Label        | @@node_verified
+03B 0000054D SECT1  notype       Label        | @@phase3_emit
+03C 0000056A SECT1  notype       Label        | @@fail_silent
+03D 00000579 SECT1  notype       Label        | @@ret_zero
+03E 0000057B SECT1  notype       Label        | @@exit
+03F 000000B9 SECT1  notype       Label        | @@poc_reg_ok
+040 000000CF SECT1  notype       Label        | @@poc_int
+041 000000F6 SECT1  notype       Label        | @@poc_plus
+042 000000FF SECT1  notype       Label        | @@poc_dig
+043 00000104 SECT1  notype       Label        | @@poc_loop
+044 00000128 SECT1  notype       Label        | @@poc_sign
+045 00000131 SECT1  notype       Label        | @@poc_store
+046 0000013B SECT1  notype       Label        | @@poc_err
+047 0000013D SECT1  notype       Label        | @@poc_exit
+
+String Table Size = 0x1AA bytes
+
+  Summary
+
+           0 .data
+        13E8 .debug$S
+         13C .debug$T
+          3C .pdata
+           0 .rdata
+         58F .text$mn
+          38 .xdata

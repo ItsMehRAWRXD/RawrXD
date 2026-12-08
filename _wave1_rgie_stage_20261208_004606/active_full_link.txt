@@ -1,0 +1,10 @@
+rgie_full_cert.cpp
+active_rgie_full.lib(rgie_tokenizer.obj) : error LNK2019: unresolved external symbol GenesisIntern referenced in function rgie_tokenize_buffer
+active_rgie_full.lib(rgie_graph.obj) : error LNK2019: unresolved external symbol GenesisLearn referenced in function rgie_graph_upsert_edge
+active_rgie_full.lib(rgie_inference.obj) : error LNK2019: unresolved external symbol GenesisGenerate referenced in function rgie_infer_step
+active_rgie_full.lib(rgie_generate.obj) : error LNK2001: unresolved external symbol GenesisGenerate
+active_rgie_full.lib(rgie_math.obj) : error LNK2019: unresolved external symbol GenesisArithmetic referenced in function rgie_math_eval
+active_rgie_full.lib(rgie_planner.obj) : error LNK2019: unresolved external symbol GenesisPlan referenced in function rgie_plan_path
+active_rgie_full.lib(rgie_verify.obj) : error LNK2019: unresolved external symbol GenesisVerify referenced in function rgie_verify_state
+active_rgie_full.lib(rgie_demo.obj) : error LNK2001: unresolved external symbol GenesisVerify
+F:\rawrxd\_wave1_rgie_stage_20261208_004606\active_full_cert.exe : fatal error LNK1120: 6 unresolved externals

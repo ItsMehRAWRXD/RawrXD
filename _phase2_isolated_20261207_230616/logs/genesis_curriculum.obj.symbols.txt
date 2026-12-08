@@ -1,0 +1,125 @@
+﻿Microsoft (R) COFF/PE Dumper Version 14.44.35228.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file F:\rawrxd\_phase2_isolated_20261207_230616\obj\genesis_curriculum.obj
+
+File Type: COFF OBJECT
+
+COFF SYMBOL TABLE
+000 0103899C ABS    notype       Static       | @comp.id
+001 00000010 ABS    notype       Static       | @feat.00
+002 00000000 SECT1  notype       Static       | .text$mn
+    Section length  748, #relocs    4, #linenums    0, checksum        0
+004 00000000 SECT2  notype       Static       | .data
+    Section length    0, #relocs    0, #linenums    0, checksum        0
+006 00000000 SECT3  notype       Static       | .rdata
+    Section length    0, #relocs    0, #linenums    0, checksum        0
+008 00000000 SECT4  notype       Static       | .pdata
+    Section length   E4, #relocs   39, #linenums    0, checksum        0
+00A 00000000 SECT5  notype       Static       | .xdata
+    Section length   B8, #relocs    0, #linenums    0, checksum        0
+00C 00000000 SECT6  notype       Static       | .debug$S
+    Section length 1DF4, #relocs   A0, #linenums    0, checksum        0
+00E 00000000 SECT7  notype       Static       | .debug$T
+    Section length  1D4, #relocs    0, #linenums    0, checksum        0
+010 00000000 UNDEF  notype       External     | GenesisDictIntern
+011 00000000 UNDEF  notype       External     | GenesisDictLookup
+012 00000000 UNDEF  notype       External     | GenesisEdgeAdd
+013 00000000 UNDEF  notype       External     | GenesisObserve
+014 00000000 UNDEF  notype       External     | GenesisAim
+015 00000000 UNDEF  notype       External     | GenesisStep
+016 00000000 UNDEF  notype       External     | GenesisTraverseNeighbors
+017 00000000 UNDEF  notype       External     | GenesisCompileAndRun
+018 00000000 SECT1  notype ()    External     | CurryHashWord
+019 00000000 SECT5  notype       Static       | $xdatasym
+01A 0000004A SECT1  notype ()    External     | CurriculumSize
+01B 00000052 SECT1  notype ()    External     | CurriculumInit
+01C 00000088 SECT1  notype ()    External     | CurriculumInternWord
+01D 00000138 SECT1  notype ()    External     | CurriculumConceptId
+01E 00000202 SECT1  notype ()    External     | CurriculumNormalizeUTF8
+01F 000003B7 SECT1  notype ()    External     | CurriculumAssociateConcepts
+020 00000426 SECT1  notype ()    External     | CurriculumObserveText
+021 00000501 SECT1  notype ()    External     | CurriculumPersistState
+022 00000557 SECT1  notype ()    External     | CurriculumRestoreState
+023 000005AB SECT1  notype ()    External     | CurriculumEvidenceLog
+024 000005BC SECT1  notype ()    External     | CurriculumConfidenceScore
+025 000005D9 SECT1  notype ()    External     | CurriculumDetectContradiction
+026 0000060F SECT1  notype ()    External     | CurriculumRankCandidates
+027 00000660 SECT1  notype ()    External     | CurriculumExecuteVerified
+028 000006A3 SECT1  notype ()    External     | CurriculumFeedbackAndCorrection
+029 000006EF SECT1  notype ()    External     | CurriculumGeneralizationTest
+02A 00000732 SECT1  notype ()    External     | CurriculumContextCreate
+02B 0000073D SECT1  notype ()    External     | CurriculumContextDestroy
+02C 00000000 SECT1  notype       Static       | $$000000
+02D 000006D3 SECT1  notype       Label        | @@cf_sat
+02E 000006E7 SECT1  notype       Label        | @@cf_err
+02F 0000007F SECT1  notype       Label        | @@ci_err
+030 00000086 SECT1  notype       Label        | @@ci_exit
+031 00000723 SECT1  notype       Label        | @@cg_err
+032 0000072A SECT1  notype       Label        | @@cg_exit
+033 000005B9 SECT1  notype       Label        | @@cc_err
+034 000005D6 SECT1  notype       Label        | @@cc_err
+035 00000230 SECT1  notype       Label        | @@cu_loop
+036 0000027A SECT1  notype       Label        | @@cu_ascii
+037 00000291 SECT1  notype       Label        | @@cu_2byte
+038 000002D6 SECT1  notype       Label        | @@cu_3byte
+039 0000033B SECT1  notype       Label        | @@cu_4byte
+03A 000003A0 SECT1  notype       Label        | @@cu_done
+03B 000003A8 SECT1  notype       Label        | @@cu_err
+03C 000003AF SECT1  notype       Label        | @@cu_exit
+03D 0000045B SECT1  notype       Label        | @@co_scan
+03E 0000047D SECT1  notype       Label        | @@co_skip
+03F 00000482 SECT1  notype       Label        | @@co_tok
+040 00000485 SECT1  notype       Label        | @@co_tok_end
+041 000004A6 SECT1  notype       Label        | @@co_commit
+042 000004DF SECT1  notype       Label        | @@co_no_prev
+043 000004E7 SECT1  notype       Label        | @@co_done
+044 000004EC SECT1  notype       Label        | @@co_err
+045 000004F3 SECT1  notype       Label        | @@co_exit
+046 00000607 SECT1  notype       Label        | @@cd_err
+047 00000405 SECT1  notype       Label        | @@ca_store
+048 00000412 SECT1  notype       Label        | @@ca_saturated
+049 00000418 SECT1  notype       Label        | @@ca_err
+04A 0000041F SECT1  notype       Label        | @@ca_exit
+04B 00000017 SECT1  notype       Label        | @@h_loop
+04C 00000031 SECT1  notype       Label        | @@h_mix
+04D 0000003D SECT1  notype       Label        | @@h_done
+04E 00000049 SECT1  notype       Label        | @@h_ret
+04F 00000546 SECT1  notype       Label        | @@ps_err
+050 0000054D SECT1  notype       Label        | @@ps_exit
+051 000000CB SECT1  notype       Label        | @@ci_probe
+052 000000F3 SECT1  notype       Label        | @@ci_insert
+053 00000123 SECT1  notype       Label        | @@ci_found
+054 00000127 SECT1  notype       Label        | @@ci_err
+055 0000012E SECT1  notype       Label        | @@ci_exit
+056 00000694 SECT1  notype       Label        | @@ce_err
+057 0000069B SECT1  notype       Label        | @@ce_exit
+058 00000633 SECT1  notype       Label        | @@cr_scan
+059 00000654 SECT1  notype       Label        | @@cr_next
+05A 00000659 SECT1  notype       Label        | @@cr_done
+05B 0000065D SECT1  notype       Label        | @@cr_err
+05C 0000059A SECT1  notype       Label        | @@rs_err
+05D 000005A1 SECT1  notype       Label        | @@rs_exit
+05E 00000174 SECT1  notype       Label        | @@ci_lookup_probe
+05F 0000019E SECT1  notype       Label        | @@ci_lookup_verify
+060 000001B3 SECT1  notype       Label        | @@ci_lookup_byte_loop
+061 000001C7 SECT1  notype       Label        | @@ci_lookup_byte_no_lower
+062 000001D2 SECT1  notype       Label        | @@ci_lookup_byte_done
+063 000001D9 SECT1  notype       Label        | @@ci_lookup_not_match
+064 000001E7 SECT1  notype       Label        | @@ci_lookup_match
+065 000001EB SECT1  notype       Label        | @@ci_not_found
+066 000001F4 SECT1  notype       Label        | @@ci_err
+067 000001FB SECT1  notype       Label        | @@ci_exit
+
+String Table Size = 0x435 bytes
+
+  Summary
+
+           0 .data
+        1DF4 .debug$S
+         1D4 .debug$T
+          E4 .pdata
+           0 .rdata
+         748 .text$mn
+          B8 .xdata

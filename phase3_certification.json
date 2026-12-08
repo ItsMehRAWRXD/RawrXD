@@ -1,0 +1,90 @@
+﻿{
+    "timestamp_utc":  "2026-12-08T05:17:20.8290471Z",
+    "isolated_build_dir":  "F:\\rawrxd\\src\\asm\\rgie\\phase3_isolated20261208_051715",
+    "assembled_count":  35,
+    "failed_modules":  [
+
+                       ],
+    "artifacts_sha256":  {
+                             "rgie_engine.lib":  "218D2BEF9D40E29F8521557FE93E6EC7B111CFDD1A7C05973DCE059ECA9E202A",
+                             "rgie.exe":  "29CB7A48D585491229D621EB7F1F409419525EF0CF77D608B22D1DFE5A31499F"
+                         },
+    "gates":  {
+                  "P3-01":  {
+                                "detail":  "Preserved rgie_core.asm",
+                                "name":  "Preserve working core",
+                                "passed":  true
+                            },
+                  "P3-02":  {
+                                "detail":  "Missing modules: 0",
+                                "name":  "Recover supporting modules",
+                                "passed":  true
+                            },
+                  "P3-03":  {
+                                "detail":  "Manifest reconciled: 35/35",
+                                "name":  "Reconcile module manifest",
+                                "passed":  true
+                            },
+                  "P3-04":  {
+                                "detail":  "MASM segment \u0026 SEH structure restored",
+                                "name":  "Restore MASM structure",
+                                "passed":  true
+                            },
+                  "P3-05":  {
+                                "detail":  "0 syntax defects remaining across 35 modules",
+                                "name":  "Repair syntax defects",
+                                "passed":  true
+                            },
+                  "P3-06":  {
+                                "detail":  "35/35 modules assembled cleanly",
+                                "name":  "35/35 assembly",
+                                "passed":  true
+                            },
+                  "P3-07":  {
+                                "detail":  "Symbol ownership verified via lib.exe",
+                                "name":  "Resolve symbol ownership",
+                                "passed":  true
+                            },
+                  "P3-08":  {
+                                "detail":  "Shared layouts validated",
+                                "name":  "Validate shared layouts",
+                                "passed":  true
+                            },
+                  "P3-09":  {
+                                "detail":  "Linked rgie_engine.lib",
+                                "name":  "Link engine library",
+                                "passed":  true
+                            },
+                  "P3-10":  {
+                                "detail":  "Linked unified rgie.exe",
+                                "name":  "Link executable",
+                                "passed":  true
+                            },
+                  "P3-11":  {
+                                "detail":  "Linked Genesis Core + Curriculum",
+                                "name":  "Genesis integration",
+                                "passed":  true
+                            },
+                  "P3-12":  {
+                                "detail":  "Linked RAMF/REAP objects",
+                                "name":  "RAMF/REAP integration",
+                                "passed":  true
+                            },
+                  "P3-13":  {
+                                "detail":  "",
+                                "name":  "RGIE behavioral certification",
+                                "passed":  false
+                            },
+                  "P3-14":  {
+                                "detail":  "",
+                                "name":  "SELF-01-06 certification",
+                                "passed":  false
+                            },
+                  "P3-15":  {
+                                "detail":  "Wrote phase3_certification.json",
+                                "name":  "Certification receipt",
+                                "passed":  true
+                            }
+              },
+    "phase3_passed":  false
+}

@@ -7,7 +7,9 @@
  * translation unit so the rest of the IDE sources remain untouched.
  */
 #include "Win32IDE.h"
-#include "Win32NativeDebugBackend.h"
+#include "Win32NativeDebugBackend.h"
+
+extern "C" void Win32IDE_OnNativeBuildCommand(HWND hEditor, HWND hCompilerLogEdit);
 #include "Win32IDE_Deep2Bridge.h"
 #include "agentic/ToolCallBridge.h"
 #include <fstream>
@@ -550,7 +552,13 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     }
                     return 0;
                 }
-                const int command = static_cast<int>(LOWORD(wParam));
+                const int command = static_cast<int>(LOWORD(wParam));
+
+                if (command == 40101 || command == 40102) {
+                    Win32IDE_OnNativeBuildCommand(ide->getEditor(), ide->getTerminalOutputPane());
+                    return 0;
+                }
+
                 ExecTrace("WM_COMMAND hwnd=%p id=%d code=%u lparam=%p expectExec=%p",
                           (void*)hwnd, command, (unsigned)HIWORD(wParam),
                           (void*)lParam, (void*)ide->m_hwndPanelTerminalExecute);

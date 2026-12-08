@@ -1,0 +1,4 @@
+path	role	sha256	state
+src/asm/rgie/rgie_core.asm	active repaired source	ED042D3F35AB80411C174A04978149150AFFA5EFBB997640303A10E3EC7EB406	candidate
+src/asm/rgie/_staged_rgie/rgie_core.asm	staged candidate	23FCF05D55B089B76D00775CA2B6704DEA2B54DC0E5205722E7E8AE049163AB4	candidate
+src/asm/rgie/phase3_verified_20261207_185203/src/rgie_core.asm	Phase 3 historical candidate	AE14F94C8997279CFB79E40D68F963E2856C5AD5C15BEC73FC28B1CDE892D503	candidate

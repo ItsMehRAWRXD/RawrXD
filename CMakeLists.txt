@@ -1,7 +1,7 @@
-cmake_minimum_required(VERSION 3.20)
+﻿cmake_minimum_required(VERSION 3.20)
 project(RawrXD-ModelLoader VERSION 1.0.13)
 
-# DEEP2_GPU_CODE31_RESET_001 — inject VK lost / Win32 code 31; assert reset seq.
+# DEEP2_GPU_CODE31_RESET_001 â€” inject VK lost / Win32 code 31; assert reset seq.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_code31_reset_smoke.cpp" AND
    EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
     add_executable(deep2_gpu_code31_reset_smoke
@@ -33,7 +33,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/gpu_code31_reset_probe.cpp" AND
              COMMAND deep2_gpu_code31_pnp_probe)
 endif()
 
-# AGGREGATE_DECODE_E2E_001 — single/multi aggregate decode smokes (Ollama live;
+# AGGREGATE_DECODE_E2E_001 â€” single/multi aggregate decode smokes (Ollama live;
 # Deep2Engine optional via AGGREGATE_DECODE_USE_DEEP2). CERTIFIED=0 PROMOTE=0.
 # Deep2 link applied after deep2_engine_lib (see AGGREGATE_DECODE_DEEP2 block).
 option(AGGREGATE_DECODE_USE_DEEP2
@@ -79,7 +79,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # ============================================================
 enable_language(ASM_MASM)
 set(CMAKE_ASM_MASM_FLAGS "/nologo /W3 /Cx /Zi")
-message(STATUS "Î“Â£Ã´ MASM assembler enabled for custom ZLIB compression")
+set(RAWR_HAS_MASM TRUE)
+message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ MASM assembler enabled for custom ZLIB compression")
 
 # ============================================================
 # 64-BIT ARCHITECTURE ENFORCEMENT
@@ -371,7 +372,7 @@ set(RAWRXD_QT_TARGETS "")
 if(RAWRXD_BUILD_TESTS)
     enable_testing()
     include(CTest)
-    message(STATUS "Î“Â£Ã´ CTest infrastructure enabled - tests will be discoverable")
+    message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ CTest infrastructure enabled - tests will be discoverable")
 endif()
 
 # ZLIB Configuration - optional compression library
@@ -388,7 +389,7 @@ if(ZLIB_FOUND)
 elseif(USE_ZLIB_FETCHCONTENT)
     # Auto-fetch zlib if not found on system
     include(FetchContent)
-    message(STATUS "Î“Ã¤â•£ ZLIB not found - attempting to auto-download from GitHub...")
+    message(STATUS "ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not found - attempting to auto-download from GitHub...")
     
     FetchContent_Declare(zlib
         URL https://github.com/madler/zlib/archive/refs/tags/v1.3.tar.gz
@@ -399,14 +400,14 @@ elseif(USE_ZLIB_FETCHCONTENT)
     set(ZLIB_FOUND TRUE)
     set(HAVE_ZLIB 1)
     set(HAVE_COMPRESSION 1)
-    message(STATUS "Î“Â£Ã´ ZLIB auto-downloaded and built successfully")
+    message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ ZLIB auto-downloaded and built successfully")
 else()
     # Auto-fetch zlib if not found on system (optional - can be enabled with FETCHCONTENT_ZLIB=ON)
     option(FETCHCONTENT_ZLIB "Auto-download and build zlib if not found" OFF)
     
     if(FETCHCONTENT_ZLIB)
         include(FetchContent)
-        message(STATUS "Î“Ã¤â•£ ZLIB not found - attempting to auto-download from GitHub...")
+        message(STATUS "ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not found - attempting to auto-download from GitHub...")
         
         FetchContent_Declare(zlib
             URL https://github.com/madler/zlib/archive/refs/tags/v1.3.tar.gz
@@ -416,9 +417,9 @@ else()
         set(ZLIB_FOUND TRUE)
         set(HAVE_ZLIB 1)
         set(HAVE_COMPRESSION 1)
-        message(STATUS "Î“Â£Ã´ ZLIB auto-downloaded and built successfully")
+        message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ ZLIB auto-downloaded and built successfully")
     else()
-        message(STATUS "Î“Ã¤â•£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)")
+        message(STATUS "ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)")
         message(STATUS "  MASM Compression Engines: BrutalGzip (MASM optimized), Deflate (fallback)")
         message(STATUS "  To use native zlib compression:")
         message(STATUS "    Option 1: vcpkg install zlib:x64-windows")
@@ -678,7 +679,7 @@ endif()
 # ============================================================
 option(ENABLE_CUDA "Enable NVIDIA CUDA support" ON)
 option(ENABLE_HIP "Enable AMD ROCm/HIP support" ON)
-option(ENABLE_VULKAN "Enable Vulkan Compute support" ON)
+# ENABLE_VULKAN defined earlier at line 357 - do not redefine
 
 # Try to find CUDA (NVIDIA)
 if(ENABLE_CUDA)
@@ -816,7 +817,7 @@ if(WIN32)
         message(STATUS "rawrxd_production_hardening EXCLUDED: src/production not present")
     endif()
 
-    # Native Computer Use (Win32 C++20) — new candidate IDE path only.
+    # Native Computer Use (Win32 C++20) â€” new candidate IDE path only.
     if(EXISTS "${CMAKE_SOURCE_DIR}/src/computer_use/CMakeLists.txt")
         add_subdirectory(src/computer_use)
     else()
@@ -824,13 +825,13 @@ if(WIN32)
     endif()
 
     add_subdirectory(src/workflow)
-    # Deep2 AutoTune — native C++20 tuning core (Windows-only, no Qt)
+    # Deep2 AutoTune â€” native C++20 tuning core (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_autotune/CMakeLists.txt")
         add_subdirectory(tools/deep2_autotune)
     else()
         message(STATUS "deep2_autotune EXCLUDED: tools/deep2_autotune/CMakeLists.txt not present")
     endif()
-    # Agent ESP — native C++20 event telemetry (Windows-only, no Qt)
+    # Agent ESP â€” native C++20 event telemetry (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/agent_esp/rawrxd_agent_esp/CMakeLists.txt")
         add_subdirectory(tools/agent_esp/rawrxd_agent_esp)
     else()
@@ -949,7 +950,7 @@ else()
     message(STATUS "deep2_token_profiler EXCLUDED: profiler source or Vulkan SDK not available")
 endif()
 
-# Gate 4 — native forward dispatch audit.
+# Gate 4 â€” native forward dispatch audit.
 #
 # Registered inside the SAME Vulkan guard as deep2_token_profiler, with the same
 # conventions, because this auditor had no CMake target at all: its source exists
@@ -963,11 +964,21 @@ endif()
 # requires the Vulkan SDK include path, and on a machine without it the target
 # must be EXCLUDED with a message rather than silently building a GPU-less
 # auditor and letting a missing Vulkan path look like a certification pass.
+# Reusable reap_weight_eight.obj (ReapWeightProjection) — defined before first use
+# at deep2_parity_trace (line ~968).  Must precede every target that references
+# ${_strata_reap_obj} in its add_executable source list.
+set(_strata_reap_obj "${CMAKE_BINARY_DIR}/strata_reap_obj/reap_weight_eight.obj")
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
+    add_custom_command(OUTPUT ${_strata_reap_obj} COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/strata_reap_obj" COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Cx /W3 /Zi /Fo${_strata_reap_obj} ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm DEPENDS ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm VERBATIM)
+    set_source_files_properties(${_strata_reap_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
     add_executable(deep2_parity_trace
         tools/deep2_parity_trace.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/op_linear.cpp
@@ -986,7 +997,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
 # CMake target and the bat now share ONE definition of the build.
         src/deep2/generic_vulkan_matmul.cpp
 src/deep2/quant_dot_dispatch.cpp
-$<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+$<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -1058,10 +1069,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -1122,7 +1134,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -1174,7 +1186,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_greedy.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -1228,7 +1240,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_generate_verify.cpp")
     endif()
 endif()
 
-# D03-F F05-G3 numerical-summary argmax fixtures (N01–N20).
+# D03-F F05-G3 numerical-summary argmax fixtures (N01â€“N20).
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_summary_fixtures.cpp")
     add_executable(deep2_argmax_summary_fixtures
         tests/deep2_argmax_summary_fixtures.cpp
@@ -1265,7 +1277,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_bench_tps.cpp" AND
         src/deep2/op_gdn.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
@@ -1327,7 +1339,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
@@ -1405,7 +1417,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
@@ -1457,7 +1469,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1508,7 +1520,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1517,6 +1529,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -1533,7 +1546,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -1580,7 +1593,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1589,12 +1602,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
-        src/utils/input_sanitizer.cpp)
+    )
     # Keep the headless bridge linked to exactly one production modifier owner.
     get_target_property(_strata_bridge_sources strata_bridge_acceptance SOURCES)
     set(_strata_modifier_count 0)
@@ -1665,7 +1679,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -1674,12 +1688,12 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
-        src/utils/Diagnostics.cpp
-        src/utils/input_sanitizer.cpp)
+    )
     target_include_directories(deep2_strata_bench PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
@@ -1714,7 +1728,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
@@ -2354,7 +2368,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_enterprise_manifest.cpp")
     message(STATUS "deep2_enterprise_manifest enabled (source-to-parity closure receipt)")
 endif()
 
-# Gate 7 D1 — batched multi-token prefill full-logit parity.
+# Gate 7 D1 â€” batched multi-token prefill full-logit parity.
 # RAWRXD_DEEP2_D1_PREFILL_PARITY verifies Executor::PrefillBatch against the
 # serial ExecuteToken path: full-logit BIT_EXACT over a prefix sweep + causal
 # KV via continued decode. Same source set as deep2_parity_trace so the
@@ -2368,7 +2382,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_d1_prefill_parity.cpp" AND EXISTS "${
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2421,7 +2435,7 @@ else()
     message(STATUS "deep2_d1_prefill_parity EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# Gate 8 — Speculative Verification Benchmark (RAWRXD_DEEP2_SPEC_VERIFY_001).
+# Gate 8 â€” Speculative Verification Benchmark (RAWRXD_DEEP2_SPEC_VERIFY_001).
 #
 # Measures Deep2 native batched speculative verification against the serial
 # greedy decode path on a REAL GGUF, with per-workload (code/prose) acceptance
@@ -2435,7 +2449,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_spec_bench.cpp" AND EXISTS "${CMAKE_S
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2495,21 +2509,21 @@ else()
     message(STATUS "deep2_spec_bench EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# HEXMAG_PARALLEL_WORKTREE_001 — HexMag parallel swarm execution certification.
+# HEXMAG_PARALLEL_WORKTREE_001 â€” HexMag parallel swarm execution certification.
 # Requires MASM (RAWR_HAS_MASM) and HexMag runtime sources.
 # These certification targets use the present runtime/controller/oracle/MASM sources;
 # no hexmag_client translation unit is referenced by the target graph.
-if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_repeat_tuner_cert.cpp" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_RepeatTuner.asm" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_Swarm.asm" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_runtime_controller.cpp" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_control_plane.cpp" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_oracle_binder.cpp")
+if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tuner_cert.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_RepeatTuner.asm" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp")
     # Repeat tuner MASM object library
     add_library(rawrxd_hexmag_repeat OBJECT
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_RepeatTuner.asm
+        ${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_RepeatTuner.asm
     )
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_RepeatTuner.asm
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_RepeatTuner.asm
         PROPERTIES LANGUAGE ASM_MASM)
     # Without LINKER_LANGUAGE CMake resolves the object library's language from
     # the target's first CXX source (none here) and then applies the C++ compile
@@ -2528,12 +2542,12 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexm
 
     # HexMag repeat tuner cert
     add_executable(hexmag_repeat_tuner_cert
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_repeat_tuner_cert.cpp
+        ${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tuner_cert.cpp
         $<TARGET_OBJECTS:rawrxd_hexmag_repeat>
     )
     target_include_directories(hexmag_repeat_tuner_cert PRIVATE
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/agentic
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src
+        ${CMAKE_SOURCE_DIR}/src/agentic
+        ${CMAKE_SOURCE_DIR}/src
     )
     target_compile_definitions(hexmag_repeat_tuner_cert PRIVATE RAWR_HAS_MASM=1)
     if(MSVC)
@@ -2546,18 +2560,18 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexm
 
     # HexMag IDE E2E cert (uses runtime controller, control plane, oracle binder, swarm MASM)
     add_executable(hexmag_ide_e2e_cert
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_ide_e2e_cert.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_runtime_controller.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_control_plane.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_oracle_binder.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_Swarm.asm
+        ${CMAKE_SOURCE_DIR}/tests/hexmag_ide_e2e_cert.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp
+        ${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
         $<TARGET_OBJECTS:rawrxd_hexmag_repeat>
     )
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_Swarm.asm
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
         PROPERTIES LANGUAGE ASM_MASM)
     target_include_directories(hexmag_ide_e2e_cert PRIVATE
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/agentic
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/agentic
         ${CMAKE_SOURCE_DIR}/include
     )
     target_compile_definitions(hexmag_ide_e2e_cert PRIVATE RAWR_HAS_MASM=1)
@@ -2575,17 +2589,17 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexm
 
     # HexMag runtime controller cert (uses runtime controller, control plane, oracle binder, swarm MASM)
     add_executable(hexmag_runtime_controller_cert
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_runtime_controller_cert.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_runtime_controller.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_control_plane.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/core/hexmag_oracle_binder.cpp
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_Swarm.asm
+        ${CMAKE_SOURCE_DIR}/tests/hexmag_runtime_controller_cert.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp
+        ${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
         $<TARGET_OBJECTS:rawrxd_hexmag_repeat>
     )
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/~dev/rawrxd/src/asm/RawrXD_HexMag_Swarm.asm
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
         PROPERTIES LANGUAGE ASM_MASM)
     target_include_directories(hexmag_runtime_controller_cert PRIVATE
-        ${CMAKE_SOURCE_DIR}/~dev/rawrxd/src
+        ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
     )
     target_compile_definitions(hexmag_runtime_controller_cert PRIVATE RAWR_HAS_MASM=1)
@@ -2603,7 +2617,7 @@ else()
     message(STATUS "HexMag cert targets EXCLUDED: required sources not found")
 endif()
 
-# Gate 11 — Long-Context KV Correctness (DEEP2_CONTEXT_SCALING_001).
+# Gate 11 â€” Long-Context KV Correctness (DEEP2_CONTEXT_SCALING_001).
 # Progress through 4K, 32K, 128K, 512K, and 1M where supported.
 # Verify KV contents, memory residency, position handling, and measured decode scaling.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_context_scaling.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
@@ -2615,7 +2629,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_context_scaling.cpp" AND EXISTS "${CM
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2623,6 +2637,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_context_scaling.cpp" AND EXISTS "${CM
         src/deep2/vulkan_compute.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -2669,7 +2684,7 @@ else()
     message(STATUS "deep2_context_scaling EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# Gate 9 — GGUF Lifecycle Certification (DEEP2_GGUF_LIFECYCLE_001).
+# Gate 9 â€” GGUF Lifecycle Certification (DEEP2_GGUF_LIFECYCLE_001).
 # Tests load, generate, cancel, unload, reload, and corrupted GGUF handling
 # with memory accounting and fail-closed architecture dispatch.
 # Uses the same minimal source set as deep2_spec_bench.
@@ -2681,7 +2696,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -2808,7 +2823,7 @@ else()
     message(STATUS "gpu_quant_dot_realweights EXCLUDED: source or Vulkan SDK unavailable")
 endif()
 
-# Gate 9 — Fused Speculative LM-Head Runtime (DEEP2_SPEC_FUSED_RUNTIME_001).
+# Gate 9 â€” Fused Speculative LM-Head Runtime (DEEP2_SPEC_FUSED_RUNTIME_001).
 # Verifies that DispatchGemvQ4KBatch is reached by the real speculative
 # verification path, with correct per-position logits and measured launch
 # reduction. Uses the same Vulkan guard as deep2_spec_bench.
@@ -2859,7 +2874,7 @@ else()
     message(STATUS "deep2_fused_lmhead_verify EXCLUDED: test source or Vulkan SDK unavailable")
 endif()
 
-# deep2_benchmark — production Deep2Engine benchmark (REAP/Deep2 matrix A–G).
+# deep2_benchmark â€” production Deep2Engine benchmark (REAP/Deep2 matrix Aâ€“G).
 # Drives the REAL engine (no simplified inference): GGUF load, Vulkan device
 # selection, warmup/prefill/decode timing, GPU dispatch + MoE counters, JSON.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
@@ -2871,7 +2886,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/KVCache.cpp
         src/deep2/vulkan_compute.cpp
-        # MoE timing counters (Deep2Bench_Moe* accessors) — standalone, no ggml.
+        # MoE timing counters (Deep2Bench_Moe* accessors) â€” standalone, no ggml.
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/gguf_loader.cpp
@@ -2911,7 +2926,7 @@ else()
     message(STATUS "deep2_benchmark EXCLUDED: source or Vulkan SDK unavailable")
 endif()
 
-# RAWRXD_POLYMORPHIC_NATIVE_EXECUTION_005 — native blackboard acceptance (Deep2).
+# RAWRXD_POLYMORPHIC_NATIVE_EXECUTION_005 â€” native blackboard acceptance (Deep2).
 if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" AND Vulkan_FOUND AND
    _rawrxd_vk_sdk_inc)
     add_executable(deep2_blackboard_native
@@ -2957,7 +2972,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" A
     message(STATUS "deep2_blackboard_native enabled (native polymorphic blackboard; Deep2Engine)")
 endif()
 
-# Gate 10 — Q6_K Row-Level Differential Test
+# Gate 10 â€” Q6_K Row-Level Differential Test
 # Verifies Q6_K GEMV kernel produces identical results for direct call vs row-sliced call
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/q6k_row_differential_test.cpp")
     add_executable(q6k_row_differential_test
@@ -3032,10 +3047,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/deep2/op_gdn.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -3044,7 +3060,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/input_sanitizer.cpp
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
-        # Cloud API client (Qt-free, WinHTTP native) — required by
+        # Cloud API client (Qt-free, WinHTTP native) â€” required by
         # tools/deep2_agentic_loop.cpp CloudApiClient path (LNK2019 if omitted).
         src/universal_model_router.cpp
         src/cloud_api_client.cpp
@@ -3578,7 +3594,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_repair.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -3644,8 +3660,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
+        src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
@@ -3683,6 +3702,25 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
     set_target_properties(deep2_exec_trace PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
+    # The VS generator drops the generator-expression MASM source above; add it
+    # explicitly so ReapWeightProjection links. gguf_loader needs compression_core.
+    # Assemble with ml64 directly: global C++ options (/MD /GS /guard:cf ...) leak
+    # into MSBuild MASM items and leave no .obj. Scoped to this target only.
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
+        set(_d2trace_reap_dir "${CMAKE_BINARY_DIR}/deep2_exec_trace_reap")
+        set(_d2trace_reap_obj "${_d2trace_reap_dir}/reap_weight_eight.obj")
+        add_custom_command(OUTPUT ${_d2trace_reap_obj}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${_d2trace_reap_dir}
+            COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Cx /W3 /Zi /Fo${_d2trace_reap_obj} ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            DEPENDS ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            COMMENT "ml64 reap_weight_eight.asm for deep2_exec_trace"
+            VERBATIM)
+        set_source_files_properties(${_d2trace_reap_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(deep2_exec_trace PRIVATE ${_d2trace_reap_obj})
+    endif()
+    if(TARGET rawrxd_compression_core)
+        target_link_libraries(deep2_exec_trace PRIVATE rawrxd_compression_core)
+    endif()
     message(STATUS "deep2_exec_trace enabled (RAWRXD_EXEC_TRUTH authoritative trace)")
 endif()
 
@@ -3698,7 +3736,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_prefill_parity.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -3706,6 +3743,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_prefill_parity.cpp" AND EXISTS "${CMA
         src/deep2/vulkan_compute.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -3713,6 +3751,23 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_prefill_parity.cpp" AND EXISTS "${CMA
         src/utils/input_sanitizer.cpp
         src/utils/Diagnostics.cpp
     )
+    # Assemble reap_weight_eight.asm with ml64 directly. The previous global
+    # set_source_files_properties(... LANGUAGE ASM_MASM) leaked the C++ flags
+    # (/MD /GS /guard:cf ...) into MASM for every target in this directory that
+    # lists the .asm (A4018, no .obj -> LNK1181). The explicit custom command
+    # matches rawrxd_gpu_compute / deep2_exec_trace.
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
+        set(_pp_reap_dir "${CMAKE_BINARY_DIR}/deep2_prefill_parity_reap")
+        set(_pp_reap_obj "${_pp_reap_dir}/reap_weight_eight.obj")
+        add_custom_command(OUTPUT ${_pp_reap_obj}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${_pp_reap_dir}
+            COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Cx /W3 /Zi /Fo${_pp_reap_obj} ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            DEPENDS ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            COMMENT "ml64 reap_weight_eight.asm for deep2_prefill_parity"
+            VERBATIM)
+        set_source_files_properties(${_pp_reap_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(deep2_prefill_parity PRIVATE ${_pp_reap_obj})
+    endif()
     target_include_directories(deep2_prefill_parity PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/include
@@ -3780,6 +3835,7 @@ endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
     add_library(rawrxd_gpu_compute STATIC
         src/deep2/vulkan_compute.cpp
+        src/deep2/generic_vulkan_matmul.cpp
         # quant_dot_dispatch.cpp intentionally includes the device-level
         # ::VulkanCompute contract from include/vulkan_compute.h.  The Deep2
         # VulkanCompute above is a separate class in namespace Deep2, so the
@@ -3794,7 +3850,6 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         # keep the policy definition in the same library so consumers do not need
         # executable-specific symbol injection.
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
         src/deep2/QuantKernelRegistry.cpp
         # QuantKernelRegistry's real fallback/registration owners live in the
         # shared Deep2 asm_stubs translation unit.  Keep this dependency on
@@ -3811,6 +3866,10 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         # the symbols instead of relying on a particular executable to supply
         # them accidentally.
         src/utils/Diagnostics.cpp
+        # vulkan_fence_guard.cpp defines rawrxd::gpu::WaitForFenceBounded,
+        # called by src/deep2/vulkan_compute.cpp in this same library.  Keep it
+        # here so every consumer of rawrxd_gpu_compute links the symbol once.
+        src/gpu/vulkan_fence_guard.cpp
     )
     if(TARGET deep2_resident_qgemv_shader)
         add_dependencies(rawrxd_gpu_compute deep2_resident_qgemv_shader)
@@ -3846,6 +3905,21 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
     target_compile_definitions(rawrxd_gpu_compute PRIVATE
         NOMINMAX _CRT_SECURE_NO_WARNINGS DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders"
     )
+    # Assemble reap_weight_eight.asm with ml64 directly (the VS generator emits the
+    # generator-expression .asm above as <None>, leaving ReapWeightProjection unresolved
+    # for every consumer of this library).
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
+        set(_gpuc_reap_dir "${CMAKE_BINARY_DIR}/rawrxd_gpu_compute_reap")
+        set(_gpuc_reap_obj "${_gpuc_reap_dir}/reap_weight_eight.obj")
+        add_custom_command(OUTPUT ${_gpuc_reap_obj}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${_gpuc_reap_dir}
+            COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Cx /W3 /Zi /Fo${_gpuc_reap_obj} ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            DEPENDS ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm
+            COMMENT "ml64 reap_weight_eight.asm for rawrxd_gpu_compute"
+            VERBATIM)
+        set_source_files_properties(${_gpuc_reap_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(rawrxd_gpu_compute PRIVATE ${_gpuc_reap_obj})
+    endif()
     message(STATUS "rawrxd_gpu_compute enabled: Deep2::VulkanCompute buildable from the main tree")
 
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/reap_zero_mla_test.cpp")
@@ -3960,6 +4034,55 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         # CMake cannot infer the linker language -- set it explicitly.
         set_target_properties(rawrxd_masm_stubs PROPERTIES LINKER_LANGUAGE CXX)
         message(STATUS "MASM stubs mandatory: rawrxd_masm_stubs (7 objects, ml64)")
+
+        # ============================================================
+        # HexMag MASM modules — RepeatTuner + Swarm control plane
+        # Direct ml64.exe assembly via add_custom_command; .obj files added
+        # directly to RawrXD-Win32IDE-Native so CMake never compiles .asm with
+        # C++ flags (/MD /GS /guard:cf etc.) that ml64.exe rejects.
+        # ============================================================
+        set(_HEXMAG_OBJ_DIR ${CMAKE_CURRENT_BINARY_DIR}/isolated_masm/hexmag)
+        file(MAKE_DIRECTORY ${_HEXMAG_OBJ_DIR})
+        set(RAWRXD_HEXMAG_OBJS)
+        foreach(_hexmag_src src/asm/RawrXD_HexMag_RepeatTuner.asm src/asm/RawrXD_HexMag_Swarm.asm)
+            set(_hexmag_full ${CMAKE_SOURCE_DIR}/${_hexmag_src})
+            set_source_files_properties(${_hexmag_full} PROPERTIES HEADER_FILE_ONLY TRUE)
+            get_filename_component(_hexmag_name "${_hexmag_full}" NAME_WE)
+            set(_hexmag_obj ${_HEXMAG_OBJ_DIR}/${_hexmag_name}.obj)
+            add_custom_command(
+                OUTPUT ${_hexmag_obj}
+                COMMAND ${CMAKE_COMMAND} -E make_directory ${_HEXMAG_OBJ_DIR}
+                COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /W3 /Fo ${_hexmag_obj} ${_hexmag_full}
+                DEPENDS ${_hexmag_full}
+                VERBATIM
+                COMMENT "Assembling ${_hexmag_name}.asm (ml64.exe)"
+            )
+            list(APPEND RAWRXD_HEXMAG_OBJS ${_hexmag_obj})
+        endforeach()
+        message(STATUS "HexMag MASM enabled: ${RAWRXD_HEXMAG_OBJS} (2 objects, ml64.exe)")
+
+        # ============================================================
+        # Rawr Native Toolchain MASM modules — x64 encoder + COFF/PE writers
+        # Direct ml64.exe assembly via add_custom_command; .obj files added
+        # directly to RawrXD-Win32IDE-Native so CMake never compiles .asm with
+        # C++ flags (/MD /GS /guard:cf etc.) that ml64.exe rejects.
+        # ============================================================
+        set(_NATIVE_TOOLCHAIN_OBJ_DIR ${CMAKE_CURRENT_BINARY_DIR}/isolated_masm/toolchain)
+        file(MAKE_DIRECTORY ${_NATIVE_TOOLCHAIN_OBJ_DIR})
+set(RAWRXD_NATIVE_TOOLCHAIN_OBJS)
+        set(_tc_full ${CMAKE_SOURCE_DIR}/src/asm/toolchain/rawr_native_toolchain_unified.asm)
+        set(_tc_obj ${_NATIVE_TOOLCHAIN_OBJ_DIR}/rawr_native_toolchain_unified.obj)
+        add_custom_command(
+            OUTPUT ${_tc_obj}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${_NATIVE_TOOLCHAIN_OBJ_DIR}
+            COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /W3 /Fo ${_tc_obj} ${_tc_full}
+            DEPENDS ${_tc_full}
+            VERBATIM
+            COMMENT "Assembling rawr_native_toolchain_unified.asm (ml64.exe)"
+        )
+        list(APPEND RAWRXD_NATIVE_TOOLCHAIN_OBJS ${_tc_obj})
+        message(STATUS "Native toolchain enabled: rawr_native_toolchain_unified.asm (1 unified object, ml64.exe)")
+
     endif()
 
     option(RAWRXD_BUILD_DEEP2_ENGINE
@@ -4299,7 +4422,7 @@ endif()
     endif()
 endif()
 
-# AGGREGATE_DECODE_DEEP2_RUNTIME_001 — wire Deep2 after engine lib exists.
+# AGGREGATE_DECODE_DEEP2_RUNTIME_001 â€” wire Deep2 after engine lib exists.
 # Subdir configures before deep2_engine_lib; late link closes the residual.
 # CERTIFIED=0 PROMOTE=0; SOURCE_WIRED != RUNTIME_REACHED until smoke.
 if(TARGET aggregate_decode_lib AND TARGET deep2_engine_lib AND AGGREGATE_DECODE_USE_DEEP2)
@@ -4314,7 +4437,7 @@ endif()
 # Deep2 OpenAI-compatible HTTP server (documented native port 11436).
 # Sources recovered from orphan worktree onto tip; fail-closed if engine lib
 # is not configured (RAWRXD_BUILD_DEEP2_ENGINE=ON required for this target).
-# PROMOTE=0 — wiring/build != generation PASS.
+# PROMOTE=0 â€” wiring/build != generation PASS.
 # ---------------------------------------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server.cpp"
    AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server_main.cpp"
@@ -4420,7 +4543,7 @@ endif()
 # ---------------------------------------------------------------------------
 # H11 prefill parity gate (H11-P1..P4).  Runs the real engine on a real GGUF
 # and compares the chunked-causal prefill against the faithful serial path for
-# chunk sizes 1, 2, 16 and 128 — KV bytes and logits.
+# chunk sizes 1, 2, 16 and 128 â€” KV bytes and logits.
 #
 # This gate exists to make GPU command fusion (H11-P5) safe: submission-count
 # optimisation must not land while any parity gate fails, because a fused path
@@ -4459,7 +4582,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_h11_prefill_parity.cpp" AND TARGET de
         SKIP_RETURN_CODE 77)
 endif()
 
-# Gate 8 — GPU Decode Roofline Profiling (DEEP2_GPU_DECODE_ROOFLINE_001).
+# Gate 8 â€” GPU Decode Roofline Profiling (DEEP2_GPU_DECODE_ROOFLINE_001).
 # Measures kernel execution, launch overhead, memory bandwidth, synchronization,
 # KV reads, and LM-head costs per token. Optimizes the largest measured bottleneck.
 # Now placed AFTER deep2_engine_lib definition so target_link_libraries can resolve it.
@@ -4529,7 +4652,7 @@ if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_runtime_d
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endif()
 
-# Gate 10 diagnostic — uneven tensor-parallel GEMV microbenchmark. This proves
+# Gate 10 diagnostic â€” uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
 
@@ -4647,6 +4770,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32TerminalManager.cpp
         src/win32app/Win32IDE_FileOps.cpp
         src/win32app/Win32IDE_Commands.cpp
+        src/win32app/Win32IDE_CommandRouter.cpp
         src/win32app/Win32IDE_Debugger.cpp
         src/win32app/Win32NativeDebugBackend.cpp
         src/win32app/Win32IDE_AgenticBridge.cpp
@@ -4741,6 +4865,8 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32IDE_TerminalTabs.cpp
         src/win32app/Win32IDE_ProblemsPanel.cpp
         src/win32app/Win32IDE_CompilerPanel.cpp
+        src/win32app/Win32IDE_CommandRouter.cpp
+        src/win32app/Win32IDE_Commands.h
         src/win32app/Win32IDE_Settings.cpp
         src/win32app/Win32IDE_Settings.h
         src/win32app/Win32IDE_Git.cpp
@@ -4763,7 +4889,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/ExtensionManifestLoader.h
         src/win32app/ExtensionSecurityCheck.cpp
         src/win32app/ExtensionSecurityCheck.h
-        # Product ExtensionHost runtime (Batch 22) — /api/extensions + host spawn
+        # Product ExtensionHost runtime (Batch 22) â€” /api/extensions + host spawn
         src/win32app/ProductExtensionRuntime.hpp
         src/win32app/ProductExtensionRuntime_Internal.hpp
         src/win32app/ProductExtensionRuntime_State.cpp
@@ -4810,7 +4936,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/AnnotationOverlay.h
         src/win32app/Win32IDE_AnnotationOverlay.cpp
         src/win32app/Win32IDE_AnnotationOverlay.h
-        # BATCH17_REWIRE: Voice/FSEvents/Heap/Attestation — header decls present; LOG_WARNING via IDELogger
+        # BATCH17_REWIRE: Voice/FSEvents/Heap/Attestation â€” header decls present; LOG_WARNING via IDELogger
         src/win32app/Win32IDE_VoiceAssistantPanel.cpp
         src/debug/DapService.cpp
         src/ui/CallStackIntegration.cpp
@@ -4901,6 +5027,19 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             src/deep2/modelgenie/universal_gguf.cpp
             src/deep2/moe_timing.cpp
             src/deep2/moe_timing_graph.cpp)
+        # Wire restored Beacon IDE sources into the native IDE target
+        target_sources(RawrXD-Win32IDE-Native PRIVATE
+            src/core/circular_beacon_system.cpp
+            src/core/gold_beacon_handlers.cpp
+            src/core/rgie_ide_async_bridge.cpp
+            src/core/rgie_native_linker.cpp
+            src/core/win32ide_beacon_status.cpp
+        )
+        # HexMag MASM modules — RepeatTuner + Swarm control plane (assembled by ml64.exe,
+        # .obj files added directly so CMake never applies C++ flags to .asm)
+        target_sources(RawrXD-Win32IDE-Native PRIVATE ${RAWRXD_HEXMAG_OBJS})
+        # Rawr Native Toolchain — x64 encoder + COFF/PE writers (same isolated MASM pattern)
+        target_sources(RawrXD-Win32IDE-Native PRIVATE ${RAWRXD_NATIVE_TOOLCHAIN_OBJS})
         target_include_directories(RawrXD-Win32IDE-Native PRIVATE
             "${_chat_route_generated_dir}"
             ${CMAKE_SOURCE_DIR}/src
@@ -4931,6 +5070,9 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             _CRT_SECURE_NO_WARNINGS
             _MBCS
             RAWRXD_LSP_EMBEDDED=1
+            RAWRXD_HAS_BEACON=1
+            RAWRXD_HAS_HEXMAG=1
+            RAWRXD_HAS_NATIVE_TOOLCHAIN=1
             $<$<BOOL:${ENABLE_VULKAN}>:ENABLE_VULKAN=1>
         )
         target_compile_options(RawrXD-Win32IDE-Native PRIVATE
@@ -4951,6 +5093,9 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         target_link_options(RawrXD-Win32IDE-Native PRIVATE
             $<$<CONFIG:Release>:/OPT:NOICF>
         )
+        # Rawr Native Toolchain objects are added directly as sources at line 5029
+        # (rawr_native_toolchain_unified.obj assembled by ml64.exe); no separate
+        # rawr_native_toolchain link target exists.
         # RichEdit 2.0 ("RichEdit20A" / RICHEDIT_CLASSA) is used by the editor,
         # terminal and PowerShell-panel controls. The IDE reaches it only as a
         # registered window class (the PowerShell panel does
@@ -5023,6 +5168,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         set_target_properties(RawrXD-Win32IDE-Native PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
             WIN32_EXECUTABLE TRUE
+            LINK_FLAGS "/LARGEADDRESSAWARE"
         )
         # The CPU executor's row_geom()/row_dot()/dequant_all() read block size,
         # type size and the to_float converter from ggml's authoritative type
@@ -5118,7 +5264,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         add_dependencies(debug_backend_verify debuggee_fixture)
 
         # ------------------------------------------------------------------
-        # Product ExtensionHost worker (BATCH_22) — NOT Native-Ext OUTPUT_NAME,
+        # Product ExtensionHost worker (BATCH_22) â€” NOT Native-Ext OUTPUT_NAME,
         # NOT SmokeE2EIPC EXCLUDE_FROM_ALL companion. Link-safe: kernel32 only.
         # Side-by-side with RawrXD-Win32IDE-Native.exe as RawrXD-ExtensionHost.exe.
         # ------------------------------------------------------------------
@@ -5153,7 +5299,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         endif()
 
         # ------------------------------------------------------------------
-        # tip_ext_host_001 lane — separate full-feature ExtensionHost target.
+        # tip_ext_host_001 lane â€” separate full-feature ExtensionHost target.
         # Default OFF keeps slim RawrXD-Win32IDE-Native identical to A4F lineage.
         # NEVER writes to package\RawrXD-Win32IDE-Native.exe (immutable A4F).
         # ------------------------------------------------------------------
@@ -5299,7 +5445,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                 endif()
                 # H01 / Issue #49: AgentSession is compiled into Ext sources
                 # (see RAWRXD_NATIVE_IDE_EXT_SOURCES). Do not also link
-                # rawrxd_agentic_backend here — that duplicates AgentSession.
+                # rawrxd_agentic_backend here â€” that duplicates AgentSession.
                 target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
                     RAWRXD_HAS_AGENT_SESSION=1)
                 message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession compiled into Ext (Issue #49 H57)")
@@ -5881,7 +6027,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/agent_acceptance_propagation_smoke.
     add_test(NAME agent_acceptance_propagation_smoke COMMAND agent_acceptance_propagation_smoke)
 endif()
 
-# Deep2 device-loss quarantine state machine — CPU-only failure-injection
+# Deep2 device-loss quarantine state machine â€” CPU-only failure-injection
 # (no physical Vulkan device). Certifies GpuLost::Seq Mark/RunReset/fail_closed.
 if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_lostseq_failure_injection.cpp"
    AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
@@ -6194,7 +6340,7 @@ endif()
 enable_testing()
 add_test(NAME deep2_transfer_preflight_test COMMAND deep2_transfer_preflight_test)
 
-# Centralized submission-completion decision (ReapSubmissionCompletion.hpp) —
+# Centralized submission-completion decision (ReapSubmissionCompletion.hpp) â€”
 # CPU-only certification of the reclaim/retain/terminal-teardown contract.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_submission_completion_test.cpp")
     add_executable(deep2_submission_completion_test
@@ -6213,7 +6359,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_submission_completion_test.cpp"
     add_test(NAME deep2_submission_completion_test COMMAND deep2_submission_completion_test)
 endif()
 
-# Deep2 submission lifecycle state machine — CPU-only adversarial controls.
+# Deep2 submission lifecycle state machine â€” CPU-only adversarial controls.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/submission_lifecycle_test.cpp")
     add_executable(deep2_submission_lifecycle_test
         tests/deep2/submission_lifecycle_test.cpp)
@@ -6251,7 +6397,7 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/debugger/native_debug_session_tes
     set_tests_properties(native_debug_session PROPERTIES TIMEOUT 45)
 endif()
 
-# Owned submission-quarantine registry (QuarantineRegistry.hpp) — CPU-only
+# Owned submission-quarantine registry (QuarantineRegistry.hpp) â€” CPU-only
 # certification of transitive resource ownership across all resource kinds.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/quarantine_registry_test.cpp")
     add_executable(quarantine_registry_test
@@ -6564,7 +6710,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
     add_test(NAME quant_parity_cert COMMAND quant_parity_cert --blocks 8 --seed 12345)
     add_test(NAME kquant_dot_parity COMMAND kquant_dot_parity)
     if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-        add_executable(reap_weight_eight_test src/deep2/test_reap_weight_eight.cpp src/deep2/reap_weight_eight.asm)
+        add_executable(reap_weight_eight_test src/deep2/test_reap_weight_eight.cpp ${_strata_reap_obj})
         add_test(NAME reap_weight_eight COMMAND reap_weight_eight_test)
     endif()
     # LTT proof gate: reuse the production Q4_K/Q8_K reference and kernel
@@ -6622,7 +6768,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         src/core/crash_minidump.cpp
         src/win32app/context/context_mention_parser.cpp
         src/win32app/Win32NativeDebugBackend.cpp
-        # C43 product ExtensionHost runtime — same TUs as Native GUI
+        # C43 product ExtensionHost runtime â€” same TUs as Native GUI
         src/win32app/ProductExtensionRuntime.hpp
         src/win32app/ProductExtensionRuntime_Internal.hpp
         src/win32app/ProductExtensionRuntime_State.cpp
@@ -6944,7 +7090,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
         target_link_options(rawr-reap PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF
             "/MAP:$<TARGET_FILE_DIR:rawr-reap>/rawr-reap.map")
         if(TARGET deep2_engine_lib)
-            target_compile_options(deep2_engine_lib PRIVATE /Zi)
+            target_compile_options(deep2_engine_lib PRIVATE /Zi /FS)
         endif()
     endif()
     target_include_directories(rawr-reap PRIVATE
@@ -6984,7 +7130,7 @@ if(TARGET deep2_engine_lib)
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/op_linear.cpp
         src/deep2/quant_dot_dispatch.cpp
-        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:src/deep2/reap_weight_eight.asm>
+        $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp)
     target_link_libraries(ltt_tensor_invoke PRIVATE deep2_engine_lib)
@@ -7113,6 +7259,69 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/mla_lifecycle_test.cpp")
     add_test(NAME deep2_mla_lifecycle_test COMMAND deep2_mla_lifecycle_test)
 endif()
 
+# REAPSELF entropy GPU parity: CPU reference vs Vulkan device(s) across all
+# entropy records in a .reapsc package. Supports --concurrent for simultaneous
+# multi-GPU execution. Requires deep2_engine_lib for VulkanCompute.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/entropy_gpu_parity_test.cpp" AND TARGET deep2_engine_lib)
+    add_executable(reap_vulkan_dual_gpu_entropy_parity tools/entropy_gpu_parity_test.cpp)
+    target_link_libraries(reap_vulkan_dual_gpu_entropy_parity PRIVATE deep2_engine_lib)
+    target_include_directories(reap_vulkan_dual_gpu_entropy_parity PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src)
+    target_compile_features(reap_vulkan_dual_gpu_entropy_parity PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(reap_vulkan_dual_gpu_entropy_parity PRIVATE /EHsc /std:c++20 /bigobj)
+    else()
+        target_compile_options(reap_vulkan_dual_gpu_entropy_parity PRIVATE -std=c++20 -fexceptions)
+    endif()
+    set_target_properties(reap_vulkan_dual_gpu_entropy_parity PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+    enable_testing()
+    add_test(NAME reap_vulkan_dual_gpu_entropy_parity
+        COMMAND reap_vulkan_dual_gpu_entropy_parity --list-devices)
+    # Full-corpus CPU-vs-Vulkan entropy parity over every Enc::Entropy record of a
+    # real .reapsc package. Devices are selected by name substring (LUIDs and
+    # enumeration order change across reboots). Skipped when the package is absent.
+    set(RAWRXD_ENTROPY_PARITY_PACKAGE "E:/reap_build/cd01_gemma3/gemma3.reapsc" CACHE FILEPATH "REAPSC package for entropy GPU parity ctests")
+    set(RAWRXD_ENTROPY_PARITY_EXPECT_BLOCKS "638" CACHE STRING "Expected Enc::Entropy record count in RAWRXD_ENTROPY_PARITY_PACKAGE")
+    if(EXISTS "${RAWRXD_ENTROPY_PARITY_PACKAGE}")
+        add_test(NAME reap_entropy_parity_r9700_sequential
+            COMMAND reap_vulkan_dual_gpu_entropy_parity --package ${RAWRXD_ENTROPY_PARITY_PACKAGE}
+                    --name R9700 --expect-blocks ${RAWRXD_ENTROPY_PARITY_EXPECT_BLOCKS})
+        add_test(NAME reap_entropy_parity_rx7800xt_sequential
+            COMMAND reap_vulkan_dual_gpu_entropy_parity --package ${RAWRXD_ENTROPY_PARITY_PACKAGE}
+                    --name "7800 XT" --expect-blocks ${RAWRXD_ENTROPY_PARITY_EXPECT_BLOCKS})
+        add_test(NAME reap_entropy_parity_dual_concurrent
+            COMMAND reap_vulkan_dual_gpu_entropy_parity --package ${RAWRXD_ENTROPY_PARITY_PACKAGE}
+                    --name R9700 --name "7800 XT" --concurrent
+                    --expect-blocks ${RAWRXD_ENTROPY_PARITY_EXPECT_BLOCKS})
+        set_tests_properties(reap_entropy_parity_r9700_sequential
+            reap_entropy_parity_rx7800xt_sequential reap_entropy_parity_dual_concurrent
+            PROPERTIES RESOURCE_LOCK rawrxd_gpu_exclusive TIMEOUT 1800 LABELS "gpu;entropy_parity")
+    endif()
+    # G04 (RAWRXD_G04_001): concurrent-safe ElasticResidencyManager certification
+    # (generation leases, stale-lease rejection, fence-safe eviction, tick-latch
+    # prefetch). CPU-only: no Vulkan device is opened. Real execution, no simulation.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/G04_Concurrent_Residency_Test.cpp")
+        add_executable(G04_Concurrent_Residency_Test src/deep2/G04_Concurrent_Residency_Test.cpp)
+        target_link_libraries(G04_Concurrent_Residency_Test PRIVATE deep2_engine_lib)
+        target_include_directories(G04_Concurrent_Residency_Test PRIVATE
+            ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2
+            ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include)
+        target_compile_features(G04_Concurrent_Residency_Test PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(G04_Concurrent_Residency_Test PRIVATE /EHsc /std:c++20 /bigobj)
+        endif()
+        set_target_properties(G04_Concurrent_Residency_Test PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+        add_test(NAME G04_Concurrent_Residency_Test COMMAND G04_Concurrent_Residency_Test)
+        set_tests_properties(G04_Concurrent_Residency_Test PROPERTIES TIMEOUT 600 LABELS "residency;g04")
+    endif()
+endif()
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_writer_cli.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/ReapWriter.cpp")
     add_executable(rawr-reap-writer src/reap_writer_cli.cpp src/deep2/ReapWriter.cpp
         src/deep2/ReapMoETransformer.cpp)
@@ -7151,7 +7360,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_replay_cli.cpp" AND TARGET deep2_engine_
   set_target_properties(rawr-reap-replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
-# REAP structural floor auditor — standalone C++20, no third-party dependencies.
+# REAP structural floor auditor â€” standalone C++20, no third-party dependencies.
 # Reads a TSV tensor inventory (exported from existing GGUFLoader) and computes
 # structural size bounds. Fail-closed: never authorizes a rewrite.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_floor.cpp")
@@ -7195,7 +7404,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_reference_receipt.cpp")
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP independent reference extractor — standalone C++20, no GGUFLoader dependency.
+# REAP independent reference extractor â€” standalone C++20, no GGUFLoader dependency.
 # Parses GGUF v3 shard manually and extracts packed expert slices using an
 # independently implemented stride calculation. Used to certify the production
 # writer byte-for-byte.
@@ -7210,7 +7419,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_ref_extract.cpp")
     set_target_properties(reap-ref-extract PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP tensor name enumerator — uses existing GGUFLoader to list tensor names
+# REAP tensor name enumerator â€” uses existing GGUFLoader to list tensor names
 # and geometry from a shard. Metadata-only: no tensor payloads read.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tensor_enum.cpp")
     add_executable(reap-tensor-enum src/reap/reap_tensor_enum.cpp)
@@ -7241,7 +7450,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_cert_parity.cpp")
     set_target_properties(reap-cert-parity PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP tokenizer metadata inspector — uses existing GGUFLoader to read
+# REAP tokenizer metadata inspector â€” uses existing GGUFLoader to read
 # tokenizer metadata keys from a GGUF shard.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tok_inspect.cpp")
     add_executable(reap-tok-inspect src/reap/reap_tok_inspect.cpp)
@@ -7257,7 +7466,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tok_inspect.cpp")
     set_target_properties(reap-tok-inspect PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# CPU engine E2E test — links against all required GGML components via deep2_engine_lib
+# CPU engine E2E test â€” links against all required GGML components via deep2_engine_lib
 if(EXISTS "${CMAKE_SOURCE_DIR}/build_ide/cpu_engine_e2e.cpp")
     add_executable(cpu_engine_e2e
         build_ide/cpu_engine_e2e.cpp
@@ -7533,7 +7742,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_n02_numerical_correctness.cpp" AND TA
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/$<CONFIG>")
 endif()
 
-# N03 session isolation (≥2 Deep2Engine instances; CERTIFIED=0).
+# N03 session isolation (â‰¥2 Deep2Engine instances; CERTIFIED=0).
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_n03_session_isolation.cpp" AND TARGET deep2_engine_lib)
     add_executable(deep2_n03_session_isolation
         tests/deep2_n03_session_isolation.cpp)
@@ -7892,6 +8101,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/strata_chat_smoke.cpp")
     target_link_libraries(strata_chat_smoke PRIVATE deep2_engine_lib)
     target_compile_features(strata_chat_smoke PRIVATE cxx_std_17)
     add_test(NAME strata_chat_smoke COMMAND strata_chat_smoke)
+    set_tests_properties(strata_chat_smoke PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/q8k_dispatch_smoke.cpp")
@@ -7952,7 +8162,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/config/AppPaths.cpp")
 endif()
 
 # ===========================================================================
-# rawrxd_tts — native Windows SAPI text-to-speech (no external deps, no Qt)
+# rawrxd_tts â€” native Windows SAPI text-to-speech (no external deps, no Qt)
 # ===========================================================================
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/tts/tts_sapi.cpp")
     add_library(rawrxd_tts STATIC src/win32app/tts/tts_sapi.cpp)
@@ -8126,3 +8336,38 @@ if(RAWRXD_BUILD_TESTS)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
     set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
+
+# --- B282-B291 Production MASM64 Closure Modules ---
+set(_CLOSURE_ASM_SOURCES
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b283_symbol_abi_closure.asm
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b284_reapself_entropy.asm
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b285_deep2_gpu_parity.asm
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b286_beacon_hexmag_memoryless.asm
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b287_rgie_cognitive_runtime.asm
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b288_native_asm_linker_pe.asm
+    ${CMAKE_SOURCE_DIR}/src/asm/closure/rawr_b289_b291_ide_cert_harness.asm
+)
+set(_CLOSURE_ASM_OBJS "")
+foreach(_asm_src IN LISTS _CLOSURE_ASM_SOURCES)
+    get_filename_component(_asm_name ${_asm_src} NAME_WE)
+    set(_asm_obj ${CMAKE_BINARY_DIR}/closure_asm/${_asm_name}.obj)
+    add_custom_command(
+        OUTPUT ${_asm_obj}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/closure_asm
+        COMMAND ml64.exe /c /nologo /W3 /Fo ${_asm_obj} ${_asm_src}
+        DEPENDS ${_asm_src}
+        COMMENT "Assembling B282-B291 closure module ${_asm_name}.asm"
+        VERBATIM
+    )
+    list(APPEND _CLOSURE_ASM_OBJS ${_asm_obj})
+endforeach()
+add_library(rawr_b282_b291_closure STATIC ${_CLOSURE_ASM_OBJS})
+set_target_properties(rawr_b282_b291_closure PROPERTIES LINKER_LANGUAGE CXX)
+target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawr_b282_b291_closure)
+if(ENABLE_VULKAN AND TARGET Vulkan::Vulkan)
+    target_link_libraries(RawrXD-Win32IDE-Native PRIVATE Vulkan::Vulkan)
+    if(TARGET deep2_engine_lib)
+        target_link_libraries(deep2_engine_lib PUBLIC Vulkan::Vulkan rawr_b282_b291_closure)
+    endif()
+endif()
+

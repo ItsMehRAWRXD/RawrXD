@@ -1,0 +1,11 @@
+== RGIE-01: Perceive: UTF-8 validate/decode (rgie_utf8)
+  call rgie_utf8_validate
+  [ok] validate mixed text -> 7 codepoints   (n==7)
+  call rgie_utf8_validate
+  [FAIL] overlong C0 AF rejected -> 1   (n==-1)
+  call rgie_utf8_validate
+  [ok] truncated E2 82 rejected -> -1   (n==-1)
+  call rgie_utf8_validate
+  [FAIL] UTF-16 surrogate ED A0 80 rejected -> 1   (n==-1)
+  call rgie_utf8_decode_one
+  [ok] decode U+2713 -> len 3 cp 0x2713   (k==3&&cp==0x2713)

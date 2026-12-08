@@ -1,5 +1,5 @@
 #include "ide_window.h"
-#include <richededit.h>
+#include <richedit.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>

@@ -1,0 +1,1 @@
+ Assembling: F:\rawrxd\src\asm\rgie\rgie_logic.asm

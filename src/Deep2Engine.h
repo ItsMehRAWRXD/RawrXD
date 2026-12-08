@@ -29,7 +29,7 @@
 #include "KimiK2Config.hpp"
 #include "K2NativeStreamGate.hpp"
 #include "TensorResidencyCache.hpp"
-#include "ResidencyManager.hpp"
+#include "deep2/ResidencyManager.hpp"
 #include "ElasticResidencyManager.hpp"
 #include "deep2/vwa/RomPhysicalBackend.hpp"
 #include "CycloneScheduler.hpp"

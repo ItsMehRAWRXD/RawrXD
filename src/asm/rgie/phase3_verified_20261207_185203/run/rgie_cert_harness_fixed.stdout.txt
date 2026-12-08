@@ -1,0 +1,13 @@
+[TEST] GenesisSize = 275236 bytes
+[TEST] GenesisInit rc=0 (expect 0 = RGIE_OK)
+[TEST] GenesisIntern: alpha=97 beta=97 alpha_again=0 (dedup expected)
+  FAIL: Intern dedup failed
+  FAIL: Intern collision
+[TEST] GenesisLearn learned 5 tokens from "alpha beta alpha gamma alpha beta"
+[TEST] GenesisArithmetic ADD 40+2: rc=0 result=42
+[TEST] GenesisArithmetic DIV by zero: rc=3 (expect 3)
+[TEST] GenesisVerify empty plan: rc=0 (expect 0)
+[TEST] GenesisExecute max_steps=5: rc=2
+[TEST] GenesisLastError: 3
+
+=== RESULT: 2 failures ===

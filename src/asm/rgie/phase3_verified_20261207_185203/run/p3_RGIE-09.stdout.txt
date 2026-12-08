@@ -1,0 +1,10 @@
+== RGIE-09: Logic/deduction/induction/abduction
+  call rgie_logic_modus_ponens
+  call rgie_logic_modus_ponens
+  [ok] modus ponens fire=0x10 nofire=0x0   (mp==0x10&&mn==0)
+  call rgie_deduce_closure
+  [ok] deductive closure 0x7 (expect 0x7)   (cl==0x7)
+  call rgie_induce_invariant_mask
+  [ok] induced invariant 0x31   (inv==0x31)
+  call rgie_abduce_best_hypothesis
+  [ok] abduction best=1   (best==1)

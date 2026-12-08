@@ -1,0 +1,4 @@
+rgie_full_cert.cpp
+rgie_full_cert.obj : error LNK2019: unresolved external symbol rgie_verify_x64_abi referenced in function main
+rgie_full_cert.obj : error LNK2019: unresolved external symbol rgie_run_self_demo referenced in function main
+F:\rawrxd\_wave1_rgie_stage_20261208_004606\historical_archived_cert.exe : fatal error LNK1120: 2 unresolved externals

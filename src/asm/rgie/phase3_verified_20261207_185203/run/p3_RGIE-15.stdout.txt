@@ -1,0 +1,8 @@
+== RGIE-15: Confidence calibration + rgie_verify_x64_abi
+  call rgie_calibrate_confidence
+  call rgie_calibrate_confidence
+  call rgie_calibrate_confidence
+  [ok] confidence pass=8500 contradiction=0   (c1==8500&&c2==0)
+  [FAIL] confidence clamps 20000 -> 3616 (header: 0..10000)   (c3==10000)
+  call rgie_verify_x64_abi
+  [ok] rgie_verify_x64_abi()==1 (TRIVIAL: only checks RSP alignment)   (C0(rgie_verify_x64_abi)==1)

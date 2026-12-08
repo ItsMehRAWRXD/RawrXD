@@ -15,7 +15,6 @@
 .686p
 .xmm
 option casemap:none
-option frame:auto
 option win64:3
 option align:64
 
