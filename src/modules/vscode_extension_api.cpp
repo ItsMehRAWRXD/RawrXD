@@ -1421,10 +1421,17 @@ VSCodeAPIResult VSCodeExtensionAPI::shutdown() {
     logInfo("[VSCodeExtensionAPI] Shutting down — %llu API calls, %llu errors",
             m_totalAPICalls.load(), m_totalErrors.load());
 
-    // Deactivate all extensions
+    // Deactivate all extensions. Detach the registry under its mutex, then run
+    // native deactivate callbacks without it (EXT-007), then free modules.
     {
-        std::lock_guard<std::mutex> eLock(m_extensionsMutex);
-        for (auto& [id, ext] : m_extensions) {
+        std::lock_guard<std::recursive_mutex> lifecycle(m_lifecycleMutex);
+        std::unordered_map<std::string, std::unique_ptr<LoadedExtension>> detached;
+        {
+            std::lock_guard<std::mutex> eLock(m_extensionsMutex);
+            detached.swap(m_extensions);
+        }
+        for (auto& [id, ext] : detached) {
+            (void)id;
             if (ext->activated) {
                 if (ext->isNative && ext->deactivateFn) {
                     ext->deactivateFn();
@@ -1436,7 +1443,6 @@ VSCodeAPIResult VSCodeExtensionAPI::shutdown() {
                 ext->nativeModule = nullptr;
             }
         }
-        m_extensions.clear();
     }
 
     // Dispose file watchers
@@ -1562,22 +1568,29 @@ VSCodeAPIResult VSCodeExtensionAPI::activateExtension(const char* extensionId) {
     incrementAPICalls();
     if (!extensionId) return VSCodeAPIResult::error("activateExtension: null ID");
 
-    std::lock_guard<std::mutex> lock(m_extensionsMutex);
-    auto it = m_extensions.find(extensionId);
-    if (it == m_extensions.end()) {
-        incrementErrors();
-        return VSCodeAPIResult::error("activateExtension: extension not found");
+    std::lock_guard<std::recursive_mutex> lifecycle(m_lifecycleMutex);
+    LoadedExtension* ext = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_extensionsMutex);
+        auto it = m_extensions.find(extensionId);
+        if (it == m_extensions.end()) {
+            incrementErrors();
+            return VSCodeAPIResult::error("activateExtension: extension not found");
+        }
+        ext = it->second.get();
+        if (ext->activated) {
+            return VSCodeAPIResult::ok("Extension already active");
+        }
     }
 
-    auto& ext = it->second;
-    if (ext->activated) {
-        return VSCodeAPIResult::ok("Extension already active");
-    }
-
+    // Run the native callback without the registry mutex (EXT-007): it may
+    // call back into this API. m_lifecycleMutex keeps *ext alive (unload is
+    // serialized on it).
     if (ext->isNative && ext->activateFn) {
         ext->activateFn(&ext->context);
     }
 
+    std::lock_guard<std::mutex> lock(m_extensionsMutex);
     ext->activated = true;
     logInfo("[VSCodeExtensionAPI] Activated extension: %s", extensionId);
     return VSCodeAPIResult::ok("Extension activated");
@@ -1587,17 +1600,21 @@ VSCodeAPIResult VSCodeExtensionAPI::deactivateExtension(const char* extensionId)
     incrementAPICalls();
     if (!extensionId) return VSCodeAPIResult::error("deactivateExtension: null ID");
 
-    std::lock_guard<std::mutex> lock(m_extensionsMutex);
-    auto it = m_extensions.find(extensionId);
-    if (it == m_extensions.end()) {
-        return VSCodeAPIResult::error("deactivateExtension: extension not found");
+    std::lock_guard<std::recursive_mutex> lifecycle(m_lifecycleMutex);
+    LoadedExtension* ext = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_extensionsMutex);
+        auto it = m_extensions.find(extensionId);
+        if (it == m_extensions.end()) {
+            return VSCodeAPIResult::error("deactivateExtension: extension not found");
+        }
+        ext = it->second.get();
+        if (!ext->activated) {
+            return VSCodeAPIResult::ok("Extension already inactive");
+        }
     }
 
-    auto& ext = it->second;
-    if (!ext->activated) {
-        return VSCodeAPIResult::ok("Extension already inactive");
-    }
-
+    // Native callback and disposables run without the registry mutex (EXT-007).
     if (ext->isNative && ext->deactivateFn) {
         ext->deactivateFn();
     }
@@ -1608,6 +1625,7 @@ VSCodeAPIResult VSCodeExtensionAPI::deactivateExtension(const char* extensionId)
     }
     ext->context.subscriptions.clear();
 
+    std::lock_guard<std::mutex> lock(m_extensionsMutex);
     ext->activated = false;
     logInfo("[VSCodeExtensionAPI] Deactivated extension: %s", extensionId);
     return VSCodeAPIResult::ok("Extension deactivated");
@@ -1617,6 +1635,7 @@ VSCodeAPIResult VSCodeExtensionAPI::unloadExtension(const char* extensionId) {
     incrementAPICalls();
     if (!extensionId) return VSCodeAPIResult::error("unloadExtension: null ID");
 
+    std::lock_guard<std::recursive_mutex> lifecycle(m_lifecycleMutex);
     // Deactivate first
     deactivateExtension(extensionId);
 

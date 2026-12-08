@@ -1838,6 +1838,10 @@ namespace vscode {
         };
         std::unordered_map<std::string, std::unique_ptr<LoadedExtension>>   m_extensions;
         mutable std::mutex                                                   m_extensionsMutex;
+        // Serializes activate/deactivate/unload so native activate/deactivate
+        // callbacks can run WITHOUT m_extensionsMutex held (they may call
+        // registerCommand etc.) while their LoadedExtension stays alive (B282 EXT-007).
+        std::recursive_mutex                                                 m_lifecycleMutex;
 
         // Cancellation token sources (pooled)
         std::vector<std::unique_ptr<CancellationTokenSource>>   m_tokenSources;
