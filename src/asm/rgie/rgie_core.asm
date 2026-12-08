@@ -108,14 +108,18 @@ OP_MOD          EQU     4
 ;==============================================================================
         .data
 ; delimiter lookup: nonzero = token separator
-gDelimTab:
+; 256 entries, values 0/1 only (gIsDelim compares against 1).
+gDelimTab LABEL BYTE
         db 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1   ; 00-0F (control)
         db 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1   ; 10-1F (control)
         db 1,1,1,0,0,0,0,1,1,1,0,0,1,0,1,1   ; 20 sp,21!,22",...,2E.,2F/
         db 0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,1   ; 30-3F :3A ;3B ?3F
         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0   ; 40-4F (none)
-        db 0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0   ; 50-5F  {7B }7D
+        db 0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0   ; 50-5F  [5B ]5D
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0   ; 60-6F (none)
+        db 0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0   ; 70-7F  {7B }7D
         db 128 dup (0)                      ; 80-FF: keep bytes
+gDelimTabEnd LABEL BYTE
 
 ;==============================================================================
         .code
@@ -186,11 +190,12 @@ RgieCoreImpl_Init ENDP
 
 ;------------------------------------------------------------------------------
 ; gIsDelim(al=char) -> ZF=1 if delimiter. clobbers r10,r11 only.
+; Table holds 0/1, so compare against 1 (cmp ...,0 set ZF for NON-delimiters).
 ;------------------------------------------------------------------------------
 gIsDelim PROC
         lea     r10, gDelimTab
         movzx   r11d, al
-        cmp     byte ptr [r10+r11], 0
+        cmp     byte ptr [r10+r11], 1
         ret
 gIsDelim ENDP
 
@@ -252,6 +257,8 @@ gi_copy:
         inc     rsi
         jmp     gi_copy
 gi_copied:
+        ; gi_copy overwrote AL; return the new zero-based slot = ORIGINAL count.
+        mov     eax, r9d                ; r9d = count loaded at gi entry, never modified
         inc     dword ptr [rbx+GS_VOCAB_CNT]
         jmp     gi_out
 gi_full:
@@ -392,13 +399,13 @@ ge_loop:
         cmp     r10d, r8d
         jae     ge_done
         mov     eax, r10d
-        shl     eax, 8
+        shl     eax, 8                  ; p*256 = row base
         lea     r11, [rbx+GS_TRANS]
+        mov     edx, eax                ; keep row base
+        add     eax, ecx                ; + a -> index of trans[p][a]
         mov     esi, [r11+rax*4]        ; ta = trans[p][a]  (esi free: callers hold state in rbx/r12+)
         test    esi, esi
         jz      ge_next
-        mov     edx, eax
-        sub     edx, ecx
         add     edx, dword ptr [rsp]    ; + b  -> index of trans[p][b]
         mov     edx, [r11+rdx*4]        ; tb
         cmp     esi, edx
@@ -493,12 +500,16 @@ ga_find:
 ga_eloop:
         cmp     r9d, [rbx+GS_VOCAB_CNT]
         jae     ga_done
+        cmp     r9d, r15d               ; candidate == most recent ctx id:
+        je      ga_enext                ;   identical-score boost would repeat it forever
         lea     rsi, [rbx+GS_SCORES]
         cmp     qword ptr [rsi+r9*8], 0
         je      ga_enext
         mov     ecx, r15d
         mov     edx, r9d
+        push    r9                      ; gEspScore clobbers r8-r11 (r9d = its sum)
         call    gEspScore               ; rax = score
+        pop     r9
         shl     eax, 3                  ; x8 boost
         lea     rsi, [rbx+GS_SCORES]
         mov     ecx, eax
@@ -645,6 +656,7 @@ gg_pick:
         call    gRand                   ; tie -> random
         test    al, 1
         jz      gg_pnext
+        mov     rax, r11                ; tie: gRand clobbered rax; score == bestScore
 gg_take:
         mov     r11, rax
         mov     r10d, r9d
@@ -886,6 +898,15 @@ gp_gnext:
         inc     r9d
         jmp     gp_gloop
 gp_fin:
+        xor     ecx, ecx                ; state plan = out plan (Tick reads GS_PLAN)
+gp_scopy:
+        cmp     ecx, r15d
+        jae     gp_sdone
+        mov     eax, [r14+rcx*4]
+        mov     [rbx+GS_PLAN+rcx*4], eax
+        inc     ecx
+        jmp     gp_scopy
+gp_sdone:
         mov     [rbx+GS_PLAN_CNT], r15d
         mov     dword ptr [rbx+GS_PLAN_POS], 0
         mov     qword ptr [rbx+GS_LAT_ACCUM], 0
@@ -966,6 +987,8 @@ RgieCoreImpl_Verify ENDP
 ;------------------------------------------------------------------------------
 gExecId PROC
         push    r10
+        cmp     ecx, [rbx+GS_VOCAB_CNT]
+        jae     gei_badid               ; id outside vocab -> no OOB WCOUNT write
         mov     rax, [rbx+GS_EXEC_PREV]
         cmp     rax, -1
         je      gei_go
@@ -986,6 +1009,8 @@ gei_go:
         xor     eax, eax
         pop     r10
         ret
+gei_badid:
+        mov     qword ptr [rbx+GS_LAST_ERR], ERR_BADID
 gei_fail:
         mov     eax, 3
         pop     r10
@@ -1111,10 +1136,10 @@ ge_c_loop:
         jle     ge_out
         cmp     eax, [rbx+GS_PLAN_CNT]
         jae     ge_out
-        ; context = plan[idx-1]
+        ; context = plan[idx-1]; internal gAim(rbx=state, rcx=ctx, edx=count) fills GS_SCORES
         lea     rcx, [rbx+GS_PLAN+rax*4-4]
         mov     edx, 1
-        call    RgieCore_Aim
+        call    gAim
         ; best candidate
         xor     r9d, r9d
         xor     r10d, r10d
@@ -1139,8 +1164,9 @@ ge_cpicked:
         mov     [rbx+GS_PLAN+rax*4], r10d   ; replace failed step
         mov     r14, rax                ; save idx
         and     dword ptr [rbx+GS_FLAGS], not FL_VERIFY_FAIL
-        lea     rcx, [rbx+GS_PLAN]
-        mov     edx, [rbx+GS_PLAN_CNT]
+        mov     rcx, rbx                ; RgieCore_Verify(state, planIds, count)
+        lea     rdx, [rbx+GS_PLAN]
+        mov     r8d, [rbx+GS_PLAN_CNT]
         call    RgieCore_Verify
         test    eax, eax
         jz      ge_cok
@@ -1234,7 +1260,3 @@ ENDM
         RGIE_ABI_WRAP RgieCore_LastError, RgieCoreImpl_LastError, GenesisLastError
 
         END
-END
-END
-END
-END
