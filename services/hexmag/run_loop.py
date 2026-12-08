@@ -22,6 +22,7 @@ explicit errors delivered to the waiting caller immediately.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import itertools
 from collections import deque
 from typing import Deque, Dict, List, Optional, Sequence
@@ -224,6 +225,15 @@ class Engine:
                 errors.append(f"{bot.name}: returned {type(res).__name__}, expected list[Finding]")
         for msg in errors:
             print(f"Bot error: {msg}")
+
+        # Provenance: stamp every finding with the event it was produced for, so
+        # callers (and the sustained certification) can prove an answer was not
+        # delivered to the wrong request.
+        question = str(event.payload.get("question", ""))
+        qsha = hashlib.sha256(question.encode("utf-8")).hexdigest()
+        for f in findings:
+            f.data["engine_event_id"] = event_id
+            f.data["engine_question_sha256"] = qsha
 
         if not findings and errors:
             self._fail(event_id, BotFailure("all handling bots failed", errors))

@@ -140,6 +140,8 @@ class SwarmModel:
             sources=sorted(sources)[:10],
             meta={
                 "bot": answer.bot,
+                "event_id": answer.data.get("engine_event_id"),
+                "question_sha256": answer.data.get("engine_question_sha256"),
                 "events_processed": self.engine.event_count,
                 "findings": len(findings),
                 "elapsed": round(time.time() - t0, 2),

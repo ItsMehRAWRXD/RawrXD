@@ -1,3 +1,6 @@
+# HexMag Swarm & IDE Build Test - the single canonical HexMag workflow.
+# (main.yml was an exact duplicate: same name, same jobs, same commands, a strict
+# subset of these triggers; it was removed so each push runs the jobs once.)
 name: HexMag Swarm & IDE Build Test
 
 on:
@@ -15,6 +18,10 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref && github.ref || github.run_id }}
   cancel-in-progress: true
+
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
 
 jobs:
   # Native build of the root project. The HexMag swarm is tested in the
@@ -89,6 +96,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "codegen direct (small) failed" }
           python test_codegen_direct.py large
           if ($LASTEXITCODE -ne 0) { throw "codegen direct (large) failed" }
+
+      # Sustained-load certification: real codegen bot behind the real HTTP
+      # server, 3000 requests at 32-way concurrency. Counts successes,
+      # expected rejections, drops and cross-wired answers, records latency
+      # percentiles, and cross-checks the server's own counters. Any dropped
+      # or cross-wired response fails the job. Bounded: 240 s load deadline.
+      - name: HexMag sustained certification (CPU, real bots)
+        working-directory: services/hexmag
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'hexmag-logs'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          python cert_sustained.py --requests 3000 --concurrency 32 --deadline 240 --max-p99 10 --receipt (Join-Path $dir 'hexmag_cert_receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw "HexMag sustained certification failed" }
 
       # The swarm and its smoke test run in ONE step: the runner terminates
       # the process tree after each step, so a background service started in a
