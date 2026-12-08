@@ -15,20 +15,25 @@
 	// https://<id>.vscode-resource.vscode-cdn.net/...), the legacy
 	// vscode-resource / vscode-webview-resource schemes, or the inline empty-PNG
 	// data URI. Anything else yields null; the caller does not assign a source.
+	// An accepted URL is returned with raw '"' and '<' percent-encoded (the same
+	// normalization the browser URL parser applies), so no HTML metacharacter
+	// can reach the src attribute; every other accepted URL is returned as-is.
+	function encodeMetaCharacter(character) {
+		return character === '"' ? '%22' : '%3C';
+	}
+
 	function safeMediaSrc(src) {
 		if (typeof src !== 'string') {
 			return null;
 		}
-		if (/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src)) {
-			return src;
+		const isAllowed =
+			/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src) ||
+			/^vscode-(?:webview-)?resource:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src) ||
+			/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(src);
+		if (!isAllowed) {
+			return null;
 		}
-		if (/^vscode-(?:webview-)?resource:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src)) {
-			return src;
-		}
-		if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(src)) {
-			return src;
-		}
-		return null;
+		return src.replace(/["<]/g, encodeMetaCharacter);
 	}
 
 	function getSettings() {
