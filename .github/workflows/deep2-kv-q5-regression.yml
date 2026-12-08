@@ -34,11 +34,18 @@ jobs:
         test: [k2_kv_cache_regression, k2_kv_cache_invariants, q5_0_decoder_reference]
     steps:
       - uses: actions/checkout@v4
+      # vswhere-based discovery (VS 2022 or VS 18/2026, whichever the image
+      # has); the previous hard-coded VS 2022 VsDevCmd paths left cl off PATH.
+      - name: Select MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
       - name: Compile and execute C++20 regression (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          for %%E in ("%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" "%ProgramFiles%\Microsoft Visual Studio\2022\Professional\Common7\Tools\VsDevCmd.bat" "%ProgramFiles(x86)%\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat") do if exist %%E call %%E -arch=amd64
+          where cl
           if errorlevel 1 exit /b 1
           cl /nologo /std:c++20 /EHsc /W4 /I src/deep2 /Fe:${{ matrix.test }}.exe tests/${{ matrix.test }}.cpp
           if errorlevel 1 exit /b 1
