@@ -10,7 +10,7 @@
 #include <memory>
 
 Win32IDE_AgentExecutor::Win32IDE_AgentExecutor() {
-    loader_ = std::make_unique<GGUFLoader>();
+    loader_ = std::make_unique<RawrXD::GGUFLoader>();
 }
 
 Win32IDE_AgentExecutor::~Win32IDE_AgentExecutor() {
@@ -164,11 +164,21 @@ bool Win32IDE_AgentExecutor::ExecuteAgentTask(
 }
 
 bool Win32IDE_AgentExecutor::LoadModel(const std::string& modelPath) {
-    if (!loader_) return false;
-    return loader_->Load(modelPath);
+    if (!loader_ || modelPath.empty()) return false;
+    loader_->Close();
+    // Real GGUF parse: header, metadata and tensor directory must all be
+    // readable; any failure leaves no half-open model behind.
+    if (!loader_->Open(modelPath)) return false;
+    if (!loader_->ParseHeader() || !loader_->ParseMetadata() ||
+        !loader_->BuildTensorIndex()) {
+        LOG_ERROR("AgentExecutor::LoadModel: GGUF parse failed for '" + modelPath + "'");
+        loader_->Close();
+        return false;
+    }
+    return true;
 }
 
 void Win32IDE_AgentExecutor::Cleanup() {
-    if (loader_) loader_->Unload();
+    if (loader_) loader_->Close();
     initialized_ = false;
 }
