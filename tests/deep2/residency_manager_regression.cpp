@@ -241,7 +241,8 @@ static void prefetch_lifetime() {
 static void concurrent_telemetry() {
     using C = ResidencyCounters;
     C::Reset();
-    constexpr unsigned workers = 4, iterations = 1000;
+    // static: usable inside the capture-less worker lambda on MSVC (C3493).
+    static constexpr unsigned workers = 4, iterations = 1000;
     constexpr uint64_t n = workers * iterations;
     std::vector<std::thread> threads;
     for (unsigned w = 0; w < workers; ++w) {

@@ -19,7 +19,9 @@ try {
     $model = @{commit_sha=$sha;artifacts=@(@{name='runtime.bin';sha256=$hash})}
     function Write-Manifest { [IO.File]::WriteAllText($manifest,($model | ConvertTo-Json -Depth 6)) }
     function Assert-Receipt([string]$revision,[int]$expected,[string]$case) {
-        $output = & $exe -Manifest $manifest -ArtifactsDir $bin -ReceiptsDir $rec -ExpectedCommitSha $revision
+        # release_integrity.ps1 reports through Write-Host (information stream 6);
+        # capture it so the CERTIFICATION_HELD assertion sees the real verdict.
+        $output = & $exe -Manifest $manifest -ArtifactsDir $bin -ReceiptsDir $rec -ExpectedCommitSha $revision 6>&1
         if ($LASTEXITCODE -ne $expected) {throw "$case expected $expected received $LASTEXITCODE"}
         if ($expected -eq 0 -and ($output -join ' ') -notmatch 'CERTIFICATION_HELD') {
             throw "$case incorrectly reported certification promotion"
