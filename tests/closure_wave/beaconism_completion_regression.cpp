@@ -236,10 +236,10 @@ int main() {
           "pressure reclaim reconciles exact host accounting");
     check(!pressure.locate(idleA).found&&!pressure.locate(idleB).found,
           "reclaimed idle generations not observable");
-    const BlockId rejected{66,4};
-    uint64_t rejectedGeneration=999;
-    check(pressure.admit(rejected,1,-1,&rejectedGeneration,true)==-2 &&
-          rejectedGeneration==0 && pressure.hostResidentBytes()==128,
+    const BlockId pressureRejected{66,4};
+    uint64_t pressureRejectedGeneration=999;
+    check(pressure.admit(pressureRejected,1,-1,&pressureRejectedGeneration,true)==-2 &&
+          pressureRejectedGeneration==0 && pressure.hostResidentBytes()==128,
           "pinned demand cannot overcommit host RAM");
     check(pressure.releaseTemporaryHost(mandatory,mg),
           "retire mandatory reservation after demand");
