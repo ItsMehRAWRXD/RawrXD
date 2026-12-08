@@ -16,6 +16,28 @@
 		return Math.min(Math.max(value, min), max);
 	}
 
+	// Defense in depth (RawrXD C06, approved by Oh G): settings.src is read from
+	// the DOM. Accept only the URL forms the extension host produces, and return
+	// the original string unchanged: https (webview resource URIs such as
+	// https://<id>.vscode-resource.vscode-cdn.net/...), the legacy
+	// vscode-resource / vscode-webview-resource schemes, or the inline empty-PNG
+	// data URI. Anything else yields null; the caller does not assign a source.
+	function safeMediaSrc(src) {
+		if (typeof src !== 'string') {
+			return null;
+		}
+		if (/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src)) {
+			return src;
+		}
+		if (/^vscode-(?:webview-)?resource:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src)) {
+			return src;
+		}
+		if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(src)) {
+			return src;
+		}
+		return null;
+	}
+
 	function getSettings() {
 		const element = document.getElementById('image-preview-settings');
 		if (element) {
@@ -311,7 +333,14 @@
 		document.body.classList.remove('loading');
 	});
 
-	image.src = settings.src;
+	const imageSrc = safeMediaSrc(settings.src);
+	if (imageSrc !== null) {
+		image.src = imageSrc;
+	} else {
+		hasLoadedImage = true;
+		document.body.classList.add('error');
+		document.body.classList.remove('loading');
+	}
 
 	document.querySelector('.open-file-link')?.addEventListener('click', (e) => {
 		e.preventDefault();

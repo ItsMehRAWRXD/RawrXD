@@ -9,6 +9,28 @@
 	// @ts-ignore
 	const vscode = acquireVsCodeApi();
 
+	// Defense in depth (RawrXD C06, approved by Oh G): settings.src is read from
+	// the DOM. Accept only the URL forms the extension host produces, and return
+	// the original string unchanged: https (webview resource URIs such as
+	// https://<id>.vscode-resource.vscode-cdn.net/...), the legacy
+	// vscode-resource / vscode-webview-resource schemes, or the inline empty-PNG
+	// data URI. Anything else yields null; the caller does not assign a source.
+	function safeMediaSrc(src) {
+		if (typeof src !== 'string') {
+			return null;
+		}
+		if (/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src)) {
+			return src;
+		}
+		if (/^vscode-(?:webview-)?resource:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(src)) {
+			return src;
+		}
+		if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(src)) {
+			return src;
+		}
+		return null;
+	}
+
 	function getSettings() {
 		const element = document.getElementById('settings');
 		if (element) {
@@ -28,8 +50,10 @@
 
 	// Elements
 	const video = document.createElement('video');
-	if (settings.src !== null) {
-		video.src = settings.src;
+	const videoSrc = settings.src === null ? null : safeMediaSrc(settings.src);
+	const rejectedSrc = settings.src !== null && videoSrc === null;
+	if (videoSrc !== null) {
+		video.src = videoSrc;
 	}
 	video.playsInline = true;
 	video.controls = true;
@@ -58,7 +82,11 @@
 		document.body.classList.remove('loading');
 	});
 
-	if (settings.src === null) {
+	if (rejectedSrc) {
+		hasLoadedMedia = true;
+		document.body.classList.add('error');
+		document.body.classList.remove('loading');
+	} else if (settings.src === null) {
 		onLoaded();
 	} else {
 		video.addEventListener('canplaythrough', () => {
