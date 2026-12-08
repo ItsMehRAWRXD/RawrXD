@@ -1,6 +1,6 @@
 # build_and_run.ps1 - isolated RGIE P76-P90 candidate. Runs ONE step per call.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File build_and_run.ps1 -Step <name>
-# Steps: hash, regress, p3   (assembles only what each step needs; no /FORCE anywhere)
+# Steps: hash, regress, p3, houdini, unified   (assembles only what each step needs; no /FORCE anywhere)
 param([Parameter(Mandatory)][string]$Step)
 $ErrorActionPreference = 'Continue'
 $S = $PSScriptRoot
@@ -44,5 +44,19 @@ switch ($Step) {
    if (Test-Path "$S\bin\rgie_p3_cert.exe") { Mem; RunExe "$S\bin\rgie_p3_cert.exe" "`"$S\logs\rgie_p3_cert_results.json`"" 'p3_all' 900000
      foreach ($id in 'RGIE-01','RGIE-02','RGIE-03','RGIE-04','RGIE-05','RGIE-06','RGIE-07','RGIE-08','RGIE-09','RGIE-10','RGIE-11','RGIE-12','RGIE-13','RGIE-14','RGIE-15','SELF-01','SELF-02','SELF-03','SELF-04','SELF-05','SELF-06') { RunExe "$S\bin\rgie_p3_cert.exe" "--one $id" "p3_$id" 60000 } }
    Get-ChildItem "$S\bin\*.exe","$S\bin\*.lib","$S\obj\rgie_houdini_streamer.obj" -ErrorAction SilentlyContinue | % { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash, $_.Name } }
+ 'houdini' {
+   $o = @(Asm 'rgie_houdini_streamer'); $o | Select-Object -SkipLast 1; if ([int]$o[-1] -ne 0) { 'ASM_FAILED'; break }
+   ClCmd ("link /nologo /DLL /NOENTRY /OUT:rgie_houdini_linkcheck.dll `"$S\obj\rgie_houdini_streamer.obj`" kernel32.lib /EXPORT:RGIEHoudiniInit /EXPORT:RGIEHoudiniRegisterShardA /EXPORT:RGIEHoudiniStreamDiskSliceToVram /EXPORT:RGIEHoudiniDrainAndPurgeAll") 'link_houdini.log' | Out-Host
+   ClCmd "cl /nologo /W3 /O1 /Zi /I `"$S`" `"$S\rgie_houdini_runtime.c`" /Fe:rgie_houdini_runtime.exe /link /MAP:rgie_houdini_runtime.map" 'cl_houdini.log' | Out-Host
+   if (Test-Path "$S\bin\rgie_houdini_runtime.exe") { Mem; RunExe "$S\bin\rgie_houdini_runtime.exe" "rgie_houdini_linkcheck.dll houdini_test_shard.bin" 'houdini_runtime' 120000 }
+   Get-ChildItem "$S\obj\rgie_houdini_streamer.obj","$S\bin\rgie_houdini_*.dll","$S\bin\rgie_houdini_runtime.exe" -ErrorAction SilentlyContinue | % { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash, $_.Name } }
+ 'unified' {
+   if (-not (Test-Path "$S\bin\rgie_engine.lib") -or -not (Test-Path "$S\obj\rgie_abi_probe.obj")) { 'RUN_P3_FIRST'; break }
+   $fails = @(); foreach ($m in 'genesis_entry') { $o = @(Asm $m); $o | Select-Object -SkipLast 1; if ([int]$o[-1] -ne 0) { $fails += $m } }
+   foreach ($m in 'genesis_core','genesis_curriculum','genesis_exec_graph','ramf_proto') { & $ml64 /c /nologo /W3 /Zi /I "$S\p2" /I "$S" /Fo "$S\obj\$m.obj" "$S\p2\$m.asm" > "$S\logs\$m.asm.log" 2>&1; $c = $LASTEXITCODE; "ML64 p2\$m exit=$c"; if ($c -ne 0) { $fails += $m; Get-Content "$S\logs\$m.asm.log" | Select-Object -First 30 } }
+   "ASM_FAILS=$($fails.Count) [$($fails -join ',')]"; if ($fails.Count) { break }
+   ClCmd ("link /nologo /SUBSYSTEM:CONSOLE /ENTRY:EntryPoint /NODEFAULTLIB /OUT:rgie.exe /MAP:rgie.map `"$S\obj\genesis_entry.obj`" `"$S\obj\rgie_abi_probe.obj`" rgie_engine.lib " + ((@('genesis_core','genesis_curriculum','genesis_exec_graph','ramf_proto') | % { "`"$S\obj\$_.obj`"" }) -join ' ') + " kernel32.lib") 'link_rgie_exe.log' | Out-Host
+   if (Test-Path "$S\bin\rgie.exe") { Mem; RunExe "$S\bin\rgie.exe" $null 'rgie_exe' 120000 }
+   Get-ChildItem "$S\bin\rgie.exe","$S\bin\rgie.map" -ErrorAction SilentlyContinue | % { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash, $_.Name } }
 }
 "STEP_DONE=$Step"
