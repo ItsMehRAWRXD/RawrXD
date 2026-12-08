@@ -92,6 +92,8 @@
 
 #include <cctype>
 
+#include "CloseConfirmationPolicy.hpp"
+
 #include <winhttp.h>
 
 #include <bcrypt.h>
@@ -7677,9 +7679,20 @@ void Win32IDE::newFile()
 
         }
 
-        if (result == IDYES && !saveFile()) {
+        const bool saved = (result == IDYES) && saveFile();
+
+        if (result == IDYES && !saved) {
 
             appendToOutput("File > New - save failed, operation aborted\n", "Output", OutputSeverity::Warning);
+
+            return;
+
+        }
+
+        // Only an explicit No (IDNO) discards edits; 0 (MessageBox failure) or any other result keeps them.
+        if (!rawrxd::ide::mayCloseDirtyDocument(result, saved)) {
+
+            appendToOutput("File > New - unexpected dialog result, unsaved changes kept\n", "Output", OutputSeverity::Warning);
 
             return;
 
@@ -7955,9 +7968,20 @@ void Win32IDE::openFile()
 
         }
 
-        if (result == IDYES && !saveFile()) {
+        const bool saved = (result == IDYES) && saveFile();
+
+        if (result == IDYES && !saved) {
 
             appendToOutput("File > Open - save failed, operation aborted\n", "Output", OutputSeverity::Warning);
+
+            return;
+
+        }
+
+        // Only an explicit No (IDNO) discards edits; 0 (MessageBox failure) or any other result keeps them.
+        if (!rawrxd::ide::mayCloseDirtyDocument(result, saved)) {
+
+            appendToOutput("File > Open - unexpected dialog result, unsaved changes kept\n", "Output", OutputSeverity::Warning);
 
             return;
 
