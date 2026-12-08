@@ -967,6 +967,27 @@ void Win32IDE::handleToolsCommand(int commandId) {
         const std::string buildLiteral = powerShellLiteral(buildDir);
         const std::string buildTarget = configuredBuildTarget();
         const std::string buildCommand = configuredBuildCommand();
+        // B282 B14/B15: Clean and Rebuild were routed here but issued the same
+        // incremental build as Compile. Clean runs the generator's clean target;
+        // Rebuild cleans first, then builds the configured target. Compile keeps
+        // the RAWRXD_BUILD_COMMAND override when one is configured.
+        const std::string buildConfig = configuredBuildConfiguration(workspaceRoot);
+        const std::string cmakeBuildPrefix =
+            "cmake --build \"' + " + buildLiteral + " + '\" --config " + buildConfig;
+        std::string buildInvocation;
+        if (commandId == IDM_BUILD_CLEAN) {
+            buildInvocation = cmakeBuildPrefix + " --target clean";
+        } else if (commandId == IDM_BUILD_REBUILD) {
+            buildInvocation = cmakeBuildPrefix + " --target " + buildTarget + " --clean-first";
+        } else if (buildCommand.empty()) {
+            buildInvocation = cmakeBuildPrefix + " --target " + buildTarget;
+        } else {
+            buildInvocation = buildCommand;
+        }
+        buildTrace("BUILD_MODE id=" + std::to_string(commandId) + " invocation=" +
+                   (commandId == IDM_BUILD_CLEAN ? "clean"
+                    : commandId == IDM_BUILD_REBUILD ? "rebuild"
+                    : buildCommand.empty() ? "build" : "override"));
         std::fprintf(stderr, "[G52] COMMAND_RECEIVED workspace=%s buildDir=%s target=%s override=%s\n",
             (workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot).c_str(),
             buildDir.c_str(), buildTarget.c_str(), buildCommand.c_str());
@@ -991,9 +1012,7 @@ void Win32IDE::handleToolsCommand(int commandId) {
             rootLiteral + " + ' -B ' + " + buildLiteral + " + ' -DCMAKE_EXPORT_COMPILE_COMMANDS=ON') | Out-Null }; "
             "if(Test-Path -LiteralPath $cc){ Copy-Item -LiteralPath $cc -Destination 'compile_commands.json' -Force }; "
             "cmd.exe /d /s /c ('call \"' + $vcvars + '\" && " +
-            (buildCommand.empty()
-                ? "cmake --build \"' + " + buildLiteral + " + '\" --target " + buildTarget + " --config " + configuredBuildConfiguration(workspaceRoot)
-                : buildCommand) +
+            buildInvocation +
             "'); $rc=$LASTEXITCODE }; "
             "Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); "
             "if($rc -ne 0){ Write-Error ('Native IDE build failed with exit code ' + $rc) }\r\n";

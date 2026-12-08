@@ -33,5 +33,25 @@ void Win32IDE::ShowCompilerOutput() {
 }
 
 void Win32IDE::navigateToError(const std::string& file, int line) {
-    appendToOutput("[Compiler] Navigate to: " + file + ":" + std::to_string(line) + "\n", "Output", OutputSeverity::Info);
+    // B282 B15: really navigate (was log-only). Open the file through the
+    // normal document path when it is not the active one, then place the caret
+    // on the 1-based line with the existing editor helper.
+    if (file.empty()) {
+        appendToOutput("[Compiler] Navigate: no file in diagnostic\n", "Output", OutputSeverity::Warning);
+        return;
+    }
+    const int targetLine = line > 0 ? line : 1;
+    if (m_currentFile.empty() || _stricmp(m_currentFile.c_str(), file.c_str()) != 0) {
+        if (!openDocumentPath(file)) {
+            appendToOutput("[Compiler] Navigate failed: could not open " + file + "\n", "Output",
+                           OutputSeverity::Error);
+            return;
+        }
+    }
+    navigateToLine(targetLine);
+    if (m_hwndEditor && IsWindow(m_hwndEditor)) {
+        SetFocus(m_hwndEditor);
+    }
+    appendToOutput("[Compiler] Navigated to: " + file + ":" + std::to_string(targetLine) + "\n", "Output",
+                   OutputSeverity::Info);
 }

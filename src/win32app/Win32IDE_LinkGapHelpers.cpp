@@ -213,7 +213,9 @@ std::vector<Win32IDE::TaskRunnerEntry> Win32IDE::getTaskRunnerTasks() const {
 }
 
 std::string Win32IDE::getCurrentFilePath() const {
-    return {};
+    // B282 B15: the active document path (was an empty-string placeholder, so
+    // every caller saw "no file open").
+    return m_currentFile;
 }
 
 void Win32IDE::AppendTerminalText(const std::string& text) {
@@ -221,7 +223,17 @@ void Win32IDE::AppendTerminalText(const std::string& text) {
 }
 
 int Win32IDE::dpiScale(int value) const {
-    return value;
+    // B282 B15: scale 96-DPI layout units by the main window's real DPI (was
+    // identity at every DPI). GetDpiForWindow returns 0 for an invalid HWND;
+    // before the main window exists the 96-DPI baseline is used.
+    UINT dpi = 0;
+    if (m_hwndMain && IsWindow(m_hwndMain)) {
+        dpi = GetDpiForWindow(m_hwndMain);
+    }
+    if (dpi == 0) {
+        dpi = 96;
+    }
+    return MulDiv(value, static_cast<int>(dpi), 96);
 }
 
 DWORD Win32IDE::getTokenColor(int /*tokenType*/, int /*modifier*/, const SemanticTokensLegend& /*legend*/) const {
