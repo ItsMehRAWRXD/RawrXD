@@ -7,6 +7,7 @@ __IMPL_RgieCore_Learn EQU 1
 __IMPL_gRand EQU 1
 __IMPL_gEspScore EQU 1
 __IMPL_RgieCore_EspScore EQU 1
+__IMPL_RgieCore_EdgeUpsert EQU 1
 __IMPL_gAim EQU 1
 __IMPL_RgieCore_Aim EQU 1
 __IMPL_gRingPush EQU 1
@@ -84,6 +85,7 @@ FL_DRY          EQU     2               ; no confident continuation exists
 FL_VERIFY_FAIL  EQU     4               ; plan/continuation failed verification
 FL_CORRECTED    EQU     8               ; a failed step was auto-repaired
 FL_DONE         EQU     16              ; goal plan fully executed
+FL_CANCEL       EQU     32              ; host-set (PROPOSED): Generate/Execute stop at next step boundary
 
 ;----------------------------- error codes -----------------------------------
 ERR_NONE        EQU     0
@@ -129,6 +131,7 @@ gDelimTabEnd LABEL BYTE
         PUBLIC  RgieCore_Intern
         PUBLIC  RgieCore_Learn
         PUBLIC  RgieCore_EspScore
+        PUBLIC  RgieCore_EdgeUpsert
         PUBLIC  RgieCore_Aim
         PUBLIC  RgieCore_Generate
         PUBLIC  RgieCore_Arithmetic
@@ -385,6 +388,10 @@ gRand ENDP
 ; saturated at 0xFFFF. No vector units required - scalar loop.
 ;------------------------------------------------------------------------------
 gEspScore PROC
+        cmp     ecx, VOCAB_MAX          ; ids index a 256-row matrix: reject out-of-range ids
+        jae     ge_oob
+        cmp     edx, VOCAB_MAX
+        jae     ge_oob
         push    rdx                     ; keep b
         cmp     ecx, edx
         jne     ge_go
@@ -424,6 +431,10 @@ ge_done:
 ge_ret:
         pop     rdx
         ret
+ge_oob:
+        mov     qword ptr [rbx+GS_LAST_ERR], ERR_BADID
+        xor     eax, eax
+        ret
 gEspScore ENDP
 
 ;------------------------------------------------------------------------------
@@ -438,6 +449,40 @@ RgieCoreImpl_EspScore PROC
         pop     rbx
         ret
 RgieCoreImpl_EspScore ENDP
+
+;------------------------------------------------------------------------------
+; RgieCore_EdgeUpsert(rcx=state, edx=fromId, r8d=toId, r9d=weight) (PROPOSED, see
+; docs/rgie/BRIDGE_ABI_PROPOSAL.md) -> rax = new trans[from][to] (u32, saturating) or
+; -1 (LastError ERR_BADID if an id >= vocab count; null state -> -1, no LastError).
+; Adds `weight` observations of the edge from -> to to the 256x256 transition matrix,
+; exactly what Learn does per adjacent token pair, but addressed by id.
+;------------------------------------------------------------------------------
+RgieCoreImpl_EdgeUpsert PROC
+        test    rcx, rcx
+        jz      eu_null
+        mov     r10d, [rcx+GS_VOCAB_CNT]
+        cmp     edx, r10d
+        jae     eu_bad
+        cmp     r8d, r10d
+        jae     eu_bad
+        mov     eax, edx
+        shl     eax, 8
+        add     eax, r8d                ; index = from*256 + to  (< 65536)
+        lea     r11, [rcx+GS_TRANS]
+        mov     r10d, [r11+rax*4]
+        add     r10d, r9d
+        jnc     eu_store
+        mov     r10d, 0FFFFFFFFh        ; saturate
+eu_store:
+        mov     [r11+rax*4], r10d
+        mov     eax, r10d               ; zero-extends into rax
+        ret
+eu_bad:
+        mov     qword ptr [rcx+GS_LAST_ERR], ERR_BADID
+eu_null:
+        mov     rax, -1
+        ret
+RgieCoreImpl_EdgeUpsert ENDP
 
 ;------------------------------------------------------------------------------
 ; gAim(rbx=state, rcx=ctx dword ids, edx=count) -> fills GS_SCORES (256 q),
@@ -620,6 +665,15 @@ RgieCoreImpl_Generate PROC
         mov     r12, rdx
         mov     r13d, r8d
         mov     r14, r9
+        test    rbx, rbx                ; invalid inputs: null state/out -> 0 tokens, no access
+        jz      gg_null
+        test    r14, r14
+        jz      gg_null
+        test    r12, r12
+        jnz     gg_args_ok
+        test    r13d, r13d              ; null seed array only valid with seedCount == 0
+        jnz     gg_null
+gg_args_ok:
         xor     r10d, r10d
 gg_seed:
         cmp     r10d, r13d
@@ -638,8 +692,10 @@ gg_seeded:
         mov     r15, rax                ; lastTsc
         xor     r13d, r13d              ; n generated
 gg_loop:
-        cmp     r13d, ebp
+        cmp     r13d, ebp               ; caller output capacity / explicit token limit
         jae     gg_done
+        test    dword ptr [rbx+GS_FLAGS], FL_CANCEL
+        jnz     gg_done                 ; cancellation requested by the host
         call    gCheckBudget
         test    eax, eax
         jnz     gg_budget
@@ -684,6 +740,9 @@ gg_picked:
         jmp     gg_loop
 gg_budget:
         or      dword ptr [rbx+GS_FLAGS], FL_BUDGET
+        jmp     gg_done
+gg_null:
+        xor     r13d, r13d
         jmp     gg_done
 gg_dry:
         or      dword ptr [rbx+GS_FLAGS], FL_DRY
@@ -1115,9 +1174,12 @@ RgieCoreImpl_Execute PROC
         push    r13
         push    r14
         push    r15
+        sub     rsp, 20h                ; shadow space for the exported wrappers we call (entry rsp = 8 mod 16, 5 pushes -> aligned)
         mov     rbx, rcx
-        mov     r12d, edx               ; remaining steps
+        mov     r12d, edx               ; remaining steps = explicit step limit
 ge_loop:
+        test    dword ptr [rbx+GS_FLAGS], FL_CANCEL
+        jnz     ge_cancel
         test    r12d, r12d
         jz      ge_steps
         mov     rcx, rbx
@@ -1181,7 +1243,11 @@ ge_cok:
         jmp     ge_next
 ge_steps:
         xor     eax, eax                ; step budget exhausted, still working
+        jmp     ge_out
+ge_cancel:
+        mov     eax, 5                  ; cancelled by host (FL_CANCEL)
 ge_out:
+        add     rsp, 20h
         pop     r15
         pop     r14
         pop     r13
@@ -1252,6 +1318,7 @@ ENDM
         RGIE_ABI_WRAP RgieCore_Intern, RgieCoreImpl_Intern, GenesisIntern
         RGIE_ABI_WRAP RgieCore_Learn, RgieCoreImpl_Learn, GenesisLearn
         RGIE_ABI_WRAP RgieCore_EspScore, RgieCoreImpl_EspScore, GenesisEspScore
+        RGIE_ABI_WRAP RgieCore_EdgeUpsert, RgieCoreImpl_EdgeUpsert
         RGIE_ABI_WRAP RgieCore_Aim, RgieCoreImpl_Aim
         RGIE_ABI_WRAP RgieCore_Generate, RgieCoreImpl_Generate, GenesisGenerate
         RGIE_ABI_WRAP RgieCore_Arithmetic, RgieCoreImpl_Arithmetic, GenesisArithmetic
