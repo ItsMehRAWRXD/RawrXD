@@ -4,10 +4,9 @@ import time
 import sys
 import os
 
-# Configuration: Use the test port defined in the CI workflow
-# In a real setup, we might get this port via command line argument,
-# but for the CI context, we hardcode the test port.
-SWARM_HOST = "http://localhost:8001"
+# Configuration: the CI workflow starts the swarm on port 8001;
+# HEXMAG_URL overrides it for local runs.
+SWARM_HOST = os.environ.get("HEXMAG_URL", "http://localhost:8001")
 TIMEOUT = 45 # Max time for agent to finish
 
 def test_endpoint(path, data=None, method='POST'):
@@ -78,6 +77,21 @@ def run_ask_test():
     print(f"  Snippet: {result['answer'][:60]}...")
 
 
+def run_no_stale_answer_test():
+    """A question no bot handles must fail explicitly (HTTP 422).
+
+    The pre-fix engine answered it with the previous request's answer.
+    """
+    print("Running unanswerable-question test (/ask must return 422)...")
+    url = f"{SWARM_HOST}/ask"
+    response = httpx.post(url, json={"question": "What is the capital of France?"}, timeout=TIMEOUT)
+    if response.status_code != 422:
+        raise AssertionError(
+            f"expected 422 for a question no bot handles, got {response.status_code}: {response.text[:200]}"
+        )
+    print(f"✅ Unanswerable question rejected: {response.json().get('detail')}")
+
+
 def run_agent_test():
     """Tests the streaming /agent endpoint for goal satisfaction."""
     print("Running autonomous agent test (/agent)...")
@@ -123,6 +137,7 @@ if __name__ == "__main__":
 
         run_swarm_readiness_test()
         run_ask_test()
+        run_no_stale_answer_test()
         run_agent_test()
 
         print("\n=== ALL HEXMAG SMOKE TESTS PASSED ===\n")
@@ -131,6 +146,3 @@ if __name__ == "__main__":
     except (AssertionError, ValueError, httpx.RequestError, httpx.HTTPStatusError) as e:
         print(f"\n=== HEXMAG SMOKE TESTS FAILED ===\nDetails: {e}")
         sys.exit(1)
-
-if __name__ == "__main__":
-    sys.exit(main())
