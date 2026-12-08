@@ -37,6 +37,9 @@ API i64 RgieCore_Tick(void* s);
 API i64 RgieCore_Execute(void* s, u32 maxSteps);
 API i64 RgieCore_LastError(void* s);
 API i64 RgieCore_EdgeUpsert(void* s, u32 from, u32 to, u32 weight);
+/* rgie_abi_probe.asm: loads canaries into RBX,RBP,RSI,RDI,R12-R15,XMM6-15, calls fn, reports clobbers */
+API u64 AbiProbeCall(void* fn, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6);
+API u64 AbiProbeLastMask(void);
 API i64 rgie_utf8_validate(const void* p, u64 len);
 API i64 rgie_utf8_decode_one(const void* p, u32* cp);
 API i64 rgie_syntax_check_balanced(const void* p, u64 len);
@@ -247,7 +250,7 @@ static void T_EDGE(void) {
     r = RgieCore_EdgeUpsert(s, (u32)a, (u32)b, 3); EXPECT(r == 8, "second upsert accumulates -> %lld", (long long)r);
     u32 ctx[1] = { (u32)a }; RgieCore_Aim(s, ctx, 1, aim);
     EXPECT(aim[b] >= 8, "edge visible to AIM from alpha: score(beta)=%llu", (unsigned long long)aim[b]);
-    printf("  [info] EspScore(alpha,beta) before=%llu after=%llu: ESP = sum_p min(trans[p][a],trans[p][b]) shares PREDECESSORS, so a direct edge a->b does not change it (RGIE-07 asserts after>before)\n", (unsigned long long)es0, (unsigned long long)RgieCore_EspScore(s, (u32)a, (u32)b));
+    printf("  [info] EspScore(alpha,beta) before=%llu after=%llu (direct-edge term, Oh G decision 2026-12-08; asserted in P84-ESP)\n", (unsigned long long)es0, (unsigned long long)RgieCore_EspScore(s, (u32)a, (u32)b));
     wr32(s, GS_TRANS + ((u32)a * 256 + (u32)b) * 4, 0xFFFFFFF0u);
     r = RgieCore_EdgeUpsert(s, (u32)a, (u32)b, 100); EXPECT((u32)r == 0xFFFFFFFFu && rd32(s, GS_TRANS + ((u32)a * 256 + (u32)b) * 4) == 0xFFFFFFFFu, "saturates at 0xFFFFFFFF (%llX)", (unsigned long long)r);
     r = RgieCore_EdgeUpsert(s, 2, 0, 1); EXPECT(r == -1 && RgieCore_LastError(s) == 6, "from id 2 >= vocab(2) -> %lld LastError %lld (ERR_BADID 6)", (long long)r, (long long)RgieCore_LastError(s));
@@ -257,6 +260,46 @@ static void T_EDGE(void) {
     u64 e = RgieCore_EspScore(s, 1000, 2); EXPECT(e == 0 && RgieCore_LastError(s) == 6, "EspScore id 1000 -> %llu (bounds), LastError %lld", (unsigned long long)e, (long long)RgieCore_LastError(s));
     e = RgieCore_EspScore(s, 0x7FFFFFFF, 0x7FFFFFFF); EXPECT(e == 0, "EspScore huge identical ids -> %llu", (unsigned long long)e);
     EXPECT(guards_ok(), "guard bytes intact (no OOB read/write)");
+}
+/* ESP similarity (Oh G decision 2026-12-08 02:46 ET): score(a,b) = sum_p min(trans[p][a],trans[p][b])
+ * + trans[a][b] + trans[b][a], 64-bit accumulate, saturated at 0xFFFF; a==b -> 0x10000; ids >= 256 -> 0 + ERR_BADID. */
+static void T_ESP(void) {
+    uint8_t* s = new_state(); u32 a = (u32)I(s, "alpha"), b = (u32)I(s, "beta"), g = (u32)I(s, "gamma"), d = (u32)I(s, "delta");
+    EXPECT(a == 0 && b == 1 && g == 2 && d == 3, "ids %u %u %u %u", a, b, g, d);
+    EXPECT(RgieCore_EspScore(s, a, b) == 0, "fresh state score(a,b) == 0 (got %llu)", (unsigned long long)RgieCore_EspScore(s, a, b));
+    RgieCore_EdgeUpsert(s, a, b, 5);
+    EXPECT(RgieCore_EspScore(s, a, b) == 5, "direct edge a->b (w5) -> score(a,b) == 5 (got %llu)", (unsigned long long)RgieCore_EspScore(s, a, b));
+    EXPECT(RgieCore_EspScore(s, b, a) == 5, "reverse query score(b,a) == 5, symmetric (got %llu)", (unsigned long long)RgieCore_EspScore(s, b, a));
+    RgieCore_EdgeUpsert(s, b, a, 2);
+    EXPECT(RgieCore_EspScore(s, a, b) == 7, "reverse edge b->a (w2) adds -> 7 (got %llu)", (unsigned long long)RgieCore_EspScore(s, a, b));
+    RgieCore_EdgeUpsert(s, g, a, 3); RgieCore_EdgeUpsert(s, g, b, 4);
+    EXPECT(RgieCore_EspScore(s, a, b) == 10, "shared predecessor gamma adds min(3,4)=3 -> 10 (got %llu)", (unsigned long long)RgieCore_EspScore(s, a, b));
+    RgieCore_EdgeUpsert(s, a, a, 9);
+    EXPECT(RgieCore_EspScore(s, a, a) == 0x10000, "self pair score(a,a) == 0x10000 unchanged by self-edge (got %llX)", (unsigned long long)RgieCore_EspScore(s, a, a));
+    EXPECT(RgieCore_EspScore(s, a, b) == 15, "self-edge a->a counts once via predecessor a: min(9,5)=5 -> 15 (got %llu)", (unsigned long long)RgieCore_EspScore(s, a, b));
+    EXPECT(RgieCore_EspScore(s, g, d) == 0 && RgieCore_EspScore(s, d, g) == 0, "unrelated pair stays 0");
+    /* saturation: two shared predecessors with min 0x80000000 each sum to 2^32 (a 32-bit accumulator wraps to 0) */
+    uint8_t* t = new_state(); I(t, "alpha"); I(t, "beta"); I(t, "gamma"); I(t, "delta");
+    wr32(t, GS_TRANS + (2 * 256 + 0) * 4, 0x80000000u); wr32(t, GS_TRANS + (2 * 256 + 1) * 4, 0x80000000u);
+    wr32(t, GS_TRANS + (3 * 256 + 0) * 4, 0x80000000u); wr32(t, GS_TRANS + (3 * 256 + 1) * 4, 0x80000000u);
+    EXPECT(RgieCore_EspScore(t, 0, 1) == 0xFFFF, "shared sum 2^32 saturates to 0xFFFF, no 32-bit wrap (got %llX)", (unsigned long long)RgieCore_EspScore(t, 0, 1));
+    uint8_t* u = new_state(); I(u, "alpha"); I(u, "beta");
+    RgieCore_EdgeUpsert(u, 0, 1, 0xFFFFFFFFu); RgieCore_EdgeUpsert(u, 1, 0, 0xFFFFFFFFu);
+    EXPECT(RgieCore_EspScore(u, 0, 1) == 0xFFFF, "saturated direct edges both ways -> 0xFFFF (got %llX)", (unsigned long long)RgieCore_EspScore(u, 0, 1));
+    /* invalid ids */
+    u64 e = RgieCore_EspScore(s, 256, 0); EXPECT(e == 0 && RgieCore_LastError(s) == 6, "id 256 -> %llu, LastError %lld (ERR_BADID)", (unsigned long long)e, (long long)RgieCore_LastError(s));
+    e = RgieCore_EspScore(s, 0, 0xFFFFFFFFu); EXPECT(e == 0, "id 0xFFFFFFFF -> %llu", (unsigned long long)e);
+    e = RgieCore_EspScore(s, 200, 0); EXPECT(e == 0, "id 200 (< 256, >= vocab count) -> %llu, in-bounds zero row", (unsigned long long)e);
+    /* ABI: the loop path (distinct ids) writes ESI; the exported wrapper must restore RSI and all non-volatiles */
+    u64 r = AbiProbeCall((void*)RgieCore_EspScore, (u64)(uintptr_t)s, a, b, 0, 0, 0); u64 m = AbiProbeLastMask();
+    EXPECT(r == 15 && m == 0, "AbiProbe EspScore(a,b) loop path -> %llu, clobber mask 0x%llX (bit2 = RSI)", (unsigned long long)r, (unsigned long long)m);
+    u64 aim[256]; u32 ctx[1] = { a };
+    AbiProbeCall((void*)RgieCore_Aim, (u64)(uintptr_t)s, (u64)(uintptr_t)ctx, 1, (u64)(uintptr_t)aim, 0, 0); m = AbiProbeLastMask();
+    EXPECT(m == 0, "AbiProbe Aim (calls gEspShared internally) clobber mask 0x%llX", (unsigned long long)m);
+    u32 outg[4];
+    AbiProbeCall((void*)RgieCore_Generate, (u64)(uintptr_t)s, (u64)(uintptr_t)ctx, 1, (u64)(uintptr_t)outg, 4, 0); m = AbiProbeLastMask();
+    EXPECT(m == 0, "AbiProbe Generate clobber mask 0x%llX", (unsigned long long)m);
+    EXPECT(guards_ok(), "guard bytes intact");
 }
 /* ---------------- P80: Arithmetic ---------------- */
 static void T_ARITH(void) {
@@ -390,6 +433,7 @@ static struct { const char* id; const char* what; tfn f; } TESTS[] = {
     {"P79-BUDGET",  "Generate budget: EWMA 0 = no limit, Ping applies", T_BUDGET},
     {"P79-LIMITS",  "Generate/Execute: capacity, cancel, step limit, null args", T_LIMITS},
     {"P84-EDGE",    "EdgeUpsert + EspScore bounds (memory safety)", T_EDGE},
+    {"P76-ESP",     "ESP: shared predecessors + direct edges, saturation, ids, ABI", T_ESP},
     {"P80-ARITH",   "GenesisArithmetic overflow/div boundaries",  T_ARITH},
     {"P81-PLAN",    "GenesisPlan decomposition + state",          T_PLAN},
     {"P82-VERIFY",  "GenesisVerify pass/fail paths",              T_VERIFY},
