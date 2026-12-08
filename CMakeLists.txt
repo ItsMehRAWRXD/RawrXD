@@ -8366,6 +8366,35 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/omni/OmniGenesisLoop.cpp")
         set_tests_properties(omni_genesis_loop_behavior PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
         set_tests_properties(omni_genesis_engine PROPERTIES TIMEOUT 60)
     endif()
+
+    # Native Win32 presentation layer (no ImGui/Qt): tab control, list boxes,
+    # edits, progress bars, a DIB-composited visualization and a global hotkey.
+    if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ide/OmniGenesisPanel.cpp")
+        add_library(rawrxd_omni_genesis_panel STATIC ide/OmniGenesisPanel.cpp)
+        target_include_directories(rawrxd_omni_genesis_panel PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ide")
+        target_compile_definitions(rawrxd_omni_genesis_panel PRIVATE NOMINMAX _WIN32_WINNT=0x0A00)
+        target_link_libraries(rawrxd_omni_genesis_panel PUBLIC rawrxd_omni_genesis_core comctl32 user32 gdi32)
+        if(MSVC)
+            target_compile_options(rawrxd_omni_genesis_panel PRIVATE /EHsc)
+        endif()
+        # View > Omni Genesis Panel (IDM_VIEW_OMNI_GENESIS) in the native IDE.
+        foreach(_omni_ide_target RawrXD-Win32IDE-Native RawrXD-Win32IDE-Native-Ext)
+            if(TARGET ${_omni_ide_target})
+                target_link_libraries(${_omni_ide_target} PRIVATE rawrxd_omni_genesis_panel)
+            endif()
+        endforeach()
+        if(RAWRXD_BUILD_TESTS)
+            add_executable(omni_genesis_panel_smoke_test tests/omni_genesis_panel_smoke_test.cpp)
+            target_compile_definitions(omni_genesis_panel_smoke_test PRIVATE NOMINMAX)
+            target_link_libraries(omni_genesis_panel_smoke_test PRIVATE rawrxd_omni_genesis_panel)
+            if(MSVC)
+                target_compile_options(omni_genesis_panel_smoke_test PRIVATE /EHsc)
+            endif()
+            # Needs an interactive window station (creates windows, registers a hotkey).
+            add_test(NAME omni_genesis_panel_smoke COMMAND omni_genesis_panel_smoke_test)
+            set_tests_properties(omni_genesis_panel_smoke PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+        endif()
+    endif()
 endif()
 
 # Standalone scalar regression: intentionally excludes MASM and engine libraries.

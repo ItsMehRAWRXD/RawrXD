@@ -6343,6 +6343,8 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_FLOATING_PANEL, "&Floating Panel");
 
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_OMNI_GENESIS, "Omni &Genesis Panel\tCtrl+Alt+Shift+O");
+
     AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_COMMAND_PALETTE, "Command &Palette	Ctrl+Shift+P");
 
     AppendMenuA(hViewMenu, MF_SEPARATOR, 0, nullptr);

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "Win32IDE_CommandIDs.h"
+#include "OmniGenesisPanelHost.h"
 #pragma comment(lib, "winhttp.lib")
 
 namespace {
@@ -243,7 +244,7 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_VIEW_THEME_EDITOR: case IDM_VIEW_FLOATING_PANEL: case IDM_VIEW_OUTPUT_PANEL:
     case IDM_VIEW_USE_STREAMING_LOADER: case IDM_VIEW_USE_VULKAN_RENDERER:
     case IDM_VIEW_SIDEBAR: case IDM_VIEW_TERMINAL: case IDM_VIEW_SECONDARY_SIDEBAR:
-    case IDM_VIEW_PANEL:
+    case IDM_VIEW_PANEL: case IDM_VIEW_OMNI_GENESIS:
         handleViewCommand(commandId); return true;
     case IDM_VIEW_COMMAND_PALETTE:
         showCommandPalette(); return true;
@@ -685,6 +686,13 @@ void Win32IDE::handleViewCommand(int commandId) {
         break;
     case IDM_VIEW_USE_VULKAN_RENDERER:
         unsupported("Unsupported: switching the Vulkan editor renderer is not integrated."); break;
+    case IDM_VIEW_OMNI_GENESIS:
+        // Native Win32 OmniGenesis panel (ide/OmniGenesisPanel.cpp); the first
+        // toggle also starts the OmniGenesis engine/loop and registers the
+        // panel's global hotkey (Ctrl+Alt+Shift+O).
+        if (RawrXD_OmniGenesisPanel_Toggle(m_hwndMain) < 0)
+            unsupported("Omni Genesis panel: window creation failed.");
+        break;
     case IDM_VIEW_OUTPUT_TABS:
     case IDM_VIEW_OUTPUT_PANEL:
     case IDM_VIEW_PANEL:
@@ -1267,6 +1275,7 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_VIEW_MINIMAP, "View: Toggle Minimap", "Ctrl+M", "View"});
     m_commandRegistry.push_back({IDM_VIEW_OUTPUT_PANEL, "View: Toggle Output Panel", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_FLOATING_PANEL, "View: Toggle Floating Panel", "F11", "View"});
+    m_commandRegistry.push_back({IDM_VIEW_OMNI_GENESIS, "View: Toggle Omni Genesis Panel", "Ctrl+Alt+Shift+O", "View"});
     m_commandRegistry.push_back({IDM_VIEW_THEME_EDITOR, "View: Theme Editor", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_MODULE_BROWSER, "View: Module Browser", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_SIDEBAR, "View: Toggle Sidebar", "Ctrl+B", "View"});

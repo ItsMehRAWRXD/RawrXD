@@ -309,7 +309,7 @@ void OmniGenesisLoop::LoopThreadFunc() {
             if (cfg.enableMetrics) {
                 const float deltaSeconds = duration<float>(now - s_lastFrameTimestamp).count();
                 s_lastFrameTime.store(deltaSeconds, std::memory_order_release);
-                frameTimeAccumSeconds += deltaSeconds;
+                frameTimeAccumSeconds += static_cast<double>(deltaSeconds);
                 if (!windowCompleted) {
                     s_averageFrameTime.store(static_cast<float>(frameTimeAccumSeconds / frameCountThisSecond),
                                              std::memory_order_release);

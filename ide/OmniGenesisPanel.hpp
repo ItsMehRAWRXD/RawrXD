@@ -1,13 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <cstring>
-#include <vector>
 #include <functional>
+#include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
-
-// Forward declarations for ImGui
-struct ImVec2;
-struct ImVec4;
 
 namespace OmniGenesis {
 
@@ -22,7 +20,10 @@ enum class OmniGenesisPanelTab {
     Visualization
 };
 
-// Omni Genesis Panel - IDE interface for omni genesis operations
+// Omni Genesis Panel - IDE interface for omni genesis operations.
+// Presentation: native Win32 (common controls + GDI), see OmniGenesisPanel.cpp.
+// Render()/Show()/Hide() and the tab/selection API must be called on the UI
+// thread that owns the panel window (the same contract the ImGui version had).
 class OmniGenesisPanel {
 public:
     // Initialization
@@ -83,6 +84,9 @@ public:
     static int GetDockingLocation();
     
 private:
+    // Native Win32 presentation layer (OmniGenesisPanel.cpp).
+    friend struct OmniGenesisPanelNative;
+
     // Tab renderers
     static void RenderOmniStructureTab();
     static void RenderGenesisOmniTab();
@@ -105,11 +109,6 @@ private:
     static void RenderSourceDetails(const std::string& sourceId);
     static void RenderMetricsDashboard();
     static void RenderOmniVisualization();
-    
-    // UI helpers
-    static void DrawProgressBar(float value, const ImVec2& size, const ImVec4& color);
-    static void DrawOmniOrb(float omniscience, float genesis, float creation, float origin, float source);
-    static void DrawGenesisSpark(float genesis, float birth, bool isBorn);
     
     // State
     static bool s_initialized;

@@ -39,7 +39,7 @@ int main() {
           "mutators");
     auto sa = OmniGenesisEngine::GetOmniGenesisStructure(a);
     CHECK(sa && sa->name == "alpha", "lookup");
-    CHECK(sa && near(sa->omniscience, 1.0f), "omniscience clamps at 1.0: %f", sa ? sa->omniscience : -1.f);
+    CHECK(sa && near(sa->omniscience, 1.0f), "omniscience clamps at 1.0: %f", static_cast<double>(sa ? sa->omniscience : -1.f));
     CHECK(sa && near(sa->genesis, 0.25f) && near(sa->creation, 0.5f), "genesis/creation");
     CHECK(!OmniGenesisEngine::ExpandOmniscience("omni_missing", 0.1f), "unknown id must fail");
     CHECK(OmniGenesisEngine::GetAllOmniGenesisStructures().size() == 2, "count");

@@ -23,6 +23,8 @@ static int g_failures = 0;
         }                                                                  \
     } while (0)
 
+// printf varargs: widen floats explicitly (-Wdouble-promotion).
+static double D(float f) { return static_cast<double>(f); }
 static void sleepMs(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 
 static double msSince(Clock::time_point t) {
@@ -60,8 +62,8 @@ static void testStartupAndSteadyState() {
     OmniGenesisLoop::Init();
     CHECK(OmniGenesisLoop::IsInitialized(), "Init() did not initialize");
     CHECK(OmniGenesisLoop::GetTargetTPS() == 60 && OmniGenesisLoop::GetMaxFPS() == 60, "default config");
-    CHECK(OmniGenesisLoop::GetLastFrameTime() == 0.0f, "last frame before start = %f", OmniGenesisLoop::GetLastFrameTime());
-    CHECK(OmniGenesisLoop::GetAverageFrameTime() == 0.0f, "avg before start = %f", OmniGenesisLoop::GetAverageFrameTime());
+    CHECK(OmniGenesisLoop::GetLastFrameTime() == 0.0f, "last frame before start = %f", D(OmniGenesisLoop::GetLastFrameTime()));
+    CHECK(OmniGenesisLoop::GetAverageFrameTime() == 0.0f, "avg before start = %f", D(OmniGenesisLoop::GetAverageFrameTime()));
     CHECK(OmniGenesisLoop::GetCurrentFPS() == 0.0f && OmniGenesisLoop::GetCurrentTPS() == 0.0f, "fps/tps before start");
 
     OmniGenesisLoop::Start();
@@ -70,21 +72,21 @@ static void testStartupAndSteadyState() {
     const float last150 = OmniGenesisLoop::GetLastFrameTime();
     const float avg150 = OmniGenesisLoop::GetAverageFrameTime();
     const float fps150 = OmniGenesisLoop::GetCurrentFPS();
-    std::printf("  t=150ms last=%.6f avg=%.6f fps=%.1f ticks=%lld\n", last150, avg150, fps150,
+    std::printf("  t=150ms last=%.6f avg=%.6f fps=%.1f ticks=%lld\n", D(last150), D(avg150), D(fps150),
                 (long long)OmniGenesisLoop::GetTickCount());
-    CHECK(last150 > 0.005f && last150 < 0.1f, "last frame %f s", last150);
-    CHECK(avg150 > 0.005f && avg150 < 0.1f, "running avg during first window %f s", avg150);
-    CHECK(fps150 == 0.0f, "FPS must stay 0 until the first 1 s window completes, got %f", fps150);
+    CHECK(last150 > 0.005f && last150 < 0.1f, "last frame %f s", D(last150));
+    CHECK(avg150 > 0.005f && avg150 < 0.1f, "running avg during first window %f s", D(avg150));
+    CHECK(fps150 == 0.0f, "FPS must stay 0 until the first 1 s window completes, got %f", D(fps150));
 
     sleepMs(1400);
     const float tps = OmniGenesisLoop::GetCurrentTPS();
     const float fps = OmniGenesisLoop::GetCurrentFPS();
     const float avg = OmniGenesisLoop::GetAverageFrameTime();
     const long long ticks = OmniGenesisLoop::GetTickCount();
-    std::printf("  t=1550ms tps=%.1f fps=%.1f avg=%.6f ticks=%lld\n", tps, fps, avg, ticks);
-    CHECK(tps >= 40.0f && tps <= 62.0f, "TPS %f outside [40,62] for target 60", tps);
-    CHECK(fps >= 40.0f && fps <= 62.0f, "FPS %f outside [40,62] for max 60", fps);
-    CHECK(avg >= 1.0f / 62.0f && avg <= 1.0f / 40.0f, "window avg %f s", avg);
+    std::printf("  t=1550ms tps=%.1f fps=%.1f avg=%.6f ticks=%lld\n", D(tps), D(fps), D(avg), ticks);
+    CHECK(tps >= 40.0f && tps <= 62.0f, "TPS %f outside [40,62] for target 60", D(tps));
+    CHECK(fps >= 40.0f && fps <= 62.0f, "FPS %f outside [40,62] for max 60", D(fps));
+    CHECK(avg >= 1.0f / 62.0f && avg <= 1.0f / 40.0f, "window avg %f s", D(avg));
     CHECK(ticks >= 60 && ticks <= 100, "tick count %lld after ~1.55 s", ticks);
 
     OmniGenesisLoop::Stop();
@@ -122,13 +124,13 @@ static void testPauseResumeWindowReset() {
     const bool got = waitFirstWindow(2500, elapsed);
     const float fps = OmniGenesisLoop::GetCurrentFPS();
     const float tps = OmniGenesisLoop::GetCurrentTPS();
-    std::printf("  first window after resume: after %.1f ms fps=%.1f tps=%.1f avg=%.6f\n", elapsed, fps, tps,
-                OmniGenesisLoop::GetAverageFrameTime());
+    std::printf("  first window after resume: after %.1f ms fps=%.1f tps=%.1f avg=%.6f\n", elapsed, D(fps), D(tps),
+                D(OmniGenesisLoop::GetAverageFrameTime()));
     // Without the reset, the window opened at Start closes ~100 ms after resume
     // with only ~24 frames counted (pause time included).
     CHECK(got, "no window completed within 2.5 s of resume");
     CHECK(elapsed >= 950.0, "window closed %.1f ms after resume: pause time leaked into the window", elapsed);
-    CHECK(fps >= 40.0f && tps >= 40.0f, "post-resume window fps=%f tps=%f", fps, tps);
+    CHECK(fps >= 40.0f && tps >= 40.0f, "post-resume window fps=%f tps=%f", D(fps), D(tps));
 
     // The first update after resume must not include the paused time.
     std::atomic<float> maxDelta{0.0f};
@@ -141,9 +143,9 @@ static void testPauseResumeWindowReset() {
     maxDelta = 0.0f;
     OmniGenesisLoop::Resume();
     sleepMs(200);
-    std::printf("  max update delta after 400 ms pause: %.6f s (resume after %.1f ms)\n", maxDelta.load(),
+    std::printf("  max update delta after 400 ms pause: %.6f s (resume after %.1f ms)\n", D(maxDelta.load()),
                 msSince(resumedAt));
-    CHECK(maxDelta.load() > 0.0f && maxDelta.load() < 0.1f, "update delta %f s includes pause", maxDelta.load());
+    CHECK(maxDelta.load() > 0.0f && maxDelta.load() < 0.1f, "update delta %f s includes pause", D(maxDelta.load()));
     OmniGenesisLoop::Shutdown();
 }
 
@@ -158,8 +160,8 @@ static void testMetricsDisabled() {
     sleepMs(1300);
     const long long ticks = OmniGenesisLoop::GetTickCount();
     std::printf("  ticks=%lld renders=%d last=%f avg=%f fps=%f tps=%f\n", ticks, renders.load(),
-                OmniGenesisLoop::GetLastFrameTime(), OmniGenesisLoop::GetAverageFrameTime(),
-                OmniGenesisLoop::GetCurrentFPS(), OmniGenesisLoop::GetCurrentTPS());
+                D(OmniGenesisLoop::GetLastFrameTime()), D(OmniGenesisLoop::GetAverageFrameTime()),
+                D(OmniGenesisLoop::GetCurrentFPS()), D(OmniGenesisLoop::GetCurrentTPS()));
     CHECK(ticks > 30 && renders.load() > 30, "loop must still tick and render with metrics off");
     CHECK(OmniGenesisLoop::GetLastFrameTime() == 0.0f, "last frame published with metrics off");
     CHECK(OmniGenesisLoop::GetAverageFrameTime() == 0.0f, "avg published with metrics off");
