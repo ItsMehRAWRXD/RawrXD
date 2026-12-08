@@ -6,22 +6,13 @@ option casemap:none
 ; Returns RAX = 1 if balanced, 0 on delimiter mismatch or unclosed nesting.
 public rgie_syntax_check_balanced
 rgie_syntax_check_balanced proc
-    xor eax, eax                ; paren depth
+    ; (removed a dead pre-loop that executed 'mov cl,[rcx+r10]' and corrupted the
+    ;  buffer base before it was copied, and returned 0 for empty input)
+    mov rax, rcx                ; buffer base (rcx reused as paren depth)
+    xor ecx, ecx                ; paren depth
     xor r8d, r8d                ; bracket depth
     xor r9d, r9d                ; brace depth
-    xor r10, r10
-
-@@loop:
-    cmp r10, rdx
-    jae @@verify_zero
-    mov cl, byte ptr [rcx + r10] ; wait: preserve rcx base!
-    jmp @@fixed_entry
-@@fixed_entry:
-    mov rax, rcx
-    xor ecx, ecx
-    xor r8d, r8d
-    xor r9d, r9d
-    xor r10, r10
+    xor r10, r10                ; index
 @@scan:
     cmp r10, rdx
     jae @@check_end
@@ -68,7 +59,6 @@ rgie_syntax_check_balanced proc
     jnz @@fail
     mov eax, 1
     ret
-@@verify_zero:
 @@fail:
     xor eax, eax
     ret
