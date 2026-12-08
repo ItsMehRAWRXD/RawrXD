@@ -67,7 +67,12 @@ class CopilotInstructionValidator:
             return
         
         cmake_content = cmake_file.read_text()
-        targets = ["RawrXD-QtShell", "self_test_gate", "quant_utils"]
+        # Validate every target the instructions tell people to build, rather
+        # than a fixed list of retired Qt targets. A documented target that is
+        # missing from CMakeLists.txt is still an error.
+        targets = re.findall(r'cmake --build \. --config Release --target (\S+)', instructions)
+        if not targets:
+            self.errors.append("❌ Instructions document no build targets")
         
         for target in targets:
             if f"add_executable({target}" not in cmake_content and f"add_library({target}" not in cmake_content:
