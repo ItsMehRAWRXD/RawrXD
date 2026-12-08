@@ -9,6 +9,18 @@
 #include <string>
 #include <vector>
 using namespace RawrXD::Agentic;
+
+// Builds a request without designated initializers: ToolRequest has
+// default-initialized members, and GCC -Wextra -Werror rejects partial
+// designated initialization (-Wmissing-field-initializers).
+static ToolRequest makeRequest(std::string tool_id,
+                               AgentToolSurface surface = AgentToolSurface::Unknown) {
+    ToolRequest request;
+    request.surface = surface;
+    request.tool_id = std::move(tool_id);
+    return request;
+}
+
 int main() {
     AgentToolRegistry registry;
     const auto ok = [](const ToolRequest&, ToolContext&) {
@@ -18,8 +30,7 @@ int main() {
     assert(registry.contains("workspace.list"));
     assert(registry.contains("workspace_ls"));
     assert(registry.describe("list.workspace").has_value());
-    assert(registry.invoke(ToolRequest{.surface=AgentToolSurface::CLI,
-                                      .tool_id="workspace_ls"}, {}).ok());
+    assert(registry.invoke(makeRequest("workspace_ls", AgentToolSurface::CLI), {}).ok());
     assert(registry.authoritySnapshot().cli_dispatch_count == 1);
     assert(registry.list().size() == 1);
     bool rejected = false;
@@ -33,9 +44,9 @@ int main() {
         registry.registerTool({"other", {"workspace_ls"}, "bad"}, ok);
     } catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
-    assert(registry.invoke(ToolRequest{.tool_id="not.registered"}, {}).exit_code == 127);
+    assert(registry.invoke(makeRequest("not.registered"), {}).exit_code == 127);
     ToolContext cancelled; cancelled.cancelled = [] { return true; };
-    assert(registry.invoke(ToolRequest{.tool_id="workspace.list"}, cancelled).exit_code == 130);
+    assert(registry.invoke(makeRequest("workspace.list"), cancelled).exit_code == 130);
     assert(registry.unregisterTool("workspace_ls"));
     assert(!registry.contains("workspace.list"));
     assert(!registry.contains("list.workspace"));
@@ -48,7 +59,7 @@ int main() {
     assert(registry.list().size() == 1);
     assert(registry.contains("replacement"));
     assert(registry.describe("replacement")->id == "replacement");
-    assert(registry.invoke(ToolRequest{.tool_id="replacement"}, {}).ok());
+    assert(registry.invoke(makeRequest("replacement"), {}).ok());
     assert(registry.authoritySnapshot().dispatch_count == 4);
     assert(registry.authoritySnapshot().failed_dispatch_count == 2);
     assert(registry.authoritySnapshot().rejected_tool_count == 1);
@@ -84,7 +95,7 @@ int main() {
         assert(g.contains("ALPHA.BETA"));                           // R02
         assert(g.contains("alpha_beta_alias"));                     // R03
         assert(g.describe("alpha.beta")->id == "alpha-beta");       // R04
-        assert(g.invoke(ToolRequest{.tool_id="alpha.beta"}, {}).ok()); // R05
+        assert(g.invoke(makeRequest("alpha.beta"), {}).ok()); // R05
         assert(called == 1);                                       // R06
         bool duplicate = false;
         try { g.registerTool({"alpha_beta", {}, "duplicate"}, pass); }
@@ -95,10 +106,10 @@ int main() {
         catch (const std::invalid_argument&) { duplicate = true; }
         assert(duplicate);                                         // R08
         assert(g.list().size() == 1);                              // R09
-        assert(g.invoke(ToolRequest{.tool_id="absent"}, {}).exit_code == 127); // R10
+        assert(g.invoke(makeRequest("absent"), {}).exit_code == 127); // R10
         ToolContext stop;
         stop.cancelled = [] { return true; };
-        assert(g.invoke(ToolRequest{.tool_id="alpha.beta"}, stop).exit_code == 130); // R11
+        assert(g.invoke(makeRequest("alpha.beta"), stop).exit_code == 130); // R11
         assert(called == 1);                                       // R12
         assert(g.authoritySnapshot().failed_dispatch_count == 2); // R13
         assert(g.unregisterTool("alpha_beta_alias"));              // R14
