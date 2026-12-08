@@ -36,6 +36,7 @@ API i64 RgieCore_Verify(void* s, const u32* plan, u32 n);
 API i64 RgieCore_Tick(void* s);
 API i64 RgieCore_Execute(void* s, u32 maxSteps);
 API i64 RgieCore_LastError(void* s);
+API i64 RgieCore_EdgeUpsert(void* s, u32 from, u32 to, u32 weight);
 API i64 rgie_utf8_validate(const void* p, u64 len);
 API i64 rgie_utf8_decode_one(const void* p, u32* cp);
 API i64 rgie_syntax_check_balanced(const void* p, u64 len);
@@ -56,6 +57,7 @@ API i64 rgie_syntax_check_balanced(const void* p, u64 len);
 #define FL_VERIFY_FAIL 4
 #define FL_CORRECTED 8
 #define FL_DONE 16
+#define FL_CANCEL 32   /* host-set cancellation bit (PROPOSED), GS_FLAGS bit 5 */
 
 static int g_fail = 0;
 #define EXPECT(cond, ...) do { int ok_ = !!(cond); printf("  [%s] ", ok_ ? "ok" : "FAIL"); printf(__VA_ARGS__); \
@@ -79,6 +81,7 @@ static int guards_ok(void) {
 }
 static u32 rd32(uint8_t* s, u32 off) { u32 v; memcpy(&v, s + off, 4); return v; }
 static u64 rd64(uint8_t* s, u32 off) { u64 v; memcpy(&v, s + off, 8); return v; }
+static void wr32(uint8_t* s, u32 off, u32 v) { memcpy(s + off, &v, 4); }
 static u32 trans(uint8_t* s, u32 a, u32 b) { return rd32(s, GS_TRANS + (a * 256 + b) * 4); }
 static i64 I(uint8_t* s, const char* w) { return RgieCore_Intern(s, w, strlen(w)); }
 
@@ -170,12 +173,32 @@ static void T_GENERATE(void) {
     s = learned_abc(); RgieCore_Ping(s, 1000);
     u32 seed2[1] = { 2 }; n = RgieCore_Generate(s, seed2, 1, out, 0);
     EXPECT(n == 0, "maxLen 0 -> %lld", (long long)n);
-    /* Contract as written: budget = PING_EWMA(ms) * TSC_PER_MS. With no Ping the EWMA is 0, so the
-       budget is 0 ticks and generation stops after the first token with FL_BUDGET. Recorded, not changed. */
-    s = learned_abc(); memset(out, 0xEE, sizeof out);
+    EXPECT(guards_ok(), "guard bytes intact");
+}
+/* Owner decision 2026-12-08: GS_PING_EWMA == 0 means NO budget limit until the first Ping; after a Ping the budget applies. */
+static void T_BUDGET(void) {
+    u32 out[16]; u32 seed0[1] = { 0 };
+    /* (a) tsc calibrated, no Ping yet (EWMA 0): full normal length, no FL_BUDGET */
+    uint8_t* s = learned_abc(); RgieCore_SetTscPerMs(s, 3000000); memset(out, 0xEE, sizeof out);
+    EXPECT(rd64(s, GS_PING_EWMA) == 0, "precondition: EWMA == 0");
+    i64 n = RgieCore_Generate(s, seed0, 1, out, 6);
+    EXPECT(n == 6 && out[0] == 1 && out[1] == 2 && out[2] == 0, "EWMA 0 + tsc set: len %lld [%u %u %u] (expect 6, 1 2 0)", (long long)n, out[0], out[1], out[2]);
+    EXPECT((rd32(s, GS_FLAGS) & FL_BUDGET) == 0, "EWMA 0: FL_BUDGET not set (flags 0x%X)", rd32(s, GS_FLAGS));
+    EXPECT(out[6] == 0xEEEEEEEEu, "no write past maxLen");
+    /* (b) EWMA 0 also does not limit a longer run (max 16): stops only at maxLen */
+    s = learned_abc(); RgieCore_SetTscPerMs(s, 3000000); memset(out, 0xEE, sizeof out);
+    n = RgieCore_Generate(s, seed0, 1, out, 16);
+    EXPECT(n == 16 && (rd32(s, GS_FLAGS) & (FL_BUDGET | FL_DRY)) == 0, "EWMA 0, maxLen 16 -> len %lld flags 0x%X", (long long)n, rd32(s, GS_FLAGS));
+    /* (c) after a Ping the budget applies: Ping(1ms) -> EWMA 0x2000 (0.125ms); tsc_per_ms=1 -> 0-tick budget, so the
+       first token's measured RDTSC latency exceeds it and Generate stops with FL_BUDGET after 1 token */
+    s = learned_abc(); RgieCore_Ping(s, 1); RgieCore_SetTscPerMs(s, 1); memset(out, 0xEE, sizeof out);
+    EXPECT(rd64(s, GS_PING_EWMA) == 0x2000, "EWMA after Ping(1) = 0x%llX", (unsigned long long)rd64(s, GS_PING_EWMA));
     n = RgieCore_Generate(s, seed0, 1, out, 6);
-    printf("  [info] no-Ping generate: len %lld first=%u flags=0x%X (budget contract, see report)\n", (long long)n, out[0], rd32(s, GS_FLAGS));
-    EXPECT(n >= 1 && out[0] == 1, "no-Ping first token is still id(b)=1");
+    EXPECT(n == 1 && out[0] == 1 && (rd32(s, GS_FLAGS) & FL_BUDGET), "after Ping budget applies: len %lld flags 0x%X (expect 1, FL_BUDGET)", (long long)n, rd32(s, GS_FLAGS));
+    /* (d) after a Ping with a generous budget the full length is generated */
+    s = learned_abc(); RgieCore_Ping(s, 1000); RgieCore_SetTscPerMs(s, 3000000); memset(out, 0xEE, sizeof out);
+    n = RgieCore_Generate(s, seed0, 1, out, 6);
+    EXPECT(n == 6 && (rd32(s, GS_FLAGS) & FL_BUDGET) == 0, "after Ping, generous budget: len %lld flags 0x%X", (long long)n, rd32(s, GS_FLAGS));
     EXPECT(guards_ok(), "guard bytes intact");
 }
 static void T_DETERMINISM(void) {
@@ -186,6 +209,54 @@ static void T_DETERMINISM(void) {
     i64 n2 = RgieCore_Generate(s2, seed, 1, o2, 8);
     EXPECT(n1 == 8 && n1 == n2 && memcmp(o1, o2, sizeof o1) == 0, "deterministic: len %lld/%lld, first %u %u %u", (long long)n1, (long long)n2, o1[0], o1[1], o1[2]);
     EXPECT(o1[0] == 1 && o1[1] == 2 && o1[2] == 0, "red->green->blue->red (1 2 0)");
+}
+/* Generate stops at: caller output capacity (maxLen), explicit step limit (Execute maxSteps), cancellation (FL_CANCEL). */
+static void T_LIMITS(void) {
+    u32 out[40]; u32 seed0[1] = { 0 };
+    /* 1. output capacity: EWMA 0 (no budget) -> exactly maxLen tokens, never a write past it */
+    uint8_t* s = learned_abc(); RgieCore_SetTscPerMs(s, 3000000); memset(out, 0xEE, sizeof out);
+    i64 n = RgieCore_Generate(s, seed0, 1, out, 9);
+    EXPECT(n == 9 && out[8] != 0xEEEEEEEEu && out[9] == 0xEEEEEEEEu, "capacity 9 -> %lld tokens, out[9] untouched", (long long)n);
+    n = RgieCore_Generate(s, seed0, 1, out, 1); EXPECT(n == 1, "capacity 1 -> %lld", (long long)n);
+    n = RgieCore_Generate(s, seed0, 1, NULL, 5); EXPECT(n == 0, "NULL out buffer -> %lld, no access", (long long)n);
+    n = RgieCore_Generate(NULL, seed0, 1, out, 5); EXPECT(n == 0, "NULL state -> %lld", (long long)n);
+    n = RgieCore_Generate(s, NULL, 1, out, 5); EXPECT(n == 0, "NULL seeds with count 1 -> %lld", (long long)n);
+    /* 2. cancellation: FL_CANCEL set by the host stops Generate before the first token */
+    s = learned_abc(); RgieCore_SetTscPerMs(s, 3000000); memset(out, 0xEE, sizeof out);
+    wr32(s, GS_FLAGS, rd32(s, GS_FLAGS) | FL_CANCEL);
+    n = RgieCore_Generate(s, seed0, 1, out, 6);
+    EXPECT(n == 0 && out[0] == 0xEEEEEEEEu, "cancelled Generate -> %lld tokens", (long long)n);
+    wr32(s, GS_FLAGS, rd32(s, GS_FLAGS) & ~(u32)FL_CANCEL); n = RgieCore_Generate(s, seed0, 1, out, 6);
+    EXPECT(n == 6, "after clearing FL_CANCEL -> %lld tokens", (long long)n);
+    /* 3. explicit step limit: Execute(maxSteps) with no Ping (no budget) */
+    s = learned_abc(); u32 g[1] = { 0 }; u32 plan[64]; RgieCore_SetTscPerMs(s, 3000000);
+    RgieCore_Plan(s, g, 1, plan);
+    i64 x = RgieCore_Execute(s, 1);
+    EXPECT(x == 0 && !(rd32(s, GS_FLAGS) & FL_DONE), "Execute(maxSteps=1) -> %lld, plan not finished (flags 0x%X)", (long long)x, rd32(s, GS_FLAGS));
+    x = RgieCore_Execute(s, 64); EXPECT(x == 1 && (rd32(s, GS_FLAGS) & FL_DONE), "Execute(64) completes -> %lld", (long long)x);
+    s = learned_abc(); RgieCore_Plan(s, g, 1, plan); wr32(s, GS_FLAGS, rd32(s, GS_FLAGS) | FL_CANCEL);
+    x = RgieCore_Execute(s, 64); EXPECT(x == 5 && !(rd32(s, GS_FLAGS) & FL_DONE), "cancelled Execute -> %lld", (long long)x);
+    EXPECT(guards_ok(), "guard bytes intact");
+}
+/* RgieCore_EdgeUpsert (PROPOSED core entry behind rgie_graph_upsert_edge) + EspScore bounds */
+static void T_EDGE(void) {
+    uint8_t* s = new_state(); i64 a = RgieCore_Intern(s, "alpha", 5), b = RgieCore_Intern(s, "beta", 4);
+    u64 es0 = RgieCore_EspScore(s, (u32)a, (u32)b); u64 aim[256];
+    i64 r = RgieCore_EdgeUpsert(s, (u32)a, (u32)b, 5);
+    EXPECT(r == 5 && rd32(s, GS_TRANS + ((u32)a * 256 + (u32)b) * 4) == 5, "upsert alpha->beta w5 -> %lld, trans=%u", (long long)r, rd32(s, GS_TRANS + ((u32)a * 256 + (u32)b) * 4));
+    r = RgieCore_EdgeUpsert(s, (u32)a, (u32)b, 3); EXPECT(r == 8, "second upsert accumulates -> %lld", (long long)r);
+    u32 ctx[1] = { (u32)a }; RgieCore_Aim(s, ctx, 1, aim);
+    EXPECT(aim[b] >= 8, "edge visible to AIM from alpha: score(beta)=%llu", (unsigned long long)aim[b]);
+    printf("  [info] EspScore(alpha,beta) before=%llu after=%llu: ESP = sum_p min(trans[p][a],trans[p][b]) shares PREDECESSORS, so a direct edge a->b does not change it (RGIE-07 asserts after>before)\n", (unsigned long long)es0, (unsigned long long)RgieCore_EspScore(s, (u32)a, (u32)b));
+    wr32(s, GS_TRANS + ((u32)a * 256 + (u32)b) * 4, 0xFFFFFFF0u);
+    r = RgieCore_EdgeUpsert(s, (u32)a, (u32)b, 100); EXPECT((u32)r == 0xFFFFFFFFu && rd32(s, GS_TRANS + ((u32)a * 256 + (u32)b) * 4) == 0xFFFFFFFFu, "saturates at 0xFFFFFFFF (%llX)", (unsigned long long)r);
+    r = RgieCore_EdgeUpsert(s, 2, 0, 1); EXPECT(r == -1 && RgieCore_LastError(s) == 6, "from id 2 >= vocab(2) -> %lld LastError %lld (ERR_BADID 6)", (long long)r, (long long)RgieCore_LastError(s));
+    r = RgieCore_EdgeUpsert(s, 0, 255, 1); EXPECT(r == -1, "to id 255 >= vocab -> %lld", (long long)r);
+    r = RgieCore_EdgeUpsert(s, 0x10000, 0, 1); EXPECT(r == -1, "huge from id -> %lld", (long long)r);
+    r = RgieCore_EdgeUpsert(NULL, 0, 1, 1); EXPECT(r == -1, "NULL state -> %lld", (long long)r);
+    u64 e = RgieCore_EspScore(s, 1000, 2); EXPECT(e == 0 && RgieCore_LastError(s) == 6, "EspScore id 1000 -> %llu (bounds), LastError %lld", (unsigned long long)e, (long long)RgieCore_LastError(s));
+    e = RgieCore_EspScore(s, 0x7FFFFFFF, 0x7FFFFFFF); EXPECT(e == 0, "EspScore huge identical ids -> %llu", (unsigned long long)e);
+    EXPECT(guards_ok(), "guard bytes intact (no OOB read/write)");
 }
 /* ---------------- P80: Arithmetic ---------------- */
 static void T_ARITH(void) {
@@ -316,6 +387,9 @@ static struct { const char* id; const char* what; tfn f; } TESTS[] = {
     {"P78-LEARN",   "GenesisLearn tokens/counts/transitions",     T_LEARN},
     {"P79-GENERATE","GenesisGenerate valid ids incl. seed 0",     T_GENERATE},
     {"P79-DETERMINISM","Generate determinism",                    T_DETERMINISM},
+    {"P79-BUDGET",  "Generate budget: EWMA 0 = no limit, Ping applies", T_BUDGET},
+    {"P79-LIMITS",  "Generate/Execute: capacity, cancel, step limit, null args", T_LIMITS},
+    {"P84-EDGE",    "EdgeUpsert + EspScore bounds (memory safety)", T_EDGE},
     {"P80-ARITH",   "GenesisArithmetic overflow/div boundaries",  T_ARITH},
     {"P81-PLAN",    "GenesisPlan decomposition + state",          T_PLAN},
     {"P82-VERIFY",  "GenesisVerify pass/fail paths",              T_VERIFY},
