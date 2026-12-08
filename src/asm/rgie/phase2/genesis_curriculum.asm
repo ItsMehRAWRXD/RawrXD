@@ -156,6 +156,9 @@ CurriculumInit ENDP
 ; GEN-01: CurriculumInternWord(RCX = state, RDX = ptr, R8 = len) -> RAX = word_id
 ; ==============================================================================
 CurriculumInternWord PROC FRAME
+    ; Repaired 2026-12-08: R13 was written (hash copy) without being saved -> [ABI-VIOLATION] mask 0x20.
+    ; The copy was dead, so it is removed. Frame: entry 8 + 4 pushes 32 + 40 = 80 (16-byte aligned at calls).
+    ; len > 31 is rejected (-1): a slot is [len:1B][chars:31B]; a longer word overflowed into the next slot.
     push    rbx
     .pushreg rbx
     push    rsi
@@ -164,8 +167,8 @@ CurriculumInternWord PROC FRAME
     .pushreg rdi
     push    r12
     .pushreg r12
-    sub     rsp, 32
-    .allocstack 32
+    sub     rsp, 40
+    .allocstack 40
     .endprolog
 
     test    rcx, rcx
@@ -174,6 +177,8 @@ CurriculumInternWord PROC FRAME
     jz      @@ci_err
     test    r8, r8
     jz      @@ci_err
+    cmp     r8, 31
+    ja      @@ci_err
 
     mov     rbx, rcx
     mov     rsi, rdx
@@ -181,8 +186,7 @@ CurriculumInternWord PROC FRAME
 
     mov     rcx, rsi
     mov     rdx, r12
-    call    CurryHashWord
-    mov     r13, rax
+    call    CurryHashWord               ; rax = hash (clobbers r8-r10 only)
 
     mov     rdi, rax
     and     rdi, 0FFh
@@ -227,7 +231,7 @@ CurriculumInternWord PROC FRAME
 @@ci_err:
     mov     rax, -1
 @@ci_exit:
-    add     rsp, 32
+    add     rsp, 40
     pop     r12
     pop     rdi
     pop     rsi
@@ -239,73 +243,86 @@ CurriculumInternWord ENDP
 ; GEN-03: CurriculumConceptId(RCX = state, RDX = ptr, R8 = len) -> RAX = word_id or -1
 ; ==============================================================================
 CurriculumConceptId PROC FRAME
+    ; Repaired 2026-12-08:
+    ;  - RDI was used as the probe index without being saved -> [ABI-VIOLATION] mask 0x8. Now pushed/popped.
+    ;  - CurryHashWord was called with RCX = state (the word pointer was never loaded into RCX), so it hashed
+    ;    state bytes and never found the word -> ConceptId('river') returned -1. RCX = word pointer now.
+    ;  - The verify loop compared the index against ECX (a pointer) and advanced ECX instead of the probe
+    ;    count. It now checks the stored length byte == len and the bytes case-insensitively (as hashed).
+    ;  Frame: entry 8 + 4 pushes 32 + 40 = 80 (16-byte aligned at the call).
     push    rbx
     .pushreg rbx
     push    rsi
     .pushreg rsi
-    sub     rsp, 32
-    .allocstack 32
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    sub     rsp, 40
+    .allocstack 40
     .endprolog
 
     test    rcx, rcx
-    jz      @@ci_err
+    jz      @@ci_not_found
     test    rdx, rdx
-    jz      @@ci_err
+    jz      @@ci_not_found
     test    r8, r8
-    jz      @@ci_err
+    jz      @@ci_not_found
+    cmp     r8, 31
+    ja      @@ci_not_found              ; never interned (InternWord rejects len > 31)
 
     mov     rbx, rcx
     mov     rsi, rdx
-    mov     rdx, r8
-    call    CurryHashWord
+    mov     r12, r8
+    mov     rcx, rsi                    ; word pointer
+    mov     rdx, r12                    ; length
+    call    CurryHashWord               ; rax = hash (clobbers r8-r10 only)
     mov     rdi, rax
-    and     rdi, 0FFh
-    xor     r10, r10
+    and     edi, 0FFh
+    xor     r11d, r11d                  ; probe count
 
 @@ci_lookup_probe:
-    cmp     r10d, MAX_CURR_WORDS
+    cmp     r11d, MAX_CURR_WORDS
     jae     @@ci_not_found
     mov     rdx, QWORD PTR [rbx + OFF_CURR_HASHES + rdi * 8]
     test    rdx, rdx
     jz      @@ci_not_found
     cmp     rdx, rax
-    je      @@ci_lookup_verify
+    jne     @@ci_lookup_next
 
-    inc     rdi
-    and     rdi, 0FFh
-    inc     r10d
-    jmp     @@ci_lookup_probe
-
-@@ci_lookup_verify:
-    mov     rax, rdi
-    shl     rax, 5
-    lea     rcx, [rbx + OFF_CURR_VOCAB + rax]
-    mov     rdx, rsi
-    mov     r8d, DWORD PTR [rbx + OFF_CURR_WORD_COUNT]
+    mov     rcx, rdi
+    shl     rcx, 5
+    lea     rcx, [rbx + OFF_CURR_VOCAB + rcx]   ; slot: [len:1B][chars:31B]
+    movzx   edx, BYTE PTR [rcx]
+    cmp     rdx, r12
+    jne     @@ci_lookup_next
     xor     r10d, r10d
-
 @@ci_lookup_byte_loop:
-    cmp     r10d, ecx
-    jge     @@ci_lookup_byte_done
-    movzx   eax, BYTE PTR [rcx + r10]
-    cmp     al, 'A'
-    jb      @@ci_lookup_byte_no_lower
-    cmp     al, 'Z'
-    ja      @@ci_lookup_byte_no_lower
-    add     al, 32
-@@ci_lookup_byte_no_lower:
-    cmp     al, BYTE PTR [rsi + r10]
-    jne     @@ci_lookup_not_match
-    inc     r10d
+    cmp     r10, r12
+    jae     @@ci_lookup_match
+    movzx   edx, BYTE PTR [rcx + r10 + 1]
+    cmp     dl, 'A'
+    jb      @@ci_l1
+    cmp     dl, 'Z'
+    ja      @@ci_l1
+    add     dl, 32
+@@ci_l1:
+    movzx   r8d, BYTE PTR [rsi + r10]
+    cmp     r8b, 'A'
+    jb      @@ci_l2
+    cmp     r8b, 'Z'
+    ja      @@ci_l2
+    add     r8b, 32
+@@ci_l2:
+    cmp     dl, r8b
+    jne     @@ci_lookup_next
+    inc     r10
     jmp     @@ci_lookup_byte_loop
 
-@@ci_lookup_byte_done:
-    cmp     BYTE PTR [rcx + r10], 0
-    je      @@ci_lookup_match
-@@ci_lookup_not_match:
-    inc     rdi
-    and     rdi, 0FFh
-    inc     ecx
+@@ci_lookup_next:
+    inc     edi
+    and     edi, 0FFh
+    inc     r11d
     jmp     @@ci_lookup_probe
 
 @@ci_lookup_match:
@@ -314,12 +331,10 @@ CurriculumConceptId PROC FRAME
 
 @@ci_not_found:
     mov     rax, -1
-    jmp     @@ci_exit
-
-@@ci_err:
-    mov     rax, -1
 @@ci_exit:
-    add     rsp, 32
+    add     rsp, 40
+    pop     r12
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
@@ -330,14 +345,23 @@ CurriculumConceptId ENDP
 ;        -> RAX = bytes written or -1 on invalid UTF-8
 ; ==============================================================================
 CurriculumNormalizeUTF8 PROC FRAME
+    ; Repaired 2026-12-08. The old body compared the destination POINTER with the byte value as its
+    ; "capacity" check (so every ASCII byte failed and a truncated C3 failed only by accident), ignored
+    ; dst_cap (R9), read continuation bytes past src_len, and wrote the lead byte 2-4 times instead of the
+    ; sequence. Now: strict UTF-8 validation (no C0/C1/F5+ leads, no overlong E0 80-9F / F0 80-8F, no
+    ; surrogates ED A0-BF, nothing above U+10FFFF F4 90+), truncated sequence -> -1, output larger than
+    ; dst_cap -> -1, valid input copied byte-exact. Returns bytes written. No Unicode normalization form
+    ; (NFC/NFD) is applied - none is specified. Frame: entry 8 + 4 pushes 32 + 40 = 80.
     push    rbx
     .pushreg rbx
     push    rsi
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 32
-    .allocstack 32
+    push    r12
+    .pushreg r12
+    sub     rsp, 40
+    .allocstack 40
     .endprolog
 
     test    rcx, rcx
@@ -347,117 +371,100 @@ CurriculumNormalizeUTF8 PROC FRAME
     test    r8, r8
     jz      @@cu_err
 
-    mov     rbx, rcx
-    mov     rsi, rdx
-    mov     rdi, r8
-    xor     rax, rax
+    mov     rbx, rcx                    ; src
+    mov     rsi, rdx                    ; src_len
+    mov     rdi, r8                     ; dst cursor
+    mov     r12, r9                     ; dst_cap
+    mov     r11, r8                     ; dst start
+    xor     eax, eax                    ; i
 
 @@cu_loop:
     cmp     rax, rsi
     jae     @@cu_done
     movzx   ecx, BYTE PTR [rbx + rax]
-
+    mov     r10d, 1
     cmp     ecx, 80h
-    jb      @@cu_ascii
+    jb      @@cu_emit
     cmp     ecx, 0C2h
     jb      @@cu_err
+    mov     r10d, 2
     cmp     ecx, 0DFh
-    jbe     @@cu_2byte
-    cmp     ecx, 0E0h
-    jbe     @@cu_3byte
+    jbe     @@cu_seq
+    mov     r10d, 3
     cmp     ecx, 0EFh
-    jbe     @@cu_3byte
-    cmp     ecx, 0F0h
-    jbe     @@cu_4byte
+    jbe     @@cu_seq
+    mov     r10d, 4
+    cmp     ecx, 0F4h
+    jbe     @@cu_seq
     jmp     @@cu_err
 
-@@cu_ascii:
-    cmp     rdi, rcx
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax]
-    mov     BYTE PTR [rdi], cl
-    inc     rdi
-    inc     rax
-    jmp     @@cu_loop
+@@cu_seq:
+    lea     rdx, [rax + r10]
+    cmp     rdx, rsi
+    ja      @@cu_err                    ; truncated sequence
+    mov     r9d, 1
+@@cu_cont:
+    cmp     r9, r10
+    jae     @@cu_range
+    lea     rdx, [rax + r9]
+    movzx   edx, BYTE PTR [rbx + rdx]
+    and     edx, 0C0h
+    cmp     edx, 80h
+    jne     @@cu_err                    ; not a continuation byte
+    inc     r9
+    jmp     @@cu_cont
+@@cu_range:
+    movzx   edx, BYTE PTR [rbx + rax + 1]
+    cmp     ecx, 0E0h
+    jne     @@cu_r1
+    cmp     edx, 0A0h
+    jb      @@cu_err                    ; overlong 3-byte
+@@cu_r1:
+    cmp     ecx, 0EDh
+    jne     @@cu_r2
+    cmp     edx, 09Fh
+    ja      @@cu_err                    ; UTF-16 surrogate
+@@cu_r2:
+    cmp     ecx, 0F0h
+    jne     @@cu_r3
+    cmp     edx, 090h
+    jb      @@cu_err                    ; overlong 4-byte
+@@cu_r3:
+    cmp     ecx, 0F4h
+    jne     @@cu_emit
+    cmp     edx, 08Fh
+    ja      @@cu_err                    ; above U+10FFFF
 
-@@cu_2byte:
-    cmp     rax, rsi
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax + 1]
-    cmp     ecx, 80h
-    jb      @@cu_err
-    cmp     ecx, 0BFh
-    ja      @@cu_err
-    cmp     rdi, rcx
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax]
-    mov     BYTE PTR [rdi], cl
-    mov     BYTE PTR [rdi + 1], cl
-    add     rdi, 2
-    add     rax, 2
-    jmp     @@cu_loop
-
-@@cu_3byte:
-    cmp     rax, rsi
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax + 1]
-    cmp     ecx, 80h
-    jb      @@cu_err
-    cmp     ecx, 0BFh
-    ja      @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax + 2]
-    cmp     ecx, 80h
-    jb      @@cu_err
-    cmp     ecx, 0BFh
-    ja      @@cu_err
-    cmp     rdi, rcx
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax]
-    mov     BYTE PTR [rdi], cl
-    mov     BYTE PTR [rdi + 1], cl
-    mov     BYTE PTR [rdi + 2], cl
-    add     rdi, 3
-    add     rax, 3
-    jmp     @@cu_loop
-
-@@cu_4byte:
-    cmp     rax, rsi
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax + 1]
-    cmp     ecx, 80h
-    jb      @@cu_err
-    cmp     ecx, 0BFh
-    ja      @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax + 2]
-    cmp     ecx, 80h
-    jb      @@cu_err
-    cmp     ecx, 0BFh
-    ja      @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax + 3]
-    cmp     ecx, 80h
-    jb      @@cu_err
-    cmp     ecx, 0BFh
-    ja      @@cu_err
-    cmp     rdi, rcx
-    jae     @@cu_err
-    movzx   ecx, BYTE PTR [rbx + rax]
-    mov     BYTE PTR [rdi], cl
-    mov     BYTE PTR [rdi + 1], cl
-    mov     BYTE PTR [rdi + 2], cl
-    mov     BYTE PTR [rdi + 3], cl
-    add     rdi, 4
-    add     rax, 4
+@@cu_emit:
+    mov     rdx, rdi
+    sub     rdx, r11
+    add     rdx, r10
+    cmp     rdx, r12
+    ja      @@cu_err                    ; would exceed dst_cap
+    xor     r9d, r9d
+@@cu_copy:
+    cmp     r9, r10
+    jae     @@cu_adv
+    lea     rdx, [rax + r9]
+    movzx   edx, BYTE PTR [rbx + rdx]
+    mov     BYTE PTR [rdi + r9], dl
+    inc     r9
+    jmp     @@cu_copy
+@@cu_adv:
+    add     rdi, r10
+    add     rax, r10
     jmp     @@cu_loop
 
 @@cu_done:
     mov     rax, rdi
-    sub     rax, r8
+    sub     rax, r11
     jmp     @@cu_exit
 
 @@cu_err:
     mov     rax, -1
 @@cu_exit:
-    add     rsp, 32
+    add     rsp, 40
+    pop     r12
     pop     rdi
     pop     rsi
     pop     rbx
@@ -469,14 +476,11 @@ CurriculumNormalizeUTF8 ENDP
 ;                                    R9 = weight_delta) -> RAX = edge_id or -1
 ; ==============================================================================
 CurriculumAssociateConcepts PROC FRAME
-    push    rbx
-    .pushreg rbx
-    push    rsi
-    .pushreg rsi
-    sub     rsp, 32
-    .allocstack 32
+    ; Repaired 2026-12-08: OFF_CURR_EDGE_COUNT (a QWORD) was read as a WORD and never incremented, so the
+    ; 2048-edge cap was never enforced. It now counts distinct non-zero cells: a cell going 0 -> non-zero
+    ; consumes one edge (refused with -1 when 2048 are in use). Return value unchanged: the edge count.
+    ; Leaf procedure, volatile registers only.
     .endprolog
-
     test    rcx, rcx
     jz      @@ca_err
     cmp     rdx, MAX_CURR_WORDS
@@ -484,36 +488,38 @@ CurriculumAssociateConcepts PROC FRAME
     cmp     r8, MAX_CURR_WORDS
     jae     @@ca_err
 
-    mov     rbx, rcx
-    movzx   eax, WORD PTR [rbx + OFF_CURR_EDGE_COUNT]
-    cmp     eax, MAX_CURR_EDGES
-    jae     @@ca_err
-
     mov     rax, rdx
     shl     rax, 8
-    add     rax, r8
+    add     rax, r8                     ; cell index src*256 + dst (< 65536)
 
-    mov     ecx, DWORD PTR [rbx + OFF_CURR_MATRIX + rax * 4]
-    cmp     ecx, 07FFFFFFFh
-    je      @@ca_saturated
-    add     ecx, r9d
+    mov     r10d, DWORD PTR [rcx + OFF_CURR_MATRIX + rax * 4]
+    test    r10d, r10d
+    jnz     @@ca_have
+    cmp     QWORD PTR [rcx + OFF_CURR_EDGE_COUNT], MAX_CURR_EDGES
+    jae     @@ca_err                    ; new edge but pool full
+@@ca_have:
+    cmp     r10d, 07FFFFFFFh
+    je      @@ca_count
+    mov     r11d, r10d
+    add     r11d, r9d
     jns     @@ca_store
-    mov     ecx, 07FFFFFFFh
+    mov     r11d, 07FFFFFFFh
+    test    r9d, r9d
+    jns     @@ca_store
+    xor     r11d, r11d                  ; negative delta floors at 0
 @@ca_store:
-    mov     DWORD PTR [rbx + OFF_CURR_MATRIX + rax * 4], ecx
-    mov     rax, QWORD PTR [rbx + OFF_CURR_EDGE_COUNT]
-    jmp     @@ca_exit
-
-@@ca_saturated:
-    mov     rax, QWORD PTR [rbx + OFF_CURR_EDGE_COUNT]
-    jmp     @@ca_exit
+    mov     DWORD PTR [rcx + OFF_CURR_MATRIX + rax * 4], r11d
+    test    r10d, r10d
+    jnz     @@ca_count
+    test    r11d, r11d
+    jz      @@ca_count
+    inc     QWORD PTR [rcx + OFF_CURR_EDGE_COUNT]
+@@ca_count:
+    mov     rax, QWORD PTR [rcx + OFF_CURR_EDGE_COUNT]
+    ret
 
 @@ca_err:
     mov     rax, -1
-@@ca_exit:
-    add     rsp, 32
-    pop     rsi
-    pop     rbx
     ret
 CurriculumAssociateConcepts ENDP
 
@@ -521,6 +527,15 @@ CurriculumAssociateConcepts ENDP
 ; GEN-06: CurriculumObserveText(RCX = state, RDX = text, R8 = len) -> RAX = tokens ingested
 ; ==============================================================================
 CurriculumObserveText PROC FRAME
+    ; Repaired 2026-12-08 - HANG ROOT CAUSE: this procedure called genesis_core's GenesisDictIntern and
+    ; GenesisEdgeAdd with the CURRICULUM state. That state has a different layout: at genesis_core's
+    ; OFF_EDGE_HEAD (20544) the curriculum state holds zeroed matrix cells, so every edge head read 0 instead
+    ; of 0FFFFh; edge 0 in the zeroed "pool" has next_edge = 0, and GenesisEdgeAdd's @@walk_chain looped on
+    ; edge 0 forever whenever dst_id != 0 (rgie.exe hung here, after the 'desert' check).
+    ; The words are now interned with CurriculumInternWord and linked with CurriculumAssociateConcepts
+    ; (this module's own 256-word table and 256x256 matrix). Also fixed: OFF_CURR_LAST_WORD was overwritten
+    ; before being read as the previous word (every edge was a self-edge). Frame: entry 8 + 6 pushes 48 + 40
+    ; = 96 (was 32 -> misaligned at the calls).
     push    rbx
     .pushreg rbx
     push    rsi
@@ -533,8 +548,8 @@ CurriculumObserveText PROC FRAME
     .pushreg r13
     push    r14
     .pushreg r14
-    sub     rsp, 32
-    .allocstack 32
+    sub     rsp, 40
+    .allocstack 40
     .endprolog
 
     test    rcx, rcx
@@ -591,19 +606,19 @@ CurriculumObserveText PROC FRAME
     add     rdi, rsi
     mov     rcx, rbx
     mov     rdx, rdi
-    call    GenesisDictIntern
+    call    CurriculumInternWord        ; this module's table (was GenesisDictIntern on a foreign layout)
     cmp     rax, -1
-    je      @@co_scan
+    je      @@co_scan                   ; table full / word > 31 bytes: not ingested
 
+    mov     rdx, QWORD PTR [rbx + OFF_CURR_LAST_WORD]   ; previous word, read BEFORE it is replaced
     mov     QWORD PTR [rbx + OFF_CURR_LAST_WORD], rax
-    mov     rdx, QWORD PTR [rbx + OFF_CURR_LAST_WORD]
     cmp     rdx, -1
     je      @@co_no_prev
 
     mov     rcx, rbx
     mov     r8, rax
     mov     r9d, 4
-    call    GenesisEdgeAdd
+    call    CurriculumAssociateConcepts ; matrix[prev][cur] += 4 (was GenesisEdgeAdd: endless chain walk)
 
 @@co_no_prev:
     inc     r14
@@ -616,7 +631,7 @@ CurriculumObserveText PROC FRAME
 @@co_err:
     mov     rax, -1
 @@co_exit:
-    add     rsp, 32
+    add     rsp, 40
     pop     r14
     pop     r13
     pop     r12
@@ -631,49 +646,35 @@ CurriculumObserveText ENDP
 ;        -> RAX = bytes written
 ; ==============================================================================
 CurriculumPersistState PROC FRAME
-    push    rbx
-    .pushreg rbx
+    ; Repaired 2026-12-08: rep movsb ran with RSI = out_buf, RDI = out_cap and RCX = the state POINTER as
+    ; the byte count (copy direction reversed, wild length). Now copies STATE_CURR_SIZE bytes state -> out_buf
+    ; after checking out_cap >= STATE_CURR_SIZE. Returns STATE_CURR_SIZE or -1.
     push    rsi
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    push    r12
-    .pushreg r12
-    sub     rsp, 32
-    .allocstack 32
     .endprolog
 
     test    rcx, rcx
     jz      @@ps_err
     test    rdx, rdx
     jz      @@ps_err
-    test    r8, r8
-    jz      @@ps_err
-
-    mov     rbx, rcx
-    mov     rsi, rdx
-    mov     rdi, r8
-
     mov     rax, STATE_CURR_SIZE
     cmp     r8, rax
     jb      @@ps_err
 
+    mov     rsi, rcx                    ; source = state
+    mov     rdi, rdx                    ; destination = out_buf
     mov     rcx, STATE_CURR_SIZE
-    mov     rax, rcx
-    mov     rcx, rbx
     rep     movsb
-
     mov     rax, STATE_CURR_SIZE
     jmp     @@ps_exit
 
 @@ps_err:
     mov     rax, -1
 @@ps_exit:
-    add     rsp, 32
-    pop     r12
     pop     rdi
     pop     rsi
-    pop     rbx
     ret
 CurriculumPersistState ENDP
 
@@ -682,47 +683,36 @@ CurriculumPersistState ENDP
 ;        -> RAX = STATE_CURR_SIZE or -1
 ; ==============================================================================
 CurriculumRestoreState PROC FRAME
-    push    rbx
-    .pushreg rbx
+    ; Repaired 2026-12-08: the epilogue popped R12, which was never pushed (stack imbalance: RSI/RDI/RBX
+    ; restored from the wrong slots and RET to a wrong address), and rep movsb ran with RDI = in_cap and
+    ; RCX = in_buf as the count. Now copies STATE_CURR_SIZE bytes in_buf -> state after checking
+    ; in_cap >= STATE_CURR_SIZE. Returns STATE_CURR_SIZE or -1.
     push    rsi
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 32
-    .allocstack 32
     .endprolog
 
     test    rcx, rcx
     jz      @@rs_err
     test    rdx, rdx
     jz      @@rs_err
-    test    r8, r8
-    jz      @@rs_err
-
-    mov     rbx, rcx
-    mov     rsi, rdx
-    mov     rdi, r8
-
     mov     rax, STATE_CURR_SIZE
     cmp     r8, rax
     jb      @@rs_err
 
+    mov     rdi, rcx                    ; destination = state
+    mov     rsi, rdx                    ; source = in_buf
     mov     rcx, STATE_CURR_SIZE
-    mov     rax, rcx
-    mov     rcx, rdx
     rep     movsb
-
     mov     rax, STATE_CURR_SIZE
     jmp     @@rs_exit
 
 @@rs_err:
     mov     rax, -1
 @@rs_exit:
-    add     rsp, 32
-    pop     r12
     pop     rdi
     pop     rsi
-    pop     rbx
     ret
 CurriculumRestoreState ENDP
 
