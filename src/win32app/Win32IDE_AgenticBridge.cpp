@@ -205,17 +205,17 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
         m_nativeAgent->SetMaxMode(true);
         response.content = "Max Mode Enabled (Native Threads)";
     } else if (prompt == "/think" && m_nativeAgent) {
-        static bool t = false; t = !t;
-        m_nativeAgent->SetDeepThink(t);
-        response.content = std::string("Deep Thinking ") + (t ? "Enabled" : "Disabled");
+        m_deepThinkEnabled = !m_deepThinkEnabled;
+        m_nativeAgent->SetDeepThink(m_deepThinkEnabled);
+        response.content = std::string("Deep Thinking ") + (m_deepThinkEnabled ? "Enabled" : "Disabled");
     } else if (prompt == "/research" && m_nativeAgent) {
-        static bool r = false; r = !r;
-        m_nativeAgent->SetDeepResearch(r);
-        response.content = std::string("Deep Research ") + (r ? "Enabled" : "Disabled");
+        m_deepResearchEnabled = !m_deepResearchEnabled;
+        m_nativeAgent->SetDeepResearch(m_deepResearchEnabled);
+        response.content = std::string("Deep Research ") + (m_deepResearchEnabled ? "Enabled" : "Disabled");
     } else if (prompt == "/norefusal" && m_nativeAgent) {
-        static bool n = false; n = !n;
-        m_nativeAgent->SetNoRefusal(n);
-        response.content = std::string("No Refusal Mode ") + (n ? "Enabled" : "Disabled");
+        m_noRefusalEnabled = !m_noRefusalEnabled;
+        m_nativeAgent->SetNoRefusal(m_noRefusalEnabled);
+        response.content = std::string("No Refusal Mode ") + (m_noRefusalEnabled ? "Enabled" : "Disabled");
     } else if (prompt.find("/load ") == 0 && m_nativeEngine) {
         std::string path = prompt.substr(6);
         if (m_nativeEngine->LoadModel(path)) {
@@ -559,7 +559,7 @@ void AgenticBridge::SetOutputCallback(OutputCallback callback) {
 }
 
 bool AgenticBridge::StartAgentLoop(const std::string& initialPrompt, int maxIterations) {
-    if (!m_initialized || !m_router) return false;
+    if (!m_initialized || !m_router || initialPrompt.empty() || maxIterations <= 0) return false;
     if (m_agentLoopRunning.load()) return true;
     if (m_agentThread.joinable()) m_agentThread.join();
 

@@ -146,4 +146,9 @@ private:
     std::thread m_agentThread;
     StrataTelemetry m_lastStrataTelemetry;          // structured, in-process
     std::atomic<bool> m_strataCancel{false};        // cooperative cancellation
+    // Per-instance mode toggles (were function-local statics shared by every
+    // IDE instance; B282 / extension source contract).
+    bool m_deepThinkEnabled = false;
+    bool m_deepResearchEnabled = false;
+    bool m_noRefusalEnabled = false;
 };

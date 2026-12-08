@@ -125,6 +125,18 @@ class ExtensionContract(unittest.TestCase):
     def test_agent_bridge_releases_child_pipe_endpoints(self):
         """Static guard only; Windows process lifecycle still needs runtime testing."""
         cpp = (ROOT / "src" / "win32app" / "Win32IDE_AgenticBridge.cpp").read_text(encoding="utf-8")
+        if "m_hProcess = piProcInfo.hProcess;" not in cpp:
+            # B282: the PowerShell child spawn was removed (Gap 5: tools must use
+            # the SecurityGate path). Then no child pipe may be created at all,
+            # and the spawn entry point must fail closed.
+            start = cpp.index("bool AgenticBridge::SpawnPowerShellProcess(")
+            body = cpp[start:cpp.index("\n}", start) + 2]
+            self.assertIn("return false;", body)
+            self.assertNotIn("CreateProcess", body.replace("alternate CreateProcess", ""))
+            self.assertNotIn("CreatePipe(", cpp)
+            self.assertNotIn("CreateProcessA(", cpp)
+            self.assertNotIn("CreateProcessW(", cpp)
+            return
         start = cpp.index("m_hProcess = piProcInfo.hProcess;")
         end = cpp.index("return true;", start)
         success = cpp[start:end]
