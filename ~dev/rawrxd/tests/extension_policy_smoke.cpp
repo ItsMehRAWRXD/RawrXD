@@ -30,7 +30,12 @@ int main() {
     check(!validRelativeMain("C:\\absolute\\main.js"), "Windows drive backslash manifest entry rejected");
     check(!validRelativeMain("out/evil\n.js"), "control character manifest entry rejected");
     check(!validRelativeMain("../escape.js"), "parent traversal rejected");
-    check(!validRelativeMain("./main.js"), "leading dot segment rejected");
+    // B282: one leading "./" is the VS Code manifest convention and is accepted
+    // (tests/extension_policy_gates.cpp 27/41/44); other dot segments stay rejected.
+    check(validRelativeMain("./main.js"), "single leading ./ accepted");
+    check(!validRelativeMain("././main.js"), "repeated leading dot segment rejected");
+    check(!validRelativeMain("dist/./main.js"), "interior dot segment rejected");
+    check(!validRelativeMain("./"), "bare ./ rejected");
     check(!validRelativeMain("out/./main.js"), "nested dot segment rejected");
     check(!validRelativeMain("out\\.\\main.js"), "Windows dot segment rejected");
     check(!validRelativeMain("out/../escape.js"), "nested parent traversal rejected");

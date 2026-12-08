@@ -7,6 +7,11 @@ namespace rawrxd::extensions {
 // A Windows drive prefix is invalid even when tested by a Linux CI runner.
 inline bool validRelativeMain(std::string_view entry) noexcept {
     if (entry.empty() || entry == ".") return false;
+    // VS Code manifests conventionally write "main": "./out/extension.js".
+    // Accept exactly one leading "./" (or ".\\") prefix; every other "."
+    // component (e.g. "././x", "dist/./x") is still rejected below (B282).
+    if (entry.size() > 2 && entry[0] == '.' && (entry[1] == '/' || entry[1] == 92))
+        entry.remove_prefix(2);
     if (entry[0] == '/' || entry[0] == 92) return false;
     if (entry.size() >= 2 &&
         ((entry[0] >= 'A' && entry[0] <= 'Z') ||
