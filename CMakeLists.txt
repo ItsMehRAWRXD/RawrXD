@@ -4275,6 +4275,11 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/src/reap/ReapPhysicalReduce.cpp
             ${CMAKE_SOURCE_DIR}/src/reap/ReapPhysicalReduceCalib.cpp
             ${CMAKE_SOURCE_DIR}/src/reap/ReapPhysicalReduceExport.cpp
+            # ReapPhysicalReduceExport.cpp calls Deep2::transformMoEGGUF, defined
+            # only here; without it any consumer pulling the export object hits
+            # LNK2019. Executables that also list this file keep their own copy
+            # (an object already in the link is never re-extracted from the lib).
+            ${CMAKE_SOURCE_DIR}/src/deep2/ReapMoETransformer.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/ReapPhysicalBank.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2CLIBridge.cpp
             # Shared lifecycle-managed Deep2 service used by AgentOrchestrator
@@ -4305,6 +4310,10 @@ endforeach()
             ${_DEEP2_MASM_OBJECTS}
             ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
         )
+        # ReapMoETransformer.cpp includes tools/reap_gguf_independent_reader.hpp;
+        # scope that include path to the one source.
+        set_source_files_properties(${CMAKE_SOURCE_DIR}/src/deep2/ReapMoETransformer.cpp
+            PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/tools")
         file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deep2-sources-$<CONFIG>.txt"
             CONTENT "$<JOIN:$<TARGET_PROPERTY:deep2_engine_lib,SOURCES>,\n>\n")
         target_include_directories(deep2_engine_lib PUBLIC
