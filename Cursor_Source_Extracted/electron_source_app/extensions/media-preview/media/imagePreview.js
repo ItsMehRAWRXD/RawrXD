@@ -335,7 +335,8 @@
 
 	const imageSrc = safeMediaSrc(settings.src);
 	if (imageSrc !== null) {
-		image.src = imageSrc;
+		// The sanitized URL is inserted as an attribute, not parsed as markup.
+		image.setAttribute('src', imageSrc);
 	} else {
 		hasLoadedImage = true;
 		document.body.classList.add('error');
