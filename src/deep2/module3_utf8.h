@@ -28,8 +28,11 @@ public:
         for (size_t i = 0; i < raw.size(); ++i) {
             buffer_.push_back(static_cast<uint8_t>(raw[i]));
 
+            // Drain every sequence that is now decidable: replacing an
+            // invalid lead can expose further complete/invalid bytes that
+            // were already buffered (e.g. F4 90 80 80 -> 4x U+FFFD).
             std::string flushed;
-            if (tryFlush(flushed)) {
+            while (!buffer_.empty() && tryFlush(flushed)) {
                 result += flushed;
             }
         }

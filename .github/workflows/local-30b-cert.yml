@@ -104,11 +104,21 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "MSVC C++20 regression failed: $name" }
           }
 
+      # B282: RawrXD-CLI-V2 / Win32IDE-Native include src/deep2/vulkan_compute.h
+      # unconditionally, so the Vulkan SDK is a product dependency here.
+      - name: Install Vulkan SDK (product dependency of CLI-V2 / native IDE)
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
+
       - name: Configure native no-Qt build
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake -S . -B build_cert -G "Visual Studio 17 2022" -A x64 -DRAWRXD_REQUIRE_QT=OFF -DUSE_ZLIB_FETCHCONTENT=OFF -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DGGML_VULKAN=OFF
+          cmake -S . -B build_cert -G "Visual Studio 17 2022" -A x64 -DRAWRXD_REQUIRE_QT=OFF -DUSE_ZLIB_FETCHCONTENT=OFF -DENABLE_VULKAN=ON -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF -DGGML_VULKAN=OFF
           if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
 
       - name: Build production CLI

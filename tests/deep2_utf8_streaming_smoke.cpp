@@ -19,5 +19,10 @@ int main() {
     assert(s.sanitize(std::string("\xE2\x82",2)).empty());
     assert(s.flush() == std::string("\xEF\xBF\xBD",3));
     assert(s.flush().empty());
+    // Maximal-subpart: a dead prefix must not hold back the next byte.
+    assert(s.sanitize(std::string("\xE2" "A",2)) == std::string("\xEF\xBF\xBD" "A",4));
+    assert(s.sanitize(std::string("\xF0\x9F",2)).empty());
+    assert(s.sanitize(std::string("\x98\x80",2)) == std::string("\xF0\x9F\x98\x80",4));
+    assert(s.flush().empty());
     return 0;
 }

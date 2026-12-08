@@ -28,8 +28,11 @@ public:
         for (size_t i = 0; i < raw.size(); ++i) {
             buffer_.push_back(static_cast<uint8_t>(raw[i]));
 
+            // Drain every sequence that is now decidable: replacing an
+            // invalid lead can expose further complete/invalid bytes that
+            // were already buffered (e.g. F4 90 80 80 -> 4x U+FFFD).
             std::string flushed;
-            if (tryFlush(flushed)) {
+            while (!buffer_.empty() && tryFlush(flushed)) {
                 result += flushed;
             }
         }
@@ -74,6 +77,21 @@ private:
         return 0;  // Invalid lead byte
     }
 
+    // True if the buffered partial sequence can still become valid.
+    static bool prefixValid(const std::vector<uint8_t>& buf) {
+        for (size_t i = 1; i < buf.size(); ++i) {
+            if ((buf[i] & 0xC0) != 0x80) return false;
+        }
+        if (buf.size() >= 2) {
+            const uint8_t b0 = buf[0], b1 = buf[1];
+            if (b0 == 0xE0 && b1 < 0xA0) return false;  // Overlong
+            if (b0 == 0xED && b1 >= 0xA0) return false; // Surrogate
+            if (b0 == 0xF0 && b1 < 0x90) return false;  // Overlong
+            if (b0 == 0xF4 && b1 >= 0x90) return false; // > U+10FFFF
+        }
+        return true;
+    }
+
     // Validates a complete multi-byte UTF-8 sequence.
     static bool isValidSequence(const std::vector<uint8_t>& buf, size_t len) {
         // Reject invalid leads before reading continuation bytes.
@@ -112,7 +130,17 @@ private:
             return true;
         }
         if (buffer_.size() < need) {
-            return false;  // Waiting for more bytes
+            // Fail fast on an impossible prefix (maximal-subpart rule) so a
+            // following ASCII byte is not held back behind a dead lead.
+            if (prefixValid(buffer_)) {
+                return false;  // Waiting for more bytes
+            }
+            out.clear();
+            out += static_cast<char>(0xEF);
+            out += static_cast<char>(0xBF);
+            out += static_cast<char>(0xBD);
+            buffer_.erase(buffer_.begin());
+            return true;
         }
         if (isValidSequence(buffer_, need)) {
             out.assign(reinterpret_cast<const char*>(buffer_.data()), need);
