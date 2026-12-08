@@ -5,17 +5,21 @@
 [CmdletBinding(PositionalBinding=$false)]
 param(
     [ValidateSet('ide','cli')][string]$Mode = 'ide',
-    [string]$BuildDir = (Join-Path $PSScriptRoot 'build_native'),
+    # Default resolved below: Windows PowerShell 5.1 can evaluate parameter
+    # defaults before $PSScriptRoot is populated (Join-Path on an empty Path).
+    [string]$BuildDir,
     [ValidateSet('Debug','Release','RelWithDebInfo','MinSizeRel')][string]$Configuration = 'Release',
     [switch]$ResolveOnly,
     [Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments
 )
 $ErrorActionPreference = 'Stop'
+$scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $PSBoundParameters.ContainsKey('BuildDir')) { $BuildDir = Join-Path $scriptRoot 'build_native' }
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
     [Console]::Error.WriteLine('BuildDir must not be empty.')
     exit 2
 }
-$root = [IO.Path]::GetFullPath($PSScriptRoot)
+$root = [IO.Path]::GetFullPath($scriptRoot)
 if (-not [IO.Path]::IsPathRooted($BuildDir)) { $BuildDir = Join-Path $root $BuildDir }
 $BuildDir = [IO.Path]::GetFullPath($BuildDir)
 $defaultBuild = [IO.Path]::GetFullPath((Join-Path $root 'build_native'))
