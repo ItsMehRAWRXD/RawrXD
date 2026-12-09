@@ -11898,6 +11898,36 @@ int VulkanCompute::AcquireEntropyContext() {
             c.generation = 0;
             c.busy = false;
         }
+
+        // Reclamation pass: reclaim cancelled contexts whose fence has completed
+        // via WaitForFenceBounded with 1ns timeout (non-blocking check via SanitizeFenceTimeoutNs
+        // which only maps 0/UINT64_MAX to the 30s default).
+        // This recovers contexts stranded by CompleteEntropyTicketToLease timeouts
+        // without prematurely touching GPU-owned resources.
+        for (auto& c : entropyContexts_) {
+            if (!c.cancelled || !c.fence) continue;
+            auto wait_diag = rawrxd::gpu::WaitForFenceBounded(
+                reinterpret_cast<rawrxd::gpu::RawVkDevice>(device_),
+                reinterpret_cast<rawrxd::gpu::RawVkFence>(c.fence),
+                1,
+                reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences));
+            if (wait_diag.vk_result == VK_SUCCESS) {
+                // Fence confirmed complete - safe to reclaim
+                vkDestroyFence(device_, c.fence, nullptr);
+                if (c.cmd) { vkFreeCommandBuffers(device_, c.cmdPool, 1, &c.cmd); c.cmd = VK_NULL_HANDLE; }
+                c.fence = VK_NULL_HANDLE;
+                c.cmd = VK_NULL_HANDLE;
+                vkResetDescriptorPool(device_, c.descPool, 0);
+                entropyBudget_.outstandingBytes -=
+                    std::min(entropyBudget_.outstandingBytes, c.decBytes);
+                c.decBytes = 0;
+                c.inFlight = false;
+                c.cancelled = false;
+                c.generation = 0;
+                c.busy = false;
+            }
+        }
+
         bool available = false;
         for (const auto& c : entropyContexts_) if (!c.busy) { available = true; break; }
         if (available) break;
@@ -12346,21 +12376,16 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
             ticket, ctx.encBytes, ctx.decBytes, (void*)ctx.fence);
         std::fflush(stderr);
     }
-    // Poll fence status instead of entering the driver's blocking wait path.
-    // This preserves the same bounded timeout while making progress observable
-    // and allowing the caller to retain the in-flight context on timeout.
+    // Use bounded fence wait (matching endSubmitWait at line ~2010) instead of
+    // vkGetFenceStatus polling. This preserves the same bounded timeout while
+    // yielding to the Vulkan ICD/WDDM scheduler on each poll quantum.
     const auto waitStart = std::chrono::steady_clock::now();
-    VkResult wait = vkGetFenceStatus(device_, ctx.fence);
-    while (wait == VK_NOT_READY) {
-        const auto elapsed = std::chrono::steady_clock::now() - waitStart;
-        const auto elapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
-        if (elapsedNs >= 0 && static_cast<uint64_t>(elapsedNs) >= timeoutNs) {
-            wait = VK_TIMEOUT;
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        wait = vkGetFenceStatus(device_, ctx.fence);
-    }
+    auto wait_diag = rawrxd::gpu::WaitForFenceBounded(
+        reinterpret_cast<rawrxd::gpu::RawVkDevice>(device_),
+        reinterpret_cast<rawrxd::gpu::RawVkFence>(ctx.fence),
+        timeoutNs,
+        reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences));
+    VkResult wait = static_cast<VkResult>(wait_diag.vk_result);
     if (trace) {
         const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - waitStart).count();
