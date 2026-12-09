@@ -12419,29 +12419,15 @@ VulkanCompute::BatchDecodeTimingResult VulkanCompute::SubmitEntropyBatchAsync(
         }
     }
 
-    // 7. Verify every block's GPU status == 1 (fail-closed)
-    vkMapMemory(device_, descBuf.memory, 0, descBytes, 0, &mapped);
-    const auto* outDescs = reinterpret_cast<const EntropyBlockDescGPU*>(mapped);
-    uint32_t blocksOk = 0, blocksFailed = 0;
-    for (uint32_t i = 0; i < numBlocks; ++i) {
-        if (outDescs[i].statusIndex == 1u) {
-            ++blocksOk;
-        } else {
-            ++blocksFailed;
-        }
-    }
-    vkUnmapMemory(device_, descBuf.memory);
-
-    // 8. Cleanup
+    // 7. Fence wait succeeded; descriptor buffer contains only input metadata.
+    //    Per-block decoder status is read back from statusBuf by SubmitBlockBatch.
     vkDestroyFence(device_, fence, nullptr);
     vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
     vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
     destroyBuffer(descBuf);
 
-    res.success = (blocksFailed == 0);
+    res.success = true;
     res.blocksDispatched = numBlocks;
-    res.blocksOk = blocksOk;
-    res.blocksFailed = blocksFailed;
     return res;
 }
 
@@ -12870,42 +12856,197 @@ void VulkanCompute::CancelBlockShared(const BlockKey& key) {
 // capped at the context-pool size to avoid submit-phase starvation.
 std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
     const std::vector<BlockReq>& reqs) {
-    std::vector<BatchOut> out(reqs.size());
-    if (reqs.empty()) return out;
-    if (!EnsureEntropyDecodePipeline()) return out;
-    size_t target = entropyBatchTarget_;
-    if (target > entropyContextTarget_) target = entropyContextTarget_;
-    if (target == 0) target = 1;
-    const uint64_t startNs = nowNs();
-    size_t processed = 0;
-    for (size_t base = 0; base < reqs.size(); base += target) {
-        const size_t end = (base + target < reqs.size()) ? base + target : reqs.size();
-        // Submit phase: one context per block (bounded by pool size).
-        std::vector<int> tickets(end - base, -1);
-        for (size_t i = base; i < end; ++i)
-            tickets[i - base] = SubmitEntropyAsync(reqs[i].enc, reqs[i].encBytes, reqs[i].key.decBytes);
-        // Complete phase: transfer each result into a device-resident lease.
-        for (size_t i = base; i < end; ++i) {
-            const int t = tickets[i - base];
-            out[i].index = i;
-            if (t < 0) { out[i].ok = false; out[i].lease = -1; continue; }
-            const int lease = CompleteEntropyTicketToLease(t, 30000000000ull);
-            out[i].lease = lease;
-            out[i].ok = (lease >= 0);
-        }
-        processed = end;
+    const uint32_t numBlocks = static_cast<uint32_t>(reqs.size());
+    std::vector<BatchOut> results(numBlocks);
+    for (uint32_t i = 0; i < numBlocks; ++i) {
+        results[i].index = i;
+        results[i].ok = false;
     }
-    // Adapt the batch target from measured throughput (blocks/second).
-    const uint64_t elapsedNs = nowNs() - startNs;
-    if (elapsedNs > 0 && processed > 0) {
-        const double rate = static_cast<double>(processed) * 1e9 / static_cast<double>(elapsedNs);
-        if (rate > 200.0) {
-            if (entropyBatchTarget_ < entropyContextTarget_) ++entropyBatchTarget_;
-        } else if (rate < 50.0) {
-            if (entropyBatchTarget_ > 1) --entropyBatchTarget_;
+    if (numBlocks == 0) {
+        return results;
+    }
+
+    // 1. Build 32-byte std430 descriptors and compute 4-byte-aligned shared buffer offsets
+    std::vector<EntropyBlockDescGPU> hostDescs(numBlocks);
+    std::vector<VkDeviceSize> srcOffsets(numBlocks, 0);
+    std::vector<VkDeviceSize> dstOffsets(numBlocks, 0);
+    std::vector<VkDeviceSize> dstByteSizes(numBlocks, 0);
+
+    VkDeviceSize totalEncBytes = 0;
+    VkDeviceSize totalDecBytes = 0;
+
+    for (uint32_t i = 0; i < numBlocks; ++i) {
+        const auto& r = reqs[i];
+        const VkDeviceSize encSize = static_cast<VkDeviceSize>(r.encBytes);
+        const VkDeviceSize decSize = static_cast<VkDeviceSize>(r.key.decBytes);
+
+        if (r.enc == nullptr || encSize == 0 || decSize == 0) {
+            return results; // Fail-closed on invalid block request
+        }
+
+        const VkDeviceSize alignedSrc = (totalEncBytes + 3ULL) & ~3ULL;
+        const VkDeviceSize alignedDst = (totalDecBytes + 3ULL) & ~3ULL;
+
+        srcOffsets[i] = alignedSrc;
+        dstOffsets[i] = alignedDst;
+        dstByteSizes[i] = decSize;
+
+        EntropyBlockDescGPU& d = hostDescs[i];
+        std::memset(&d, 0, sizeof(EntropyBlockDescGPU));
+        d.srcWordBase = static_cast<uint32_t>(alignedSrc >> 2);
+        d.encodedBytes = static_cast<uint32_t>(encSize);
+        d.dstWordBase = static_cast<uint32_t>(alignedDst >> 2);
+        d.decodedBytes = static_cast<uint32_t>(decSize);
+        d.statusIndex = i;
+        d.stridePad = 0u;
+
+        totalEncBytes = alignedSrc + ((encSize + 3ULL) & ~3ULL);
+        totalDecBytes = alignedDst + ((decSize + 3ULL) & ~3ULL);
+    }
+
+    // 2. Allocate shared source buffer, shared destination buffer, and host-visible status buffer
+    DeviceBuf srcBuf{};
+    DeviceBuf dstBuf{};
+    DeviceBuf statusBuf{};
+    const VkDeviceSize statusBytes = static_cast<VkDeviceSize>(numBlocks) * sizeof(uint32_t);
+
+    auto cleanupShared = [&]() {
+        if (statusBuf.buffer != VK_NULL_HANDLE) destroyBuffer(statusBuf);
+        if (dstBuf.buffer != VK_NULL_HANDLE) destroyBuffer(dstBuf);
+        if (srcBuf.buffer != VK_NULL_HANDLE) destroyBuffer(srcBuf);
+    };
+
+    if (!createBuffer(totalEncBytes,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                      srcBuf)) {
+        cleanupShared();
+        return results;
+    }
+
+    if (!createBuffer(totalDecBytes,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                      dstBuf)) {
+        cleanupShared();
+        return results;
+    }
+
+    if (!createBuffer(statusBytes,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                      statusBuf)) {
+        cleanupShared();
+        return results;
+    }
+
+    // 3. Zero host-visible/coherent status buffer before dispatch
+    {
+        void* statusMapped = nullptr;
+        if (vkMapMemory(device_, statusBuf.memory, 0, statusBytes, 0, &statusMapped) != VK_SUCCESS) {
+            cleanupShared();
+            return results;
+        }
+        std::memset(statusMapped, 0, static_cast<size_t>(statusBytes));
+        vkUnmapMemory(device_, statusBuf.memory);
+    }
+
+    // 4. Upload all compressed inputs into srcBuf at their 4-byte-aligned offsets
+    for (uint32_t i = 0; i < numBlocks; ++i) {
+        if (!uploadToBufferRange(srcBuf, reqs[i].enc, reqs[i].encBytes, srcOffsets[i])) {
+            cleanupShared();
+            return results;
         }
     }
-    return out;
+
+    // 5. Execute single batched compute dispatch: vkCmdDispatch(cmd, numBlocks, 1, 1)
+    BatchDecodeTimingResult timing = SubmitEntropyBatchAsync(
+        srcBuf.buffer,
+        totalEncBytes,
+        dstBuf.buffer,
+        totalDecBytes,
+        statusBuf.buffer,
+        statusBytes,
+        hostDescs);
+
+    if (!timing.success) {
+        cleanupShared();
+        return results;
+    }
+
+    // 6. Read back per-block statuses from statusBuf.memory (HOST_VISIBLE | HOST_COHERENT)
+    std::vector<uint32_t> blockStatuses(numBlocks, 0u);
+    {
+        void* statusMapped = nullptr;
+        if (vkMapMemory(device_, statusBuf.memory, 0, statusBytes, 0, &statusMapped) != VK_SUCCESS) {
+            cleanupShared();
+            return results;
+        }
+        std::memcpy(blockStatuses.data(), statusMapped, static_cast<size_t>(statusBytes));
+        vkUnmapMemory(device_, statusBuf.memory);
+    }
+
+    // 7. Allocate isolated per-block output buffers & record ALL copies in ONE command buffer
+    std::vector<DeviceBuf> blockOutBufs(numBlocks);
+    std::vector<bool> blockAllocated(numBlocks, false);
+    bool anyCopyRecorded = false;
+    VkDeviceSize totalCopyBytes = 0;
+
+    VkCommandBuffer copyCmd = VK_NULL_HANDLE;
+    VkQueryPool copyQuery = VK_NULL_HANDLE;
+    if (!beginCommand(copyCmd, copyQuery, true)) {
+        cleanupShared();
+        return results;
+    }
+
+    for (uint32_t i = 0; i < numBlocks; ++i) {
+        if (blockStatuses[i] != 1u) {
+            continue;
+        }
+
+        if (!createBuffer(dstByteSizes[i],
+                          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                              VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                          blockOutBufs[i])) {
+            continue;
+        }
+
+        blockAllocated[i] = true;
+        recordCopy(copyCmd, dstBuf, blockOutBufs[i], dstByteSizes[i], dstOffsets[i], 0);
+        totalCopyBytes += dstByteSizes[i];
+        anyCopyRecorded = true;
+    }
+
+    // Execute all isolated block copies in ONE queue submission + fence wait
+    if (anyCopyRecorded) {
+        if (!endSubmitWait(copyCmd, copyQuery, GpuWorkKind::ModelTransfer,
+                           totalCopyBytes, workEpoch_, nullptr, 30000000000ULL)) {
+            for (uint32_t i = 0; i < numBlocks; ++i) {
+                if (blockAllocated[i]) {
+                    destroyBuffer(blockOutBufs[i]);
+                }
+            }
+            if (copyQuery) vkDestroyQueryPool(device_, copyQuery, nullptr);
+            vkFreeCommandBuffers(device_, commandPool_, 1, &copyCmd);
+            cleanupShared();
+            return results;
+        }
+
+        for (uint32_t i = 0; i < numBlocks; ++i) {
+            if (blockAllocated[i]) {
+                results[i].lease = AcquireDeviceLease(std::move(blockOutBufs[i]));
+                results[i].ok = true;
+            }
+        }
+    }
+
+    if (copyQuery) vkDestroyQueryPool(device_, copyQuery, nullptr);
+    vkFreeCommandBuffers(device_, commandPool_, 1, &copyCmd);
+
+    cleanupShared();
+    return results;
 }
 
 std::vector<int> VulkanCompute::SubmitEntropyLeaseBatch(
