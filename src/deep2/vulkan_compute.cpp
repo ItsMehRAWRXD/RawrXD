@@ -11899,12 +11899,12 @@ int VulkanCompute::AcquireEntropyContext() {
             c.busy = false;
         }
 
-        // Reclamation pass: reclaim cancelled contexts whose fence has completed
-        // via a non-blocking vkGetFenceStatus check. This recovers contexts
-        // stranded by CompleteEntropyTicketToLease timeouts without
-        // prematurely touching GPU-owned resources.
+        // Reclamation pass: reclaim any context whose fence has signaled
+        // (VK_SUCCESS or VK_NULL_HANDLE). This recovers contexts stranded by
+        // CompleteEntropyTicketToLease timeouts and successful completions alike,
+        // without prematurely touching GPU-owned resources.
         for (auto& c : entropyContexts_) {
-            if (!c.cancelled || c.inFlight || !c.fence) continue;
+            if (!c.fence) continue;
             VkResult fence_status = vkGetFenceStatus(device_, c.fence);
             if (fence_status == VK_SUCCESS) {
                 // Fence confirmed complete - safe to reclaim
@@ -12353,7 +12353,11 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         unsigned long long v = std::strtoull(env_timeout, &end, 10);
         if (end && *end == 0 && v > 0) {
             timeoutNs = v;
-            stage("timeout_override", static_cast<int>(timeoutNs / 1000000000));
+            if (std::getenv("RAWRXD_PKG_TRACE")) {
+                std::fprintf(stderr, "[PKG_ENTROPY] backend=%p stage=timeout_override timeout_s=%d\n",
+                             static_cast<void*>(this), static_cast<int>(timeoutNs / 1000000000));
+                std::fflush(stderr);
+            }
         }
     }
     int idx = -1;
@@ -12374,6 +12378,13 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
     EntropyContext& ctx = *ctxp;
     const size_t doneBytes = ctx.decBytes;
     const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
+    auto stage = [&](const char* name, int rc) {
+        if (trace) {
+            std::fprintf(stderr, "[PKG_ENTROPY] backend=%p stage=%s enc=%zu dec=%zu rc=%d\n",
+                         static_cast<void*>(this), name, ctx.encBytes, ctx.decBytes, rc);
+            std::fflush(stderr);
+        }
+    };
     if (trace) {
         std::fprintf(stderr,
             "[PKG_ENTROPY] ticket=%d lease_fence_begin enc=%zu dec=%zu dispatch=1,1,1 local=1,1,1 fence=%p\n",

@@ -7,7 +7,7 @@
 OPTION CASEMAP:NONE
 OPTION DOTNAME
 
-PUBLIC RawrCoff_BuildMinimalObject
+; [B17.02 deduplicated — canonical PUBLIC in rawr_native_toolchain_unified.asm]
 
 .code
 

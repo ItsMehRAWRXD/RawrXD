@@ -7,7 +7,7 @@
 OPTION CASEMAP:NONE
 OPTION DOTNAME
 
-PUBLIC RawrPe_BuildExe64
+; [B17.02 deduplicated — canonical PUBLIC in rawr_native_toolchain_unified.asm]
 
 .code
 

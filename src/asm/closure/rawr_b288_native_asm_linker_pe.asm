@@ -23,7 +23,7 @@ IMAGE_SCN_MEM_READ                  equ 40000000h
 ; R9  = dst PE32+ capacity
 ; Returns RAX = emitted PE32+ byte size (1024), or 0 on syntax/capacity error.
 ; ==============================================================================
-public B288_AssembleAndBuildPe64
+; [B17.02 deduplicated — canonical PUBLIC in rawr_native_toolchain_unified.asm]
 B288_AssembleAndBuildPe64 proc frame
     push rbx
     .pushreg rbx
