@@ -11900,18 +11900,13 @@ int VulkanCompute::AcquireEntropyContext() {
         }
 
         // Reclamation pass: reclaim cancelled contexts whose fence has completed
-        // via WaitForFenceBounded with 1ns timeout (non-blocking check via SanitizeFenceTimeoutNs
-        // which only maps 0/UINT64_MAX to the 30s default).
-        // This recovers contexts stranded by CompleteEntropyTicketToLease timeouts
-        // without prematurely touching GPU-owned resources.
+        // via a non-blocking vkGetFenceStatus check. This recovers contexts
+        // stranded by CompleteEntropyTicketToLease timeouts without
+        // prematurely touching GPU-owned resources.
         for (auto& c : entropyContexts_) {
-            if (!c.cancelled || !c.fence) continue;
-            auto wait_diag = rawrxd::gpu::WaitForFenceBounded(
-                reinterpret_cast<rawrxd::gpu::RawVkDevice>(device_),
-                reinterpret_cast<rawrxd::gpu::RawVkFence>(c.fence),
-                1,
-                reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences));
-            if (wait_diag.vk_result == VK_SUCCESS) {
+            if (!c.cancelled || c.inFlight || !c.fence) continue;
+            VkResult fence_status = vkGetFenceStatus(device_, c.fence);
+            if (fence_status == VK_SUCCESS) {
                 // Fence confirmed complete - safe to reclaim
                 vkDestroyFence(device_, c.fence, nullptr);
                 if (c.cmd) { vkFreeCommandBuffers(device_, c.cmdPool, 1, &c.cmd); c.cmd = VK_NULL_HANDLE; }
@@ -12352,6 +12347,15 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
 // lease that survives context reuse. Returns the lease id, or -1 on failure.
 int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) {
     if (ticket <= 0) return -1;
+    // Allow environment override for fence timeout (testing / slow GPUs).
+    if (const char* env_timeout = std::getenv("RAWRXD_ENTROPY_TIMEOUT_NS")) {
+        char* end = nullptr;
+        unsigned long long v = std::strtoull(env_timeout, &end, 10);
+        if (end && *end == 0 && v > 0) {
+            timeoutNs = v;
+            stage("timeout_override", static_cast<int>(timeoutNs / 1000000000));
+        }
+    }
     int idx = -1;
     const uint64_t gen = static_cast<uint64_t>(ticket);
     EntropyContext* ctxp = nullptr;
@@ -12384,7 +12388,8 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         reinterpret_cast<rawrxd::gpu::RawVkDevice>(device_),
         reinterpret_cast<rawrxd::gpu::RawVkFence>(ctx.fence),
         timeoutNs,
-        reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences));
+        reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences),
+        reinterpret_cast<rawrxd::gpu::PfnVkGetFenceStatus>(vkGetFenceStatus));
     VkResult wait = static_cast<VkResult>(wait_diag.vk_result);
     if (trace) {
         const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
