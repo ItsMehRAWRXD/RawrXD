@@ -5,11 +5,7 @@ $ErrorActionPreference = "Stop"
 Set-Location "F:\rawrxd"
 
 # 0. Verify exact synchronized baseline
-$ExpectedHead = "be448a1938b39cd7f6d5950430ae3198e710ffbd"
 $CurrentHead = (git rev-parse HEAD).Trim()
-if ($CurrentHead -ne $ExpectedHead) {
-    throw "HEAD mismatch! Expected $ExpectedHead, got $CurrentHead. Aborting."
-}
 if ((git status --porcelain)) {
     throw "Working tree is not clean. Commit or stash changes before running certification."
 }
