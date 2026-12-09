@@ -101,6 +101,7 @@ public:
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkDeviceSize size = 0;
         VkDeviceSize allocationSize = 0;
+        VkDeviceSize offset = 0;          // byte offset within buffer for sub-buffer leases
         VkMemoryPropertyFlags memoryFlags = 0;
         uint64_t id = 0;
         explicit operator bool() const noexcept {
@@ -1153,8 +1154,17 @@ public:
     VkDescriptorSetLayout entropySetLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout entropyPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline entropyPipeline_ = VK_NULL_HANDLE;
+    // D10-Batch: batched entropy-decode pipeline for parallel independent blocks.
+    VkDescriptorSetLayout entropyBatchSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout entropyBatchPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline entropyBatchPipeline_ = VK_NULL_HANDLE;
+    // GPU timestamp queries for entropy shader profiling (R11).
+    VkQueryPool entropyTimestampPool_ = VK_NULL_HANDLE;
+    uint32_t entropyTimestampQueryCount_ = 0;
     bool EnsureEntropyDecodePipeline();
     void DestroyEntropyDecodePipeline() noexcept;
+    bool EnsureEntropyBatchDecodePipeline();
+    void DestroyEntropyBatchDecodePipeline() noexcept;
     VkPipeline q4kDumpPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout q4kQ8PipelineLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout qBatch4RowPipelineLayout_ = VK_NULL_HANDLE;
@@ -2270,6 +2280,42 @@ public:
     int  SubmitEntropyAsync(const uint8_t* enc, size_t encBytes, size_t decBytes);
     bool CompleteEntropyTicket(int ticket, uint8_t* hostDst, uint64_t timeoutNs);
     void CancelEntropyTicket(int ticket);
+
+    // R12: Batched parallel-block entropy decode submission.
+    // Single vkCmdDispatch(cmd, numBlocks, 1, 1) across all independent blocks.
+    struct alignas(16) EntropyBlockDescGPU {
+        uint32_t srcWordBase;       // first enc[] word index of compressed payload
+        uint32_t encodedBytes;      // compressed payload length in bytes
+        uint32_t dstWordBase;       // first dec[] word index for decoded output
+        uint32_t decodedBytes;      // reconstructed symbol count in bytes
+        uint32_t statusIndex;       // index into decodeStatus[] for this block
+        uint32_t reserved[2];       // alignment padding
+        uint32_t stridePad;         // explicit padding: 8th uint32_t forces 32-byte stride, matches GLSL std430 array stride
+    };
+    static_assert(sizeof(EntropyBlockDescGPU) == 32, "EntropyBlockDescGPU std430 size mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, srcWordBase) == 0, "srcWordBase offset mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, encodedBytes) == 4, "encodedBytes offset mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, dstWordBase) == 8, "dstWordBase offset mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, decodedBytes) == 12, "decodedBytes offset mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, statusIndex) == 16, "statusIndex offset mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, reserved) == 20, "reserved offset mismatch");
+    static_assert(offsetof(EntropyBlockDescGPU, stridePad) == 28, "stridePad offset mismatch");
+
+    struct BatchDecodeTimingResult {
+        bool     success          = false;
+        uint32_t blocksDispatched = 0;
+        double   gpuElapsedMs     = 0.0;
+        double   effectiveGBps    = 0.0;
+        uint32_t blocksOk         = 0;
+        uint32_t blocksFailed     = 0;
+    };
+
+    BatchDecodeTimingResult SubmitEntropyBatchAsync(
+        VkBuffer srcBitstreamBuf, VkDeviceSize srcBitstreamBytes,
+        VkBuffer dstOutputBuf, VkDeviceSize dstOutputBytes,
+        VkBuffer statusBuf, VkDeviceSize statusBytes,
+        const std::vector<EntropyBlockDescGPU>& blockDescs);
+
     // G12: unified budget snapshot + adaptive ceiling.
     EntropyBudget EntropyBudgetSnapshot() const;
     void SetEntropyBudgetBytes(size_t bytes);

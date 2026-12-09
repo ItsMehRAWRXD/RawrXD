@@ -3331,7 +3331,7 @@ bool VulkanCompute::downloadFromBuffer(
     // zeroed or stale results.
     if (lostSeq_.lost) return false;
 
-    if (!src || !dst || !bytes || bytes > src.size) return false;
+    if (!src || !dst || !bytes || src.offset > src.size || bytes > src.size - src.offset) return false;
 
     // Small readbacks use dedicated completion-backed staging.  Although the
     // transfer is normally synchronous, the shared staging object can still
@@ -3377,7 +3377,7 @@ bool VulkanCompute::downloadFromBuffer(
             return idle == VK_SUCCESS;
         },
         [&] { return beginCommand(cmd, query, true); },
-        [&] { return recordCopy(cmd, src, *staging, bytes); },
+        [&] { return recordCopy(cmd, src, *staging, bytes, src.offset, 0); },
         [&] { return endSubmitWait(cmd, query, GpuWorkKind::ModelTransfer,
                                    bytes, workEpoch_, nullptr, 30000000000ULL); },
         [&] {
@@ -3417,7 +3417,7 @@ bool VulkanCompute::downloadFromBuffer(
 // teardown — never freed while the GPU may still reference it.
 bool VulkanCompute::DownloadBufIsolated(const DeviceBuf& src, void* dst, size_t bytes) {
     if (lostSeq_.lost) return false;
-    if (!src || !dst || !bytes || bytes > src.size) return false;
+    if (!src || !dst || !bytes || src.offset > src.size || bytes > src.size - src.offset) return false;
 
     DeviceBuf staging{};
     if (!createBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -3437,7 +3437,7 @@ bool VulkanCompute::DownloadBufIsolated(const DeviceBuf& src, void* dst, size_t 
     const auto stage = Transfer::Execute(
         [&] { return true; },
         [&] { return beginCommand(cmd, query, true); },
-        [&] { return recordCopy(cmd, src, staging, bytes); },
+        [&] { return recordCopy(cmd, src, staging, bytes, src.offset, 0); },
         [&] { return endSubmitWait(cmd, query, GpuWorkKind::ModelTransfer,
                                    bytes, workEpoch_, nullptr, 30000000000ULL); },
         [&] {
@@ -11838,6 +11838,100 @@ void VulkanCompute::DestroyEntropyDecodePipeline() noexcept {
     if (entropySetLayout_) { vkDestroyDescriptorSetLayout(device_, entropySetLayout_, nullptr); entropySetLayout_ = VK_NULL_HANDLE; }
 }
 
+// ============================================================================
+// D10-Batch: Batched REAPSELF entropy-decode pipeline for parallel independent blocks.
+// Uses a block descriptor table to process multiple blocks in a single dispatch.
+// GPU timestamp queries enable shader execution profiling (R11).
+// ============================================================================
+bool VulkanCompute::EnsureEntropyBatchDecodePipeline() {
+    if (entropyBatchPipeline_ && entropyBatchPipelineLayout_ && entropyBatchSetLayout_ && entropyTimestampPool_) return true;
+    // Load the compiled SPIR-V for the batched shader.
+    std::vector<uint32_t> code;
+    std::vector<std::string> candidates;
+#ifdef DEEP2_SHADER_DIR
+    candidates.emplace_back(std::string(DEEP2_SHADER_DIR) + "\\deep2_entropy_decode_batch.spv");
+#endif
+    candidates.emplace_back("src/deep2/shaders/deep2_entropy_decode_batch.spv");
+    std::string selected;
+    for (const auto& c : candidates) {
+        std::ifstream probe(c, std::ios::binary | std::ios::ate);
+        if (!probe.good()) continue;
+        const std::streamoff sz = probe.tellg();
+        if (sz <= 0 || (sz % 4) != 0) continue;
+        probe.seekg(0);
+        code.resize(static_cast<size_t>(sz / 4));
+        probe.read(reinterpret_cast<char*>(code.data()), sz);
+        if (probe.good() && !code.empty()) { selected = c; break; }
+    }
+    if (selected.empty()) return false;
+    VkShaderModuleCreateInfo sm{};
+    sm.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    sm.codeSize = code.size() * sizeof(uint32_t);
+    sm.pCode = code.data();
+    VkShaderModule mod = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(device_, &sm, nullptr, &mod) != VK_SUCCESS) return false;
+    // Four descriptors: encoded words, decoded words, status array, block descriptor table.
+    VkDescriptorSetLayoutBinding b[4]{};
+    b[0].binding = 0; b[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[0].descriptorCount = 1; b[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    b[1].binding = 1; b[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[1].descriptorCount = 1; b[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    b[2].binding = 2; b[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[2].descriptorCount = 1; b[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    b[3].binding = 3; b[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    b[3].descriptorCount = 1; b[3].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    VkDescriptorSetLayoutCreateInfo dl{};
+    dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    dl.bindingCount = 4; dl.pBindings = b;
+    if (vkCreateDescriptorSetLayout(device_, &dl, nullptr, &entropyBatchSetLayout_) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, mod, nullptr);
+        return false;
+    }
+    VkPushConstantRange pc{};
+    pc.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT; pc.offset = 0; pc.size = 16;
+    VkPipelineLayoutCreateInfo pl{};
+    pl.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    pl.setLayoutCount = 1; pl.pSetLayouts = &entropyBatchSetLayout_;
+    pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pc;
+    if (vkCreatePipelineLayout(device_, &pl, nullptr, &entropyBatchPipelineLayout_) != VK_SUCCESS) {
+        vkDestroyDescriptorSetLayout(device_, entropyBatchSetLayout_, nullptr); entropyBatchSetLayout_ = VK_NULL_HANDLE;
+        vkDestroyShaderModule(device_, mod, nullptr);
+        return false;
+    }
+    VkComputePipelineCreateInfo cp{};
+    cp.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    cp.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    cp.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; cp.stage.module = mod; cp.stage.pName = "main";
+    cp.layout = entropyBatchPipelineLayout_;
+    if (vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &cp, nullptr, &entropyBatchPipeline_) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, mod, nullptr);
+        DestroyEntropyBatchDecodePipeline();
+        return false;
+    }
+    vkDestroyShaderModule(device_, mod, nullptr);
+    // Create timestamp query pool for GPU profiling (2 queries per block: start + end).
+    // Max 1024 blocks per dispatch (sufficient for 638 blocks).
+    VkQueryPoolCreateInfo qp{};
+    qp.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    qp.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qp.queryCount = 2048; // 2 per block * 1024 max blocks
+    qp.pipelineStatistics = 0;
+    if (vkCreateQueryPool(device_, &qp, nullptr, &entropyTimestampPool_) != VK_SUCCESS) {
+        DestroyEntropyBatchDecodePipeline();
+        return false;
+    }
+    entropyTimestampQueryCount_ = 2048;
+    return true;
+}
+
+void VulkanCompute::DestroyEntropyBatchDecodePipeline() noexcept {
+    if (entropyTimestampPool_) { vkDestroyQueryPool(device_, entropyTimestampPool_, nullptr); entropyTimestampPool_ = VK_NULL_HANDLE; }
+    if (entropyBatchPipeline_) { vkDestroyPipeline(device_, entropyBatchPipeline_, nullptr); entropyBatchPipeline_ = VK_NULL_HANDLE; }
+    if (entropyBatchPipelineLayout_) { vkDestroyPipelineLayout(device_, entropyBatchPipelineLayout_, nullptr); entropyBatchPipelineLayout_ = VK_NULL_HANDLE; }
+    if (entropyBatchSetLayout_) { vkDestroyDescriptorSetLayout(device_, entropyBatchSetLayout_, nullptr); entropyBatchSetLayout_ = VK_NULL_HANDLE; }
+    entropyTimestampQueryCount_ = 0;
+}
+
 bool VulkanCompute::EnsureEntropyContextsLocked() {
     if (entropyContextsReady_) return true;
     if (!device_ || !initialized_) return false;
@@ -12134,6 +12228,221 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     ctx.generation = generation;
     entropyBudget_.outstandingBytes += decBytes;
     return static_cast<int>(generation); // opaque process-wide handle
+}
+
+// R12: Batched parallel-block entropy decode submission.
+// Single vkCmdDispatch(cmd, numBlocks, 1, 1) across all independent blocks.
+// Records GPU timestamps (R11) around the dispatch for profiling.
+VulkanCompute::BatchDecodeTimingResult VulkanCompute::SubmitEntropyBatchAsync(
+    VkBuffer srcBitstreamBuf, VkDeviceSize srcBitstreamBytes,
+    VkBuffer dstOutputBuf, VkDeviceSize dstOutputBytes,
+    VkBuffer statusBuf, VkDeviceSize statusBytes,
+    const std::vector<EntropyBlockDescGPU>& blockDescs)
+{
+    BatchDecodeTimingResult res{};
+    const uint32_t numBlocks = static_cast<uint32_t>(blockDescs.size());
+    if (numBlocks == 0) return res;
+
+    if (!EnsureEntropyBatchDecodePipeline()) {
+        fprintf(stderr, "[ENT_BATCH] FAIL: EnsureEntropyBatchDecodePipeline\n");
+        return res;
+    }
+
+    // 1. Create host-visible coherent staging buffer for block descriptors
+    DeviceBuf descBuf{};
+    const VkDeviceSize descBytes = sizeof(EntropyBlockDescGPU) * numBlocks;
+    if (!createBuffer(descBytes,
+                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                      descBuf)) {
+        fprintf(stderr, "[ENT_BATCH] FAIL: createBuffer descBytes=%zu\n", (size_t)descBytes);
+        return res;
+    }
+
+    // Map and copy block descriptors
+    void* mapped = nullptr;
+    if (vkMapMemory(device_, descBuf.memory, 0, descBytes, 0, &mapped) != VK_SUCCESS) {
+        destroyBuffer(descBuf);
+        return res;
+    }
+    std::memcpy(mapped, blockDescs.data(), static_cast<size_t>(descBytes));
+    vkUnmapMemory(device_, descBuf.memory);
+
+    // 2. Allocate descriptor set for batch pipeline (4 storage buffer bindings)
+    VkDescriptorSet descSet = VK_NULL_HANDLE;
+    VkDescriptorSetAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocInfo.descriptorPool = descriptorPool_;
+    allocInfo.descriptorSetCount = 1;
+    allocInfo.pSetLayouts = &entropyBatchSetLayout_;
+    if (vkAllocateDescriptorSets(device_, &allocInfo, &descSet) != VK_SUCCESS) {
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    VkDescriptorBufferInfo bufInfos[4] = {
+        { srcBitstreamBuf, 0, srcBitstreamBytes },   // binding 0: compressed input
+        { dstOutputBuf,    0, dstOutputBytes },      // binding 1: decoded output
+        { statusBuf,       0, statusBytes },         // binding 2: per-block status
+        { descBuf.buffer,  0, descBytes }            // binding 3: block descriptors
+    };
+
+    VkWriteDescriptorSet writes[4]{};
+    for (uint32_t i = 0; i < 4; ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = descSet;
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[i].pBufferInfo = &bufInfos[i];
+    }
+    vkUpdateDescriptorSets(device_, 4, writes, 0, nullptr);
+
+    // 3. Allocate one-time command buffer
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkCommandBufferAllocateInfo cai{};
+    cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cai.commandPool = commandPool_;
+    cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cai.commandBufferCount = 1;
+    if (vkAllocateCommandBuffers(device_, &cai, &cmd) != VK_SUCCESS) {
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    // 4. Record command buffer with R11 GPU timestamps and R12 batched dispatch
+    VkCommandBufferBeginInfo cbbi{};
+    cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    cbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vkBeginCommandBuffer(cmd, &cbbi) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    // Query indices for this batch (slot 0 = first batch)
+    const uint32_t qStart = 0;
+    const uint32_t qEnd = 1;
+
+    vkCmdResetQueryPool(cmd, entropyTimestampPool_, qStart, 2);
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyBatchPipeline_);
+    vkCmdBindDescriptorSets(
+        cmd, VK_PIPELINE_BIND_POINT_COMPUTE, entropyBatchPipelineLayout_,
+        0, 1, &descSet, 0, nullptr);
+
+    vkCmdPushConstants(
+        cmd, entropyBatchPipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT,
+        0, sizeof(uint32_t), &numBlocks);
+
+    // R11: Start timestamp immediately before dispatch
+    vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, entropyTimestampPool_, qStart);
+
+    // R12: Single parallel dispatch - one workgroup per independent block
+    vkCmdDispatch(cmd, numBlocks, 1, 1);
+
+    // Memory barrier: ensure shader writes visible to host readback
+    VkMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    vkCmdPipelineBarrier(
+        cmd,
+        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        VK_PIPELINE_STAGE_HOST_BIT,
+        0, 1, &barrier, 0, nullptr, 0, nullptr);
+
+    // R11: End timestamp after compute completion
+    vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, entropyTimestampPool_, qEnd);
+
+    if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    // 5. Submit and wait on fence (bounded)
+    VkFence fence = VK_NULL_HANDLE;
+    VkFenceCreateInfo fi{};
+    fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    if (vkCreateFence(device_, &fi, nullptr, &fence) != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    VkSubmitInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cmd;
+
+    VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
+    if (submit != VK_SUCCESS) {
+        vkDestroyFence(device_, fence, nullptr);
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    // Bounded 30-second fence wait
+    constexpr uint64_t kTimeoutNs = 30'000'000'000ULL;
+    VkResult waitRes = vkWaitForFences(device_, 1, &fence, VK_TRUE, kTimeoutNs);
+    if (waitRes != VK_SUCCESS) {
+        vkDestroyFence(device_, fence, nullptr);
+        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+        vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+        destroyBuffer(descBuf);
+        return res;
+    }
+
+    // 6. R11: Read back GPU timestamps
+    uint64_t tsData[4] = {0, 0, 0, 0};
+    VkResult qRes = vkGetQueryPoolResults(
+        device_, entropyTimestampPool_, qStart, 2,
+        sizeof(tsData), tsData, sizeof(uint64_t) * 2,
+        VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT | VK_QUERY_RESULT_WAIT_BIT);
+
+    if (qRes == VK_SUCCESS && tsData[1] != 0 && tsData[3] != 0 && tsData[2] >= tsData[0]) {
+        const double deltaTicks = static_cast<double>(tsData[2] - tsData[0]);
+        const double nsPerTick = static_cast<double>(timestampPeriodNs_);
+        res.gpuElapsedMs = (deltaTicks * nsPerTick) * 1e-6;
+
+        uint64_t totalOutBytes = 0;
+        for (const auto& b : blockDescs) totalOutBytes += b.decodedBytes;
+        if (res.gpuElapsedMs > 0.0) {
+            res.effectiveGBps = (static_cast<double>(totalOutBytes) / 1e9) / (res.gpuElapsedMs / 1e3);
+        }
+    }
+
+    // 7. Verify every block's GPU status == 1 (fail-closed)
+    vkMapMemory(device_, descBuf.memory, 0, descBytes, 0, &mapped);
+    const auto* outDescs = reinterpret_cast<const EntropyBlockDescGPU*>(mapped);
+    uint32_t blocksOk = 0, blocksFailed = 0;
+    for (uint32_t i = 0; i < numBlocks; ++i) {
+        if (outDescs[i].statusIndex == 1u) {
+            ++blocksOk;
+        } else {
+            ++blocksFailed;
+        }
+    }
+    vkUnmapMemory(device_, descBuf.memory);
+
+    // 8. Cleanup
+    vkDestroyFence(device_, fence, nullptr);
+    vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
+    vkFreeDescriptorSets(device_, descriptorPool_, 1, &descSet);
+    destroyBuffer(descBuf);
+
+    res.success = (blocksFailed == 0);
+    res.blocksDispatched = numBlocks;
+    res.blocksOk = blocksOk;
+    res.blocksFailed = blocksFailed;
+    return res;
 }
 
 // G04/G06/G11: complete a generation-safe async ticket. Waits on the context
