@@ -79,6 +79,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # ============================================================
 enable_language(ASM_MASM)
 set(CMAKE_ASM_MASM_FLAGS "/nologo /W3 /Cx /Zi")
+# CMake 4.x's default Ninja MASM rule emits GCC-style `-c -Fo <object>`
+# and inherits C++ flags, which can leave ml64 without an output object.
+# Keep the production MASM path explicit and independent of C++ options.
+set(CMAKE_ASM_MASM_COMPILE_OBJECT
+    "<CMAKE_ASM_MASM_COMPILER> /nologo /W3 /Cx /Zi /c /Fo<OBJECT> <SOURCE>")
 message(STATUS "Î“Â£Ã´ MASM assembler enabled for custom ZLIB compression")
 
 # ============================================================

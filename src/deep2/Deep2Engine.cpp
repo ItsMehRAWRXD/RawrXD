@@ -2037,6 +2037,14 @@ Deep2Engine::~Deep2Engine()
     std::fprintf(stderr, "[LIFE] reset elasticResidency\n");
     std::fflush(stderr);
     elasticResidency_.reset();
+    std::fprintf(stderr, "[LIFE] shutdown residencyManager\n");
+    std::fflush(stderr);
+    if (residencyManager_)
+    {
+        residencyManager_->StopPrefetch();
+        residencyManager_->DrainPendingPrefetches();
+        residencyManager_->Shutdown();
+    }
     std::fprintf(stderr, "[LIFE] reset residencyManager\n");
     std::fflush(stderr);
     residencyManager_.reset();

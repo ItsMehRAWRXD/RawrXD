@@ -1301,8 +1301,6 @@ public:
 
     bool isOpen() const noexcept { return file_ != nullptr; }
     const std::string& metadataJson() const noexcept { return metadata_; }
-    uint64_t recordCount() const noexcept { return recordCount_; }
-
     void setCacheBudgetBytes(uint64_t bytes) {
         std::lock_guard<std::mutex> lock(cacheMutex_);
         cacheBudgetBytes_.store(bytes, std::memory_order_relaxed);

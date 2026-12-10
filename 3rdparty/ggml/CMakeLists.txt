@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.14) # for add_link_options and implicit target directories.
-project("ggml" C CXX ASM)
+if(MSVC)
+    # MSVC/Ninja provides MASM through ml64.exe.  Declaring generic ASM here
+    # makes CMake select cl.exe as an ASM compiler and leaves
+    # CMAKE_ASM_COMPILE_OBJECT undefined during generation.
+    project("ggml" C CXX ASM_MASM)
+else()
+    project("ggml" C CXX ASM)
+endif()
 
 ### GGML Version
 set(GGML_VERSION_MAJOR 0)
