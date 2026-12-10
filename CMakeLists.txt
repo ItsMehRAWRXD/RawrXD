@@ -326,6 +326,7 @@ endif()
 # Build options
 option(RAWRXD_BUILD_WIN32IDE "Build the native (Qt-free) Win32 IDE target" ON)
 option(RAWRXD_BUILD_WIN32IDE_QT "Build the legacy Qt-dependent Win32IDE target" OFF)
+option(RAWRXD_NATIVE_IDE_EXT "Build separate tip_ext full-feature ExtensionHost Native target (does not alter slim Native)" OFF)
 option(RAWRXD_BUILD_BENCHMARKS "Build benchmark executables" OFF)
 option(RAWRXD_BUILD_TESTS "Build unit-test harnesses" OFF)
 option(ENABLE_COPILOT "Enable Copilot streaming integration for Win32 IDE" OFF)
@@ -1715,9 +1716,6 @@ message(STATUS "profiler gate: Vulkan_FOUND=${Vulkan_FOUND} vulkan_include='${_r
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_token_profiler.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
     add_executable(deep2_token_profiler
         tools/deep2_token_profiler.cpp
-        src/streaming_gguf_loader.cpp
-        src/gguf_loader.cpp
-        src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp
     )
@@ -1854,9 +1852,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_bench_tps.cpp" AND
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
-        src/streaming_gguf_loader.cpp
-        src/gguf_loader.cpp
-        src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp
     )
@@ -2914,7 +2909,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
         # Cloud API client (Qt-free, WinHTTP native)
-        src/cloud_api_client.cpp
         src/universal_model_router.cpp
     )
     target_include_directories(deep2_agentic_loop PRIVATE
@@ -3034,7 +3028,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_repair.cpp" AND EXISTS "${CMA
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
-        src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
         src/utils/input_sanitizer.cpp
         src/utils/Diagnostics.cpp
@@ -3296,7 +3289,10 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SO
     # management", "genuinely missing kernel" and "never called" is what
     # prevents implementing ~150 methods blind.
     # ------------------------------------------------------------------------
-    if(EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp)
+    option(RAWRXD_BUILD_DEEP2_ENGINE
+        "Build the experimental Deep2 engine and link it into dependent targets"
+        OFF)
+    if(RAWRXD_BUILD_DEEP2_ENGINE AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp)
         # ------------------------------------------------------------------------
         # ENGINE_RECOVERY: the subsystems above were only ever compiled as a link
         # inventory, so their out-of-class implementations were never wired in.
@@ -3799,6 +3795,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32IDE_FileOps.cpp
         src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_Debugger.cpp
+        src/win32app/Win32NativeDebugBackend.cpp
         src/win32app/Win32IDE_AgenticBridge.cpp
         src/win32app/Win32IDE_AgentCommands.cpp
         src/win32app/Win32IDE_AgentStepTimeline.cpp
@@ -3810,13 +3807,11 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         # Dedicated GhostText Ollama requests must use the shared WinHTTP
         # client while remaining independent of the chat inference lane.
         src/backend/ollama_client.cpp
-        src/cloud_api_client.cpp
         # Lifecycle methods declared in Win32IDE.h but defined in their own
         # translation unit (createWindow/showWindow/runMessageLoop/onSize/
         # editor surface/Ollama bridge + the WindowProc dispatch chain).
         src/win32app/Win32IDE_lifecycle.cpp
         src/win32app/TransparentRenderer.cpp
-        src/gguf_loader.cpp
         # Concrete IGGUFLoader implementation + the CPU inference engine
         # executor: both are referenced from Win32IDE.h's members but their
         # definitions live in separate translation units.
@@ -3843,6 +3838,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         target_include_directories(RawrXD-Win32IDE-Native PRIVATE
             "${_chat_route_generated_dir}"
             ${CMAKE_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/src/deep2
             ${CMAKE_SOURCE_DIR}/src/win32app
             ${CMAKE_SOURCE_DIR}/src/utils
             ${CMAKE_SOURCE_DIR}/include
@@ -3905,6 +3901,8 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             d2d1 dwrite dxguid dwmapi dcomp
             # PSAPI for process enumeration in SNAP detectors
             psapi
+            # Native WaitForDebugEvent debugger backend
+            dbghelp
         )
         add_dependencies(RawrXD-Win32IDE-Native rawrxd_chat_route_menu)
         # Production-hardening runtime: configuration, structured logging,
@@ -3949,6 +3947,179 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE HAVE_DEEP2_ENGINE=1)
         endif()
         message(STATUS "RawrXD-Win32IDE-Native: native dependency-free Win32 IDE enabled")
+
+        # Deterministic debuggee + headless WaitForDebugEvent verify (Track G/H).
+        add_executable(debuggee_fixture tools/debuggee_fixture/debuggee_fixture.c)
+        set_target_properties(debuggee_fixture PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+            OUTPUT_NAME "debuggee_fixture"
+        )
+        if(MSVC)
+            # Export RVA must equal real body: internal calls skip ILT thunks.
+            target_link_options(debuggee_fixture PRIVATE
+                /INCREMENTAL:NO
+                /EXPORT:break_site
+                /EXPORT:g_watch_value,DATA
+                /EXPORT:g_hit_counter,DATA
+            )
+            target_compile_options(debuggee_fixture PRIVATE /Od /Zi)
+        endif()
+
+        add_executable(debug_backend_verify
+            tools/debug_backend_verify/debug_backend_verify.cpp
+            src/win32app/Win32NativeDebugBackend.cpp
+        )
+        target_include_directories(debug_backend_verify PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/win32app
+        )
+        target_link_libraries(debug_backend_verify PRIVATE dbghelp psapi)
+        set_target_properties(debug_backend_verify PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+        )
+        add_dependencies(debug_backend_verify debuggee_fixture)
+
+        # ------------------------------------------------------------------
+        # tip_ext_host_001 lane — separate full-feature ExtensionHost target.
+        # Default OFF keeps slim RawrXD-Win32IDE-Native identical to A4F lineage.
+        # NEVER writes to package\RawrXD-Win32IDE-Native.exe (immutable A4F).
+        # ------------------------------------------------------------------
+        if(RAWRXD_NATIVE_IDE_EXT)
+            set(RAWRXD_NATIVE_IDE_EXT_SOURCES
+                ${RAWRXD_NATIVE_IDE_SOURCES}
+                src/core/js_extension_host.cpp
+                src/core/extension_polyfill_engine.cpp
+                src/core/plugin_signature.cpp
+                src/modules/vscode_extension_api.cpp
+                src/modules/quickjs_extension_host.cpp
+                src/modules/quickjs_vscode_bindings.cpp
+                src/win32app/Win32IDE_ExtHostWire.cpp
+            )
+            set(RAWRXD_NATIVE_IDE_EXT_COMPLETE TRUE)
+            foreach(_src ${RAWRXD_NATIVE_IDE_EXT_SOURCES})
+                if(NOT EXISTS "${CMAKE_SOURCE_DIR}/${_src}")
+                    set(RAWRXD_NATIVE_IDE_EXT_COMPLETE FALSE)
+                    message(STATUS "RawrXD-Win32IDE-Native-Ext: missing source ${_src}")
+                endif()
+            endforeach()
+
+            # QuickJS provider for tip_ext only (prefer quickjs_ng, else quickjs).
+            set(RAWRXD_TIP_EXT_QUICKJS_DIR "")
+            if(EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/quickjs_ng/quickjs.c")
+                set(RAWRXD_TIP_EXT_QUICKJS_DIR "${CMAKE_SOURCE_DIR}/3rdparty/quickjs_ng")
+            elseif(EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/quickjs/quickjs.c")
+                set(RAWRXD_TIP_EXT_QUICKJS_DIR "${CMAKE_SOURCE_DIR}/3rdparty/quickjs")
+            endif()
+
+            if(RAWRXD_NATIVE_IDE_EXT_COMPLETE AND RAWRXD_TIP_EXT_QUICKJS_DIR)
+                if(NOT TARGET quickjs_static_tip_ext)
+                    set(_qjs_srcs
+                        ${RAWRXD_TIP_EXT_QUICKJS_DIR}/quickjs.c
+                        ${RAWRXD_TIP_EXT_QUICKJS_DIR}/libregexp.c
+                        ${RAWRXD_TIP_EXT_QUICKJS_DIR}/libunicode.c
+                        ${RAWRXD_TIP_EXT_QUICKJS_DIR}/quickjs-libc.c
+                    )
+                    if(EXISTS "${RAWRXD_TIP_EXT_QUICKJS_DIR}/cutils.c")
+                        list(APPEND _qjs_srcs ${RAWRXD_TIP_EXT_QUICKJS_DIR}/cutils.c)
+                    endif()
+                    if(EXISTS "${RAWRXD_TIP_EXT_QUICKJS_DIR}/libbf.c")
+                        list(APPEND _qjs_srcs ${RAWRXD_TIP_EXT_QUICKJS_DIR}/libbf.c)
+                    elseif(EXISTS "${RAWRXD_TIP_EXT_QUICKJS_DIR}/dtoa.c")
+                        list(APPEND _qjs_srcs ${RAWRXD_TIP_EXT_QUICKJS_DIR}/dtoa.c)
+                    endif()
+                    add_library(quickjs_static_tip_ext STATIC ${_qjs_srcs})
+                    set_property(TARGET quickjs_static_tip_ext PROPERTY C_STANDARD 11)
+                    set_property(TARGET quickjs_static_tip_ext PROPERTY C_STANDARD_REQUIRED ON)
+                    target_include_directories(quickjs_static_tip_ext PUBLIC ${RAWRXD_TIP_EXT_QUICKJS_DIR})
+                    if(MSVC)
+                        target_compile_options(quickjs_static_tip_ext PRIVATE
+                            /W0
+                            /std:c11
+                            /experimental:c11atomics
+                            $<$<NOT:$<CONFIG:Debug>>:/O2>
+                        )
+                        target_compile_definitions(quickjs_static_tip_ext PRIVATE
+                            _CRT_SECURE_NO_WARNINGS
+                            WIN32_LEAN_AND_MEAN
+                            _WINSOCKAPI_
+                            CONFIG_VERSION="2024.01.13"
+                        )
+                    endif()
+                endif()
+
+                add_executable(RawrXD-Win32IDE-Native-Ext ${RAWRXD_NATIVE_IDE_EXT_SOURCES}
+                    "${_chat_route_generated_header}"
+                    $<$<BOOL:${ENABLE_VULKAN}>:src/win32app/VulkanRenderer.cpp>
+                )
+                target_include_directories(RawrXD-Win32IDE-Native-Ext PRIVATE
+                    "${_chat_route_generated_dir}"
+                    ${CMAKE_SOURCE_DIR}/src
+                    ${CMAKE_SOURCE_DIR}/src/deep2
+                    ${CMAKE_SOURCE_DIR}/src/win32app
+                    ${CMAKE_SOURCE_DIR}/src/modules
+                    ${CMAKE_SOURCE_DIR}/src/utils
+                    ${CMAKE_SOURCE_DIR}/include
+                    ${CMAKE_SOURCE_DIR}/src/snap
+                    ${CMAKE_SOURCE_DIR}/src/deep2/perf_fix
+                    ${CMAKE_SOURCE_DIR}/src/deep2/watchdog
+                    ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
+                    ${CMAKE_SOURCE_DIR}/tools/agent_esp/rawrxd_agent_esp
+                    ${CMAKE_SOURCE_DIR}/tools/deep2_snap/deep2_snap
+                    ${CMAKE_SOURCE_DIR}/tools/snap_process_guard
+                    ${RAWRXD_TIP_EXT_QUICKJS_DIR}
+                    ${Vulkan_INCLUDE_DIRS}
+                )
+                target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
+                    NOMINMAX
+                    _WIN32_WINNT=0x0A00
+                    _CRT_SECURE_NO_WARNINGS
+                    _MBCS
+                    RAWR_HAS_QUICKJS=1
+                    RAWR_QUICKJS_STUB=0
+                    RAWRXD_NATIVE_IDE_EXT=1
+                    $<$<BOOL:${ENABLE_VULKAN}>:ENABLE_VULKAN=1>
+                )
+                target_compile_options(RawrXD-Win32IDE-Native-Ext PRIVATE
+                    /EHsc $<$<CONFIG:Release>:/O2>
+                )
+                target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE
+                    comctl32 comdlg32 winhttp
+                    ${RAWRXD_RICHEDIT_LIBS}
+                    shell32 user32 gdi32
+                    ole32 oleaut32 uuid advapi32 d3d11 dxgi d3dcompiler
+                    d2d1 dwrite dxguid dwmapi dcomp
+                    psapi shlwapi wintrust crypt32 bcrypt
+                    dbghelp
+                    quickjs_static_tip_ext
+                )
+                add_dependencies(RawrXD-Win32IDE-Native-Ext rawrxd_chat_route_menu)
+                if(TARGET rawrxd_production_hardening)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_production_hardening)
+                    target_include_directories(RawrXD-Win32IDE-Native-Ext PRIVATE ${CMAKE_SOURCE_DIR}/src/production)
+                endif()
+                if(RAWRXD_BUILD_SECURITY_LIB)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_security)
+                endif()
+                if(TARGET ggml)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE ggml)
+                    target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE HAVE_GGML=1)
+                endif()
+                if(TARGET rawrxd_agent_esp)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agent_esp)
+                endif()
+                if(TARGET deep2_engine_lib)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE deep2_engine_lib)
+                    target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE HAVE_DEEP2_ENGINE=1)
+                endif()
+                set_target_properties(RawrXD-Win32IDE-Native-Ext PROPERTIES
+                    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+                    OUTPUT_NAME "RawrXD-Win32IDE-Native-Ext"
+                    WIN32_EXECUTABLE TRUE
+                )
+                message(STATUS "RawrXD-Win32IDE-Native-Ext: tip_ext ExtensionHost target enabled (QuickJS=${RAWRXD_TIP_EXT_QUICKJS_DIR})")
+            else()
+                message(WARNING "RawrXD-Win32IDE-Native-Ext SKIPPED: EXT sources complete=${RAWRXD_NATIVE_IDE_EXT_COMPLETE} QuickJS_DIR='${RAWRXD_TIP_EXT_QUICKJS_DIR}'")
+            endif()
+        endif()
     else()
         list(APPEND RAWRXD_QT_TARGETS RawrXD-Win32IDE-Native)
         message(STATUS "RawrXD-Win32IDE-Native EXCLUDED: Win32 IDE sources absent from this tree")

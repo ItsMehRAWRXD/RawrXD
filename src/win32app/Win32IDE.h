@@ -11,6 +11,10 @@
 #ifndef IDC_DOC_TABS
 #define IDC_DOC_TABS 1030
 #endif
+// Pointer-free tab activate for external harness (T08 buffer sync).
+#ifndef kRawrxdActivateDocTab
+#define kRawrxdActivateDocTab (WM_APP + 111)
+#endif
 #ifndef DOC_TAB_HEIGHT
 #define DOC_TAB_HEIGHT 26
 #endif
@@ -46,11 +50,24 @@
 #ifndef IDC_TITLE_TEXT
 #define IDC_TITLE_TEXT 1018
 #endif
+// Native WaitForDebugEvent backend posts snapshot* in lParam to UI thread.
+#ifndef kRawrxdNativeDebugState
+#define kRawrxdNativeDebugState (WM_APP + 620)
+#endif
 
 // Chat session tabs are created by Win32IDE.cpp but their TCN_SELCHANGE
 // notification is owned by the lifecycle/window-procedure translation unit.
 // Keep the control ID in the shared header so both translation units use the
 // same routing contract.
+#ifndef IDC_COPILOT_SEND_BTN
+#define IDC_COPILOT_SEND_BTN 1204
+#endif
+#ifndef IDC_COPILOT_CLEAR_BTN
+#define IDC_COPILOT_CLEAR_BTN 1205
+#endif
+#ifndef IDC_COPILOT_STOP_BTN
+#define IDC_COPILOT_STOP_BTN 1210
+#endif
 #ifndef IDC_CHAT_SESSIONS
 #define IDC_CHAT_SESSIONS 1208
 #endif
@@ -115,6 +132,11 @@
 
 // Forward declaration for Deep2Bridge
 class Deep2Bridge;
+
+namespace rawrxd {
+class Win32NativeDebugBackend;
+struct NativeDebugSnapshot;
+}
 
 // Global IDE instance pointer for menu handler routing
 extern Win32IDE* g_ideInstance;
@@ -211,15 +233,18 @@ struct PowerShellUiUpdate {
 };
 
 inline constexpr UINT kRawrxdPowerShellUiUpdate = WM_APP + 108;
+// Cross-process panel command (harness/automation). COPYDATASTRUCT.dwData must match.
+inline constexpr ULONG_PTR kRawrxdPowerShellCopyDataCmd = 0x5053434Dull; // 'PSCM'
 
 // Legacy terminal pane callbacks originate on Win32TerminalManager reader
 // threads.  Own their payload and marshal it through the main window before
 // touching the terminal or Problems controls.
 struct TerminalUiUpdate {
-    enum class Kind { Output, Error };
+    enum class Kind { Output, Error, Finished };
     Kind kind = Kind::Output;
     int paneId = -1;
     std::string text;
+    int exitCode = 0;
 };
 
 inline constexpr UINT kRawrxdTerminalUiUpdate = WM_APP + 110;
@@ -277,6 +302,9 @@ struct TerminalPane {
     Win32TerminalManager::ShellType shellType;
     bool isActive;
     RECT bounds;
+    // Carry incomplete terminal lines across ConPTY/pipe chunks so MSVC
+    // diagnostics are not dropped when a line is split mid-callback.
+    std::string diagCarry;
 };
 
 struct GitStatus {
@@ -337,6 +365,8 @@ struct WatchItem {
     std::string type;
     bool enabled;
 };
+
+namespace vscode { class VSCodeExtensionAPI; }
 
 class Win32IDE
 {
@@ -416,7 +446,62 @@ public:
     void logFileOperation(const std::string& operation, const std::string& filePath, bool success);
     void logUIEvent(const std::string& event, const std::string& details);
 
+    // ---- tip_ext_host_001 / VSCodeExtensionAPI bridge (slim-compatible) ----
+    // Minimal IDESettings surface restored for ExtensionHost TUs. Not a full
+    // Types.h import (collides with slim POD names). Slim behavior unchanged
+    // when EXT TUs are not linked.
+    struct IDESettings {
+        bool autoSaveEnabled = false;
+        bool lineNumbersVisible = true;
+        bool wordWrapEnabled = false;
+        int fontSize = 14;
+        std::string fontName = "Consolas";
+        std::string workingDirectory;
+        int autoSaveIntervalSec = 60;
+        float aiTemperature = 0.7f;
+        float aiTopP = 0.9f;
+        int aiTopK = 40;
+        int aiMaxTokens = 512;
+        int aiContextWindow = 4096;
+        std::string aiModelPath;
+        std::string aiOllamaUrl;
+        bool ghostTextEnabled = true;
+        bool failureDetectorEnabled = true;
+        int failureMaxRetries = 3;
+        int tabSize = 4;
+        bool useSpaces = true;
+        std::string encoding = "UTF-8";
+        std::string eolStyle = "LF";
+        bool syntaxColoringEnabled = true;
+        bool minimapEnabled = true;
+        bool localServerEnabled = false;
+        int localServerPort = 11435;
+    };
+    HWND getToolbar() const { return m_hwndToolbar; }
+    HWND getSidebar() const { return m_hwndSidebar; }
+    HWND getEditor() const { return m_hwndEditor; }
+    HWND getStatusBar() const { return m_hwndStatusBar; }
+    const IDESettings& getSettings() const { return m_settings; }
+    IDESettings& getSettingsMut() { return m_settings; }
+    bool isDebugActive() const { return m_debuggingActive; }
+    const std::string& getDebugCurrentFile() const { return m_debuggerCurrentFile; }
+    // Public trampolines for non-member command lambdas in vscode_extension_api.cpp
+    void HandleCopilotStreamUpdatePublic(const char* token, size_t length = 0) {
+        HandleCopilotStreamUpdate(token, length);
+    }
+    void onInferenceCompletePublic(const std::string& fullResponse) {
+        onInferenceComplete(fullResponse);
+    }
+    // ConPTY diagnostic ingest (anonymous free fn) → Problems model.
+    void addProblemPublic(const std::string& file, int line, int col,
+                          const std::string& msg, int severity) {
+        addProblem(file, line, col, msg, severity);
+    }
+    // Allow vscode::VSCodeExtensionAPI members to reach private UI helpers.
+    friend class vscode::VSCodeExtensionAPI;
+
 private:
+    IDESettings m_settings;
     // Window procedure
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
     static LRESULT CALLBACK AgentModelDialogProc(HWND hwnd, UINT uMsg,
@@ -450,6 +535,8 @@ private:
     void updateTitleBarText();
     void updateEditorBreadcrumb();
     std::string extractLeafName(const std::string& path) const;
+    // Reject leaf-only / illegal names (e.g. "t8 01 doc") that cannot open.
+    bool isOpenableDocumentPath(const std::string& path) const;
     void setCurrentDirectoryFromFile(const std::string& filePath);
     void createEditor(HWND hwnd);
     void createTerminal(HWND hwnd);
@@ -477,6 +564,7 @@ private:
     void saveIdeSession();
     void loadIdeSession();
     void persistActiveDocumentBuffer();
+    void reclaimDocumentTabControlId();
     // File safety runs on the main window's WM_TIMER dispatch. It detects an
     // on-disk change without replacing dirty editor content and periodically
     // snapshots unsaved buffers so a crash can recover them on the next start.
@@ -523,6 +611,10 @@ private:
                                std::function<void(const std::string&, bool, bool)> callback,
                                uint64_t* assignedGeneration = nullptr);
     void stopInference();
+    // Join a cancelled (generation==0) inference worker. Stop aborts WinHTTP
+    // and clears admission immediately; the join closes the lifetime gap before
+    // COMCTL discovery flush or Request B admission (T05 CRASH_B).
+    void drainCancelledInferenceWorker();
     void setInferenceConfig(const InferenceConfig& config);
     InferenceConfig getInferenceConfig() const;
     std::string buildChatPrompt(const std::string& userMessage);
@@ -746,6 +838,7 @@ private:
     void removeDocumentTab(int index);
     void switchDocumentTab(int index);
     void updateDocumentTabs();
+    void closeDocumentTab(int index);
     int findDocumentTab(const std::string& path) const;
     void loadEditorSession();
     void saveEditorSession();
@@ -934,6 +1027,13 @@ private:
     void updateExtension(const std::string& extensionId);
     void showExtensionDetails(const std::string& extensionId);
     void loadInstalledExtensions();
+#if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
+    // Tip-ext product surface: initialize QuickJS host + load/activate a VSIX.
+    // Slim Native builds omit this (RAWRXD_NATIVE_IDE_EXT=0).
+    bool ensureJsExtensionHost();
+    bool loadVsixFromPath(const std::string& vsixPath);
+    void shutdownJsExtensionHost();
+#endif
 
 private:
     // ========================================================================
@@ -1075,12 +1175,18 @@ private:
 
     // Document tabs (VS Code style). m_openDocuments holds the file path of every
     // open editor buffer; an empty entry is the scratch "Untitled" buffer.
+    static constexpr size_t kMaxOpenDocuments = 1000;
     HWND m_hwndDocTabs = nullptr;
+    bool m_updatingDocumentTabs = false;
     struct DocumentBuffer {
         std::string path;
         std::string label;
         std::string text;
         bool modified = false;
+        int selStart = 0;
+        int selEnd = 0;
+        int firstVisibleLine = 0;
+        bool hasViewState = false;
     };
     std::vector<std::string> m_openDocuments;
     std::vector<DocumentBuffer> m_documentBuffers;
@@ -1128,6 +1234,7 @@ private:
     bool m_fileSafetyPromptActive = false;
     bool m_fileSafetyTimerArmed = false;
     bool m_fileSafetyAutosaveInProgress = false;
+    bool m_pendingSessionEditorMaterialize = false;
     
     // Menu command system
     std::map<int, std::string> m_commandDescriptions;
@@ -1389,10 +1496,10 @@ private:
     HWND m_hwndPanelMaximizeBtn = nullptr;
     HWND m_hwndPanelCloseBtn = nullptr;
     HWND m_hwndProblemsListView = nullptr;
-    PanelTab m_activePanelTab;
-    bool m_panelVisible;
-    bool m_panelMaximized;
-    int m_panelHeight;
+    PanelTab m_activePanelTab = PanelTab::Terminal;
+    bool m_panelVisible = true;
+    bool m_panelMaximized = false;
+    int m_panelHeight = 250;
     
     // Problems tracking
     struct ProblemItem {
@@ -1447,6 +1554,8 @@ private:
     
     void toggleSecondarySidebar();      // Ctrl+Alt+B
     void togglePanel();                  // Ctrl+J
+    void ensurePanelVisible();           // show-only four-panel dock
+    void layoutBottomDock();             // re-entrancy-safe IDC_PANEL_CONTAINER geometry
     void maximizePanel();
     void restorePanel();
     
@@ -1632,6 +1741,7 @@ private:
     void restoreClosedChatSession();
     void checkpointActiveChat(const std::string& reason);
     void rollbackActiveChat();
+    bool saveChatLog(const std::string& requestedPath = {});
     ChatSessionState* activeChatSession();
     
     // Debugger Execution Control
@@ -1746,4 +1856,12 @@ private:
     // Debugger History
     std::vector<std::string> m_debuggerCommandHistory;
     size_t m_debuggerHistoryIndex;
+
+    // Native WaitForDebugEvent backend (product path; not UI mock).
+    std::unique_ptr<rawrxd::Win32NativeDebugBackend> m_nativeDebug;
+    std::string m_nativeDebuggeePath;
+    void ensureNativeDebugBackend();
+    bool launchNativeDebuggee();
+    void applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap);
+    LRESULT handleNativeDebugState(WPARAM wParam, LPARAM lParam);
 };

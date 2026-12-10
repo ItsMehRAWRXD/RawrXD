@@ -11,6 +11,7 @@
 #include <sstream>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 namespace {
 
@@ -84,15 +85,30 @@ void Win32IDE::initializeAgenticBridge() {
             appendToOutput(title + ":\n" + content + "\n", "Output", OutputSeverity::Info);
             
             // Also send to Copilot Chat if available
-            if (m_hwndCopilotChatOutput) {
-                std::string formatted = " " + title + "\n" + content + "\n\n";
-                appendCopilotChatUtf8(formatted);
-            }
             std::string lower = title + " " + content;
             for (char& c : lower) {
                 if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
             }
-            if (lower.find("powershell") != std::string::npos || lower.find("pwsh") != std::string::npos) {
+            const bool psHint =
+                lower.find("powershell") != std::string::npos ||
+                lower.find("pwsh") != std::string::npos;
+            if (m_hwndCopilotChatOutput) {
+                std::string formatted = " " + title + "\n" + content + "\n\n";
+                appendCopilotChatUtf8(formatted);
+                // Durable leak tracer: agent/tool mirrors into chat pane.
+                const char* configured = std::getenv("RAWRXD_LOG_DIR");
+                const std::string path = (configured && *configured)
+                    ? std::string(configured) + "\\chat_runtime.log"
+                    : std::string("chat_runtime.log");
+                std::ofstream leak(path, std::ios::app);
+                if (leak) {
+                    leak << "TRANSCRIPT_INSERT role=agent_mirror count=1 "
+                         << "source=agentic_bridge powershell_hint="
+                         << (psHint ? "1" : "0")
+                         << " bytes=" << formatted.size() << std::endl;
+                }
+            }
+            if (psHint) {
                 m_agentStepTimeline.addChip("powershell", title.empty() ? content : title);
             } else if (lower.find("tool") != std::string::npos) {
                 m_agentStepTimeline.addTool(title.empty() ? "tool" : title, content, 0, true);

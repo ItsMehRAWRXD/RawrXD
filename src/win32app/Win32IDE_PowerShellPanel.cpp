@@ -5,9 +5,76 @@
 #include <windows.h>
 #include <sstream>
 #include <algorithm>
+#include <string>
 #include <richedit.h>
 #include <cstdio>
 #include <cstdarg>
+
+#ifndef MSFTEDIT_CLASS
+#define MSFTEDIT_CLASS L"RICHEDIT50W"
+#endif
+
+// Strip CSI/OSC/VT so ConPTY leftovers never paint as literal text in RichEdit.
+static std::string stripVtForRichEdit(const std::string& s)
+{
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c == 0x1B && i + 1 < s.size()) {
+            const char n = s[i + 1];
+            if (n == '[') {
+                i += 2;
+                while (i < s.size()) {
+                    const unsigned char t = static_cast<unsigned char>(s[i++]);
+                    if (t >= '@' && t <= '~') break;
+                }
+                continue;
+            }
+            if (n == ']') {
+                i += 2;
+                while (i < s.size()) {
+                    if (s[i] == 0x07) { ++i; break; }
+                    if (s[i] == 0x1B && i + 1 < s.size() && s[i + 1] == '\\') {
+                        i += 2;
+                        break;
+                    }
+                    ++i;
+                }
+                continue;
+            }
+            if (n == '(' || n == ')') { i += 2; continue; }
+            i += 2;
+            continue;
+        }
+        if (c == 0x07 || c == 0x0E || c == 0x0F) { ++i; continue; }
+        out.push_back(s[i++]);
+    }
+    return out;
+}
+
+// UTF-8 → UTF-16 for Unicode RichEdit (G panel path; fail-closed on bad UTF-8).
+static std::wstring utf8ToWideLocal(const std::string& text)
+{
+    if (text.empty()) return {};
+    // Prefer UTF-8; fall back without MB_ERR so shell CP bytes still paint.
+    int needed = MultiByteToWideChar(
+        CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    UINT cp = CP_UTF8;
+    if (needed <= 0) {
+        needed = MultiByteToWideChar(
+            CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+        cp = CP_ACP;
+    }
+    if (needed <= 0) return {};
+    std::wstring wide(static_cast<size_t>(needed), L'\0');
+    if (MultiByteToWideChar(
+            cp, 0, text.data(), static_cast<int>(text.size()), &wide[0],
+            needed) != needed) {
+        return {};
+    }
+    return wide;
+}
 
 // === PS_TRACE: Runtime-local logging for PowerShell execution tracing ===
 static inline void PsTrace(const char* fmt, ...)
@@ -31,19 +98,20 @@ static inline void PsTrace(const char* fmt, ...)
     OutputDebugStringA(buf);
 }
 
-// PowerShell Panel Control IDs
-#define IDC_PS_PANEL_CONTAINER 5000
-#define IDC_PS_OUTPUT 5001
-#define IDC_PS_INPUT 5002
-#define IDC_PS_TOOLBAR 5003
-#define IDC_PS_STATUSBAR 5004
-#define IDC_PS_BTN_EXECUTE 5010
-#define IDC_PS_BTN_CLEAR 5011
-#define IDC_PS_BTN_STOP 5012
-#define IDC_PS_BTN_HISTORY 5013
-#define IDC_PS_BTN_RESTART 5014
-#define IDC_PS_BTN_LOAD_RAWRXD 5015
-#define IDC_PS_BTN_TOGGLE 5016
+// PowerShell Panel Control IDs — keep out of 5000-5099 build/menu band
+// (IDM_BUILD_COMPILE=5001, IDM_BUILD_RUN=5002 collide with prior PS IDs).
+#define IDC_PS_PANEL_CONTAINER 5600
+#define IDC_PS_OUTPUT 5601
+#define IDC_PS_INPUT 5602
+#define IDC_PS_TOOLBAR 5603
+#define IDC_PS_STATUSBAR 5604
+#define IDC_PS_BTN_EXECUTE 5610
+#define IDC_PS_BTN_CLEAR 5611
+#define IDC_PS_BTN_STOP 5612
+#define IDC_PS_BTN_HISTORY 5613
+#define IDC_PS_BTN_RESTART 5614
+#define IDC_PS_BTN_LOAD_RAWRXD 5615
+#define IDC_PS_BTN_TOGGLE 5616
 
 // ============================================================================
 // POWERSHELL PANEL CREATION
@@ -54,10 +122,10 @@ void Win32IDE::createPowerShellPanel() {
         return; // Already created
     }
     
-    // Create main PowerShell panel container
-    m_hwndPowerShellPanel = CreateWindowEx(
+    // Unicode container + Msftedit RichEdit (bring G panel bits; keep F dedicated session).
+    m_hwndPowerShellPanel = CreateWindowExW(
         WS_EX_CLIENTEDGE,
-        "STATIC", "PowerShell Console",
+        L"STATIC", L"PowerShell Console",
         WS_CHILD | WS_VISIBLE | WS_BORDER,
         0, 0, 800, m_powerShellPanelHeight,
         m_hwndMain,
@@ -71,25 +139,26 @@ void Win32IDE::createPowerShellPanel() {
     }
     
     // Store IDE pointer for callbacks
-    SetProp(m_hwndPowerShellPanel, "IDE_PTR", this);
+    SetPropA(m_hwndPowerShellPanel, "IDE_PTR", this);
     // The panel is a child STATIC window, so button notifications terminate at
     // that window unless it forwards WM_COMMAND.  Install the existing panel
     // procedure on the actual runtime surface instead of leaving the controls
     // visually present but inert.
-    WNDPROC oldPanelProc = reinterpret_cast<WNDPROC>(SetWindowLongPtr(
+    WNDPROC oldPanelProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
         m_hwndPowerShellPanel, GWLP_WNDPROC,
         reinterpret_cast<LONG_PTR>(PowerShellPanelProc)));
-    SetProp(m_hwndPowerShellPanel, "OLDPROC", reinterpret_cast<HANDLE>(oldPanelProc));
+    SetPropA(m_hwndPowerShellPanel, "OLDPROC", reinterpret_cast<HANDLE>(oldPanelProc));
     
     // Create toolbar
     createPowerShellToolbar();
     
-    // Create output area (rich edit for colored text)
-    LoadLibrary("Riched20.dll");
+    // Create output area (Unicode RichEdit — UTF-8 shell text via W path)
+    LoadLibraryW(L"Msftedit.dll");
+    LoadLibraryW(L"Riched20.dll");
     
-    m_hwndPowerShellOutput = CreateWindowEx(
+    m_hwndPowerShellOutput = CreateWindowExW(
         WS_EX_CLIENTEDGE,
-        "RichEdit20A", "",
+        MSFTEDIT_CLASS, L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         5, 35, 790, m_powerShellPanelHeight - 95,
         m_hwndPowerShellPanel,
@@ -97,22 +166,36 @@ void Win32IDE::createPowerShellPanel() {
         m_hInstance,
         NULL
     );
+    if (!m_hwndPowerShellOutput) {
+        m_hwndPowerShellOutput = CreateWindowExW(
+            WS_EX_CLIENTEDGE,
+            RICHEDIT_CLASSW, L"",
+            WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+            5, 35, 790, m_powerShellPanelHeight - 95,
+            m_hwndPowerShellPanel,
+            (HMENU)IDC_PS_OUTPUT,
+            m_hInstance,
+            NULL
+        );
+    }
     
     // Set output font
-    HFONT hFont = CreateFont(
+    HFONT hFont = CreateFontW(
         16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas"
+        CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
     );
-    SendMessage(m_hwndPowerShellOutput, WM_SETFONT, (WPARAM)hFont, TRUE);
+    if (m_hwndPowerShellOutput)
+        SendMessageW(m_hwndPowerShellOutput, WM_SETFONT, (WPARAM)hFont, TRUE);
     
     // Set background color
-    SendMessage(m_hwndPowerShellOutput, EM_SETBKGNDCOLOR, 0, RGB(1, 36, 86)); // PowerShell blue
+    if (m_hwndPowerShellOutput)
+        SendMessageW(m_hwndPowerShellOutput, EM_SETBKGNDCOLOR, 0, RGB(1, 36, 86)); // PowerShell blue
     
     // Create input area
-    m_hwndPowerShellInput = CreateWindowEx(
+    m_hwndPowerShellInput = CreateWindowExW(
         WS_EX_CLIENTEDGE,
-        "EDIT", "",
+        L"EDIT", L"",
         WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
         5, m_powerShellPanelHeight - 55, 690, 25,
         m_hwndPowerShellPanel,
@@ -121,16 +204,17 @@ void Win32IDE::createPowerShellPanel() {
         NULL
     );
     
-    SendMessage(m_hwndPowerShellInput, WM_SETFONT, (WPARAM)hFont, TRUE);
+    if (m_hwndPowerShellInput)
+        SendMessageW(m_hwndPowerShellInput, WM_SETFONT, (WPARAM)hFont, TRUE);
     
     // Subclass input for custom handling (Enter key, history navigation)
-    SetProp(m_hwndPowerShellInput, "IDE_PTR", this);
-    WNDPROC oldProc = (WNDPROC)SetWindowLongPtr(m_hwndPowerShellInput, GWLP_WNDPROC, (LONG_PTR)PowerShellInputProc);
-    SetProp(m_hwndPowerShellInput, "OLDPROC", (HANDLE)oldProc);
+    SetPropA(m_hwndPowerShellInput, "IDE_PTR", this);
+    WNDPROC oldProc = (WNDPROC)SetWindowLongPtrW(m_hwndPowerShellInput, GWLP_WNDPROC, (LONG_PTR)PowerShellInputProc);
+    SetPropA(m_hwndPowerShellInput, "OLDPROC", (HANDLE)oldProc);
     
     // Create Execute button
-    m_hwndPSBtnExecute = CreateWindowEx(
-        0, "BUTTON", "Execute",
+    m_hwndPSBtnExecute = CreateWindowExW(
+        0, L"BUTTON", L"Execute",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         700, m_powerShellPanelHeight - 55, 90, 25,
         m_hwndPowerShellPanel,
@@ -138,11 +222,12 @@ void Win32IDE::createPowerShellPanel() {
         m_hInstance,
         NULL
     );
-    SendMessage(m_hwndPSBtnExecute, WM_SETFONT, (WPARAM)hFont, TRUE);
+    if (m_hwndPSBtnExecute)
+        SendMessageW(m_hwndPSBtnExecute, WM_SETFONT, (WPARAM)hFont, TRUE);
     
     // Create status bar
-    m_hwndPowerShellStatusBar = CreateWindowEx(
-        0, "STATIC", "PowerShell Status: Ready",
+    m_hwndPowerShellStatusBar = CreateWindowExW(
+        0, L"STATIC", L"PowerShell Status: Ready",
         WS_CHILD | WS_VISIBLE | SS_LEFT,
         5, m_powerShellPanelHeight - 25, 790, 20,
         m_hwndPowerShellPanel,
@@ -151,12 +236,13 @@ void Win32IDE::createPowerShellPanel() {
         NULL
     );
     
-    HFONT hSmallFont = CreateFont(
+    HFONT hSmallFont = CreateFontW(
         12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI"
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI"
     );
-    SendMessage(m_hwndPowerShellStatusBar, WM_SETFONT, (WPARAM)hSmallFont, TRUE);
+    if (m_hwndPowerShellStatusBar)
+        SendMessageW(m_hwndPowerShellStatusBar, WM_SETFONT, (WPARAM)hSmallFont, TRUE);
     
     // Initialize PowerShell session
     initializePowerShellPanel();
@@ -411,30 +497,88 @@ void Win32IDE::resizePowerShellPanel(int width, int height) {
 
 void Win32IDE::executePowerShellInput() {
     PsTrace("[PS_TRACE] executePowerShellInput() ENTRY thread=%lu\n", GetCurrentThreadId());
-    if (!m_hwndPowerShellInput) {
+    // Prefer live child of the panel container — member can drift if create/layout
+    // races; harness SetWindowTextW targets the IDC_PS_INPUT child under panel.
+    HWND input = m_hwndPowerShellPanel
+        ? GetDlgItem(m_hwndPowerShellPanel, IDC_PS_INPUT)
+        : nullptr;
+    if (!input) input = m_hwndPowerShellInput;
+    if (!input) {
         PsTrace("[PS_TRACE] executePowerShellInput() exit: no input hwnd\n");
         return;
     }
-    
-    char buffer[4096];
-    GetWindowTextA(m_hwndPowerShellInput, buffer, sizeof(buffer));
-    
-    std::string command(buffer);
-    PsTrace("[PS_TRACE] executePowerShellInput() command_len=%zu cmd='%.100s'\n", command.length(), command.c_str());
+    m_hwndPowerShellInput = input;
+    PsTrace("[PS_TRACE] executePowerShellInput() input_hwnd=%p panel=%p\n",
+            input, m_hwndPowerShellPanel);
+
+    // Prefer WM_GETTEXT via SendMessageW (same path harness uses). Then
+    // GetWindowTextW/A. Cross-process SetWindowText often leaves GetWindowText*
+    // empty in-process — WM_SETTEXT cache fills that gap.
+    std::string command;
+    {
+        const LRESULT n = SendMessageW(input, WM_GETTEXTLENGTH, 0, 0);
+        if (n > 0) {
+            std::wstring wbuf(static_cast<size_t>(n) + 1u, L'\0');
+            const LRESULT got = SendMessageW(input, WM_GETTEXT,
+                static_cast<WPARAM>(n + 1), reinterpret_cast<LPARAM>(&wbuf[0]));
+            if (got > 0) {
+                wbuf.resize(static_cast<size_t>(got));
+                const int need = WideCharToMultiByte(CP_UTF8, 0, wbuf.c_str(),
+                                                    static_cast<int>(wbuf.size()),
+                                                    nullptr, 0, nullptr, nullptr);
+                if (need > 0) {
+                    command.resize(static_cast<size_t>(need));
+                    WideCharToMultiByte(CP_UTF8, 0, wbuf.c_str(),
+                                        static_cast<int>(wbuf.size()),
+                                        &command[0], need, nullptr, nullptr);
+                }
+            }
+        }
+    }
+    const int wlen = GetWindowTextLengthW(input);
+    if (command.empty() && wlen > 0) {
+        std::wstring wbuf(static_cast<size_t>(wlen) + 1u, L'\0');
+        const int got = GetWindowTextW(input, &wbuf[0], wlen + 1);
+        if (got > 0) {
+            wbuf.resize(static_cast<size_t>(got));
+            const int need = WideCharToMultiByte(CP_UTF8, 0, wbuf.c_str(),
+                                                static_cast<int>(wbuf.size()),
+                                                nullptr, 0, nullptr, nullptr);
+            if (need > 0) {
+                command.resize(static_cast<size_t>(need));
+                WideCharToMultiByte(CP_UTF8, 0, wbuf.c_str(),
+                                    static_cast<int>(wbuf.size()),
+                                    &command[0], need, nullptr, nullptr);
+            }
+        }
+    }
+    if (command.empty()) {
+        char abuf[4096];
+        const int alen = GetWindowTextA(input, abuf, sizeof(abuf));
+        if (alen > 0) command.assign(abuf, static_cast<size_t>(alen));
+    }
+    if (command.empty() && !m_powerShellCurrentCommand.empty()) {
+        command = m_powerShellCurrentCommand;
+        PsTrace("[PS_TRACE] executePowerShellInput() using WM_SETTEXT cache\n");
+    }
+    PsTrace("[PS_TRACE] executePowerShellInput() command_len=%zu cmd='%.100s' wlen=%d\n",
+            command.length(), command.c_str(), wlen);
     
     if (command.empty()) {
         PsTrace("[PS_TRACE] executePowerShellInput() exit: empty command\n");
         return;
     }
+    m_powerShellCurrentCommand.clear();
     
     // Clear input
-    SetWindowText(m_hwndPowerShellInput, "");
+    SetWindowTextW(input, L"");
     
     // Add to history
     addPowerShellHistory(command);
     
-    // Echo command
-    appendPowerShellOutput(getPowerShellPrompt() + command + "\n", RGB(255, 255, 255));
+    // Echo command only — welcome/prior cycle already left a trailing "PS> ".
+    // Prepending getPowerShellPrompt() here produced the observed "PS> PS> ..." pane.
+    appendPowerShellOutput(command + "\n", RGB(255, 255, 255));
     
     // Execute
     PsTrace("[PS_TRACE] executePowerShellInput() calling executePowerShellPanelCommand() thread=%lu\n", GetCurrentThreadId());
@@ -462,7 +606,8 @@ void Win32IDE::executePowerShellPanelCommand(const std::string& command) {
     
     m_powerShellExecuting = true;
     updatePowerShellStatus();
-    m_agentStepTimeline.addChip("powershell", command);
+    // Do NOT mirror panel shell commands into AI chat via agentStepTimeline.onRow.
+    // Panel I/O stays in m_hwndPowerShellOutput only (POWERSHELL_PANEL_GATE).
     
     // Send command to PowerShell
     PsTrace("[PS_TRACE] executePowerShellPanelCommand() calling writeInput() cmd_len=%zu thread=%lu\n", command.length(), GetCurrentThreadId());
@@ -480,13 +625,14 @@ void Win32IDE::stopPowerShellExecution() {
         // Send Ctrl+C
         m_dedicatedPowerShellTerminal->writeInput("\x03");
         appendPowerShellOutput("\n[Execution stopped]\n", RGB(255, 255, 0));
-        m_agentStepTimeline.addChip("stopped", "powershell stopped");
+        appendPowerShellOutput(getPowerShellPrompt(), RGB(0, 255, 0));
+        // No chat mirror — stop is pane-local status only.
     }
 }
 
 void Win32IDE::clearPowerShellConsole() {
     if (m_hwndPowerShellOutput) {
-        SetWindowText(m_hwndPowerShellOutput, "");
+        SetWindowTextW(m_hwndPowerShellOutput, L"");
         appendPowerShellOutput(getPowerShellPrompt(), RGB(0, 255, 0));
     }
 }
@@ -503,26 +649,36 @@ void Win32IDE::appendPowerShellOutput(const std::string& text, COLORREF color) {
         OutputDebugStringA("[PS_TRACE] appendPowerShellOutput() exit: m_hwndPowerShellOutput is null\n");
         return;
     }
+
+    // B: filter CSI/OSC before RichEdit append (no VT interpreter).
+    const std::string cleaned = stripVtForRichEdit(text);
+    if (cleaned.empty()) return;
+
+    // Unicode RichEdit: UTF-8 → wide → EM_REPLACESEL(W). Keep VT strip from F.
+    const std::wstring wtext = utf8ToWideLocal(cleaned);
+    if (wtext.empty() && !cleaned.empty()) {
+        OutputDebugStringA("[PS_TRACE] appendPowerShellOutput() exit: UTF-8 convert fail\n");
+        return;
+    }
     
-    // Get current text length
-    int len = GetWindowTextLength(m_hwndPowerShellOutput);
+    const LRESULT len = SendMessageW(m_hwndPowerShellOutput, WM_GETTEXTLENGTH, 0, 0);
+    SendMessageW(m_hwndPowerShellOutput, EM_SETSEL,
+                 static_cast<WPARAM>(len), static_cast<LPARAM>(len));
     
-    // Select end
-    SendMessage(m_hwndPowerShellOutput, EM_SETSEL, len, len);
-    
-    // Set color
-    CHARFORMAT2 cf = {};
-    cf.cbSize = sizeof(CHARFORMAT2);
+    CHARFORMAT2W cf = {};
+    cf.cbSize = sizeof(CHARFORMAT2W);
     cf.dwMask = CFM_COLOR;
     cf.crTextColor = color;
-    SendMessage(m_hwndPowerShellOutput, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+    SendMessageW(m_hwndPowerShellOutput, EM_SETCHARFORMAT, SCF_SELECTION,
+                 reinterpret_cast<LPARAM>(&cf));
     
-    // Append text
-    SendMessage(m_hwndPowerShellOutput, EM_REPLACESEL, FALSE, (LPARAM)text.c_str());
+    SendMessageW(m_hwndPowerShellOutput, EM_REPLACESEL, FALSE,
+                 reinterpret_cast<LPARAM>(wtext.c_str()));
     
     {
         char dbg[256];
-        snprintf(dbg, sizeof(dbg), "[PS_TRACE] appendPowerShellOutput() exit: EM_REPLACESEL called, output_len_before=%d\n", len);
+        snprintf(dbg, sizeof(dbg), "[PS_TRACE] appendPowerShellOutput() exit: EM_REPLACESELW called, output_len_before=%ld\n",
+                 static_cast<long>(len));
         OutputDebugStringA(dbg);
     }
     
@@ -579,7 +735,7 @@ void Win32IDE::navigatePowerShellHistoryDown() {
         SendMessage(m_hwndPowerShellInput, EM_SETSEL, 0, -1);
     } else if (m_powerShellHistoryIndex == static_cast<int>(m_powerShellCommandHistory.size()) - 1) {
         m_powerShellHistoryIndex++;
-        SetWindowText(m_hwndPowerShellInput, "");
+        SetWindowTextA(m_hwndPowerShellInput, "");
     }
 }
 
@@ -610,7 +766,10 @@ void Win32IDE::startPowerShellSession() {
         m_dedicatedPowerShellTerminal = std::make_unique<Win32TerminalManager>();
     }
     
-    bool started = m_dedicatedPowerShellTerminal->start(Win32TerminalManager::PowerShell);
+    // A: force noninteractive pipe pump (-Command -). ConPTY -NoExit emits
+    // CSI/OSC that RichEdit cannot interpret (duplicate PS> + [?25l litter).
+    bool started = m_dedicatedPowerShellTerminal->startNonInteractive(
+        Win32TerminalManager::PowerShell);
     
     if (started) {
         m_powerShellSessionActive = true;
@@ -760,9 +919,32 @@ void Win32IDE::scrollPowerShellOutputToBottom() {
 // ============================================================================
 
 LRESULT CALLBACK Win32IDE::PowerShellPanelProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-    Win32IDE* ide = (Win32IDE*)GetProp(hwnd, "IDE_PTR");
+    // SetPropA ↔ GetPropA (GetPropW under UNICODE misses ANSI props).
+    Win32IDE* ide = reinterpret_cast<Win32IDE*>(GetPropA(hwnd, "IDE_PTR"));
     
     switch (uMsg) {
+        case WM_COPYDATA: {
+            // Cross-process automation: command bytes in COPYDATASTRUCT.
+            // Do not depend on GetWindowText of the input EDIT (measured empty
+            // after external SetWindowTextW even when WM_GETTEXT from harness
+            // returned the string).
+            auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lParam);
+            if (!ide || !cds || !cds->lpData || cds->cbData <= 0) break;
+            if (static_cast<ULONG_PTR>(cds->dwData) != kRawrxdPowerShellCopyDataCmd) break;
+            std::string cmd(static_cast<const char*>(cds->lpData),
+                            static_cast<size_t>(cds->cbData));
+            while (!cmd.empty() &&
+                   (cmd.back() == '\0' || cmd.back() == '\r' || cmd.back() == '\n')) {
+                cmd.pop_back();
+            }
+            PsTrace("[PS_TRACE] WM_COPYDATA cmd_len=%zu cmd='%.100s'\n",
+                    cmd.size(), cmd.c_str());
+            if (cmd.empty()) return TRUE;
+            ide->addPowerShellHistory(cmd);
+            ide->appendPowerShellOutput(cmd + "\n", RGB(255, 255, 255));
+            ide->executePowerShellPanelCommand(cmd);
+            return TRUE;
+        }
         case WM_COMMAND: {
             int id = LOWORD(wParam);
             
@@ -793,27 +975,53 @@ LRESULT CALLBACK Win32IDE::PowerShellPanelProc(HWND hwnd, UINT uMsg, WPARAM wPar
         }
     }
     
-    WNDPROC oldProc = reinterpret_cast<WNDPROC>(GetProp(hwnd, "OLDPROC"));
-    return oldProc ? CallWindowProc(oldProc, hwnd, uMsg, wParam, lParam)
-                   : DefWindowProc(hwnd, uMsg, wParam, lParam);
+    WNDPROC oldProc = reinterpret_cast<WNDPROC>(GetPropA(hwnd, "OLDPROC"));
+    return oldProc ? CallWindowProcW(oldProc, hwnd, uMsg, wParam, lParam)
+                   : DefWindowProcW(hwnd, uMsg, wParam, lParam);
 }
 
 LRESULT CALLBACK Win32IDE::PowerShellInputProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-    Win32IDE* ide = (Win32IDE*)GetProp(hwnd, "IDE_PTR");
-    WNDPROC oldProc = (WNDPROC)GetProp(hwnd, "OLDPROC");
+    Win32IDE* ide = reinterpret_cast<Win32IDE*>(GetPropA(hwnd, "IDE_PTR"));
+    WNDPROC oldProc = reinterpret_cast<WNDPROC>(GetPropA(hwnd, "OLDPROC"));
     
     switch (uMsg) {
+        case WM_SETTEXT:
+            // Cache UTF-8 command for executePowerShellInput — cross-process
+            // SetWindowText can make subsequent GetWindowText* return empty.
+            if (ide && lParam) {
+                if (IsWindowUnicode(hwnd)) {
+                    const wchar_t* w = reinterpret_cast<const wchar_t*>(lParam);
+                    const int need = WideCharToMultiByte(CP_UTF8, 0, w, -1,
+                                                         nullptr, 0, nullptr, nullptr);
+                    if (need > 1) {
+                        ide->m_powerShellCurrentCommand.assign(
+                            static_cast<size_t>(need - 1), '\0');
+                        WideCharToMultiByte(CP_UTF8, 0, w, -1,
+                                            &ide->m_powerShellCurrentCommand[0],
+                                            need, nullptr, nullptr);
+                    } else {
+                        ide->m_powerShellCurrentCommand.clear();
+                    }
+                } else {
+                    ide->m_powerShellCurrentCommand =
+                        reinterpret_cast<const char*>(lParam);
+                }
+                PsTrace("[PS_TRACE] WM_SETTEXT cache len=%zu\n",
+                        ide->m_powerShellCurrentCommand.size());
+            }
+            break;
         case WM_GETDLGCODE:
             // EDIT controls normally let the dialog manager consume Enter.
             // Request the key explicitly so the subclass receives it even
             // when the panel is hosted below a tab control.
-            return (oldProc ? CallWindowProc(oldProc, hwnd, uMsg, wParam, lParam)
-                            : DefWindowProc(hwnd, uMsg, wParam, lParam)) |
+            return (oldProc ? CallWindowProcW(oldProc, hwnd, uMsg, wParam, lParam)
+                            : DefWindowProcW(hwnd, uMsg, wParam, lParam)) |
                    DLGC_WANTALLKEYS;
         case WM_KEYDOWN: {
             switch (wParam) {
                 case VK_RETURN:
-                    // Execute command on Enter
+                    // Arm + execute once on KEYDOWN. WM_CHAR \r must not re-fire.
+                    SetPropA(hwnd, "PS_ENTER_ARM", reinterpret_cast<HANDLE>(1));
                     if (ide) ide->executePowerShellInput();
                     return 0;
                     
@@ -838,17 +1046,19 @@ LRESULT CALLBACK Win32IDE::PowerShellInputProc(HWND hwnd, UINT uMsg, WPARAM wPar
             break;
         }
         case WM_CHAR:
-            // Some keyboard paths deliver Enter as WM_CHAR after the dialog
-            // manager has translated it.  Treat both forms identically and
-            // consume the newline instead of inserting it into the EDIT.
+            // Consume newline always. Execute only when KEYDOWN did not arm
+            // (translated dialog paths that deliver CHAR-only Enter).
             if (wParam == '\r' || wParam == '\n') {
-                if (ide) ide->executePowerShellInput();
+                const bool armed = GetPropA(hwnd, "PS_ENTER_ARM") != nullptr;
+                RemovePropA(hwnd, "PS_ENTER_ARM");
+                if (!armed && ide) ide->executePowerShellInput();
                 return 0;
             }
             break;
     }
     
-    return CallWindowProc(oldProc, hwnd, uMsg, wParam, lParam);
+    return oldProc ? CallWindowProcW(oldProc, hwnd, uMsg, wParam, lParam)
+                   : DefWindowProcW(hwnd, uMsg, wParam, lParam);
 }
 
 LRESULT CALLBACK Win32IDE::TerminalInputProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {

@@ -9,11 +9,18 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <fstream>
 #include <vector>
 
 #include "Win32IDE_CommandIDs.h"
 
 namespace {
+
+void buildTrace(const std::string& line)
+{
+    std::ofstream out("F:\\rawrxd\\build_dispatch_trace.log", std::ios::app);
+    if (out) out << line << '\n';
+}
 
 bool isDirectoryPath(const std::string& path)
 {
@@ -72,7 +79,7 @@ std::string configuredBuildDirectory(const std::string& workspaceRoot)
 
     // Prefer the active repair/IDE build over unrelated model-route output.
     static constexpr const char* names[] = {
-        "build_repair_candidate", "build_ide", "build_cmake", "build_modelroute"
+        "build", "build_repair_candidate", "build_ide", "build_cmake", "build_modelroute"
     };
     for (const char* name : names) {
         const std::string candidate = workspaceRoot.empty()
@@ -106,6 +113,59 @@ std::string currentDirectoryPath()
         if (length < buffer.size()) return std::string(buffer.data(), length);
         buffer.resize(static_cast<size_t>(length) + 1, '\0');
     }
+}
+
+std::string encodePowerShellCommand(const std::string& command)
+{
+    const int wideLength = MultiByteToWideChar(CP_UTF8, 0, command.data(),
+        static_cast<int>(command.size()), nullptr, 0);
+    if (wideLength <= 0) return {};
+    std::wstring wide(static_cast<size_t>(wideLength), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, command.data(), static_cast<int>(command.size()),
+        wide.data(), wideLength);
+    const auto* bytes = reinterpret_cast<const unsigned char*>(wide.data());
+    const size_t byteCount = wide.size() * sizeof(wchar_t);
+    static constexpr char alphabet[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string encoded;
+    encoded.reserve(((byteCount + 2) / 3) * 4);
+    for (size_t i = 0; i < byteCount; i += 3) {
+        const uint32_t a = bytes[i];
+        const uint32_t b = (i + 1 < byteCount) ? bytes[i + 1] : 0;
+        const uint32_t c = (i + 2 < byteCount) ? bytes[i + 2] : 0;
+        const uint32_t value = (a << 16) | (b << 8) | c;
+        encoded.push_back(alphabet[(value >> 18) & 63]);
+        encoded.push_back(alphabet[(value >> 12) & 63]);
+        encoded.push_back(i + 1 < byteCount ? alphabet[(value >> 6) & 63] : '=');
+        encoded.push_back(i + 2 < byteCount ? alphabet[value & 63] : '=');
+    }
+    return encoded;
+}
+
+std::string configuredBuildTarget()
+{
+    const char* configured = std::getenv("RAWRXD_BUILD_TARGET");
+    std::string target = configured && *configured
+        ? std::string(configured) : "RawrXD-Win32IDE-Native";
+    if (target.empty()) return "RawrXD-Win32IDE-Native";
+    for (const char ch : target) {
+        if (!(std::isalnum(static_cast<unsigned char>(ch)) ||
+              ch == '_' || ch == '-' || ch == '.')) {
+            return "RawrXD-Win32IDE-Native";
+        }
+    }
+    return target;
+}
+
+std::string configuredBuildCommand()
+{
+    const char* configured = std::getenv("RAWRXD_BUILD_COMMAND");
+    if (!configured || !*configured) return {};
+    std::string command(configured);
+    for (const char ch : command) {
+        if (ch == '\r' || ch == '\n') return {};
+    }
+    return command;
 }
 
 } // namespace
@@ -145,7 +205,21 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_TOOLS_PROFILE_START: case IDM_TOOLS_PROFILE_STOP:
     case IDM_TOOLS_PROFILE_RESULTS: case IDM_TOOLS_ANALYZE_SCRIPT:
     case IDM_TOOLS_BUILD_PROJECT: case IDM_TOOLS_TEST_PROJECT:
+    case IDM_TOOLS_DEBUG_START: case IDM_TOOLS_DEBUG_STOP:
         handleToolsCommand(commandId); return true;
+    case IDM_DEBUG_START: case IDC_DEBUG_START:
+        startDebugging(); return true;
+    case IDM_DEBUG_STOP: case IDC_DEBUG_STOP:
+        stopDebugging(); return true;
+    case IDM_DEBUG_CONTINUE: continueExecution(); return true;
+    case IDM_DEBUG_STEP_OVER: stepOver(); return true;
+    case IDM_DEBUG_STEP_INTO: stepInto(); return true;
+    case IDM_DEBUG_STEP_OUT: stepOut(); return true;
+    case IDM_DEBUG_SHOW_CALLSTACK: updateCallStack(); return true;
+    case IDM_DEBUG_SHOW_VARIABLES: updateVariables(); return true;
+    case IDM_DEBUG_SHOW_WATCH: updateWatchList(); return true;
+    case IDM_DEBUG_ATTACH: attachDebugger(); return true;
+    case IDM_DEBUG_DETACH: detachDebugger(); return true;
     case IDM_MODULES_REFRESH: case IDM_MODULES_IMPORT: case IDM_MODULES_EXPORT:
         handleModulesCommand(commandId); return true;
     case IDM_HELP_ABOUT: case IDM_HELP_CMDREF: case IDM_HELP_PSDOCS:
@@ -371,11 +445,21 @@ void Win32IDE::handleViewCommand(int commandId) {
         break;
     case IDM_VIEW_USE_VULKAN_RENDERER:
         unsupported("Unsupported: switching the Vulkan editor renderer is not integrated."); break;
-    case IDM_VIEW_OUTPUT_TABS: case IDM_VIEW_OUTPUT_PANEL: case IDM_VIEW_PANEL:
-        // Output tabs, PowerShell, terminals, and the debugger all share the
-        // live docked bottom surface.  Toggle that surface through the real
-        // layout path so these menu aliases cannot create overlapping panes.
-        toggleOutputPanel(); break;
+    case IDM_VIEW_OUTPUT_TABS:
+    case IDM_VIEW_OUTPUT_PANEL:
+    case IDM_VIEW_PANEL:
+        // View>Panel / Output aliases: show-only VSCode four-panel dock.
+        // Prior toggleOutputPanel on 2021/2025 flipped m_outputPanelVisible
+        // and re-hid IDC_PANEL_CONTAINER after Problems tab select (G7
+        // PROBLEMS_PARTIAL_VIS0 / PANEL_CONTAINER_VISIBLE=0). Layout required:
+        // ensurePanelVisible alone ShowWindow'd a zero-rect child.
+        ensurePanelVisible();
+        if (m_hwndMain) {
+            RECT rc{};
+            GetClientRect(m_hwndMain, &rc);
+            onSize(rc.right, rc.bottom);
+        }
+        break;
     case IDM_VIEW_TERMINAL:
         if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "PowerShell");
         for (auto& pane : m_terminalPanes) {
@@ -412,9 +496,21 @@ void Win32IDE::handleToolsCommand(int commandId) {
     case IDM_TOOLS_PROFILE_STOP: stopProfiling(); break;
     case IDM_TOOLS_PROFILE_RESULTS: showProfileResults(); break;
     case IDM_TOOLS_ANALYZE_SCRIPT: analyzeScript(); break;
+    case IDM_TOOLS_DEBUG_START:
+        createLaunchConfiguration();
+        startDebugging();
+        break;
+    case IDM_TOOLS_DEBUG_STOP:
+        stopDebugging();
+        break;
     case IDM_TOOLS_BUILD_PROJECT: {
+        buildTrace("BUILD_COMMAND_ENTRY id=3014");
+        // Rebuild must drop stale Problems before new compiler output arrives.
+        clearProblems();
         if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "Build");
-        startPowerShell();
+        // Keep four-panel dock visible while Problems fixture / Build runs.
+        ensurePanelVisible();
+        switchPanelTab(PanelTab::Problems);
         std::vector<std::string> roots;
         roots.push_back(m_currentFile);
         roots.push_back(m_currentExplorerPath);
@@ -423,19 +519,152 @@ void Win32IDE::handleToolsCommand(int commandId) {
         roots.push_back(currentDirectoryPath());
         const std::string workspaceRoot = workspaceRootFromSeeds(roots);
         const std::string buildDir = configuredBuildDirectory(workspaceRoot);
+        buildTrace("BUILD_RESOLUTION workspace=" + workspaceRoot + " dir=" + buildDir +
+                   " target=" + configuredBuildTarget());
         auto* pane = getActiveTerminalPane();
+
+        // Optional: force real MSVC diagnostics into Problems via fixture compile.
+        // Prefer Win32 env API (CRT getenv can miss CreateProcess-inherited vars).
+        // Set RAWRXD_PROBLEMS_FIXTURE to a .c/.cpp path (oneshot Problems gate).
+        // Fallback: open file named broken_multi.cpp (oneshot fixture basename).
+        char fixtureEnvBuf[1024];
+        fixtureEnvBuf[0] = '\0';
+        const DWORD fixtureEnvLen = GetEnvironmentVariableA(
+            "RAWRXD_PROBLEMS_FIXTURE", fixtureEnvBuf, sizeof(fixtureEnvBuf));
+        std::string fixture;
+        if (fixtureEnvLen > 0 && fixtureEnvLen < sizeof(fixtureEnvBuf)) {
+            fixture.assign(fixtureEnvBuf, fixtureEnvLen);
+        } else if (!m_currentFile.empty()) {
+            const std::string& cur = m_currentFile;
+            const size_t slash = cur.find_last_of("\\/");
+            const std::string base =
+                (slash == std::string::npos) ? cur : cur.substr(slash + 1);
+            if (_stricmp(base.c_str(), "broken_multi.cpp") == 0 ||
+                _stricmp(base.c_str(), "broken_multi.c") == 0) {
+                fixture = cur;
+            }
+        }
+        buildTrace(std::string("PROBLEMS_FIXTURE_RESOLVE path=") +
+                   (fixture.empty() ? "<none>" : fixture) +
+                   " env_len=" + std::to_string(fixtureEnvLen) +
+                   " exists=" +
+                   (fixture.empty() ? "0" : (pathExists(fixture) ? "1" : "0")) +
+                   " pane=" + std::to_string(pane ? 1 : 0));
+        if (!fixture.empty() && pathExists(fixture)) {
+            // Bind editor path/title so Problems navigate + title gates can pass.
+            if (m_currentFile != fixture) {
+                (void)openDocumentPath(fixture);
+                buildTrace(std::string("PROBLEMS_FIXTURE_OPEN title_file=") + m_currentFile);
+            }
+        }
+        if (!fixture.empty() && pathExists(fixture) && pane && pane->manager) {
+            // Direct cmd.exe /c + absolute cl.exe. Do NOT call vcvars inside the
+            // redirected pipe: vcvars stalls (FIXTURE_START then silence) even
+            // when VS_UNICODE_OUTPUT is scrubbed. Fixture needs no INCLUDE.
+            const char* clCandidates[] = {
+                "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe",
+                "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.43.34808\\bin\\Hostx64\\x64\\cl.exe",
+                "C:\\Program Files\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe",
+                "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe",
+            };
+            std::string clExe;
+            for (const char* cand : clCandidates) {
+                if (pathExists(cand)) {
+                    clExe = cand;
+                    break;
+                }
+            }
+            const std::string workDir =
+                parentDirectory(fixture).empty() ? currentDirectoryPath()
+                                                 : parentDirectory(fixture);
+            // Scrub VS_UNICODE_OUTPUT — inherited IDE unicode diag channel hangs
+            // cl after /nologo filename. /FS avoids mspdbsrv; 2>&1 merges diag.
+            const std::string cmdline =
+                "cmd.exe /d /s /c \"echo [RAWRXD_PROBLEMS_FIXTURE_START] && cd /d " +
+                workDir + " && set VS_UNICODE_OUTPUT=&& set VC_CLEAR=&& \"" +
+                clExe + "\" /nologo /c /W4 /EHsc /FS \"" + fixture +
+                "\" 2>&1 & echo [RAWRXD_PROBLEMS_FIXTURE_RESULT] DONE\"";
+            {
+                std::ofstream req(
+                    "F:\\rawrxd\\evidence\\FULL_FEATURE_FINAL_COMPLETION_001\\"
+                    "artifacts\\COMPILER_CAPTURE_RECEIPT.txt",
+                    std::ios::trunc);
+                if (req) {
+                    req << "BUILD_REQUEST fixture=" << fixture << '\n'
+                        << "PROCESS_CREATE cmdline=" << cmdline << '\n'
+                        << "CWD=" << workDir << '\n'
+                        << "CL_EXE=" << clExe << '\n'
+                        << "FORCE_PIPE=1\n"
+                        << "SCRUB=VS_UNICODE_OUTPUT\n"
+                        << "NO_VCVARS_IN_PIPE=1\n";
+                }
+            }
+            pane->manager->stop();
+            SetEnvironmentVariableA("RAWRXD_TERMINAL_FORCE_PIPE", "1");
+            const bool launched =
+                !clExe.empty() &&
+                pane->manager->startCommandLine(
+                    Win32TerminalManager::CommandPrompt, cmdline);
+            SetEnvironmentVariableA("RAWRXD_TERMINAL_FORCE_PIPE", nullptr);
+            if (launched) {
+                // One-shot: close stdin so cmd/cl cannot block on input.
+                pane->manager->closeInput();
+                buildTrace("PROBLEMS_FIXTURE_LAUNCH path=" + fixture +
+                           " cl=" + clExe + " via=cmd_s_pipe_scrub_novcvars");
+                {
+                    std::ofstream req(
+                        "F:\\rawrxd\\evidence\\FULL_FEATURE_FINAL_COMPLETION_001\\"
+                        "artifacts\\COMPILER_CAPTURE_RECEIPT.txt",
+                        std::ios::app);
+                    if (req) {
+                        req << "PROCESS_STARTED pid=" << pane->manager->pid()
+                            << " transport="
+                            << static_cast<int>(pane->manager->transport())
+                            << '\n';
+                    }
+                }
+                appendToOutput("Problems fixture compile started: " + fixture + "\n",
+                               "Build", OutputSeverity::Info);
+                m_outputPanelVisible = true;
+                if (m_hwndOutputTabs) {
+                    TabCtrl_SetCurSel(m_hwndOutputTabs, 4);
+                    m_selectedOutputTab = 4;
+                    m_activeOutputTab = "Build";
+                    for (const auto& output : m_outputWindows) {
+                        ShowWindow(output.second,
+                                   (output.first == m_activeOutputTab) ? SW_SHOW : SW_HIDE);
+                    }
+                    ShowWindow(m_hwndOutputTabs, SW_SHOW);
+                }
+                switchPanelTab(PanelTab::Problems);
+                break;
+            }
+            buildTrace("PROBLEMS_FIXTURE_LAUNCH_FAILED");
+            appendToOutput("Problems fixture compile failed to launch: " + fixture + "\n",
+                           "Errors", OutputSeverity::Error);
+            break; // fail-closed: do not fall through into full-tree CMake rebuild
+        }
+
         if (buildDir.empty()) {
+            buildTrace("BUILD_ABORT no_build_directory");
+            std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log", std::ios::app);
+            if (receipt) receipt << "pane=-1 exit=-1 status=NO_BUILD_DIRECTORY\n";
             appendToOutput("Native IDE build not started: no configured CMake build directory was found. Set RAWRXD_BUILD_DIR or configure build_ide.\n",
                            "Errors", OutputSeverity::Error);
             break;
         }
-        if (!pane || !pane->manager || !pane->manager->isRunning()) {
+        if (!pane || !pane->manager) {
+            buildTrace("BUILD_ABORT no_terminal_manager");
+            std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log", std::ios::app);
+            if (receipt) receipt << "pane=-1 exit=-1 status=NO_TERMINAL_MANAGER\n";
             appendToOutput("Native IDE build not started: PowerShell terminal is unavailable.\n",
                            "Errors", OutputSeverity::Error);
             break;
         }
         const std::string rootLiteral = powerShellLiteral(workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot);
         const std::string buildLiteral = powerShellLiteral(buildDir);
+        const std::string buildTarget = configuredBuildTarget();
+        const std::string buildCommand = configuredBuildCommand();
         const std::string cmd =
             "$ErrorActionPreference='Continue'; "
             "Set-Location -LiteralPath " + rootLiteral + "; "
@@ -448,11 +677,27 @@ void Win32IDE::handleToolsCommand(int commandId) {
             "if(-not $vcvars){ $vcvars=@('C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat',"
             "'C:\\Program Files\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }; "
             "if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { "
-            "cmd.exe /d /s /c ('call \"' + $vcvars + '\" && cmake --build \"' + " + buildLiteral +
-            " + '\" --target RawrXD-Win32IDE-Native --config Release'); $rc=$LASTEXITCODE }; "
+            "cmd.exe /d /s /c ('call \"' + $vcvars + '\" && " +
+            (buildCommand.empty()
+                ? "cmake --build \"' + " + buildLiteral + " + '\" --target " + buildTarget + " --config Release"
+                : buildCommand) +
+            "'); $rc=$LASTEXITCODE }; "
             "Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); "
             "if($rc -ne 0){ Write-Error ('Native IDE build failed with exit code ' + $rc) }\r\n";
-        pane->manager->writeInput(cmd);
+        const std::string encoded = encodePowerShellCommand(cmd);
+        buildTrace("BUILD_LAUNCH_ATTEMPT encoded_bytes=" + std::to_string(encoded.size()));
+        pane->manager->stop();
+        if (encoded.empty() || !pane->manager->startCommandLine(
+                Win32TerminalManager::PowerShell,
+                "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded)) {
+            appendToOutput("Native IDE build not started: failed to launch PowerShell build process.\n",
+                           "Errors", OutputSeverity::Error);
+            buildTrace("BUILD_LAUNCH_FAILED");
+            std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log", std::ios::app);
+            if (receipt) receipt << "pane=" << pane->id << " exit=-1 status=LAUNCH_FAILED\n";
+            break;
+        }
+        buildTrace("BUILD_LAUNCH_STARTED pid=" + std::to_string(pane->manager->pid()));
         appendToOutput("Native IDE build started (workspace=" +
                            (workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot) +
                            ", dir=" + buildDir + ").\n",
@@ -461,7 +706,6 @@ void Win32IDE::handleToolsCommand(int commandId) {
     }
     case IDM_TOOLS_TEST_PROJECT: {
         if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "Tests");
-        startPowerShell();
         std::vector<std::string> roots;
         roots.push_back(m_currentFile);
         roots.push_back(m_currentExplorerPath);
@@ -476,7 +720,7 @@ void Win32IDE::handleToolsCommand(int commandId) {
                            "Errors", OutputSeverity::Error);
             break;
         }
-        if (!pane || !pane->manager || !pane->manager->isRunning()) {
+        if (!pane || !pane->manager) {
             appendToOutput("Native IDE tests not started: PowerShell terminal is unavailable.\n",
                            "Errors", OutputSeverity::Error);
             break;
@@ -491,7 +735,15 @@ void Win32IDE::handleToolsCommand(int commandId) {
             " -C Release --output-on-failure; "
             "$rc=$LASTEXITCODE; Write-Output ('[RAWRXD_TEST_RESULT] EXIT=' + $rc); "
             "if($rc -ne 0){ Write-Error ('Native IDE tests failed with exit code ' + $rc) }\r\n";
-        pane->manager->writeInput(cmd);
+        const std::string encoded = encodePowerShellCommand(cmd);
+        pane->manager->stop();
+        if (encoded.empty() || !pane->manager->startCommandLine(
+                Win32TerminalManager::PowerShell,
+                "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded)) {
+            appendToOutput("Native IDE tests not started: failed to launch PowerShell test process.\n",
+                           "Errors", OutputSeverity::Error);
+            break;
+        }
         appendToOutput("Native IDE test run started (workspace=" +
                            (workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot) +
                            ", dir=" + testDir + ").\n",

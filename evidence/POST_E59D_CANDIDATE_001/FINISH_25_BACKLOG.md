@@ -1,48 +1,67 @@
 ﻿# RawrXD Win32IDE — Finish 25 Status
 
-ASOF_UTC=2026-11-03T15:10:00Z
+ASOF_UTC=2026-11-08T22:50:00Z
 CANDIDATE_SHA=3B720981EC567D60461B874F0C1EE46E03F85DB58F6E1788CBEE31F8B2CCAD5F
-EXECUTION_AUTHORIZATION=PENDING
-REBUILD=HELD
+ACTIVE_SHA=3B720981EC567D60461B874F0C1EE46E03F85DB58F6E1788CBEE31F8B2CCAD5F
+REPAIR_CANDIDATE_SHA=F09F3A21267B2E6643C170E379A87F02A3950C0A2CE2EBC0767B727EF7B83188
+EXECUTION_AUTHORIZATION=GRANTED_CONTINUE
+REBUILD_AUTHORIZED=1
+RETEST_STATUS=IN_FLIGHT
 PROMOTE=0
 CERTIFIED=0
 NEWLY_VERIFIED_NE_READINESS_SCORE=1
+FAIL_CLOSED=NOT_RUN!=PASS
 
 ## Controlling progress
 
 ```
 PHASE1_01_05=4/5
-PHASE2_06_10=2/5
+PHASE2_06_10=3/5
 PHASE3_11_15=5/5
-PHASE4_16_20=2/5
-PHASE5_21_25=3/5
-FINISH_25_PASS=16
-FINISH_25_REMAINING=9
-FINISH_25_PROGRESS=64%
+PHASE4_16_20=3/5
+PHASE5_21_25=4/5
+FINISH_25_PASS=19
+FINISH_25_REMAINING=6
+FINISH_25_PROGRESS=76%
 ```
 
-16 = task PASS count (4+2+5+2+3). Not production certification.
+19 = task PASS count (4+3+5+3+4). Not production certification.
+T24 counted as CANDIDATE_PACKAGE_PASS (installer gap documented; not invented installer PASS).
+Controlling vs earlier 18/25: 18 was pre-T24; **19/25** includes T24. See `EVIDENCE_PROVENANCE.md`.
+Remaining 6 = T05 · T07 · T08 · T18 · T19 · T25.
 
-## Phase 3 credit (CLOSED)
+## This turn (T15 residual + T24 worker)
 
-| Task | Status | Note |
-|------|--------|------|
-| T11 | PASS | SHA-bound ChatWindow reuse |
-| T12 | PASS | SHA-bound Token64 reuse |
-| T13 | PASS | SHA-bound GhostText+Stale reuse |
-| T14 | PASS | qwen3:8b ↔ gemma3:4b switch |
-| T15 | PASS | tools + Agentic cancel 4107; TIMEOUT=NOT_RUN residual |
+| Gate | Result | Receipt |
+|------|--------|---------|
+| T15_EDIT_ARGUMENT_AND_CONTENT_ISOLATION | CLOSED | `AGENT\T15_EDIT_ARGUMENT_AND_CONTENT_ISOLATION.md` |
+| T15_TIMEOUT | PASS (CLI cancel-after-ms) | `AGENT\T15_TIMEOUT_RECEIPT.md` |
+| T24 package artifact+manifest+SHA | CANDIDATE_PACKAGE_PASS | `PHASE5\T24_PACKAGE_RECEIPT.md` |
+| T24 installer | NOT_RUN / GAP | manifest gaps |
 
-**Separate residual (does not retract Phase3 5/5 gate credit without new policy):**
 ```
-T15_EDITFILES_DISK_CONTENT=FAIL
-T15_EDIT_CONTENT_RESIDUAL=OPEN
-AUTHORITY=AGENT\T15_DISK_VERIFY.md
+ROOT_CAUSE=MODEL_EDIT_ARGS_PARTIAL_OR_MANGLED
+PRODUCT_DEFECT_T15=NOT_PROVEN
+REBUILD=HELD
+BASELINE_SHA_PRESERVED=3B720981…
+CLI_PREFERRED_MISSING=build_ide\bin-msvc\rawr.exe
 ```
-Agentic cancel 4107 ≠ BATCH1 Request-A Stop. BATCH1 still FAIL / T05 NOT_RUN.
 
-## Remaining 9 (unresolved)
+## Phase seals
 
-T05 · T07 · T08 · T10 · T17 · T18 · T19 · T24 · T25 (+ residuals TIMEOUT, T15 disk, BATCH1)
+- Phase3 T11–T15 = 5/5; content residual closed as model-args (disk FAIL retained).
+- Phase1 T01–T04 PASS; T05 NOT_RUN / BATCH1 Cancel still FAIL.
+- Phase2: T06/T09/T10 PASS; T07/T08 FAIL (product defects proven).
+- Phase4: T18/T19 still BLOCKED.
+- Phase5: T24 candidate package PASS; T25 CERTIFIED=0.
 
-No new execution/rebuild/promote from this status.
+## Authority
+
+`NEXT_ACTION.md` · `REMAINING_9_BLOCKERS.md` · `PHASE3\T15_AGENT_TOOLS_RECEIPT.md`
+
+## Progression candidate note (2026-11-09T00:22:33Z)
+PROGRESSION_CANDIDATE_SHA=55BE19B7D594118C9C803D8D7DA3B127E33C0C8C82A62BD50E4956D0AC2298A3
+T17=PASS T10=PASS on progression SHA (retested).
+T07 BINARY=REJECTED but UNICODE_OPEN=FAIL — overall T07 not credited.
+T08 harness FAIL_TABCTRL_STUCK_AT_1; product t08_tab_trace tabctrl=11 — not credited PASS.
+FINISH_25_PASS remains 19. PROMOTE=0.

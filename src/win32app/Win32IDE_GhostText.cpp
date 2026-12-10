@@ -100,14 +100,16 @@ bool NativeGhostTextController::attach(HWND host, HWND editor, Request request,
     m_promptPrefix = std::move(promptPrefix);
     m_trace = std::move(trace);
     m_requestIdentity = std::make_shared<int>(0);
-    SetPropA(m_editor, "RawrXD.GhostText", this);
-    m_originalProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrA(
+    SetPropW(m_editor, L"RawrXD.GhostText", this);
+    // Must use SetWindowLongPtrW: SetWindowLongPtrA flips IsWindowUnicode to
+    // FALSE and CJK/emoji WM_SETTEXT becomes '?' (MULTILINE_UNICODE gate).
+    m_originalProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
         m_editor, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&editorProc)));
-    m_hint = CreateWindowExA(WS_EX_TRANSPARENT, "STATIC", "",
+    m_hint = CreateWindowExW(WS_EX_TRANSPARENT, L"STATIC", L"",
         WS_CHILD | SS_LEFTNOWORDWRAP, 0, 0, 0, 20, m_host, nullptr,
-        GetModuleHandleA(nullptr), nullptr);
+        GetModuleHandleW(nullptr), nullptr);
     if (!m_originalProc || !m_hint) { detach(); return false; }
-    SendMessageA(m_hint, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+    SendMessageW(m_hint, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
     ShowWindow(m_hint, SW_HIDE);
     return true;
 }
@@ -115,8 +117,8 @@ bool NativeGhostTextController::attach(HWND host, HWND editor, Request request,
 void NativeGhostTextController::detach() {
     if (m_editor && m_timer) KillTimer(m_editor, m_timer);
     if (m_editor && m_originalProc) {
-        SetWindowLongPtrA(m_editor, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(m_originalProc));
-        RemovePropA(m_editor, "RawrXD.GhostText");
+        SetWindowLongPtrW(m_editor, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(m_originalProc));
+        RemovePropW(m_editor, L"RawrXD.GhostText");
     }
     if (m_hint) DestroyWindow(m_hint);
     m_hint = nullptr; m_editor = nullptr; m_host = nullptr; m_originalProc = nullptr;
@@ -355,7 +357,7 @@ void NativeGhostTextController::discardMessage(UINT message, LPARAM lParam) {
 }
 
 LRESULT CALLBACK NativeGhostTextController::editorProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
-    auto* self = static_cast<NativeGhostTextController*>(GetPropA(hwnd, "RawrXD.GhostText"));
+    auto* self = static_cast<NativeGhostTextController*>(GetPropW(hwnd, L"RawrXD.GhostText"));
     if (self) {
         if (message == WM_TIMER && wParam == kGhostTimer) {
             KillTimer(hwnd, kGhostTimer); self->m_timer = 0; self->requestCompletion(); return 0;

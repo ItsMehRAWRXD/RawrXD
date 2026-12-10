@@ -27,6 +27,13 @@ public static class RawrXD_UiaInput {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h,System.Text.StringBuilder b,int n);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetWindowTextLength(IntPtr h);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h,System.Text.StringBuilder b,int n);
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+ [DllImport("kernel32.dll")] public static extern IntPtr VirtualAllocEx(IntPtr p,IntPtr a,UIntPtr s,uint type,uint protect);
+ [DllImport("kernel32.dll")] public static extern bool VirtualFreeEx(IntPtr p,IntPtr a,UIntPtr s,uint type);
+ [DllImport("kernel32.dll")] public static extern bool ReadProcessMemory(IntPtr p,IntPtr a,byte[] b,UIntPtr s,IntPtr n);
+ [DllImport("kernel32.dll")] public static extern bool WriteProcessMemory(IntPtr p,IntPtr a,byte[] b,UIntPtr s,IntPtr n);
+ [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
  [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr h,int i);
  [DllImport("user32.dll")] public static extern int SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] public static extern IntPtr SendMessageText(IntPtr h,uint m,IntPtr w,System.Text.StringBuilder l);
@@ -51,11 +58,13 @@ function Assert-RawrCandidate { param([Parameter(Mandatory)][string]$Path,[Param
     if($actual -ne $Sha256.ToUpperInvariant()){throw "Candidate SHA mismatch: expected $Sha256 actual $actual"}
     [pscustomobject]@{Path=$resolved;SHA256=$actual;Size=(Get-Item -LiteralPath $resolved).Length}
 }
-function Start-RawrSession { param([Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Sha256,[string]$EvidenceDir)
+function Start-RawrSession { param([Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Sha256,[string]$EvidenceDir,[string]$Arguments)
     $id=Assert-RawrCandidate $Exe $Sha256
     if(-not $EvidenceDir){$EvidenceDir=Join-Path $PWD 'evidence-uia'}
     New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
-    $p=Start-Process -FilePath $id.Path -WorkingDirectory (Split-Path $id.Path) -PassThru
+    $startParams=@{FilePath=$id.Path;WorkingDirectory=(Split-Path $id.Path);PassThru=$true}
+    if($Arguments){$startParams.ArgumentList=$Arguments}
+    $p=Start-Process @startParams
     [pscustomobject]@{Pid=$p.Id;Exe=$id.Path;SHA256=$id.SHA256;Size=$id.Size;StartedUtc=[DateTime]::UtcNow.ToString('o');EvidenceDir=(Resolve-Path $EvidenceDir).Path}
 }
 function Get-RawrRoot { param([Parameter(Mandatory)]$Session,[int]$TimeoutSeconds=20)
@@ -79,13 +88,43 @@ function Get-RawrControlTree { param([Parameter(Mandatory)]$Session,[int]$Max=50
 }
 function Set-RawrControlText { param([Parameter(Mandatory)]$Session,[Parameter(Mandatory)]$Element,[Parameter(Mandatory)][string]$Text)
     if($Element.Current.ProcessId -ne $Session.Pid){throw 'Cross-process control rejected'};$p=$null
-    if($Element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){if($p.Current.IsReadOnly){throw 'Control is read-only'};$p.SetValue($Text);return}
+    if($Element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){
+        if($p.Current.IsReadOnly){throw 'Control is read-only'}
+        $p.SetValue($Text)
+        # Verify ValuePattern actually replaced the text (RichEdit may not clear).
+        Start-Sleep -Milliseconds 50
+        $verify=Get-RawrControlText $Session $Element
+        if($verify -ne $Text){
+            # ValuePattern did not fully replace; fall through to native clear+set.
+        } else { return }
+    }
     $p=Get-Process -Id $Session.Pid -ErrorAction Stop;$h=[IntPtr]$Element.Current.NativeWindowHandle
     if($h -eq [IntPtr]::Zero -and $Element.Current.AutomationId){$h=[RawrXD_UiaInput]::FindChildById($p.MainWindowHandle,[int]$Element.Current.AutomationId)}
     if($h -eq [IntPtr]::Zero){throw 'No writable ValuePattern or native HWND'}
     if($p.Path -ne $Session.Exe){throw 'PID executable mismatch'}
+    for($clearAttempt=0;$clearAttempt -lt 3;$clearAttempt++){
+        [RawrXD_UiaInput]::Click($h);[RawrXD_UiaInput]::Focus($p.MainWindowHandle,$h)
+        [RawrXD_UiaInput]::ClearNative($h);Start-Sleep -Milliseconds 75
+        # Verify the control is empty before pasting.
+        $emptyCheck=[RawrXD_UiaInput]::Text($h)
+        if([string]::IsNullOrEmpty($emptyCheck)){break}
+        [RawrXD_UiaInput]::Focus($p.MainWindowHandle,$h);Start-Sleep -Milliseconds 50
+    }
+    [RawrXD_UiaInput]::Focus($p.MainWindowHandle,$h);[RawrXD_UiaInput]::Paste($Text);Start-Sleep -Milliseconds 150
+    $finalCheck=Get-RawrControlText $Session $Element
+    if($finalCheck -eq $Text){ return }
+    # Clipboard/paste path failed (common while generation UI is busy). Force WM_SETTEXT.
     [RawrXD_UiaInput]::Click($h);[RawrXD_UiaInput]::Focus($p.MainWindowHandle,$h)
-    [RawrXD_UiaInput]::ClearNative($h);Start-Sleep -Milliseconds 75;[RawrXD_UiaInput]::Focus($p.MainWindowHandle,$h);[RawrXD_UiaInput]::Paste($Text);Start-Sleep -Milliseconds 150
+    [RawrXD_UiaInput]::ClearNative($h);Start-Sleep -Milliseconds 50
+    $setPtr=[Runtime.InteropServices.Marshal]::StringToHGlobalUni($Text)
+    try {
+      [void][RawrXD_UiaInput]::SendMessage($h,0x000C,[IntPtr]::Zero,$setPtr) # WM_SETTEXT
+    } finally {
+      [Runtime.InteropServices.Marshal]::FreeHGlobal($setPtr)
+    }
+    Start-Sleep -Milliseconds 100
+    $finalCheck=Get-RawrControlText $Session $Element
+    if($finalCheck -ne $Text){throw "SET_TEXT_VERIFICATION_FAILED expected=[$Text] actual=[$finalCheck]"}
 }
 function Get-RawrNativeDiagnostics { param([Parameter(Mandatory)]$Session,[Parameter(Mandatory)]$Element)
     $p=Get-Process -Id $Session.Pid -ErrorAction Stop;$h=[IntPtr]$Element.Current.NativeWindowHandle;if($h -eq [IntPtr]::Zero -and $Element.Current.AutomationId){$h=[RawrXD_UiaInput]::FindChildById($p.MainWindowHandle,[int]$Element.Current.AutomationId)}

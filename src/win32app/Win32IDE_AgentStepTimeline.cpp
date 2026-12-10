@@ -80,7 +80,10 @@ void AgentStepTimeline::addChip(const std::string& kind, const std::string& deta
     closeThoughtIfOpen();
     char buf[512];
     std::snprintf(buf, sizeof(buf), "[%s] %.400s", kind.c_str(), detail.c_str());
-    appendRow(buf, true);
+    // PowerShell/shell chips stay on the step strip only — mirroring them into
+    // Copilot chat via onRow produced the observed "[powershell] ?" transcript leak.
+    const bool mirrorToChat = !(kind == "powershell" || kind == "shell" || kind == "pwsh");
+    appendRow(buf, mirrorToChat);
 }
 
 void AgentStepTimeline::addTool(const std::string& toolName, const std::string& target,
@@ -103,7 +106,8 @@ void AgentStepTimeline::addTool(const std::string& toolName, const std::string& 
     char buf[640];
     std::snprintf(buf, sizeof(buf), "[%s:%s] %s exit=%d (%.360s)",
                   kind.c_str(), toolName.c_str(), ok ? "ok" : "fail", exitCode, target.c_str());
-    appendRow(buf, true);
+    const bool mirrorToChat = (kind != "powershell");
+    appendRow(buf, mirrorToChat);
 }
 
 void AgentStepTimeline::addExplored(const std::string& pathOrNote) {

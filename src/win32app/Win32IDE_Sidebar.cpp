@@ -3,6 +3,7 @@
 // Explorer, Search, Source Control, Run & Debug, Extensions
 
 #include "Win32IDE.h"
+#include "Win32NativeDebugBackend.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
@@ -1551,98 +1552,102 @@ void Win32IDE::createRunDebugView(HWND hwndParent)
 
 void Win32IDE::createLaunchConfiguration()
 {
-    appendToOutput("Creating launch configuration...\n", "Output", OutputSeverity::Info);
-    // Placeholder - would create launch.json equivalent
+    appendToOutput("Creating launch configuration (native WaitForDebugEvent)...\n",
+                   "Debug", OutputSeverity::Info);
+    char envPath[MAX_PATH] = {};
+    if (GetEnvironmentVariableA("RAWRXD_DEBUGGEE", envPath, MAX_PATH) > 0) {
+        m_nativeDebuggeePath = envPath;
+        appendToOutput(std::string("RAWRXD_DEBUGGEE=") + envPath + "\n",
+                       "Debug", OutputSeverity::Info);
+    }
 }
 
 void Win32IDE::startDebugging()
 {
-    m_debuggingActive = true;
-    appendToOutput("Debugging started\n", "Output", OutputSeverity::Info);
+    if (!launchNativeDebuggee()) {
+        appendToOutput("Debugging start failed (native backend)\n",
+                       "Errors", OutputSeverity::Error);
+        return;
+    }
     updateDebugVariables();
 }
 
 void Win32IDE::stopDebugging()
 {
-    m_debuggingActive = false;
-    ListView_DeleteAllItems(m_hwndDebugVariables);
-    appendToOutput("Debugging stopped\n", "Output", OutputSeverity::Info);
+    stopDebugger();
+    if (m_hwndDebugVariables) {
+        ListView_DeleteAllItems(m_hwndDebugVariables);
+    }
+    appendToOutput("Debugging stopped (native)\n", "Debug", OutputSeverity::Info);
 }
 
 // setBreakpoint and removeBreakpoint are implemented in Win32IDE_Debugger.cpp
 
 void Win32IDE::stepOver()
 {
-    appendToOutput("Step Over\n", "Output", OutputSeverity::Info);
+    stepOverExecution();
 }
 
 void Win32IDE::stepInto()
 {
-    appendToOutput("Step Into\n", "Output", OutputSeverity::Info);
+    stepIntoExecution();
 }
 
 void Win32IDE::stepOut()
 {
-    appendToOutput("Step Out\n", "Output", OutputSeverity::Info);
+    stepOutExecution();
 }
 
 void Win32IDE::continueExecution()
 {
-    appendToOutput("Continue Execution\n", "Output", OutputSeverity::Info);
+    resumeExecution();
 }
 
 void Win32IDE::showDebugConsole()
 {
-    appendToOutput("Debug Console shown\n", "Output", OutputSeverity::Info);
+    appendToOutput("Debug Console shown (native WaitForDebugEvent backend)\n",
+                   "Debug", OutputSeverity::Info);
 }
 
 void Win32IDE::updateDebugVariables()
 {
-    if (!m_debuggingActive || !m_hwndDebugVariables) return;
+    if (!m_hwndDebugVariables) {
+        return;
+    }
 
-    // Placeholder - would query actual debugger variables
     ListView_DeleteAllItems(m_hwndDebugVariables);
 
-    char currentDirectory[MAX_PATH] = {};
-    GetCurrentDirectoryA(MAX_PATH, currentDirectory);
-    const struct { const char* name; const char* value; } vars[] = {
-        {"$PSVersionTable", "7.4.6"},
-        {"$PWD", currentDirectory},
-        {"$ErrorCount", "0"}
-    };
+    std::vector<std::pair<std::string, std::string>> vars;
+    if (!m_localVariables.empty()) {
+        for (const auto& v : m_localVariables) {
+            vars.push_back({v.name, v.value});
+        }
+    } else if (m_nativeDebug && m_nativeDebug->isActive()) {
+        const auto snap = m_nativeDebug->snapshot();
+        for (const auto& kv : snap.variables) {
+            vars.push_back({kv.first, kv.second});
+        }
+    }
+    if (vars.empty()) {
+        return;
+    }
 
     LVITEMA item = {};
     item.mask = LVIF_TEXT;
+    for (size_t i = 0; i < vars.size(); ++i) {
+        char* pname = new char[vars[i].first.size() + 1];
+        memcpy(pname, vars[i].first.c_str(), vars[i].first.size() + 1);
+        g_sidebarStringHeap.push_back(pname);
+        char* pval = new char[vars[i].second.size() + 1];
+        memcpy(pval, vars[i].second.c_str(), vars[i].second.size() + 1);
+        g_sidebarStringHeap.push_back(pval);
 
-    // Allocate heap buffers for variable values so ListView's retained
-    // pszText pointer remains valid (LVIF_TEXT does not copy text).
-    char* pname0 = new char[strlen(vars[0].name) + 1];
-    strcpy_s(pname0, strlen(vars[0].name) + 1, vars[0].name);
-    g_sidebarStringHeap.push_back(pname0);
-    char* pval0 = new char[strlen(vars[0].value) + 1];
-    strcpy_s(pval0, strlen(vars[0].value) + 1, vars[0].value);
-    g_sidebarStringHeap.push_back(pval0);
-    char* pname1 = new char[strlen(vars[1].name) + 1];
-    strcpy_s(pname1, strlen(vars[1].name) + 1, vars[1].name);
-    g_sidebarStringHeap.push_back(pname1);
-    char* pval1 = new char[strlen(currentDirectory) + 1];
-    strcpy_s(pval1, strlen(currentDirectory) + 1, currentDirectory);
-    g_sidebarStringHeap.push_back(pval1);
-    char* pname2 = new char[strlen(vars[2].name) + 1];
-    strcpy_s(pname2, strlen(vars[2].name) + 1, vars[2].name);
-    g_sidebarStringHeap.push_back(pname2);
-    char* pval2 = new char[strlen(vars[2].value) + 1];
-    strcpy_s(pval2, strlen(vars[2].value) + 1, vars[2].value);
-    g_sidebarStringHeap.push_back(pval2);
-
-    for (int i = 0; i < 3; i++) {
-        item.iItem = i;
+        item.iItem = static_cast<int>(i);
         item.iSubItem = 0;
-        item.pszText = i == 0 ? pname0 : (i == 1 ? pname1 : pname2);
+        item.pszText = pname;
         ListView_InsertItem(m_hwndDebugVariables, &item);
-
         item.iSubItem = 1;
-        item.pszText = i == 0 ? pval0 : (i == 1 ? pval1 : pval2);
+        item.pszText = pval;
         ListView_SetItem(m_hwndDebugVariables, &item);
     }
 }
@@ -1689,16 +1694,150 @@ void Win32IDE::searchExtensions(const std::string& query)
     // Placeholder - would query extension marketplace
 }
 
+#if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
+#include "../core/js_extension_host.hpp"
+#include <shlobj.h>
+#include <windows.h>
+
+bool Win32IDE::ensureJsExtensionHost()
+{
+    auto& host = JSExtensionHost::instance();
+    if (host.isInitialized()) return true;
+    const PatchResult init = host.initialize();
+    if (!init.success) {
+        appendToOutput(std::string("[EXT] JSExtensionHost init FAILED: ") +
+                           init.detail + "\n",
+                       "Output", OutputSeverity::Error);
+        return false;
+    }
+    appendToOutput("[EXT] JSExtensionHost initialized\n", "Output",
+                   OutputSeverity::Info);
+    return true;
+}
+
+void Win32IDE::shutdownJsExtensionHost()
+{
+    auto& host = JSExtensionHost::instance();
+    if (!host.isInitialized()) return;
+    const PatchResult shut = host.shutdown();
+    appendToOutput(std::string("[EXT] JSExtensionHost shutdown: ") +
+                       (shut.success ? "ok" : shut.detail) + "\n",
+                   "Output", OutputSeverity::Info);
+}
+
+bool Win32IDE::loadVsixFromPath(const std::string& vsixPath)
+{
+    if (vsixPath.empty()) return false;
+    if (!ensureJsExtensionHost()) return false;
+
+    char localApp[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_LOCAL_APPDATA, nullptr,
+                                SHGFP_TYPE_CURRENT, localApp))) {
+        appendToOutput("[EXT] LOCALAPPDATA unresolved\n", "Output",
+                       OutputSeverity::Error);
+        return false;
+    }
+    const fs::path installRoot =
+        fs::path(localApp) / "RawrXD" / "extensions" / "vsix_install";
+    std::error_code ec;
+    fs::create_directories(installRoot, ec);
+    const fs::path installDir =
+        installRoot / (fs::path(vsixPath).stem().string() + "_extracted");
+    fs::remove_all(installDir, ec);
+    fs::create_directories(installDir, ec);
+
+    auto& host = JSExtensionHost::instance();
+    appendToOutput("[EXT] Loading VSIX: " + vsixPath + "\n", "Output",
+                   OutputSeverity::Info);
+    const PatchResult loaded =
+        host.loadVSIX(vsixPath.c_str(), installDir.string().c_str());
+    if (!loaded.success) {
+        appendToOutput(std::string("[EXT] loadVSIX FAILED: ") + loaded.detail +
+                           "\n",
+                       "Output", OutputSeverity::Error);
+        return false;
+    }
+
+    // Resolve publisher.name for activate (loadVSIX does not return the id).
+    fs::path pkg = installDir / "extension" / "package.json";
+    if (!fs::exists(pkg)) pkg = installDir / "package.json";
+    std::string extId;
+    if (fs::exists(pkg)) {
+        std::ifstream in(pkg.string(), std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        const std::string json = ss.str();
+        auto grab = [&](const char* key) -> std::string {
+            const std::string needle = std::string("\"") + key + "\"";
+            const size_t k = json.find(needle);
+            if (k == std::string::npos) return {};
+            const size_t colon = json.find(':', k);
+            const size_t q1 = json.find('"', colon);
+            const size_t q2 = json.find('"', q1 + 1);
+            if (q1 == std::string::npos || q2 == std::string::npos) return {};
+            return json.substr(q1 + 1, q2 - q1 - 1);
+        };
+        const std::string name = grab("name");
+        const std::string pub = grab("publisher");
+        if (!name.empty())
+            extId = pub.empty() ? name : (pub + "." + name);
+    }
+    if (extId.empty()) {
+        appendToOutput("[EXT] VSIX loaded but extension id unresolved\n",
+                       "Output", OutputSeverity::Warning);
+        return true;
+    }
+    const PatchResult act = host.activateExtension(extId.c_str());
+    appendToOutput(std::string("[EXT] activate ") + extId + ": " +
+                       (act.success ? "ok" : act.detail) + "\n",
+                   "Output",
+                   act.success ? OutputSeverity::Info : OutputSeverity::Error);
+    return act.success;
+}
+#endif
+
 void Win32IDE::installExtension(const std::string& extensionId)
 {
-    appendToOutput("Installing extension: " + extensionId + "\n", "Output", OutputSeverity::Info);
-    // Placeholder
+    appendToOutput("Installing extension: " + extensionId + "\n", "Output",
+                   OutputSeverity::Info);
+#if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
+    // Accept a filesystem .vsix path as the install argument (harness + CLI).
+    const bool looksLikeVsix =
+        extensionId.size() > 5 &&
+        (extensionId.find(".vsix") != std::string::npos ||
+         extensionId.find(".VSIX") != std::string::npos);
+    if (looksLikeVsix) {
+        if (!loadVsixFromPath(extensionId)) {
+            appendToOutput("[EXT] installExtension VSIX path failed\n", "Output",
+                           OutputSeverity::Error);
+        }
+        return;
+    }
+    appendToOutput(
+        "[EXT] marketplace id install not wired; pass a .vsix path\n",
+        "Output", OutputSeverity::Warning);
+#else
+    // Slim Native: ExtensionHost out of scope.
+    (void)extensionId;
+#endif
 }
 
 void Win32IDE::uninstallExtension(const std::string& extensionId)
 {
-    appendToOutput("Uninstalling extension: " + extensionId + "\n", "Output", OutputSeverity::Info);
-    // Placeholder
+    appendToOutput("Uninstalling extension: " + extensionId + "\n", "Output",
+                   OutputSeverity::Info);
+#if defined(RAWRXD_NATIVE_IDE_EXT) && RAWRXD_NATIVE_IDE_EXT
+    if (ensureJsExtensionHost()) {
+        auto& host = JSExtensionHost::instance();
+        const PatchResult r = host.unloadExtension(extensionId.c_str());
+        appendToOutput(std::string("[EXT] unload: ") +
+                           (r.success ? "ok" : r.detail) + "\n",
+                       "Output",
+                       r.success ? OutputSeverity::Info : OutputSeverity::Error);
+    }
+#else
+    (void)extensionId;
+#endif
 }
 
 void Win32IDE::enableExtension(const std::string& extensionId)

@@ -8,6 +8,7 @@ $ErrorActionPreference='Stop'
 Import-Module "$PSScriptRoot\RawrXD.UIA.psm1" -Force
 New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
 $s=Start-RawrSession -Exe $Exe -Sha256 $Sha256 -EvidenceDir $EvidenceDir
+$s2=$null
 try {
   if(-not ('RawrXD_NativeFocus' -as [type])) {
     Add-Type @'
@@ -95,7 +96,9 @@ public static class RawrXD_NativeFocus {
   $editorText=''
   try { $editorText=Get-RawrControlText $s $editor } catch { $editorText=[RawrXD_NativeFocus]::Text($hwnd) }
   if($editorText -notlike "*$Marker*"){throw "EDITOR_MARKER_NOT_OBSERVED;FOCUS_BEFORE=$focusBefore;FOCUS_AFTER=$focusAfter"}
-  Start-Sleep -Seconds 3
+  # The native file-safety checkpoint is debounced; allow the timer to fire
+  # before judging persistence rather than racing the autosave worker.
+  Start-Sleep -Seconds 8
   $sessionPath=Join-Path $env:LOCALAPPDATA 'RawrXD\ide_session.json'
   if(-not (Test-Path $sessionPath)){throw "AUTOSAVE_NOT_FOUND: $sessionPath"}
   $autosave=Get-Content $sessionPath -Raw
@@ -108,6 +111,12 @@ public static class RawrXD_NativeFocus {
   if(-not $p.HasExited){throw 'HARD_KILL_FAILED'}
   $s2=Start-RawrSession -Exe $Exe -Sha256 $Sha256 -EvidenceDir $EvidenceDir
   Start-Sleep -Seconds 4
+  $sessionAfterRestart=''
+  $sessionContainsMarkerAfterRestart=$false
+  if(Test-Path -LiteralPath $sessionPath){
+    $sessionAfterRestart=Get-Content -LiteralPath $sessionPath -Raw
+    $sessionContainsMarkerAfterRestart=$sessionAfterRestart -like "*$Marker*"
+  }
   $root=Get-RawrRoot $s2
   $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
   $recoveredElement=Find-RawrControl $s2 -AutomationId '1001' -ClassName 'RichEdit20W'
@@ -116,11 +125,20 @@ public static class RawrXD_NativeFocus {
   try { $recoveredText=Get-RawrControlText $s2 $recoveredElement } catch { if($recovered -ne [IntPtr]::Zero){$recoveredText=[RawrXD_NativeFocus]::Text($recovered)} }
   $found=$recoveredText -like "*$Marker*"
   $result=if($found){'PASS'}else{'FAIL'}
-  $final=[ordered]@{Gate='T10';Result=$result;CandidateSHA256=$s2.SHA256;PIDBefore=$s.Pid;PIDAfter=$s2.Pid;Marker=$Marker;EditorMarkerObserved=$true;RecoveredEditorMarkerObserved=$found;TimestampUtc=[DateTime]::UtcNow.ToString('o')}
+  $final=[ordered]@{Gate='T10';Result=$result;CandidateSHA256=$s2.SHA256;PIDBefore=$s.Pid;PIDAfter=$s2.Pid;Marker=$Marker;EditorMarkerObserved=$true;AutosaveMarkerObserved=$true;HardKillConfirmed=$true;RecoveredEditorMarkerObserved=$found;RecoveredSessionMarkerObserved=$sessionContainsMarkerAfterRestart;RecoveredEditorTextLength=$recoveredText.Length;RecoveredSessionTextLength=$sessionAfterRestart.Length;SessionPath=$sessionPath;TimestampUtc=[DateTime]::UtcNow.ToString('o')}
   $final|ConvertTo-Json|Set-Content (Join-Path $EvidenceDir 'T10.receipt.json') -Encoding UTF8
   $final|ConvertTo-Json
+  if($result -ne 'PASS'){exit 1}
 } catch {
   $failure=[ordered]@{Gate='T10';Result='NOT_VERIFIED';CandidateSHA256=$s.SHA256;PID=$s.Pid;Error=$_.Exception.Message;TimestampUtc=[DateTime]::UtcNow.ToString('o')}
   $failure|ConvertTo-Json|Set-Content (Join-Path $EvidenceDir 'T10.receipt.json') -Encoding UTF8
-  throw
+  $failure|ConvertTo-Json
+  exit 1
+} finally {
+  if($s2){
+    $restart=Get-Process -Id $s2.Pid -ErrorAction SilentlyContinue
+    if($restart){
+      try { Stop-RawrTestProcess $s2 } catch { Write-Warning "Harness cleanup failed for PID $($s2.Pid): $($_.Exception.Message)" }
+    }
+  }
 }

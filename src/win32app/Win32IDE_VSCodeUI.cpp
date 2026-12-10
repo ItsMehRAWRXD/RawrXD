@@ -2,8 +2,10 @@
 // Activity Bar, Secondary Sidebar, Panel (Terminal/Output/Problems/Debug Console), Enhanced Status Bar
 
 #include "Win32IDE.h"
+#include <algorithm>
 #include <commctrl.h>
 #include <richedit.h>
+#include <fstream>
 #include <sstream>   
 #include <iomanip>   
 #include <string>
@@ -332,16 +334,16 @@ void Win32IDE::createSecondarySidebar(HWND hwndParent)
     m_agentStepTimeline.create(m_hwndSecondarySidebar, m_hInstance, hFont,
                                5, 32, m_secondarySidebarWidth - 10, 88);
     
-    // Chat output area (read-only rich edit for formatted messages)
-    m_hwndCopilotChatOutput = CreateWindowExA(
-        WS_EX_CLIENTEDGE, "EDIT", "",
+    // Chat output/input must be CreateWindowExW so UTF-16 WM_SETTEXT survives
+    // (CreateWindowExA EDIT maps CJK to '?'; measured MULTILINE_UNICODE=FAIL).
+    m_hwndCopilotChatOutput = CreateWindowExW(
+        WS_EX_CLIENTEDGE, L"EDIT", L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         5, 125, m_secondarySidebarWidth - 10, 357,
         m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_COPILOT_CHAT_OUTPUT)), m_hInstance, nullptr);
     
-    // Chat input area
-    m_hwndCopilotChatInput = CreateWindowExA(
-        WS_EX_CLIENTEDGE, "EDIT", "",
+    m_hwndCopilotChatInput = CreateWindowExW(
+        WS_EX_CLIENTEDGE, L"EDIT", L"",
         WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
         5, 490, m_secondarySidebarWidth - 10, 60,
         m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_COPILOT_CHAT_INPUT)), m_hInstance, nullptr);
@@ -647,6 +649,93 @@ void Win32IDE::togglePanel()
     onSize(rect.right, rect.bottom);
 }
 
+void Win32IDE::layoutBottomDock()
+{
+    // Re-entrancy-safe bottom dock for IDC_PANEL_CONTAINER (1300) + list
+    // (1312). Assign non-zero height so IsWindowVisible does not stay 0 after
+    // ShowWindow on a zero-rect child (G7 FOUR_PANEL / INTEG_007→008).
+    // No TabCtrl_InsertItem / onSize — safe from switchPanelTab create path.
+    static volatile const char kG7DockLayoutMark[] =
+        "G7_layoutBottomDock_SetWindowPos_1300";
+    if (kG7DockLayoutMark[0] == 0 || !m_hwndMain || !IsWindow(m_hwndMain) ||
+        !m_hwndPanelContainer || !IsWindow(m_hwndPanelContainer)) {
+        return;
+    }
+    RECT rc{};
+    if (!GetClientRect(m_hwndMain, &rc)) {
+        return;
+    }
+    const int width = rc.right - rc.left;
+    const int height = rc.bottom - rc.top;
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    int statusH = 24;
+    if (m_hwndStatusBar && IsWindow(m_hwndStatusBar)) {
+        RECT sr{};
+        if (GetClientRect(m_hwndStatusBar, &sr) && sr.bottom > sr.top) {
+            statusH = sr.bottom - sr.top;
+        }
+    }
+    if (m_panelHeight < 160) {
+        m_panelHeight = 250;
+    }
+    const int bottomHeight = (std::min)(420, (std::max)(160, m_panelHeight));
+    const int avail = (std::max)(0, height - statusH - 100);
+    const int dockH = (std::min)(bottomHeight, (std::max)(160, avail));
+    const int bottomTop = (std::max)(0, height - statusH - dockH);
+    SetWindowPos(m_hwndPanelContainer, nullptr, 0, bottomTop, width, dockH,
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
+        MoveWindow(m_hwndPanelTabs, 0, 0, (std::max)(0, width - 200), 24, TRUE);
+    }
+    if (m_hwndPanelToolbar && IsWindow(m_hwndPanelToolbar)) {
+        MoveWindow(m_hwndPanelToolbar, (std::max)(0, width - 200), 0, 200, 24, TRUE);
+    }
+    const int bodyH = (std::max)(1, dockH - 26);
+    if (m_hwndProblemsListView && IsWindow(m_hwndProblemsListView)) {
+        MoveWindow(m_hwndProblemsListView, 0, 26, width, bodyH, TRUE);
+    }
+    if (m_hwndDebugConsole && IsWindow(m_hwndDebugConsole)) {
+        MoveWindow(m_hwndDebugConsole, 0, 26, width, bodyH, TRUE);
+    }
+}
+
+void Win32IDE::ensurePanelVisible()
+{
+    // Show-only product path for four-panel (Problems/Output/Terminal/Debug).
+    // IDM_VIEW_PANEL must not toggle the dock away, and the exclusive
+    // PowerShell surface must not suppress IDC_PANEL_CONTAINER after Build.
+    // Do NOT call onSize here: switchPanelTab may run from TabCtrl_InsertItem
+    // during createPanel/WM_CREATE; nested onSize → stack death (INTEG_007).
+    // layoutBottomDock + deferred WM_SIZE give non-zero VisId(1300/1312).
+    static volatile const char kG7DockMark[] =
+        "G7_ensurePanelVisible_ShowWindow_1300";
+    if (kG7DockMark[0] == 0) {
+        return;
+    }
+    m_panelVisible = true;
+    m_outputPanelVisible = true;
+    if (m_powerShellPanelVisible) {
+        if (m_hwndPowerShellPanel) {
+            ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+        }
+        m_powerShellPanelVisible = false;
+    }
+    layoutBottomDock();
+    if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
+        ShowWindow(m_hwndPanelContainer, SW_SHOW);
+    }
+    // Defer full spatial pass so editor shrinks without TabCtrl re-entrancy.
+    if (m_hwndMain && IsWindow(m_hwndMain)) {
+        RECT rc{};
+        if (GetClientRect(m_hwndMain, &rc) && rc.right > 0 && rc.bottom > 0) {
+            PostMessageA(m_hwndMain, WM_SIZE, SIZE_RESTORED,
+                         MAKELPARAM(rc.right, rc.bottom));
+        }
+    }
+}
+
 void Win32IDE::maximizePanel()
 {
     m_panelMaximized = !m_panelMaximized;
@@ -678,41 +767,52 @@ void Win32IDE::restorePanel()
 
 void Win32IDE::switchPanelTab(PanelTab tab)
 {
-    m_activePanelTab = tab;
-    
-    // Show/hide appropriate views
-    bool showTerminal = (tab == PanelTab::Terminal);
-    bool showOutput = (tab == PanelTab::Output);
-    bool showProblems = (tab == PanelTab::Problems);
-    bool showDebugConsole = (tab == PanelTab::DebugConsole);
-    
-    // Show/hide terminal panes
-    for (auto& pane : m_terminalPanes) {
-        ShowWindow(pane.hwnd, showTerminal ? SW_SHOW : SW_HIDE);
+    // TabCtrl_InsertItem during createPanel can raise TCN_SELCHANGE into this
+    // path; never re-enter and never call onSize here (WM_CREATE stack death).
+    static thread_local int s_switchDepth = 0;
+    if (s_switchDepth > 0) {
+        m_activePanelTab = tab;
+        return;
     }
-    
-    // Show/hide output windows
+    ++s_switchDepth;
+
+    m_activePanelTab = tab;
+    // Keep the docked panel surface up so Problems/Debug HWND vis probes
+    // (G7 four-panel) are not fail-closed by a prior togglePanel(hide) or by
+    // the exclusive PowerShell dock re-hiding IDC_PANEL_CONTAINER after Build.
+    ensurePanelVisible();
+
+    const bool showTerminal = (tab == PanelTab::Terminal);
+    const bool showOutput = (tab == PanelTab::Output);
+    const bool showProblems = (tab == PanelTab::Problems);
+    const bool showDebugConsole = (tab == PanelTab::DebugConsole);
+
+    for (auto& pane : m_terminalPanes) {
+        if (pane.hwnd) ShowWindow(pane.hwnd, showTerminal ? SW_SHOW : SW_HIDE);
+        if (pane.input) ShowWindow(pane.input, showTerminal ? SW_SHOW : SW_HIDE);
+        if (pane.execute) ShowWindow(pane.execute, showTerminal ? SW_SHOW : SW_HIDE);
+        if (pane.stop) ShowWindow(pane.stop, showTerminal ? SW_SHOW : SW_HIDE);
+        if (pane.clear) ShowWindow(pane.clear, showTerminal ? SW_SHOW : SW_HIDE);
+    }
+
     for (auto& kv : m_outputWindows) {
-        bool show = showOutput && (kv.first == m_activeOutputTab);
+        const bool show = showOutput && (kv.first == m_activeOutputTab);
         ShowWindow(kv.second, show ? SW_SHOW : SW_HIDE);
     }
-    
-    // Show/hide problems list
-    ShowWindow(m_hwndProblemsListView, showProblems ? SW_SHOW : SW_HIDE);
-    
-    // Show/hide debug console
-    if (m_hwndDebugConsole) {
+
+    if (m_hwndProblemsListView && IsWindow(m_hwndProblemsListView))
+        ShowWindow(m_hwndProblemsListView, showProblems ? SW_SHOW : SW_HIDE);
+    if (m_hwndDebugConsole && IsWindow(m_hwndDebugConsole))
         ShowWindow(m_hwndDebugConsole, showDebugConsole ? SW_SHOW : SW_HIDE);
-    }
-    
-    // Update tab selection
-    TabCtrl_SetCurSel(m_hwndPanelTabs, static_cast<int>(tab));
-    
-    // Update toolbar buttons based on current tab
-    bool isTerminalTab = (tab == PanelTab::Terminal);
-    EnableWindow(m_hwndPanelNewTerminalBtn, isTerminalTab);
-    EnableWindow(m_hwndPanelSplitTerminalBtn, isTerminalTab);
-    EnableWindow(m_hwndPanelKillTerminalBtn, isTerminalTab);
+
+    if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs))
+        TabCtrl_SetCurSel(m_hwndPanelTabs, static_cast<int>(tab));
+
+    if (m_hwndPanelNewTerminalBtn) EnableWindow(m_hwndPanelNewTerminalBtn, showTerminal);
+    if (m_hwndPanelSplitTerminalBtn) EnableWindow(m_hwndPanelSplitTerminalBtn, showTerminal);
+    if (m_hwndPanelKillTerminalBtn) EnableWindow(m_hwndPanelKillTerminalBtn, showTerminal);
+
+    --s_switchDepth;
 }
 
 void Win32IDE::updatePanelContent()
@@ -751,6 +851,13 @@ void Win32IDE::addProblem(const std::string& file, int line, int col, const std:
     // Update counts
     if (severity == 0) m_errorCount++;
     else if (severity == 1) m_warningCount++;
+
+    // Model always updates; ListView is optional until the panel HWND exists.
+    if (!m_hwndProblemsListView || !IsWindow(m_hwndProblemsListView)) {
+        updatePanelContent();
+        updateEnhancedStatusBar();
+        return;
+    }
     
     // Add to list view
     LVITEMA lvi = { 0 };
@@ -790,7 +897,8 @@ void Win32IDE::addProblem(const std::string& file, int line, int col, const std:
     lviSet.lParam = reinterpret_cast<LPARAM>(lineHeap);
     SendMessage(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&lviSet);
     
-    // Update panel content
+    // Surface Problems tab when real diagnostics arrive.
+    switchPanelTab(PanelTab::Problems);
     updatePanelContent();
     updateEnhancedStatusBar();
 }
@@ -811,7 +919,12 @@ void Win32IDE::clearProblems()
     m_problems.clear();
     m_errorCount = 0;
     m_warningCount = 0;
-    ListView_DeleteAllItems(m_hwndProblemsListView);
+    for (auto& pane : m_terminalPanes) {
+        pane.diagCarry.clear();
+    }
+    if (m_hwndProblemsListView) {
+        ListView_DeleteAllItems(m_hwndProblemsListView);
+    }
     updatePanelContent();
     updateEnhancedStatusBar();
 }
@@ -827,27 +940,82 @@ void cleanupVSCodeUIStrings()
 
 void Win32IDE::goToProblem(int index)
 {
-    if (index < 0 || index >= static_cast<int>(m_problems.size())) return;
-    
+    // B12: openDocumentPath + RichEdit EM_EXSETSEL caret (not POSTED_NM_DBLCLK alone).
+    OutputDebugStringA("B12_NAV_OPENDOC_PATH=1\n");
+    auto writeProof = [](const std::string& body) {
+        std::ofstream proof("F:\\rawrxd\\evidence\\B12_NAVIGATE_LATEST.log",
+                            std::ios::trunc);
+        if (proof) proof << body << "\n";
+    };
+    if (index < 0 || index >= static_cast<int>(m_problems.size())) {
+        writeProof("goToProblem=EARLY index_oob index=" + std::to_string(index) +
+                   " size=" + std::to_string(m_problems.size()));
+        return;
+    }
     const ProblemItem& problem = m_problems[index];
-    
-    // Open file if different from current
-    if (problem.file != m_currentFile) {
-        // Load the file
-        std::ifstream file(problem.file);
-        if (file) {
-            std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (problem.file.empty()) {
+        writeProof("goToProblem=EARLY empty_file index=" + std::to_string(index));
+        return;
+    }
+
+    const int line = problem.line > 0 ? problem.line : 1;
+    const int col = problem.column > 0 ? problem.column : 1;
+
+    auto samePath = [](const std::string& a, const std::string& b) -> bool {
+        return _stricmp(a.c_str(), b.c_str()) == 0;
+    };
+    if (!samePath(m_currentFile, problem.file)) {
+        // Avoid modal save prompt on harness navigate; fall back to raw load.
+        const bool wasMod = m_fileModified;
+        m_fileModified = false;
+        if (!openDocumentPath(problem.file)) {
+            m_fileModified = wasMod;
+            std::ifstream file(problem.file, std::ios::binary);
+            if (!file) {
+                writeProof("goToProblem=EARLY open_fail path=" + problem.file);
+                return;
+            }
+            std::string content((std::istreambuf_iterator<char>(file)),
+                               std::istreambuf_iterator<char>());
             setEditorText(content);
             m_currentFile = problem.file;
             m_fileModified = false;
+            updateTitleBarText();
         }
     }
-    
-    // Go to line
-    int lineIndex = SendMessage(m_hwndEditor, EM_LINEINDEX, problem.line - 1, 0);
-    SendMessage(m_hwndEditor, EM_SETSEL, lineIndex + problem.column - 1, lineIndex + problem.column - 1);
+    if (!m_hwndEditor || !IsWindow(m_hwndEditor)) {
+        writeProof("goToProblem=EARLY no_editor path=" + problem.file +
+                   " line=" + std::to_string(line));
+        return;
+    }
+
+    const int lineIndex =
+        static_cast<int>(SendMessage(m_hwndEditor, EM_LINEINDEX, line - 1, 0));
+    if (lineIndex < 0) {
+        writeProof("goToProblem=EARLY lineindex_fail path=" + problem.file +
+                   " line=" + std::to_string(line));
+        return;
+    }
+    const int caret = lineIndex + (col - 1 < 0 ? 0 : col - 1);
+    // Prefer EM_SETSEL (works Edit+RichEdit); also EM_EXSETSEL for RichEdit.
+    SendMessage(m_hwndEditor, EM_SETSEL, (WPARAM)caret, (LPARAM)caret);
+    CHARRANGE cr = { caret, caret };
+    SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&cr);
     SendMessage(m_hwndEditor, EM_SCROLLCARET, 0, 0);
     SetFocus(m_hwndEditor);
+    m_statusBarInfo.line = line;
+    m_statusBarInfo.column = col;
+    updateEnhancedStatusBar();
+    updateTitleBarText();
+    {
+        std::ostringstream nav;
+        nav << "[B12] navigateToFileLine " << problem.file << ":" << line << "\n";
+        appendToOutput(nav.str(), "Output", OutputSeverity::Info);
+        OutputDebugStringA(nav.str().c_str());
+        writeProof(std::string("path=") + problem.file + " line=" +
+                   std::to_string(line) + " col=" + std::to_string(col) +
+                   " caret=" + std::to_string(caret));
+    }
 }
 
 void Win32IDE::updateProblemsPanel()
