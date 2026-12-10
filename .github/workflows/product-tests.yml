@@ -32,20 +32,20 @@ jobs:
       - name: Set up MSVC x64 environment
         shell: pwsh
         run: |
-          # Locate vcvars64.bat via vswhere
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-          $msvcBin = Join-Path (Get-Item $vs).Parent.FullName 'VC\Tools\MSVC\*\bin\Hostx64\x64'
-          # Select the highest versioned MSVC toolchain dir
-          $msvcDir = (Get-ChildItem (Join-Path (Get-Item $vs).Parent.FullName 'VC\Tools\MSVC') | Sort-Object Name -Descending | Select-Object -First 1).FullName
-          $linkerDir = Join-Path $msvcDir 'bin\Hostx64\x64'
-          Write-Host "MSVC toolchain: $msvcDir"
+          # Find the latest MSVC toolchain directory (VS 2022 on windows-latest)
+          $msvcDir = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*" | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $msvcDir) {
+            $msvcDir = Get-ChildItem "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\*" | Sort-Object Name -Descending | Select-Object -First 1
+          }
+          if (-not $msvcDir) {
+            throw "MSVC toolchain not found"
+          }
+          $linkerDir = Join-Path $msvcDir.FullName "bin\Hostx64\x64"
+          Write-Host "MSVC toolchain: $($msvcDir.FullName)"
           # Prepend MSVC bin to PATH so cl.exe/link.exe win over llvm-mingw ld.exe
-          echo "MSVC_TOOLCHAIN=$msvcDir" >> $env:GITHUB_ENV
-          echo "LINKER_DIR=$linkerDir" >> $env:GITHUB_ENV
-          echo "VULKAN_SDK=C:\VulkanSDK" >> $env:GITHUB_ENV
           echo "PATH=$linkerDir;C:\VulkanSDK\bin;$env:PATH" >> $env:GITHUB_ENV
+          echo "CC=cl" >> $env:GITHUB_ENV
+          echo "CXX=cl" >> $env:GITHUB_ENV
 
       - name: Configure product-tests preset
         shell: pwsh
