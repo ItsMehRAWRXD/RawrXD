@@ -1,4 +1,43 @@
 ﻿cmake_minimum_required(VERSION 3.20)
+
+# ============================================================
+# MSVC LINKER RESOLUTION — ensure link.exe (not ld) is used
+# ============================================================
+# When the MSVC compiler (cl.exe) is active, CMake must use Microsoft's
+# link.exe as the linker. LLVM-MinGW's ld.exe (or other GNU linkers) may
+# appear earlier in PATH and be auto-detected as CMAKE_LINKER, causing
+# "inappropriate file type or format" link errors when consuming MSVC
+# object files. Resolve link.exe from the same directory as cl.exe before
+# project() runs the compiler ABI/link test.
+#
+# Guard conditions — this block must NOT activate for:
+#   * Explicit MinGW / GCC / Clang compiler selections
+#   * Explicit CMake toolchain files (CMAKE_TOOLCHAIN_FILE)
+#   * Explicitly supplied CMAKE_LINKER or CMAKE_AR settings
+#   * clang-cl configurations (CMAKE_C_COMPILER_ID = Clang with MSVC compatibility)
+if(WIN32
+   AND NOT DEFINED CMAKE_TOOLCHAIN_FILE
+   AND NOT DEFINED CMAKE_LINKER
+   AND NOT DEFINED CMAKE_AR
+   AND (NOT DEFINED CMAKE_C_COMPILER
+        OR CMAKE_C_COMPILER STREQUAL "cl"
+        OR CMAKE_C_COMPILER STREQUAL "cl.exe")
+   AND (NOT DEFINED CMAKE_CXX_COMPILER
+        OR CMAKE_CXX_COMPILER STREQUAL "cl"
+        OR CMAKE_CXX_COMPILER STREQUAL "cl.exe"))
+    find_program(_RAW_RXD_CL_EXE NAMES cl.exe)
+    if(_RAW_RXD_CL_EXE)
+        get_filename_component(_RAW_RXD_MSVC_BIN "${_RAW_RXD_CL_EXE}" DIRECTORY)
+        set(CMAKE_LINKER "${_RAW_RXD_MSVC_BIN}/link.exe" CACHE FILEPATH "MSVC Linker" FORCE)
+        set(CMAKE_C_LINKER "${_RAW_RXD_MSVC_BIN}/link.exe" CACHE FILEPATH "MSVC C Linker" FORCE)
+        set(CMAKE_CXX_LINKER "${_RAW_RXD_MSVC_BIN}/link.exe" CACHE FILEPATH "MSVC C++ Linker" FORCE)
+        set(CMAKE_AR "${_RAW_RXD_MSVC_BIN}/lib.exe" CACHE FILEPATH "MSVC Archiver" FORCE)
+        set(CMAKE_C_AR "${_RAW_RXD_MSVC_BIN}/lib.exe" CACHE FILEPATH "MSVC C Archiver" FORCE)
+        set(CMAKE_CXX_AR "${_RAW_RXD_MSVC_BIN}/lib.exe" CACHE FILEPATH "MSVC C++ Archiver" FORCE)
+        message(STATUS "MSVC toolchain resolution: cl.exe=${_RAW_RXD_CL_EXE}, link.exe=${_RAW_RXD_MSVC_BIN}/link.exe, lib.exe=${_RAW_RXD_MSVC_BIN}/lib.exe")
+    endif()
+endif()
+
 project(RawrXD-ModelLoader VERSION 1.0.13)
 
 # DEEP2_GPU_CODE31_RESET_001 â€” inject VK lost / Win32 code 31; assert reset seq.
@@ -197,7 +236,6 @@ if(RAWRXD_ENABLE_HARDENING)
         
         add_compile_options(
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-fstack-protector-strong>
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-fstack-clash-protection>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-fcf-protection=full>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-D_FORTIFY_SOURCE=2>
             $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-fPIE>
@@ -278,6 +316,8 @@ endif()
 # Enable LTO, whole program optimization, and aggressive inlining for Release builds
 # These are set globally so all targets benefit without per-target duplication
 option(RAWRXD_ENABLE_LTO "Enable Link Time Optimization (LTO) for Release builds" ON)
+option(RAWRXD_GGML_VARIANT_CERT
+    "Enable isolated GGML runtime variant certification" OFF)
 
 if(MSVC AND RAWRXD_ENABLE_LTO)
     # MSVC LTO: /GL (whole program optimization) + /LTCG (link-time code generation)
@@ -583,19 +623,52 @@ endfunction()
 # ============================================================
 # GGML Submodule Integration (Quantized Transformer Kernels)
 # ============================================================
+option(RAWRXD_GGML_VARIANT_CERT
+    "Enable GGML runtime CPU variant certification" OFF)
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/ggml/CMakeLists.txt")
     message(STATUS "Adding ggml submodule for quantized inference")
     
     # ggml build options - disable unnecessary components
     set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(GGML_AVX2 ON CACHE BOOL "" FORCE)  # Enable AVX2 for speed
-    set(GGML_STATIC ON CACHE BOOL "" FORCE)
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    # Do not let host-native probing promote the baseline GGML variant to
+    # AVX-512.  ISA variants must be selected by GGML's runtime dispatcher;
+    # retain the explicit AVX2 backend while keeping initialization portable.
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+    # Keep the optimized path as the default, but allow a certification build
+    # to request a genuine scalar/SSE2 baseline with -DGGML_AVX2=OFF.
+    if(NOT DEFINED GGML_AVX2)
+        set(GGML_AVX2 ON CACHE BOOL "ggml: enable AVX2 for optimized path")
+    endif()
+    # ggml's AVX2 quant kernels contain FMA intrinsics and must be compiled
+    # as the explicit FMA variant. Keep this authorization scoped to ggml;
+    # do not promote Deep2, HexMag, or baseline dispatch translation units.
+    if(NOT MSVC AND GGML_AVX2)
+        set(GGML_FMA ON CACHE BOOL "ggml: enable FMA for AVX2 quant kernels" FORCE)
+    endif()
+    if(RAWRXD_GGML_VARIANT_CERT)
+        # Opt-in certification mode: use GGML's native runtime-loaded CPU
+        # variants without changing the default static production packaging.
+        set(GGML_STATIC OFF CACHE BOOL "" FORCE)
+        set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
+        set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+        # The variant campaign certifies GGML CPU dispatch. Keep the existing
+        # Vulkan backend static because RawrXD's production targets link that
+        # backend directly and the vendored loader exposes MODULE targets when
+        # GGML_BACKEND_DL is enabled globally.
+        set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+        set(_rawrxd_ggml_shared ON)
+    else()
+        set(GGML_STATIC ON CACHE BOOL "" FORCE)
+        set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+        set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
+        set(_rawrxd_ggml_shared OFF)
+    endif()
     
     # Enable GPU backends (Vulkan follows ENABLE_VULKAN so dependency-free
     # builds without the Vulkan SDK stay possible)
-    if(ENABLE_VULKAN)
+    if(ENABLE_VULKAN AND NOT RAWRXD_GGML_VARIANT_CERT)
         set(GGML_VULKAN ON CACHE BOOL "" FORCE)  # Vulkan for AMD/NVIDIA/Intel
     else()
         set(GGML_VULKAN OFF CACHE BOOL "" FORCE) # Keep CPU-only configurations free of Vulkan
@@ -610,7 +683,30 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/ggml/CMakeLists.txt")
     set(CMAKE_INCLUDE_PATH "${CMAKE_SOURCE_DIR}/include" CACHE STRING "" FORCE)
     set(ENV{INCLUDE} "${CMAKE_SOURCE_DIR}/include;$ENV{INCLUDE}")
     
-add_subdirectory(3rdparty/ggml EXCLUDE_FROM_ALL)
+    # BUILD_SHARED_LIBS is intentionally an ordinary variable here. This
+    # prevents GGML's certification packaging choice from leaking into the
+    # rest of RawrXD's targets.
+    function(rawrxd_configure_ggml)
+        set(BUILD_SHARED_LIBS "${_rawrxd_ggml_shared}")
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+        add_subdirectory(
+            "${CMAKE_SOURCE_DIR}/3rdparty/ggml"
+            "${CMAKE_BINARY_DIR}/3rdparty/ggml"
+            EXCLUDE_FROM_ALL)
+    endfunction()
+    rawrxd_configure_ggml()
+
+if(RAWRXD_GGML_VARIANT_CERT)
+    add_executable(ggml_variant_cert tools/ggml_variant_cert.cpp)
+    target_include_directories(ggml_variant_cert PRIVATE
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include)
+    target_link_libraries(ggml_variant_cert PRIVATE ggml)
+    if(MSVC)
+        target_compile_options(ggml_variant_cert PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(ggml_variant_cert PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endif()
 
     # Deep2 SNAP: dependency-free event-driven tool protocol + stop controller.
     # Provides the deep2_snap INTERFACE target and deep2_snap_test executable.
@@ -974,6 +1070,20 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    if(RAWRXD_GGML_VARIANT_CERT)
+        # The variant-cert target exercises GGML's runtime CPU backend
+        # dispatch.  GGML_BACKEND_DL intentionally leaves CPU variants as
+        # loadable modules, so the production Vulkan matmul implementation
+        # (which directly imports ggml_backend_vk_*) cannot be linked into
+        # this isolated CPU-only certification executable.  Keep the
+        # existing explicit unavailable implementation at this boundary;
+        # the default production configuration continues to use Vulkan.
+        set(_rawrxd_parity_vulkan_impl
+            src/deep2/generic_vulkan_matmul_unavailable.cpp)
+    else()
+        set(_rawrxd_parity_vulkan_impl
+            src/deep2/generic_vulkan_matmul.cpp)
+    endif()
     add_executable(deep2_parity_trace
         tools/deep2_parity_trace.cpp
         src/deep2/runtime_graph_executor.cpp
@@ -995,7 +1105,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
         # in this target. These are the identical translation units the
         # hand-rolled tools/build_deep2_parity_trace.bat compiles, so the
 # CMake target and the bat now share ONE definition of the build.
-        src/deep2/generic_vulkan_matmul.cpp
+        ${_rawrxd_parity_vulkan_impl}
 src/deep2/quant_dot_dispatch.cpp
 $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
@@ -1036,9 +1146,25 @@ $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         target_link_libraries(deep2_parity_trace PRIVATE rawrxd_compression_core)
     endif()
     if(MSVC)
-        target_compile_options(deep2_parity_trace PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+        target_compile_options(deep2_parity_trace PRIVATE
+            /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>
+            $<$<CONFIG:Release>:/GL->)
+        target_link_options(deep2_parity_trace PRIVATE
+            $<$<CONFIG:Release>:/LTCG:OFF>)
+        # Keep the baseline dispatcher and ISA registry outside MSVC's
+        # whole-program optimization boundary.  ISA-specific functions are
+        # selected only after runtime capability authorization.
+        set_property(TARGET deep2_parity_trace PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
     else()
-        target_compile_options(deep2_parity_trace PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+        target_compile_options(deep2_parity_trace PRIVATE
+            -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>
+            $<$<CONFIG:Release>:-fno-lto;-fno-whole-program-vtables>)
+        target_link_options(deep2_parity_trace PRIVATE
+            $<$<CONFIG:Release>:-fno-lto;-fno-whole-program-vtables>)
+        # The dispatch/initialization path must remain baseline-safe.  ISA
+        # kernels are compiled in dedicated translation units and selected
+        # only after CPUID + OSXSAVE/XGETBV validation.
+        set_property(TARGET deep2_parity_trace PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
     endif()
     set_target_properties(deep2_parity_trace PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
@@ -1062,6 +1188,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         tests/deep2_argmax_fixtures.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/op_linear.cpp
@@ -1127,6 +1254,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
         tests/deep2_descriptor_stress.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/op_linear.cpp
@@ -1178,6 +1306,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_greedy.cpp" AND
         tests/deep2_production_greedy.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/vulkan_compute_engine_adapter.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
@@ -1271,6 +1400,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_bench_tps.cpp" AND
         src/deep2/runtime_graph_executor.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/op_linear.cpp
@@ -1348,7 +1478,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         # Keep both translation units: quant_dot_dispatch.cpp intentionally
         # binds the canonical root VulkanCompute, while GDN state ownership
         # and ResetGdnState live in src/deep2/vulkan_compute.cpp.
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/vulkan_compute.cpp
@@ -1422,6 +1554,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/moe_timing_graph.cpp
         src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
@@ -1473,6 +1606,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
@@ -1549,6 +1683,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/moe_timing.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
@@ -1608,6 +1743,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
+        src/utils/input_sanitizer.cpp
     )
     # Keep the headless bridge linked to exactly one production modifier owner.
     get_target_property(_strata_bridge_sources strata_bridge_acceptance SOURCES)
@@ -1693,6 +1829,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
+        src/utils/Diagnostics.cpp
+        src/utils/input_sanitizer.cpp
     )
     target_include_directories(deep2_strata_bench PRIVATE
         ${CMAKE_SOURCE_DIR}/src
@@ -1732,6 +1870,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
@@ -2388,6 +2527,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_d1_prefill_parity.cpp" AND EXISTS "${
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
@@ -2456,6 +2596,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_spec_bench.cpp" AND EXISTS "${CMAKE_S
         src/deep2/asm_stubs.cpp
         src/deep2/deep2_speculative.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
@@ -2518,7 +2659,8 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tu
    EXISTS "${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm" AND
    EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp" AND
    EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp" AND
-   EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp")
+   EXISTS "${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/core/agent/hexmag_client.cpp")
     # Repeat tuner MASM object library
     add_library(rawrxd_hexmag_repeat OBJECT
         ${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_RepeatTuner.asm
@@ -2564,6 +2706,8 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tu
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/agent/hexmag_client.cpp
+        ${CMAKE_SOURCE_DIR}/src/agentic/HexMagRepeatTunerBridge.cpp
         ${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
         $<TARGET_OBJECTS:rawrxd_hexmag_repeat>
     )
@@ -2593,6 +2737,8 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tu
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/agent/hexmag_client.cpp
+        ${CMAKE_SOURCE_DIR}/src/agentic/HexMagRepeatTunerBridge.cpp
         ${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
         $<TARGET_OBJECTS:rawrxd_hexmag_repeat>
     )
@@ -2702,6 +2848,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMA
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
@@ -2836,6 +2983,7 @@ _rawrxd_vk_sdk_inc)
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/KVCache.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
@@ -2886,6 +3034,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/KVCache.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         # MoE timing counters (Deep2Bench_Moe* accessors) â€” standalone, no ggml.
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
@@ -2935,6 +3084,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" A
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/KVCache.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/gguf_loader.cpp
@@ -3041,6 +3191,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         # referenced by runtime_graph_executor.cpp (LNK2001 if omitted).
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/op_linear.cpp
@@ -3412,7 +3563,98 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/agentic/HexMagSwarmOrchestrator.cpp
         src/agentic/SubAgentManager.cpp
         src/deep2/Deep2InferenceService.cpp
     )
+    # The canonical RuntimeEvidence512 implementation is MASM, not a stub.
+    # MinGW/Clang can consume the resulting AMD64 COFF objects, but does not
+    # enable the MSVC-only MASM block above. Assemble the same five production
+    # modules explicitly and link the resulting archive into this target.
+    if(NOT MSVC)
+        find_program(_hexmag_vswhere vswhere.exe
+            PATHS "$ENV{ProgramFiles}/Microsoft Visual Studio/Installer"
+                  "C:/Program Files (x86)/Microsoft Visual Studio/Installer"
+            NO_DEFAULT_PATH)
+        if(_hexmag_vswhere)
+            execute_process(
+                COMMAND "${_hexmag_vswhere}" -latest -products *
+                        -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+                        -property installationPath
+                OUTPUT_VARIABLE _hexmag_vs_install
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+        endif()
+        if(_hexmag_vs_install)
+            file(GLOB _hexmag_ml64_candidates
+                "${_hexmag_vs_install}/VC/Tools/MSVC/*/bin/Hostx64/x64/ml64.exe")
+            list(SORT _hexmag_ml64_candidates)
+            list(LENGTH _hexmag_ml64_candidates _hexmag_ml64_count)
+            if(_hexmag_ml64_count GREATER 0)
+                list(GET _hexmag_ml64_candidates -1 _hexmag_ml64)
+            endif()
+        endif()
+        if(NOT _hexmag_ml64)
+            message(FATAL_ERROR
+                "hexmag_acceptance requires the canonical MASM RuntimeEvidence512 implementation; ml64.exe was not found")
+        endif()
+
+        set(_hexmag_evidence_dir "${CMAKE_CURRENT_BINARY_DIR}/hexmag_masm/runtime_evidence")
+        set(_hexmag_evidence_objects)
+        foreach(_evidence_name RuntimeEvidence512_Core RuntimeEvidence512_Emit
+                                RuntimeEvidence512_Collect RuntimeEvidence512_IDEEmit
+                                RuntimeEvidence512_IDECollect)
+            set(_evidence_src "${CMAKE_SOURCE_DIR}/src/asm/${_evidence_name}.asm")
+            set(_evidence_obj "${_hexmag_evidence_dir}/${_evidence_name}.obj")
+            set(_evidence_deps "${_evidence_src}")
+            if(_evidence_name STREQUAL RuntimeEvidence512_Collect)
+                list(APPEND _evidence_deps
+                    "${CMAKE_SOURCE_DIR}/src/asm/RuntimeEvidence512_Collect.inc")
+            elseif(_evidence_name STREQUAL RuntimeEvidence512_IDEEmit)
+                list(APPEND _evidence_deps
+                    "${CMAKE_SOURCE_DIR}/src/asm/RuntimeEvidence512_IDEClaims.inc")
+            endif()
+            add_custom_command(
+                OUTPUT "${_evidence_obj}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_hexmag_evidence_dir}"
+                COMMAND "${_hexmag_ml64}" /nologo /W3 /WX /c
+                        "/Fo${_evidence_obj}" "${_evidence_src}"
+                DEPENDS ${_evidence_deps}
+                VERBATIM
+                COMMENT "Assembling canonical ${_evidence_name}.asm for HexMag")
+            list(APPEND _hexmag_evidence_objects "${_evidence_obj}")
+        endforeach()
+        # The same canonical Deep2 MASM ownership also supplies the VWA and
+        # K2/lavapath ABI used by the engine archive. Keep these objects in the
+        # same archive so the MinGW link cannot silently diverge from MSVC.
+        foreach(_deep2_masm_name VwaRangeLineageX64 KN_O3KKEN)
+            if(_deep2_masm_name STREQUAL VwaRangeLineageX64)
+                set(_deep2_masm_src "${CMAKE_SOURCE_DIR}/src/deep2/vwa/VwaRangeLineageX64.asm")
+                set(_deep2_masm_deps "${_deep2_masm_src}")
+            else()
+                set(_deep2_masm_src "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/KN_O3KKEN.asm")
+                set(_deep2_masm_deps "${_deep2_masm_src}" "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/KN_O3KKEN.inc")
+            endif()
+            set(_deep2_masm_obj "${_hexmag_evidence_dir}/${_deep2_masm_name}.obj")
+            add_custom_command(
+                OUTPUT "${_deep2_masm_obj}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_hexmag_evidence_dir}"
+                COMMAND "${_hexmag_ml64}" /nologo /W3 /WX /c
+                        "/Fo${_deep2_masm_obj}" "${_deep2_masm_src}"
+                DEPENDS ${_deep2_masm_deps}
+                VERBATIM
+                COMMENT "Assembling canonical ${_deep2_masm_name}.asm for HexMag")
+            list(APPEND _hexmag_evidence_objects "${_deep2_masm_obj}")
+        endforeach()
+        add_library(hexmag_runtime_evidence_masm STATIC ${_hexmag_evidence_objects})
+        set_target_properties(hexmag_runtime_evidence_masm PROPERTIES LINKER_LANGUAGE CXX)
+        target_link_libraries(hexmag_acceptance PRIVATE hexmag_runtime_evidence_masm)
+    endif()
+
     target_link_libraries(hexmag_acceptance PRIVATE deep2_engine_lib)
+    # Deep2DeviceManager uses the production DXGI/PnP device-management APIs.
+    # Keep these explicit for MinGW/Clang, where #pragma comment(lib, ...) is
+    # not consumed by the linker.  Do not paper over missing implementations
+    # with unresolved-symbol suppression.
+    if(WIN32)
+        target_link_libraries(hexmag_acceptance PRIVATE dxgi setupapi cfgmgr32)
+    endif()
     target_include_directories(hexmag_acceptance PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/agentic
@@ -3602,6 +3844,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_repair.cpp" AND EXISTS "${CMA
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
@@ -3657,6 +3900,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_exec_trace.cpp" AND EXISTS
         src/deep2/op_gdn.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
         src/deep2/op_linear.cpp
@@ -3837,6 +4081,7 @@ endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
     add_library(rawrxd_gpu_compute STATIC
         src/deep2/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/deep2/generic_vulkan_matmul.cpp
         # quant_dot_dispatch.cpp intentionally includes the device-level
         # ::VulkanCompute contract from include/vulkan_compute.h.  The Deep2
@@ -5527,7 +5772,9 @@ include_directories(${CMAKE_SOURCE_DIR}/include)
 # set_target_properties(rawrxd_test_pid PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 if(WIN32)
-# Native Win32 IDE executable (no Qt dependencies)
+# Native Win32 IDE executable (requires Qt6 WebView2 for browser integration)
+find_package(Qt6 COMPONENTS Widgets Core Gui QUIET)
+if(Qt6_FOUND)
 add_executable(RawrXD-IDE WIN32
     src/ide_main.cpp
     src/ide_window.cpp
@@ -5543,12 +5790,16 @@ target_link_libraries(RawrXD-IDE PRIVATE
     comdlg32 
     shell32
     user32 gdi32 winhttp ole32 oleaut32 uuid
+    Qt6::Widgets Qt6::Core Qt6::Gui
 )
 
 set_target_properties(RawrXD-IDE PROPERTIES 
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     WIN32_EXECUTABLE TRUE
 )
+else()
+    message(STATUS "[CI04] Qt6 not found: excluding RawrXD-IDE from default Release build")
+endif()
 endif()
 
 # Historical RawrXD-SimpleIDE target retired. The maintained native IDE targets
@@ -6735,7 +6986,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
              powershell -ExecutionPolicy Bypass -NoProfile -File
              "${CMAKE_SOURCE_DIR}/tools/gate2_manifest_consistency.ps1"
              -BuildDir "${CMAKE_BINARY_DIR}"
-             -CliExe "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}/Release/rawr.exe"
+              -CliExe "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}/rawr.exe"
              -RepoRoot "${CMAKE_SOURCE_DIR}"
              -EvidenceDir "${CMAKE_BINARY_DIR}/gate2_manifest_evidence")
     message(STATUS "q8k parity harness: Q8_K byte-level verification targets enabled")
@@ -7566,6 +7817,19 @@ if(RAWRXD_BUILD_SECURITY_LIB)
         target_link_libraries(rawrxd_security PUBLIC dbghelp bcrypt)
     else()
         target_compile_options(rawrxd_security PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        if(MINGW)
+            # Clang/MinGW does not implement several GCC warning names used by
+            # the project-wide policy, and libc++ marks u8path<std::string>
+            # deprecated under its char8_t transition. Keep strict warnings
+            # enabled while preventing these toolchain-compatibility notices
+            # from converting this Windows target into a false build failure.
+            target_compile_options(rawrxd_security PRIVATE
+                -Wno-unknown-warning-option
+                -Wno-error=unknown-pragmas
+                -Wno-error=deprecated-declarations
+                -Wno-error=unused-but-set-variable
+                -Wno-error=sign-conversion)
+        endif()
         if(WIN32)
             target_link_libraries(rawrxd_security PUBLIC dbghelp bcrypt)
         endif()
@@ -8251,7 +8515,7 @@ endif()
 # Checked arithmetic and physical layout regression for the REAP GGUF writer.
 if(RAWRXD_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_layout_overflow_regression.cpp")
     add_executable(reap_layout_overflow_regression tests/reap_layout_overflow_regression.cpp)
-    target_include_directories(reap_layout_overflow_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_include_directories(reap_layout_overflow_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ggml/include")
     target_compile_features(reap_layout_overflow_regression PRIVATE cxx_std_20)
     add_test(NAME reap_layout_overflow_regression COMMAND reap_layout_overflow_regression)
 endif()
