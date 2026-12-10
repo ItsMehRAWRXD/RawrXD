@@ -409,7 +409,9 @@ else()
         message(STATUS "    Option 1: vcpkg install zlib:x64-windows")
         message(STATUS "    Option 2: Enable auto-download with -DFETCHCONTENT_ZLIB=ON")
         set(HAVE_ZLIB 0)
-        set(HAVE_COMPRESSION 1)
+        # No zlib provider: RAWRXD_HAVE_ZLIB stays undefined so
+        # compression_core.cpp compiles to an explicit Unsupported backend.
+        set(HAVE_COMPRESSION 0)
     endif()
 endif()
 
