@@ -664,6 +664,7 @@ HexMag_Tuner_Next PROC FRAME
     mov     eax, r13d
     inc     eax
     movsxd  rcx, eax
+    lea     rax, g_Tuner
     mov     QWORD PTR [rax].HX_TUNER_STATE.generation_id, rcx
 
     test    rsi, rsi
