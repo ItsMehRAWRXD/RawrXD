@@ -932,8 +932,14 @@ static bool LedgerTestsPassed(const AgentSession& s);
 // Approval policy (mutations require explicit env opt-in)
 // ---------------------------------------------------------------------------
 static bool ApproveMutation(const std::string& tool, const json& /*args*/) {
-    const char* env = std::getenv("RAWRXD_TOOLS_APPROVE_MUTATIONS");
-    const bool env_ok = env && std::string(env) == "YES";
+    // Canonical opt-in. RAWRXD_GUI_APPROVE_MUTATIONS=YES is accepted as an
+    // alias (same boundary: explicit YES only) so GUI and CLI share one gate.
+    auto envYes = [](const char* name) -> bool {
+        const char* env = std::getenv(name);
+        return env && std::string(env) == "YES";
+    };
+    const bool env_ok = envYes("RAWRXD_TOOLS_APPROVE_MUTATIONS") ||
+                        envYes("RAWRXD_GUI_APPROVE_MUTATIONS");
     if (!env_ok && !g_explicit_mutation_approval) return false;
     // External/network tools are never auto-approved, even with the env var.
     return tool != "runInTerminal" || env_ok || g_explicit_mutation_approval;
@@ -1630,7 +1636,12 @@ static int CmdRun(const std::vector<std::string>& args) {
                 result = deep2CompleteFn(messages, g_run_max_tokens);
             } else if (g_router) {
                 CliTrace("CmdRun:router-chat-sync");
-                result = g_router->ChatSync(messages, BuildToolDefinitions());
+                // Ask mode is plain conversation.  Sending the tool schema
+                // here makes otherwise valid local models (for example
+                // Gemma) reject the request before inference because they do
+                // not advertise Ollama tool support.
+                result = g_router->ChatSync(
+                    messages, mode == AgentMode::Ask ? json::array() : BuildToolDefinitions());
             } else {
                 result = InferenceResult::Error("No inference backend available");
             }
@@ -1850,7 +1861,8 @@ static int CmdRun(const std::vector<std::string>& args) {
                 // the first tool call.
                 result = deep2CompleteFn(messages, g_run_max_tokens);
             } else if (g_router) {
-                result = g_router->ChatSync(messages, BuildToolDefinitions());
+                result = g_router->ChatSync(
+                    messages, mode == AgentMode::Ask ? json::array() : BuildToolDefinitions());
             } else {
                 result = InferenceResult::Error("No inference backend available");
             }
@@ -1887,7 +1899,8 @@ static int CmdRun(const std::vector<std::string>& args) {
                 if (deep2CompleteFn) {
                     result = deep2CompleteFn(messages, g_run_max_tokens);
                 } else if (g_router) {
-                    result = g_router->ChatSync(messages, BuildToolDefinitions());
+                    result = g_router->ChatSync(
+                        messages, mode == AgentMode::Ask ? json::array() : BuildToolDefinitions());
                 } else {
                     result = InferenceResult::Error("No inference backend available");
                 }
@@ -2142,7 +2155,8 @@ static int CmdRun(const std::vector<std::string>& args) {
                 // Use in-process Deep2Engine directly — no HTTP router needed.
                 result = deep2CompleteFn(messages, g_run_max_tokens);
             } else if (g_router) {
-                result = g_router->ChatSync(messages, BuildToolDefinitions());
+                result = g_router->ChatSync(
+                    messages, mode == AgentMode::Ask ? json::array() : BuildToolDefinitions());
             } else {
                 result = InferenceResult::Error("No inference backend available");
             }

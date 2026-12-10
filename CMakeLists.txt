@@ -1715,9 +1715,6 @@ message(STATUS "profiler gate: Vulkan_FOUND=${Vulkan_FOUND} vulkan_include='${_r
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_token_profiler.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
     add_executable(deep2_token_profiler
         tools/deep2_token_profiler.cpp
-        src/streaming_gguf_loader.cpp
-        src/gguf_loader.cpp
-        src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp
     )
@@ -1854,9 +1851,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_bench_tps.cpp" AND
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
-        src/streaming_gguf_loader.cpp
-        src/gguf_loader.cpp
-        src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
         src/utils/input_sanitizer.cpp
     )
@@ -2914,7 +2908,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
         # Cloud API client (Qt-free, WinHTTP native)
-        src/cloud_api_client.cpp
         src/universal_model_router.cpp
     )
     target_include_directories(deep2_agentic_loop PRIVATE
@@ -3034,7 +3027,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_repair.cpp" AND EXISTS "${CMA
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
-        src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
         src/utils/input_sanitizer.cpp
         src/utils/Diagnostics.cpp
@@ -3296,7 +3288,10 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SO
     # management", "genuinely missing kernel" and "never called" is what
     # prevents implementing ~150 methods blind.
     # ------------------------------------------------------------------------
-    if(EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp)
+    option(RAWRXD_BUILD_DEEP2_ENGINE
+        "Build the experimental Deep2 engine and link it into dependent targets"
+        OFF)
+    if(RAWRXD_BUILD_DEEP2_ENGINE AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp)
         # ------------------------------------------------------------------------
         # ENGINE_RECOVERY: the subsystems above were only ever compiled as a link
         # inventory, so their out-of-class implementations were never wired in.
@@ -3810,13 +3805,11 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         # Dedicated GhostText Ollama requests must use the shared WinHTTP
         # client while remaining independent of the chat inference lane.
         src/backend/ollama_client.cpp
-        src/cloud_api_client.cpp
         # Lifecycle methods declared in Win32IDE.h but defined in their own
         # translation unit (createWindow/showWindow/runMessageLoop/onSize/
         # editor surface/Ollama bridge + the WindowProc dispatch chain).
         src/win32app/Win32IDE_lifecycle.cpp
         src/win32app/TransparentRenderer.cpp
-        src/gguf_loader.cpp
         # Concrete IGGUFLoader implementation + the CPU inference engine
         # executor: both are referenced from Win32IDE.h's members but their
         # definitions live in separate translation units.
@@ -3843,6 +3836,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         target_include_directories(RawrXD-Win32IDE-Native PRIVATE
             "${_chat_route_generated_dir}"
             ${CMAKE_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/src/deep2
             ${CMAKE_SOURCE_DIR}/src/win32app
             ${CMAKE_SOURCE_DIR}/src/utils
             ${CMAKE_SOURCE_DIR}/include

@@ -11,6 +11,10 @@
 #ifndef IDC_DOC_TABS
 #define IDC_DOC_TABS 1030
 #endif
+// Pointer-free tab activate for external harness (T08 buffer sync).
+#ifndef kRawrxdActivateDocTab
+#define kRawrxdActivateDocTab (WM_APP + 111)
+#endif
 #ifndef DOC_TAB_HEIGHT
 #define DOC_TAB_HEIGHT 26
 #endif
@@ -216,10 +220,11 @@ inline constexpr UINT kRawrxdPowerShellUiUpdate = WM_APP + 108;
 // threads.  Own their payload and marshal it through the main window before
 // touching the terminal or Problems controls.
 struct TerminalUiUpdate {
-    enum class Kind { Output, Error };
+    enum class Kind { Output, Error, Finished };
     Kind kind = Kind::Output;
     int paneId = -1;
     std::string text;
+    int exitCode = 0;
 };
 
 inline constexpr UINT kRawrxdTerminalUiUpdate = WM_APP + 110;
@@ -450,6 +455,8 @@ private:
     void updateTitleBarText();
     void updateEditorBreadcrumb();
     std::string extractLeafName(const std::string& path) const;
+    // Reject leaf-only / illegal names (e.g. "t8 01 doc") that cannot open.
+    bool isOpenableDocumentPath(const std::string& path) const;
     void setCurrentDirectoryFromFile(const std::string& filePath);
     void createEditor(HWND hwnd);
     void createTerminal(HWND hwnd);
@@ -477,6 +484,7 @@ private:
     void saveIdeSession();
     void loadIdeSession();
     void persistActiveDocumentBuffer();
+    void reclaimDocumentTabControlId();
     // File safety runs on the main window's WM_TIMER dispatch. It detects an
     // on-disk change without replacing dirty editor content and periodically
     // snapshots unsaved buffers so a crash can recover them on the next start.
@@ -523,6 +531,10 @@ private:
                                std::function<void(const std::string&, bool, bool)> callback,
                                uint64_t* assignedGeneration = nullptr);
     void stopInference();
+    // Join a cancelled (generation==0) inference worker. Stop aborts WinHTTP
+    // and clears admission immediately; the join closes the lifetime gap before
+    // COMCTL discovery flush or Request B admission (T05 CRASH_B).
+    void drainCancelledInferenceWorker();
     void setInferenceConfig(const InferenceConfig& config);
     InferenceConfig getInferenceConfig() const;
     std::string buildChatPrompt(const std::string& userMessage);
@@ -746,6 +758,7 @@ private:
     void removeDocumentTab(int index);
     void switchDocumentTab(int index);
     void updateDocumentTabs();
+    void closeDocumentTab(int index);
     int findDocumentTab(const std::string& path) const;
     void loadEditorSession();
     void saveEditorSession();
@@ -1075,12 +1088,18 @@ private:
 
     // Document tabs (VS Code style). m_openDocuments holds the file path of every
     // open editor buffer; an empty entry is the scratch "Untitled" buffer.
+    static constexpr size_t kMaxOpenDocuments = 1000;
     HWND m_hwndDocTabs = nullptr;
+    bool m_updatingDocumentTabs = false;
     struct DocumentBuffer {
         std::string path;
         std::string label;
         std::string text;
         bool modified = false;
+        int selStart = 0;
+        int selEnd = 0;
+        int firstVisibleLine = 0;
+        bool hasViewState = false;
     };
     std::vector<std::string> m_openDocuments;
     std::vector<DocumentBuffer> m_documentBuffers;
@@ -1128,6 +1147,7 @@ private:
     bool m_fileSafetyPromptActive = false;
     bool m_fileSafetyTimerArmed = false;
     bool m_fileSafetyAutosaveInProgress = false;
+    bool m_pendingSessionEditorMaterialize = false;
     
     // Menu command system
     std::map<int, std::string> m_commandDescriptions;
@@ -1632,6 +1652,7 @@ private:
     void restoreClosedChatSession();
     void checkpointActiveChat(const std::string& reason);
     void rollbackActiveChat();
+    bool saveChatLog(const std::string& requestedPath = {});
     ChatSessionState* activeChatSession();
     
     // Debugger Execution Control

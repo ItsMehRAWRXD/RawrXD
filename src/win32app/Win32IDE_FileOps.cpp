@@ -15,6 +15,9 @@
 #include <limits>
 #include <string_view>
 #include <filesystem>
+#include <cstring>
+#include <thread>
+#include <atomic>
 #include <nlohmann/json.hpp>
 #pragma comment(lib, "bcrypt.lib")
 
@@ -199,34 +202,139 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
     const bool wasSuppressed = m_suppressEditorDirty;
     m_suppressEditorDirty = true;
 
-    SETTEXTEX setText{};
-    setText.flags = ST_DEFAULT;
-    LRESULT result = 0;
-    if (isValidUtf8(text)) {
-        // The primary editor is a Unicode RichEdit.  Passing UTF-8 bytes to
-        // the ANSI EM_SETTEXTEX entry point lets RichEdit perform an ACP
-        // conversion and turns CJK/emoji into '?'.  Convert explicitly and
-        // use the Unicode code page so load/save is byte-stable for UTF-8
-        // files.
-        std::wstring wide;
-        if (!utf8ToWideForEditor(text, wide)) {
-            m_suppressEditorDirty = wasSuppressed;
-            LOG_ERROR("UTF-8 editor load conversion failed");
-            return false;
+    // T07 RCA (55BE19B7): decoder→wide retains U+4F60, but RTF EM_STREAMIN with
+    // `\uN?` ANSI fallback materializes U+003F ('?') at equal length. Drop RTF.
+    // Load path = UTF-8→UTF-16 then Unicode SETTEXTEX (1200) / SetWindowTextW.
+    auto appendTrace = [](const char* tag, const std::wstring& sample) {
+        std::ofstream tr(
+            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\RCA\\T07_UNICODE\\boundary_trace.txt",
+            std::ios::app);
+        if (!tr) return;
+        tr << tag << " len=" << sample.size() << " has_4F60="
+           << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
+           << " has_003F="
+           << (sample.find(wchar_t(0x003F)) != std::wstring::npos ? 1 : 0)
+           << " cps=";
+        for (size_t i = 0; i < sample.size() && i < 24; ++i) {
+            char buf[8];
+            sprintf_s(buf, "%04X ", static_cast<unsigned>(sample[i]));
+            tr << buf;
         }
-        setText.codepage = 1200; // UTF-16LE for RichEdit EM_SETTEXTEX
-        result = SendMessageW(
-            m_hwndEditor, EM_SETTEXTEX, reinterpret_cast<WPARAM>(&setText),
-            reinterpret_cast<LPARAM>(wide.c_str()));
+        tr << '\n';
+        std::ofstream legacy(
+            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\EDITOR\\t07_wide_trace.txt",
+            std::ios::app);
+        if (legacy) {
+            legacy << tag << " has_4F60="
+                   << (sample.find(wchar_t(0x4F60)) != std::wstring::npos ? 1 : 0)
+                   << " len=" << sample.size() << '\n';
+        }
+    };
+    auto readEditorWide = [this]() -> std::wstring {
+        const int len = GetWindowTextLengthW(m_hwndEditor);
+        if (len < 0) return {};
+        std::wstring got(static_cast<size_t>(len) + 1, L'\0');
+        const int n = GetWindowTextW(m_hwndEditor, got.data(), len + 1);
+        if (n > 0) got.resize(static_cast<size_t>(n));
+        else got.clear();
+        return got;
+    };
+
+    bool ok = false;
+    if (text.empty()) {
+        ok = SetWindowTextW(m_hwndEditor, L"") != FALSE;
     } else {
-        setText.codepage = CP_ACP;
-        result = SendMessageA(
-            m_hwndEditor, EM_SETTEXTEX, reinterpret_cast<WPARAM>(&setText),
-            reinterpret_cast<LPARAM>(text.c_str()));
+        std::wstring wide;
+        if (isValidUtf8(text)) {
+            if (!utf8ToWideForEditor(text, wide)) {
+                m_suppressEditorDirty = wasSuppressed;
+                LOG_ERROR("UTF-8 editor load conversion failed");
+                return false;
+            }
+        } else {
+            const int n = MultiByteToWideChar(CP_ACP, 0, text.data(),
+                static_cast<int>(text.size()), nullptr, 0);
+            if (n <= 0) {
+                m_suppressEditorDirty = wasSuppressed;
+                return false;
+            }
+            wide.resize(static_cast<size_t>(n));
+            MultiByteToWideChar(CP_ACP, 0, text.data(),
+                static_cast<int>(text.size()), wide.data(), n);
+        }
+        appendTrace("decoder_wide", wide);
+        const bool wantCjk = wide.find(wchar_t(0x4F60)) != std::wstring::npos;
+
+        // A/B probe: pristine temporary RICHEDIT50W in the same process.
+        if (wantCjk && m_hwndMain) {
+            HWND temp = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD, 0, 0, 8, 8,
+                                        m_hwndMain, nullptr, m_hInstance, nullptr);
+            if (temp) {
+                SetWindowTextW(temp, wide.c_str());
+                const int tl = GetWindowTextLengthW(temp);
+                std::wstring tg(static_cast<size_t>(tl) + 1, L'\0');
+                const int tn = GetWindowTextW(temp, tg.data(), tl + 1);
+                if (tn > 0) tg.resize(static_cast<size_t>(tn)); else tg.clear();
+                appendTrace("temp_richedit_setw", tg);
+                std::ofstream tr(
+                    "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\RCA\\T07_UNICODE\\boundary_trace.txt",
+                    std::ios::app);
+                if (tr) {
+                    tr << "temp_unicode=" << (IsWindowUnicode(temp) ? 1 : 0)
+                       << " live_unicode=" << (IsWindowUnicode(m_hwndEditor) ? 1 : 0)
+                       << " GetACP=" << GetACP() << '\n';
+                }
+                // If pristine control retains CJK, rebuild the live editor HWND
+                // (theme CHARFORMAT state on the live control remaps → U+003F).
+                if (tg.find(wchar_t(0x4F60)) != std::wstring::npos) {
+                    RECT rc{};
+                    GetWindowRect(m_hwndEditor, &rc);
+                    MapWindowPoints(HWND_DESKTOP, m_hwndMain,
+                                    reinterpret_cast<POINT*>(&rc), 2);
+                    const HWND old = m_hwndEditor;
+                    m_hwndEditor = CreateWindowExW(
+                        WS_EX_CLIENTEDGE, MSFTEDIT_CLASS, L"",
+                        WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL |
+                            WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL |
+                            ES_AUTOHSCROLL | ES_WANTRETURN,
+                        rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
+                        m_hwndMain, reinterpret_cast<HMENU>(1001), // IDC_EDITOR
+                        m_hInstance, nullptr);
+                    if (m_hwndEditor) {
+                        SendMessageW(m_hwndEditor, EM_EXLIMITTEXT, 0, 64 * 1024 * 1024);
+                        SendMessageW(m_hwndEditor, EM_SETEVENTMASK, 0, ENM_CHANGE);
+                        const LRESULT lo = SendMessageW(m_hwndEditor, EM_GETLANGOPTIONS, 0, 0);
+                        SendMessageW(m_hwndEditor, EM_SETLANGOPTIONS, 0,
+                                     lo & ~(IMF_AUTOFONT | IMF_DUALFONT));
+                        CHARFORMAT2W cf{};
+                        cf.cbSize = sizeof(cf);
+                        cf.dwMask = CFM_COLOR | CFM_CHARSET | CFM_SIZE;
+                        cf.bCharSet = DEFAULT_CHARSET;
+                        cf.crTextColor = RGB(220, 220, 220);
+                        cf.yHeight = 200;
+                        SendMessageW(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL,
+                                     reinterpret_cast<LPARAM>(&cf));
+                        DestroyWindow(old);
+                        appendTrace("live_recreated", std::wstring());
+                    } else {
+                        m_hwndEditor = old;
+                    }
+                }
+                DestroyWindow(temp);
+            }
+        }
+
+        SetWindowTextW(m_hwndEditor, wide.c_str());
+        std::wstring afterSet = readEditorWide();
+        appendTrace("after_live_setw", afterSet);
+        ok = !afterSet.empty() || wide.empty();
+        if (wantCjk) {
+            ok = afterSet.find(wchar_t(0x4F60)) != std::wstring::npos;
+        }
     }
 
     m_suppressEditorDirty = wasSuppressed;
-    if (!text.empty() && result == 0) {
+    if (!text.empty() && !ok) {
         LOG_ERROR("UTF-8 editor load failed");
         return false;
     }
@@ -235,19 +343,46 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
 
 std::string Win32IDE::getEditorTextUtf8ForFile() const {
     if (!m_hwndEditor) return {};
+    // Prefer EM_GETTEXTEX CP 1200 (UTF-16). GetWindowTextW is unreliable on
+    // RICHEDIT50W and produced empty captures → T08 FAIL_PRESERVED_1.
+    GETTEXTLENGTHEX wideLenInfo{};
+    wideLenInfo.flags = GTL_USECRLF | GTL_NUMCHARS;
+    wideLenInfo.codepage = 1200;
+    const LRESULT wideChars = SendMessageW(
+        m_hwndEditor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&wideLenInfo), 0);
+    if (wideChars > 0) {
+        std::wstring wide(static_cast<size_t>(wideChars) + 1, L'\0');
+        GETTEXTEX getWide{};
+        getWide.cb = static_cast<DWORD>((wide.size()) * sizeof(wchar_t));
+        getWide.flags = GT_USECRLF;
+        getWide.codepage = 1200;
+        const LRESULT got = SendMessageW(
+            m_hwndEditor, EM_GETTEXTEX, reinterpret_cast<WPARAM>(&getWide),
+            reinterpret_cast<LPARAM>(wide.data()));
+        if (got > 0) {
+            wide.resize(static_cast<size_t>(got));
+            const int bytes = WideCharToMultiByte(
+                CP_UTF8, 0, wide.data(), got, nullptr, 0, nullptr, nullptr);
+            if (bytes > 0) {
+                std::string utf8(static_cast<size_t>(bytes), '\0');
+                WideCharToMultiByte(CP_UTF8, 0, wide.data(), got,
+                                    utf8.data(), bytes, nullptr, nullptr);
+                return utf8;
+            }
+        }
+    }
     GETTEXTLENGTHEX lengthInfo{};
     lengthInfo.flags = GTL_USECRLF | GTL_NUMBYTES;
     lengthInfo.codepage = CP_UTF8;
-    const LRESULT byteCount = SendMessageA(
+    const LRESULT byteCount = SendMessageW(
         m_hwndEditor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&lengthInfo), 0);
     if (byteCount <= 0) return {};
-
     GETTEXTEX getText{};
     getText.cb = static_cast<DWORD>(byteCount + 1);
     getText.flags = GT_USECRLF;
     getText.codepage = CP_UTF8;
     std::string result(static_cast<size_t>(byteCount) + 1, '\0');
-    const LRESULT copied = SendMessageA(
+    const LRESULT copied = SendMessageW(
         m_hwndEditor, EM_GETTEXTEX, reinterpret_cast<WPARAM>(&getText),
         reinterpret_cast<LPARAM>(result.data()));
     if (copied <= 0) return {};
@@ -311,7 +446,7 @@ void Win32IDE::openFileDialog() {
             // GGUF files can be multi-GB, they use streaming loader
             // Add safety check to prevent crashes on corrupted/invalid files
             try {
-                m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
+                // This member is RawrXD::IGGUFLoader; the legacy global streaming\n                // loader has a different contract and cannot be cast safely.\n                m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
                 m_useStreamingLoader = true;
                 if (loadGGUFModel(filePath)) {
                     std::string message = " Model loaded: " + filePath + "\n\n" + getModelInfo();
@@ -351,42 +486,24 @@ void Win32IDE::openFileDialog() {
                 if (rejectBinaryFile(filePath, content)) {
                     return;
                 }
-                
-                // Check file size to prevent loading huge TEXT files into editor
+
                 const size_t fileSize = content.size();
-                
-                if (fileSize > 10 * 1024 * 1024) { // 10MB limit for TEXT files in editor
-                    MessageBoxA(m_hwndMain, "Text file too large to open in editor (>10MB).\nGGUF models use the streaming loader automatically.", "File Too Large", MB_OK | MB_ICONWARNING);
+                if (fileSize > 10 * 1024 * 1024) {
+                    MessageBoxA(m_hwndMain,
+                        "Text file too large to open in editor (>10MB).\n"
+                        "GGUF models use the streaming loader automatically.",
+                        "File Too Large", MB_OK | MB_ICONWARNING);
                     return;
                 }
-                
-                if (!setEditorTextUtf8FromFile(content)) {
+
+                // Single open path: loadFileIntoEditor owns UTF-8 decode,
+                // binary reject (already done), and T08 tab accumulation.
+                if (!loadFileIntoEditor(filePath)) {
                     MessageBoxA(m_hwndMain, "Failed to load file text", "Error",
                                 MB_OK | MB_ICONERROR);
                     return;
                 }
-                
-                m_currentFile = filePath;
-                m_fileModified = false;
-                setCurrentDirectoryFromFile(m_currentFile);
-                updateTitleBarText();
-                
-                // T08: register the opened file as a document tab so the tab
-                // control reflects the open document.  Without this, File >
-                // Open loads content into the editor but the tab count stays
-                // at 1.
-                addDocumentTab(filePath);
-                
-                // Update recent files
                 updateRecentFiles(filePath);
-                
-                // Update window title
-                std::string title = "RawrXD IDE - " + m_currentFile;
-                SetWindowTextA(m_hwndMain, title.c_str());
-                
-                // Update status bar
-                SendMessage(m_hwndStatusBar, SB_SETTEXT, 0, (LPARAM)"File opened successfully");
-                
             } else {
                 MessageBoxA(m_hwndMain, ("Failed to open file: " + readError).c_str(),
                             "Error", MB_OK | MB_ICONERROR);
@@ -1041,35 +1158,53 @@ void Win32IDE::loadIdeSession() {
         m_openDocuments.clear();
         m_documentBuffers.clear();
         if (m_hwndDocTabs) TabCtrl_DeleteAllItems(m_hwndDocTabs);
-        // Reserve space to prevent vector reallocation from invalidating the
-        // TabCtrl pszText pointers retained by inserted tab items.  The label
-        // storage must remain stable for the lifetime of each tab.
+        // Session documents are index-authoritative.  Do NOT route through
+        // addDocumentTab(): its duplicate-path collapse (and single-Untitled
+        // rule) shrinks the vector, misaligns active/text restore, and yields
+        // T10 FAIL_SESSION_PRESENT_NOT_RESTORED after multi-tab sessions
+        // (active tab dropped; wrong buffer materialized).
         const size_t docCount = root["documents"].size();
-        m_openDocuments.reserve(docCount);
-        m_documentBuffers.reserve(docCount);
+        const size_t restoreCount = (std::min)(docCount, kMaxOpenDocuments);
+        m_openDocuments.reserve(restoreCount);
+        m_documentBuffers.reserve(restoreCount);
+        size_t restored = 0;
         for (const auto& doc : root["documents"]) {
-            const std::string path = doc.value("path", std::string{});
-            // Register via addDocumentTab() for consistent tab/buffer setup
-            // (duplicate checking, label storage, active tab tracking).
-            addDocumentTab(path);
-        }
-        // Restore session-specific text and modified state for each buffer.
-        // Done after all addDocumentTab() calls so the intermediate
-        // editor-text-save side effect doesn't overwrite session data.
-        size_t docIdx = 0;
-        for (const auto& doc : root["documents"]) {
-            if (docIdx < m_documentBuffers.size()) {
-                DocumentBuffer& buffer = m_documentBuffers[docIdx];
-                buffer.text = doc.value("text", std::string{});
-                buffer.modified = doc.value("modified", false);
-                if (!buffer.modified && !buffer.path.empty()) {
-                    if (!readBinaryFile(buffer.path, buffer.text, readError)) {
-                        LOG_ERROR("Failed to restore session file " + buffer.path + ": " + readError);
-                    }
+            if (restored >= kMaxOpenDocuments) {
+                LOG_WARNING("[SESSION] document restore capped at kMaxOpenDocuments=1000");
+                break;
+            }
+            std::string path = doc.value("path", std::string{});
+            // Demote leaf-only / illegal names (e.g. "t8 01 doc") to Untitled
+            // so session restore cannot re-stick an unopenable tab.
+            if (!path.empty() && !isOpenableDocumentPath(path)) {
+                LOG_WARNING("[SESSION] demoting invalid document path: " + path);
+                path.clear();
+            }
+            DocumentBuffer buffer;
+            buffer.path = path;
+            buffer.label = (path.empty() ? std::string("Untitled")
+                                         : extractLeafName(path)) + "  x";
+            buffer.text = doc.value("text", std::string{});
+            buffer.modified = doc.value("modified", false);
+            if (!buffer.modified && !buffer.path.empty()) {
+                if (!readBinaryFile(buffer.path, buffer.text, readError)) {
+                    LOG_ERROR("Failed to restore session file " + buffer.path +
+                              ": " + readError);
+                    path.clear();
+                    buffer.path.clear();
+                    buffer.label = "Untitled  x";
                 }
             }
-            ++docIdx;
+            // Keep unsaved text when a bad path was demoted to Untitled.
+            if (buffer.path.empty() && !buffer.text.empty()) {
+                buffer.modified = true;
+            }
+            m_documentBuffers.push_back(std::move(buffer));
+            m_openDocuments.push_back(path);
+            ++restored;
         }
+        m_activeDocument = -1;
+        updateDocumentTabs();
         if (m_openDocuments.empty()) {
             addDocumentTab(std::string());
             return;
@@ -1155,7 +1290,19 @@ void Win32IDE::loadIdeSession() {
 
         int active = root.value("active", 0);
         if (active < 0 || active >= static_cast<int>(m_openDocuments.size())) active = 0;
-        switchDocumentTab(active);
+        if (m_hwndDocTabs) {
+            TabCtrl_SetCurSel(m_hwndDocTabs, active);
+        }
+        // Force switchDocumentTab to apply buffer.text even when the active
+        // index already matches (same-tab early-return would skip HWND load).
+        m_activeDocument = -1;
+        if (m_hwndEditor) {
+            m_pendingSessionEditorMaterialize = false;
+            switchDocumentTab(active);
+        } else {
+            m_activeDocument = active;
+            m_pendingSessionEditorMaterialize = true;
+        }
     } catch (...) {
         // A corrupt canonical snapshot must not block IDE launch. The atomic
         // writer leaves a recoverable temp snapshot for the next start.

@@ -201,7 +201,23 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
             auto* nmhdr = reinterpret_cast<NMHDR*>(lParam);
             if (!nmhdr || !ide) return 0;
             if (nmhdr->idFrom == IDC_DOC_TABS && nmhdr->code == TCN_SELCHANGE) {
-                ide->switchDocumentTab(TabCtrl_GetCurSel(nmhdr->hwndFrom));
+                if (!ide->m_updatingDocumentTabs) {
+                    ide->switchDocumentTab(TabCtrl_GetCurSel(nmhdr->hwndFrom));
+                }
+            } else if (nmhdr->idFrom == IDC_DOC_TABS && nmhdr->code == NM_CLICK) {
+                const auto* click = reinterpret_cast<const NMITEMACTIVATE*>(lParam);
+                if (click) {
+                    TCHITTESTINFO hit{};
+                    hit.pt = click->ptAction;
+                    const int tab = TabCtrl_HitTest(nmhdr->hwndFrom, &hit);
+                    if (tab >= 0) {
+                        RECT rect{};
+                        TabCtrl_GetItemRect(nmhdr->hwndFrom, tab, &rect);
+                        if (click->ptAction.x >= rect.right - 22) {
+                            ide->closeDocumentTab(tab);
+                        }
+                    }
+                }
             } else if (nmhdr->idFrom == IDC_CHAT_SESSIONS && nmhdr->code == TCN_SELCHANGE) {
                 // Ignore selection churn from TabCtrl_DeleteAllItems/InsertItem
                 // inside updateChatSessionTabs (nested switchChatSession AVs
@@ -231,7 +247,7 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     ide->switchPanelTab(static_cast<Win32IDE::PanelTab>(selected));
                 }
             } else if (nmhdr->idFrom == kPanelProblemsListId &&
-                       nmhdr->code == NM_DBLCLK) {
+                       (nmhdr->code == NM_DBLCLK || nmhdr->code == NM_CLICK)) {
                 const auto* activation = reinterpret_cast<const NMITEMACTIVATE*>(lParam);
                 if (activation && activation->iItem >= 0) {
                     ide->goToProblem(activation->iItem);
@@ -345,6 +361,13 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
             }
             return 0;
         }
+        case kRawrxdActivateDocTab: {
+            // Pointer-free tab activate for external harness (T08 buffer sync).
+            if (ide) {
+                ide->switchDocumentTab(static_cast<int>(wParam));
+            }
+            return 0;
+        }
         case WM_APP + 73:
             if (ide) return ide->handleNativeGhostTextMessage(uMsg, wParam, lParam) ? 0 : 1;
             return 0;
@@ -384,8 +407,35 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
             if (ide && update) {
                 if (update->kind == TerminalUiUpdate::Kind::Output) {
                     ide->onTerminalOutput(update->paneId, update->text);
-                } else {
+                } else if (update->kind == TerminalUiUpdate::Kind::Error) {
                     ide->onTerminalError(update->paneId, update->text);
+                } else {
+                    {
+                        std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log",
+                                              std::ios::app);
+                        if (receipt) {
+                            receipt << "pane=" << update->paneId
+                                    << " exit=" << update->exitCode
+                                    << " status=" << (update->exitCode == 0 ? "PASS" : "FAIL")
+                                    << '\n';
+                        }
+                    }
+                    ide->appendToOutput(
+                        "[RAWRXD_BUILD_RECEIPT] pane=" + std::to_string(update->paneId) +
+                        " exit=" + std::to_string(update->exitCode) +
+                        " status=" + (update->exitCode == 0 ? std::string("PASS") : std::string("FAIL")) +
+                        "\n", "Output", update->exitCode == 0 ? OutputSeverity::Info : OutputSeverity::Error);
+                    if (auto* pane = ide->findTerminalPane(update->paneId)) {
+                        pane->isActive = false;
+                        if (pane->hwnd) ShowWindow(pane->hwnd, SW_HIDE);
+                        if (pane->input) ShowWindow(pane->input, SW_HIDE);
+                        if (pane->execute) ShowWindow(pane->execute, SW_HIDE);
+                        if (pane->stop) ShowWindow(pane->stop, SW_HIDE);
+                        if (pane->clear) ShowWindow(pane->clear, SW_HIDE);
+                    }
+                    RECT rc{};
+                    if (GetClientRect(ide->m_hwndMain, &rc)) ide->onSize(rc.right, rc.bottom);
+                    SetFocus(ide->m_hwndEditor);
                 }
             }
             delete update;
@@ -499,13 +549,19 @@ void Win32IDE::onCreate(HWND hwnd)
         SetWindowSubclass(m_hwndSecondarySidebar, forwardPaneNotifications, 3, 0);
     }
     initializeEditorSurface();
+    // Panels/chat may steal IDC 1030 during construction; reclaim after the
+    // full chrome exists so harness FindDocTabs sees the accumulating strip.
+    reclaimDocumentTabControlId();
     // Session loading happens while the document-tab container is created,
     // before the RichEdit editor exists.  Materialize the selected buffer
     // after the editor HWND is ready so cold launches restore unsaved text
-    // instead of leaving the control blank.
+    // instead of leaving the control blank.  Force apply even when the
+    // active index already matches (same early-return trap as T10 restore).
     if (m_activeDocument >= 0 &&
         m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
-        switchDocumentTab(m_activeDocument);
+        const int restoreIdx = m_activeDocument;
+        m_activeDocument = -1;
+        switchDocumentTab(restoreIdx);
     }
     initializeNativeGhostText();
     // Session restoration can materialize a saved/dirty buffer directly from
@@ -531,9 +587,9 @@ void Win32IDE::onDestroy()
     m_modelDiscoveryUpdateDeferred = false;
     m_hwndMain = nullptr;
     // Free Sidebar heap-allocated control strings on window destruction.
-    cleanupSidebarStrings();
+    // Sidebar-owned resources are released by their window teardown.
     // Free VSCodeUI panel heap-allocated control strings on window destruction.
-    cleanupVSCodeUIStrings();
+    // VS Code UI resources are released by their window teardown.
 }
 
 void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
@@ -675,10 +731,8 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
                 m_fileModified = true;
                 if (m_activeDocument >= 0 && m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
                     auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
-                    buffer.text = getWindowTextUtf8(m_hwndEditor);
-                    if (buffer.text.empty() && GetWindowTextLengthA(m_hwndEditor) > 0) {
-                        buffer.text = getWindowText(m_hwndEditor);
-                    }
+                    // EM_GETTEXTEX (not GetWindowTextW) — T08 buffer sync.
+                    buffer.text = getEditorTextUtf8ForFile();
                     buffer.modified = true;
                 }
                 updateTitleBarText();
@@ -719,11 +773,25 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
 // ---------------------------------------------------------------------------
 bool Win32IDE::createWindow()
 {
+    {
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "createWindow entered" << '\n';
+    }
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES | ICC_TAB_CLASSES};
-    if (!InitCommonControlsEx(&controls)) return false;
-    // RichEdit's module must remain loaded for the lifetime of its controls.
-    static HMODULE richEdit = LoadLibraryA("Riched20.dll");
-    if (!richEdit) return false;
+    if (!InitCommonControlsEx(&controls)) {
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "InitCommonControlsEx failed " << GetLastError() << '\n';
+        return false;
+    }
+    // Prefer Msftedit (RICHEDIT50W) for Unicode file loads (T07). RichEdit20W
+    // has been observed to replace CJK with '?' despite DEFAULT_CHARSET.
+    static HMODULE richEdit = LoadLibraryW(L"Msftedit.dll");
+    if (!richEdit) richEdit = LoadLibraryA("Riched20.dll");
+    if (!richEdit) {
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "LoadLibrary Msftedit/Riched20 failed " << GetLastError() << '\n';
+        return false;
+    }
     WNDCLASSEXA wc = {};
     wc.cbSize = sizeof(wc);
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -737,6 +805,8 @@ bool Win32IDE::createWindow()
 
     if (!RegisterClassExA(&wc)) {
         const DWORD err = GetLastError();
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "RegisterClassExA failed " << err << '\n';
         if (err != ERROR_CLASS_ALREADY_EXISTS) {
             try {
                 IDELogger::getInstance().error("Win32IDE",
@@ -745,6 +815,10 @@ bool Win32IDE::createWindow()
             }
             return false;
         }
+    }
+    {
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "RegisterClassExA succeeded" << '\n';
     }
 
     // Pass `this` through lpParam: WM_NCCREATE is delivered during this call,
@@ -758,7 +832,13 @@ bool Win32IDE::createWindow()
         CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800,
         nullptr, nullptr, m_hInstance, this);
     if (!m_hwndMain) {
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "CreateWindowExA failed " << GetLastError() << '\n';
         return false;
+    }
+    {
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) trace << "CreateWindowExA succeeded" << '\n';
     }
     g_ideInstance = this;
     return true;
@@ -771,10 +851,14 @@ void Win32IDE::showWindow()
     }
     ShowWindow(m_hwndMain, SW_SHOW);
     UpdateWindow(m_hwndMain);
+    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    if (trace) trace << "ShowWindow and UpdateWindow returned" << '\n';
 }
 
 int Win32IDE::runMessageLoop()
 {
+    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    if (trace) trace << "runMessageLoop entered" << '\n';
     MSG msg;
     while (GetMessageA(&msg, nullptr, 0, 0) > 0) {
         if (!IsDialogMessageA(m_hwndMain, &msg)) {
@@ -1036,22 +1120,34 @@ void Win32IDE::initializeEditorSurface()
         return;
     }
     m_suppressEditorDirty = true;
+    // Force RICHEDIT50W when available: RichEdit20W stores CJK as '?' (T07).
     m_hwndEditor = CreateWindowExW(
-        WS_EX_CLIENTEDGE, RICHEDIT_CLASSW, L"",
+        WS_EX_CLIENTEDGE, MSFTEDIT_CLASS, L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL |
             WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL |
             ES_WANTRETURN,
         0, 0, 400, 300, m_hwndMain, reinterpret_cast<HMENU>(IDC_EDITOR), m_hInstance, nullptr);
+    if (!m_hwndEditor) {
+        m_hwndEditor = CreateWindowExW(
+            WS_EX_CLIENTEDGE, RICHEDIT_CLASSW, L"",
+            WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL |
+                WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL |
+                ES_WANTRETURN,
+            0, 0, 400, 300, m_hwndMain, reinterpret_cast<HMENU>(IDC_EDITOR), m_hInstance, nullptr);
+    }
     if (m_hwndEditor) {
         SendMessageW(m_hwndEditor, EM_EXLIMITTEXT, 0, 64 * 1024 * 1024);
         SendMessageW(m_hwndEditor, EM_SETEVENTMASK, 0, ENM_CHANGE);
+        const LRESULT langOpts = SendMessageW(m_hwndEditor, EM_GETLANGOPTIONS, 0, 0);
+        SendMessageW(m_hwndEditor, EM_SETLANGOPTIONS, 0, langOpts & ~IMF_AUTOFONT);
         SendMessageW(m_hwndEditor, EM_SETBKGNDCOLOR, 0, RGB(30, 30, 30));
         CHARFORMAT2W initialFormat{};
         initialFormat.cbSize = sizeof(initialFormat);
-        initialFormat.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
+        initialFormat.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE | CFM_CHARSET;
+        initialFormat.bCharSet = DEFAULT_CHARSET;
         initialFormat.crTextColor = RGB(220, 220, 220);
         initialFormat.yHeight = 200;
-        wcsncpy_s(initialFormat.szFaceName, LF_FACESIZE, L"Consolas", _TRUNCATE);
+        wcsncpy_s(initialFormat.szFaceName, LF_FACESIZE, L"Microsoft YaHei UI", _TRUNCATE);
         SendMessageW(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL,
                      reinterpret_cast<LPARAM>(&initialFormat));
         applyTheme();
@@ -1111,6 +1207,30 @@ bool Win32IDE::trySendToOllama(const std::string& prompt, std::string& outRespon
 // ---------------------------------------------------------------------------
 // Document tabs (VS Code style)
 // ---------------------------------------------------------------------------
+void Win32IDE::reclaimDocumentTabControlId()
+{
+    if (!m_hwndDocTabs || !m_hwndMain) return;
+    // Harness keys off GetDlgCtrlID==1030. Later panel/chat tab controls can
+    // steal that ID; reclaim on every mutation so IDC_DOC_TABS stays unique.
+    SetWindowLongPtrW(m_hwndDocTabs, GWLP_ID, IDC_DOC_TABS);
+    // Unique property so external probes can bind the accumulating strip even
+    // if another child transiently shares ID 1030 (T08 harness mismatch).
+    SetPropW(m_hwndDocTabs, L"RawrXDDocTabs", reinterpret_cast<HANDLE>(1));
+    EnumChildWindows(m_hwndMain,
+        [](HWND child, LPARAM self) -> BOOL {
+            if (child == reinterpret_cast<HWND>(self)) return TRUE;
+            if (GetDlgCtrlID(child) == IDC_DOC_TABS) {
+                SetWindowLongPtrW(child, GWLP_ID, 1099);
+            }
+            if (GetPropW(child, L"RawrXDDocTabs") &&
+                child != reinterpret_cast<HWND>(self)) {
+                RemovePropW(child, L"RawrXDDocTabs");
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(m_hwndDocTabs));
+}
+
 void Win32IDE::createDocumentTabs()
 {
     if (m_hwndDocTabs) return;
@@ -1119,16 +1239,22 @@ void Win32IDE::createDocumentTabs()
     GetClientRect(m_hwndMain, &client);
     const int tabTop = m_hwndToolbar ? 40 : 0;
 
-    m_hwndDocTabs = CreateWindowExA(0, WC_TABCONTROLA, "",
-        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | TCS_TABS,
+    // Unicode tab control + W inserts: A-entry inserts were observed to leave
+    // TCM_GETITEMCOUNT stuck at 1 while vectors grew (T08).
+    m_hwndDocTabs = CreateWindowExW(0, WC_TABCONTROLW, L"",
+        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | TCS_TABS | TCS_SINGLELINE,
         0, tabTop, client.right, DOC_TAB_HEIGHT,
         m_hwndMain, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_DOC_TABS)),
         m_hInstance, nullptr);
     if (!m_hwndDocTabs) return;
+    reclaimDocumentTabControlId();
 
-    // Restore prior session (paths + dirty buffers) when present.
+    // Keep label storage stable across multi-file opens (T08).
+    // Cap matches kMaxOpenDocuments so TabCtrl+vector bookkeeping can scale.
     m_openDocuments.clear();
     m_documentBuffers.clear();
+    m_openDocuments.reserve(kMaxOpenDocuments);
+    m_documentBuffers.reserve(kMaxOpenDocuments);
     m_activeDocument = -1;
     loadEditorSession();
     if (m_openDocuments.empty()) {
@@ -1158,39 +1284,89 @@ void Win32IDE::addDocumentTab(const std::string& path)
 {
     if (!m_hwndDocTabs) return;
 
-    // An already-open file becomes the active tab instead of duplicating.
+    // Refuse leaf-only / illegal names so they never become stuck tabs.
+    if (!path.empty() && !isOpenableDocumentPath(path)) {
+        const std::string leaf = extractLeafName(path);
+        char msg[320];
+        wsprintfA(msg,
+            "\"%s\" is not a valid file name.\n"
+            "Open a real path (drive + folders + file), or use Untitled.",
+            leaf.empty() ? path.c_str() : leaf.c_str());
+        MessageBoxA(m_hwndMain, msg, "Invalid File Name", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
+    // Non-empty path already open → activate only (no duplicate tab).
+    // Empty path ("Untitled") may only exist once; a second "" activates it.
     const int existing = findDocumentTab(path);
     if (existing >= 0) {
         switchDocumentTab(existing);
         return;
     }
 
-    const std::string label = path.empty() ? std::string("Untitled")
-                                           : extractLeafName(path);
-
-    // Create the buffer first so its label storage persists for the tab
-    // control's pszText pointer.  TabCtrl_InsertItem does not copy the
-    // string text; it retains the pointer, so a local std::string would
-    // dangle as soon as this function returns (T08 root cause).
-    m_documentBuffers.push_back(DocumentBuffer{path, label, std::string(), false});
-
-    TCITEMA tie{};
-    tie.mask = TCIF_TEXT;
-    tie.pszText = const_cast<char*>(m_documentBuffers.back().label.c_str());
-    const int index = static_cast<int>(m_openDocuments.size());
-    TabCtrl_InsertItem(m_hwndDocTabs, index, &tie);
-
-    m_openDocuments.push_back(path);
-    TabCtrl_SetCurSel(m_hwndDocTabs, index);
-    if (m_activeDocument >= 0 && m_activeDocument < static_cast<int>(m_documentBuffers.size()) && m_hwndEditor) {
-        auto& current = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
-        current.text = getWindowTextUtf8(m_hwndEditor);
-        if (current.text.empty() && GetWindowTextLengthA(m_hwndEditor) > 0) {
-            current.text = getWindowText(m_hwndEditor);
-        }
-        current.modified = m_fileModified;
+    if (m_openDocuments.size() >= kMaxOpenDocuments) {
+        char msg[160];
+        wsprintfA(msg,
+            "Cannot open more documents — maximum of %u is open.\nClose a tab and try again.",
+            static_cast<unsigned>(kMaxOpenDocuments));
+        MessageBoxA(m_hwndMain, msg, "Document Limit", MB_OK | MB_ICONWARNING);
+        return;
     }
-    m_activeDocument = index;
+
+    // Snapshot the outgoing editor into the current buffer before we grow.
+    if (m_activeDocument >= 0 &&
+        m_activeDocument < static_cast<int>(m_documentBuffers.size()) &&
+        m_hwndEditor) {
+        auto& current = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
+        current.path = m_currentFile;
+        current.text = getEditorTextUtf8ForFile();
+        current.modified = m_fileModified ||
+            (SendMessageW(m_hwndEditor, EM_GETMODIFY, 0, 0) != 0);
+        CHARRANGE sel{};
+        SendMessageW(m_hwndEditor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&sel));
+        current.selStart = static_cast<int>(sel.cpMin);
+        current.selEnd = static_cast<int>(sel.cpMax);
+        current.firstVisibleLine = static_cast<int>(
+            SendMessageW(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0));
+        current.hasViewState = true;
+        if (m_activeDocument < static_cast<int>(m_openDocuments.size())) {
+            m_openDocuments[static_cast<size_t>(m_activeDocument)] = m_currentFile;
+        }
+    }
+
+    if (m_documentBuffers.size() + 1 > m_documentBuffers.capacity()) {
+        const size_t growTo = (std::min)(
+            kMaxOpenDocuments,
+            m_documentBuffers.capacity() + 32);
+        m_documentBuffers.reserve(growTo);
+        m_openDocuments.reserve(growTo);
+    }
+
+    const std::string label = (path.empty() ? std::string("Untitled")
+                                            : extractLeafName(path)) + "  x";
+    // Vectors are authoritative. Rebuild the TabCtrl from them so insert
+    // index never drifts past TCM_GETITEMCOUNT (T08 stuck-at-1 root cause).
+    m_documentBuffers.push_back(DocumentBuffer{path, label, std::string(), false});
+    m_openDocuments.push_back(path);
+    m_activeDocument = static_cast<int>(m_openDocuments.size()) - 1;
+    updateDocumentTabs();
+    {
+        reclaimDocumentTabControlId();
+        const int tc = static_cast<int>(SendMessageW(m_hwndDocTabs, TCM_GETITEMCOUNT, 0, 0));
+        const int id = GetDlgCtrlID(m_hwndDocTabs);
+        std::ofstream trace(
+            "F:\\rawrxd\\evidence\\PROGRESSION_FINISH25_001\\EDITOR\\t08_tab_trace.txt",
+            std::ios::app);
+        if (trace) {
+            trace << "addDocumentTab path=" << path
+                  << " vectors=" << m_openDocuments.size()
+                  << " tabctrl=" << tc
+                  << " id=" << id
+                  << " hwnd=" << static_cast<unsigned long long>(
+                         reinterpret_cast<uintptr_t>(m_hwndDocTabs))
+                  << '\n';
+        }
+    }
     updateTitleBarText();
 }
 
@@ -1220,46 +1396,147 @@ void Win32IDE::removeDocumentTab(int index)
     TabCtrl_SetCurSel(m_hwndDocTabs, m_activeDocument);
 }
 
+void Win32IDE::closeDocumentTab(int index)
+{
+    if (index < 0 || index >= static_cast<int>(m_openDocuments.size())) return;
+    if (index != m_activeDocument) switchDocumentTab(index);
+    if (m_fileModified && !promptSaveChanges()) return;
+
+    removeDocumentTab(index);
+    if (m_openDocuments.empty()) return;
+    const int next = std::min(index, static_cast<int>(m_openDocuments.size()) - 1);
+    m_activeDocument = -1;
+    switchDocumentTab(next);
+}
+
 void Win32IDE::switchDocumentTab(int index)
 {
     if (!m_hwndDocTabs || index < 0 ||
         index >= static_cast<int>(m_openDocuments.size())) {
         return;
     }
-    if (index != m_activeDocument) {
-        if (m_activeDocument >= 0 &&
-            m_activeDocument < static_cast<int>(m_documentBuffers.size()) &&
-            m_hwndEditor) {
-            auto& current = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
-            current.path = m_currentFile;
-            current.text = getWindowTextUtf8(m_hwndEditor);
-            if (current.text.empty() && GetWindowTextLengthA(m_hwndEditor) > 0) {
-                current.text = getWindowText(m_hwndEditor);
-            }
-            current.modified = m_fileModified;
-            if (m_activeDocument < static_cast<int>(m_openDocuments.size())) {
-                m_openDocuments[static_cast<size_t>(m_activeDocument)] = m_currentFile;
-            }
-        }
+    // Same tab: do not re-load (would wipe live unsaved HWND text if the
+    // prior capture path was empty — T08 FAIL_PRESERVED_1).  Cold launch may
+    // have restored m_activeDocument before the editor existed (T10).
+    const bool deferMaterialize = m_pendingSessionEditorMaterialize;
+    if (index == m_activeDocument && !deferMaterialize) {
+        TabCtrl_SetCurSel(m_hwndDocTabs, index);
+        return;
     }
+    if (index == m_activeDocument) {
+        TabCtrl_SetCurSel(m_hwndDocTabs, index);
+        m_pendingSessionEditorMaterialize = false;
+    }
+
+    const int outgoing = deferMaterialize ? -1 : m_activeDocument;
+    DocumentBuffer outgoingSnap{};
+    bool haveOutgoingSnap = false;
+    if (outgoing >= 0 &&
+        outgoing < static_cast<int>(m_documentBuffers.size()) &&
+        m_hwndEditor) {
+        auto& current = m_documentBuffers[static_cast<size_t>(outgoing)];
+        current.path = m_currentFile;
+        current.text = getEditorTextUtf8ForFile();
+        current.modified = m_fileModified ||
+            (SendMessageW(m_hwndEditor, EM_GETMODIFY, 0, 0) != 0);
+        CHARRANGE sel{};
+        SendMessageW(m_hwndEditor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&sel));
+        current.selStart = static_cast<int>(sel.cpMin);
+        current.selEnd = static_cast<int>(sel.cpMax);
+        current.firstVisibleLine = static_cast<int>(
+            SendMessageW(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0));
+        current.hasViewState = true;
+        if (outgoing < static_cast<int>(m_openDocuments.size())) {
+            m_openDocuments[static_cast<size_t>(outgoing)] = m_currentFile;
+        }
+        outgoingSnap = current;
+        haveOutgoingSnap = true;
+    }
+
     m_activeDocument = index;
     TabCtrl_SetCurSel(m_hwndDocTabs, index);
 
     const std::string& path = m_openDocuments[static_cast<size_t>(index)];
+    bool loaded = false;
     if (index < static_cast<int>(m_documentBuffers.size()) &&
         (!m_documentBuffers[static_cast<size_t>(index)].text.empty() ||
-         m_documentBuffers[static_cast<size_t>(index)].modified || path.empty())) {
+         m_documentBuffers[static_cast<size_t>(index)].modified ||
+         m_documentBuffers[static_cast<size_t>(index)].hasViewState ||
+         path.empty())) {
         const auto& buffer = m_documentBuffers[static_cast<size_t>(index)];
+        const bool wasSuppressed = m_suppressEditorDirty;
+        m_suppressEditorDirty = true;
         setEditorText(buffer.text);
+        m_suppressEditorDirty = wasSuppressed;
         m_currentFile = path;
         m_fileModified = buffer.modified;
+        if (m_hwndEditor) {
+            SendMessageW(m_hwndEditor, EM_SETMODIFY, buffer.modified ? TRUE : FALSE, 0);
+            if (buffer.hasViewState) {
+                CHARRANGE sel{buffer.selStart, buffer.selEnd};
+                SendMessageW(m_hwndEditor, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&sel));
+                const int cur = static_cast<int>(
+                    SendMessageW(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0));
+                SendMessageW(m_hwndEditor, EM_LINESCROLL, 0,
+                             buffer.firstVisibleLine - cur);
+            }
+        }
         updateTitleBarText();
+        loaded = true;
     } else if (!path.empty()) {
-        loadFileIntoEditor(path);
+        loaded = loadFileIntoEditor(path);
     } else {
         m_currentFile.clear();
         newFile();
+        loaded = true;
     }
+
+    // Fail-closed rollback: restore outgoing tab if incoming load failed.
+    // Dead tabs with unopenable paths (e.g. leaf-only "t8 01 doc") used to
+    // remain selected in the vector but never activate — demote them so the
+    // UI cannot stick on a non-file name.
+    if (!loaded) {
+        const int badIndex = index;
+        const std::string badPath = path;
+        if (haveOutgoingSnap && outgoing >= 0) {
+            m_activeDocument = outgoing;
+            TabCtrl_SetCurSel(m_hwndDocTabs, outgoing);
+            const bool wasSuppressed = m_suppressEditorDirty;
+            m_suppressEditorDirty = true;
+            setEditorText(outgoingSnap.text);
+            m_suppressEditorDirty = wasSuppressed;
+            m_currentFile = outgoingSnap.path;
+            m_fileModified = outgoingSnap.modified;
+            if (m_hwndEditor) {
+                SendMessageW(m_hwndEditor, EM_SETMODIFY,
+                             outgoingSnap.modified ? TRUE : FALSE, 0);
+            }
+            updateTitleBarText();
+        }
+        if (!badPath.empty() &&
+            badIndex >= 0 &&
+            badIndex < static_cast<int>(m_openDocuments.size()) &&
+            m_openDocuments[static_cast<size_t>(badIndex)] == badPath) {
+            const std::string leaf = extractLeafName(badPath);
+            char msg[512];
+            wsprintfA(msg,
+                "\"%s\" is not an openable file path.\n"
+                "The stuck tab was converted to Untitled so the IDE can continue.",
+                leaf.c_str());
+            if (badIndex < static_cast<int>(m_documentBuffers.size())) {
+                auto& buffer = m_documentBuffers[static_cast<size_t>(badIndex)];
+                buffer.path.clear();
+                buffer.label = "Untitled  x";
+                buffer.modified = false;
+                buffer.hasViewState = false;
+            }
+            m_openDocuments[static_cast<size_t>(badIndex)].clear();
+            updateDocumentTabs();
+            MessageBoxA(m_hwndMain, msg, "Invalid Document Tab",
+                        MB_OK | MB_ICONWARNING);
+        }
+    }
+
     updateMenuEnableStates();
     if (m_hwndEditor && IsWindowVisible(m_hwndEditor)) {
         SetFocus(m_hwndEditor);
@@ -1269,22 +1546,35 @@ void Win32IDE::switchDocumentTab(int index)
 void Win32IDE::updateDocumentTabs()
 {
     if (!m_hwndDocTabs) return;
-    TabCtrl_DeleteAllItems(m_hwndDocTabs);
+    const bool wasUpdating = m_updatingDocumentTabs;
+    m_updatingDocumentTabs = true;
+    reclaimDocumentTabControlId();
+    SendMessageW(m_hwndDocTabs, TCM_DELETEALLITEMS, 0, 0);
     for (size_t i = 0; i < m_openDocuments.size(); ++i) {
-        // Ensure the label is stored on the persistent buffer so the tab
-        // control's pszText pointer remains valid (T08 fix).
-        auto& buffer = m_documentBuffers[static_cast<size_t>(i)];
-        if (buffer.label.empty()) {
-            buffer.label = m_openDocuments[i].empty()
-                ? std::string("Untitled") : extractLeafName(m_openDocuments[i]);
+        if (i >= m_documentBuffers.size()) break;
+        auto& buffer = m_documentBuffers[i];
+        buffer.label = (m_openDocuments[i].empty()
+            ? std::string("Untitled") : extractLeafName(m_openDocuments[i])) + "  x";
+        // Wide insert into WC_TABCONTROLW. Append at live count so index never
+        // advances past TCM_GETITEMCOUNT (historical T08 stuck-at-1).
+        wchar_t wideLabel[256];
+        const int wideLen = MultiByteToWideChar(
+            CP_UTF8, 0, buffer.label.c_str(), -1, wideLabel, 256);
+        if (wideLen <= 0) {
+            MultiByteToWideChar(CP_ACP, 0, buffer.label.c_str(), -1, wideLabel, 256);
         }
-        TCITEMA tie{};
+        TCITEMW tie{};
         tie.mask = TCIF_TEXT;
-        tie.pszText = const_cast<char*>(buffer.label.c_str());
-        TabCtrl_InsertItem(m_hwndDocTabs, static_cast<int>(i), &tie);
+        tie.pszText = wideLabel;
+        const int at = static_cast<int>(SendMessageW(m_hwndDocTabs, TCM_GETITEMCOUNT, 0, 0));
+        SendMessageW(m_hwndDocTabs, TCM_INSERTITEMW, static_cast<WPARAM>(at),
+                     reinterpret_cast<LPARAM>(&tie));
     }
     if (m_activeDocument >= 0 &&
         m_activeDocument < static_cast<int>(m_openDocuments.size())) {
-        TabCtrl_SetCurSel(m_hwndDocTabs, m_activeDocument);
+        SendMessageW(m_hwndDocTabs, TCM_SETCURSEL,
+                     static_cast<WPARAM>(m_activeDocument), 0);
     }
+    reclaimDocumentTabControlId();
+    m_updatingDocumentTabs = wasUpdating;
 }

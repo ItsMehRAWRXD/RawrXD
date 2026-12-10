@@ -9,11 +9,18 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <fstream>
 #include <vector>
 
 #include "Win32IDE_CommandIDs.h"
 
 namespace {
+
+void buildTrace(const std::string& line)
+{
+    std::ofstream out("F:\\rawrxd\\build_dispatch_trace.log", std::ios::app);
+    if (out) out << line << '\n';
+}
 
 bool isDirectoryPath(const std::string& path)
 {
@@ -72,7 +79,7 @@ std::string configuredBuildDirectory(const std::string& workspaceRoot)
 
     // Prefer the active repair/IDE build over unrelated model-route output.
     static constexpr const char* names[] = {
-        "build_repair_candidate", "build_ide", "build_cmake", "build_modelroute"
+        "build", "build_repair_candidate", "build_ide", "build_cmake", "build_modelroute"
     };
     for (const char* name : names) {
         const std::string candidate = workspaceRoot.empty()
@@ -106,6 +113,59 @@ std::string currentDirectoryPath()
         if (length < buffer.size()) return std::string(buffer.data(), length);
         buffer.resize(static_cast<size_t>(length) + 1, '\0');
     }
+}
+
+std::string encodePowerShellCommand(const std::string& command)
+{
+    const int wideLength = MultiByteToWideChar(CP_UTF8, 0, command.data(),
+        static_cast<int>(command.size()), nullptr, 0);
+    if (wideLength <= 0) return {};
+    std::wstring wide(static_cast<size_t>(wideLength), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, command.data(), static_cast<int>(command.size()),
+        wide.data(), wideLength);
+    const auto* bytes = reinterpret_cast<const unsigned char*>(wide.data());
+    const size_t byteCount = wide.size() * sizeof(wchar_t);
+    static constexpr char alphabet[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string encoded;
+    encoded.reserve(((byteCount + 2) / 3) * 4);
+    for (size_t i = 0; i < byteCount; i += 3) {
+        const uint32_t a = bytes[i];
+        const uint32_t b = (i + 1 < byteCount) ? bytes[i + 1] : 0;
+        const uint32_t c = (i + 2 < byteCount) ? bytes[i + 2] : 0;
+        const uint32_t value = (a << 16) | (b << 8) | c;
+        encoded.push_back(alphabet[(value >> 18) & 63]);
+        encoded.push_back(alphabet[(value >> 12) & 63]);
+        encoded.push_back(i + 1 < byteCount ? alphabet[(value >> 6) & 63] : '=');
+        encoded.push_back(i + 2 < byteCount ? alphabet[value & 63] : '=');
+    }
+    return encoded;
+}
+
+std::string configuredBuildTarget()
+{
+    const char* configured = std::getenv("RAWRXD_BUILD_TARGET");
+    std::string target = configured && *configured
+        ? std::string(configured) : "RawrXD-Win32IDE-Native";
+    if (target.empty()) return "RawrXD-Win32IDE-Native";
+    for (const char ch : target) {
+        if (!(std::isalnum(static_cast<unsigned char>(ch)) ||
+              ch == '_' || ch == '-' || ch == '.')) {
+            return "RawrXD-Win32IDE-Native";
+        }
+    }
+    return target;
+}
+
+std::string configuredBuildCommand()
+{
+    const char* configured = std::getenv("RAWRXD_BUILD_COMMAND");
+    if (!configured || !*configured) return {};
+    std::string command(configured);
+    for (const char ch : command) {
+        if (ch == '\r' || ch == '\n') return {};
+    }
+    return command;
 }
 
 } // namespace
@@ -413,8 +473,8 @@ void Win32IDE::handleToolsCommand(int commandId) {
     case IDM_TOOLS_PROFILE_RESULTS: showProfileResults(); break;
     case IDM_TOOLS_ANALYZE_SCRIPT: analyzeScript(); break;
     case IDM_TOOLS_BUILD_PROJECT: {
+        buildTrace("BUILD_COMMAND_ENTRY id=3014");
         if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "Build");
-        startPowerShell();
         std::vector<std::string> roots;
         roots.push_back(m_currentFile);
         roots.push_back(m_currentExplorerPath);
@@ -423,19 +483,29 @@ void Win32IDE::handleToolsCommand(int commandId) {
         roots.push_back(currentDirectoryPath());
         const std::string workspaceRoot = workspaceRootFromSeeds(roots);
         const std::string buildDir = configuredBuildDirectory(workspaceRoot);
+        buildTrace("BUILD_RESOLUTION workspace=" + workspaceRoot + " dir=" + buildDir +
+                   " target=" + configuredBuildTarget());
         auto* pane = getActiveTerminalPane();
         if (buildDir.empty()) {
+            buildTrace("BUILD_ABORT no_build_directory");
+            std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log", std::ios::app);
+            if (receipt) receipt << "pane=-1 exit=-1 status=NO_BUILD_DIRECTORY\n";
             appendToOutput("Native IDE build not started: no configured CMake build directory was found. Set RAWRXD_BUILD_DIR or configure build_ide.\n",
                            "Errors", OutputSeverity::Error);
             break;
         }
-        if (!pane || !pane->manager || !pane->manager->isRunning()) {
+        if (!pane || !pane->manager) {
+            buildTrace("BUILD_ABORT no_terminal_manager");
+            std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log", std::ios::app);
+            if (receipt) receipt << "pane=-1 exit=-1 status=NO_TERMINAL_MANAGER\n";
             appendToOutput("Native IDE build not started: PowerShell terminal is unavailable.\n",
                            "Errors", OutputSeverity::Error);
             break;
         }
         const std::string rootLiteral = powerShellLiteral(workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot);
         const std::string buildLiteral = powerShellLiteral(buildDir);
+        const std::string buildTarget = configuredBuildTarget();
+        const std::string buildCommand = configuredBuildCommand();
         const std::string cmd =
             "$ErrorActionPreference='Continue'; "
             "Set-Location -LiteralPath " + rootLiteral + "; "
@@ -448,11 +518,27 @@ void Win32IDE::handleToolsCommand(int commandId) {
             "if(-not $vcvars){ $vcvars=@('C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat',"
             "'C:\\Program Files\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }; "
             "if($null -eq $vcvars){ Write-Error 'MSVC vcvars64.bat was not found'; $rc=1 } else { "
-            "cmd.exe /d /s /c ('call \"' + $vcvars + '\" && cmake --build \"' + " + buildLiteral +
-            " + '\" --target RawrXD-Win32IDE-Native --config Release'); $rc=$LASTEXITCODE }; "
+            "cmd.exe /d /s /c ('call \"' + $vcvars + '\" && " +
+            (buildCommand.empty()
+                ? "cmake --build \"' + " + buildLiteral + " + '\" --target " + buildTarget + " --config Release"
+                : buildCommand) +
+            "'); $rc=$LASTEXITCODE }; "
             "Write-Output ('[RAWRXD_BUILD_RESULT] EXIT=' + $rc); "
             "if($rc -ne 0){ Write-Error ('Native IDE build failed with exit code ' + $rc) }\r\n";
-        pane->manager->writeInput(cmd);
+        const std::string encoded = encodePowerShellCommand(cmd);
+        buildTrace("BUILD_LAUNCH_ATTEMPT encoded_bytes=" + std::to_string(encoded.size()));
+        pane->manager->stop();
+        if (encoded.empty() || !pane->manager->startCommandLine(
+                Win32TerminalManager::PowerShell,
+                "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded)) {
+            appendToOutput("Native IDE build not started: failed to launch PowerShell build process.\n",
+                           "Errors", OutputSeverity::Error);
+            buildTrace("BUILD_LAUNCH_FAILED");
+            std::ofstream receipt("F:\\rawrxd\\evidence\\RAWRXD_BUILD_RECEIPT_latest.log", std::ios::app);
+            if (receipt) receipt << "pane=" << pane->id << " exit=-1 status=LAUNCH_FAILED\n";
+            break;
+        }
+        buildTrace("BUILD_LAUNCH_STARTED pid=" + std::to_string(pane->manager->pid()));
         appendToOutput("Native IDE build started (workspace=" +
                            (workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot) +
                            ", dir=" + buildDir + ").\n",
@@ -461,7 +547,6 @@ void Win32IDE::handleToolsCommand(int commandId) {
     }
     case IDM_TOOLS_TEST_PROJECT: {
         if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "Tests");
-        startPowerShell();
         std::vector<std::string> roots;
         roots.push_back(m_currentFile);
         roots.push_back(m_currentExplorerPath);
@@ -476,7 +561,7 @@ void Win32IDE::handleToolsCommand(int commandId) {
                            "Errors", OutputSeverity::Error);
             break;
         }
-        if (!pane || !pane->manager || !pane->manager->isRunning()) {
+        if (!pane || !pane->manager) {
             appendToOutput("Native IDE tests not started: PowerShell terminal is unavailable.\n",
                            "Errors", OutputSeverity::Error);
             break;
@@ -491,7 +576,15 @@ void Win32IDE::handleToolsCommand(int commandId) {
             " -C Release --output-on-failure; "
             "$rc=$LASTEXITCODE; Write-Output ('[RAWRXD_TEST_RESULT] EXIT=' + $rc); "
             "if($rc -ne 0){ Write-Error ('Native IDE tests failed with exit code ' + $rc) }\r\n";
-        pane->manager->writeInput(cmd);
+        const std::string encoded = encodePowerShellCommand(cmd);
+        pane->manager->stop();
+        if (encoded.empty() || !pane->manager->startCommandLine(
+                Win32TerminalManager::PowerShell,
+                "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded)) {
+            appendToOutput("Native IDE tests not started: failed to launch PowerShell test process.\n",
+                           "Errors", OutputSeverity::Error);
+            break;
+        }
         appendToOutput("Native IDE test run started (workspace=" +
                            (workspaceRoot.empty() ? currentDirectoryPath() : workspaceRoot) +
                            ", dir=" + testDir + ").\n",
