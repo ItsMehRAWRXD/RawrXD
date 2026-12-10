@@ -97,14 +97,12 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
         unpackQ4KScaleMin(block->scales, j, sc, m);
         float scale = d * sc;
         float min   = dmin * m;
-        const uint8_t* quants = block->qs + j * 16;
-        for (int k = 0; k < 16; k++) {
-            uint8_t byte = quants[k];
-            int lo = byte & 0xF;
-            int hi = (byte >> 4) & 0xF;
-            out[j * 32 + k]      = scale * lo - min;
-            out[j * 32 + k + 16] = scale * hi - min;
-        }
+        // K2-GEN-002: ggml Q4_K layout -- sub-blocks (2p, 2p+1) share qs[32p..32p+31];
+        // even sub-block = low nibbles, odd = high nibbles (llama.cpp dequantize_row_q4_K).
+        const uint8_t* quants = block->qs + (j >> 1) * 32;
+        const int shift = (j & 1) ? 4 : 0;
+        for (int k = 0; k < 32; k++)
+            out[j * 32 + k] = scale * (float)((quants[k] >> shift) & 0xF) - min;
     }
 }
 

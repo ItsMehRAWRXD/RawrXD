@@ -11,9 +11,11 @@
 #include "lavapath/DualStickExpertBundle.hpp"
 #include "MoELiveAdd.hpp"
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <algorithm>
 
 namespace Deep2 {
 
@@ -100,24 +102,154 @@ bool MoEDimsFromGate(const GlobalTensorIndex& index, uint32_t layer, size_t& H,
     return false;
 }
 
+
+/* K2-GEN-005: opt-in emulation of llama.cpp CPU activation quantisation
+ * before MoE/shared-expert GEMVs. RAWRXD_MOE_ACT_QUANT:
+ *   q8k  = llama.cpp vec_dot_type for Q4_K/Q5_K/Q6_K weights (quantize_row_q8_K_ref,
+ *          256-element superblock, iscale=-127/max-with-sign)
+ *   q80  = block-32 Q8_0 (quantize_row_q8_0_ref, fp16 scale, roundf)
+ * Unset/other = off (native f32 activations). */
+static int MoeActQuantMode() {
+    static const int m = []() {
+        const char* e = std::getenv("RAWRXD_MOE_ACT_QUANT");
+        if (!e || !e[0]) return 0;
+        if (std::strcmp(e, "auto") == 0) return 3; /* K2-GEN-007: per-weight-type: Q4_K/Q5_K/Q6_K->q8k, Q8_0->q80 */
+        if (std::strcmp(e, "q8k") == 0 || std::strcmp(e, "Q8K") == 0) return 1;
+        if (std::strcmp(e, "q80") == 0 || std::strcmp(e, "q8_0") == 0 || std::strcmp(e, "Q80") == 0) return 2;
+        return 0;
+    }();
+    return m;
+}
+static inline int MoeNearestInt(float fval) {
+    float val = fval + 12582912.f;
+    int i; std::memcpy(&i, &val, sizeof(int));
+    return (i & 0x007fffff) - 0x00400000;
+}
+static inline float MoeFp16RoundTrip(float f) {
+    /* round-to-nearest-even fp32->fp16->fp32 via bit ops (no intrinsics) */
+    uint32_t x; std::memcpy(&x, &f, 4);
+    uint32_t sign = (x >> 16) & 0x8000u;
+    int32_t exp = (int32_t)((x >> 23) & 0xff) - 127 + 15;
+    uint32_t man = x & 0x7fffffu;
+    uint16_t h;
+    if (exp <= 0) {
+        if (exp < -10) h = (uint16_t)sign;
+        else {
+            man |= 0x800000u;
+            uint32_t shift = (uint32_t)(14 - exp);
+            uint32_t hm = man >> shift;
+            uint32_t rem = man & ((1u << shift) - 1u);
+            uint32_t half = 1u << (shift - 1);
+            if (rem > half || (rem == half && (hm & 1u))) ++hm;
+            h = (uint16_t)(sign | hm);
+        }
+    } else if (exp >= 31) {
+        h = (uint16_t)(sign | 0x7c00u);
+    } else {
+        uint32_t hm = man >> 13;
+        uint32_t rem = man & 0x1fffu;
+        if (rem > 0x1000u || (rem == 0x1000u && (hm & 1u))) {
+            ++hm;
+            if (hm == 0x400u) { hm = 0; ++exp; }
+        }
+        h = (uint16_t)(sign | ((uint32_t)exp << 10) | hm);
+    }
+    uint32_t hs = (uint32_t)(h & 0x8000u) << 16;
+    int32_t he = (h >> 10) & 0x1f;
+    uint32_t hmn = h & 0x3ffu;
+    uint32_t o;
+    if (he == 0) {
+        if (hmn == 0) o = hs;
+        else { int32_t e = -1; do { ++e; hmn <<= 1; } while ((hmn & 0x400u) == 0);
+               hmn &= 0x3ffu; o = hs | ((uint32_t)(127 - 15 - e) << 23) | (hmn << 13); }
+    } else if (he == 31) o = hs | 0x7f800000u | (hmn << 13);
+    else o = hs | ((uint32_t)(he - 15 + 127) << 23) | (hmn << 13);
+    float r; std::memcpy(&r, &o, 4); return r;
+}
+static void MoeEmulateActQuantK(int m, const float* x, size_t n, std::vector<float>& q) {
+    q.assign(x, x + n);
+    if (m == 1) {
+        for (size_t b = 0; b + 256 <= n; b += 256) {
+            float mx = 0.f, amax = 0.f;
+            for (int j = 0; j < 256; ++j) { float ax = std::fabs(x[b + j]); if (ax > amax) { amax = ax; mx = x[b + j]; } }
+            if (!amax) { for (int j = 0; j < 256; ++j) q[b + j] = 0.f; continue; }
+            const float iscale = -127.f / mx;
+            const float d = 1.f / iscale;
+            for (int j = 0; j < 256; ++j) { int v = MoeNearestInt(iscale * x[b + j]); if (v > 127) v = 127; q[b + j] = (float)v * d; }
+        }
+    } else if (m == 2) {
+        for (size_t b = 0; b + 32 <= n; b += 32) {
+            float amax = 0.f;
+            for (int j = 0; j < 32; ++j) amax = std::max(amax, std::fabs(x[b + j]));
+            const float d = amax / 127.f;
+            const float id = d ? 1.f / d : 0.f;
+            const float dh = MoeFp16RoundTrip(d);
+            for (int j = 0; j < 32; ++j) q[b + j] = std::round(x[b + j] * id) * dh;
+        }
+    }
+}
+static void MoeEmulateActQuant(const float* x, size_t n, std::vector<float>& q) { MoeEmulateActQuantK(MoeActQuantMode(), x, n, q); }
+static int MoeKindForGgmlType(int t) { return (t == 12 || t == 13 || t == 14) ? 1 : (t == 8 ? 2 : 0); }
+static int MoeExpertLogLayer() {
+    static const int l = []() { const char* e = std::getenv("RAWRXD_EXPERT_LOG_LAYER"); return (e && e[0]) ? std::atoi(e) : -1; }();
+    return l;
+}
+static void MoeLogVec(const char* tag, uint32_t layer, int expertId, bool shared, const float* v, size_t n) {
+    static const int mx = []() { const char* e = std::getenv("RAWRXD_EXPERT_LOG_MAX"); return (e && e[0]) ? std::atoi(e) : -1; }();
+    static const bool full = (std::getenv("RAWRXD_EXPERT_LOG_FULL") != nullptr);
+    const bool inRange = (MoeExpertLogLayer() >= 0 && (uint32_t)MoeExpertLogLayer() == layer) || (mx >= 0 && (int)layer <= mx);
+    if (!inRange || !v || n < 3) return;
+    double ss = 0.0; for (size_t i = 0; i < n; ++i) ss += (double)v[i] * v[i];
+    std::fprintf(stderr, "EXPERT_LOG layer=%u tok=%u expert=%d shared=%d key=%s n=%zu l2=%.6g first=[%.6g,%.6g,%.6g] last=[%.6g,%.6g,%.6g]\n",
+                 layer, moe_ltrace::Tok(), expertId, shared ? 1 : 0, tag, n, std::sqrt(ss),
+                 (double)v[0], (double)v[1], (double)v[2], (double)v[n-3], (double)v[n-2], (double)v[n-1]);
+    if (full) {
+        std::fprintf(stderr, "EXPERT_FULL layer=%u tok=%u expert=%d key=%s n=%zu [", layer, moe_ltrace::Tok(), expertId, tag, n);
+        for (size_t i = 0; i < n; ++i) std::fprintf(stderr, "%s%.7g", i ? "," : "", (double)v[i]);
+        std::fprintf(stderr, "]\n");
+    }
+    std::fflush(stderr);
+}
 bool SwiGLUHost(const uint8_t* g, int gt, const uint8_t* u, int ut,
                 const uint8_t* d, int dt, const float* hidden, float* out,
                 size_t H, size_t I, uint32_t layer, int expertId, bool shared,
                 std::string& error) {
     std::vector<float> gate(I), up(I);
+    std::vector<float> actQ;
+    std::vector<float> actQ2;
+    const float* xin = hidden;
+    const float* xin2 = hidden;
+    if (MoeActQuantMode() == 3) {
+        const int kg = MoeKindForGgmlType(gt), ku = MoeKindForGgmlType(ut);
+        if (kg) { MoeEmulateActQuantK(kg, hidden, H, actQ); xin = actQ.data(); }
+        if (ku) { MoeEmulateActQuantK(ku, hidden, H, actQ2); xin2 = actQ2.data(); }
+    } else if (MoeActQuantMode()) { MoeEmulateActQuant(hidden, H, actQ); xin = actQ.data(); xin2 = xin; }
+    MoeLogVec("FFN_NORM_IN", layer, expertId, shared, hidden, H);
+    if (MoeActQuantMode()) MoeLogVec(MoeActQuantMode()==1 ? "ACT_Q8K" : (MoeActQuantMode()==2 ? "ACT_Q80" : "ACT_AUTO"), layer, expertId, shared, xin, H);
     if (shared) moe_ltrace::BC(layer, "SHARED_GATE_ACQUIRE");
     else moe_ltrace::BCExpert(layer, "GATE_ACQUIRE", expertId);
-    if (!HostGemv(gt, g, hidden, gate.data(), I, H, "gate", error))
+    if (!HostGemv(gt, g, xin, gate.data(), I, H, "gate", error))
         return false;
-    if (!HostGemv(ut, u, hidden, up.data(), I, H, "up", error)) return false;
+    if (!HostGemv(ut, u, xin2, up.data(), I, H, "up", error)) return false;
+    MoeLogVec("GATE", layer, expertId, shared, gate.data(), I);
+    MoeLogVec("UP", layer, expertId, shared, up.data(), I);
     SiluMul(gate.data(), up.data(), I);
-    if (!HostGemv(dt, d, gate.data(), out, H, I, "down", error)) return false;
+    MoeLogVec("SWIGLU", layer, expertId, shared, gate.data(), I);
+    const float* din = gate.data();
+    std::vector<float> dnQ;
+    if (MoeActQuantMode() == 3) { const int kd = MoeKindForGgmlType(dt); if (kd) { MoeEmulateActQuantK(kd, gate.data(), I, dnQ); din = dnQ.data(); } }
+    else if (MoeActQuantMode()) { MoeEmulateActQuant(gate.data(), I, dnQ); din = dnQ.data(); }
+    if (!HostGemv(dt, d, din, out, H, I, "down", error)) return false;
+    MoeLogVec("DOWN", layer, expertId, shared, out, H);
     if (shared) moe_ltrace::BC(layer, "SHARED_DOWN_DONE");
     else moe_ltrace::BCExpert(layer, "DOWN_DONE", expertId);
     return true;
 }
 
 } // namespace
+
+/* K2-GEN-007: exported so MLA projections can emulate llama.cpp activation quantisation (kind 1=Q8_K, 2=Q8_0). */
+void K2ActQuantEmulate(int kind, const float* x, size_t n, std::vector<float>& q) { MoeEmulateActQuantK(kind, x, n, q); }
 
 bool K2MoEExecExpert(const GlobalTensorIndex& index, const KimiK2Config& cfg,
                      uint32_t layer, int expertId, unsigned stick,

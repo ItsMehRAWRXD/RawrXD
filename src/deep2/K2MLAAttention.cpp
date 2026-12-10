@@ -9,22 +9,45 @@
 namespace Deep2 {
 namespace {
 
-void ropeNeoXInplace(float* x, size_t dim, uint32_t pos,
-                     float theta, float scale) {
+// K2-GEN-002: DeepSeek2/K2 RoPE = "normal" (consecutive pairs x[2i],x[2i+1]),
+// not NeoX halves, with YaRN frequency correction (GGUF rope.scaling.type=yarn,
+// factor, original_context_length=4096, beta_fast=32, beta_slow=1, ext=1).
+// Matches ggml rope_yarn/ggml_rope_yarn_corr_dims; the YaRN magnitude mscale is
+// cancelled in RoPE (llama.cpp deepseek2 attn_factor) and applied to kq_scale.
+constexpr float kK2YarnOrigCtx = 4096.0f;
+constexpr float kK2YarnBetaFast = 32.0f;
+constexpr float kK2YarnBetaSlow = 1.0f;
+
+float yarnCorrDim(float nDims, float nRot, float base) {
+    return nDims * logf(kK2YarnOrigCtx / (nRot * 2.0f * 3.14159265358979f)) /
+           (2.0f * logf(base));
+}
+
+void ropeYarnNormInplace(float* x, size_t dim, uint32_t pos,
+                         float theta, float factor) {
     if (dim < 2 || (dim & 1u)) return;
-    const size_t half = dim / 2;
-    const float invScale = (scale > 0.0f) ? (1.0f / scale) : 1.0f;
-    const float effectivePos = static_cast<float>(pos) * invScale;
-    for (size_t i = 0; i < half; ++i) {
-        const float freq = 1.0f / powf(theta, (2.0f * static_cast<float>(i)) /
-                                              static_cast<float>(dim));
-        const float angle = effectivePos * freq;
+    const bool yarn = factor > 1.0f;
+    const float freqScale = yarn ? 1.0f / factor : 1.0f;
+    float low = floorf(yarnCorrDim((float)dim, kK2YarnBetaFast, theta));
+    float high = ceilf(yarnCorrDim((float)dim, kK2YarnBetaSlow, theta));
+    low = (std::max)(0.0f, low);
+    high = (std::min)((float)dim - 1.0f, high);
+    for (size_t i = 0; i < dim / 2; ++i) {
+        const float extrap = static_cast<float>(pos) *
+            powf(theta, -2.0f * static_cast<float>(i) / static_cast<float>(dim));
+        float angle = extrap;
+        if (yarn) {
+            const float interp = freqScale * extrap;
+            const float y = ((float)i - low) / (std::max)(0.001f, high - low);
+            const float mix = 1.0f - (std::min)(1.0f, (std::max)(0.0f, y));
+            angle = interp * (1.0f - mix) + extrap * mix;
+        }
         const float c = cosf(angle);
         const float s = sinf(angle);
-        const float x0 = x[i];
-        const float x1 = x[i + half];
-        x[i] = x0 * c - x1 * s;
-        x[i + half] = x0 * s + x1 * c;
+        const float x0 = x[2 * i];
+        const float x1 = x[2 * i + 1];
+        x[2 * i] = x0 * c - x1 * s;
+        x[2 * i + 1] = x0 * s + x1 * c;
     }
 }
 
@@ -82,7 +105,7 @@ bool MlaAttentionComplete(
         return false;
     }
 
-    ropeNeoXInplace(k_pe, qkRopeHeadDim, position, ropeTheta, ropeScale);
+    ropeYarnNormInplace(k_pe, qkRopeHeadDim, position, ropeTheta, ropeScale);
 
     std::vector<float> qFull(numHeads * qkDim);
     std::vector<float> kCur(kvDim, 0.0f);
@@ -93,7 +116,7 @@ bool MlaAttentionComplete(
         float* qd = qFull.data() + h * qkDim;
         memcpy(qd, qh, qkNopeHeadDim * sizeof(float));
         memcpy(qd + qkNopeHeadDim, qh + qkNopeHeadDim, qkRopeHeadDim * sizeof(float));
-        ropeNeoXInplace(qd + qkNopeHeadDim, qkRopeHeadDim, position, ropeTheta, ropeScale);
+        ropeYarnNormInplace(qd + qkNopeHeadDim, qkRopeHeadDim, position, ropeTheta, ropeScale);
 
         float* kh = kCur.data() + h * qkDim;
         memcpy(kh, k_b + h * qkNopeHeadDim, qkNopeHeadDim * sizeof(float));
@@ -109,7 +132,10 @@ bool MlaAttentionComplete(
     }
 
     const size_t seqLen = kvCache->currentLength() + 1;
-    const float scale = 1.0f / sqrtf(static_cast<float>(qkDim));
+    // K2-GEN-002: YaRN softmax scale = mscale^2 / sqrt(qkDim),
+    // mscale = 1 + 0.1 * mscale_all_dim(=1) * ln(factor)  (llama.cpp kq_scale).
+    const float yarnM = (ropeScale > 1.0f) ? (1.0f + 0.1f * logf(ropeScale)) : 1.0f;
+    const float scale = yarnM * yarnM / sqrtf(static_cast<float>(qkDim));
     std::vector<float> scores(seqLen);
     memset(attnOut, 0, vPack * sizeof(float));
 

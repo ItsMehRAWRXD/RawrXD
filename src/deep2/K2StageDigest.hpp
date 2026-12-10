@@ -61,6 +61,19 @@ inline void Emit(const char* key, size_t pos, const float* data, size_t n) {
                 "max_abs=%.9e min=%.9e max=%.9e sum=%.9e fnv=%016llx nf=%d\n",
                 key, pos, n, std::sqrt(ss), maxAbs, minV, maxV, sum,
                 (unsigned long long)h, nf);
+    // K2-GEN-002: element values for llama.cpp eval-callback parity.
+    if (std::getenv("RAWRXD_STAGE_DIGEST_VALS") && n >= 6) {
+        std::printf("[STAGE_DIGEST_VALS] key=%s pos=%zu first=[%.4f, %.4f, %.4f] "
+                    "last=[%.4f, %.4f, %.4f]\n", key, pos,
+                    (double)data[0], (double)data[1], (double)data[2],
+                    (double)data[n - 3], (double)data[n - 2], (double)data[n - 1]);
+    }
+    /* K2-GEN-007: RAWRXD_STAGE_DIGEST_FULL prints every element (%.7g) for elementwise parity. */
+    if (std::getenv("RAWRXD_STAGE_DIGEST_FULL")) {
+        std::printf("[STAGE_FULL] key=%s pos=%zu n=%zu [", key, pos, n);
+        for (size_t i = 0; i < n; ++i) std::printf("%s%.7g", i ? "," : "", (double)data[i]);
+        std::printf("]\n");
+    }
     std::fflush(stdout);
 }
 

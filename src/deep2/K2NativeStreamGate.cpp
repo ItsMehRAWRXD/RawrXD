@@ -64,6 +64,8 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+#include <chrono>
+#include <climits>
 #include <immintrin.h>
 
 namespace fs = std::filesystem;
@@ -276,6 +278,7 @@ bool SkipValue(std::ifstream& f, uint32_t type) {
 
 struct TokenizerData {
     std::vector<std::string> tokens;
+    std::vector<std::string> merges;  // tokenizer.ggml.merges ("a b"), rank = index
     bool LoadFromShard(const fs::path& shardPath, std::string& error);
 };
 
@@ -296,6 +299,11 @@ bool TokenizerData::LoadFromShard(const fs::path& shardPath, std::string& error)
             tokens.resize(arrCount);
             for (uint64_t i = 0; i < arrCount; ++i) tokens[i] = ReadString(f);
             foundTokens = true;
+        } else if (key == "tokenizer.ggml.merges" && valType == (uint32_t)GGUFValueType::ARRAY) {
+            ReadU32(f);
+            uint64_t arrCount = ReadU64(f);
+            merges.resize(arrCount);
+            for (uint64_t i = 0; i < arrCount; ++i) merges[i] = ReadString(f);
         } else {
             SkipValue(f, valType);
         }
@@ -304,42 +312,172 @@ bool TokenizerData::LoadFromShard(const fs::path& shardPath, std::string& error)
     return true;
 }
 
+// K2-GEN-002: GPT-2 byte-level BPE (tokenizer.ggml.model=gpt2, pre=kimi-k2).
+// Replaces the former raw-text longest-match encoder, which ignored the
+// byte->unicode mapping (U+0120 for space) and merges, and so tokenized
+// "The capital of France is" as [1008,144829,1587,93705,289] instead of the
+// reference [1008,10484,318,15383,387]. Pre-tokenization follows the kimi-k2
+// split regex for ASCII; bytes >= 0x80 are treated as letters (Han-run
+// separation is not implemented).
 class BPEEncoder {
 public:
     std::unordered_map<std::string, int32_t> tokenToId;
     std::vector<std::string> idToToken;
+    std::unordered_map<std::string, int32_t> mergeRank;
+    std::string byteToUni[256];
+    std::unordered_map<uint32_t, uint8_t> uniToByte;
+    bool hasMerges = false;
+
+    static void AppendUtf8(std::string& o, uint32_t cp) {
+        if (cp < 0x80) o += (char)cp;
+        else if (cp < 0x800) { o += (char)(0xC0 | (cp >> 6)); o += (char)(0x80 | (cp & 0x3F)); }
+        else { o += (char)(0xE0 | (cp >> 12)); o += (char)(0x80 | ((cp >> 6) & 0x3F)); o += (char)(0x80 | (cp & 0x3F)); }
+    }
+    static size_t Utf8Len(unsigned char c) {
+        return c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+    }
+    static uint32_t Utf8Decode(const std::string& s, size_t i, size_t len) {
+        const unsigned char c = (unsigned char)s[i];
+        if (len == 1) return c;
+        uint32_t cp = (len == 2) ? (c & 0x1F) : (len == 3) ? (c & 0x0F) : (c & 0x07);
+        for (size_t k = 1; k < len && i + k < s.size(); ++k) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
+        return cp;
+    }
 
     bool Initialize(const TokenizerData& data) {
         idToToken = data.tokens;
         tokenToId.reserve(idToToken.size());
         for (size_t i = 0; i < idToToken.size(); ++i)
             tokenToId[idToToken[i]] = static_cast<int32_t>(i);
+        mergeRank.reserve(data.merges.size());
+        for (size_t i = 0; i < data.merges.size(); ++i)
+            mergeRank.emplace(data.merges[i], static_cast<int32_t>(i));
+        hasMerges = !data.merges.empty();
+        // GPT-2 bytes_to_unicode
+        bool direct[256] = {};
+        for (int c = '!'; c <= '~'; ++c) direct[c] = true;
+        for (int c = 0xA1; c <= 0xAC; ++c) direct[c] = true;
+        for (int c = 0xAE; c <= 0xFF; ++c) direct[c] = true;
+        uint32_t n = 0;
+        for (int b = 0; b < 256; ++b) {
+            const uint32_t cp = direct[b] ? (uint32_t)b : 256u + n++;
+            byteToUni[b].clear();
+            AppendUtf8(byteToUni[b], cp);
+            uniToByte[cp] = (uint8_t)b;
+        }
         return true;
     }
-    std::vector<int32_t> Encode(const std::string& text) const {
-        std::vector<int32_t> result;
-        size_t pos = 0;
-        while (pos < text.size()) {
-            size_t bestLen = 0;
-            int32_t bestId = -1;
-            for (size_t len = std::min(size_t(32), text.size() - pos); len > 0; --len) {
-                auto it = tokenToId.find(text.substr(pos, len));
-                if (it != tokenToId.end()) { bestLen = len; bestId = it->second; break; }
+
+    static bool IsNL(unsigned char c) { return c == '\r' || c == '\n'; }
+    static bool IsSp(unsigned char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
+    static bool IsUp(unsigned char c) { return (c >= 'A' && c <= 'Z') || c >= 0x80; }
+    static bool IsLo(unsigned char c) { return (c >= 'a' && c <= 'z') || c >= 0x80; }
+    static bool IsL(unsigned char c)  { return IsUp(c) || IsLo(c); }
+    static bool IsN(unsigned char c)  { return c >= '0' && c <= '9'; }
+
+    // kimi-k2 pre-tokenizer split (ASCII-faithful approximation).
+    static std::vector<std::string> PreTokenize(const std::string& t) {
+        std::vector<std::string> out;
+        const size_t n = t.size();
+        size_t i = 0;
+        auto U = [&](size_t k) { return (unsigned char)t[k]; };
+        while (i < n) {
+            const unsigned char c = U(i);
+            // 1) [^\r\n\p{L}\p{N}]?  letters  ('s|'t|'re|'ve|'m|'ll|'d)?
+            {
+                size_t j = i;
+                if (!IsNL(c) && !IsL(c) && !IsN(c) && j + 1 < n && IsL(U(j + 1))) ++j;
+                if (j < n && IsL(U(j))) {
+                    size_t k = j;
+                    while (k < n && IsUp(U(k))) ++k;
+                    while (k < n && IsLo(U(k))) ++k;
+                    if (k < n && t[k] == '\'' && k + 1 < n) {
+                        const char a = (char)tolower(U(k + 1));
+                        const char b2 = (k + 2 < n) ? (char)tolower(U(k + 2)) : 0;
+                        if (a == 's' || a == 't' || a == 'm' || a == 'd') k += 2;
+                        else if ((a == 'r' && b2 == 'e') || (a == 'v' && b2 == 'e') || (a == 'l' && b2 == 'l')) k += 3;
+                    }
+                    out.push_back(t.substr(i, k - i)); i = k; continue;
+                }
             }
-            if (bestId >= 0) { result.push_back(bestId); pos += bestLen; }
-            else {
-                std::string byteStr(1, text[pos]);
-                auto it = tokenToId.find(byteStr);
-                if (it != tokenToId.end()) result.push_back(it->second);
-                ++pos;
+            // 2) \p{N}{1,3}
+            if (IsN(c)) {
+                size_t k = i; while (k < n && k - i < 3 && IsN(U(k))) ++k;
+                out.push_back(t.substr(i, k - i)); i = k; continue;
+            }
+            // 3) " ?[^\s\p{L}\p{N}]+[\r\n]*"
+            {
+                size_t j = i;
+                if (c == ' ' && j + 1 < n && !IsSp(U(j + 1)) && !IsL(U(j + 1)) && !IsN(U(j + 1))) ++j;
+                if (j < n && !IsSp(U(j)) && !IsL(U(j)) && !IsN(U(j))) {
+                    size_t k = j;
+                    while (k < n && !IsSp(U(k)) && !IsL(U(k)) && !IsN(U(k))) ++k;
+                    while (k < n && IsNL(U(k))) ++k;
+                    out.push_back(t.substr(i, k - i)); i = k; continue;
+                }
+            }
+            // 4) \s*[\r\n]+  5) \s+(?!\S)  6) \s+
+            if (IsSp(c)) {
+                size_t k = i; while (k < n && IsSp(U(k))) ++k;
+                size_t lastNl = std::string::npos;
+                for (size_t q = i; q < k; ++q) if (IsNL(U(q))) lastNl = q;
+                if (lastNl != std::string::npos) { out.push_back(t.substr(i, lastNl + 1 - i)); i = lastNl + 1; continue; }
+                if (k < n && k - i >= 2) { out.push_back(t.substr(i, k - 1 - i)); i = k - 1; continue; }
+                out.push_back(t.substr(i, k - i)); i = k; continue;
+            }
+            out.push_back(t.substr(i, 1)); ++i;
+        }
+        return out;
+    }
+
+    void EncodePiece(const std::string& piece, std::vector<int32_t>& result) const {
+        std::vector<std::string> sym;
+        sym.reserve(piece.size());
+        for (unsigned char b : piece) sym.push_back(byteToUni[b]);
+        if (hasMerges) {
+            while (sym.size() > 1) {
+                int32_t best = INT32_MAX; size_t at = 0;
+                for (size_t k = 0; k + 1 < sym.size(); ++k) {
+                    auto it = mergeRank.find(sym[k] + " " + sym[k + 1]);
+                    if (it != mergeRank.end() && it->second < best) { best = it->second; at = k; }
+                }
+                if (best == INT32_MAX) break;
+                sym[at] += sym[at + 1];
+                sym.erase(sym.begin() + (ptrdiff_t)at + 1);
             }
         }
+        for (const auto& s : sym) {
+            auto it = tokenToId.find(s);
+            if (it != tokenToId.end()) { result.push_back(it->second); continue; }
+            // fall back to per-byte tokens (never silently drop bytes)
+            for (size_t q = 0; q < s.size();) {
+                const size_t L = Utf8Len((unsigned char)s[q]);
+                auto bt = tokenToId.find(s.substr(q, L));
+                if (bt != tokenToId.end()) result.push_back(bt->second);
+                q += L;
+            }
+        }
+    }
+
+    std::vector<int32_t> Encode(const std::string& text) const {
+        std::vector<int32_t> result;
+        for (const auto& piece : PreTokenize(text)) EncodePiece(piece, result);
         return result;
     }
+
     std::string DecodeToken(int32_t tokenId) const {
-        if (tokenId >= 0 && tokenId < static_cast<int32_t>(idToToken.size()))
-            return idToToken[tokenId];
-        return "";
+        if (tokenId < 0 || tokenId >= static_cast<int32_t>(idToToken.size())) return "";
+        const std::string& s = idToToken[tokenId];
+        std::string out;
+        for (size_t q = 0; q < s.size();) {
+            const size_t L = Utf8Len((unsigned char)s[q]);
+            const uint32_t cp = Utf8Decode(s, q, L);
+            auto it = uniToByte.find(cp);
+            if (it != uniToByte.end()) out += (char)it->second;
+            else out += s.substr(q, L);  // special tokens etc. verbatim
+            q += L;
+        }
+        return out;
     }
 };
 
@@ -1133,13 +1271,23 @@ bool ProjectLogitsArgmax(const Deep2::GlobalTensorIndex& index,
                     logitsStep, (int)bestTok, (double)best);
         std::fflush(stdout);
         /* Full lm_head FNV: opt-in (O(vocab) Q6_K); default = ARGMAX only. */
-        if (logitsStep == 0 && std::getenv("RAWRXD_STAGE_DIGEST_FULL_LOGITS")) {
+        if (std::getenv("RAWRXD_STAGE_DIGEST_FULL_LOGITS")) {
             std::vector<float> full(modelVocab, 0.f);
             std::string ferr;
             if (ProjectLogitsFull(index, outRef, modelHidden, modelVocab, hidden,
                                   full.data(), ferr)) {
                 Deep2::k2_digest::Emit("LOGITS", logitsStep, full.data(),
                                        modelVocab);
+                // K2-GEN-002: top-5 for reference parity.
+                std::vector<int32_t> ord(modelVocab);
+                for (size_t q = 0; q < modelVocab; ++q) ord[q] = (int32_t)q;
+                std::partial_sort(ord.begin(), ord.begin() + 5, ord.end(),
+                    [&](int32_t x, int32_t y) { return full[x] > full[y]; });
+                std::printf("[STAGE_DIGEST] side=deep2 key=LOGITS_TOP5 pos=%u", logitsStep);
+                for (int q = 0; q < 5; ++q)
+                    std::printf(" %d:%.6f", (int)ord[q], (double)full[ord[q]]);
+                std::printf("\n");
+                std::fflush(stdout);
             } else {
                 std::printf("[STAGE_DIGEST] LOGITS_FULL=FAIL err=%s\n",
                             ferr.empty() ? "(none)" : ferr.c_str());
@@ -1269,7 +1417,12 @@ Result Run(const fs::path& shardDir,
            const Deep2::GlobalTensorIndex& index,
            const Deep2::KimiK2Config& k2cfg,
            const std::vector<fs::path>& shards,
-           const Config& cfg) {
+           const Config& cfgIn) {
+    // K2-GEN-002: real prefill needs the KV-cache attention path (the
+    // kvCache==nullptr MLA path is not real attention), so prefill forces it.
+    Config cfgLocal = cfgIn;
+    if (cfgLocal.prefill) cfgLocal.enableMlaComplete = true;
+    const Config& cfg = cfgLocal;
     Result result;
     result.shardsDiscovered = static_cast<uint32_t>(shards.size());
     ResetResidency();
@@ -1313,8 +1466,8 @@ Result Run(const fs::path& shardDir,
     std::vector<int32_t> promptTokens = encoder.Encode(cfg.prompt);
     Deep2::StreamPathTiming_Add(Deep2::SPT_tokenize(), tTok);
     Deep2::Ev512::HostEmitTokenizeComplete((uint64_t)promptTokens.size(), 0);
-    Deep2::Ev512::HostEmitPrefillEntry(1, (uint64_t)promptTokens.size());
-    Deep2::Ev512::HostEmitPrefillComplete(1, (uint64_t)promptTokens.size());
+    /* K2-GEN-002: the no-op PrefillEntry/PrefillComplete events that used to
+     * sit here are emitted around the real prefill loop below. */
     if (promptTokens.empty()) {
         result.error = "Prompt encode failed";
         return result;
@@ -1420,6 +1573,43 @@ Result Run(const fs::path& shardDir,
         return result;
     }
 
+    // K2-GEN-002: real prompt prefill. Tokens 0..n-2 run through all layers at
+    // their own positions (RoPE + KV write + commit); decode then starts at
+    // position n-1 with the last prompt token, so its logits give token #1.
+    const uint32_t seqNeed =
+        (uint32_t)promptTokens.size() + cfg.streamTokens + 8u;
+    uint32_t posBase = 0;
+    if (cfg.prefill && promptTokens.size() > 1) {
+        const auto tPre = std::chrono::steady_clock::now();
+        Deep2::Ev512::HostEmitPrefillEntry(1, (uint64_t)promptTokens.size() - 1);
+        for (size_t p = 0; p + 1 < promptTokens.size(); ++p) {
+            std::string preErr;
+            if (!LookupRealTokenEmbed(embed, k2cfg, promptTokens[p], hidden.data(), preErr) ||
+                !ForwardMLALayers(layerDepth, index, k2cfg, hidden.data(),
+                                  /*enableMlaComplete=*/true, &g12Stats,
+                                  (uint32_t)p, seqNeed, preErr)) {
+                result.error = "prefill pos " + std::to_string(p) + ": " + preErr;
+                fprintf(stderr, "STREAM_ABORT=1 OWNER=PREFILL POS=%zu ERR=%s\n",
+                        p, preErr.c_str());
+                fflush(stderr);
+                TrackFree(outNormTrack);
+                TrackFree(hidden.size() * sizeof(float));
+                TrackFree(preMla.size() * sizeof(float));
+                TrackFree(scratch.size() * sizeof(float));
+                result.peakResidencyBytes = g_peakResidency;
+                result.finalResidencyBytes = g_currentResidency;
+                return result;
+            }
+            ++result.prefillTokens;
+            fprintf(stderr, "PREFILL_TOKEN_DONE POS=%zu TOK=%d\n", p, (int)promptTokens[p]);
+            fflush(stderr);
+        }
+        posBase = result.prefillTokens;
+        result.prefillMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - tPre).count();
+        Deep2::Ev512::HostEmitPrefillComplete(1, (uint64_t)result.prefillTokens);
+    }
+    result.decodeStartPosition = posBase;
     for (uint32_t step = 0; step < cfg.streamTokens; ++step) {
         std::string stepErr;
         Deep2::StepEnter(step, cfg.streamTokens);
@@ -1460,8 +1650,8 @@ Result Run(const fs::path& shardDir,
         }
         memcpy(preMla.data(), hidden.data(), hiddenDim * sizeof(float));
         if (!ForwardMLALayers(layerDepth, index, k2cfg, hidden.data(),
-                              cfg.enableMlaComplete, &g12Stats, step,
-                              cfg.streamTokens + 8u, stepErr)) {
+                              cfg.enableMlaComplete, &g12Stats, posBase + step,
+                              seqNeed, stepErr)) {
             result.error = stepErr;
             Deep2::HiddenProbeDisposition(step, cfg.streamTokens, 0,
                                           "NOT_REACHED");

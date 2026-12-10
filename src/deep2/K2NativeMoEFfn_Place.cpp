@@ -30,6 +30,8 @@
 #endif
 
 namespace Deep2 {
+extern thread_local uint32_t g_k2_route_layer;
+extern thread_local uint32_t g_k2_route_tok;
 
 bool K2MoEExecExpert(const GlobalTensorIndex& index, const KimiK2Config& cfg,
                      uint32_t layer, int expertId, unsigned stick,
@@ -102,6 +104,7 @@ bool LoadAndRoute(const GlobalTensorIndex& index, const KimiK2Config& cfg,
         cachedLayer = layer;
     }
     MoEPlaceLive().moe_router_calls++;
+    g_k2_route_layer = layer; g_k2_route_tok = moe_ltrace::Tok();
     return router.Route(hidden, route, error);
 }
 
@@ -149,6 +152,23 @@ bool K2MoEPlaceAndExec(const GlobalTensorIndex& index, const KimiK2Config& cfg,
         std::fflush(stderr);
     }
 
+    /* K2-GEN-004: opt-in router forensics (RAWRXD_ROUTER_LOG_LAYER=N).
+     * Prints ffn_norm input (first/last 3), all top-k ids and final routing
+     * weights (normalised x expert_weights_scale) per token. Read-only. */
+    {
+        static const int s_rlog = []() { const char* e = std::getenv("RAWRXD_ROUTER_LOG_LAYER"); return (e && e[0]) ? std::atoi(e) : -1; }();
+        if (s_rlog >= 0 && (uint32_t)s_rlog == layer) {
+            const size_t HH = cfg.hiddenDim;
+            std::fprintf(stderr, "ROUTER_LOG layer=%u tok=%u n_in=%zu in_first=[%.6g,%.6g,%.6g] in_last=[%.6g,%.6g,%.6g] ids=[",
+                         layer, moe_ltrace::Tok(), HH,
+                         (double)normed[0], (double)normed[1], (double)normed[2],
+                         (double)normed[HH-3], (double)normed[HH-2], (double)normed[HH-1]);
+            for (uint32_t i = 0; i < route.count; ++i) std::fprintf(stderr, "%s%u", i ? "," : "", route.expertIds[i]);
+            std::fprintf(stderr, "] w=[");
+            for (uint32_t i = 0; i < route.count; ++i) std::fprintf(stderr, "%s%.6f", i ? "," : "", (double)route.weights[i]);
+            std::fprintf(stderr, "]\n"); std::fflush(stderr);
+        }
+    }
     MoEPlaceIn pin[MOE_PLACE_MAX_K];
     uint32_t pn = 0;
     for (uint32_t i = 0; i < route.count && pn < MOE_PLACE_MAX_K; ++i) {

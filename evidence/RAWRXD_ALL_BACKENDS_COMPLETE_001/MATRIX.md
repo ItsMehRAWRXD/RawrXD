@@ -24,14 +24,14 @@ Certification levels: Build � Load � Numerics � Generation � Performance
 | W04 | Packed GEMV / GEMM | PARTIAL | Ornith L3 ULP CLOSED; W5 Q4 packed shapes PASS; GEMM batch OPEN | Broader batch/shape matrix | W5 + BR_ORNITH_PACKED_GEMV_L3_R104 |
 | W05 | Attention / KV cache | PARTIAL | TinyLlama short+medctx KV CE=1 (38 grows); PT1784 trunc; FIRST_DIVERGE attn RELATED; Laguna ULP OPEN | PT>=1024 CLEAN_EXIT + host ref dump + Laguna ULP | ATTN_KV_DEEP2_CPU_001 + FIRST_DIVERGE + W1_LAGUNA |
 | W06 | Ornith | PARTIAL | L3 ULP held; tip prefill L0–L40 FINITE; Deep2 SEMANTIC=FAIL (HEAP/TOK=0); llama HYBRID_LOAD=PASS peer | POST_L40 heap/logits + PROD_DECODE + coherent TOK | ORNITH_BEYOND_L3_001 + W6_ORNITH_HYBRID_COMPLETE + R101–R105 |
-| W07 | Laguna / Qwen3.5 | OPEN | Tensor map L0/1/40 CLOSED; order MATCH softplus-before-O; digests L0+L40 RUNTIME; NUMERIC_PARITY OPEN | `REAP_LAGUNA_ATTN_GATE_001` FIRST_DIVERGENT=OPEN_NUMERIC (NO_BITEXACT_REF_DIGEST_COMPARE) EXE=57D6EB21 | FAIR_H2H + R100 + ATTN_GATE_001 |
-| W08 | MiniMax MoE | PARTIAL | REAP16 tip D029E0FF Build/Load/Gen TOK=8; router inject 62/62 non-uniform topk=8; SEMANTIC=FAIL; REAP27/24/32 used_count BLOCKED | exp_probs_b bias + semantic vs llama | MINIMAX_REAP_BACKEND_001 |
-| W09 | Kimi K2 | RELATED | Tip INDEX 13/13; GEN BLOCKED_OOM NOT_STREAMABLE TOK=0; TIP005 RELATED BACKEND_SELECT OOM (CROSS_SHA=0) | Tip OPEN_WORKING_SET→BACKEND_SELECT or TOK>0 | KIMI_K2_LARGE_MODELS_001 + W8/L5 peers |
-| W10 | REAP | PARTIAL | Physical REAP16 MiniMax TOK>0; REAP27/24/32 used_count packs BLOCKED_UNSUPPORTED; Laguna TOK peer; quality≠competitive | Fair H2H + MiniMax semantic | MINIMAX_REAP_BACKEND_001 + REAP_STRATA_* |
-| W11 | Strata (HIP) | PARTIAL | Runtime+memcpy PASS (`amdhip64_6` n=2); product loaders wired; model E2E EXPLICIT_UNSUPPORTED (no hipcc kernels) | HIP kernel/model forward path | W7_STRATA_HIP_OLLAMA_001 |
-| W12 | Ollama | PASS | Local version/tags/generate PASS; agent tool emission PASS (calculator); roundtrip final TIMEOUT not credited | Concurrency/cancel TBD | W7_STRATA_HIP_OLLAMA_001 |
+| W07 | Laguna / Qwen3.5 | PARTIAL | Tensor map L0/1/40 CLOSED; order MATCH softplus-before-O; digests L0+L40 RUNTIME; NUMERIC_PARITY OPEN | `REAP_LAGUNA_ATTN_GATE_001` FIRST_DIVERGENT=OPEN_NUMERIC (NO_BITEXACT_REF_DIGEST_COMPARE) EXE=57D6EB21 | FAIR_H2H + R100 + ATTN_GATE_001 |
+| W08 | MiniMax MoE | PARTIAL | D029E0FF REAP16 TOK=8 SEMANTIC=FAIL; tip CEBA0DE4 REAP24 FAIL_MID_PREFILL ly=15/62 TOK=0 (CROSS_SHA=0); used_count packs BLOCKED | Survive 62L prefill→TOK>0 on tip; then semantic vs llama | MINIMAX_REAP_BACKEND_001 + REAP_STRATA_FAIR_H2H_001 |
+| W09 | Kimi K2 | RELATED | Tip INDEX 13/13; GEN BLOCKED_OOM / PRODUCT_OPEN_FAIL_NOT_STREAMABLE TOK=0; TIP005 RELATED BACKEND_SELECT OOM (CROSS_SHA=0) | Tip OPEN_WORKING_SET→BACKEND_SELECT or TOK>0 | KIMI_K2_LARGE_MODELS_001 + K2_L5_P1_TIP_LOAD_001 |
+| W10 | REAP | PARTIAL | Physical REAP16 MiniMax TOK>0 (other SHA); tip CEBA FAIL_MID_PREFILL; used_count packs BLOCKED; Laguna TOK peer | Fair H2H after any-family TOK=32 | MINIMAX_REAP_BACKEND_001 + REAP_STRATA_* |
+| W11 | Strata (HIP) | PARTIAL | Runtime+memcpy PASS (`amdhip64_6` n=2); product `amdhip64.dll` FAIL peer L6L7; model E2E EXPLICIT_UNSUPPORTED | HIP kernel/model forward path | W7_STRATA_HIP_OLLAMA_001 (L6L7 RELATED) |
+| W12 | Ollama | PASS | Local version/tags/generate + HTTP tool emission PASS; product AgentOllama E2E OPEN (≠ this lane PASS) | AgentOllama tip E2E + cancel | W7_STRATA_HIP_OLLAMA_001 |
 | W13 | Large models 70/80/120B | RELATED | 70B FAIL_SEH; 80/120 BLOCKED_OOM alloc (R1) / FAIL_SEH (R3); TOK=0 all | Fix large GGUF SEH + residency budget | KIMI_K2_LARGE_MODELS_001 + W3_LARGE_MODEL_NATIVE_001 |
-| W14 | Multi-agent | PARTIAL | MODEL_LOADED concurrent PASS (CEBA0DE4); cancel PARTIAL; lanes PASS; packaging RELATED; GUI select NOT_RUN | in-proc CancelGeneration + GUI multifamily E2E + gemma3 | MULTIAGENT_CLI_GUI_PACKAGING_001 |
+| W14 | Multi-agent | PARTIAL | MODEL_LOADED concurrent PASS (CEBA0DE4); FORCE_TOOL ISO PASS; cancel OPEN (steer unbound) / external-kill PARTIAL; GUI select NOT_RUN | in-proc CancelGeneration + GUI multifamily E2E + gemma3 | MULTIAGENT_CLI_GUI_PACKAGING_001 + CLI_AGENT_CONCURRENCY_001 |
 
 ---
 

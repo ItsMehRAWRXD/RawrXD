@@ -9,6 +9,7 @@
 #include "vulkan_compute.h"
 #include <vector>
 
+#include <cstdio>
 namespace Deep2 {
 namespace {
 
@@ -37,6 +38,21 @@ bool PinExpert(CPUInference::VulkanCompute* vc, unsigned stick, int gt,
     const uint64_t p3 = DualStickExpertPin(layer, expertId, 3);
     const uint32_t rI = (uint32_t)I, cH = (uint32_t)H, rH = (uint32_t)H,
                    cI = (uint32_t)I;
+    /* K2-GEN-003: stream (non-pin) path sizes weight-window slots from the
+     * first Q4_K gate (8257536 B); Q6_K down (12042240 B) then cannot grow
+     * the window inside the open fused cmd (EnsureWeightWindow refuses when
+     * fused_cmd_). Reserve slots for the largest expert matrix up front. */
+    if (!CPUInference::VulkanCompute::WantWeightPin()) {
+        size_t mx = gb; if (ub > mx) mx = ub; if (db > mx) mx = db;
+        uint32_t ns = vc->WeightSlotCount() ? vc->WeightSlotCount() : 8u;
+        /* Keep the pin path's budget (ww_budget_bytes_ is shared; 0 => its
+         * 2048 MiB default) so the reserve does not shrink pin capacity. */
+        size_t bud = vc->WeightBudgetBytes() ? vc->WeightBudgetBytes() : ((size_t)2048 << 20);
+        if (!vc->EnsureWeightWindow(mx, ns, bud)) {
+            fprintf(stderr, "K2GPU_PIN_FAIL step=reserve_window bytes=%zu slots=%u\n", mx, ns);
+            return false;
+        }
+    }
     VkBuffer w = nullptr;
     if (!vc->EnsurePinnedPackedWeight(g, gb, rI, cH, w, p1)) return false;
     if (!vc->EnsurePinnedPackedWeight(u, ub, rI, cH, w, p2)) return false;
@@ -58,20 +74,25 @@ bool RecordExpert(CPUInference::VulkanCompute* vc, unsigned stick, int gt,
     const uint32_t rI = (uint32_t)I, cH = (uint32_t)H, rH = (uint32_t)H,
                    cI = (uint32_t)I;
     if (!vc->DispatchGemvQuant(gt, g, gb, vc->ArenaNormed(), vc->ArenaGate(),
-                               rI, cH, p1))
-        return false;
+                               rI, cH, p1)) {
+        fprintf(stderr, "K2GPU_REC_FAIL step=gate gt=%d gb=%zu g=%p rI=%u cH=%u\n", gt, gb, (const void*)g, rI, cH);
+        return false; }
     if (!vc->DispatchGemvQuant(ut, u, ub, vc->ArenaNormed(), vc->ArenaUp(), rI,
-                               cH, p2))
-        return false;
+                               cH, p2)) {
+        fprintf(stderr, "K2GPU_REC_FAIL step=up ut=%d\n", ut);
+        return false; }
     if (!vc->DispatchSwiGLU(vc->ArenaGate(), vc->ArenaUp(), vc->ArenaFFNAct(),
-                            rI))
-        return false;
+                            rI)) {
+        fprintf(stderr, "K2GPU_REC_FAIL step=swiglu\n");
+        return false; }
     if (!vc->DispatchGemvQuant(dt, d, db, vc->ArenaFFNAct(), vc->ArenaDown(),
-                               rH, cI, p3))
-        return false;
+                               rH, cI, p3)) {
+        fprintf(stderr, "K2GPU_REC_FAIL step=down dt=%d db=%zu\n", dt, db);
+        return false; }
     if (!vc->DispatchScaledAdd(vc->ArenaFfnW(), vc->ArenaDown(), weight,
-                               (uint32_t)H))
-        return false;
+                               (uint32_t)H)) {
+        fprintf(stderr, "K2GPU_REC_FAIL step=scaledadd\n");
+        return false; }
     DualStickNoteExpertGpu(stick, (size_t)(gb + ub + db));
     DualStickNoteExpertBundle((int)layer, expertId, stick, gb, ub, db, gt, ut,
                               dt);

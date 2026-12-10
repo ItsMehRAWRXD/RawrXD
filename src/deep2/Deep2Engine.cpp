@@ -8194,8 +8194,7 @@ Deep2::GenerationResult Deep2Engine::generateStream(
             out.promptTokens = promptTokCount;
             // Always credit real callbacks ? !ok mid-stream still observed tokens.
             out.generatedTokens = st.count;
-            if (out.generatedTokens == 0 && r.ok)
-                out.generatedTokens = kc.streamTokens;
+            /* K2-GEN-002: no inflation; only callback-delivered tokens count. */
             out.completed = r.ok && out.generatedTokens > 0;
             out.cancelled = !r.ok && st.count > 0;
             if (out.cancelled) {
@@ -12421,8 +12420,8 @@ void Deep2Engine::enableAllEnhancements() {
                    "(initialized preserved)\n");
             fflush(stdout);
         } else {
-            printf("[Deep2Engine] FATAL: GPU inference required ? Vulkan not armed. "
-                   "Set RAWRXD_HOST_DECODE=1 only to opt into CPU decode.\n");
+            printf("[Deep2Engine] Vulkan not armed: GPU decode unavailable; "
+                   "K2 shard path falls back to CPU host decode (RAWRXD_HOST_DECODE=1 selects CPU explicitly).\n");
             fflush(stdout);
             /* AVFIX083: do not clear loaded — that races POST_LOAD isModelLoaded
              * and poisons ProductOpen after a successful loadModel. */

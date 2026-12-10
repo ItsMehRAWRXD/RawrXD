@@ -21,6 +21,9 @@ struct Config {
     uint32_t layerDepth = 4;
     uint64_t budgetBytes = 256ull * 1024 * 1024;
     bool enableMlaComplete = false; // Gate 12: RoPE/softmax/KV (additive)
+    // K2-GEN-002: run every prompt token through all layers (KV + RoPE at its
+    // position) before decoding from the last position. Forces the KV path.
+    bool prefill = false;
     // Optional per-token hook (Deep2Benchmark window clock). Return false to stop.
     bool (*onToken)(int32_t tokenId, void* user) = nullptr;
     void* onTokenUser = nullptr;
@@ -37,6 +40,9 @@ struct Result {
     bool outputNonempty = false;
     int32_t promptTokenId = -1;
     int32_t generatedTokenId = -1;
+    uint32_t prefillTokens = 0;        // prompt tokens actually prefilled
+    double prefillMs = 0.0;            // wall time of the prefill loop
+    uint32_t decodeStartPosition = 0;  // KV position of the first decode step
     std::string generatedText;
     // Gate 12 telemetry (meaningful only when enableMlaComplete)
     bool ropeApplied = false;

@@ -104,12 +104,12 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
         unpackQ4KScaleMin(block->scales, j, sc, m);
         float scale = d * sc;
         float min   = dmin * m;
-        const uint8_t* quants = block->qs + j * 16;
-        for (int k = 0; k < 16; k++) {
-            uint8_t byte = quants[k];
-            out[j * 32 + k]      = scale * (float)(byte & 0xF) - min;
-            out[j * 32 + k + 16] = scale * (float)((byte >> 4) & 0xF) - min;
-        }
+        // K2-GEN-002: ggml Q4_K layout -- sub-blocks (2p, 2p+1) share qs[32p..32p+31];
+        // even sub-block = low nibbles, odd = high nibbles (llama.cpp dequantize_row_q4_K).
+        const uint8_t* quants = block->qs + (j >> 1) * 32;
+        const int shift = (j & 1) ? 4 : 0;
+        for (int k = 0; k < 32; k++)
+            out[j * 32 + k] = scale * (float)((quants[k] >> shift) & 0xF) - min;
     }
 }
 
@@ -127,16 +127,43 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
 // This is ~2x better memory bandwidth than separate K-expand + V-expand
 // because compressedKV is only read once.
 // ============================================================================
+// K2-GEN-002: Q8_0 expand rewritten for ggml layout parity (llama.cpp deepseek2).
+//  * attn_v_b ne=[kv_lora, v_head, n_head]: row j of head h is kv_lora contiguous
+//    values -> v[h][j] = dot(row, compressedKV). Old SIMD loop consumed only 16 of
+//    the 32 int8 lanes per block (one 128-bit load), dropping half the weights.
+//  * attn_k_b ne=[qk_nope, kv_lora, n_head]: ne0 (qk_nope) is contiguous, so row c
+//    of head h holds k_b[h][c][0..qk_nope) -> k[h][d] = sum_c row_c[d] * kv[c].
+//    Old code treated it as [qk_nope][kv_lora] (transposed).
+static inline float dotQ80Blocks(const Q8_0_Block* blk, size_t n, const float* x) {
+    __m256 acc = _mm256_setzero_ps();
+    const size_t nb = n / 32;
+    for (size_t b = 0; b < nb; ++b) {
+        const __m256 sc = _mm256_set1_ps(fp16ToFloat(blk[b].d));
+        const __m128i lo = _mm_loadu_si128((const __m128i*)blk[b].qs);
+        const __m128i hi = _mm_loadu_si128((const __m128i*)(blk[b].qs + 16));
+        const float* xb = x + b * 32;
+        acc = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(lo)), sc), _mm256_loadu_ps(xb), acc);
+        acc = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(lo, 8))), sc), _mm256_loadu_ps(xb + 8), acc);
+        acc = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(hi)), sc), _mm256_loadu_ps(xb + 16), acc);
+        acc = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(hi, 8))), sc), _mm256_loadu_ps(xb + 24), acc);
+    }
+    float sum = hsum256(acc);
+    for (size_t i = nb * 32; i < n; ++i)
+        sum += fp16ToFloat(blk[i / 32].d) * (float)blk[i / 32].qs[i % 32] * x[i];
+    return sum;
+}
+
 static void fusedKvExpand_Q8_0_SinglePass(
     const uint8_t* kBase, const uint8_t* vBase,
     const float* compressedKV,
     float* kOut, float* vOut,
     size_t numHeads, size_t qkNopeHeadDim, size_t vHeadDim, size_t kvLoraRank) {
 
-    const size_t kBlocksPerRow = (kvLoraRank + 31) / 32;
-    const size_t vBlocksPerRow = (kvLoraRank + 31) / 32;
-    const size_t kBytesPerHead = qkNopeHeadDim * kBlocksPerRow * sizeof(Q8_0_Block);
+    const size_t kBlocksPerRow = (qkNopeHeadDim + 31) / 32;   // row = one kv_lora index
+    const size_t vBlocksPerRow = (kvLoraRank + 31) / 32;      // row = one v dim
+    const size_t kBytesPerHead = kvLoraRank * kBlocksPerRow * sizeof(Q8_0_Block);
     const size_t vBytesPerHead = vHeadDim * vBlocksPerRow * sizeof(Q8_0_Block);
+    alignas(32) float rowBuf[32];
 
     for (size_t h = 0; h < numHeads; ++h) {
         const uint8_t* kHeadBase = kBase + h * kBytesPerHead;
@@ -144,97 +171,24 @@ static void fusedKvExpand_Q8_0_SinglePass(
         float* kHeadOut = kOut + h * qkNopeHeadDim;
         float* vHeadOut = vOut + h * vHeadDim;
 
-        // K expansion — AVX2 vectorized
-        for (size_t r = 0; r < qkNopeHeadDim; ++r) {
-            const Q8_0_Block* rowBlocks = reinterpret_cast<const Q8_0_Block*>(
-                kHeadBase + r * kBlocksPerRow * sizeof(Q8_0_Block));
-            __m256 acc0 = _mm256_setzero_ps();
-            __m256 acc1 = _mm256_setzero_ps();
-            size_t b = 0;
-            for (; b + 1 < kBlocksPerRow; b += 2) {
-                _mm_prefetch((const char*)(rowBlocks + b + 2), _MM_HINT_T0);
-                // Block b
-                const float d0 = fp16ToFloat(rowBlocks[b].d);
-                const __m256 scale0 = _mm256_set1_ps(d0);
-                __m128i q8_0 = _mm_loadu_si128((const __m128i*)rowBlocks[b].qs);
-                __m256i q32_lo = _mm256_cvtepi8_epi32(q8_0);
-                __m256i q32_hi = _mm256_cvtepi8_epi32(_mm_srli_si128(q8_0, 8));
-                __m256 qw_lo = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_lo), scale0);
-                __m256 qw_hi = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_hi), scale0);
-                __m256 kv_lo = _mm256_loadu_ps(compressedKV + b * 32);
-                __m256 kv_hi = _mm256_loadu_ps(compressedKV + b * 32 + 8);
-                acc0 = _mm256_fmadd_ps(qw_lo, kv_lo, acc0);
-                acc1 = _mm256_fmadd_ps(qw_hi, kv_hi, acc1);
-                // Block b+1
-                const float d1 = fp16ToFloat(rowBlocks[b + 1].d);
-                const __m256 scale1 = _mm256_set1_ps(d1);
-                __m128i q8_1 = _mm_loadu_si128((const __m128i*)rowBlocks[b + 1].qs);
-                __m256i q32_lo1 = _mm256_cvtepi8_epi32(q8_1);
-                __m256i q32_hi1 = _mm256_cvtepi8_epi32(_mm_srli_si128(q8_1, 8));
-                __m256 qw_lo1 = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_lo1), scale1);
-                __m256 qw_hi1 = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_hi1), scale1);
-                __m256 kv_lo1 = _mm256_loadu_ps(compressedKV + (b + 1) * 32);
-                __m256 kv_hi1 = _mm256_loadu_ps(compressedKV + (b + 1) * 32 + 8);
-                acc0 = _mm256_fmadd_ps(qw_lo1, kv_lo1, acc0);
-                acc1 = _mm256_fmadd_ps(qw_hi1, kv_hi1, acc1);
+        for (size_t d = 0; d < qkNopeHeadDim; ++d) kHeadOut[d] = 0.0f;
+        for (size_t c = 0; c < kvLoraRank; ++c) {
+            const Q8_0_Block* row = reinterpret_cast<const Q8_0_Block*>(
+                kHeadBase + c * kBlocksPerRow * sizeof(Q8_0_Block));
+            const float kv = compressedKV[c];
+            for (size_t b = 0; b < kBlocksPerRow; ++b) {
+                const float dk = fp16ToFloat(row[b].d) * kv;
+                const size_t d0 = b * 32;
+                const size_t n = (std::min)(size_t(32), qkNopeHeadDim - d0);
+                for (size_t i = 0; i < n; ++i) rowBuf[i] = (float)row[b].qs[i];
+                for (size_t i = 0; i < n; ++i) kHeadOut[d0 + i] += dk * rowBuf[i];
             }
-            acc0 = _mm256_add_ps(acc0, acc1);
-            float sum = hsum256(acc0);
-            // Scalar tail
-            for (; b < kBlocksPerRow; ++b) {
-                const float d = fp16ToFloat(rowBlocks[b].d);
-                const size_t col0 = b * 32;
-                for (size_t i = 0; i < 32 && col0 + i < kvLoraRank; ++i) {
-                    sum += d * static_cast<float>(rowBlocks[b].qs[i]) * compressedKV[col0 + i];
-                }
-            }
-            kHeadOut[r] = sum;
         }
 
-        // V expansion — AVX2 vectorized
         for (size_t r = 0; r < vHeadDim; ++r) {
-            const Q8_0_Block* rowBlocks = reinterpret_cast<const Q8_0_Block*>(
+            const Q8_0_Block* row = reinterpret_cast<const Q8_0_Block*>(
                 vHeadBase + r * vBlocksPerRow * sizeof(Q8_0_Block));
-            __m256 acc0 = _mm256_setzero_ps();
-            __m256 acc1 = _mm256_setzero_ps();
-            size_t b = 0;
-            for (; b + 1 < vBlocksPerRow; b += 2) {
-                _mm_prefetch((const char*)(rowBlocks + b + 2), _MM_HINT_T0);
-                // Block b
-                const float d0 = fp16ToFloat(rowBlocks[b].d);
-                const __m256 scale0 = _mm256_set1_ps(d0);
-                __m128i q8_0 = _mm_loadu_si128((const __m128i*)rowBlocks[b].qs);
-                __m256i q32_lo = _mm256_cvtepi8_epi32(q8_0);
-                __m256i q32_hi = _mm256_cvtepi8_epi32(_mm_srli_si128(q8_0, 8));
-                __m256 qw_lo = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_lo), scale0);
-                __m256 qw_hi = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_hi), scale0);
-                __m256 kv_lo = _mm256_loadu_ps(compressedKV + b * 32);
-                __m256 kv_hi = _mm256_loadu_ps(compressedKV + b * 32 + 8);
-                acc0 = _mm256_fmadd_ps(qw_lo, kv_lo, acc0);
-                acc1 = _mm256_fmadd_ps(qw_hi, kv_hi, acc1);
-                // Block b+1
-                const float d1 = fp16ToFloat(rowBlocks[b + 1].d);
-                const __m256 scale1 = _mm256_set1_ps(d1);
-                __m128i q8_1 = _mm_loadu_si128((const __m128i*)rowBlocks[b + 1].qs);
-                __m256i q32_lo1 = _mm256_cvtepi8_epi32(q8_1);
-                __m256i q32_hi1 = _mm256_cvtepi8_epi32(_mm_srli_si128(q8_1, 8));
-                __m256 qw_lo1 = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_lo1), scale1);
-                __m256 qw_hi1 = _mm256_mul_ps(_mm256_cvtepi32_ps(q32_hi1), scale1);
-                __m256 kv_lo1 = _mm256_loadu_ps(compressedKV + (b + 1) * 32);
-                __m256 kv_hi1 = _mm256_loadu_ps(compressedKV + (b + 1) * 32 + 8);
-                acc0 = _mm256_fmadd_ps(qw_lo1, kv_lo1, acc0);
-                acc1 = _mm256_fmadd_ps(qw_hi1, kv_hi1, acc1);
-            }
-            acc0 = _mm256_add_ps(acc0, acc1);
-            float sum = hsum256(acc0);
-            for (; b < vBlocksPerRow; ++b) {
-                const float d = fp16ToFloat(rowBlocks[b].d);
-                const size_t col0 = b * 32;
-                for (size_t i = 0; i < 32 && col0 + i < kvLoraRank; ++i) {
-                    sum += d * static_cast<float>(rowBlocks[b].qs[i]) * compressedKV[col0 + i];
-                }
-            }
-            vHeadOut[r] = sum;
+            vHeadOut[r] = dotQ80Blocks(row, kvLoraRank, compressedKV);
         }
     }
 }

@@ -6,10 +6,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <numeric>
 
 namespace Deep2 {
+/* K2-GEN-007: set by K2NativeMoEFfn_Place before Route() for opt-in router forensics. */
+thread_local uint32_t g_k2_route_layer = ~0u;
+thread_local uint32_t g_k2_route_tok = 0;
 namespace {
 
 ExpertSlice MakePhysicalSlice(const RawrXD::TensorView& src, uint32_t expertId,
@@ -204,7 +208,8 @@ std::vector<float> KimiK2Router::ComputeSigmoidScores(const float* hidden) {
     for (uint32_t e = 0; e < E; ++e) {
         float logit = 0.f; /* NO bias in pre-sigmoid logits */
         for (uint32_t h = 0; h < H; ++h)
-            logit += hidden[h] * routerWeights_[h * E + e];
+            /* K2-GEN-002: ffn_gate_inp ggml ne=[H,E] -> E rows of H contiguous. */
+            logit += hidden[h] * routerWeights_[(size_t)e * H + h];
         scores[e] = 1.f / (1.f + std::exp(-logit));
     }
     return scores;
@@ -256,6 +261,37 @@ bool KimiK2Router::Route(const float* hidden, MoERoutingResult& result,
     if (eScoreCorrectionBias_.size() == scores.size()) {
         for (size_t e = 0; e < scores.size(); ++e)
             choice[e] = scores[e] + eScoreCorrectionBias_[e]; /* selection ONLY */
+    }
+    {
+        /* K2-GEN-007: RAWRXD_ROUTER_FULL_LAYER=N prints full router tensors for layer N:
+         * logits, sigmoid scores, bias, selection (biased) scores, ranking, 8th/9th margin.
+         * RAWRXD_ROUTER_RANK_IDS=a,b reports the rank of those ids. Read-only. */
+        static const int s_full = []() { const char* e = std::getenv("RAWRXD_ROUTER_FULL_LAYER"); return (e && e[0]) ? std::atoi(e) : -1; }();
+        if (s_full >= 0 && (uint32_t)s_full == g_k2_route_layer) {
+            const uint32_t HH = config_.hiddenDim, EE = config_.numExperts;
+            std::vector<float> lg(EE);
+            for (uint32_t e = 0; e < EE; ++e) { float a = 0.f; for (uint32_t h = 0; h < HH; ++h) a += hidden[h] * routerWeights_[(size_t)e * HH + h]; lg[e] = a; }
+            std::vector<float> sel(EE);
+            const bool hb = eScoreCorrectionBias_.size() == EE;
+            for (uint32_t e = 0; e < EE; ++e) sel[e] = scores[e] + (hb ? eScoreCorrectionBias_[e] : 0.f);
+            std::vector<uint32_t> ord(EE); std::iota(ord.begin(), ord.end(), 0);
+            std::sort(ord.begin(), ord.end(), [&](uint32_t a, uint32_t b) { if (sel[a] != sel[b]) return sel[a] > sel[b]; return a < b; });
+            auto pr = [&](const char* nm, const std::vector<float>& v) {
+                std::fprintf(stderr, "ROUTER_FULL layer=%u tok=%u %s n=%u [", g_k2_route_layer, g_k2_route_tok, nm, EE);
+                for (uint32_t e = 0; e < EE; ++e) std::fprintf(stderr, "%s%.7g", e ? "," : "", (double)v[e]);
+                std::fprintf(stderr, "]\n");
+            };
+            pr("logits", lg); pr("scores", scores); if (hb) pr("bias", eScoreCorrectionBias_); pr("selection", sel);
+            std::fprintf(stderr, "ROUTER_FULL layer=%u tok=%u group_limited=none n_group=1 (no expert_group_count key in GGUF) top12=[", g_k2_route_layer, g_k2_route_tok);
+            for (int i = 0; i < 12 && i < (int)EE; ++i) std::fprintf(stderr, "%s%u:%.7g", i ? "," : "", ord[i], (double)sel[ord[i]]);
+            std::fprintf(stderr, "] margin_8th_9th=%.7g\n", (double)(sel[ord[7]] - sel[ord[8]]));
+            if (const char* ri = std::getenv("RAWRXD_ROUTER_RANK_IDS")) {
+                const char* q = ri; while (*q) { char* en = nullptr; long id = std::strtol(q, &en, 10); if (en == q) break;
+                    for (uint32_t r = 0; r < EE; ++r) if ((long)ord[r] == id) std::fprintf(stderr, "ROUTER_FULL layer=%u tok=%u rank id=%ld rank=%u(0-based) sel=%.7g score=%.7g logit=%.7g\n", g_k2_route_layer, g_k2_route_tok, id, r, (double)sel[id], (double)scores[id], (double)lg[id]);
+                    q = (*en == ',') ? en + 1 : en; }
+            }
+            std::fflush(stderr);
+        }
     }
     /* Physical REAP: permanently exclude pruned experts from routing so the
      * stream executes a reduced expert set, not full-topology top-k. */

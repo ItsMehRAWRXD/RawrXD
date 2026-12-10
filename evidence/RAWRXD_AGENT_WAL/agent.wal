@@ -4,3 +4,7 @@
 1	OPEN	smoke_20261028172430	52E54630
 2	STEP	cli_smoke	5AF417C3
 3	COMMIT	smoke_20261028172430	B08C958D
+1	CMD_RUN_OK	g:\~dev\rawrxd\models\tinyllama.gguf	1405B74F
+1	CMD_RUN_OK	g:\~dev\rawrxd\_r1_iso\03_nemotron\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf	9E8333DB
+1	CMD_RUN_OK	g:\~dev\rawrxd\models\tinyllama.gguf	1405B74F
+1	CMD_RUN_OK	F:\ollamamodels\MiniMax-M2.7-REAP16\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf	5E041A58

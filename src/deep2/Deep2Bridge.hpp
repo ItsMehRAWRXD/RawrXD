@@ -119,7 +119,10 @@ public:
                                          const char* prompt,
                                          uint32_t streamTokens,
                                          uint32_t layerDepth,
-                                         K2NativeStreamBridgeResult* out);
+                                         K2NativeStreamBridgeResult* out,
+                                         bool (*onToken)(int32_t tokenId, void* user) = nullptr,
+                                         void* onTokenUser = nullptr,
+                                         bool prefill = false);
 
     // Metrics
     struct Metrics {

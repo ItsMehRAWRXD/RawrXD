@@ -15,11 +15,13 @@
 #include "K2MLAAttention.hpp"
 #include "K2MlaStageTiming.hpp"
 #include "K2MlaOProjTiming.hpp"
+#include "K2StageDigest.hpp"
 #include "QuantKernelRegistry.hpp"
 #include "UniversalTensorDescriptor.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <atomic>
 #include <fstream>
@@ -31,6 +33,7 @@
 #include <immintrin.h>
 
 namespace Deep2 {
+void K2ActQuantEmulate(int kind, const float* x, size_t n, std::vector<float>& q); /* K2-GEN-007, defined in K2NativeMoEFfn_Expert.cpp */
 
 // ============================================================================
 // Standalone FP16 -> FP32 conversion
@@ -99,12 +102,12 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
         unpackQ4KScaleMin(block->scales, j, sc, m);
         float scale = d * sc;
         float min   = dmin * m;
-        const uint8_t* quants = block->qs + j * 16;
-        for (int k = 0; k < 16; k++) {
-            uint8_t byte = quants[k];
-            out[j * 32 + k]      = scale * (float)(byte & 0xF) - min;
-            out[j * 32 + k + 16] = scale * (float)((byte >> 4) & 0xF) - min;
-        }
+        // K2-GEN-002: ggml Q4_K layout -- sub-blocks (2p, 2p+1) share qs[32p..32p+31];
+        // even sub-block = low nibbles, odd = high nibbles (llama.cpp dequantize_row_q4_K).
+        const uint8_t* quants = block->qs + (j >> 1) * 32;
+        const int shift = (j & 1) ? 4 : 0;
+        for (int k = 0; k < 32; k++)
+            out[j * 32 + k] = scale * (float)((quants[k] >> shift) & 0xF) - min;
     }
 }
 
@@ -382,13 +385,11 @@ static void gemvQ4KTransposedRowRange(const uint8_t* base, const float* input,
                 unpackQ4KScaleMin(block->scales, s, sc, m);
                 const float scale = d * (float)sc;
                 const float minv = dmin * (float)m;
-                const uint8_t* quants = block->qs + s * 16;
-                // Same layout as dequantizeQ4KBlock: lo[0..15], hi[0..15].
-                for (int k = 0; k < 16; ++k) {
-                    const uint8_t byte = quants[k];
-                    blk[k] = scale * (float)(byte & 0xF) - minv;
-                    blk[k + 16] = scale * (float)((byte >> 4) & 0xF) - minv;
-                }
+                // K2-GEN-002: ggml Q4_K layout (see dequantizeQ4KBlock).
+                const uint8_t* quants = block->qs + (s >> 1) * 32;
+                const int shift = (s & 1) ? 4 : 0;
+                for (int k = 0; k < 32; ++k)
+                    blk[k] = scale * (float)((quants[k] >> shift) & 0xF) - minv;
                 const size_t n = (std::min)(size_t(32), cols - i);
 #if defined(__AVX512F__)
                 size_t t = 0;
@@ -514,6 +515,17 @@ static bool gemvDispatchT(const RawrXD::TensorView& weightView,
         return false;
     }
     auto qt = weightView.quantType();
+    /* K2-GEN-007: RAWRXD_ACT_QUANT_MLA=1 emulates llama.cpp CPU activation quantisation on this projection
+     * (Q4_K weights -> Q8_K act, Q8_0 weights -> block-32 Q8_0 act). Opt-in; default off. */
+    static const bool s_aq = []() { const char* e = std::getenv("RAWRXD_ACT_QUANT_MLA"); return e && e[0] && e[0] != '0'; }();
+    std::vector<float> aqBuf;
+    if (s_aq && (qt == RawrXD::QuantType::Q4_K || qt == RawrXD::QuantType::Q8_0)) {
+        const int kind = (qt == RawrXD::QuantType::Q4_K) ? 1 : 2;
+        if (cols % (kind == 1 ? 256u : 32u) == 0) {
+            std::fprintf(stderr, "MLA_ACTQ qt=%d kind=%d rows=%zu cols=%zu\n", (int)qt, kind, rows, cols);
+            K2ActQuantEmulate(kind, input, cols, aqBuf); input = aqBuf.data();
+        }
+    }
     if (qt == RawrXD::QuantType::F32) {
         const float* w = weightView.asF32();
         if (!w) { error = "gemvDispatchT: F32 weight data is null"; return false; }
@@ -932,6 +944,20 @@ bool MLAWeights::DetectMLA(const std::string& tensorName) {
 // ============================================================================
 // MLAForward
 // ============================================================================
+
+
+// K2-GEN-002: layer-0 MLA intermediate digests for llama.cpp parity (RAWRXD_MLA_DIGEST=1).
+static inline bool MlaDbg(uint32_t layer) {
+    static const bool on = (std::getenv("RAWRXD_MLA_DIGEST") != nullptr);
+    /* K2-GEN-007: RAWRXD_MLA_DIGEST_MAX=N extends the digest from layer 0 to layers 0..N. */
+    static const int mx = []() { const char* e = std::getenv("RAWRXD_MLA_DIGEST_MAX"); return (e && e[0]) ? std::atoi(e) : 0; }();
+    return on && (int)layer <= mx;
+}
+static inline const char* MlaKey(const char* base, uint32_t layer) {
+    static thread_local char buf[64];
+    std::snprintf(buf, sizeof(buf), "%s_L%u", base, layer);
+    return buf;
+}
 
 bool MLAForward::Execute(const float* hidden, float* output,
                          const MLAWeights& weights,
@@ -1441,6 +1467,15 @@ bool MLAForward::Execute(const float* hidden, float* output,
         }
     }
     StreamPathTiming_Add(MlaStage_KvExpandUs(), tExp);
+    if (MlaDbg(layerIdx)) {
+        k2_digest::Emit(MlaKey("MLA_IN", layerIdx), position, hidden, hiddenDim);
+        k2_digest::Emit(MlaKey("MLA_QA", layerIdx), position, q_a, qLoraRank);
+        k2_digest::Emit(MlaKey("MLA_Q", layerIdx), position, q_b, qBCols);
+        k2_digest::Emit(MlaKey("MLA_KVCMPR", layerIdx), position, compressedKV, kvLoraRank);
+        k2_digest::Emit(MlaKey("MLA_KPE", layerIdx), position, k_pe, qkRopeHeadDim);
+        k2_digest::Emit(MlaKey("MLA_KB", layerIdx), position, k_b, numHeads * qkNopeHeadDim);
+        k2_digest::Emit(MlaKey("MLA_VB", layerIdx), position, v_b, numHeads * vHeadDim);
+    }
 
     // =========================================================================
     // Attention: G10/G11 simplified path OR Gate 12 complete MLA (kvCache set)
@@ -1472,6 +1507,7 @@ bool MLAForward::Execute(const float* hidden, float* output,
         }
     }
     StreamPathTiming_Add(MlaStage_AttnUs(), tAttn);
+    if (MlaDbg(layerIdx)) k2_digest::Emit(MlaKey("MLA_ATTN", layerIdx), position, attnOut, numHeads * vHeadDim);
 
     // Step 8: Output projection: attnO^T * attnOut  [hiddenDim]
     // GGUF stores attnO as [numHeads*vHeadDim, hiddenDim]
@@ -1491,6 +1527,7 @@ bool MLAForward::Execute(const float* hidden, float* output,
         StreamPathTiming_Add(MlaStage_OProjUs(), tO);
         OProj_NoteWall(oWall);
     }
+    if (MlaDbg(layerIdx)) k2_digest::Emit(MlaKey("MLA_OPROJ", layerIdx), position, output, hiddenDim);
 
     // Success — TLS owns scratch; only free fusedTmp if set.
     _aligned_free(fusedTmp);

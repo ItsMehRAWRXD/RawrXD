@@ -15250,6 +15250,16 @@ add_executable(k2_runtime_validation tests/k2_runtime_validation.cpp
     src/reverse/ReverseModelLoader.cpp)
 set_target_properties(k2_runtime_validation PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 target_link_libraries(k2_runtime_validation PRIVATE InferenceEngine)
+# K2-GEN-001: link closure for InferenceEngine refs (product runtime / auto-backend / GPU preflight)
+target_sources(k2_runtime_validation PRIVATE
+    src/product/gateway/product_deep2_infer.cpp
+    src/product/gateway/product_deep2_infer_seh.cpp
+    src/deep2/lavapath/ProductRuntime_Open.cpp
+    src/deep2/lavapath/ProductRunDecode.cpp
+    src/deep2/RawrAutoBackendPolicy.cpp
+    src/deep2/GpuPreflight.cpp
+    src/deep2/GpuPreflightReset.cpp
+    src/deep2/GpuPreflightElevatedPnp.cpp)
 add_test(NAME k2_runtime_validation COMMAND k2_runtime_validation WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 
 # Q4_K Block Decoder Verification Test

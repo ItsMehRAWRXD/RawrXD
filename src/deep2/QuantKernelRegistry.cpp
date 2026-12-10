@@ -1466,11 +1466,13 @@ static void dequant_q5_k(const uint8_t* src, float* dst, size_t n) {
                 int idx = sb * 32 + i;
                 size_t globalIdx = b * 256 + idx;
                 if (globalIdx >= n) return;
-                int qsIdx = idx / 2;
-                int qsShift = (idx % 2) * 4;
+                // K2-GEN-002: ggml Q5_K layout (dequantize_row_q5_K): sub-blocks 2p/2p+1
+                // share qs[32p..32p+31] (low/high nibble); high bit of sub-block sb is qh[i] bit sb.
+                int qsIdx = (sb >> 1) * 32 + i;
+                int qsShift = (sb & 1) * 4;
                 uint8_t low4 = (blocks[b].qs[qsIdx] >> qsShift) & 0x0F;
-                int qhIdx = idx / 8;
-                int qhShift = idx % 8;
+                int qhIdx = i;
+                int qhShift = sb;
                 uint8_t high1 = (blocks[b].qh[qhIdx] >> qhShift) & 0x01;
                 uint8_t q = low4 | (high1 << 4);
                 dst[globalIdx] = s * q - m;
@@ -1710,11 +1712,13 @@ static void gemv_q5_k_scalar(
                 for (int i = 0; i < 32; ++i) {
                     int idx = sb * 32 + i;
                     if ((size_t)idx >= elemsInBlock) break;
-                    int qsIdx = idx / 2;
-                    int qsShift = (idx % 2) * 4;
+                    // K2-GEN-002: ggml Q5_K layout (dequantize_row_q5_K): sub-blocks 2p/2p+1
+                    // share qs[32p..32p+31] (low/high nibble); high bit of sub-block sb is qh[i] bit sb.
+                    int qsIdx = (sb >> 1) * 32 + i;
+                    int qsShift = (sb & 1) * 4;
                     uint8_t low4 = (blk.qs[qsIdx] >> qsShift) & 0x0F;
-                    int qhIdx = idx / 8;
-                    int qhShift = idx % 8;
+                    int qhIdx = i;
+                    int qhShift = sb;
                     uint8_t high1 = (blk.qh[qhIdx] >> qhShift) & 0x01;
                     uint8_t q = low4 | (high1 << 4);
                     blockAcc += (s * q - m) * x[b * 256 + idx];

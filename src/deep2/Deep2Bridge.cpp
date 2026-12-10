@@ -354,7 +354,10 @@ bool Deep2Bridge::GenerateK2NativeStreamPartial(const char* shardDir,
                                                   const char* prompt,
                                                   uint32_t streamTokens,
                                                   uint32_t layerDepth,
-                                                  K2NativeStreamBridgeResult* out) {
+                                                  K2NativeStreamBridgeResult* out,
+                                                  bool (*onToken)(int32_t tokenId, void* user),
+                                                  void* onTokenUser,
+                                                  bool prefill) {
     if (!out) return false;
     *out = {};
     out->deep2BridgeEntered = true;
@@ -395,6 +398,11 @@ bool Deep2Bridge::GenerateK2NativeStreamPartial(const char* shardDir,
     gcfg.streamTokens = streamTokens;
     gcfg.layerDepth = layerDepth;
     gcfg.budgetBytes = 256ull * 1024 * 1024;
+    // Optional per-token streaming hook, invoked by K2NativeStreamGate::Run
+    // after each token is argmaxed from the real logits (nullptr = unchanged).
+    gcfg.onToken = onToken;
+    gcfg.onTokenUser = onTokenUser;
+    gcfg.prefill = prefill;  // K2-GEN-002: real prompt prefill (KV path)
 
     out->stream = m_engine->runK2NativeStreamPartial(gcfg);
     m_modelLoaded = true;

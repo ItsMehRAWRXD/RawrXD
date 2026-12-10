@@ -26,6 +26,16 @@
 //  11 = --run-generation-deep2 Deep2 bridge gate failed
 //  12 = --run-generation-mla-g12 complete MLA gate failed
 //  13 = additive RetainedProofGate failed (only when K2_ENABLE_RETAINED_PROOF_GATE)
+//  14 = --generate Deep2Bridge real-generation gate failed (opt-in; see below)
+//
+// Opt-in real generation (K2-GEN-001):
+//   k2_runtime_validation --generate --model-dir <shard-dir> [--max-tokens N]
+//                         [--layers N] [--prompt <text>]
+//   Calls Deep2Bridge::GenerateK2NativeStreamPartial with a real per-token
+//   callback. Telemetry is set ONLY from what ran: GENERATION=REAL requires
+//   ok + >=1 callback token + full depth (layers == model layers); a shallower
+//   run reports GENERATION=PARTIAL_FORWARD. STREAMING=YES requires the
+//   harness callback to have actually been invoked.
 
 #include "../src/deep2/KimiK2Config.hpp"
 #if defined(K2_ENABLE_RETAINED_PROOF_GATE)
@@ -36,6 +46,8 @@
 #include "../src/deep2/K2MoEWeights.hpp"
 #include "../src/deep2/GGUFLoader.hpp"
 #include "../src/deep2/Deep2Bridge.hpp"
+#include "../src/deep2/MoEPlaceLiveCounters.hpp"
+#include "../src/deep2/lavapath/DualStickStreamWindow.hpp"
 #include "k2_native_stream_gate.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -44,6 +56,8 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <algorithm>
 
 namespace fs = std::filesystem;
 
@@ -64,6 +78,31 @@ struct K2ExecutionPath {
 };
 
 static K2ExecutionPath g_path;
+
+// ── K2-GEN-001 opt-in generation mode ──
+static bool     g_genMode = false;
+static uint32_t g_genMaxTokens = 1;
+static uint32_t g_genLayers = 0;  // 0 = model numLayers (full depth)
+
+struct K2GenCallbackState {
+    std::chrono::steady_clock::time_point t0;
+    std::chrono::steady_clock::time_point last;
+    std::vector<int32_t> ids;
+    std::vector<double> msPerToken;
+};
+
+static bool K2GenOnToken(int32_t tokenId, void* user) {
+    auto* st = static_cast<K2GenCallbackState*>(user);
+    const auto now = std::chrono::steady_clock::now();
+    const double ms = std::chrono::duration<double, std::milli>(now - st->last).count();
+    st->last = now;
+    st->ids.push_back(tokenId);
+    st->msPerToken.push_back(ms);
+    printf("  [STREAM_CALLBACK] index=%zu token_id=%d dt_ms=%.1f\n",
+           st->ids.size() - 1, (int)tokenId, ms);
+    fflush(stdout);
+    return true;
+}
 
 // ── Gate Helpers ──
 #define GATE(name, condition, exitCode) \
@@ -147,8 +186,17 @@ static void ParseArgs(int argc, char** argv, fs::path& shardDir,
             runGenerationMlaG12 = true;
         } else if (arg == "--prompt" && i + 1 < argc) {
             prompt = argv[++i];
+        } else if (arg == "--generate") {
+            g_genMode = true;
+        } else if (arg == "--model-dir" && i + 1 < argc) {
+            shardDir = argv[++i];
+        } else if (arg == "--max-tokens" && i + 1 < argc) {
+            g_genMaxTokens = (uint32_t)(std::max)(1, atoi(argv[++i]));
+        } else if (arg == "--layers" && i + 1 < argc) {
+            g_genLayers = (uint32_t)(std::max)(1, atoi(argv[++i]));
         } else if (arg == "--help" || arg == "-h") {
             printf("Usage: k2_runtime_validation [--run-generation|--run-generation-deep2|--run-generation-mla-g12] [--prompt <text>] <shard-directory>\n");
+            printf("       k2_runtime_validation --generate --model-dir <shard-directory> [--max-tokens N] [--layers N] [--prompt <text>]\n");
             std::exit(0);
         } else if (!arg.empty() && arg[0] != '-') {
             shardDir = arg;
@@ -172,7 +220,8 @@ int main(int argc, char** argv) {
     printf("[INFO] --run-generation: %s\n", runGeneration ? "YES" : "NO");
     printf("[INFO] --run-generation-deep2: %s\n", runGenerationDeep2 ? "YES" : "NO");
     printf("[INFO] --run-generation-mla-g12: %s\n", runGenerationMlaG12 ? "YES" : "NO");
-    if (runGeneration || runGenerationDeep2 || runGenerationMlaG12)
+    printf("[INFO] --generate: %s\n", g_genMode ? "YES" : "NO");
+    if (runGeneration || runGenerationDeep2 || runGenerationMlaG12 || g_genMode)
         printf("[INFO] Prompt: \"%s\"\n", prompt.c_str());
 #if defined(K2_ENABLE_RETAINED_PROOF_GATE)
     printf("[INFO] K2_ENABLE_RETAINED_PROOF_GATE: YES (additive unit compiled in)\n");
@@ -510,7 +559,7 @@ int main(int argc, char** argv) {
         }
 
         g_path.enginePath = "K2NativeStream";
-        g_path.generationType = "REAL";
+        g_path.generationType = (genResult.layerDepth == k2cfg.numLayers) ? "REAL" : "PARTIAL_FORWARD";
         g_path.fallbackStatus = "NONE";
         g_path.streamingCallbackFired = genResult.streamingCallbackFired;
         g_path.peakResidencyBytes = genResult.peakResidencyBytes;
@@ -543,7 +592,7 @@ int main(int argc, char** argv) {
         }
 
         g_path.enginePath = "Deep2Bridge/K2NativeStream";
-        g_path.generationType = "REAL";
+        g_path.generationType = (bridgeResult.stream.layerDepth == k2cfg.numLayers) ? "REAL" : "PARTIAL_FORWARD";
         g_path.fallbackStatus = "NONE";
         g_path.streamingCallbackFired = bridgeResult.stream.streamingCallbackFired;
         g_path.peakResidencyBytes = bridgeResult.stream.peakResidencyBytes;
@@ -571,12 +620,107 @@ int main(int argc, char** argv) {
         }
 
         g_path.enginePath = "K2NativeStream/MLAComplete";
-        g_path.generationType = "REAL";
+        g_path.generationType = (genResult.layerDepth == k2cfg.numLayers) ? "REAL" : "PARTIAL_FORWARD";
         g_path.fallbackStatus = "NONE";
         g_path.mlaStatus = "COMPLETE_ROPE_SOFTMAX_KV";
         g_path.streamingCallbackFired = genResult.streamingCallbackFired;
         g_path.peakResidencyBytes = genResult.peakResidencyBytes;
         printf("  [PASS] Gate: Complete MLA attention (RoPE/softmax/KV)\n");
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // K2-GEN-001: --generate  Deep2Bridge → Deep2Engine → K2NativeStream
+    // Real embed → MLA+MoE layers → output_norm → Q6_K logits → argmax,
+    // each token delivered through K2GenOnToken. No synthetic fallback.
+    // ═══════════════════════════════════════════════════════════════
+    if (g_genMode) {
+        const uint32_t modelLayers = k2cfg.numLayers ? k2cfg.numLayers : 61;
+        const uint32_t reqLayers = g_genLayers ? g_genLayers : modelLayers;
+        printf("\n── K2-GEN-001: Deep2Bridge real generation (--generate) ──\n");
+        printf("       requested max_tokens=%u layers=%u/%u\n",
+               g_genMaxTokens, reqLayers, modelLayers);
+        if (const char* envL = std::getenv("RAWRXD_K2_LAYERS"))
+            printf("       [WARN] RAWRXD_K2_LAYERS=%s overrides requested depth\n", envL);
+        _putenv_s("RAWRXD_UNREVERSE_HOTPATCH", "1");  // same as Gate 11
+
+        // K2-GEN-003: opt-in Vulkan MoE expert GEMV (DualStick). Engine opens
+        // Vulkan + binds stick VCs on the K2 index path; the expert path has no
+        // host fallback, so a GPU failure aborts instead of silently using CPU.
+        const char* moeGpuEnv = std::getenv("RAWRXD_K2_MOE_GPU");
+        const bool moeGpu = moeGpuEnv && moeGpuEnv[0] == '1';
+        if (moeGpu) Deep2::DualStickMarkRequested(1);
+        printf("       MOE_GPU_REQUESTED=%d\n", moeGpu ? 1 : 0);
+
+        K2GenCallbackState cb;
+        cb.t0 = cb.last = std::chrono::steady_clock::now();
+        rawr::K2NativeStreamBridgeResult br;
+        auto& bridge = rawr::Deep2Bridge::Get();
+        const bool ok = bridge.GenerateK2NativeStreamPartial(
+            shardDir.string().c_str(), prompt.c_str(), g_genMaxTokens, reqLayers,
+            &br, &K2GenOnToken, &cb, /*prefill=*/true);
+        const double totalMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - cb.t0).count();
+
+        K2NativeStreamGate::Gate11Telemetry tel;
+        tel.deep2BridgeEntered = br.deep2BridgeEntered;
+        tel.deep2EngineEntered = br.deep2EngineEntered;
+        tel.k2NativeStreamSelected = br.k2NativeStreamSelected;
+        tel.noTestHarnessDirectCall = br.noTestHarnessDirectCall;
+        K2NativeStreamGate::PrintGate11Contract(br.stream, tel);
+
+        printf("       bridge_ok=%d stream_ok=%d error=\"%s\"\n", ok ? 1 : 0,
+               br.stream.ok ? 1 : 0, br.stream.error.c_str());
+        printf("       layers_executed=%u/%u prompt_last_token_id=%d\n",
+               br.stream.layerDepth, modelLayers, (int)br.stream.promptTokenId);
+        printf("       PREFILL_TOKENS=%u PREFILL_MS=%.1f DECODE_START_POS=%u KV_LENGTH=%u\n",
+               br.stream.prefillTokens, br.stream.prefillMs,
+               br.stream.decodeStartPosition, br.stream.kvLength);
+        printf("       callback_tokens=%zu token_ids=[", cb.ids.size());
+        for (size_t i = 0; i < cb.ids.size(); ++i)
+            printf("%s%d", i ? "," : "", (int)cb.ids[i]);
+        printf("]\n");
+        for (size_t i = 0; i < cb.msPerToken.size(); ++i)
+            printf("       token[%zu] ms=%.1f\n", i, cb.msPerToken[i]);
+        printf("       generated_text=\"%s\"\n", br.stream.generatedText.c_str());
+        printf("       total_ms=%.1f peak_residency_MiB=%.1f stream_bytes_read=%llu\n",
+               totalMs, br.stream.peakResidencyBytes / (1024.0 * 1024.0),
+               (unsigned long long)br.stream.streamBytesRead);
+        {
+            const auto& mp = Deep2::MoEPlaceLive();
+            const auto& ds = Deep2::DualStickState();
+            printf("       MOE_EXPERTS_EXECUTED=%llu EXPERT_GPU_EXEC=%llu HOST_GEMV_EXPERT=%llu "
+                   "GPU_SUBMITS=%llu GPU0_EXPERTS=%llu GPU1_EXPERTS=%llu "
+                   "FWD_CALLS_GPU0=%llu FWD_CALLS_GPU1=%llu SHARED_EXPERT_CALLS=%llu\n",
+                   (unsigned long long)mp.experts_executed,
+                   (unsigned long long)mp.expert_gpu_exec,
+                   (unsigned long long)mp.host_gemv_expert,
+                   (unsigned long long)mp.gpu_submits,
+                   (unsigned long long)mp.gpu0_experts,
+                   (unsigned long long)mp.gpu1_experts,
+                   (unsigned long long)ds.forwardCallsGpu0,
+                   (unsigned long long)ds.forwardCallsGpu1,
+                   (unsigned long long)mp.shared_expert_calls);
+        }
+        fflush(stdout);
+
+        const bool bridgePath = br.deep2BridgeEntered && br.deep2EngineEntered &&
+                                br.k2NativeStreamSelected;
+        const bool streamed = !cb.ids.empty();
+        const bool fullDepth = br.stream.layerDepth == modelLayers;
+        if (!ok || !br.stream.ok || !bridgePath || !streamed) {
+            printf("\nK2-GEN-001 FAILED (telemetry left at METADATA_ONLY): %s\n",
+                   br.stream.error.empty() ? "no token delivered via callback"
+                                           : br.stream.error.c_str());
+            g_path.streamingCallbackFired = false;
+            return 14;
+        }
+        g_path.enginePath = "Deep2Bridge";
+        g_path.generationType = fullDepth ? "REAL" : "PARTIAL_FORWARD";
+        g_path.fallbackStatus = "NONE";
+        g_path.streamingCallbackFired = streamed;
+        g_path.peakResidencyBytes = br.stream.peakResidencyBytes;
+        printf("  [PASS] Gate: K2-GEN-001 Deep2Bridge generation (%s, %u/%u layers)\n",
+               g_path.generationType, br.stream.layerDepth, modelLayers);
     }
 
 #if defined(K2_ENABLE_RETAINED_PROOF_GATE)
@@ -610,7 +754,7 @@ int main(int argc, char** argv) {
     printf("║  K2-001 Execution Path Telemetry                           ║\n");
     printf("╠════════════════════════════════════════════════════════════╣\n");
     printf("║  K2_GENERATION_REQUESTED = %-31s ║\n",
-           (runGeneration || runGenerationDeep2 || runGenerationMlaG12) ? "YES" : "NO");
+           (runGeneration || runGenerationDeep2 || runGenerationMlaG12 || g_genMode) ? "YES" : "NO");
     printf("║  ENGINE_PATH     = %-40s ║\n", g_path.enginePath);
     printf("║  MODEL_FORMAT    = %-40s ║\n", g_path.modelFormat);
     printf("║  INDEX           = %-40s ║\n", g_path.indexType);
@@ -620,13 +764,16 @@ int main(int argc, char** argv) {
     printf("║  FALLBACK        = %-40s ║\n", g_path.fallbackStatus);
     printf("║  LAYERS          = %-40u ║\n", g_path.layersResolved);
     printf("║  STREAMING       = %-40s ║\n", g_path.streamingCallbackFired ? "YES" : "NO");
-    if (runGeneration || runGenerationDeep2 || runGenerationMlaG12) {
+    if (runGeneration || runGenerationDeep2 || runGenerationMlaG12 || g_genMode) {
         printf("║  PEAK_RESIDENCY  = %-37.1f MiB ║\n",
                g_path.peakResidencyBytes / (1024.0 * 1024.0));
     }
     printf("╚════════════════════════════════════════════════════════════╝\n");
 
-    if (runGenerationMlaG12) {
+    if (g_genMode) {
+        printf("\nALL K2-001 RUNTIME GATES PASSED (K2-GEN-001 Deep2Bridge %s)\n",
+               g_path.generationType);
+    } else if (runGenerationMlaG12) {
         printf("\nALL K2-001 RUNTIME GATES PASSED (Gate 12 Complete MLA)\n");
     } else if (runGenerationDeep2) {
         printf("\nALL K2-001 RUNTIME GATES PASSED (Gate 11 Deep2Bridge)\n");
