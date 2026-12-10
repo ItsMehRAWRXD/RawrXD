@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <richedit.h>
 
 // ---------------------------------------------------------------------------
 // Document tab strip (VS Code style). IDC_DOC_TABS identifies the control in
@@ -133,6 +134,12 @@
 // Forward declaration for Deep2Bridge
 class Deep2Bridge;
 
+namespace RawrXD {
+namespace Agent {
+class AgentSession;
+}
+}
+
 namespace rawrxd {
 class Win32NativeDebugBackend;
 struct NativeDebugSnapshot;
@@ -235,6 +242,16 @@ struct PowerShellUiUpdate {
 inline constexpr UINT kRawrxdPowerShellUiUpdate = WM_APP + 108;
 // Cross-process panel command (harness/automation). COPYDATASTRUCT.dwData must match.
 inline constexpr ULONG_PTR kRawrxdPowerShellCopyDataCmd = 0x5053434Dull; // 'PSCM'
+// Cross-process chat input staging (Issue #49). Payload = UTF-8 text bytes.
+inline constexpr ULONG_PTR kRawrxdChatInputCopyDataCmd = 0x4348494Eull; // 'CHIN'
+
+inline void RawrxdProductAgentSessionDeleterNoop(void*) {}
+
+namespace rawrxd {
+namespace tools {
+class Registry;
+}
+}
 
 // Legacy terminal pane callbacks originate on Win32TerminalManager reader
 // threads.  Own their payload and marshal it through the main window before
@@ -386,6 +403,9 @@ public:
     int runMessageLoop();
     bool loadModelForInference(const std::string& filepath);
 
+    HBRUSH panelThemeBackgroundBrush();
+    LRESULT panelThemeControlColor(UINT message, WPARAM wParam, LPARAM lParam);
+
     // Test agent access
     HWND getMainWindow() const { return m_hwndMain; }
     void runNativeCodexPrompt(const std::string& prompt);
@@ -393,6 +413,10 @@ public:
                                 std::function<void(const std::string&, bool, bool)> callback);
     void appendNativeDebugOutput(const std::string& text, bool error = false);
     bool openDocumentPath(const std::string& path);
+    // Argv/fixture open must wait until finishSession loadEditorSession completes;
+    // early openDocumentPath is overwritten by sticky session (broken_multi drift).
+    void queueInitialDocumentPath(const std::string& path);
+    bool flushPendingInitialDocument();
 
     // Agentic Framework
     std::unique_ptr<AgenticBridge> m_agenticBridge;
@@ -403,6 +427,22 @@ public:
     void onAgentViewTools();
     void onAgentViewStatus();
     void onAgentStop();
+
+    // Native Computer Use (RAWRXD_HAS_COMPUTER_USE)
+    void ensureComputerUseReady();
+    void cancelComputerUse();
+    std::vector<std::string> listComputerUseTools() const;
+    bool isAgentModeActive() const;
+    void setAgentModeActive(bool active);
+    rawrxd::tools::Registry* agentToolsRegistry();
+    bool m_computerUseToolsRegistered = false;
+    void* m_computerUseRegistry = nullptr; // bound to session registry (not orphan-only)
+    // Session-owned tools registry + ToolCallBridge (lifetime = IDE session).
+    std::unique_ptr<void, void(*)(void*)> m_agentToolsRegistry{
+        nullptr, &RawrxdProductAgentSessionDeleterNoop};
+    std::unique_ptr<void, void(*)(void*)> m_agentToolCallBridge{
+        nullptr, &RawrxdProductAgentSessionDeleterNoop};
+    bool m_agentModeActive = false;
 
     // Deep2 Inference Bridge (GPU-accelerated)
     Deep2Bridge* m_deep2Bridge = nullptr;
@@ -419,10 +459,19 @@ public:
     // Keeping the origin session explicit prevents a later chat-tab switch
     // from attaching agent output to the wrong conversation.
     int m_agenticChatSessionId = 0;
+    // Product AgentSession (rawrxd_agentic_backend) — opaque holder; typed in .cpp.
+    // H01: must be linked + constructed on Native-Ext path (not CLI-only).
+    std::unique_ptr<void, void(*)(void*)> m_productAgentSession{
+        nullptr, &RawrxdProductAgentSessionDeleterNoop};
+    uint64_t m_productAgentSessionId = 0;
     void initializeAgenticLoopBridge();
     void onAgenticLoopRunTask();
     void onAgenticLoopCancel();
     void onAgenticLoopStatus();
+    bool stageCopilotChatInputUtf8(const std::string& utf8);
+    bool ensureProductAgentSession(const std::string& modelIdentity,
+                                   const std::string& workspaceRoot,
+                                   const std::string& task);
 
     // Autonomy Framework Controls
     std::unique_ptr<AutonomyManager> m_autonomyManager; // high-level autonomous orchestrator
@@ -504,6 +553,7 @@ private:
     IDESettings m_settings;
     // Window procedure
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+    friend void sehCallOnCreateLifecycle(Win32IDE* ide, HWND hwnd);
     static LRESULT CALLBACK AgentModelDialogProc(HWND hwnd, UINT uMsg,
                                                  WPARAM wParam, LPARAM lParam);
     static LRESULT CALLBACK ModelSelectorSubclassProc(HWND hwnd, UINT uMsg,
@@ -522,6 +572,9 @@ private:
     // is not drained by refreshSourceControlView().
     void cleanupSidebarStrings();
     void onSize(int width, int height);
+    // SEH trampoline: WM_SIZE AV must not escalate to 0xC000041D.
+    void onSizeSeh(int width, int height);
+    LRESULT handleThemeControlColor(UINT message, WPARAM wParam, LPARAM lParam);
     void onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify);
     void onTerminalOutput(int paneId, const std::string& output);
     void onTerminalError(int paneId, const std::string& error);
@@ -791,6 +844,12 @@ private:
     // Menu Command System (25 features)
     void handleFileCommand(int commandId);
     void handleEditCommand(int commandId);
+    // IDM_AI_EDIT=2060 — deterministic T15 repair or optional model edit.
+    void triggerAIEdit();
+    void applyAIEdit();
+    void showAIChat();
+    void launchAIEdit(const std::string& prompt);
+    std::string queryOllamaForEdit(const std::string& prompt);
     void handleViewCommand(int commandId);
     void handleTerminalCommand(int commandId);
     void handleToolsCommand(int commandId);
@@ -1235,6 +1294,7 @@ private:
     bool m_fileSafetyTimerArmed = false;
     bool m_fileSafetyAutosaveInProgress = false;
     bool m_pendingSessionEditorMaterialize = false;
+    std::string m_pendingInitialDocumentPath;
     
     // Menu command system
     std::map<int, std::string> m_commandDescriptions;
@@ -1416,6 +1476,11 @@ private:
     HWND m_hwndSecondarySidebarHeader = nullptr;
     HWND m_hwndCopilotChatInput = nullptr;
     HWND m_hwndCopilotChatOutput = nullptr;
+    // Cross-process SetWindowTextW cache for IDC_COPILOT_CHAT_INPUT (1202).
+    std::string m_copilotChatInputCache;
+    static LRESULT CALLBACK CopilotChatInputProc(HWND hwnd, UINT uMsg,
+                                                 WPARAM wParam, LPARAM lParam);
+    void installCopilotChatInputSubclass();
     AgentStepTimeline m_agentStepTimeline;
     HWND m_hwndCopilotSendBtn = nullptr;
     HWND m_hwndCopilotStopBtn = nullptr;
@@ -1475,6 +1540,16 @@ private:
     std::vector<ChatSessionState> m_closedChatSessions;
     int m_activeChatSession = -1;
     int m_nextChatSessionId = 1;
+
+    // AI Edit State
+    CHARRANGE m_aiEditRange;
+    std::string m_aiEditOriginalText;
+    std::string m_aiEditResult;
+    bool m_aiEditPending = false;
+
+    // AI Chat Panel
+    HWND m_hwndAIChatPanel = nullptr;
+
     // Suppress TCN_SELCHANGE→switchChatSession while TabCtrl_DeleteAllItems /
     // InsertItem run; nested rebuilds AV in comctl32 during Request A.
     bool m_updatingChatSessionTabs = false;
@@ -1538,6 +1613,9 @@ private:
     void createActivityBarUI(HWND hwndParent);
     void createSecondarySidebar(HWND hwndParent);
     void createPanel(HWND hwndParent);
+    static LRESULT CALLBACK PanelContainerThemeProc(
+        HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
+        UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
     void createEnhancedStatusBar(HWND hwndParent);
     
     // Agent ESP Panel
@@ -1860,6 +1938,7 @@ private:
     // Native WaitForDebugEvent backend (product path; not UI mock).
     std::unique_ptr<rawrxd::Win32NativeDebugBackend> m_nativeDebug;
     std::string m_nativeDebuggeePath;
+    int m_nativeDebugSettleTicks = 0;
     void ensureNativeDebugBackend();
     bool launchNativeDebuggee();
     void applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap);

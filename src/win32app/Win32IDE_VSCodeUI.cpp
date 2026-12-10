@@ -457,6 +457,7 @@ void Win32IDE::sendCopilotMessage(const std::string& message)
 
 void Win32IDE::clearCopilotChat()
 {
+    cancelComputerUse();
     m_chatHistory.clear();
     disarmAgentThoughtTimer();
     m_agentStepTimeline.clear();
@@ -476,6 +477,21 @@ void Win32IDE::appendCopilotResponse(const std::string& response)
 LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     Win32IDE* pThis = reinterpret_cast<Win32IDE*>(GetPropA(hwnd, "IDE_PTR"));
+
+    if (uMsg == WM_COPYDATA && pThis) {
+        auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lParam);
+        if (cds && cds->lpData && cds->cbData > 0 &&
+            static_cast<ULONG_PTR>(cds->dwData) == kRawrxdChatInputCopyDataCmd) {
+            std::string text(static_cast<const char*>(cds->lpData),
+                             static_cast<size_t>(cds->cbData));
+            while (!text.empty() &&
+                   (text.back() == '\0' || text.back() == '\r' || text.back() == '\n')) {
+                text.pop_back();
+            }
+            const bool ok = pThis->stageCopilotChatInputUtf8(text);
+            return ok ? TRUE : FALSE;
+        }
+    }
 
     // Route the session-strip action buttons directly from the owning sidebar.
     // These controls are children of the subclassed STATIC container; relying
@@ -514,6 +530,12 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT:
         {
+            if (pThis) {
+                // Route sidebar controls through the live theme instead of
+                // the startup-only VSCODE_SIDEBAR_BG brush.  The old static
+                // brush made this subtree ignore dark/light theme switches.
+                return pThis->handleThemeControlColor(uMsg, wParam, lParam);
+            }
             HDC hdc = (HDC)wParam;
             SetBkColor(hdc, VSCODE_SIDEBAR_BG);
             SetTextColor(hdc, RGB(204, 204, 204));
@@ -523,13 +545,64 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
     }
     
     WNDPROC oldProc = reinterpret_cast<WNDPROC>(GetPropA(hwnd, "OLDPROC"));
-    return oldProc ? CallWindowProcA(oldProc, hwnd, uMsg, wParam, lParam)
-                   : DefWindowProcA(hwnd, uMsg, wParam, lParam);
+    // Sidebar host is subclassed via SetWindowLongPtrW — keep W path.
+    return oldProc ? CallWindowProcW(oldProc, hwnd, uMsg, wParam, lParam)
+                   : DefWindowProcW(hwnd, uMsg, wParam, lParam);
 }
 
 // ============================================================================
 // Panel (Bottom) - Terminal, Output, Problems, Debug Console
 // ============================================================================
+
+LRESULT CALLBACK Win32IDE::PanelContainerThemeProc(
+    HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
+    UINT_PTR, DWORD_PTR refData)
+{
+    // Bottom-dock STATIC paints COLOR_WINDOW gray unless themed here.
+    auto* ide = reinterpret_cast<Win32IDE*>(refData);
+    if (message == WM_ERASEBKGND && ide) {
+        HDC hdc = reinterpret_cast<HDC>(wParam);
+        RECT rc{};
+        GetClientRect(hwnd, &rc);
+        if (HBRUSH brush = ide->panelThemeBackgroundBrush()) {
+            FillRect(hdc, &rc, brush);
+            return 1;
+        }
+    }
+    if (message == WM_PAINT && ide) {
+        PAINTSTRUCT ps{};
+        HDC hdc = BeginPaint(hwnd, &ps);
+        if (HBRUSH brush = ide->panelThemeBackgroundBrush()) {
+            FillRect(hdc, &ps.rcPaint, brush);
+        }
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if (message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT ||
+        message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLORBTN ||
+        message == WM_CTLCOLORDLG) {
+        if (ide) {
+            return ide->panelThemeControlColor(message, wParam, lParam);
+        }
+    }
+    if ((message == WM_COMMAND || message == WM_NOTIFY) && GetParent(hwnd)) {
+        return SendMessageA(GetParent(hwnd), message, wParam, lParam);
+    }
+    return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
+HBRUSH Win32IDE::panelThemeBackgroundBrush()
+{
+    if (!m_backgroundBrush) {
+        m_backgroundBrush = CreateSolidBrush(m_currentTheme.backgroundColor);
+    }
+    return m_backgroundBrush;
+}
+
+LRESULT Win32IDE::panelThemeControlColor(UINT message, WPARAM wParam, LPARAM lParam)
+{
+    return handleThemeControlColor(message, wParam, lParam);
+}
 
 void Win32IDE::createPanel(HWND hwndParent)
 {
@@ -540,12 +613,32 @@ void Win32IDE::createPanel(HWND hwndParent)
     m_errorCount = 0;
     m_warningCount = 0;
     
-    // Create panel container
+    // Create panel container. During WM_CREATE avoid WS_VISIBLE (same hang
+    // class as doc-tabs); show after ensurePanelVisible/layoutBottomDock.
+    const DWORD panelStyle = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS |
+        (IsWindowVisible(hwndParent) ? WS_VISIBLE : 0);
+    SetLastError(0);
     m_hwndPanelContainer = CreateWindowExA(
         0, "STATIC", "",
-        WS_CHILD | WS_VISIBLE,
+        panelStyle,
         0, 0, 800, m_panelHeight,
         hwndParent, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_PANEL_CONTAINER)), m_hInstance, nullptr);
+    if (m_hwndPanelContainer) {
+        SetWindowSubclass(m_hwndPanelContainer, &Win32IDE::PanelContainerThemeProc, 1,
+                          reinterpret_cast<DWORD_PTR>(this));
+    }
+    {
+        const DWORD createErr = GetLastError();
+        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        if (trace) {
+            // Non-null HWND + leftover err=183 is TLS noise, not create failure.
+            // parentVis=0 during WM_CREATE is intentional (WS_VISIBLE deferred).
+            trace << "createPanel: hwnd=" << m_hwndPanelContainer
+                  << " err=" << (m_hwndPanelContainer ? 0 : createErr)
+                  << " parentVis=" << (IsWindowVisible(hwndParent) ? 1 : 0) << '\n';
+            trace.flush();
+        }
+    }
     
     // Create tab control for panel views
     m_hwndPanelTabs = CreateWindowExA(
@@ -609,7 +702,14 @@ void Win32IDE::createPanel(HWND hwndParent)
         WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
         0, 26, 800, m_panelHeight - 26,
         m_hwndPanelContainer, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_PANEL_PROBLEMS_LIST)), m_hInstance, nullptr);
-    
+    // Full-row select so any-column click selects the row. No ONECLICKACTIVATE:
+    // that re-enters LVN_ITEMACTIVATE under LVM_SETITEMSTATE → 0xC000041D.
+    if (m_hwndProblemsListView) {
+        ListView_SetExtendedListViewStyle(
+            m_hwndProblemsListView,
+            LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
+    }
+
     // Add columns to Problems list
     LVCOLUMNA lvc = { 0 };
     lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
@@ -636,17 +736,49 @@ void Win32IDE::createPanel(HWND hwndParent)
     
     // Initially show terminal, hide problems list
     ShowWindow(m_hwndProblemsListView, SW_HIDE);
+
+    // The tab must own a real debug-console surface from startup.  Previously
+    // only the tab label existed; switching to DEBUG CONSOLE therefore showed
+    // an empty shell with no HWND to paint or receive themed output.
+    m_hwndDebugConsole = CreateWindowExA(
+        WS_EX_CLIENTEDGE, RICHEDIT_CLASSA, "",
+        WS_CHILD | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
+        0, 26, 800, m_panelHeight - 26,
+        m_hwndPanelContainer,
+        reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_PANEL_DEBUG_CONSOLE)),
+        m_hInstance, nullptr);
+    if (!m_hwndDebugConsole) {
+        m_hwndDebugConsole = CreateWindowExA(
+            WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD | WS_VSCROLL |
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
+            0, 26, 800, m_panelHeight - 26, m_hwndPanelContainer,
+            reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_PANEL_DEBUG_CONSOLE)),
+            m_hInstance, nullptr);
+    }
+    if (m_hwndDebugConsole) {
+        appendText(m_hwndDebugConsole, "Debug Console ready. Start a debug session to see debugger output.\r\n");
+        ShowWindow(m_hwndDebugConsole, SW_HIDE);
+    }
 }
 
 void Win32IDE::togglePanel()
 {
     m_panelVisible = !m_panelVisible;
-    ShowWindow(m_hwndPanelContainer, m_panelVisible ? SW_SHOW : SW_HIDE);
-    
-    // Trigger resize to update layout
-    RECT rect;
-    GetClientRect(m_hwndMain, &rect);
-    onSize(rect.right, rect.bottom);
+    if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
+        ShowWindow(m_hwndPanelContainer, m_panelVisible ? SW_SHOW : SW_HIDE);
+    }
+    // Prefer ensurePanelVisible layout when showing (deferred WM_SIZE).
+    if (m_panelVisible) {
+        ensurePanelVisible();
+        return;
+    }
+    if (m_hwndMain && IsWindow(m_hwndMain)) {
+        RECT rect{};
+        if (GetClientRect(m_hwndMain, &rect) && rect.right > 0 && rect.bottom > 0) {
+            PostMessageA(m_hwndMain, WM_SIZE, SIZE_RESTORED,
+                         MAKELPARAM(rect.right, rect.bottom));
+        }
+    }
 }
 
 void Win32IDE::layoutBottomDock()
@@ -655,10 +787,14 @@ void Win32IDE::layoutBottomDock()
     // (1312). Assign non-zero height so IsWindowVisible does not stay 0 after
     // ShowWindow on a zero-rect child (G7 FOUR_PANEL / INTEG_007→008).
     // No TabCtrl_InsertItem / onSize — safe from switchPanelTab create path.
+    // Hard floor: dockH >= 160 whenever client can hold it (74AA collapse fix).
     static volatile const char kG7DockLayoutMark[] =
         "G7_layoutBottomDock_SetWindowPos_1300";
     if (kG7DockLayoutMark[0] == 0 || !m_hwndMain || !IsWindow(m_hwndMain) ||
         !m_hwndPanelContainer || !IsWindow(m_hwndPanelContainer)) {
+        return;
+    }
+    if (IsIconic(m_hwndMain)) {
         return;
     }
     RECT rc{};
@@ -681,11 +817,16 @@ void Win32IDE::layoutBottomDock()
         m_panelHeight = 250;
     }
     const int bottomHeight = (std::min)(420, (std::max)(160, m_panelHeight));
-    const int avail = (std::max)(0, height - statusH - 100);
-    const int dockH = (std::min)(bottomHeight, (std::max)(160, avail));
+    const int avail = (std::max)(0, height - statusH - 80);
+    int dockH = (std::min)(bottomHeight, (std::max)(160, avail));
+    if (height - statusH >= 160) {
+        dockH = (std::max)(160, dockH);
+    }
     const int bottomTop = (std::max)(0, height - statusH - dockH);
+    // No SWP_SHOWWINDOW — that re-entered WM_COMMAND/show paths as 0xC000041D
+    // on 604D when ensurePanelVisible ran layoutBottomDock synchronously.
     SetWindowPos(m_hwndPanelContainer, nullptr, 0, bottomTop, width, dockH,
-                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                 SWP_NOZORDER | SWP_NOACTIVATE);
     if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
         MoveWindow(m_hwndPanelTabs, 0, 0, (std::max)(0, width - 200), 24, TRUE);
     }
@@ -699,6 +840,22 @@ void Win32IDE::layoutBottomDock()
     if (m_hwndDebugConsole && IsWindow(m_hwndDebugConsole)) {
         MoveWindow(m_hwndDebugConsole, 0, 26, width, bodyH, TRUE);
     }
+    // Single owner: never leave peer PowerShell / legacy strip visible over 1300.
+    if (m_hwndPowerShellPanel && IsWindow(m_hwndPowerShellPanel)) {
+        ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+    }
+    m_powerShellPanelVisible = false;
+    if (m_hwndOutputTabs && IsWindow(m_hwndOutputTabs)) {
+        ShowWindow(m_hwndOutputTabs, SW_HIDE);
+    }
+    if (m_hwndSeverityFilter && IsWindow(m_hwndSeverityFilter)) {
+        ShowWindow(m_hwndSeverityFilter, SW_HIDE);
+    }
+    if (m_hwndSplitter && IsWindow(m_hwndSplitter)) {
+        const int splitterY = (std::max)(0, bottomTop - 4);
+        MoveWindow(m_hwndSplitter, 0, splitterY, width, 4, TRUE);
+        ShowWindow(m_hwndSplitter, SW_SHOW);
+    }
 }
 
 void Win32IDE::ensurePanelVisible()
@@ -708,31 +865,34 @@ void Win32IDE::ensurePanelVisible()
     // PowerShell surface must not suppress IDC_PANEL_CONTAINER after Build.
     // Do NOT call onSize here: switchPanelTab may run from TabCtrl_InsertItem
     // during createPanel/WM_CREATE; nested onSize → stack death (INTEG_007).
-    // layoutBottomDock + deferred WM_SIZE give non-zero VisId(1300/1312).
+    // W3/604D: sync layoutBottomDock from WM_COMMAND → 0xC000041D. Flags +
+    // ShowWindow only; geometry via posted WM_SIZE once layout is armed.
     static volatile const char kG7DockMark[] =
         "G7_ensurePanelVisible_ShowWindow_1300";
     if (kG7DockMark[0] == 0) {
         return;
     }
-    m_panelVisible = true;
-    m_outputPanelVisible = true;
-    if (m_powerShellPanelVisible) {
-        if (m_hwndPowerShellPanel) {
-            ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+    try {
+        m_panelVisible = true;
+        m_outputPanelVisible = true;
+        if (m_powerShellPanelVisible) {
+            if (m_hwndPowerShellPanel && IsWindow(m_hwndPowerShellPanel)) {
+                ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+            }
+            m_powerShellPanelVisible = false;
         }
-        m_powerShellPanelVisible = false;
-    }
-    layoutBottomDock();
-    if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
-        ShowWindow(m_hwndPanelContainer, SW_SHOW);
-    }
-    // Defer full spatial pass so editor shrinks without TabCtrl re-entrancy.
-    if (m_hwndMain && IsWindow(m_hwndMain)) {
-        RECT rc{};
-        if (GetClientRect(m_hwndMain, &rc) && rc.right > 0 && rc.bottom > 0) {
-            PostMessageA(m_hwndMain, WM_SIZE, SIZE_RESTORED,
-                         MAKELPARAM(rc.right, rc.bottom));
+        if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
+            ShowWindow(m_hwndPanelContainer, SW_SHOW);
         }
+        if (m_hwndMain && IsWindow(m_hwndMain)) {
+            RECT rc{};
+            if (GetClientRect(m_hwndMain, &rc) && rc.right > 0 && rc.bottom > 0) {
+                PostMessageA(m_hwndMain, WM_SIZE, SIZE_RESTORED,
+                             MAKELPARAM(rc.right, rc.bottom));
+            }
+        }
+    } catch (...) {
+        // Never let panel show escape as FATAL_USER_CALLBACK from a command.
     }
 }
 
@@ -983,14 +1143,36 @@ void Win32IDE::goToProblem(int index)
             updateTitleBarText();
         }
     }
-    if (!m_hwndEditor || !IsWindow(m_hwndEditor)) {
+    // Prefer editor control id 1001 when present (harness measures this HWND).
+    HWND editor = m_hwndEditor;
+    if (m_hwndMain) {
+        HWND byId = GetDlgItem(m_hwndMain, 1001);
+        if (byId && IsWindow(byId)) {
+            editor = byId;
+            m_hwndEditor = byId;
+        }
+    }
+    if (!editor || !IsWindow(editor)) {
         writeProof("goToProblem=EARLY no_editor path=" + problem.file +
                    " line=" + std::to_string(line));
         return;
     }
 
+    // Ensure the editor actually holds file content before navigating to a line.
+    // The samePath short-circuit above skips openDocumentPath, so a prior
+    // load can leave m_currentFile set with an empty buffer; EM_LINEINDEX on an
+    // empty editor returns -1 and goToProblem would no-op (selStart/selEnd stay 0).
+    if (GetWindowTextLengthW(editor) == 0) {
+        std::ifstream file(problem.file, std::ios::binary);
+        if (file) {
+            std::string content((std::istreambuf_iterator<char>(file)),
+                                std::istreambuf_iterator<char>());
+            setEditorText(content);
+        }
+    }
+
     const int lineIndex =
-        static_cast<int>(SendMessage(m_hwndEditor, EM_LINEINDEX, line - 1, 0));
+        static_cast<int>(SendMessage(editor, EM_LINEINDEX, line - 1, 0));
     if (lineIndex < 0) {
         writeProof("goToProblem=EARLY lineindex_fail path=" + problem.file +
                    " line=" + std::to_string(line));
@@ -998,11 +1180,11 @@ void Win32IDE::goToProblem(int index)
     }
     const int caret = lineIndex + (col - 1 < 0 ? 0 : col - 1);
     // Prefer EM_SETSEL (works Edit+RichEdit); also EM_EXSETSEL for RichEdit.
-    SendMessage(m_hwndEditor, EM_SETSEL, (WPARAM)caret, (LPARAM)caret);
+    SendMessage(editor, EM_SETSEL, (WPARAM)caret, (LPARAM)caret);
     CHARRANGE cr = { caret, caret };
-    SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&cr);
-    SendMessage(m_hwndEditor, EM_SCROLLCARET, 0, 0);
-    SetFocus(m_hwndEditor);
+    SendMessage(editor, EM_EXSETSEL, 0, (LPARAM)&cr);
+    SendMessage(editor, EM_SCROLLCARET, 0, 0);
+    SetFocus(editor);
     m_statusBarInfo.line = line;
     m_statusBarInfo.column = col;
     updateEnhancedStatusBar();

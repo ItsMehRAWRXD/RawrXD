@@ -5651,19 +5651,19 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
             goToProblem(static_cast<int>(lParam));
             return;
         case 1312:  // IDC_PANEL_PROBLEMS_LIST
+            // Align with lifecycle: switch tab, then goToProblem(selected|0).
+            // Do not refreshProblemsView first — rebuild can clear selection
+            // and race harness WM_COMMAND 1312 click-to-line.
             switchPanelTab(PanelTab::Problems);
-            refreshProblemsView();
             if (m_hwndProblemsListView && IsWindow(m_hwndProblemsListView))
             {
                 int idx = (int)ListView_GetNextItem(m_hwndProblemsListView, -1, LVNI_SELECTED);
+                if (idx < 0 && ListView_GetItemCount(m_hwndProblemsListView) > 0)
+                    idx = 0;
                 if (idx >= 0)
-                {
                     goToProblem(idx);
-                }
                 else
-                {
                     SetFocus(m_hwndProblemsListView);
-                }
             }
             return;
         case 1301:

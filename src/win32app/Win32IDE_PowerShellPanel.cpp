@@ -123,10 +123,13 @@ void Win32IDE::createPowerShellPanel() {
     }
     
     // Unicode container + Msftedit RichEdit (bring G panel bits; keep F dedicated session).
+    // Never create WS_VISIBLE: the four-panel dock (IDC_PANEL_CONTAINER) owns the
+    // bottom rectangle at launch. Showing this peer here stacks over Output/Build
+    // and covers chat buttons until a later hide races onSize.
     m_hwndPowerShellPanel = CreateWindowExW(
         WS_EX_CLIENTEDGE,
         L"STATIC", L"PowerShell Console",
-        WS_CHILD | WS_VISIBLE | WS_BORDER,
+        WS_CHILD | WS_BORDER,
         0, 0, 800, m_powerShellPanelHeight,
         m_hwndMain,
         (HMENU)IDC_PS_PANEL_CONTAINER,
@@ -264,13 +267,10 @@ void Win32IDE::createPowerShellPanel() {
     appendPowerShellOutput("  - Ctrl+`: Toggle panel\n", RGB(150, 150, 150));
     appendPowerShellOutput("\n" + getPowerShellPrompt(), RGB(0, 255, 0));
 
-    // PowerShell is the initial bottom surface.  Keep that state reflected in
-    // the shared bottom tab strip so users can switch to Output/Errors/Debug/
-    // Find Results without any overlapping child windows.
-    if (m_hwndOutputTabs) {
-        TabCtrl_SetCurSel(m_hwndOutputTabs, 4);
-        m_selectedOutputTab = 4;
-    }
+    // Peer panel stays hidden. Product path uses TERMINAL on IDC_PANEL_CONTAINER;
+    // exclusive peer show is only via showPowerShellPanel when the four-panel
+    // dock is intentionally off. Do not TabCtrl_SetCurSel(4) — that selects
+    // Build and forces a second bottom surface over the dock.
 }
 
 void Win32IDE::createPowerShellToolbar() {
@@ -388,36 +388,51 @@ void Win32IDE::initializePowerShellPanel() {
 // ============================================================================
 
 void Win32IDE::showPowerShellPanel() {
-    if (m_hwndPowerShellPanel) {
-        ShowWindow(m_hwndPowerShellPanel, SW_SHOW);
-        m_powerShellPanelVisible = true;
-        if (m_hwndOutputTabs) {
-            TabCtrl_SetCurSel(m_hwndOutputTabs, 4);
-            m_selectedOutputTab = 4;
-        }
-        
-        // Force layout update
-        RECT rc;
-        GetClientRect(m_hwndMain, &rc);
-        onSize(rc.right - rc.left, rc.bottom - rc.top);
+    if (!m_hwndPowerShellPanel) {
+        return;
     }
+    // Four-panel dock owns the single bottom rectangle. Route console show to
+    // the TERMINAL tab instead of stacking the peer panel over Output/Build.
+    if (m_panelVisible) {
+        m_powerShellPanelVisible = false;
+        ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+        switchPanelTab(PanelTab::Terminal);
+        if (m_hwndMain && IsWindow(m_hwndMain)) {
+            RECT rc{};
+            if (GetClientRect(m_hwndMain, &rc) && rc.right > 0 && rc.bottom > 0) {
+                PostMessageA(m_hwndMain, WM_SIZE, SIZE_RESTORED,
+                             MAKELPARAM(rc.right, rc.bottom));
+            }
+        }
+        return;
+    }
+    m_powerShellPanelVisible = true;
+    // Legacy strip PowerShell tab index = channel count (after Debugger).
+    constexpr int kPowerShellOutputTab = 12;
+    if (m_hwndOutputTabs) {
+        TabCtrl_SetCurSel(m_hwndOutputTabs, kPowerShellOutputTab);
+        m_selectedOutputTab = kPowerShellOutputTab;
+    }
+    RECT rc{};
+    GetClientRect(m_hwndMain, &rc);
+    onSize(rc.right - rc.left, rc.bottom - rc.top);
 }
 
 void Win32IDE::hidePowerShellPanel() {
-    if (m_hwndPowerShellPanel) {
-        ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
-        m_powerShellPanelVisible = false;
-        if (m_hwndOutputTabs && m_selectedOutputTab == 4) {
-            m_selectedOutputTab = 0;
-            m_activeOutputTab = "Output";
-            TabCtrl_SetCurSel(m_hwndOutputTabs, 0);
-        }
-        
-        // Force layout update
-        RECT rc;
-        GetClientRect(m_hwndMain, &rc);
-        onSize(rc.right - rc.left, rc.bottom - rc.top);
+    if (!m_hwndPowerShellPanel) {
+        return;
     }
+    ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+    m_powerShellPanelVisible = false;
+    constexpr int kPowerShellOutputTab = 12;
+    if (m_hwndOutputTabs && m_selectedOutputTab == kPowerShellOutputTab) {
+        m_selectedOutputTab = 0;
+        m_activeOutputTab = "Output";
+        TabCtrl_SetCurSel(m_hwndOutputTabs, 0);
+    }
+    RECT rc{};
+    GetClientRect(m_hwndMain, &rc);
+    onSize(rc.right - rc.left, rc.bottom - rc.top);
 }
 
 void Win32IDE::togglePowerShellPanel() {
@@ -429,25 +444,18 @@ void Win32IDE::togglePowerShellPanel() {
 }
 
 void Win32IDE::layoutPowerShellPanel() {
-    if (!m_hwndPowerShellPanel || !m_powerShellPanelVisible) {
+    // Geometry is owned by onSize (exclusive peer) or suppressed while the
+    // four-panel dock is visible. A free-floating bottom place here would
+    // restack over IDC_PANEL_CONTAINER and cover chat/splitter.
+    if (!m_hwndPowerShellPanel || !m_powerShellPanelVisible || m_panelVisible) {
+        if (m_hwndPowerShellPanel && m_panelVisible) {
+            ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
+        }
         return;
     }
-    
-    RECT mainRect;
+    RECT mainRect{};
     GetClientRect(m_hwndMain, &mainRect);
-    
-    int mainWidth = mainRect.right - mainRect.left;
-    int mainHeight = mainRect.bottom - mainRect.top;
-    
-    // Position at bottom of IDE
-    int panelTop = mainHeight - m_powerShellPanelHeight;
-    
-    SetWindowPos(m_hwndPowerShellPanel, NULL,
-        0, panelTop,
-        mainWidth, m_powerShellPanelHeight,
-        SWP_NOZORDER);
-    
-    updatePowerShellPanelLayout(mainWidth, m_powerShellPanelHeight);
+    onSize(mainRect.right - mainRect.left, mainRect.bottom - mainRect.top);
 }
 
 void Win32IDE::updatePowerShellPanelLayout(int width, int height) {
@@ -557,7 +565,11 @@ void Win32IDE::executePowerShellInput() {
         const int alen = GetWindowTextA(input, abuf, sizeof(abuf));
         if (alen > 0) command.assign(abuf, static_cast<size_t>(alen));
     }
-    if (command.empty() && !m_powerShellCurrentCommand.empty()) {
+    // Prefer the SETTEXT cache when it is longer than what GetWindowText*
+    // returned (ANSI SendMessage truncation → 1-char EDIT contents).
+    if (!m_powerShellCurrentCommand.empty() &&
+        (command.empty() ||
+         m_powerShellCurrentCommand.size() > command.size())) {
         command = m_powerShellCurrentCommand;
         PsTrace("[PS_TRACE] executePowerShellInput() using WM_SETTEXT cache\n");
     }
@@ -597,8 +609,20 @@ void Win32IDE::executePowerShellPanelCommand(const std::string& command) {
         FILE* f = fopen("F:\\rawrxd\\ps_trace.log", "a");
         if (f) { fprintf(f, "%s", dbg); fclose(f); }
     }
+
+    // Revive dead pipe hosts (cancel A→B / idle EOF). PRESENT session flag
+    // alone is not enough — writeInput no-ops when !isRunning().
+    if (!m_dedicatedPowerShellTerminal) {
+        initializePowerShellPanel();
+    }
+    if (m_dedicatedPowerShellTerminal &&
+        (!m_powerShellSessionActive || !m_dedicatedPowerShellTerminal->isRunning())) {
+        PsTrace("[PS_TRACE] executePowerShellPanelCommand() revive session\n");
+        startPowerShellSession();
+    }
     
-    if (!m_dedicatedPowerShellTerminal || !m_powerShellSessionActive) {
+    if (!m_dedicatedPowerShellTerminal || !m_powerShellSessionActive ||
+        !m_dedicatedPowerShellTerminal->isRunning()) {
         appendPowerShellOutput("[ERROR] PowerShell session not active\n", RGB(255, 0, 0));
         PsTrace("[PS_TRACE] executePowerShellPanelCommand() exit: session not active\n");
         return;
@@ -621,11 +645,18 @@ void Win32IDE::executePowerShellPanelCommand(const std::string& command) {
 }
 
 void Win32IDE::stopPowerShellExecution() {
-    if (m_dedicatedPowerShellTerminal && m_powerShellSessionActive) {
-        // Send Ctrl+C
-        m_dedicatedPowerShellTerminal->writeInput("\x03");
-        appendPowerShellOutput("\n[Execution stopped]\n", RGB(255, 255, 0));
+    if (m_dedicatedPowerShellTerminal) {
+        // Item7 cancel A→B: interrupt kills the pump host; clear executing
+        // flag and stamp a boundary so B does not look like stale A output.
+        const bool interrupted = m_dedicatedPowerShellTerminal->interrupt();
+        m_powerShellExecuting = false;
+        m_powerShellSessionActive = m_dedicatedPowerShellTerminal->isRunning();
+        appendPowerShellOutput(
+            interrupted ? "\n[Execution stopped — cancel boundary]\n"
+                        : "\n[Execution stop requested]\n",
+            RGB(255, 255, 0));
         appendPowerShellOutput(getPowerShellPrompt(), RGB(0, 255, 0));
+        updatePowerShellStatus();
         // No chat mirror — stop is pane-local status only.
     }
 }
@@ -758,16 +789,20 @@ void Win32IDE::showPowerShellHistory() {
 // ============================================================================
 
 void Win32IDE::startPowerShellSession() {
-    if (m_powerShellSessionActive) {
+    // Active flag can lag a dead pipe (item8 writeInput no-op). Only skip
+    // restart when the host is actually running.
+    if (m_powerShellSessionActive && m_dedicatedPowerShellTerminal &&
+        m_dedicatedPowerShellTerminal->isRunning()) {
         return;
     }
+    m_powerShellSessionActive = false;
     
     if (!m_dedicatedPowerShellTerminal) {
         m_dedicatedPowerShellTerminal = std::make_unique<Win32TerminalManager>();
     }
     
-    // A: force noninteractive pipe pump (-Command -). ConPTY -NoExit emits
-    // CSI/OSC that RichEdit cannot interpret (duplicate PS> + [?25l litter).
+    // A: persistent ReadLine/iex pipe pump (not bare -Command - which can
+    // exit idle). ConPTY -NoExit emits CSI/OSC RichEdit cannot paint.
     bool started = m_dedicatedPowerShellTerminal->startNonInteractive(
         Win32TerminalManager::PowerShell);
     
@@ -988,26 +1023,41 @@ LRESULT CALLBACK Win32IDE::PowerShellInputProc(HWND hwnd, UINT uMsg, WPARAM wPar
         case WM_SETTEXT:
             // Cache UTF-8 command for executePowerShellInput — cross-process
             // SetWindowText can make subsequent GetWindowText* return empty.
+            // Harness Add-Type often binds ANSI SendMessage + UTF-16 payload;
+            // DefWindowProcA then stores only the first Latin character (item8).
             if (ide && lParam) {
-                if (IsWindowUnicode(hwnd)) {
-                    const wchar_t* w = reinterpret_cast<const wchar_t*>(lParam);
-                    const int need = WideCharToMultiByte(CP_UTF8, 0, w, -1,
+                const auto* bytes = reinterpret_cast<const unsigned char*>(lParam);
+                const wchar_t* wide = reinterpret_cast<const wchar_t*>(lParam);
+                const bool utf16ViaAnsi =
+                    bytes[0] != 0 && bytes[1] == 0 && wide[0] != 0 &&
+                    (wide[1] != 0 || wide[0] < 128);
+                if (IsWindowUnicode(hwnd) || utf16ViaAnsi) {
+                    if (utf16ViaAnsi && !IsWindowUnicode(hwnd)) {
+                        SetWindowTextW(hwnd, wide);
+                    }
+                    const int need = WideCharToMultiByte(CP_UTF8, 0, wide, -1,
                                                          nullptr, 0, nullptr, nullptr);
                     if (need > 1) {
                         ide->m_powerShellCurrentCommand.assign(
                             static_cast<size_t>(need - 1), '\0');
-                        WideCharToMultiByte(CP_UTF8, 0, w, -1,
+                        WideCharToMultiByte(CP_UTF8, 0, wide, -1,
                                             &ide->m_powerShellCurrentCommand[0],
                                             need, nullptr, nullptr);
                     } else {
                         ide->m_powerShellCurrentCommand.clear();
                     }
+                    PsTrace("[PS_TRACE] WM_SETTEXT cache len=%zu utf16Ansi=%d\n",
+                            ide->m_powerShellCurrentCommand.size(),
+                            utf16ViaAnsi ? 1 : 0);
+                    if (utf16ViaAnsi) {
+                        return TRUE; // already applied via SetWindowTextW
+                    }
                 } else {
                     ide->m_powerShellCurrentCommand =
                         reinterpret_cast<const char*>(lParam);
+                    PsTrace("[PS_TRACE] WM_SETTEXT cache len=%zu\n",
+                            ide->m_powerShellCurrentCommand.size());
                 }
-                PsTrace("[PS_TRACE] WM_SETTEXT cache len=%zu\n",
-                        ide->m_powerShellCurrentCommand.size());
             }
             break;
         case WM_GETDLGCODE:

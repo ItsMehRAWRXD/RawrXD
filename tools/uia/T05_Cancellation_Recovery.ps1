@@ -82,14 +82,19 @@ try {
   if($combo -eq [IntPtr]::Zero -or $inputHwnd -eq [IntPtr]::Zero -or $sendHwnd -eq [IntPtr]::Zero){ throw 'CONTROLS_MISSING' }
 
   $rows=@()
-  $modelUntil=[DateTime]::UtcNow.AddSeconds(90)
+  $modelUntil=[DateTime]::UtcNow.AddSeconds(120)
   while([DateTime]::UtcNow -lt $modelUntil){
     $null=Get-Process -Id $s.Pid -ErrorAction Stop
     $rows=@([RawrXD_T05Native]::ComboItems($combo))
-    if($rows.Count -gt 0){ break }
+    $hasGemma=$false
+    foreach($r in $rows){ if($r -like "*gemma3:4b*"){ $hasGemma=$true; break } }
+    if($hasGemma){ break }
+    if($rows.Count -gt 0){
+      # Models present but gemma3:4b not yet; keep waiting
+    }
     Start-Sleep -Milliseconds 500
   }
-  if($rows.Count -le 0){ throw 'NO_MODEL_ROUTES' }
+  if(-not $hasGemma){ throw ('gemma3:4b not discovered in combobox after 120s') }
   $pick=-1; $model=''
   foreach($pref in @('gemma3:4b','qwen2.5-coder:1.5b-base','nemotron-3-nano:4b','llama3.2','bigdaddyg-productivity-local')){
     for($i=0;$i -lt $rows.Count;$i++){

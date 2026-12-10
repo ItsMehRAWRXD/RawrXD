@@ -566,10 +566,30 @@ bool Win32NativeDebugBackend::resolveExportsFromImage() {
             auto it = m_exports.find(bp.label);
             if (it != m_exports.end()) {
                 bp.address = it->second;
-                applyBreakpoint(bp);
+                const bool applied = applyBreakpoint(bp);
+                if (m_onOutput) {
+                    char detail[160];
+                    std::snprintf(detail, sizeof(detail),
+                                  "[native-debug] BP_BIND label=%s address=0x%llX applied=%d",
+                                  bp.label.c_str(),
+                                  static_cast<unsigned long long>(bp.address),
+                                  applied ? 1 : 0);
+                    m_onOutput(detail);
+                }
+            } else if (m_onOutput) {
+                m_onOutput("[native-debug] BP_BIND_MISSING label=" + bp.label);
             }
         } else if (bp.enabled && bp.address != 0 && !bp.applied) {
-            applyBreakpoint(bp);
+            const bool applied = applyBreakpoint(bp);
+            if (m_onOutput) {
+                char detail[160];
+                std::snprintf(detail, sizeof(detail),
+                              "[native-debug] BP_REAPPLY label=%s address=0x%llX applied=%d",
+                              bp.label.c_str(),
+                              static_cast<unsigned long long>(bp.address),
+                              applied ? 1 : 0);
+                m_onOutput(detail);
+            }
         }
     }
     return !m_exports.empty();

@@ -58,6 +58,37 @@ function Assert-RawrCandidate { param([Parameter(Mandatory)][string]$Path,[Param
     if($actual -ne $Sha256.ToUpperInvariant()){throw "Candidate SHA mismatch: expected $Sha256 actual $actual"}
     [pscustomobject]@{Path=$resolved;SHA256=$actual;Size=(Get-Item -LiteralPath $resolved).Length}
 }
+
+# Find UIA element by class name within a root element
+function Find-UiaElementByClassName {
+    param([Parameter(Mandatory)]$RootElement, [Parameter(Mandatory)][string]$ClassName)
+    try {
+        $condition = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElementIdentifiers]::ClassNameProperty, $ClassName)
+        return $RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    } catch {
+        Write-Host "  ERROR in Find-UiaElementByClassName: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+# Find UIA element by control type within a root element
+function Find-UiaElementByControlType {
+    param([Parameter(Mandatory)]$RootElement, [Parameter(Mandatory)][string]$ControlType)
+    $type = [System.Windows.Automation.ControlType]::$ControlType
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElementIdentifiers]::ControlTypeProperty, $type)
+    return $RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+}
+
+# Get native HWND from UIA element
+function Get-UiaElementHwnd {
+    param([Parameter(Mandatory)]$Element)
+    if ($Element -and $Element.Current.NativeWindowHandle) {
+        return [IntPtr]$Element.Current.NativeWindowHandle
+    }
+    return [IntPtr]::Zero
+}
 function Start-RawrSession { param([Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Sha256,[string]$EvidenceDir,[string]$Arguments)
     $id=Assert-RawrCandidate $Exe $Sha256
     if(-not $EvidenceDir){$EvidenceDir=Join-Path $PWD 'evidence-uia'}
@@ -154,4 +185,4 @@ function Stop-RawrTestProcess { param([Parameter(Mandatory)]$Session)
 function Write-RawrReceipt { param([Parameter(Mandatory)]$Session,[Parameter(Mandatory)][string]$Gate,[Parameter(Mandatory)][ValidateSet('PASS','FAIL','NOT_VERIFIED')][string]$Result,[Parameter(Mandatory)][string]$Observed,[hashtable]$Artifacts=@{})
     $r=[ordered]@{Gate=$Gate;Result=$Result;Observed=$Observed;CandidateSHA256=$Session.SHA256;Executable=$Session.Exe;PID=$Session.Pid;TimestampUtc=[DateTime]::UtcNow.ToString('o');Artifacts=$Artifacts};$path=Join-Path $Session.EvidenceDir "$Gate.receipt.json";$r|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $path -Encoding UTF8;$path
 }
-Export-ModuleMember -Function *-Rawr*
+Export-ModuleMember -Function *-Rawr*, Find-UiaElementByClassName, Find-UiaElementByControlType, Get-UiaElementHwnd

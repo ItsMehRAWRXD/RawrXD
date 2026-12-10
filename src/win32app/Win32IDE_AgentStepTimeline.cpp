@@ -80,9 +80,13 @@ void AgentStepTimeline::addChip(const std::string& kind, const std::string& deta
     closeThoughtIfOpen();
     char buf[512];
     std::snprintf(buf, sizeof(buf), "[%s] %.400s", kind.c_str(), detail.c_str());
-    // PowerShell/shell chips stay on the step strip only — mirroring them into
-    // Copilot chat via onRow produced the observed "[powershell] ?" transcript leak.
-    const bool mirrorToChat = !(kind == "powershell" || kind == "shell" || kind == "pwsh");
+    // Issue49: only mirror durable lifecycle chips into Copilot chat.
+    // ESP AgentStep / SNAP / tokenizer fragments previously mirrored every
+    // "[step] ..." via onRow → handleCopilotUiUpdate until IDE EXIT=-1.
+    // PowerShell/shell stay strip-only (prior transcript leak).
+    const bool mirrorToChat =
+        kind == "agent" || kind == "done" || kind == "fail" ||
+        kind == "tool" || kind == "explored" || kind == "stopped";
     appendRow(buf, mirrorToChat);
 }
 

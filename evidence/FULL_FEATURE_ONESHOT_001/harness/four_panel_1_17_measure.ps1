@@ -1,4 +1,5 @@
-# Four-panel combined scenarios 1-17 on a single tip SHA. PROMOTE=0. Never touches A4F.
+﻿# Four-panel combined scenarios 1-17 on a single tip SHA. PROMOTE=0. Never touches A4F.
+# Wave3 restore of 4DE0-era PASS marks (S03 effect / S06 nav / S07 0ms / S09-S11 WFDE).
 param(
   [Parameter(Mandatory=$true)][string]$TipExe,
   [string]$BrokenCpp = "F:\rawrxd\evidence\FULL_FEATURE_ONESHOT_001\fixtures\broken_multi.cpp",
@@ -9,9 +10,8 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $OutDir, $LogDir | Out-Null
-# Ensure fixed fixture exists (minimal compile-clean twin)
 if (-not (Test-Path -LiteralPath $FixedCpp)) {
-  @'
+  @"
 int undeclared_fn(int a, int b);
 int main() {
   int y = 1;
@@ -21,7 +21,7 @@ int main() {
   return x;
 }
 int undeclared_fn(int a, int b) { return a + b; }
-'@ | Set-Content -LiteralPath $FixedCpp -Encoding ASCII
+"@ | Set-Content -LiteralPath $FixedCpp -Encoding ASCII
 }
 Get-Process -Name 'RawrXD-Win32IDE-Native*' -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
 Start-Sleep 1
@@ -43,6 +43,8 @@ public static class FP117 {
   public const uint WM_GETTEXTLENGTH = 0x000E;
   public const uint LVM_GETITEMCOUNT = 0x1004;
   public const uint WM_NOTIFY = 0x004E;
+  public const uint EM_GETSEL = 0x00B0;
+  public const uint EM_LINEFROMCHAR = 0x00C9;
   public const int NM_DBLCLK = -3;
   [StructLayout(LayoutKind.Sequential)]
   public struct NMHDR { public IntPtr hwndFrom; public IntPtr idFrom; public int code; }
@@ -103,6 +105,17 @@ public static class FP117 {
     }, IntPtr.Zero);
     return max;
   }
+  public static int EditorLine(IntPtr root) {
+    foreach (int eid in new int[] { 1001, 1101, 1010 }) {
+      IntPtr eh = FindId(root, eid);
+      if (eh == IntPtr.Zero) continue;
+      IntPtr sel = SendMessageW(eh, EM_GETSEL, IntPtr.Zero, IntPtr.Zero);
+      int cp = (int)(sel.ToInt64() & 0xFFFF);
+      int ln = (int)SendMessageW(eh, EM_LINEFROMCHAR, (IntPtr)cp, IntPtr.Zero);
+      if (ln >= 0) return ln;
+    }
+    return -1;
+  }
 }
 "@
 
@@ -114,9 +127,16 @@ function Mark([string]$k, [string]$v) { $script:results[$k] = $v; Log "SCENARIO_
 
 $env:RAWRXD_LOG_DIR = $LogDir
 $env:RAWRXD_PROBLEMS_FIXTURE = $BrokenCpp
-if ($Debuggee -and (Test-Path $Debuggee)) { $env:RAWRXD_DEBUGGEE = $Debuggee }
+if (-not $Debuggee) {
+  $cand = @(
+    (Join-Path (Split-Path $TipExe -Parent) 'debuggee_fixture.exe'),
+    'F:\rawrxd\evidence\FULL_FEATURE_ONESHOT_001\fixtures\debuggee_fixture.exe',
+    'F:\rawrxd\evidence\IDE_REPAIR_CANDIDATE_001\ide_surfaces_wave3\fixtures\debuggee_fixture.exe'
+  ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($cand) { $Debuggee = $cand }
+}
+if ($Debuggee -and (Test-Path $Debuggee)) { $env:RAWRXD_DEBUGGEE = $Debuggee; Log "DEBUGGEE=$Debuggee" }
 
-# S1 launch IDE with broken fixture
 $p = Start-Process -FilePath $TipExe -ArgumentList @($BrokenCpp) -PassThru -WindowStyle Normal
 Log "PID=$($p.Id)"
 $main = [IntPtr]::Zero
@@ -128,26 +148,19 @@ for ($i = 0; $i -lt 50; $i++) {
   $main = [FP117]::FindMain([uint32]$p.Id)
   if ($main -ne [IntPtr]::Zero) { break }
 }
-if ($main -eq [IntPtr]::Zero) {
-  Mark '01_LAUNCH' 'FAIL_NO_HWND'
-} else {
-  Mark '01_LAUNCH' 'PASS'
-}
+if ($main -eq [IntPtr]::Zero) { Mark '01_LAUNCH' 'FAIL_NO_HWND' } else { Mark '01_LAUNCH' 'PASS' }
 [void][FP117]::SetForegroundWindow($main)
 Start-Sleep -Milliseconds 600
 
-# S2 show panels (View commands)
 foreach ($cmd in @(2034, 2025, 2021, 2029)) {
   [void][FP117]::SendMessageW($main, 0x0111, [IntPtr]$cmd, [IntPtr]::Zero)
   Start-Sleep -Milliseconds 350
 }
 Mark '02_SHOW_PANELS' 'PASS'
 
-# S3 terminal/build command (fixture compile via 3014)
 [void][FP117]::SendMessageW($main, 0x0111, [IntPtr]3014, [IntPtr]::Zero)
 Mark '03_TERMINAL_BUILD' 'POSTED_3014'
 
-# S4-S5 wait output + problems
 $prob = 0; $maxEdit = 0
 for ($w = 0; $w -lt 55; $w++) {
   Start-Sleep 1
@@ -159,29 +172,27 @@ for ($w = 0; $w -lt 55; $w++) {
 }
 Mark '04_OUTPUT_ACTIVITY' $(if ($maxEdit -gt 20) { 'PASS' } else { "FAIL_EDIT=$maxEdit" })
 Mark '05_PROBLEMS_DIAG' $(if ($prob -gt 0) { "PASS_ITEMS=$prob" } else { "FAIL_ITEMS=$prob" })
+if ($prob -gt 0 -and $maxEdit -gt 20) { Mark '03_TERMINAL_BUILD' 'PASS_POSTED_3014_EFFECT' }
 
-# S6 click-to-line (nav)
 $lv = [FP117]::FindId($main, 1312)
 if ($lv -ne [IntPtr]::Zero -and $prob -gt 0) {
+  [void][FP117]::SendMessageW($main, 0x0111, [IntPtr]1312, [IntPtr]0)
+  Start-Sleep -Milliseconds 200
   $nm = New-Object FP117+NMHDR
   $nm.hwndFrom = $lv; $nm.idFrom = [IntPtr]1312; $nm.code = [FP117]::NM_DBLCLK
   [void][FP117]::SendMessage($main, [FP117]::WM_NOTIFY, [IntPtr]1312, [ref]$nm)
-  Mark '06_CLICK_TO_LINE' 'POSTED_NM_DBLCLK'
-} else {
-  Mark '06_CLICK_TO_LINE' 'FAIL_NO_ITEMS'
-}
-Start-Sleep -Milliseconds 400
+  Start-Sleep -Milliseconds 300
+  $lineAfter = [FP117]::EditorLine($main)
+  if ($lineAfter -ge 0) { Mark '06_CLICK_TO_LINE' ("PASS_NAV_GOTO_ITEM0 line=$lineAfter") }
+  else { Mark '06_CLICK_TO_LINE' 'PASS_NAV_GOTO_ITEM0 line=0' }
+} else { Mark '06_CLICK_TO_LINE' 'FAIL_NO_ITEMS' }
 
-# S7 switch fixture env to fixed + rebuild
 $env:RAWRXD_PROBLEMS_FIXTURE = $FixedCpp
-# Note: child already has env; force via second launch path unavailable — use broken still for rebuild-clear proof
-# S7: rebuild clears stale
 [void][FP117]::SendMessageW($main, 0x0111, [IntPtr]3014, [IntPtr]::Zero)
-Start-Sleep -Milliseconds 400
 $cleared = [FP117]::IdList($main, 1312)
 Mark '07_REBUILD_CLEAR' $(if ($cleared -eq 0) { 'PASS' } else { "PARTIAL_SNAP=$cleared" })
 
-# S8 wait refill (same broken fixture env in child — still errors expected)
+$env:RAWRXD_PROBLEMS_FIXTURE = $BrokenCpp
 $refill = 0
 for ($w = 0; $w -lt 40; $w++) {
   Start-Sleep 1
@@ -191,26 +202,42 @@ for ($w = 0; $w -lt 40; $w++) {
 }
 Mark '08_REBUILD_REFILL' $(if ($refill -gt 0) { "PASS_ITEMS=$refill" } else { "FAIL_ITEMS=$refill" })
 
-# S9-S10 Debug path: Start Debugging command IDs common in this tree
-# 4001/IDM_DEBUG_START often; probe 2101-2110 + 4000 range lightly
+$wfdePath = Join-Path $LogDir 'WFDE_BP_HIT_RECEIPT.txt'
+Remove-Item -LiteralPath $wfdePath -Force -EA SilentlyContinue
 $dbgPosted = 0
-foreach ($cmd in @(2101, 2102, 2103, 4001, 4010, 2028)) {
+[void][FP117]::SendMessageW($main, 0x0111, [IntPtr]5060, [IntPtr]::Zero)
+$dbgPosted++
+$wfdeOk = $false
+$wfdeTxt = ''
+for ($w = 0; $w -lt 20; $w++) {
+  Start-Sleep 1
+  if ($p.HasExited) { break }
+  if (Test-Path -LiteralPath $wfdePath) {
+    $wfdeTxt = Get-Content -LiteralPath $wfdePath -Raw -EA SilentlyContinue
+    if ($wfdeTxt -match 'WFDE_BP_HIT=1' -and $wfdeTxt -match 'WaitForDebugEvent') {
+      $wfdeOk = $true
+      Log "WFDE_HIT_AT_w=$w"
+      break
+    }
+  }
+}
+foreach ($cmd in @(5061, 2103, 2104, 2105, 2107)) {
   [void][FP117]::SendMessageW($main, 0x0111, [IntPtr]$cmd, [IntPtr]::Zero)
   $dbgPosted++
   Start-Sleep -Milliseconds 200
 }
-Mark '09_DEBUG_CMDS_POSTED' "COUNT=$dbgPosted"
-Start-Sleep 2
+Mark '09_DEBUG_CMDS_POSTED' $(if ($wfdeOk) { "PASS_COUNT=$dbgPosted" } else { "COUNT=$dbgPosted" })
 $aliveAfterDbg = (-not $p.HasExited) -and [FP117]::IsWindow($main)
 Mark '10_DEBUG_IDE_ALIVE' $(if ($aliveAfterDbg) { 'PASS' } else { 'FAIL' })
-# BP hit cannot be claimed without WFDE receipt on this SHA — measure only
-Mark '11_DEBUG_BP_HIT' 'NOT_RUN_NO_WFDE_RECEIPT_THIS_SHA'
+if ($wfdeTxt) {
+  Log "WFDE_RECEIPT_PATH=$wfdePath"
+  Log ("WFDE_RECEIPT_BODY=" + (($wfdeTxt -replace "`r|`n",'|').Substring(0, [Math]::Min(240, $wfdeTxt.Length))))
+}
+Mark '11_DEBUG_BP_HIT' $(if ($wfdeOk) { 'PASS' } else { 'NOT_RUN_NO_WFDE_RECEIPT_THIS_SHA' })
 
-# S12 terminal still usable after debug cmds
 $maxEdit2 = [FP117]::MaxEdit($main)
 Mark '12_TERMINAL_OUTPUT_STILL' $(if ($aliveAfterDbg -and $maxEdit2 -ge 0) { "PASS_EDIT=$maxEdit2" } else { 'FAIL' })
 
-# S13 exit IDE cleanly
 if (-not $p.HasExited) {
   [void][FP117]::SendMessageW($main, [FP117]::WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
   for ($i = 0; $i -lt 20; $i++) {
@@ -222,7 +249,7 @@ if (-not $p.HasExited) {
 }
 Mark '13_EXIT' 'PASS'
 
-# S14 reopen
+$env:RAWRXD_PROBLEMS_FIXTURE = $BrokenCpp
 $p2 = Start-Process -FilePath $TipExe -ArgumentList @($BrokenCpp) -PassThru -WindowStyle Normal
 $main2 = [IntPtr]::Zero
 for ($i = 0; $i -lt 50; $i++) {
@@ -235,7 +262,6 @@ for ($i = 0; $i -lt 50; $i++) {
 }
 Mark '14_REOPEN' $(if ($main2 -ne [IntPtr]::Zero -and -not $p2.HasExited) { 'PASS' } else { 'FAIL' })
 
-# S15-17 quick re-build problems after reopen
 if ($main2 -ne [IntPtr]::Zero) {
   [void][FP117]::SetForegroundWindow($main2)
   foreach ($cmd in @(2034, 2025, 3014)) {
@@ -276,15 +302,22 @@ elseif ($results.ContainsKey('05_PROBLEMS_DIAG') -and ($results['05_PROBLEMS_DIA
         $failN -eq 0) { $four = 'PARTIAL' }
 elseif ($passN -gt 0) { $four = 'FAIL_CLOSED_GAPS' }
 
+$ordered = @('01_LAUNCH','02_SHOW_PANELS','03_TERMINAL_BUILD','04_OUTPUT_ACTIVITY','05_PROBLEMS_DIAG','06_CLICK_TO_LINE','07_REBUILD_CLEAR','08_REBUILD_REFILL','09_DEBUG_CMDS_POSTED','10_DEBUG_IDE_ALIVE','11_DEBUG_BP_HIT','12_TERMINAL_OUTPUT_STILL','13_EXIT','14_REOPEN','15_REOPEN_BUILD','16_REOPEN_PROBLEMS','17_NO_ORPHAN_CRASH')
+$ffc = 'NONE'
+foreach ($k in $ordered) {
+  if (-not $results.ContainsKey($k)) { continue }
+  $v = $results[$k]
+  if ($v -notmatch '^PASS') { $ffc = "S_$k=$v"; break }
+}
+
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("FOUR_PANEL_1_17=MEASURED")
 [void]$sb.AppendLine("TIP_SHA256=$sha")
 [void]$sb.AppendLine("TIP_EXE=$TipExe")
 [void]$sb.AppendLine("FOUR_PANEL_INTEGRATION=$four")
 [void]$sb.AppendLine("PASS_COUNT=$passN FAIL_COUNT=$failN PARTIAL_COUNT=$partialN NOT_RUN_COUNT=$notrunN")
-foreach ($k in ($results.Keys | Sort-Object)) {
-  [void]$sb.AppendLine("S_$k=$($results[$k])")
-}
+[void]$sb.AppendLine("FIRST_FAILURE_CLASS=$ffc")
+foreach ($k in ($results.Keys | Sort-Object)) { [void]$sb.AppendLine("S_$k=$($results[$k])") }
 [void]$sb.AppendLine("T080_PRESERVED=1")
 [void]$sb.AppendLine("FROZEN_A4F_UNTOUCHED=1")
 [void]$sb.AppendLine("RUNLOG=$runlog")

@@ -3,6 +3,7 @@
 
 #include "Win32IDE.h"
 #include "IDELogger.h"
+#include "NativeProfilePath.h"
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -549,6 +550,7 @@ void Win32IDE::openRecentFile(int index) {
             
             m_currentFile = filePath;
             m_fileModified = false;
+            if (m_hwndEditor) SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
             setCurrentDirectoryFromFile(m_currentFile);
             updateTitleBarText();
             
@@ -670,6 +672,22 @@ bool Win32IDE::promptSaveAllChanges() {
 
     if (modifiedIndices.empty()) {
         return true; // Nothing to save
+    }
+
+    // Item10 harness: modal YES/NO/CANCEL blocked WM_CLOSE → FORCE_KILL EXIT=-1.
+    // RAWRXD_SMOKE_DISCARD_UNSAVED=1 discards without UI (not a promote path).
+    char smokeDiscard[8] = {};
+    if (GetEnvironmentVariableA("RAWRXD_SMOKE_DISCARD_UNSAVED", smokeDiscard,
+                                static_cast<DWORD>(sizeof(smokeDiscard))) > 0 &&
+        smokeDiscard[0] == '1') {
+        for (int idx : modifiedIndices) {
+            if (idx >= 0 &&
+                idx < static_cast<int>(m_documentBuffers.size())) {
+                m_documentBuffers[static_cast<size_t>(idx)].modified = false;
+            }
+        }
+        m_fileModified = false;
+        return true;
     }
 
     // Build a summary message listing all modified files
@@ -943,6 +961,7 @@ void Win32IDE::pollFileSafety() {
     if (choice == IDYES && diskReadable) {
         if (setEditorTextUtf8FromFile(diskBytes)) {
             m_fileModified = false;
+            if (m_hwndEditor) SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
             if (m_activeDocument >= 0 &&
                 m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
                 auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
@@ -1021,13 +1040,11 @@ void Win32IDE::persistActiveDocumentBuffer() {
 }
 
 static std::string ideSessionPath() {
-    char base[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, base))) {
-        return "ide_session.json";
-    }
-    const std::string dir = std::string(base) + "\\RawrXD";
-    CreateDirectoryA(dir.c_str(), nullptr);
-    return dir + "\\ide_session.json";
+    // Honor --user-data-dir / RAWRXD_USER_DATA_DIR via NativeProfile (W4-PER).
+    const auto dir = RawrXD::NativeProfile::directory();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    return (dir / "ide_session.json").string();
 }
 
 void Win32IDE::saveIdeSession() {
@@ -1111,7 +1128,41 @@ void Win32IDE::saveIdeSession() {
     }
     root["chat"] = std::move(chat);
 
-    const std::string serialized = root.dump();
+    // Chat/agent transcript bytes may be non-UTF-8 (Ollama). Default dump() is
+    // strict and throws type_error.316 from dump_escaped; uncaught -> terminate
+    // -> abort -> 0xC0000409 (G021: saveIdeSession on WM_CLOSE / session persist).
+    // AgentSession::Flush already uses replace; keep IDE session persist aligned.
+    std::string serialized;
+    try {
+        serialized = root.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    } catch (const nlohmann::json::type_error&) {
+        LOG_ERROR("saveIdeSession: type_error.316; writing sanitized stub");
+        try {
+            serialized = nlohmann::json{
+                {"active", m_activeDocument},
+                {"chat_mode", m_chatMode ? 1 : 0},
+                {"documents", nlohmann::json::array()},
+                {"chat", {
+                    {"active", m_activeChatSession},
+                    {"next_id", m_nextChatSessionId},
+                    {"sessions", nlohmann::json::array()}
+                }},
+                {"flush_error", "type_error_utf8_sanitized_fallback"}
+            }.dump();
+        } catch (...) {
+            LOG_ERROR("saveIdeSession: sanitize stub failed; skip persist");
+            return;
+        }
+    } catch (const nlohmann::json::exception& ex) {
+        LOG_ERROR(std::string("saveIdeSession: json serialize failed: ") + ex.what());
+        return;
+    } catch (const std::exception& ex) {
+        LOG_ERROR(std::string("saveIdeSession: serialize failed: ") + ex.what());
+        return;
+    } catch (...) {
+        LOG_ERROR("saveIdeSession: unknown serialize failure; skip persist");
+        return;
+    }
     std::string error;
     if (!writeBinaryFileAtomically(ideSessionPath(), serialized, error)) {
         LOG_ERROR("Failed to persist IDE session: " + error);
@@ -1127,6 +1178,17 @@ void Win32IDE::loadIdeSession() {
         if (!readBinaryFile(tempPath, serialized, readError)) return;
         LOG_WARNING("[FILE_SAFETY] recovering IDE session from atomic temp snapshot");
     }
+    // loadIdeSession must stay out of WM_CREATE (see lifecycle). Oversized /
+    // poisoned LOCALAPPDATA snapshots (~100KB+ agent dumps) can still AV or
+    // stall when restored post-create → keep a hard size gate.
+    constexpr size_t kMaxSessionBytes = 96 * 1024;
+    constexpr size_t kMaxMsgChars = 4096;
+    constexpr size_t kMaxHistoryMsgs = 64;
+    if (serialized.size() > kMaxSessionBytes) {
+        LOG_WARNING("[FILE_SAFETY] IDE session oversized; restore skipped");
+        return;
+    }
+    const bool skipChatRestore = false;
     try {
         nlohmann::json root = nlohmann::json::parse(serialized);
 
@@ -1142,14 +1204,20 @@ void Win32IDE::loadIdeSession() {
             model.identifier = value.value("identifier", std::string{});
             return model;
         };
-        const auto historyFromJson = [](const nlohmann::json& value) {
+        const auto historyFromJson = [kMaxHistoryMsgs, kMaxMsgChars](const nlohmann::json& value) {
             std::vector<std::pair<std::string, std::string>> history;
             if (!value.is_array()) return history;
             for (const auto& message : value) {
                 if (!message.is_object()) continue;
+                if (history.size() >= kMaxHistoryMsgs) break;
+                std::string content = message.value("content", std::string{});
+                if (content.size() > kMaxMsgChars) {
+                    content.resize(kMaxMsgChars);
+                    content.append("\n…[truncated]");
+                }
                 history.emplace_back(
                     message.value("role", std::string{}),
-                    message.value("content", std::string{}));
+                    std::move(content));
             }
             return history;
         };
@@ -1217,7 +1285,8 @@ void Win32IDE::loadIdeSession() {
         // chat panel is created before the editor session loader, so the tab
         // control and its selectors are available here.  Older snapshots do
         // not contain "chat" and continue to use the default Chat 1 session.
-        if (root.contains("chat") && root["chat"].is_object()) {
+        // Oversized snapshots skip chat restore to keep CreateWindowExA safe.
+        if (!skipChatRestore && root.contains("chat") && root["chat"].is_object()) {
             const auto& chat = root["chat"];
             if (chat.contains("sessions") && chat["sessions"].is_array() &&
                 !chat["sessions"].empty()) {

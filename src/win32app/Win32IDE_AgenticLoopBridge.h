@@ -43,6 +43,9 @@ public:
         int maxRetries = 2;
         int maxWallTimeSec = 300;
         int maxTotalTokens = 8192;
+        // deep2_agentic_loop defaults to context_size=128 which cannot hold
+        // MOTD + tool protocol + source. Native-Ext must pass a usable size.
+        int contextSize = 4096;
         bool quiet = true;
         // When true, use the canonical RawrXD CLI one-shot agent.  This is
         // the same backend exercised by `rawr run`, so GUI chat does not
@@ -89,7 +92,10 @@ private:
     
     // Process management
     bool LaunchAgenticLoop();
+    void EnsureChildJob();
+    void CloseChildJob();
     void TerminateProcessTree(DWORD pid);
+    void ReapChildProcess();
     void ReadProcessOutput();
     
     // ESP event publishing
@@ -106,6 +112,7 @@ private:
     std::atomic<bool> m_completionSent{false};
     
     HANDLE m_process = nullptr;
+    HANDLE m_hJob = nullptr;  // KILL_ON_JOB_CLOSE supervisor; owned until reap
     HANDLE m_stdoutRead = nullptr;
     HANDLE m_stdoutWrite = nullptr;
     HANDLE m_stdinRead = nullptr;

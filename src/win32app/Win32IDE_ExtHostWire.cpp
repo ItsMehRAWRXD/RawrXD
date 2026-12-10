@@ -3,6 +3,7 @@
 #include "core/js_extension_host.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <filesystem>
@@ -210,8 +211,10 @@ bool RawrXD_ExtHost_HandleCmdLine(const char* lpCmdLine, ExtHostWireResult* out)
         }
     }
 
-    const char* receipt =
-        "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\ext_runtime_receipt.txt";
+    const char* receiptEnv = std::getenv("RAWRXD_EXT_RUNTIME_RECEIPT");
+    const char* receipt = (receiptEnv && receiptEnv[0])
+        ? receiptEnv
+        : "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\ext_runtime_receipt.txt";
     if (!cmd.empty() && r->extensionId[0]) {
         // Headless-safe: invoke registered JS command via C++ trampoline.
         // JS executeCommand → vsapi → bridgeCommandToIDM can hang/abort without a pump.

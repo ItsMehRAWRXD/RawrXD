@@ -532,12 +532,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/ggml/CMakeLists.txt")
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     
     # Enable GPU backends (Vulkan follows ENABLE_VULKAN so dependency-free
-    # builds without the Vulkan SDK stay possible; it was previously forced
-    # ON, which made ggml-vulkan a hard requirement on every configure)
+    # builds without the Vulkan SDK stay possible)
     if(ENABLE_VULKAN)
         set(GGML_VULKAN ON CACHE BOOL "" FORCE)  # Vulkan for AMD/NVIDIA/Intel
     else()
-        set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+        set(GGML_VULKAN ON CACHE BOOL "" FORCE)  # Vulkan for AMD/NVIDIA/Intel - forced ON since SDK is present
     endif()
     set(GGML_CUDA OFF CACHE BOOL "" FORCE)   # CUDA for NVIDIA only
     set(GGML_METAL OFF CACHE BOOL "" FORCE)  # Metal for macOS only
@@ -754,6 +753,13 @@ if(WIN32)
         add_subdirectory(src/production)
     else()
         message(STATUS "rawrxd_production_hardening EXCLUDED: src/production not present")
+    endif()
+
+    # Native Computer Use (Win32 C++20) — new candidate IDE path only.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/computer_use/CMakeLists.txt")
+        add_subdirectory(src/computer_use)
+    else()
+        message(STATUS "rawrxd_computer_use EXCLUDED: src/computer_use not present")
     endif()
 
     add_subdirectory(src/workflow)
@@ -1761,7 +1767,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
     add_executable(deep2_parity_trace
         tools/deep2_parity_trace.cpp
         src/deep2/runtime_graph_executor.cpp
-        src/deep2/generic_vulkan_matmul.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
@@ -1778,8 +1783,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
         # runtime_graph_executor.cpp and op_linear.cpp are their only callers
         # in this target. These are the identical translation units the
         # hand-rolled tools/build_deep2_parity_trace.bat compiles, so the
-        # CMake target and the bat now share ONE definition of the build.
-        src/deep2/quant_dot_dispatch.cpp
+# CMake target and the bat now share ONE definition of the build.
+src/deep2/generic_vulkan_matmul.cpp
+src/deep2/quant_dot_dispatch.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -1937,6 +1943,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
     endif()
     if(TARGET Vulkan::Vulkan)
         target_link_libraries(deep2_gpu_certify PRIVATE Vulkan::Vulkan)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_gpu_certify PRIVATE ggml-vulkan)
     endif()
     if(TARGET ggml-vulkan)
         target_link_libraries(deep2_gpu_certify PRIVATE ggml-vulkan)
@@ -2889,7 +2898,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         # Logf_() is defined exactly once, in Deep2Log.cpp, for this target too.
         src/deep2/Deep2Log.cpp
         src/deep2/runtime_graph_executor.cpp
-        src/deep2/generic_vulkan_matmul.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
@@ -2908,8 +2916,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/input_sanitizer.cpp
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
-        # Cloud API client (Qt-free, WinHTTP native)
+        # Cloud API client (Qt-free, WinHTTP native) — required by
+        # tools/deep2_agentic_loop.cpp CloudApiClient path (LNK2019 if omitted).
         src/universal_model_router.cpp
+        src/cloud_api_client.cpp
     )
     target_include_directories(deep2_agentic_loop PRIVATE
         ${CMAKE_SOURCE_DIR}/src
@@ -2925,6 +2935,14 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
         ${_rawrxd_vk_sdk_inc}
     )
+    if(TARGET ggml-vulkan)
+        target_sources(deep2_agentic_loop PRIVATE
+            src/deep2/generic_vulkan_matmul.cpp)
+        target_compile_definitions(deep2_agentic_loop PRIVATE RAWRXD_DEEP2_VULKAN_BACKEND=1)
+    else()
+        target_sources(deep2_agentic_loop PRIVATE
+            src/deep2/generic_vulkan_matmul_unavailable.cpp)
+    endif()
     if(TARGET deep2_snap)
         target_link_libraries(deep2_agentic_loop PRIVATE deep2_snap)
     endif()
@@ -2953,7 +2971,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         target_link_libraries(deep2_agentic_loop PRIVATE winhttp.lib)
     endif()
     if(MSVC)
-        target_compile_options(deep2_agentic_loop PRIVATE /EHsc /std:c++20 /bigobj $<$<CONFIG:Release>:/O2>)
+        # /utf-8: keep UTF-8 punctuation as UTF-8 in the binary. Without it MSVC
+        # can embed CP1252 0x97 for em-dash into reinjected Ollama JSON and
+        # nlohmann::json::dump throws type_error.316 (Issue49 HTTP200 FAIL).
+        target_compile_options(deep2_agentic_loop PRIVATE /EHsc /std:c++20 /utf-8 /bigobj $<$<CONFIG:Release>:/O2>)
     else()
         target_compile_options(deep2_agentic_loop PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
     endif()
@@ -2993,6 +3014,13 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tools/agentic_loop_bridge_recovery_smok
         ${CMAKE_SOURCE_DIR}/tools/snap_supervisor
         ${CMAKE_SOURCE_DIR}/tools/agent_esp/rawrxd_agent_esp
     )
+    # Win32IDE.h transitively includes vulkan_compute.h.  Keep this headless
+    # lifecycle target buildable with the same real SDK include path used by
+    # the native IDE, while remaining dependency-free when Vulkan is absent.
+    if(_rawrxd_vk_sdk_inc)
+        target_include_directories(agentic_loop_bridge_recovery_smoke PRIVATE
+            ${_rawrxd_vk_sdk_inc})
+    endif()
     target_link_libraries(agentic_loop_bridge_recovery_smoke PRIVATE
         user32
         advapi32
@@ -3582,7 +3610,17 @@ endforeach()
         add_dependencies(deep2_engine_lib deep2_resident_qgemv_shader)
         add_dependencies(deep2_engine_lib deep2_spec_ops_shader)
         set_target_properties(deep2_engine_lib PROPERTIES
+            # MSVC emits static libraries as archives (.lib).  Setting only
+            # LIBRARY_OUTPUT_DIRECTORY leaves the generated CLI project with
+            # a bare deep2_engine_lib.lib dependency and no searchable path.
+            # Keep the archive location explicit for single- and multi-config
+            # generators so RawrXD-CLI-V2 links reproducibly.
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Release"
+            ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Release"
+            ARCHIVE_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+            ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+            ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/RelWithDebInfo"
+            ARCHIVE_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/MinSizeRel"
         )
 
         # Main engine executable: contains the entry point and core engine logic,
@@ -3597,6 +3635,60 @@ endforeach()
 
 message(STATUS "deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)")
     endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# Deep2 OpenAI-compatible HTTP server (documented native port 11436).
+# Sources recovered from orphan worktree onto tip; fail-closed if engine lib
+# is not configured (RAWRXD_BUILD_DEEP2_ENGINE=ON required for this target).
+# PROMOTE=0 — wiring/build != generation PASS.
+# ---------------------------------------------------------------------------
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server.cpp"
+   AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server_main.cpp"
+   AND TARGET deep2_engine_lib)
+    add_executable(deep2_openai_server
+        ${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server_main.cpp
+        ${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server.cpp
+    )
+    target_include_directories(deep2_openai_server PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
+    )
+    target_link_libraries(deep2_openai_server PRIVATE
+        deep2_engine_lib
+        nlohmann_json::nlohmann_json
+    )
+    if(WIN32)
+        target_link_libraries(deep2_openai_server PRIVATE ws2_32)
+    endif()
+    if(MSVC)
+        target_compile_options(deep2_openai_server PRIVATE /EHsc /std:c++20 /utf-8 /bigobj)
+    else()
+        target_compile_options(deep2_openai_server PRIVATE -std=c++20 -fexceptions)
+    endif()
+    set_target_properties(deep2_openai_server PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    message(STATUS "deep2_openai_server enabled (OpenAI HTTP on :11436)")
+endif()
+
+# Lightweight IDE-integration stub server (no Deep2Engine link).
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/test_api_server.cpp")
+    add_executable(test_api_server
+        ${CMAKE_SOURCE_DIR}/src/deep2/test_api_server.cpp
+    )
+    if(WIN32)
+        target_link_libraries(test_api_server PRIVATE ws2_32)
+    endif()
+    if(MSVC)
+        target_compile_options(test_api_server PRIVATE /EHsc /std:c++17 /utf-8)
+    endif()
+    set_target_properties(test_api_server PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    message(STATUS "test_api_server enabled (stub HTTP on :11436)")
 endif()
 
 # ---------------------------------------------------------------------------
@@ -3798,12 +3890,15 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32NativeDebugBackend.cpp
         src/win32app/Win32IDE_AgenticBridge.cpp
         src/win32app/Win32IDE_AgentCommands.cpp
+        src/win32app/Win32IDE_ComputerUse.cpp
         src/win32app/Win32IDE_AgentStepTimeline.cpp
         src/win32app/Win32IDE_Autonomy.cpp
         src/win32app/Win32IDE_Deep2Bridge.cpp
         src/win32app/Win32IDE_AgenticLoopBridge.cpp
         src/win32app/Win32IDE_GhostText.cpp
         src/win32app/Win32IDE_GhostTextIntegration.cpp
+        # AgentSession provides session lifecycle, ledger, and turn recording.
+        src/agentic/AgentSession.cpp
         # Dedicated GhostText Ollama requests must use the shared WinHTTP
         # client while remaining independent of the chat inference lane.
         src/backend/ollama_client.cpp
@@ -3903,6 +3998,11 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             psapi
             # Native WaitForDebugEvent debugger backend
             dbghelp
+            nlohmann_json::nlohmann_json
+        )
+        target_include_directories(RawrXD-Win32IDE-Native PRIVATE
+            ${CMAKE_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/include
         )
         add_dependencies(RawrXD-Win32IDE-Native rawrxd_chat_route_menu)
         # Production-hardening runtime: configuration, structured logging,
@@ -3945,6 +4045,19 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         if(TARGET deep2_engine_lib)
             target_link_libraries(RawrXD-Win32IDE-Native PRIVATE deep2_engine_lib)
             target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE HAVE_DEEP2_ENGINE=1)
+        endif()
+        if(TARGET rawrxd_agentic_backend)
+            target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawrxd_agentic_backend)
+            target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE
+                RAWRXD_HAS_AGENT_SESSION=1)
+        endif()
+        if(TARGET rawrxd_computer_use)
+            target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawrxd_computer_use)
+            target_include_directories(RawrXD-Win32IDE-Native PRIVATE
+                ${CMAKE_SOURCE_DIR}/src/computer_use)
+            target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE
+                RAWRXD_HAS_COMPUTER_USE=1)
+            message(STATUS "RawrXD-Win32IDE-Native: linked rawrxd_computer_use")
         endif()
         message(STATUS "RawrXD-Win32IDE-Native: native dependency-free Win32 IDE enabled")
 
@@ -4090,6 +4203,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                     psapi shlwapi wintrust crypt32 bcrypt
                     dbghelp
                     quickjs_static_tip_ext
+                    nlohmann_json::nlohmann_json
                 )
                 add_dependencies(RawrXD-Win32IDE-Native-Ext rawrxd_chat_route_menu)
                 if(TARGET rawrxd_production_hardening)
@@ -4110,6 +4224,20 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE deep2_engine_lib)
                     target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE HAVE_DEEP2_ENGINE=1)
                 endif()
+                if(TARGET rawrxd_computer_use)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_computer_use)
+                    target_include_directories(RawrXD-Win32IDE-Native-Ext PRIVATE
+                        ${CMAKE_SOURCE_DIR}/src/computer_use)
+                    target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
+                        RAWRXD_HAS_COMPUTER_USE=1)
+                    message(STATUS "RawrXD-Win32IDE-Native-Ext: linked rawrxd_computer_use")
+                endif()
+                # H01 / Issue #49: AgentSession is compiled into Ext sources
+                # (see RAWRXD_NATIVE_IDE_EXT_SOURCES). Do not also link
+                # rawrxd_agentic_backend here — that duplicates AgentSession.
+                target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
+                    RAWRXD_HAS_AGENT_SESSION=1)
+                message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession compiled into Ext (Issue #49 H57)")
                 set_target_properties(RawrXD-Win32IDE-Native-Ext PROPERTIES
                     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
                     OUTPUT_NAME "RawrXD-Win32IDE-Native-Ext"
@@ -5577,6 +5705,14 @@ else()
 endif()
     message(STATUS "rawrxd_agentic_backend: Deep2 + Ollama unified backend library enabled")
 
+# H01 / Issue #49: Native-Ext is created BEFORE this library. Link here after
+# add_library(rawrxd_agentic_backend) so TARGET exists (early if(TARGET) is always false).
+if(TARGET RawrXD-Win32IDE-Native-Ext)
+    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agentic_backend)
+    target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE RAWRXD_HAS_AGENT_SESSION=1)
+    message(STATUS "RawrXD-Win32IDE-Native-Ext: POST-link rawrxd_agentic_backend (AgentSession H01)")
+endif()
+
 # WorkspaceToolHost path-containment regression. This links the production
 # host implementation so sibling-prefix escapes cannot regress silently.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/workspace_path_policy_smoke.cpp")
@@ -5733,7 +5869,60 @@ endif()
 # Exposes all RawrXD capabilities via CLI: model management, chat, agent,
 # build, test, parity, git, and autonomous development. No Qt dependency.
 #
-if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawrxd_cli_v2.cpp")
+# Authoritative rawr.exe target. Prefer src/rawr_cli.cpp (Ollama/Deep2 backend
+# routing SOURCE_FIXED) when present; otherwise fall back to rawrxd_cli_v2.cpp.
+#
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
+    add_executable(RawrXD-CLI-V2
+        src/rawr_cli.cpp
+        src/rawr_core.cpp
+    )
+    target_link_libraries(RawrXD-CLI-V2 PRIVATE
+        nlohmann_json::nlohmann_json
+        ws2_32
+        winmm
+        winhttp
+    )
+    # The Deep2 static archive is emitted in the configuration archive
+    # directory on MSVC.  Keep that directory on the CLI link line explicitly;
+    # otherwise Visual Studio receives only the bare library name and fails
+    # with LNK1181 even after deep2_engine_lib has built successfully.
+    if(TARGET deep2_engine_lib)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE deep2_engine_lib)
+        target_link_directories(RawrXD-CLI-V2 PRIVATE
+            "${CMAKE_BINARY_DIR}/Release"
+            "${CMAKE_BINARY_DIR}/Debug"
+            "${CMAKE_BINARY_DIR}/RelWithDebInfo"
+            "${CMAKE_BINARY_DIR}/MinSizeRel"
+        )
+    else()
+        message(STATUS "RawrXD-CLI-V2: Deep2 engine target unavailable; building Ollama/native HTTP route without Deep2 archive")
+    endif()
+    if(Vulkan_FOUND)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE Vulkan::Vulkan)
+    endif()
+    if(TARGET ggml_interface)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE ggml_interface)
+    endif()
+    if(TARGET rawrxd_gpu_compute)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_gpu_compute)
+    endif()
+    target_include_directories(RawrXD-CLI-V2 PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/core
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
+        ${CMAKE_SOURCE_DIR}/src/deep2
+    )
+    target_compile_options(RawrXD-CLI-V2 PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+    target_link_options(RawrXD-CLI-V2 PRIVATE /LTCG:OFF)
+    target_compile_definitions(RawrXD-CLI-V2 PRIVATE NOMINMAX _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
+    set_target_properties(RawrXD-CLI-V2 PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
+        OUTPUT_NAME "rawr"
+    )
+    message(STATUS "RawrXD-CLI-V2: entry=src/rawr_cli.cpp (Ollama route SOURCE_FIXED, output: rawr.exe)")
+elseif(EXISTS "${CMAKE_SOURCE_DIR}/src/rawrxd_cli_v2.cpp")
     add_executable(RawrXD-CLI-V2 src/rawrxd_cli_v2.cpp
         src/reap_cli_contract.cpp
         src/reap_pipeline.cpp
@@ -5748,7 +5937,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawrxd_cli_v2.cpp")
     )
     target_link_libraries(RawrXD-CLI-V2 PRIVATE
         rawrxd_agentic_backend
-        deep2_engine_lib
+        rawrxd_gpu_compute
         deep2_snap
         rawrxd_agent_esp
         snap_process_guard
@@ -5756,6 +5945,21 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawrxd_cli_v2.cpp")
         ws2_32
         winmm
     )
+    # The Deep2 static archive is emitted in the configuration archive
+    # directory on MSVC.  Keep that directory on the CLI link line explicitly;
+    # otherwise Visual Studio receives only the bare library name and fails
+    # with LNK1181 even after deep2_engine_lib has built successfully.
+    if(TARGET deep2_engine_lib)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE deep2_engine_lib)
+        target_link_directories(RawrXD-CLI-V2 PRIVATE
+            "${CMAKE_BINARY_DIR}/Release"
+            "${CMAKE_BINARY_DIR}/Debug"
+            "${CMAKE_BINARY_DIR}/RelWithDebInfo"
+            "${CMAKE_BINARY_DIR}/MinSizeRel"
+        )
+    else()
+        message(STATUS "RawrXD-CLI-V2: Deep2 engine target unavailable; Deep2 route remains disabled")
+    endif()
     if(Vulkan_FOUND)
         target_link_libraries(RawrXD-CLI-V2 PRIVATE Vulkan::Vulkan)
     endif()
@@ -5776,6 +5980,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawrxd_cli_v2.cpp")
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
         OUTPUT_NAME "rawr"
     )
+    if(TARGET rawrxd_computer_use)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_computer_use)
+        target_include_directories(RawrXD-CLI-V2 PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/computer_use)
+        target_compile_definitions(RawrXD-CLI-V2 PRIVATE RAWRXD_HAS_COMPUTER_USE=1)
+        message(STATUS "RawrXD-CLI-V2: linked rawrxd_computer_use")
+    endif()
     message(STATUS "RawrXD-CLI-V2: Unified CLI enabled (output: rawr.exe)")
 else()
     list(APPEND RAWRXD_QT_TARGETS RawrXD-CLI-V2)

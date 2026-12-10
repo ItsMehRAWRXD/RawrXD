@@ -75,6 +75,19 @@ bool Win32TerminalManager::startNonInteractive(ShellType shell)
     m_transport = TransportNone;
     m_boundedWaitMs = 0; // persistent panel pump; not fixture-bounded
     traceLine("startNonInteractive: forcing pipe transport");
+    // `-Command -` exits on some hosts as soon as the pipe is idle (panel
+    // then reports sessionActive while writeInput no-ops → item8 marker miss).
+    // Keep a ReadLine/iex pump so stdin stays open across execute/stop/restart.
+    if (shell == PowerShell) {
+        const char* pump =
+            "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "
+            "\"while($true){$l=[Console]::In.ReadLine();"
+            "if($null -eq $l){break};"
+            "try{Invoke-Expression $l|Out-String -Width 4096|"
+            "ForEach-Object{[Console]::Out.Write($_)}}catch{"
+            "[Console]::Error.WriteLine($_.Exception.Message)}}\"";
+        return startPipe(shell, pump);
+    }
     return startPipe(shell, {});
 }
 

@@ -3437,6 +3437,15 @@ int Win32IDE::createTerminalPane(Win32TerminalManager::ShellType shellType, cons
     HWND hwnd = CreateWindowExA(WS_EX_CLIENTEDGE, RICHEDIT_CLASSA, "",
                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
                                 0, 0, 0, 0, m_hwndMain, nullptr, m_hInstance, nullptr);
+    if (!hwnd) {
+        hwnd = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
+            WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
+            0, 0, 0, 0, m_hwndMain, nullptr, m_hInstance, nullptr);
+    }
+    if (!hwnd) {
+        appendToOutput("Terminal view could not be created.\n", "Errors", OutputSeverity::Error);
+        return -1;
+    }
 
     CHARFORMAT2A cf;
     memset(&cf, 0, sizeof(cf));
@@ -3473,6 +3482,7 @@ int Win32IDE::createTerminalPane(Win32TerminalManager::ShellType shellType, cons
     pane.shellType = shellType;
     pane.isActive = false;
     pane.bounds = {0, 0, 0, 0};
+    appendText(pane.hwnd, "Terminal ready. Start PowerShell or Command Prompt from the Terminal menu.\r\n");
 
     pane.manager->onOutput = [this, paneId](const std::string& output) {
         auto* update = new TerminalUiUpdate{
@@ -3509,7 +3519,9 @@ int Win32IDE::createTerminalPane(Win32TerminalManager::ShellType shellType, cons
         const int top = 40 + DOC_TAB_HEIGHT + m_editorHeight;
         layoutTerminalPanes(client.right - client.left, top, m_terminalHeight);
     }
-    applyTheme();
+    // Theme application is deferred until the normal post-start layout pass.
+    // Calling it while finishSession is still constructing the first pane
+    // re-enters child-control painting and can abort startup with 0xC000041D.
     return paneId;
 }
 
@@ -3535,12 +3547,16 @@ TerminalPane* Win32IDE::getActiveTerminalPane()
 
 void Win32IDE::setActiveTerminalPane(int paneId)
 {
+    // Do not SetFocus here. finishSession creates the first pane while
+    // WM_CREATE chrome / deferred WM_SIZE are still settling; focusing the
+    // RichEdit re-enters comctl32 paint and has produced EXIT=-1 /
+    // 0xC000041D (Issue49 IDE_EXIT_BEFORE_EDIT). Activation is bookkeeping
+    // only — user click / explicit command paths own focus later.
     bool found = false;
     for (auto& pane : m_terminalPanes) {
         if (pane.id == paneId) {
             pane.isActive = true;
             m_activeTerminalId = paneId;
-            if (pane.hwnd) SetFocus(pane.hwnd);
             found = true;
         } else {
             pane.isActive = false;
@@ -3549,7 +3565,6 @@ void Win32IDE::setActiveTerminalPane(int paneId)
     if (!found && !m_terminalPanes.empty()) {
         m_terminalPanes.front().isActive = true;
         m_activeTerminalId = m_terminalPanes.front().id;
-        if (m_terminalPanes.front().hwnd) SetFocus(m_terminalPanes.front().hwnd);
     }
 }
 
@@ -3746,6 +3761,7 @@ void Win32IDE::newFile()
     setEditorText("");
     m_currentFile.clear();
     m_fileModified = false;
+    if (m_hwndEditor) SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
     if (m_activeDocument >= 0 &&
         m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
         auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
@@ -3831,6 +3847,7 @@ bool Win32IDE::loadFileIntoEditor(const std::string& path)
         setEditorText(content);
         m_currentFile = path;
         m_fileModified = false;
+        if (m_hwndEditor) SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
         if (m_activeDocument >= 0 &&
             m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
             auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
@@ -3931,6 +3948,37 @@ bool Win32IDE::openDocumentPath(const std::string& path)
     return true;
 }
 
+void Win32IDE::queueInitialDocumentPath(const std::string& path)
+{
+    if (path.empty()) {
+        m_pendingInitialDocumentPath.clear();
+        return;
+    }
+    m_pendingInitialDocumentPath = path;
+}
+
+bool Win32IDE::flushPendingInitialDocument()
+{
+    if (m_pendingInitialDocumentPath.empty()) return false;
+    const std::string path = m_pendingInitialDocumentPath;
+    m_pendingInitialDocumentPath.clear();
+    if (!m_hwndEditor) {
+        m_pendingInitialDocumentPath = path;
+        return false;
+    }
+    // Argv / RAWRXD_PROBLEMS_FIXTURE wins over sticky session restore.
+    m_fileModified = false;
+    const bool opened = openDocumentPath(path);
+    if (opened) {
+        appendToOutput("INITIALPATH_FLUSH opened=" + path + "\n",
+                       "Output", OutputSeverity::Info);
+    } else {
+        appendToOutput("INITIALPATH_FLUSH failed=" + path + "\n",
+                       "Errors", OutputSeverity::Error);
+    }
+    return opened;
+}
+
 bool Win32IDE::saveFile()
 {
     if (m_currentFile.empty()) {
@@ -3971,6 +4019,7 @@ bool Win32IDE::saveFile()
                 return false;
             }
             m_fileModified = false;
+            SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
             if (m_activeDocument >= 0 &&
                 m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
                 auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
@@ -4330,8 +4379,18 @@ void Win32IDE::saveTheme(const std::string& themeName)
 
 void Win32IDE::applyTheme()
 {
+    // Refresh the shared brush before repainting. Static brushes in the old
+    // control paths retained the startup color across theme switches.
+    if (m_backgroundBrush) {
+        DeleteObject(m_backgroundBrush);
+        m_backgroundBrush = nullptr;
+    }
+    m_backgroundBrush = CreateSolidBrush(m_currentTheme.backgroundColor);
+
     // Apply theme to main editor
-    SendMessage(m_hwndEditor, EM_SETBKGNDCOLOR, 0, m_currentTheme.backgroundColor);
+    if (m_hwndEditor && IsWindow(m_hwndEditor)) {
+        SendMessage(m_hwndEditor, EM_SETBKGNDCOLOR, 0, m_currentTheme.backgroundColor);
+    }
     
     // Set text colors
     CHARFORMAT2 cf;
@@ -4339,7 +4398,9 @@ void Win32IDE::applyTheme()
     cf.cbSize = sizeof(cf);
     cf.dwMask = CFM_COLOR;
     cf.crTextColor = m_currentTheme.textColor;
-    SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
+    if (m_hwndEditor && IsWindow(m_hwndEditor)) {
+        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
+    }
     
     // Apply to terminal panes
     for (auto& pane : m_terminalPanes) {
@@ -4347,9 +4408,67 @@ void Win32IDE::applyTheme()
         SendMessage(pane.hwnd, EM_SETBKGNDCOLOR, 0, m_currentTheme.backgroundColor);
         SendMessage(pane.hwnd, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
     }
+
+    auto themeRichEdit = [&](HWND hwnd) {
+        if (!hwnd || !IsWindow(hwnd)) return;
+        SendMessage(hwnd, EM_SETBKGNDCOLOR, 0, m_currentTheme.backgroundColor);
+        SendMessage(hwnd, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
+    };
+    themeRichEdit(m_hwndPowerShellOutput);
+    themeRichEdit(m_hwndPowerShellInput);
+    themeRichEdit(m_hwndCopilotChatOutput);
+    themeRichEdit(m_hwndCopilotChatInput);
+    themeRichEdit(m_hwndDebugConsole);
+    // Output surfaces are siblings of the legacy tab control, not its
+    // children.  Theme the actual editors explicitly; otherwise the visible
+    // OUTPUT/DEBUG/PowerShell surfaces keep the native black/default paint.
+    for (const auto& output : m_outputWindows) {
+        themeRichEdit(output.second);
+    }
+    for (const auto& pane : m_terminalPanes) {
+        themeRichEdit(pane.input);
+    }
+    // Legacy output strip RichEdit children (if present).
+    if (m_hwndOutputTabs && IsWindow(m_hwndOutputTabs)) {
+        HWND child = GetWindow(m_hwndOutputTabs, GW_CHILD);
+        while (child) {
+            char cls[64]{};
+            GetClassNameA(child, cls, sizeof(cls));
+            if (strstr(cls, "RichEdit") || strcmp(cls, "Edit") == 0) {
+                themeRichEdit(child);
+            }
+            child = GetWindow(child, GW_HWNDNEXT);
+        }
+    }
+
+    if (m_hwndProblemsListView && IsWindow(m_hwndProblemsListView)) {
+        ListView_SetBkColor(m_hwndProblemsListView, m_currentTheme.backgroundColor);
+        ListView_SetTextBkColor(m_hwndProblemsListView, m_currentTheme.backgroundColor);
+        ListView_SetTextColor(m_hwndProblemsListView, m_currentTheme.textColor);
+        InvalidateRect(m_hwndProblemsListView, nullptr, TRUE);
+    }
+
+    // Bottom dock STATIC container + toolbar: force themed erase (not system gray).
+    auto invalidateDock = [&](HWND hwnd) {
+        if (hwnd && IsWindow(hwnd)) {
+            InvalidateRect(hwnd, nullptr, TRUE);
+            RedrawWindow(hwnd, nullptr, nullptr,
+                         RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+        }
+    };
+    invalidateDock(m_hwndPanelContainer);
+    invalidateDock(m_hwndPanelToolbar);
+    invalidateDock(m_hwndPanelTabs);
+    invalidateDock(m_hwndPowerShellPanel);
+    invalidateDock(m_hwndStatusBar);
+    invalidateDock(m_hwndSecondarySidebar);
     
-    // Force redraw
-    InvalidateRect(m_hwndMain, NULL, TRUE);
+    // Force the complete HWND tree to repaint, including dock tabs, buttons,
+    // status bar, list headers, and custom child windows.
+    if (m_hwndMain && IsWindow(m_hwndMain)) {
+        RedrawWindow(m_hwndMain, nullptr, nullptr,
+                     RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+    }
     updateMenuEnableStates();
 }
 
@@ -4623,6 +4742,8 @@ void Win32IDE::createOutputTabs()
     powerShellTab.pszText = const_cast<char*>("PowerShell");
     TabCtrl_InsertItem(m_hwndOutputTabs, defCount, &powerShellTab);
     m_activeOutputTab = "Output";
+    appendToOutput("Output ready. Select a channel to view build, tool, and runtime messages.\r\n",
+                   "Output", OutputSeverity::Info);
 
     // A dedicated four-pixel child owns the editor/bottom-panel boundary.
     // Keep it outside the output tab controls so dragging works identically
@@ -4659,7 +4780,9 @@ void Win32IDE::createOutputTabs()
                         client.bottom - point.y);
                     const int panelHeight = std::clamp(
                         availablePanelHeight, 160, 420);
-                    if (ide->m_powerShellPanelVisible) {
+                    if (ide->m_panelVisible) {
+                        ide->m_panelHeight = panelHeight;
+                    } else if (ide->m_powerShellPanelVisible) {
                         ide->m_powerShellPanelHeight = panelHeight;
                     } else if (!ide->m_terminalPanes.empty()) {
                         ide->m_terminalHeight = panelHeight;
@@ -4690,13 +4813,21 @@ void Win32IDE::createOutputTabs()
         TabCtrl_SetCurSel(m_hwndOutputTabs, m_selectedOutputTab);
     }
 
-    // Initially show only active tab and respect visibility setting
+    // Four-panel dock owns the bottom rectangle when m_panelVisible. Do not
+    // show the legacy Output strip / bodies here — that stacks Build over
+    // TERMINAL/OUTPUT/PROBLEMS and covers the dock tabs + chat buttons.
+    const bool legacyStrip = m_outputPanelVisible && !m_panelVisible;
     for (auto& kv : m_outputWindows) {
-        ShowWindow(kv.second, (kv.first == m_activeOutputTab && m_outputPanelVisible) ? SW_SHOW : SW_HIDE);
+        ShowWindow(kv.second,
+                   (legacyStrip && kv.first == m_activeOutputTab) ? SW_SHOW : SW_HIDE);
     }
-    ShowWindow(m_hwndOutputTabs, m_outputPanelVisible ? SW_SHOW : SW_HIDE);
-    if (m_hwndSeverityFilter) ShowWindow(m_hwndSeverityFilter, m_outputPanelVisible ? SW_SHOW : SW_HIDE);
-    if (m_hwndSplitter) ShowWindow(m_hwndSplitter, m_outputPanelVisible ? SW_SHOW : SW_HIDE);
+    ShowWindow(m_hwndOutputTabs, legacyStrip ? SW_SHOW : SW_HIDE);
+    if (m_hwndSeverityFilter) {
+        ShowWindow(m_hwndSeverityFilter, legacyStrip ? SW_SHOW : SW_HIDE);
+    }
+    if (m_hwndSplitter) {
+        ShowWindow(m_hwndSplitter, m_outputPanelVisible ? SW_SHOW : SW_HIDE);
+    }
 }
 
 void Win32IDE::addOutputTab(const std::string& name)
@@ -4741,12 +4872,13 @@ void Win32IDE::appendToOutput(const std::string& text, const std::string& tabNam
         if (itHwnd != m_outputWindows.end() && itHwnd->second) {
             appendText(itHwnd->second, timestampedText);
         }
+        if ((target == "Debug" || target == "Debugger") && m_hwndDebugConsole && IsWindow(m_hwndDebugConsole) &&
+            (itHwnd == m_outputWindows.end() || itHwnd->second != m_hwndDebugConsole)) {
+            appendText(m_hwndDebugConsole, timestampedText);
+        }
     }
-    if (target == "Errors") {
-        formatOutput(timestampedText, RGB(220, 50, 50), "Errors");
-    } else if (target == "Debug") {
-        formatOutput(timestampedText, RGB(200, 180, 50), "Debug");
-    }
+    // appendText already inserted the message. Calling formatOutput here
+    // inserted it a second time once the RichEdit classes were registered.
 }
 
 void Win32IDE::clearOutput(const std::string& tabName)
@@ -8863,7 +8995,15 @@ void Win32IDE::HandleCopilotSend() {
 
     // Get input text (UTF-8; preserve multiline / Unicode). Empty or
     // whitespace-only → no send and do not clear the control.
+    // Prefer HWND text; fall back to CHIN cache when harness staged UTF-8
+    // via WM_COPYDATA but the edit control was not yet readable.
     std::string userMessage = getWindowTextUtf8(m_hwndCopilotChatInput);
+    if ((userMessage.empty() ||
+         std::all_of(userMessage.begin(), userMessage.end(),
+                     [](unsigned char c) { return std::isspace(c) != 0; })) &&
+        !m_copilotChatInputCache.empty()) {
+        userMessage = m_copilotChatInputCache;
+    }
     const bool blank = userMessage.empty() ||
         std::all_of(userMessage.begin(), userMessage.end(),
                     [](unsigned char c) { return std::isspace(c) != 0; });
@@ -8877,6 +9017,7 @@ void Win32IDE::HandleCopilotSend() {
             std::to_string(rejectSeq));
         return;
     }
+    m_copilotChatInputCache.clear();
 
     // Busy gate BEFORE send_seq/ATTEMPT. Explicit Ctrl+Enter / Send button
     // supersedes an in-flight generation (cancel+join) then claims the slot.

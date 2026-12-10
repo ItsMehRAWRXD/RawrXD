@@ -150,10 +150,40 @@ int runTermSmoke(const char* lpCmdLine)
 }
 }
 
+namespace {
+// Bind --user-data-dir=PATH (or space form) to RAWRXD_USER_DATA_DIR before
+// Win32IDE ctor so ide_session.json / profile reads honor isolation (W4-PER).
+void applyUserDataDirFromCmdLine(const char* lpCmdLine)
+{
+    if (!lpCmdLine || !*lpCmdLine) return;
+    const char* key = "--user-data-dir";
+    const char* hit = std::strstr(lpCmdLine, key);
+    if (!hit) return;
+    const char* p = hit + std::strlen(key);
+    while (*p == ' ' || *p == '\t') ++p;
+    if (*p == '=') {
+        ++p;
+        while (*p == ' ' || *p == '\t') ++p;
+    }
+    if (!*p) return;
+    std::string path;
+    if (*p == '"') {
+        ++p;
+        while (*p && *p != '"') path.push_back(*p++);
+    } else {
+        while (*p && *p != ' ' && *p != '\t') path.push_back(*p++);
+    }
+    if (path.empty()) return;
+    SetEnvironmentVariableA("RAWRXD_USER_DATA_DIR", path.c_str());
+    startupTrace("user-data-dir bound");
+}
+} // namespace
+
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
     startupTrace("WinMain entered");
     startupTrace(lpCmdLine && *lpCmdLine ? lpCmdLine : "WinMain command line empty");
+    applyUserDataDirFromCmdLine(lpCmdLine);
 
     // Terminal product ConPTY smoke: run before IDE ctor (no UI/GPU races).
     // --term-quit ExitProcess happens inside runTermSmoke after receipt.
@@ -253,13 +283,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     if (!initialPath.empty() &&
         !(lpCmdLine && (std::strstr(lpCmdLine, "--ext-") ||
                         std::strstr(lpCmdLine, "--vsix") ||
-                        std::strstr(lpCmdLine, "--term-smoke")))) {
-        LOG_INFO("Opening initial document: " + initialPath);
-        const bool opened = ide.openDocumentPath(initialPath);
-        startupTrace(opened ? "initial document opened" : "initial document open FAILED");
-        if (!opened) {
-            LOG_ERROR("Failed to open initial document: " + initialPath);
-        }
+                        std::strstr(lpCmdLine, "--term-smoke") ||
+                        std::strstr(lpCmdLine, "--user-data-dir")))) {
+        // Do NOT open here: finishSession loadEditorSession runs after the
+        // message loop starts and would overwrite the buffer/title with the
+        // sticky session (INITIALPATH_BUFFER_LEN_0_TITLE_MISS / broken_multi).
+        // Queue until flushPendingInitialDocument after session materialize.
+        LOG_INFO("Queueing initial document (post-session): " + initialPath);
+        ide.queueInitialDocumentPath(initialPath);
+        startupTrace("initial document queued for post-session flush");
     }
     LOG_INFO("Entering message loop");
     startupTrace("entering message loop");
