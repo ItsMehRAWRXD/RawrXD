@@ -27,6 +27,7 @@
 //   WeightBudgetBytes                 the adapter's own pin budget
 // ============================================================================
 #include "vulkan_compute_cpu_ns.hpp"
+#include <cmath>
 #include <algorithm>
 #include "vulkan_compute.h"
 

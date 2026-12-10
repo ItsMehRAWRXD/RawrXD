@@ -3,9 +3,11 @@
 #include "K2LivePathOwnership.hpp"
 #include "StreamTransferCounters.hpp"
 #include <cstdlib>
+#include <cstdint>
 #include <list>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 namespace Deep2 {
 namespace {

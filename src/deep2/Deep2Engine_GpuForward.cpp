@@ -1345,7 +1345,11 @@ bool Deep2Engine::forwardLayerGpuResident(
                                    wt.name + ".bin";
                 std::ofstream o(path, std::ios::binary);
                 if (o) {
-                    uint64_t dims[4] = {rows, cols, wt.sizeBytes, wt.type};
+                    uint64_t dims[4] = {
+                        static_cast<uint64_t>(rows),
+                        static_cast<uint64_t>(cols),
+                        static_cast<uint64_t>(wt.sizeBytes),
+                        static_cast<uint64_t>(wt.type)};
                     o.write((const char*)dims, sizeof(dims));
                     o.write((const char*)inputHost.data(), (std::streamsize)(cols * sizeof(float)));
                     o.write((const char*)outputHost.data(), (std::streamsize)(rows * sizeof(float)));

@@ -226,7 +226,7 @@ if(RAWRXD_ENABLE_HARDENING)
         
         # GNU ld-style link hardening.  Suppressed when the active linker is
         # MSVC link.exe, which rejects -z / --no-copy-dt-needed-entries.
-        if(NOT _rawrxd_linker_is_msvc)
+        if(NOT WIN32 AND NOT _rawrxd_linker_is_msvc)
             add_link_options(
                 $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-fPIE>
                 $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-pie>
@@ -3117,8 +3117,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         target_compile_definitions(deep2_agentic_loop PRIVATE HAVE_DEEP2_ENGINE=1)
     endif()
     # Link WinHTTP for cloud API client
-    if(MSVC)
-        target_link_libraries(deep2_agentic_loop PRIVATE winhttp.lib)
+    if(WIN32)
+        target_link_libraries(deep2_agentic_loop PRIVATE winhttp bcrypt dbghelp)
     endif()
     if(MSVC)
         # /utf-8: keep UTF-8 punctuation as UTF-8 in the binary. Without it MSVC
@@ -3126,7 +3126,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         # nlohmann::json::dump throws type_error.316 (Issue49 HTTP200 FAIL).
         target_compile_options(deep2_agentic_loop PRIVATE /EHsc /std:c++20 /utf-8 /bigobj $<$<CONFIG:Release>:/O2>)
     else()
-        target_compile_options(deep2_agentic_loop PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+        target_compile_options(deep2_agentic_loop PRIVATE
+            -std=c++20 -fexceptions -mavx2 -mfma -mavx512f -mavx512bw -mavx512dq
+            $<$<CONFIG:Release>:-O2>)
     endif()
     set_target_properties(deep2_agentic_loop PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
@@ -3900,7 +3902,7 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
     if(MSVC)
         target_compile_options(rawrxd_gpu_compute PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
     else()
-        target_compile_options(rawrxd_gpu_compute PRIVATE -std:c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+        target_compile_options(rawrxd_gpu_compute PRIVATE -std=c++20 -fexceptions -mavx2 -mfma -mavx512f -mavx512bw -mavx512dq $<$<CONFIG:Release>:-O2>)
     endif()
     target_compile_definitions(rawrxd_gpu_compute PRIVATE
         NOMINMAX _CRT_SECURE_NO_WARNINGS DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders"
@@ -4309,6 +4311,7 @@ endforeach()
         # same implementation instead of re-listing sources and risking ODR violations.
         add_library(deep2_engine_lib STATIC
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/CpuFeatures.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/engine_build_stamp.cpp
             ${CMAKE_SOURCE_DIR}/src/reap/ReapRuntimePlan.cpp
             ${CMAKE_SOURCE_DIR}/src/reap/ReapRuntime.cpp
@@ -4367,7 +4370,11 @@ endforeach()
         if(TARGET rawrxd_compression_core)
             target_link_libraries(deep2_engine_lib PUBLIC rawrxd_compression_core)
         endif()
-        target_compile_options(deep2_engine_lib PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+        if(MSVC)
+            target_compile_options(deep2_engine_lib PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+        else()
+            target_compile_options(deep2_engine_lib PRIVATE -fexceptions -std=c++20 -mavx2 -mfma -mavx512f -mavx512bw -mavx512dq $<$<CONFIG:Release>:-O2>)
+        endif()
         target_compile_definitions(deep2_engine_lib PRIVATE
             NOMINMAX _CRT_SECURE_NO_WARNINGS
             DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders"
@@ -8363,11 +8370,13 @@ foreach(_asm_src IN LISTS _CLOSURE_ASM_SOURCES)
 endforeach()
 add_library(rawr_b282_b291_closure STATIC ${_CLOSURE_ASM_OBJS})
 set_target_properties(rawr_b282_b291_closure PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawr_b282_b291_closure)
-if(ENABLE_VULKAN AND TARGET Vulkan::Vulkan)
-    target_link_libraries(RawrXD-Win32IDE-Native PRIVATE Vulkan::Vulkan)
-    if(TARGET deep2_engine_lib)
-        target_link_libraries(deep2_engine_lib PUBLIC Vulkan::Vulkan rawr_b282_b291_closure)
+if(TARGET RawrXD-Win32IDE-Native)
+    target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawr_b282_b291_closure)
+    if(ENABLE_VULKAN AND TARGET Vulkan::Vulkan)
+        target_link_libraries(RawrXD-Win32IDE-Native PRIVATE Vulkan::Vulkan)
+        if(TARGET deep2_engine_lib)
+            target_link_libraries(deep2_engine_lib PUBLIC Vulkan::Vulkan rawr_b282_b291_closure)
+        endif()
     endif()
 endif()
 

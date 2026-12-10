@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <stddef.h>
 
 // VWA range ABI.
@@ -27,40 +28,40 @@
 extern "C" {
 
 struct VwaMountedPhysical {
-    unsigned __int64 dataAbsOffset;      // +00
-    unsigned __int64 tensorByteSize;     // +08
-    unsigned long    blockBytes;         // +16
-    unsigned long    flags;              // +20
-    unsigned long    shardId;            // +24
-    unsigned long    reserved0;          // +28
-    unsigned __int64 mountGeneration;    // +32
+    std::uint64_t dataAbsOffset;      // +00
+    std::uint64_t tensorByteSize;     // +08
+    std::uint32_t blockBytes;         // +16
+    std::uint32_t flags;              // +20
+    std::uint32_t shardId;            // +24
+    std::uint32_t reserved0;          // +28
+    std::uint64_t mountGeneration;    // +32
 };
 
 struct VwaBlockRange {
-    unsigned __int64 firstBlock;         // +00
-    unsigned __int64 blockCount;         // +08
+    std::uint64_t firstBlock;         // +00
+    std::uint64_t blockCount;         // +08
 };
 
 struct VwaPhysicalRange {
-    unsigned __int64 absoluteFileOffset; // +00
-    unsigned __int64 byteCount;          // +08
-    unsigned __int64 tensorRelOffset;    // +16
-    unsigned __int64 firstBlock;         // +24
-    unsigned __int64 blockCount;         // +32
-    unsigned __int64 mountGeneration;    // +40
-    unsigned long    shardId;            // +48
-    unsigned long    flags;              // +52
+    std::uint64_t absoluteFileOffset; // +00
+    std::uint64_t byteCount;          // +08
+    std::uint64_t tensorRelOffset;    // +16
+    std::uint64_t firstBlock;         // +24
+    std::uint64_t blockCount;         // +32
+    std::uint64_t mountGeneration;    // +40
+    std::uint32_t shardId;            // +48
+    std::uint32_t flags;              // +52
 };
 
 struct VwaIoBuffer {
     void*            data;               // +00
-    unsigned __int64 capacity;           // +08
-    unsigned __int64 bytesWritten;       // +16
-    unsigned long    win32Error;         // +24
-    unsigned long    reserved0;          // +28
+    std::uint64_t capacity;           // +08
+    std::uint64_t bytesWritten;       // +16
+    std::uint32_t win32Error;         // +24
+    std::uint32_t reserved0;          // +28
 };
 
-enum : unsigned long {
+enum : std::uint32_t {
     VWA_OK                 = 0,
     VWA_E_NULL             = 1,
     VWA_E_NOT_FILE_BACKED  = 2,
@@ -78,12 +79,12 @@ enum : unsigned long {
     VWA_E_MISMATCH         = 14
 };
 
-enum : unsigned long {
+enum : std::uint32_t {
     VWA_PHYS_FILE_BACKED = 0x00000001u
 };
 
 // Pure resolver. No I/O. No residency. No tensor lookup.
-unsigned long VwaResolveBlocks(
+std::uint32_t VwaResolveBlocks(
     const VwaMountedPhysical* mounted,
     const VwaBlockRange* requested,
     VwaPhysicalRange* resolved);
@@ -91,7 +92,7 @@ unsigned long VwaResolveBlocks(
 // POC/direct fulfillment.
 // Uses SetFilePointerEx + synchronous ReadFile on an ALREADY OPEN handle.
 // The handle must be dedicated to this request or externally serialized.
-unsigned long VwaFulfillExactSync(
+std::uint32_t VwaFulfillExactSync(
     void* shardHandle,
     const VwaPhysicalRange* range,
     VwaIoBuffer* destination);

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cstdint>
+#include <cstdlib>
 
 namespace Deep2 {
 
@@ -83,7 +84,7 @@ NUFusedPacker::~NUFusedPacker() {}
 bool NUFusedPacker::initialize(const NUPackerConfig& config) {
     config_ = config;
     stats_ = Stats{};
-    const char* v = std::getenv("DEEP2_NU_VERBOSE");
+    const char* v = ::getenv("DEEP2_NU_VERBOSE");
     if (v && v[0] == '1') {
         printf("[NUFusedPacker] Initialized: XVA=%s, cacheLine=%zu, targetBpw=%.1f\n",
                config.enableXVAAlignment ? "ON" : "OFF",

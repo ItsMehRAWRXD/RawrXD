@@ -46,6 +46,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cmath>
+#include <cfloat>
 #include <cstring>
 #include <algorithm>
 #include <string>
@@ -85,7 +86,7 @@ void RefreshDeviceInfo(Deep2::VulkanCompute* impl, VulkanDeviceInfo& out) {
 // selection path reads it. MSVC uses _putenv_s; keep the portable form too.
 void SetDeviceHint(const std::string& value) {
     if (value.empty()) return;
-#if defined(_MSC_VER)
+#if defined(_WIN32)
     _putenv_s("RAWRXD_DEEP2_DEVICE", value.c_str());
 #else
     setenv("RAWRXD_DEEP2_DEVICE", value.c_str(), 1);

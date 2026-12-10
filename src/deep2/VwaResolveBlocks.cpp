@@ -25,7 +25,7 @@
 
 #include "VwaRangeAbi.hpp"
 
-extern "C" unsigned long VwaResolveBlocks(
+extern "C" std::uint32_t VwaResolveBlocks(
     const VwaMountedPhysical* mounted,
     const VwaBlockRange* requested,
     VwaPhysicalRange* resolved)

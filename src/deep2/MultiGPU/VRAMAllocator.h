@@ -14,6 +14,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <functional>
+#include <atomic>
 
 namespace Deep2 {
 namespace MultiGPU {

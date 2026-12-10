@@ -352,6 +352,8 @@ bool ProcessTerminator::try_graceful(DWORD pid, DWORD timeout_ms) const {
 // StaleProcessScanner implementation
 // ============================================================================
 
+StaleProcessScanner::StaleProcessScanner() : StaleProcessScanner(Config{}) {}
+
 StaleProcessScanner::StaleProcessScanner(const Config& config) : config_(config) {}
 
 StaleProcessReport StaleProcessScanner::scan() const {

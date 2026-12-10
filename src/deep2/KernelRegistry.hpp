@@ -19,15 +19,10 @@
 #include <memory>
 #include <mutex>
 
-#ifdef __GNUC__
-#include <cpuid.h>
-#endif
-
-#ifdef _MSC_VER
-    #include <intrin.h>
-#endif
-
 namespace RawrXD {
+
+extern "C" int Deep2_HasAVX2();
+extern "C" int Deep2_HasAVX512();
 
 // ============================================================================
 // Kernel Function Signatures (unified ABI)
@@ -393,32 +388,11 @@ public:
     // ------------------------------------------------------------------------
     static ISATarget DetectBestISA() {
         // Check AVX-512
-        int cpuInfo[4];
-#ifdef _MSC_VER
-        __cpuid(cpuInfo, 7);
-#else
-        __cpuid(7, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
-#endif
-        bool hasAVX512F = (cpuInfo[1] & (1 << 16)) != 0;
-        bool hasAVX512BW = (cpuInfo[1] & (1 << 30)) != 0;
-        bool hasAVX512VL = (cpuInfo[1] & (1 << 31)) != 0;
-        bool hasAVX512VNNI = (cpuInfo[2] & (1 << 11)) != 0;
-
-        if (hasAVX512VNNI && hasAVX512BW && hasAVX512VL) {
-            return ISATarget::AVX512_VNNI;
-        }
-        if (hasAVX512F && hasAVX512BW && hasAVX512VL) {
+        if (Deep2_HasAVX512()) {
             return ISATarget::AVX512;
         }
 
-        // Check AVX2
-#ifdef _MSC_VER
-        __cpuid(cpuInfo, 1);
-#else
-        __cpuid(1, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
-#endif
-        bool hasAVX2 = (cpuInfo[2] & (1 << 5)) != 0;
-        if (hasAVX2) {
+        if (Deep2_HasAVX2()) {
             return ISATarget::AVX2;
         }
 

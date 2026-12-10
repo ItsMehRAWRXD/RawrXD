@@ -15,6 +15,8 @@
 namespace RawrXD {
 namespace Agent {
 
+AgentOrchestrator::AgentOrchestrator() : AgentOrchestrator(Config{}) {}
+
 AgentOrchestrator::AgentOrchestrator(const Config& cfg)
     : m_cfg(cfg) {}
 

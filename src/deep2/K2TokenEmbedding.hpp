@@ -32,7 +32,8 @@ public:
         std::string error;
     };
 
-    explicit K2TokenEmbedding(const Config& config = Config{});
+    K2TokenEmbedding();
+    explicit K2TokenEmbedding(const Config& config);
 
     bool initialize(const GlobalTensorIndex* index);
     Result lookup(std::uint32_t tokenId, float* output);

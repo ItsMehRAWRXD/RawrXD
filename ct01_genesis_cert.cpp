@@ -673,14 +673,23 @@ int main() {
 
     // Admit some records (simulate residency)
     uint64_t gen = 0;
+    uint64_t generations[10] = {};
     for (uint32_t i = 0; i < 10 && i < materialized; ++i) {
-        beaconism_admit(sched, i, i, 4096, 0, &gen);
+        if (beaconism_admit(sched, i + 1, i, 4096, 0, &gen) != -2) {
+            generations[i] = gen;
+            beaconism_release(sched, i + 1, i);
+        }
     }
 
     size_t before_bytes = beaconism_resident_bytes(sched);
     uint64_t before_evictions = beaconism_evictions(sched);
 
-    // Force eviction step
+    // Retire admitted generations through the production residency contract.
+    int retired = 0;
+    for (uint32_t i = 0; i < 10 && generations[i] != 0; ++i)
+        retired += beaconism_retire_generation(sched, i + 1, i, generations[i], UINT64_MAX, 1);
+
+    // Force the scheduler sweep as well.
     int evicted = beaconism_evict_step(sched, 4);
     int index_evicted = GenesisIdx_EvictBeaconStep(&state, 4);
 
@@ -696,15 +705,16 @@ int main() {
         ? GenesisIdx_MaterializeRecord(&state, remat_entry, &remat_concept, &remat_synopsis, genesis_state)
         : 0;
 
-    if (after_evictions <= before_evictions || evicted <= 0 || remat_rc != 1 || remat_concept == UINT32_MAX) {
-        printf("FAIL (evicted=%d counters=%llu->%llu rematerialized=%d)\n",
+    if (after_evictions <= before_evictions || retired <= 0 || remat_rc != 1 || remat_concept == UINT32_MAX) {
+        printf("FAIL (retired=%d evicted=%d counters=%llu->%llu rematerialized=%d)\n",
+               retired,
                evicted, (unsigned long long)before_evictions,
                (unsigned long long)after_evictions, remat_rc);
         return 1;
     }
 
-    printf("OK (before=%zu bytes, after=%zu bytes, beacon_evicted=%d, index_evicted=%d)\n",
-           before_bytes, after_bytes, evicted, index_evicted);
+    printf("OK (before=%zu bytes, after=%zu bytes, retired=%d, beacon_evicted=%d, index_evicted=%d)\n",
+           before_bytes, after_bytes, retired, evicted, index_evicted);
     fflush(stdout);
 
     beaconism_scheduler_destroy(sched);

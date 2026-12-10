@@ -35,6 +35,7 @@ PUBLIC RawrCert_Main
 ; ------------------------------------------------------------------------------
 HEAP_ZERO_MEMORY        EQU 00000008h
 GENERIC_WRITE           EQU 40000000h
+FILE_SHARE_READ         EQU 00000001h
 CREATE_ALWAYS           EQU 2
 FILE_ATTRIBUTE_NORMAL   EQU 00000080h
 INVALID_HANDLE_VALUE    EQU -1
@@ -195,8 +196,8 @@ B288_AssembleAndBuildPe64 PROC FRAME
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 28h                          ; P01 FIX: 3 pushes (24B) + 40B (28h) = 64B (16B aligned)
-    .allocstack 28h
+    sub     rsp, 20h                          ; P01 FIX: 3 pushes → RSP ≡ 0 mod 16; 32B shadow
+    .allocstack 20h
     .endprolog
 
     test    rcx, rcx
@@ -290,7 +291,7 @@ B288_AssembleAndBuildPe64 PROC FRAME
     xor     eax, eax
 
 @@B288_ret:
-    add     rsp, 28h                          ; P01 FIX: Exact match with prologue sub rsp, 28h
+    add     rsp, 20h                          ; P01 FIX: Exact match with prologue sub rsp, 20h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -440,14 +441,13 @@ push    rsi
 .pushreg rsi
 push    rdi
 .pushreg rdi
-sub     rsp, 28h
-.allocstack 28h
+sub     rsp, 40h                          ; 64B stack: covers [rsp+0..3F] for shadow + stack args
+.allocstack 40h
 .endprolog
 call    GetProcessHeap
 test    rax, rax
 jz      @@err_heap
-mov     rbx, rax                          ; RBX = hHeap
-; Allocate 2048-byte workspace (0..87 = COFF, 512..1535 = PE32+)
+mov     rbx, rax
 mov     rcx, rbx
 mov     edx, HEAP_ZERO_MEMORY
 mov     r8d, 2048
@@ -455,68 +455,117 @@ call    HeapAlloc
 test    rax, rax
 jz      @@err_heap
 mov     rsi, rax                          ; RSI = pWorkspace
-; --- Gate P08: Build & verify 88-byte COFF object ---
+; --- Boundary B: RawrCoff_BuildMinimalObject ---
 mov     rcx, rsi
-mov     edx, 512
+mov     edx, 512                          ; cbOutCap = 512
 call    RawrCoff_BuildMinimalObject
-cmp     rax, COFF_TOTAL_SIZE
+cmp     rax, COFF_TOTAL_SIZE              ; expect 88
 jne     @@err_p08
-cmp     word ptr [rsi], IMAGE_FILE_MACHINE_AMD64
+cmp     word ptr [rsi], IMAGE_FILE_MACHINE_AMD64 ; verify COFF magic
 jne     @@err_p08
-lea     rcx, wszOutCoffPath
-mov     rdx, rsi
-mov     r8d, COFF_TOTAL_SIZE
-call    RawrCert_WriteArtifactW
-test    eax, eax
-jz      @@err_p08_io
-; --- Gate P09: Build, write & execute 1024-byte PE32+ executable ---
-lea     rdi, [rsi + 512]
+; --- Boundary D: B288_AssembleAndBuildPe64 ---
+lea     rdi, [rsi + 512]                          ; PE buffer after COFF
 mov     rcx, rdi
-mov     edx, 1536
+mov     edx, 1536                                 ; cbOutPeCap
 call    B288_AssembleAndBuildPe64
-cmp     rax, PE_TOTAL_SIZE
+cmp     rax, PE_TOTAL_SIZE                        ; expect 1024
 jne     @@err_p09
-cmp     word ptr [rdi], 5A4Dh             ; 'MZ'
+cmp     word ptr [rdi], 5A4Dh                     ; verify 'MZ'
 jne     @@err_p09
-cmp     dword ptr [rdi + 80h], 00004550h  ; "PE\0\0"
+cmp     dword ptr [rdi + 80h], 00004550h          ; verify "PE\0\0"
 jne     @@err_p09
-lea     rcx, wszOutPePath
-mov     rdx, rdi
-mov     r8d, PE_TOTAL_SIZE
-call    RawrCert_WriteArtifactW
+; --- Boundary E1: CreateFileW (COFF) ---
+lea     rcx, wszOutCoffPath
+mov     edx, GENERIC_WRITE
+mov     r8d, FILE_SHARE_READ
+xor     r9d, r9d
+mov     dword ptr [rsp + 20h], CREATE_ALWAYS
+mov     dword ptr [rsp + 28h], FILE_ATTRIBUTE_NORMAL
+mov     qword ptr [rsp + 30h], 0
+call    CreateFileW
+cmp     rax, INVALID_HANDLE_VALUE
+je      @@err_p08_createfile
+test    rax, rax
+jz      @@err_p08_createfile
+mov     rbx, rax                          ; RBX = hFile
+
+; --- Boundary E2: WriteFile (COFF) minimal params ---
+mov     rcx, rbx                    ; hFile
+mov     rdx, rsi                    ; lpBuffer = pWorkspace
+mov     r8d, COFF_TOTAL_SIZE        ; nNumberOfBytesToWrite = 88
+xor     r9d, r9d                    ; lpNumberOfBytesWritten = NULL
+xor     rax, rax
+mov     qword ptr [rsp + 20h], rax  ; lpOverlapped = NULL
+call    WriteFile
 test    eax, eax
-jz      @@err_p09_io
+jz      @@err_p08_writefile
+
+; --- Boundary E3: CloseHandle (COFF) ---
+mov     rcx, rbx
+call    CloseHandle
+
+; --- Boundary F: CreateFileW + WriteFile PE ---
 lea     rcx, wszOutPePath
+mov     edx, GENERIC_WRITE
+mov     r8d, FILE_SHARE_READ
+xor     r9d, r9d
+mov     dword ptr [rsp + 20h], CREATE_ALWAYS
+mov     dword ptr [rsp + 28h], FILE_ATTRIBUTE_NORMAL
+mov     qword ptr [rsp + 30h], 0
+call    CreateFileW
+cmp     rax, INVALID_HANDLE_VALUE
+je      @@err_p09_createfile
+test    rax, rax
+jz      @@err_p09_createfile
+mov     rbx, rax                          ; RBX = hFile (PE)
+
+mov     rcx, rbx                    ; hFile
+mov     rdx, rdi                    ; lpBuffer = PE buffer (rdi = rsi+512)
+mov     r8d, PE_TOTAL_SIZE          ; nNumberOfBytesToWrite = 1024
+xor     r9d, r9d                    ; lpNumberOfBytesWritten = NULL
+xor     rax, rax
+mov     qword ptr [rsp + 20h], rax  ; lpOverlapped = NULL
+call    WriteFile
+test    eax, eax
+jz      @@err_p09_writefile
+mov     rcx, rbx
+call    CloseHandle
+
+; --- Boundary G+I: CreateProcessW + WaitForSingleObject + GetExitCodeProcess
+; Delegated to RawrCert_VerifyPeExecutionW which allocates sub rsp,0D8h
+; correctly for STARTUPINFOW + PROCESS_INFORMATION.
+lea     rcx, wszOutPePath           ; lpApplicationName = PE path
 call    RawrCert_VerifyPeExecutionW
 test    eax, eax
 jz      @@err_p09_exec
-xor     edi, edi                          ; Exit 0 = PASS
-jmp     @@cleanup
+
+xor     eax, eax                    ; PASS = 0 (PE executed, exit code 42)
+jmp     @@ret
 @@err_heap:
 mov     eax, 1
 jmp     @@ret
 @@err_p08:
-mov     edi, 801
-jmp     @@cleanup
-@@err_p08_io:
-mov     edi, 802
-jmp     @@cleanup
+mov     eax, 801
+jmp     @@ret
+@@err_p08_createfile:
+mov     eax, 803
+jmp     @@ret
+@@err_p08_writefile:
+mov     eax, 804
+jmp     @@ret
 @@err_p09:
-mov     edi, 901
-jmp     @@cleanup
-@@err_p09_io:
-mov     edi, 902
-jmp     @@cleanup
+mov     eax, 901
+jmp     @@ret
+@@err_p09_createfile:
+mov     eax, 903
+jmp     @@ret
+@@err_p09_writefile:
+mov     eax, 904
+jmp     @@ret
 @@err_p09_exec:
-mov     edi, 903
-@@cleanup:
-mov     rcx, rbx
-xor     edx, edx
-mov     r8, rsi
-call    HeapFree
-mov     eax, edi
+mov     eax, 905
 @@ret:
-add     rsp, 28h
+add     rsp, 40h                          ; match prologue sub rsp, 40h
 pop     rdi
 pop     rsi
 pop     rbx

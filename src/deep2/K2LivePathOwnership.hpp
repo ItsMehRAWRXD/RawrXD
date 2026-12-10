@@ -5,6 +5,7 @@
 #pragma once
 #include "Deep2LivePath.hpp"
 #include <cstring>
+#include <cstdlib>
 
 namespace Deep2 {
 
@@ -35,7 +36,7 @@ inline bool K2LiveCache_MayCache(const char* name) {
         if (K2LiveCache_OwnsLayer()) return true;
         // GPU MLA pin path: host sticky MLA attn even without cyclone arm.
         if (K2LiveCache_IsMlaAttnName(name)) {
-            const char* g = std::getenv("DEEP2_K2_GPU_MLA");
+            const char* g = ::getenv("DEEP2_K2_GPU_MLA");
             if (g && g[0] == '1') return true;
         }
         return false;

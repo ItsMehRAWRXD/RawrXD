@@ -8,6 +8,12 @@
 // Continuation mode removed for production certification.
 // #define B3_CONTINUE_FOR_RESIDENCY_BASELINE
 
+// MinGW's cpuid.h macro collides with the Windows SDK __cpuid declaration.
+// Rename the macro during transitive header inclusion; this file uses __cpuidex.
+#if defined(_WIN32) && defined(__GNUC__)
+#define __cpuid __rawrxd_cpuid_macro
+#endif
+
 #include "deep2/ReapCapturePolicy.hpp"
 #include "Deep2Engine.h"
 #include "deep2/vwa/PackagePhysicalBackend.hpp"
@@ -70,6 +76,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cfloat>
 #include <cmath>
 #include <limits>
 #include <cstdio>
@@ -83,11 +90,12 @@
 #include <sstream>
 #include <stdexcept>
 #include <vector>
-#ifdef __GNUC__
+#if defined(__GNUC__) && !defined(_WIN32)
 #include <cpuid.h>
 #endif
 #include "deep2_flight_recorder.hpp"
 #include "gguf_loader.h"
+
 
 #ifdef RAWRXD_DEEP2_CERT
 #include "Deep2CertBridge.hpp"
@@ -227,40 +235,6 @@ extern "C" int Deep2_LoadModel(void* engine, const char* modelPath)
     Deep2::Deep2Engine* e = static_cast<Deep2::Deep2Engine*>(engine);
     return e->loadModel(modelPath) ? 1 : 0;
 }
-// AVX2 is detected via CPUID leaf 7, EBX bit 5 (not leaf 1 ECX bit 28 which is AVX)
-extern "C" int Deep2_HasAVX2()
-{
-    int cpuInfo[4] = {0};
-    // First check leaf 1 for AVX (bit 28 of ECX) - prerequisite for AVX2
-#ifdef _MSC_VER
-    __cpuid(cpuInfo, 1);
-#else
-    __cpuid(1, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
-#endif
-    if (!(cpuInfo[2] & (1 << 28)))
-        return 0;  // No AVX, so no AVX2
-
-    // Now check leaf 7 for AVX2 (bit 5 of EBX)
-#ifdef _MSC_VER
-    __cpuid(cpuInfo, 7);
-#else
-    __cpuid(7, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
-#endif
-    return (cpuInfo[1] & (1 << 5)) ? 1 : 0;
-}
-
-extern "C" int Deep2_HasAVX512()
-{
-    int cpuInfo[4] = {0};
-#ifdef _MSC_VER
-    __cpuid(cpuInfo, 7);
-#else
-    __cpuid(7, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
-#endif
-    // Check bit 16 of EBX for AVX-512F
-    return (cpuInfo[1] & (1 << 16)) ? 1 : 0;
-}
-
 // Vector dot product - Production AVX2/AVX-512 implementation
 extern "C" void Deep2_VecDotProduct(const float* a, const float* b, float* out, size_t n)
 {
@@ -2493,7 +2467,11 @@ void Deep2Engine::deallocateBuffers()
     // earlier inference-stage buffer overrun cannot terminate the process
     // during teardown.  Corrupted pointers are skipped; all pointers are
     // nulled afterwards so a second call is a safe no-op.
+    #if defined(_MSC_VER) && !defined(__GNUC__)
     __try
+    #else
+    try
+    #endif
     {
         #ifdef DEEP2_FREE_TRACE
         fprintf(stderr, "[FREE_TRACE] hiddenStates=%p\n", (void*)hiddenStates);
@@ -2550,7 +2528,11 @@ void Deep2Engine::deallocateBuffers()
         if (ssmMambaConvState) alignedFree(ssmMambaConvState);
         if (ssmMambaProj)   alignedFree(ssmMambaProj);
     }
+    #if defined(_MSC_VER) && !defined(__GNUC__)
     __except (EXCEPTION_EXECUTE_HANDLER)
+    #else
+    catch (...)
+    #endif
     {
         fprintf(stderr,
                 "[DEEP2] deallocateBuffers caught access violation on a "
@@ -12249,8 +12231,10 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                                 __m256 kv = _mm256_loadu_ps(k + i);
                                 sum = _mm256_fmadd_ps(qv, kv, sum);
                             }
-                            float dot = sum.m256_f32[0] + sum.m256_f32[1] + sum.m256_f32[2] + sum.m256_f32[3] +
-                                        sum.m256_f32[4] + sum.m256_f32[5] + sum.m256_f32[6] + sum.m256_f32[7];
+                            float lanes[8];
+                            _mm256_storeu_ps(lanes, sum);
+                            float dot = lanes[0] + lanes[1] + lanes[2] + lanes[3] +
+                                        lanes[4] + lanes[5] + lanes[6] + lanes[7];
                             for (; i < headDim; ++i)
                                 dot += q[i] * k[i];
                             scores[pos] = dot * scale;
@@ -12451,8 +12435,10 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                             __m256 kv = _mm256_loadu_ps(k + i);
                             sum = _mm256_fmadd_ps(qv, kv, sum);
                         }
-                        float dot = sum.m256_f32[0] + sum.m256_f32[1] + sum.m256_f32[2] + sum.m256_f32[3] +
-                                    sum.m256_f32[4] + sum.m256_f32[5] + sum.m256_f32[6] + sum.m256_f32[7];
+                        float lanes[8];
+                        _mm256_storeu_ps(lanes, sum);
+                        float dot = lanes[0] + lanes[1] + lanes[2] + lanes[3] +
+                                    lanes[4] + lanes[5] + lanes[6] + lanes[7];
                         for (; i < headDim; ++i)
                             dot += q[i] * k[i];
                         scoreBuf[pos] = dot * scale;

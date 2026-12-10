@@ -93,7 +93,12 @@ bool MlaTraceEnabled() {
 template <typename... Args>
 void MlaTrace(const char* format, Args... args) {
     if (!MlaTraceEnabled()) return;
-    std::fprintf(stderr, format, args...);
+    if constexpr (sizeof...(Args) == 0) {
+        std::fputs(format, stderr);
+    } else {
+        std::fprintf(stderr, "%s", "");
+        std::fprintf(stderr, format, args...);
+    }
     std::fflush(stderr);
 }
 

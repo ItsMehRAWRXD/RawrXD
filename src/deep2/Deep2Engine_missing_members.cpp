@@ -266,6 +266,7 @@ void Deep2Engine::emitLiveDecodeWitnesses(FILE* f) {
 bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, size_t seqLen)
 {
     EXCEPTION_POINTERS* exceptionInfo = nullptr;
+#if defined(_MSC_VER) && !defined(__GNUC__)
     __try
     {
         forwardLayer(layer, input, output, seqLen);
@@ -303,6 +304,18 @@ bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, si
         fflush(stderr);
         return false;
     }
+#else
+    try {
+        forwardLayer(layer, input, output, seqLen);
+        return true;
+    } catch (...) {
+        std::fprintf(stderr,
+                     "[B3_ABORT] forwardLayer exception at layer=%zu "
+                     "stopping generation\n", layer);
+        std::fflush(stderr);
+        return false;
+    }
+#endif
 }
 
 } // namespace Deep2

@@ -592,12 +592,10 @@ static bool ExistsOnPath(const char* exe)
 {
     // `where` is a cmd builtin; use GetEnvironmentVariable on PATH directly so
     // no shell is spawned (the shell is exactly what may not exist yet).
-    char* path = nullptr;
-    size_t len = 0;
-    if (_dupenv_s(&path, &len, "PATH") != 0 || !path)
+    const char* path = std::getenv("PATH");
+    if (!path)
         return false;
     std::string p(path);
-    free(path);
     size_t start = 0;
     while (start <= p.size())
     {
@@ -5378,14 +5376,14 @@ int main(int argc, char* argv[])
                 Logf_("WRITE_PREVIEW    %s\n", act.arg2.substr(0, 200).c_str());
 
                 // Compile
-                Logf_("[build] %s\n", build_cmd);
+                Logf_("[build] %s\n", build_cmd.c_str());
                 int code = 0;
                 std::string build_out = RunCmd("cd /d \"" + args.workdir + "\" && " + build_cmd + " 2>&1", &code);
                 Logf_("BUILD_EXIT       %d\n", code);
                 if (code == 0)
                 {
                     // Run test
-                    Logf_("[run] %s\n", run_cmd);
+                    Logf_("[run] %s\n", run_cmd.c_str());
                     int run_code = 0;
                     std::string run_out = RunCmd("cd /d \"" + args.workdir + "\" && " + run_cmd + " 2>&1", &run_code);
                     Logf_("RUN_EXIT         %d\n", run_code);

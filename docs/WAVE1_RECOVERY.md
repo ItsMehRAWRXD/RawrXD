@@ -51,3 +51,11 @@ The full 360-item master inventory is not present in the repository or latest di
 - The historical `GenesisGenerate` failure is therefore downstream-correlated with invalid interning IDs, but the access violation still needs a focused isolated repro and faulting instruction evidence.
 - The historical wrappers do not by themselves establish complete ABI correctness: XMM preservation, stack forwarding and state-layout compatibility still require caller-by-caller verification.
 - No production implementation was changed. P61–P75 remain uncertified pending isolated corrective candidate tests.
+
+## CT01 ABI correction evidence
+
+- `GenesisIdx_MaterializeRecord` now receives the caller-owned Genesis state as an explicit fifth parameter and passes `RCX=state`, `RDX=string`, `R8D=length` to both `GenesisDictIntern` calls.
+- The same state pointer is now passed to `GenesisEdgeAdd` and `GenesisAim`; the obsolete `g_GenesisState` declaration was removed.
+- Fresh `/W3` MASM assembly and C++ compilation/linking succeeded in `_ct01_abi_stage_20261210_021128/`.
+- Runtime exited `0`: 13 CT01 steps completed, 652 records materialized, 0 materialization failures, RAMF restart hash verified, and Beaconism eviction/rematerialization completed.
+- CT01 remains UNSEALED: the harness reports `0` graph edges and `0` neighbor links while treating that as success. This is insufficient evidence that relationship materialization works.
