@@ -32,20 +32,54 @@ jobs:
       - name: Set up MSVC x64 environment
         shell: pwsh
         run: |
-          # Find the latest MSVC toolchain directory (VS 2022 on windows-latest)
-          $msvcDir = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*" | Sort-Object Name -Descending | Select-Object -First 1
-          if (-not $msvcDir) {
-            $msvcDir = Get-ChildItem "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\*" | Sort-Object Name -Descending | Select-Object -First 1
+          $vcvars = $null
+
+          # Try vswhere first (simplest call)
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+              $installPath = & $vswhere -latest -property installationPath 2>$null
+              if ($installPath) {
+                  $candidate = Join-Path $installPath.Trim() 'VC\Auxiliary\Build\vcvars64.bat'
+                  if (Test-Path $candidate) {
+                      $vcvars = $candidate
+                  }
+              }
           }
-          if (-not $msvcDir) {
-            throw "MSVC toolchain not found"
+
+          # Fall back to hardcoded paths
+          if (-not $vcvars) {
+              $candidatePaths = @(
+                  "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat",
+                  "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
+                  "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
+                  "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+              )
+              foreach ($path in $candidatePaths) {
+                  if (Test-Path $path) {
+                      $vcvars = $path
+                      break
+                  }
+              }
           }
-          $linkerDir = Join-Path $msvcDir.FullName "bin\Hostx64\x64"
-          Write-Host "MSVC toolchain: $($msvcDir.FullName)"
-          # Prepend MSVC bin to PATH so cl.exe/link.exe win over llvm-mingw ld.exe
-          echo "PATH=$linkerDir;C:\VulkanSDK\bin;$env:PATH" >> $env:GITHUB_ENV
+
+          if (-not $vcvars) {
+              throw "vcvars64.bat not found"
+          }
+
+          Write-Host "MSVC toolchain: $vcvars"
+
+          # Call vcvars64.bat and capture environment changes
+          $envOutput = cmd.exe /c "`"$vcvars`" && set" 2>$null
+          foreach ($line in $envOutput) {
+              if ($line -match '^([^=]+)=(.*)$') {
+                  [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2], [System.EnvironmentVariableTarget]::Process)
+              }
+          }
+          $newPath = [System.Environment]::GetEnvironmentVariable("PATH", [System.EnvironmentVariableTarget]::Process)
+          echo "PATH=$newPath" >> $env:GITHUB_ENV
           echo "CC=cl" >> $env:GITHUB_ENV
           echo "CXX=cl" >> $env:GITHUB_ENV
+          Write-Host "MSVC environment configured from: $vcvars"
 
       - name: Configure product-tests preset
         shell: pwsh
