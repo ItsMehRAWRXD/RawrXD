@@ -1,0 +1,36 @@
+# CMake generated Testfile for 
+# Source directory: F:/rawrxd/.kilo/worktrees/ce-integration
+# Build directory: F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc
+# 
+# This file includes the relevant testing commands required for 
+# testing this directory and lists subdirectories to be tested as well.
+if(CTEST_CONFIGURATION_TYPE MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
+  add_test(Deep2Engine_SmokeTest "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/Debug/Deep2Engine_Benchmark.exe" "--help")
+  set_tests_properties(Deep2Engine_SmokeTest PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;127;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+elseif(CTEST_CONFIGURATION_TYPE MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
+  add_test(Deep2Engine_SmokeTest "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/Release/Deep2Engine_Benchmark.exe" "--help")
+  set_tests_properties(Deep2Engine_SmokeTest PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;127;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+elseif(CTEST_CONFIGURATION_TYPE MATCHES "^([Mm][Ii][Nn][Ss][Ii][Zz][Ee][Rr][Ee][Ll])$")
+  add_test(Deep2Engine_SmokeTest "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/MinSizeRel/Deep2Engine_Benchmark.exe" "--help")
+  set_tests_properties(Deep2Engine_SmokeTest PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;127;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+elseif(CTEST_CONFIGURATION_TYPE MATCHES "^([Rr][Ee][Ll][Ww][Ii][Tt][Hh][Dd][Ee][Bb][Ii][Nn][Ff][Oo])$")
+  add_test(Deep2Engine_SmokeTest "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/RelWithDebInfo/Deep2Engine_Benchmark.exe" "--help")
+  set_tests_properties(Deep2Engine_SmokeTest PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;127;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+else()
+  add_test(Deep2Engine_SmokeTest NOT_AVAILABLE)
+endif()
+if(CTEST_CONFIGURATION_TYPE MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
+  add_test(MetadataParity_Phi3 "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/Debug/test_metadata_parity.exe" "G:/~dev/rawrxd/models/phi3-mini-Q2_K.gguf")
+  set_tests_properties(MetadataParity_Phi3 PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;132;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+elseif(CTEST_CONFIGURATION_TYPE MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
+  add_test(MetadataParity_Phi3 "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/Release/test_metadata_parity.exe" "G:/~dev/rawrxd/models/phi3-mini-Q2_K.gguf")
+  set_tests_properties(MetadataParity_Phi3 PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;132;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+elseif(CTEST_CONFIGURATION_TYPE MATCHES "^([Mm][Ii][Nn][Ss][Ii][Zz][Ee][Rr][Ee][Ll])$")
+  add_test(MetadataParity_Phi3 "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/MinSizeRel/test_metadata_parity.exe" "G:/~dev/rawrxd/models/phi3-mini-Q2_K.gguf")
+  set_tests_properties(MetadataParity_Phi3 PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;132;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+elseif(CTEST_CONFIGURATION_TYPE MATCHES "^([Rr][Ee][Ll][Ww][Ii][Tt][Hh][Dd][Ee][Bb][Ii][Nn][Ff][Oo])$")
+  add_test(MetadataParity_Phi3 "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc/bin/RelWithDebInfo/test_metadata_parity.exe" "G:/~dev/rawrxd/models/phi3-mini-Q2_K.gguf")
+  set_tests_properties(MetadataParity_Phi3 PROPERTIES  WORKING_DIRECTORY "F:/rawrxd/.kilo/worktrees/ce-integration/.verify/cmake-msvc" _BACKTRACE_TRIPLES "F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;132;add_test;F:/rawrxd/.kilo/worktrees/ce-integration/CMakeLists.txt;0;")
+else()
+  add_test(MetadataParity_Phi3 NOT_AVAILABLE)
+endif()

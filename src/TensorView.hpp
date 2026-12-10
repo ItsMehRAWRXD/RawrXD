@@ -77,6 +77,11 @@ inline double tensorTypeBytesPerValue(TensorType t) {
 inline std::size_t quantBlockSize(TensorType t) {
     switch (t) {
         case TensorType::Q8_0: return 32;
+        case TensorType::Q4_0:
+        case TensorType::Q4_1:
+        case TensorType::Q5_0:
+        case TensorType::Q5_1:
+        case TensorType::Q8_1: return 32;
         case TensorType::Q2_K:
         case TensorType::Q3_K_S:
         case TensorType::Q3_K_M:
@@ -104,6 +109,11 @@ inline std::uint64_t tensorStorageBytes(std::uint64_t numValues, TensorType t) {
     // storage bytes per block (includes scales/super-scale; block-aligned in GGUF)
     switch (t) {
         case TensorType::Q8_0:   return blocks * 34;   // 32 x int8 + fp16 d
+        case TensorType::Q4_0:   return blocks * 18;   // fp16 d + 16 nibbles
+        case TensorType::Q4_1:   return blocks * 20;   // fp16 d + fp16 m + 16 nibbles
+        case TensorType::Q5_0:   return blocks * 22;   // fp16 d + 5th-bit(16) + 16 nibbles
+        case TensorType::Q5_1:   return blocks * 24;   // fp16 d + fp16 m + 5th-bit(16) + 16 nibbles
+        case TensorType::Q8_1:   return blocks * 36;   // 32 x int8 + fp16 d + fp16 s
         case TensorType::Q2_K:   return blocks * 82;   // 64 qs + 16 scales + fp16 d
         case TensorType::Q3_K_S:
         case TensorType::Q3_K_M:

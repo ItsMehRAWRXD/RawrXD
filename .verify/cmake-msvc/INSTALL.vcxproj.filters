@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="F:\rawrxd\.kilo\worktrees\ce-integration\.verify\cmake-msvc\CMakeFiles\054a2cd061691d85a44e0972038aa407\INSTALL_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{F79A29C3-3E73-3D93-AD8A-64318C1C0699}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

@@ -120,11 +120,29 @@ bool TensorROM::parseShard(std::ifstream& f, ShardManifest& manifest) {
 
     bool isMaster = (m_shards.empty());
 
+    // Default GGUF tensor-data alignment; overridden by general.alignment (uint32).
+    uint64_t generalAlignment = 32;
+
     // Key-value directory: parse shard 0 fully for geometry, skip payloads otherwise.
     for (uint64_t i = 0; i < manifest.kvCount; ++i) {
         std::string key = readGGUFStr(f);
         uint32_t type = 0;
         f.read(reinterpret_cast<char*>(&type), sizeof(type));
+        // general.alignment (UINT32) selects the tensor-data section alignment.
+        // It must be consumed here so the data offset below is computed with the
+        // same value the file was written with (spec default 32).
+        if (key == "general.alignment" && type == 4 /* GGUF UINT32 */) {
+            uint32_t a = 0;
+            f.read(reinterpret_cast<char*>(&a), sizeof(a));
+            if (a == 0) {
+                fprintf(stderr, "[ROM] %s: general.alignment must be non-zero\n",
+                        manifest.path.c_str());
+                return false;
+            }
+            generalAlignment = a;
+            if (isMaster) m_kvStrings.emplace(key, std::to_string(a));
+            continue;
+        }
         if (isMaster) {
             m_kvStrings.emplace(key, readValueAsString(type, f));
         } else {
@@ -154,9 +172,26 @@ bool TensorROM::parseShard(std::ifstream& f, ShardManifest& manifest) {
         return false;
     }
 
-    // Align to 64 bytes: payload starts here (GGUF spec).
-    uint64_t pos = static_cast<uint64_t>(f.tellg());
-    uint64_t aligned = (pos + 63) & ~63ull;
+    // Align the tensor payload section to general.alignment (default 32), NOT a
+    // hardcoded 64. The descriptor end is frequently already 32-aligned but not
+    // 64-aligned; rounding up to 64 shifts every tensor payload by up to 32
+    // bytes, misaligning Q4_0 (18-byte) block boundaries and corrupting
+    // scales/weights. This mirrors the GGUF spec and the standalone parser.
+    const std::streamoff streamPos = f.tellg();
+    if (streamPos < 0 || generalAlignment == 0) {
+        fprintf(stderr, "[ROM] %s: invalid data-section position/alignment\n",
+                manifest.path.c_str());
+        return false;
+    }
+    const uint64_t pos = static_cast<uint64_t>(streamPos);
+    const uint64_t alignment = generalAlignment;
+    if (pos > UINT64_MAX - (alignment - 1)) {
+        fprintf(stderr, "[ROM] %s: data-section offset overflow\n",
+                manifest.path.c_str());
+        return false;
+    }
+    const uint64_t aligned =
+        ((pos + alignment - 1) / alignment) * alignment;
     manifest.dataOffset = aligned;
     f.seekg(0, std::ios::end);
     uint64_t end = static_cast<uint64_t>(f.tellg());

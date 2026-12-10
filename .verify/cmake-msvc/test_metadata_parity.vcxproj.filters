@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="F:\rawrxd\.kilo\worktrees\ce-integration\src\test_metadata_parity.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="F:\rawrxd\.kilo\worktrees\ce-integration\src\GGUFLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="F:\rawrxd\.kilo\worktrees\ce-integration\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{3AC19875-06BD-3122-A609-2DFCD6736DEE}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

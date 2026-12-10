@@ -1,0 +1,18 @@
+﻿fix(integration): remove !packed guard blocking warm (cache-hit) dispatch
+
+The cache-first warm path calls gpuMatvecQ4(name, nullptr, 0, ...) but
+the initial guard 'if (!vulkanReady || !vulkan || !packed || ...)'
+returned false before reaching the cache lookup -- every warm call
+failed.
+
+Fix: remove !packed from the guard. The cache-miss branch
+already rejects null packed ('else if (packed == nullptr) return
+false'), so null packed is handled correctly.
+
+Verified (gemma3-1b attn_q, Q4_0):
+- call1 (cold, packed):  ok=1 maxDiff=2.98e-08
+- call2 (warm, nullptr): ok=1 maxDiff=2.98e-08  (cache hit)
+- PASS -- the warm cache-hit path now works with packed=nullptr.
+
+This unblocks the cache-first optimization: repeated tokens dispatch
+from the resident GPU buffer with no ROM read and no re-upload.
