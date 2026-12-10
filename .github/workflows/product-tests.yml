@@ -44,21 +44,21 @@ jobs:
       - name: Set up MSVC x64 environment
         shell: pwsh
         run: |
-          $vcvarsCandidates = @(
-              "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat",
-              "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
-              "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
-              "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
-          )
-          $vcvars = $null
-          foreach ($path in $vcvarsCandidates) {
-              if (Test-Path $path) {
-                  $vcvars = $path
-                  break
-              }
+          # Dynamically discover Visual Studio installation using vswhere
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+              throw "vswhere.exe not found at $vswhere"
           }
-          if (-not $vcvars) {
-              throw "vcvars64.bat not found in any known location"
+          $vsInstallPath = & $vswhere -latest -products '*' `
+              -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+              -property installationPath 2>$null | Select-Object -First 1
+          if (-not $vsInstallPath) {
+              throw "Visual Studio 2022 with x64 VC tools not found via vswhere"
+          }
+          Write-Host "Visual Studio installation: $vsInstallPath"
+          $vcvars = Join-Path $vsInstallPath "VC\Auxiliary\Build\vcvars64.bat"
+          if (-not (Test-Path $vcvars)) {
+              throw "vcvars64.bat not found at $vcvars"
           }
           Write-Host "MSVC toolchain: $vcvars"
           $envOutput = & cmd.exe /c "`"$vcvars`" && set" 2>$null
