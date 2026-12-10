@@ -41,7 +41,7 @@ foreach ($t in $tiers) { Run-Config -modeName "rx7800xt" -modeArgs @("--ordinal"
 $script:total++
 $log = "$evDir\dualgpu_batched_638.log"
 Write-Host "[dualgpu blocks=638] Running..."
-$out = & $exe --package $pkg --concurrent --batched --expect-blocks 638 2>&1
+$out = & $exe --package $pkg --ordinal 0 --ordinal 2 --concurrent --batched --expect-blocks 638 2>&1
 $code = $LASTEXITCODE
 $out | Out-File $log -Encoding utf8
 Add-Content -Path $log -Value ("`nEXITCODE=" + $code)

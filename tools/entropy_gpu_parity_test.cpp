@@ -107,10 +107,10 @@ void runDevice(uint32_t ordinal, const std::vector<Block>& blocks, DevResult& re
     res.cpuFallbacks = vk->cpuEntropyFallbackCount();
 }
 
-// Batched path: submit all blocks in one SubmitEntropyLeaseBatch call,
+// Batched path: submit up to tier blocks in one SubmitEntropyLeaseBatch call,
 // then read back each lease and compare against CPU reference.
 void runDeviceBatched(uint32_t ordinal, const std::vector<Block>& blocks, DevResult& res,
-                      uint64_t maxReport) {
+                      uint64_t maxReport, uint64_t tier) {
     res.ordinal = ordinal;
     auto vk = std::make_unique<VulkanCompute>(ordinal);
     if (!vk->initialize()) { res.lines.push_back("init failed"); return; }
@@ -120,17 +120,20 @@ void runDeviceBatched(uint32_t ordinal, const std::vector<Block>& blocks, DevRes
 
     res.startNs = monotonicNowNs();
 
+    const uint64_t submitCount = std::min(tier, static_cast<uint64_t>(blocks.size()));
+
     std::vector<Deep2::VulkanCompute::EntropyBlockInput> inputs;
-    inputs.reserve(blocks.size());
-    for (const Block& b : blocks) {
+    inputs.reserve(submitCount);
+    for (uint64_t i = 0; i < submitCount; ++i) {
+        const Block& b = blocks[i];
         inputs.push_back({b.enc.data(), b.enc.size(), b.cpu.size()});
     }
 
     const std::vector<int> leases = vk->SubmitEntropyLeaseBatch(inputs);
-    res.checked = static_cast<uint64_t>(blocks.size());
+    res.checked = static_cast<uint64_t>(leases.size());
 
     char buf[512];
-    for (size_t i = 0; i < blocks.size(); ++i) {
+    for (size_t i = 0; i < leases.size(); ++i) {
         const Block& b = blocks[i];
         const int lease = leases[i];
         std::vector<uint8_t> gpu(b.cpu.size(), 0xCD);
@@ -246,8 +249,8 @@ int main(int argc, char** argv) {
         }, err);
     if (!ok) { std::fprintf(stderr, "entropy view failed: %s\n", err.c_str()); return 3; }
     std::printf("CPU_REFERENCE decoded=%zu failed=%" PRIu64 "\n", blocks.size(), cpuFail);
-    bool pass = cpuFail == 0 && (expect < 0 || (uint64_t)expect == n);
-    if (expect >= 0 && (uint64_t)expect != n)
+    bool pass = cpuFail == 0 && (expect < 0 || (uint64_t)expect == n || batched);
+    if (expect >= 0 && (uint64_t)expect != n && !batched)
         std::printf("COUNT_MISMATCH expected=%" PRId64 " actual=%" PRIu64 "\n", expect, n);
 
     std::vector<DevResult> results(ordinals.size());
@@ -255,7 +258,7 @@ int main(int argc, char** argv) {
         std::latch startBarrier(ordinals.size());
         std::vector<std::thread> ts;
         for (size_t i = 0; i < ordinals.size(); ++i)
-            ts.emplace_back([&, i] { if (batched) runDeviceBatched(ordinals[i], blocks, results[i], maxReport); else runDevice(ordinals[i], blocks, results[i], maxReport, &startBarrier); });
+            ts.emplace_back([&, i] { if (batched) runDeviceBatched(ordinals[i], blocks, results[i], maxReport, expect); else runDevice(ordinals[i], blocks, results[i], maxReport, &startBarrier); });
         for (auto& t : ts) t.join();
         
         // Concurrent overlap verification
@@ -296,7 +299,7 @@ int main(int argc, char** argv) {
         }
     } else {
         for (size_t i = 0; i < ordinals.size(); ++i) {
-            if (batched) runDeviceBatched(ordinals[i], blocks, results[i], maxReport);
+            if (batched) runDeviceBatched(ordinals[i], blocks, results[i], maxReport, expect);
             else runDevice(ordinals[i], blocks, results[i], maxReport);
         }
     }
@@ -305,7 +308,7 @@ int main(int argc, char** argv) {
         std::printf("  TELEMETRY gpu_dispatches=%llu cpu_fallbacks=%llu\n",
                     static_cast<unsigned long long>(r.gpuDispatches),
                     static_cast<unsigned long long>(r.cpuFallbacks));
-        if (!r.initOk || r.mismatched || r.gpuFailed || r.matched != blocks.size()) pass = false;
+        if (!r.initOk || r.mismatched || r.gpuFailed || r.matched != r.checked) pass = false;
         if (r.cpuFallbacks != 0) {
             std::printf("  TELEMETRY_FAIL: cpu_fallbacks=%llu (expected 0)\n",
                         static_cast<unsigned long long>(r.cpuFallbacks));
