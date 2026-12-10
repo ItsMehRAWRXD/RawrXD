@@ -133,6 +133,12 @@
 // Forward declaration for Deep2Bridge
 class Deep2Bridge;
 
+namespace RawrXD {
+namespace Agent {
+class AgentSession;
+}
+}
+
 namespace rawrxd {
 class Win32NativeDebugBackend;
 struct NativeDebugSnapshot;
@@ -235,6 +241,10 @@ struct PowerShellUiUpdate {
 inline constexpr UINT kRawrxdPowerShellUiUpdate = WM_APP + 108;
 // Cross-process panel command (harness/automation). COPYDATASTRUCT.dwData must match.
 inline constexpr ULONG_PTR kRawrxdPowerShellCopyDataCmd = 0x5053434Dull; // 'PSCM'
+// Cross-process chat input staging (Issue #49). Payload = UTF-8 text bytes.
+inline constexpr ULONG_PTR kRawrxdChatInputCopyDataCmd = 0x4348494Eull; // 'CHIN'
+
+inline void RawrxdProductAgentSessionDeleterNoop(void*) {}
 
 // Legacy terminal pane callbacks originate on Win32TerminalManager reader
 // threads.  Own their payload and marshal it through the main window before
@@ -404,6 +414,13 @@ public:
     void onAgentViewStatus();
     void onAgentStop();
 
+    // Native Computer Use (RAWRXD_HAS_COMPUTER_USE)
+    void ensureComputerUseReady();
+    void cancelComputerUse();
+    std::vector<std::string> listComputerUseTools() const;
+    bool m_computerUseToolsRegistered = false;
+    void* m_computerUseRegistry = nullptr; // rawrxd::tools::Registry* when linked
+
     // Deep2 Inference Bridge (GPU-accelerated)
     Deep2Bridge* m_deep2Bridge = nullptr;
     void initializeDeep2Bridge();
@@ -419,10 +436,19 @@ public:
     // Keeping the origin session explicit prevents a later chat-tab switch
     // from attaching agent output to the wrong conversation.
     int m_agenticChatSessionId = 0;
+    // Product AgentSession (rawrxd_agentic_backend) — opaque holder; typed in .cpp.
+    // H01: must be linked + constructed on Native-Ext path (not CLI-only).
+    std::unique_ptr<void, void(*)(void*)> m_productAgentSession{
+        nullptr, &RawrxdProductAgentSessionDeleterNoop};
+    uint64_t m_productAgentSessionId = 0;
     void initializeAgenticLoopBridge();
     void onAgenticLoopRunTask();
     void onAgenticLoopCancel();
     void onAgenticLoopStatus();
+    bool stageCopilotChatInputUtf8(const std::string& utf8);
+    bool ensureProductAgentSession(const std::string& modelIdentity,
+                                   const std::string& workspaceRoot,
+                                   const std::string& task);
 
     // Autonomy Framework Controls
     std::unique_ptr<AutonomyManager> m_autonomyManager; // high-level autonomous orchestrator
@@ -1416,6 +1442,11 @@ private:
     HWND m_hwndSecondarySidebarHeader = nullptr;
     HWND m_hwndCopilotChatInput = nullptr;
     HWND m_hwndCopilotChatOutput = nullptr;
+    // Cross-process SetWindowTextW cache for IDC_COPILOT_CHAT_INPUT (1202).
+    std::string m_copilotChatInputCache;
+    static LRESULT CALLBACK CopilotChatInputProc(HWND hwnd, UINT uMsg,
+                                                 WPARAM wParam, LPARAM lParam);
+    void installCopilotChatInputSubclass();
     AgentStepTimeline m_agentStepTimeline;
     HWND m_hwndCopilotSendBtn = nullptr;
     HWND m_hwndCopilotStopBtn = nullptr;
@@ -1860,6 +1891,7 @@ private:
     // Native WaitForDebugEvent backend (product path; not UI mock).
     std::unique_ptr<rawrxd::Win32NativeDebugBackend> m_nativeDebug;
     std::string m_nativeDebuggeePath;
+    int m_nativeDebugSettleTicks = 0;
     void ensureNativeDebugBackend();
     bool launchNativeDebuggee();
     void applyNativeDebugSnapshot(const rawrxd::NativeDebugSnapshot& snap);

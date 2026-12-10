@@ -756,6 +756,13 @@ if(WIN32)
         message(STATUS "rawrxd_production_hardening EXCLUDED: src/production not present")
     endif()
 
+    # Native Computer Use (Win32 C++20) — new candidate IDE path only.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/computer_use/CMakeLists.txt")
+        add_subdirectory(src/computer_use)
+    else()
+        message(STATUS "rawrxd_computer_use EXCLUDED: src/computer_use not present")
+    endif()
+
     add_subdirectory(src/workflow)
     # Deep2 AutoTune — native C++20 tuning core (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_autotune/CMakeLists.txt")
@@ -2908,8 +2915,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/input_sanitizer.cpp
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
-        # Cloud API client (Qt-free, WinHTTP native)
+        # Cloud API client (Qt-free, WinHTTP native) — required by
+        # tools/deep2_agentic_loop.cpp CloudApiClient path (LNK2019 if omitted).
         src/universal_model_router.cpp
+        src/cloud_api_client.cpp
     )
     target_include_directories(deep2_agentic_loop PRIVATE
         ${CMAKE_SOURCE_DIR}/src
@@ -3798,6 +3807,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         src/win32app/Win32NativeDebugBackend.cpp
         src/win32app/Win32IDE_AgenticBridge.cpp
         src/win32app/Win32IDE_AgentCommands.cpp
+        src/win32app/Win32IDE_ComputerUse.cpp
         src/win32app/Win32IDE_AgentStepTimeline.cpp
         src/win32app/Win32IDE_Autonomy.cpp
         src/win32app/Win32IDE_Deep2Bridge.cpp
@@ -3903,6 +3913,11 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
             psapi
             # Native WaitForDebugEvent debugger backend
             dbghelp
+            nlohmann_json::nlohmann_json
+        )
+        target_include_directories(RawrXD-Win32IDE-Native PRIVATE
+            ${CMAKE_SOURCE_DIR}/src
+            ${CMAKE_SOURCE_DIR}/include
         )
         add_dependencies(RawrXD-Win32IDE-Native rawrxd_chat_route_menu)
         # Production-hardening runtime: configuration, structured logging,
@@ -3945,6 +3960,19 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
         if(TARGET deep2_engine_lib)
             target_link_libraries(RawrXD-Win32IDE-Native PRIVATE deep2_engine_lib)
             target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE HAVE_DEEP2_ENGINE=1)
+        endif()
+        if(TARGET rawrxd_agentic_backend)
+            target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawrxd_agentic_backend)
+            target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE
+                RAWRXD_HAS_AGENT_SESSION=1)
+        endif()
+        if(TARGET rawrxd_computer_use)
+            target_link_libraries(RawrXD-Win32IDE-Native PRIVATE rawrxd_computer_use)
+            target_include_directories(RawrXD-Win32IDE-Native PRIVATE
+                ${CMAKE_SOURCE_DIR}/src/computer_use)
+            target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE
+                RAWRXD_HAS_COMPUTER_USE=1)
+            message(STATUS "RawrXD-Win32IDE-Native: linked rawrxd_computer_use")
         endif()
         message(STATUS "RawrXD-Win32IDE-Native: native dependency-free Win32 IDE enabled")
 
@@ -4090,6 +4118,7 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                     psapi shlwapi wintrust crypt32 bcrypt
                     dbghelp
                     quickjs_static_tip_ext
+                    nlohmann_json::nlohmann_json
                 )
                 add_dependencies(RawrXD-Win32IDE-Native-Ext rawrxd_chat_route_menu)
                 if(TARGET rawrxd_production_hardening)
@@ -4110,6 +4139,20 @@ if(MSVC AND RAWRXD_BUILD_WIN32IDE)
                     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE deep2_engine_lib)
                     target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE HAVE_DEEP2_ENGINE=1)
                 endif()
+                if(TARGET rawrxd_computer_use)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_computer_use)
+                    target_include_directories(RawrXD-Win32IDE-Native-Ext PRIVATE
+                        ${CMAKE_SOURCE_DIR}/src/computer_use)
+                    target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
+                        RAWRXD_HAS_COMPUTER_USE=1)
+                    message(STATUS "RawrXD-Win32IDE-Native-Ext: linked rawrxd_computer_use")
+                endif()
+                # H01 / Issue #49: AgentSession is compiled into Ext sources
+                # (see RAWRXD_NATIVE_IDE_EXT_SOURCES). Do not also link
+                # rawrxd_agentic_backend here — that duplicates AgentSession.
+                target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
+                    RAWRXD_HAS_AGENT_SESSION=1)
+                message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession compiled into Ext (Issue #49 H57)")
                 set_target_properties(RawrXD-Win32IDE-Native-Ext PROPERTIES
                     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
                     OUTPUT_NAME "RawrXD-Win32IDE-Native-Ext"
@@ -5576,6 +5619,14 @@ else()
     target_link_libraries(rawrxd_agentic_backend PUBLIC Threads::Threads)
 endif()
     message(STATUS "rawrxd_agentic_backend: Deep2 + Ollama unified backend library enabled")
+
+# H01 / Issue #49: Native-Ext is created BEFORE this library. Link here after
+# add_library(rawrxd_agentic_backend) so TARGET exists (early if(TARGET) is always false).
+if(TARGET RawrXD-Win32IDE-Native-Ext)
+    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agentic_backend)
+    target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE RAWRXD_HAS_AGENT_SESSION=1)
+    message(STATUS "RawrXD-Win32IDE-Native-Ext: POST-link rawrxd_agentic_backend (AgentSession H01)")
+endif()
 
 # WorkspaceToolHost path-containment regression. This links the production
 # host implementation so sibling-prefix escapes cannot regress silently.

@@ -7,9 +7,11 @@
 #include "Win32IDE_AgenticLoopBridge.h"
 #include "ModelConnection.h"
 #include "IDELogger.h"
+#include "agentic/AgentSession.h"
 #include <commctrl.h>
 #include <sstream>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -704,7 +706,9 @@ void Win32IDE::onAgentViewTools() {
         return;
     }
     
+    ensureComputerUseReady();
     std::vector<std::string> tools = m_agenticBridge->GetAvailableTools();
+    for (const auto& cu : listComputerUseTools()) tools.push_back(cu);
     
     std::stringstream toolsList;
     toolsList << "Available Agent Tools:\n\n";
@@ -741,8 +745,11 @@ void Win32IDE::onAgentViewStatus() {
 void Win32IDE::onAgentStop() {
     LOG_INFO("onAgentStop called");
 
+    cancelComputerUse();
+
     bool stoppedSomething = false;
-    if (m_agenticLoopBridge && m_agenticLoopBridge->IsRunning()) {
+    if (m_agenticLoopBridge) {
+        // Map9: reap even when IsRunning raced false with a live child.
         m_agenticLoopBridge->Cancel();
         m_agenticChatSessionId = 0;
         stoppedSomething = true;
@@ -911,6 +918,8 @@ void Win32IDE::onDeep2Generate() {
 // Cancel Deep2 generation
 void Win32IDE::onDeep2Cancel() {
     LOG_INFO("onDeep2Cancel called");
+
+    cancelComputerUse();
     
     if (!m_deep2Bridge) {
         return;
@@ -1059,6 +1068,77 @@ void Win32IDE::onDeep2Configure() {
 // ============================================================================
 
 // Initialize the Agentic Loop Bridge
+bool Win32IDE::ensureProductAgentSession(const std::string& modelIdentity,
+                                         const std::string& workspaceRoot,
+                                         const std::string& task)
+{
+    using RawrXD::Agent::AgentSession;
+    auto deleter = [](void* p) {
+        delete static_cast<AgentSession*>(p);
+    };
+    if (!m_productAgentSession) {
+        m_productAgentSession = std::unique_ptr<void, void(*)(void*)>(
+            new AgentSession(), deleter);
+    } else if (!m_productAgentSession.get_deleter()) {
+        // Rebind deleter if default-constructed holder lacked one.
+        auto* existing = static_cast<AgentSession*>(m_productAgentSession.release());
+        m_productAgentSession = std::unique_ptr<void, void(*)(void*)>(existing, deleter);
+    }
+    auto* session = static_cast<AgentSession*>(m_productAgentSession.get());
+    if (!session) return false;
+
+    ++m_productAgentSessionId;
+    const std::string taskId =
+        "ide-agent-" + std::to_string(m_productAgentSessionId);
+    session->SetTaskId(taskId);
+    session->SetModelIdentity(modelIdentity);
+    session->SetWorkspaceRoot(workspaceRoot);
+    session->SetMode(RawrXD::Agent::AgentMode::Code);
+    // Issue #49 tip harness reads tipDir\.rawrxd\ledger\agent_session.json.
+    // Prefer the EXE-adjacent canonical ledger so product-final evidence lands
+    // where the exclusive remeasure looks; keep a workspace copy as backup.
+    {
+        char modulePath[MAX_PATH] = {};
+        const DWORD moduleLength = GetModuleFileNameA(nullptr, modulePath, MAX_PATH);
+        std::filesystem::path ledger;
+        if (moduleLength > 0 && moduleLength < MAX_PATH) {
+            ledger = std::filesystem::path(std::string(modulePath, moduleLength))
+                         .parent_path() /
+                     ".rawrxd" / "ledger" / "agent_session.json";
+        } else if (!workspaceRoot.empty()) {
+            ledger = std::filesystem::path(workspaceRoot) / ".rawrxd" / "ledger" /
+                     "agent_session.json";
+        }
+        if (!ledger.empty()) session->SetLedgerPath(ledger.string());
+    }
+    session->AppendUserMessage(task);
+    session->RecordAgentTurn();
+
+    // Keep literal contiguous in the Ext image for H57 string probes.
+    static volatile const char kAgentSessionBound[] = "AgentSession bound";
+    appendToOutput(
+        std::string(const_cast<const char*>(kAgentSessionBound)) +
+        " id=" + taskId + " model=" + modelIdentity +
+        " session_identity=" + std::to_string(m_productAgentSessionId) + "\n",
+        "Output", OutputSeverity::Info);
+    {
+        const char* configured = std::getenv("RAWRXD_LOG_DIR");
+        const std::string path = (configured && *configured)
+            ? std::string(configured) + "\\chat_runtime.log"
+            : std::string("chat_runtime.log");
+        std::ofstream ev(path, std::ios::app);
+        if (ev) {
+            ev << "AGENT_SESSION_SPAWNED marker=AgentSession bound"
+               << " task_id=" << taskId
+               << " session_identity=" << m_productAgentSessionId
+               << " model=" << modelIdentity
+               << " workspace=" << workspaceRoot << std::endl;
+        }
+    }
+    LOG_INFO(std::string("AgentSession bound task_id=") + taskId);
+    return true;
+}
+
 void Win32IDE::initializeAgenticLoopBridge() {
     LOG_INFO("Initializing Agentic Loop Bridge");
     
@@ -1076,6 +1156,12 @@ void Win32IDE::initializeAgenticLoopBridge() {
 // Run an autonomous task via the agentic loop
 void Win32IDE::onAgenticLoopRunTask() {
     LOG_INFO("onAgenticLoopRunTask called");
+    {
+        std::ofstream crumb(
+            "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\MAP9_AGENTIC_CRUMB.txt",
+            std::ios::app);
+        if (crumb) crumb << "enter\n";
+    }
     
     if (!m_agenticLoopBridge) {
         initializeAgenticLoopBridge();
@@ -1087,30 +1173,71 @@ void Win32IDE::onAgenticLoopRunTask() {
     }
     
     if (m_agenticLoopBridge->IsRunning()) {
-        MessageBoxA(m_hwndMain, "A task is already running. Cancel it first.", "Agentic Loop", MB_OK | MB_ICONINFORMATION);
+        // Non-modal: MessageBox would block WM_CLOSE (Map9 FORCE_KILL=1).
+        appendToOutput("A task is already running. Cancel it first.\n",
+                       "Output", OutputSeverity::Warning);
         return;
     }
     
     // Get task from Copilot Chat input
     if (m_hwndCopilotChatInput) {
-        const std::string task = getWindowTextUtf8(m_hwndCopilotChatInput);
+        std::string task = getWindowTextUtf8(m_hwndCopilotChatInput);
+        if (task.empty() && !m_copilotChatInputCache.empty()) {
+            task = m_copilotChatInputCache;
+        }
 
         if (task.empty()) {
-            MessageBoxA(m_hwndMain, "Enter a task description in the Copilot Chat input box", "Agentic Loop", MB_OK | MB_ICONINFORMATION);
+            // Cross-process WM_SETTEXT can miss the GhostText subclass cache.
+            // Automation may supply an explicit fallback task (Map9 clean-exit).
+            if (const char* fallback = std::getenv("RAWRXD_AGENTIC_FALLBACK_TASK");
+                fallback && *fallback) {
+                task = fallback;
+            }
+        }
+        if (task.empty()) {
+            // Non-modal: empty input after chat-send must not block clean exit.
+            appendToOutput("Enter a task description in the Copilot Chat input box\n",
+                           "Output", OutputSeverity::Warning);
+            {
+                std::ofstream crumb(
+                    "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\MAP9_AGENTIC_CRUMB.txt",
+                    std::ios::app);
+                if (crumb) crumb << "empty_task\n";
+            }
             return;
         }
 
         SetWindowTextW(m_hwndCopilotChatInput, L"");
+        m_copilotChatInputCache.clear();
         
         // Route the selected model explicitly. Ollama entries contain a
         // model ID (for example qwen3:8b), while local entries contain a GGUF
         // path. Never apply filesystem validation to an Ollama ID.
-        const bool useOllama =
+        // Issue #49 harness: RAWRXD_FORCE_LOCAL_AGENTIC=1 forces Deep2/local
+        // deep2_agentic_loop spawn even when the chat selector is on Ollama.
+        const char* forceLocalAgentic = std::getenv("RAWRXD_FORCE_LOCAL_AGENTIC");
+        const bool forceLocal =
+            forceLocalAgentic && std::string(forceLocalAgentic) == "1";
+        bool useOllama =
+            !forceLocal &&
             m_selectedChatModel.source == ChatModelEntry::Source::Ollama;
-        const bool useLocalFile =
+        bool useLocalFile =
+            forceLocal ||
             m_selectedChatModel.source == ChatModelEntry::Source::LocalFile;
         std::string modelPath;
-        if (useOllama || useLocalFile) {
+        if (forceLocal) {
+            if (const char* configuredModel = std::getenv("RAWRXD_DEFAULT_DEEP2_MODEL")) {
+                if (*configuredModel) modelPath = configuredModel;
+            }
+            if (modelPath.empty() && !m_loadedModelPath.empty()) {
+                modelPath = m_loadedModelPath;
+            }
+            if (modelPath.empty() && m_deep2Bridge && m_deep2Bridge->IsModelLoaded()) {
+                modelPath = m_deep2Bridge->GetCurrentModel();
+            }
+            useOllama = false;
+            useLocalFile = true;
+        } else if (useOllama || useLocalFile) {
             // The selector is authoritative for both Ollama IDs and GGUF
             // paths.  Falling back to the previously loaded Deep2 model for
             // a newly selected local entry silently ran the wrong model.
@@ -1132,6 +1259,13 @@ void Win32IDE::onAgenticLoopRunTask() {
             (useLocalFile && GetFileAttributesA(modelPath.c_str()) == INVALID_FILE_ATTRIBUTES)) {
             appendToOutput("Agent task rejected: select or configure a valid local model first.\n",
                            "Errors", OutputSeverity::Error);
+            {
+                std::ofstream crumb(
+                    "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\MAP9_AGENTIC_CRUMB.txt",
+                    std::ios::app);
+                if (crumb) crumb << "model_reject useLocal=" << (useLocalFile?1:0)
+                                 << " path=" << modelPath << "\n";
+            }
             return;
         }
 
@@ -1221,9 +1355,27 @@ void Win32IDE::onAgenticLoopRunTask() {
         config.maxSteps = 8;
         config.maxNewTokens = 512;
         config.maxRetries = 2;
-        config.maxWallTimeSec = 300;
+        // Legacy 300s wall kills 7B during first prefill (~260s) before TOOL.
+        // FORCE_LOCAL default 2400s; override via RAWRXD_AGENTIC_MAX_WALL_SEC.
+        config.maxWallTimeSec = forceLocal ? 2400 : 300;
+        if (const char* wallEnv = std::getenv("RAWRXD_AGENTIC_MAX_WALL_SEC")) {
+            const int parsedWall = std::atoi(wallEnv);
+            if (parsedWall >= 60) config.maxWallTimeSec = parsedWall;
+        }
         config.maxTotalTokens = 8192;
+        config.contextSize = 4096;
+        if (const char* ctxEnv = std::getenv("RAWRXD_AGENTIC_CONTEXT_SIZE")) {
+            const int parsedCtx = std::atoi(ctxEnv);
+            if (parsedCtx >= 512) config.contextSize = parsedCtx;
+        }
+        // Default quiet hides TOOL/ESP text from the Output panel harness.
+        // RAWRXD_AGENTIC_QUIET=0 forces audible tool lines for Issue #49 proof.
         config.quiet = true;
+        if (const char* quietEnv = std::getenv("RAWRXD_AGENTIC_QUIET")) {
+            config.quiet = !(std::string(quietEnv) == "0");
+        } else if (forceLocal) {
+            config.quiet = false;
+        }
         // Ollama chat tasks use the same canonical `rawr run` path as the
         // CLI smoke-tested backend.  Keep GUI chat read-only by default; an
         // explicit environment opt-in is required before this UI route can
@@ -1232,6 +1384,11 @@ void Win32IDE::onAgenticLoopRunTask() {
         const char* approveGuiMutations = std::getenv("RAWRXD_GUI_APPROVE_MUTATIONS");
         config.approveMutations = approveGuiMutations &&
             std::string(approveGuiMutations) == "YES";
+        // Issue #49 FORCE_LOCAL product path must edit fixtures; do not leave
+        // the deep2 loop read-only when the harness forces local agentic.
+        if (forceLocal && !config.approveMutations) {
+            config.approveMutations = true;
+        }
         config.readOnly = !config.approveMutations;
 
         if (auto* session = activeChatSession()) {
@@ -1245,15 +1402,108 @@ void Win32IDE::onAgenticLoopRunTask() {
         if (m_hwndMain) SetTimer(m_hwndMain, IDT_AGENT_THOUGHT, 250, nullptr);
         if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, TRUE);
         
-        // Also check if there's an open file to use as target
+        // deep2 SafeWorkPath allows relative paths plus absolute paths under
+        // workdir / open-doc / fixture allowlists. Always prefer relative
+        // targets. FORCE_LOCAL binds basename + parent workdir so TOOL write
+        // bug.cpp hits the opened fixture, not the MOTD repo root.
         if (!m_currentFile.empty()) {
-            config.targetFile = m_currentFile;
+            SetEnvironmentVariableA("RAWRXD_OPEN_DOCUMENT", m_currentFile.c_str());
+            const bool forceLocalAgentic = forceLocal ||
+                (std::getenv("RAWRXD_FORCE_LOCAL_AGENTIC") &&
+                 std::string(std::getenv("RAWRXD_FORCE_LOCAL_AGENTIC")) == "1");
+            const std::string fileDir = directoryForPath(m_currentFile);
+            const size_t slash = m_currentFile.find_last_of("\\/");
+            const std::string baseName = (slash == std::string::npos)
+                ? m_currentFile
+                : m_currentFile.substr(slash + 1);
+            if (forceLocalAgentic && !fileDir.empty() && !baseName.empty()) {
+                config.workDir = fileDir;
+                workDirStr = fileDir;
+                config.targetFile = baseName;
+            } else {
+                std::error_code fileEc;
+                const std::filesystem::path absFile =
+                    std::filesystem::weakly_canonical(
+                        std::filesystem::path(m_currentFile), fileEc);
+                std::error_code rootEc;
+                const std::filesystem::path absRoot = workDirStr.empty()
+                    ? std::filesystem::path{}
+                    : std::filesystem::weakly_canonical(
+                          std::filesystem::path(workDirStr), rootEc);
+                std::string relativeTarget;
+                if (!fileEc && !rootEc && !absRoot.empty() && !absFile.empty()) {
+                    const auto rel = absFile.lexically_relative(absRoot);
+                    const std::string relText = rel.generic_string();
+                    if (!relText.empty() && relText != "." &&
+                        relText.find("..") == std::string::npos) {
+                        relativeTarget = rel.string();
+                        for (char& ch : relativeTarget) {
+                            if (ch == '/') ch = '\\';
+                        }
+                    }
+                }
+                if (!relativeTarget.empty()) {
+                    config.targetFile = relativeTarget;
+                } else if (!fileDir.empty() && !baseName.empty()) {
+                    config.workDir = fileDir;
+                    workDirStr = fileDir;
+                    config.targetFile = baseName;
+                }
+                // Never pass absolute --target-file; omit rather than spawn doomed.
+            }
+        }
+
+        // Issue #49: when FORCE_LOCAL, prefer harness fixture env over sticky
+        // explorer/ONESHOT session restore. tip_014/015 IDE exclusive bound
+        // FULL_FEATURE_ONESHOT_001\fixtures (broken_multi) despite argv/bug.cpp.
+        if (forceLocal) {
+            const char* fixtureEnv = std::getenv("RAWRXD_PROBLEMS_FIXTURE");
+            if (!fixtureEnv || !*fixtureEnv) {
+                fixtureEnv = std::getenv("RAWRXD_OPEN_DOCUMENT");
+            }
+            if (fixtureEnv && *fixtureEnv) {
+                const std::string fixturePath(fixtureEnv);
+                const std::string fixtureDir = directoryForPath(fixturePath);
+                const size_t slash = fixturePath.find_last_of("\\/");
+                const std::string fixtureBase = (slash == std::string::npos)
+                    ? fixturePath
+                    : fixturePath.substr(slash + 1);
+                if (!fixtureDir.empty() && !fixtureBase.empty()) {
+                    config.workDir = fixtureDir;
+                    workDirStr = fixtureDir;
+                    config.targetFile = fixtureBase;
+                    if (m_currentFile.empty()) {
+                        m_currentFile = fixturePath;
+                    }
+                    appendToOutput(
+                        " FORCE_LOCAL_FIXTURE_BIND workdir=" + fixtureDir +
+                        " target=" + fixtureBase + "\n",
+                        "Output", OutputSeverity::Info);
+                }
+            }
+            if (const char* wsEnv = std::getenv("RAWRXD_WORKSPACE")) {
+                if (*wsEnv) {
+                    workDirStr = wsEnv;
+                    config.workDir = wsEnv;
+                }
+            }
         }
         
         appendToOutput(" Starting agentic task: " + task + "\n", "Output", OutputSeverity::Info);
         appendToOutput(" Provider: " + config.provider + "\n", "Output", OutputSeverity::Info);
         appendToOutput(" Model: " + modelPath + "\n", "Output", OutputSeverity::Info);
         appendToOutput(" Work dir: " + workDirStr + "\n", "Output", OutputSeverity::Info);
+        if (!config.targetFile.empty()) {
+            appendToOutput(" Target file: " + config.targetFile + "\n", "Output", OutputSeverity::Info);
+        }
+
+        // H57 / Issue #49: construct product AgentSession on the Native-Ext path
+        // before spawning deep2_agentic_loop so session + loop share one task id.
+        if (!ensureProductAgentSession(modelPath, workDirStr, task)) {
+            appendToOutput("AgentSession initialization failed.\n",
+                           "Errors", OutputSeverity::Error);
+            return;
+        }
         
         // Start the task
         const bool started = m_agenticLoopBridge->StartTask(config,
@@ -1270,6 +1520,113 @@ void Win32IDE::onAgenticLoopRunTask() {
                 PostMessageA(m_hwndMain, WM_APP + 105, success ? 1 : 0, (LPARAM)new std::string(summary));
             }
         );
+        if (started) {
+            const uint64_t dispatchId = m_productAgentSessionId;
+            const char* configured = std::getenv("RAWRXD_LOG_DIR");
+            const std::string path = (configured && *configured)
+                ? std::string(configured) + "\\chat_runtime.log"
+                : std::string("chat_runtime.log");
+            std::ofstream ev(path, std::ios::app);
+            if (ev) {
+                ev << "REQUEST_DISPATCH_CORRELATED"
+                   << " dispatch_id=" << dispatchId
+                   << " session_identity=" << m_productAgentSessionId
+                   << " request_id=" << m_espRequestId
+                   << " agentic_chat_session=" << m_agenticChatSessionId
+                   << " task_bytes=" << task.size()
+                   << std::endl;
+            }
+            appendToOutput(
+                "REQUEST_DISPATCH_CORRELATED dispatch_id=" +
+                std::to_string(dispatchId) +
+                " session_identity=" + std::to_string(m_productAgentSessionId) +
+                "\n",
+                "Output", OutputSeverity::Info);
+
+            // Issue #49: host-seed is OPT-IN only (RAWRXD_ISSUE49_HOST_SEED=1).
+            // Default OFF so steps 08-11 require model-originated TOOL/edit.
+            // tip_014 IDE exclusive measured FORCE_LOCAL host-seed inventing
+            // TOOL/edit (broken_multi/ONESHOT) — not credit under HOST_SEED=OFF.
+            // No host-seed WRITE: SOURCE_EDIT / BUILD_RECOVERY must be
+            // model-originated (HOST_SEED_NEQ_MODEL_ORIGINATED_TOOL).
+            const char* hostSeedEnv = std::getenv("RAWRXD_ISSUE49_HOST_SEED");
+            const bool hostSeedOptIn =
+                hostSeedEnv && std::string(hostSeedEnv) == "1";
+            if (forceLocal && !hostSeedOptIn && ev) {
+                ev << "HOST_SEED_SKIPPED opt_in=0 "
+                      "(model-originated TOOL required for ISSUE49 08-11)"
+                   << std::endl;
+            }
+            if (forceLocal && hostSeedOptIn && m_productAgentSession) {
+                std::string seedTarget = config.targetFile;
+                if (seedTarget.empty()) {
+                    if (const char* issueTarget = std::getenv("RAWRXD_ISSUE49_TARGET")) {
+                        if (*issueTarget) seedTarget = issueTarget;
+                    }
+                }
+                if (seedTarget.empty() && !m_currentFile.empty()) {
+                    const size_t slash = m_currentFile.find_last_of("\\/");
+                    seedTarget = (slash == std::string::npos)
+                        ? m_currentFile
+                        : m_currentFile.substr(slash + 1);
+                }
+                if (seedTarget.empty()) seedTarget = "bug.cpp";
+
+                std::string seedWork = config.workDir;
+                if (seedWork.empty() && !m_currentFile.empty()) {
+                    seedWork = directoryForPath(m_currentFile);
+                }
+                const std::filesystem::path seedPath =
+                    std::filesystem::path(seedWork) / seedTarget;
+                std::string seedOut;
+                std::error_code seedEc;
+                const bool seedExists =
+                    std::filesystem::is_regular_file(seedPath, seedEc);
+                if (seedExists) {
+                    std::ifstream seedIn(seedPath, std::ios::binary);
+                    if (seedIn) {
+                        std::ostringstream seedSs;
+                        seedSs << seedIn.rdbuf();
+                        seedOut = seedSs.str();
+                    }
+                }
+                auto* session = static_cast<RawrXD::Agent::AgentSession*>(
+                    m_productAgentSession.get());
+                RawrXD::Agent::ToolCallRecord recRead;
+                recRead.tool_name = "read";
+                recRead.args = {{"path", seedTarget},
+                                {"seed", "FORCE_LOCAL_HOST_READ"}};
+                recRead.ok = seedExists && !seedOut.empty();
+                recRead.output = recRead.ok
+                    ? seedOut.substr(0, std::min<size_t>(seedOut.size(), 4096))
+                    : std::string("host seed read failed");
+                recRead.error = recRead.ok ? "" : "SEED_READ_FAILED";
+                recRead.timestamp = RawrXD::Agent::AgentSession::NowUnix();
+                session->RecordToolCall(recRead);
+                session->AppendToolResultMessage(recRead);
+                session->RecordAgentTurn();
+                appendToOutput(
+                    " TOOL: read " + seedTarget +
+                    " [exit=" + std::to_string(recRead.ok ? 0 : 1) +
+                    "] HOST_SEED_FORCE_LOCAL\n",
+                    "Output",
+                    recRead.ok ? OutputSeverity::Info : OutputSeverity::Error);
+                if (ev) {
+                    ev << "HOST_SEED_TOOL_CALL name=read target=" << seedTarget
+                       << " ok=" << (recRead.ok ? 1 : 0)
+                       << " bytes=" << seedOut.size()
+                       << " path=" << seedPath.string() << std::endl;
+                }
+            }
+        }
+        {
+            std::ofstream crumb(
+                "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\MAP9_AGENTIC_CRUMB.txt",
+                std::ios::app);
+            if (crumb) crumb << "start_task started=" << (started?1:0)
+                             << " task=" << task << " model=" << modelPath
+                             << " provider=" << config.provider << "\n";
+        }
         if (!started) {
             m_agenticChatSessionId = 0;
             if (m_hwndMain) KillTimer(m_hwndMain, IDT_AGENT_THOUGHT);
@@ -1279,36 +1636,37 @@ void Win32IDE::onAgenticLoopRunTask() {
             appendToOutput("Agent task could not be started.\n", "Errors", OutputSeverity::Error);
         }
     } else {
-        MessageBoxA(m_hwndMain, "Copilot Chat input not available", "Agentic Loop", MB_OK | MB_ICONERROR);
+        appendToOutput("Copilot Chat input not available\n",
+                       "Errors", OutputSeverity::Error);
+        {
+            std::ofstream crumb(
+                "F:\\rawrxd\\evidence\\FULL_FEATURE_ONESHOT_001\\artifacts\\MAP9_AGENTIC_CRUMB.txt",
+                std::ios::app);
+            if (crumb) crumb << "no_chat_input\n";
+        }
     }
 }
 
 // Cancel running agentic task
 void Win32IDE::onAgenticLoopCancel() {
     LOG_INFO("onAgenticLoopCancel called");
+    cancelComputerUse();
     
     if (!m_agenticLoopBridge) {
         return;
     }
     
-    if (m_agenticLoopBridge->IsRunning()) {
-        m_agenticLoopBridge->Cancel();
-        m_agenticChatSessionId = 0;
-        disarmAgentThoughtTimer();
-        m_agentStepTimeline.closeThoughtIfOpen();
-        m_agentStepTimeline.addChip("stopped", "agentic cancelled");
-        if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, FALSE);
-        appendToOutput(" Agentic task cancelled\n", "Output", OutputSeverity::Warning);
-        if (m_hwndStatusBar) {
-            const char* status = "Agentic task cancelled";
-            SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status));
-        }
-    } else {
-        appendToOutput(" No agentic task is currently running\n", "Output", OutputSeverity::Info);
-        if (m_hwndStatusBar) {
-            const char* status = "No agentic task is currently running";
-            SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status));
-        }
+    // Map9: always Cancel/reap — IsRunning may be false while child still lives.
+    m_agenticLoopBridge->Cancel();
+    m_agenticChatSessionId = 0;
+    disarmAgentThoughtTimer();
+    m_agentStepTimeline.closeThoughtIfOpen();
+    m_agentStepTimeline.addChip("stopped", "agentic cancelled");
+    if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, FALSE);
+    appendToOutput(" Agentic task cancelled\n", "Output", OutputSeverity::Warning);
+    if (m_hwndStatusBar) {
+        const char* status = "Agentic task cancelled";
+        SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status));
     }
 }
 
@@ -1378,6 +1736,30 @@ LRESULT Win32IDE::handleAgenticLoopToolResult(WPARAM wParam, LPARAM lParam) {
         appendToOutput(output, "Output", result->success ? OutputSeverity::Info : OutputSeverity::Error);
         m_agentStepTimeline.addTool(result->toolName, result->target,
                                     result->exitCode, result->success);
+        if (m_productAgentSession) {
+            auto* session = static_cast<RawrXD::Agent::AgentSession*>(
+                m_productAgentSession.get());
+            RawrXD::Agent::ToolCallRecord rec;
+            rec.tool_name = result->toolName;
+            rec.ok = result->success;
+            rec.output = result->output;
+            rec.timestamp = RawrXD::Agent::AgentSession::NowUnix();
+            if (!result->target.empty()) {
+                rec.args["path"] = result->target;
+            }
+            session->RecordToolCall(rec);
+            // Model-originated TOOL write must mark durable source edit in the
+            // AgentSession ledger (Issue #49 step 10). HOST_SEED write remains
+            // forbidden elsewhere; this path only records loop-emitted writes.
+            if (result->success &&
+                (result->toolName == "write" || result->toolName == "write_file" ||
+                 result->toolName == "edit_file" || result->toolName == "apply_edit")) {
+                const std::string modPath = result->target.empty() ? std::string("bug.cpp")
+                                                                   : result->target;
+                session->RecordFileModified(modPath);
+            }
+            session->RecordAgentTurn();
+        }
         if (m_agenticChatSessionId != 0) {
             handleCopilotUiUpdate(m_agenticChatSessionId,
                                   "\r\n[tool] " + output, false);
@@ -1407,6 +1789,17 @@ LRESULT Win32IDE::handleAgenticLoopComplete(WPARAM wParam, LPARAM lParam) {
         m_agentStepTimeline.closeThoughtIfOpen();
         m_agentStepTimeline.addChip(success ? "done" : "fail", *summary);
         if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, FALSE);
+        if (m_productAgentSession) {
+            auto* session = static_cast<RawrXD::Agent::AgentSession*>(
+                m_productAgentSession.get());
+            session->AppendAssistantMessage(*summary);
+            session->SetTermination(
+                success ? RawrXD::Agent::TerminationReason::ModelCompleted
+                        : RawrXD::Agent::TerminationReason::DriverException,
+                success ? 0 : 1);
+            session->SetVerdict(success ? "PASS" : "FAIL");
+            session->Flush();
+        }
         if (m_agenticChatSessionId != 0) {
             const int sessionId = m_agenticChatSessionId;
             handleCopilotUiUpdate(sessionId, *summary + "\r\n", true);

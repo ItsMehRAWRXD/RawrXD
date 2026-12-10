@@ -457,6 +457,7 @@ void Win32IDE::sendCopilotMessage(const std::string& message)
 
 void Win32IDE::clearCopilotChat()
 {
+    cancelComputerUse();
     m_chatHistory.clear();
     disarmAgentThoughtTimer();
     m_agentStepTimeline.clear();
@@ -476,6 +477,21 @@ void Win32IDE::appendCopilotResponse(const std::string& response)
 LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     Win32IDE* pThis = reinterpret_cast<Win32IDE*>(GetPropA(hwnd, "IDE_PTR"));
+
+    if (uMsg == WM_COPYDATA && pThis) {
+        auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lParam);
+        if (cds && cds->lpData && cds->cbData > 0 &&
+            static_cast<ULONG_PTR>(cds->dwData) == kRawrxdChatInputCopyDataCmd) {
+            std::string text(static_cast<const char*>(cds->lpData),
+                             static_cast<size_t>(cds->cbData));
+            while (!text.empty() &&
+                   (text.back() == '\0' || text.back() == '\r' || text.back() == '\n')) {
+                text.pop_back();
+            }
+            const bool ok = pThis->stageCopilotChatInputUtf8(text);
+            return ok ? TRUE : FALSE;
+        }
+    }
 
     // Route the session-strip action buttons directly from the owning sidebar.
     // These controls are children of the subclassed STATIC container; relying
@@ -523,8 +539,9 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
     }
     
     WNDPROC oldProc = reinterpret_cast<WNDPROC>(GetPropA(hwnd, "OLDPROC"));
-    return oldProc ? CallWindowProcA(oldProc, hwnd, uMsg, wParam, lParam)
-                   : DefWindowProcA(hwnd, uMsg, wParam, lParam);
+    // Sidebar host is subclassed via SetWindowLongPtrW — keep W path.
+    return oldProc ? CallWindowProcW(oldProc, hwnd, uMsg, wParam, lParam)
+                   : DefWindowProcW(hwnd, uMsg, wParam, lParam);
 }
 
 // ============================================================================
