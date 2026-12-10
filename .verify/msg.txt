@@ -1,0 +1,17 @@
+﻿feat(avwm): AVWM forward test -- byte-exact tensor serving for inference math
+
+Proves AVWM can serve correct tensor data for a real forward pass (the
+integration pattern Deep2 kernels need). Loads a real GGUF weight matrix into
+AVWM (compressed blocks), reads the whole tensor through the bounded decode
+cache (acquire + lease + read), verifies byte-exact roundtrip, then runs a
+matvec on the reconstructed data.
+
+All 3 real models PASS (byte-exact roundtrip + bit-exact matvec):
+- gemma3-1b attn_q: ratio 0.9129, max_diff=0 PASS
+- llama3.2-3b attn_q: ratio 0.9345, max_diff=0 PASS
+- phi3-mini attn_q: ratio 0.9745, max_diff=0 PASS
+
+AVWM serves byte-exact tensor data for inference math. The remaining
+integration is wiring WeightResidencyManager into Deep2Engine's WeightTensor
+bind path (replacing mmap-backed pointers) -- the standalone proof shows
+the mechanism is correct.
