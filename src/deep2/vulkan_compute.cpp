@@ -3912,10 +3912,12 @@ bool VulkanCompute::TrimUnpinnedWeightCache(uint32_t completedBlock) {
     if (!(::RawrXD::Deep2::QuantDot::WeightCacheRetention()))
         clearWeightCache();
     // The direct-resident/RCU path is a second owner of streamed weights and
-    // is not represented by weightCache_.  In a block-serial graph no command
-    // from the completed block remains in flight after the wait above, so its
-    // published views can be invalidated and reclaimed here as well.
-    ReclaimAllResidents();
+    // is not represented by weightCache_.  Retention must preserve those hot
+    // views across token/block boundaries; otherwise the retention flag only
+    // protects the legacy cache while every Strata expert is invalidated here.
+    // The device-idle wait above makes the non-retaining reclamation safe.
+    if (!(::RawrXD::Deep2::QuantDot::WeightCacheRetention()))
+        ReclaimAllResidents();
     const size_t evictedBytes = beforeBytes - weightCacheBytes_;
     std::fprintf(stderr,
                  "[GPU_RESIDENCY] block=%u pinned_weight_bytes=%zu "
