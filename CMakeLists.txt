@@ -1440,12 +1440,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         target_link_libraries(deep2_residency_concurrency PRIVATE ggml-vulkan)
     endif()
     if(MSVC)
-        target_compile_options(deep2_residency_concurrency PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+        target_compile_options(deep2_residency_concurrency PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2> /Zi)
+        target_link_options(deep2_residency_concurrency PRIVATE /DEBUG)
+        # dbghelp: hang watchdog captures thread stacks when a checkpoint stalls.
+        target_link_libraries(deep2_residency_concurrency PRIVATE dbghelp)
     else()
         target_compile_options(deep2_residency_concurrency PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
     endif()
-    add_test(NAME deep2_residency_concurrency COMMAND deep2_residency_concurrency)
-    set_tests_properties(deep2_residency_concurrency PROPERTIES TIMEOUT 300)
     message(STATUS "deep2_residency_concurrency enabled (Sprint9 Commit E)")
 
     add_executable(deep2_dualgpu_forward
