@@ -17,6 +17,7 @@
 #include "../sampling/advanced_sampler.hpp"
 #include "AttnCertProbe.hpp"
 #include "CanonicalTokenizer.hpp"
+#include "deep2/Deep2DiagnosticCapture.hpp"
 #include "ChatTemplate.hpp"
 #include "CompressedKVCache.h"
 #include "CycloneScheduler.hpp"
@@ -9307,6 +9308,25 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         prefill_scope_id = flight_recorder_->begin("prefill");
     }
 
+    // ── PC109/PC110: request-scoped, default-off diagnostic capture ──
+    // Enabled only when RAWRXD_DIAG_CAPTURE_BYTES > 0. Local to this
+    // generate call (request-scoped); no global mutable state; no math change.
+    deep2::diagnostic::Capture diagCapture;
+    if (const char* diagEnv = std::getenv("RAWRXD_DIAG_CAPTURE_BYTES")) {
+        const unsigned long long capBytes = std::strtoull(diagEnv, nullptr, 10);
+        if (capBytes)
+            diagCapture = deep2::diagnostic::Capture(capBytes);
+    }
+    if (const char* diagPath = std::getenv("RAWRXD_DIAG_CAPTURE_PATH"))
+        diagCapture.setExportPath(diagPath);
+    diagCapture_ = &diagCapture;
+    diagPromptLen_ = promptLen;
+    if (std::getenv("RAWRXD_FORCE_CPU_FORWARD")) vulkanEnabled_ = false;
+    struct DiagCaptureGuard {
+        deep2::diagnostic::Capture** slot;
+        ~DiagCaptureGuard() { *slot = nullptr; }
+    } diagCaptureGuard{ &diagCapture_ };
+
         // Process prompt tokens (prefill)
     for (size_t t = 0; t < promptLen && t < config.maxSeqLen; ++t)
     {
@@ -9327,6 +9347,20 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 h[i] *= embScale;
         }
         ResidencyCounters::EndEmbed();
+
+        // ── PC109/PC110: capture input token id + (post-scale) embedding ──
+        if (diagCapture.enabled()) {
+            const std::uint32_t tokenId = static_cast<std::uint32_t>(promptTokens[t]);
+            diagCapture.capture(0, static_cast<std::uint32_t>(t), 1u, 4u,
+                1u, sizeof(std::uint32_t),
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(&tokenId), sizeof(tokenId)));
+            diagCapture.capture(0, static_cast<std::uint32_t>(t), 2u, 0u,
+                static_cast<std::uint64_t>(config.hiddenDim), sizeof(float),
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(h),
+                    static_cast<std::size_t>(config.hiddenDim) * sizeof(float)));
+        }
 
         // ── B3: Trace prompt embedding ─────────────────────────────────
         B3_TraceState("PROMPT_EMBED", t, h, config.hiddenDim);
@@ -9392,7 +9426,23 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 auto layerT0 = std::chrono::high_resolution_clock::now();
                 try
                 {
+                    if (diagCapture.enabled() && t + 1 == promptLen) {
+                        diagCapture.capture(static_cast<std::uint32_t>(layer),
+                            static_cast<std::uint32_t>(t), 5u, 0u,
+                            static_cast<std::uint64_t>(config.hiddenDim), sizeof(float),
+                            std::span<const std::byte>(
+                                reinterpret_cast<const std::byte*>(layerInput),
+                                static_cast<std::size_t>(config.hiddenDim) * sizeof(float)));
+                    }
                     forwardLayer(layer, layerInput, layerOutput, t + 1);
+                    if (diagCapture.enabled() && t + 1 == promptLen) {
+                        diagCapture.capture(static_cast<std::uint32_t>(layer),
+                            static_cast<std::uint32_t>(t), 6u, 0u,
+                            static_cast<std::uint64_t>(config.hiddenDim), sizeof(float),
+                            std::span<const std::byte>(
+                                reinterpret_cast<const std::byte*>(layerOutput),
+                                static_cast<std::size_t>(config.hiddenDim) * sizeof(float)));
+                    }
                 }
                 catch (const std::exception& ex)
                 {
@@ -9535,6 +9585,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                     h[i] *= embScale;
             }
 
+            if (std::getenv("RAWRXD_FORCE_CPU_FORWARD")) vulkanEnabled_ = false;
             if (!B3_StageDigestEnabled())
             {
                 try
@@ -9689,6 +9740,13 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             // real device->host full-logit transfer occurred.
             const uint64_t gpuOpsBefore = gpuFwd_.opSubmits;
             computeLogits(h, logits);
+            if (diagCapture.enabled()) {
+                diagCapture.capture(0u, static_cast<std::uint32_t>(position), 3u, 0u,
+                    static_cast<std::uint64_t>(modelWeights.vocabSize), sizeof(float),
+                    std::span<const std::byte>(
+                        reinterpret_cast<const std::byte*>(logits),
+                        static_cast<std::size_t>(modelWeights.vocabSize) * sizeof(float)));
+            }
             g_moeFullLogitComputations.fetch_add(1, std::memory_order_relaxed);
             const uint64_t gpuOpsAfter = gpuFwd_.opSubmits;
             if (gpuOpsAfter > gpuOpsBefore) {
@@ -9815,6 +9873,13 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             obs.logits_count = static_cast<uint64_t>(config.vocabSize);
             referenceObserver_(obs, referenceObserverUser_);
         }
+        if (diagCapture.enabled() && position == promptLen) {
+            diagCapture.capture(0u, static_cast<std::uint32_t>(position), 8u, 0u,
+                static_cast<std::uint64_t>(config.hiddenDim), sizeof(float),
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(h),
+                    static_cast<std::size_t>(config.hiddenDim) * sizeof(float)));
+        }
         int nextToken;
         {
             // Test-only teacher-forcing hook (RAWRXD_FORCE_DECODE_TOKEN=<id>):
@@ -9831,6 +9896,11 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             else
             {
                 nextToken = nativeOk ? nativeNext : sampleToken(logits);
+        if (diagCapture.enabled() && nextToken >= 0)
+            diagCapture.capture(0u, static_cast<std::uint32_t>(position), 7u, 4u,
+                1u, sizeof(std::int32_t),
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(&nextToken), sizeof(nextToken)));
             }
         }
         if (nextToken >= 0 && reapRdSteering_.Active())
@@ -10581,6 +10651,14 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     // Capture the per-layer submission baseline so completion telemetry can
     // distinguish an actually GPU-served layer from a CPU-only layer.
     const uint64_t gpuOpsAtLayerStart = gpuFwd_.opSubmits;
+    if (diagCapture_ && diagCapture_->enabled() && (seqLen == diagPromptLen_ || seqLen == diagPromptLen_ + 1)) {
+        diagCapture_->capture(static_cast<std::uint32_t>(layer),
+            static_cast<std::uint32_t>(seqLen), 5u, 0u,
+            static_cast<std::uint64_t>(config.hiddenDim), sizeof(float),
+            std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(input),
+                static_cast<std::size_t>(config.hiddenDim) * sizeof(float)));
+    }
     // Flight recorder scope for this layer
     uint64_t layer_scope_id = 0;
     if (flight_recorder_)
@@ -11154,6 +11232,14 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     if (Deep2DebugEnabled()) {
         fprintf(stderr, "[DBG-FWD] layer=%zu exit\n", layer);
         fflush(stderr);
+    }
+    if (diagCapture_ && diagCapture_->enabled() && (seqLen == 1 || seqLen == diagPromptLen_ || seqLen == diagPromptLen_ + 1)) {
+        diagCapture_->capture(static_cast<std::uint32_t>(layer),
+            static_cast<std::uint32_t>(seqLen), 6u, 0u,
+            static_cast<std::uint64_t>(config.hiddenDim), sizeof(float),
+            std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(output),
+                static_cast<std::size_t>(config.hiddenDim) * sizeof(float)));
     }
 }
 

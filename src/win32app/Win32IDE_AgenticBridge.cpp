@@ -12,6 +12,8 @@
 #include "backend/colibri_client.h"
 #include <sstream>
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <regex>
 #include <thread>
 #include <chrono>
@@ -191,6 +193,40 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
     // Direct tool lines MUST hit ToolCallBridge::ExecuteToolCall (SecurityGate).
     if (IsToolCall(prompt) || prompt.rfind("TOOL ", 0) == 0) {
         return DispatchToolLine(prompt);
+    }
+
+    // Package-backed local models are already executable by the canonical
+    // Deep2Bridge.  Keep the IDE response path on that owner instead of
+    // sending a .reapsc path through AgenticLoopBridge (which is a process
+    // transport and cannot provide package-only residency guarantees).
+    // This makes a selected REAPSELF package a real IDE inference source;
+    // ordinary GGUF/Ollama selection keeps its existing routing below.
+    auto isReapSelfPath = [](const std::string& path) {
+        if (path.size() < 6) return false;
+        const auto dot = path.find_last_of('.');
+        if (dot == std::string::npos) return false;
+        std::string ext = path.substr(dot);
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return ext == ".reapsc";
+    };
+    if (m_ide && m_ide->deep2Bridge()) {
+        auto* packageBridge = m_ide->deep2Bridge();
+        const std::string packagePath = packageBridge->GetCurrentModel();
+        if (isReapSelfPath(packagePath)) {
+            std::fprintf(stderr, "[CHAT_REAPSELF_NATIVE] model=%s\n", packagePath.c_str());
+            std::fflush(stderr);
+            const std::string out = packageBridge->GenerateSync(prompt, 256);
+            if (out.empty()) {
+                response.type = AgentResponseType::AGENT_ERROR;
+                response.content = "REAPSELF Deep2 execution produced no response.";
+                return response;
+            }
+            response.type = AgentResponseType::ANSWER;
+            response.content = out;
+            if (m_outputCallback) m_outputCallback("deep2-reapself", out);
+            return response;
+        }
     }
 
     auto fullOutput = std::make_shared<std::string>();

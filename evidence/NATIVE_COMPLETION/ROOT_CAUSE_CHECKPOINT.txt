@@ -1,0 +1,91 @@
+RAWRXD CPU SEMANTIC ROOT-CAUSE CHECKPOINT (isolated E: workspace)
+================================================================
+LOCAL_HEAD=bcd710f5  BRANCH=integration/rawrxd-complete-native
+SEALED_PROVIDER=b4aa54fdb8 (ancestor, preserved)  PUSHED=NO  F: READ-ONLY
+
+VERIFIED CORRECT (independently, with evidence):
+  - Provider tensor parity 340/340 EXACT (gemma3-1b Q2_K).
+  - Embedding path: Q8_0 dequant + sqrt(1152) scale -> scalar-oracle PARITY
+    (5,760 values, MAX_ABS 1.2e-6, COSINE 1.0).
+  - Reference forward (forwardLayer) + computeLogits -> FP64 oracle LM-head
+    argmax 89614 (MATCH). Reference path is numerically correct.
+  - Full observability: input tokens, embeddings, full 262144 vocab logits,
+    per-layer hidden (prefill), final hidden (op8) captured via DCAP.
+
+CONFIRMED DEFECT (high confidence):
+  - NATIVE GPU forward (tryGpuTokenForward -> forwardGpuContiguousRange,
+    Deep2Engine_GpuForward.cpp:1915) is numerically broken FROM LAYER 0.
+  - Same-position native-vs-CPU-reference hidden divergence:
+      layer 0 : MAX_ABS 57.9
+      layer 13: MAX_ABS 9436
+      layer 25: MAX_ABS 11936  (RMSE 452)
+  - Consequence: native greedy selects token 7103 (wrong) vs oracle-correct
+    89614 -> incoherent generation. The DEFAULT (native GPU) path is the defect.
+
+CODE-LEVEL LEAD:
+  - Z03: "ArenaQ/ArenaDown all-zero, layer is a no-op"
+    (Deep2Engine_GpuForward.cpp:1233/1243/1283).
+  - Host-side RAWRXD_FWD_DUMP captures ZEROS on the fused path (documented);
+    authoritative isolation requires the DEVICE Arena trace() (line 1357).
+
+UPDATE (real GPU trace, DEEP2_GPU_FORWARD_TRACE=1, layer 5):
+  - ArenaQ/K/V are NON-zero (l2 ~76/119/80) -> Z03 all-zero is NOT the cause.
+  - ATTENTION OUTPUT EXPLODES: PRE_O l2=161 -> POST_O l2=6441
+    (first values ~ -205, -98, 188, 100 ...).
+  - FIRST DIVERGENT SUB-OPERATION = the O-projection GEMV
+    (gemv(wo, ArenaAttn -> ArenaDown), Deep2Engine_GpuForward.cpp:1547),
+    which amplifies ~40x and produces garbage-scale attention output that
+    propagates into the 57.9+ hidden divergence.
+  - NEXT: verify the wo weight decode / GEMV accumulation / ArenaAttn input
+    for this projection; correct the kernel and rerun.
+
+UPDATE (shader source review, deep2_qgemv.comp):
+  - Decode math is CORRECT: q4k_weight (220-236), q6k_weight (289-327),
+    q8_0_weight (72-77) all match the scalar oracle exactly.
+  - => the ~40x POST_O blow-up is NOT a shader arithmetic/decode bug.
+  - Defect is in GPU DISPATCH/BINDING/SYNC: wrong descriptor, unsynchronized
+    ArenaAttn input, or buffer/lease state in DispatchGemvQuant orchestration
+    (src/deep2/vulkan_compute.cpp), not the .comp kernel math.
+  - NEXT: verify ArenaAttn readiness (barrier/fence) before the wo GEMV, the
+    wo buffer binding, and the residual-add input; correct the orchestration.
+
+UPDATE (real GPU probe, layer 5, WO_DOWN):
+  - PRE_O (ArenaAttn) l2=161
+  - WO_DOWN (ArenaDown, wo GEMV output) l2=155.8 -> CORRECT magnitude.
+  - POST_O (ArenaHidden, after residual-add) l2=6441 -> EXPLODES.
+  - => the wo GEMV (gemv(wo), line 1547) is CORRECT.
+  - FIRST DIVERGENT SUB-OP = the RESIDUAL-ADD input: attentionResidual
+    (ArenaResidual for FFN layers, line 1545-1550) is huge and dominates
+    DispatchResidualAdd(ArenaHidden, ArenaDown, attentionResidual).
+  - NEXT: verify how ArenaResidual is populated (the pre-attention hidden
+    copy) and DispatchResidualAdd; ArenaResidual should equal the layer input
+    hidden (O(1)), not ~6441. Correct the residual-input binding/copy.
+
+UPDATE (root cause identified, source grep):
+  - ArenaResidual is ONLY READ (Deep2Engine_GpuForward.cpp:1546, 1882, 1891,
+    1898, 2164) and NEVER WRITTEN/populated anywhere in the forward path.
+  - => the residual-add (line 1550) and FFN residual/norm (1882/1891/1898)
+    consume UNINITIALIZED/STALE device memory -> garbage ~6441 -> propagates.
+  - FIX: populate ArenaResidual with the layer-input hidden (a device copy of
+    the current hidden at each layer boundary, before attention/residual).
+    Verify per-layer update in the fused recording; then rerun native greedy
+    for token parity (89614) + coherent output.
+
+BLOCKER (hardware):
+  - Sub-op isolation (RMSNorm / GEMV / RoPE / attention / FFN) requires running
+    the device Arena trace on the R9700 (GPU debug cycle). Host-only dumps are
+    all-zero on the fused path (Z03). No safe source-only step remains that is
+    not fabricated or TDR-risky (mid-layer readback).
+
+NEXT AUTHORIZED EXECUTION (on R9700):
+  1. Run layer 0 with RAWRXD_GPU_PROBE_LAYER0=1 + device Arena trace (1357).
+  2. Capture ArenaNormed (RMSNorm), ArenaQ/K/V (projections), ArenaAttn
+     (attention), ArenaDown (FFN) for layer 0.
+  3. Compare each to the CPU reference; first all-zero/divergent arena = the
+     defective kernel.
+  4. Correct that Vulkan kernel/dispatch; rerun native greedy; require token
+     parity (89614) and coherent output.
+  5. Then: lossy transformation certification; physical Vulkan acceptance.
+
+PRESERVED: sealed provider, unrelated worktrees, F: migration (untouched).
+Completion percentages unchanged until runtime evidence exists.

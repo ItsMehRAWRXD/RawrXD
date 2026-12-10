@@ -72,6 +72,7 @@
 #include "Deep2GpuForward.hpp"
 #include "reap/ReapRuntimePlan.hpp"
 #include "deep2/BeaconismResidency.h"
+namespace deep2::diagnostic { class Capture; }
 // Standard library includes - must be BEFORE namespace Deep2
 #include <memory>
 #include <string>
@@ -1368,6 +1369,8 @@ uint64_t vulkanGemvOk_ = 0;
         float *gateBuf = nullptr;
         float *upBuf = nullptr;
         float *layerTemp = nullptr; // Dedicated temp buffer for forwardLayer()
+        deep2::diagnostic::Capture* diagCapture_ = nullptr; // request-scoped diagnostic capture (RAII lifetime)
+        size_t diagPromptLen_ = 0; // capture only the final prompt position
 
         // MLA (K2) buffers
         float *mlaQ_a = nullptr;  // [qLoraRank]

@@ -5,6 +5,8 @@
 // physicalExclude is staged. Offline GGUF rewrite stays on ReapMoETransformer.
 
 #include <cstdint>
+#include <algorithm>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -16,6 +18,9 @@ struct PhysicalTopology {
     uint64_t sharedBytes = 0;
     uint32_t originalExpertsPerLayer = 0;
     uint32_t moeLayerCount = 0;
+    // Router cardinality used for the active-per-token estimate.  Zero keeps
+    // the policy fail-closed rather than inventing a top-k value.
+    uint32_t routedExpertsPerToken = 0;
     uint64_t logicalExpertSlices = 0;
 };
 
@@ -66,14 +71,53 @@ inline bool BuildDeterministicPhysicalSelection(
         out.reason = "EXPERT_BYTE_GEOMETRY_UNKNOWN";
         return false;
     }
-    const uint64_t keepExpertBytes = topo.expertBytes / origSlices * keepSlices;
+    const uint64_t perSliceBytes = topo.expertBytes / origSlices;
+    const uint64_t remainderBytes = topo.expertBytes % origSlices;
+    if (perSliceBytes != 0 && keepSlices > std::numeric_limits<uint64_t>::max() / perSliceBytes) {
+        out.status = "REJECTED";
+        out.reason = "RETAINED_BYTE_ESTIMATE_OVERFLOW";
+        return false;
+    }
+    const uint64_t keepExpertBytes = perSliceBytes * keepSlices +
+        (remainderBytes != 0 && keepSlices == origSlices ? remainderBytes : 0);
+    if (keepExpertBytes > topo.expertBytes) {
+        out.status = "REJECTED";
+        out.reason = "RETAINED_BYTE_ESTIMATE_INVALID";
+        return false;
+    }
     const uint64_t pruneExpertBytes = topo.expertBytes - keepExpertBytes;
     out.prunedParameterApprox = pruneExpertBytes; // byte proxy until element census
+    if (keepExpertBytes > std::numeric_limits<uint64_t>::max() - topo.sharedBytes) {
+        out.status = "REJECTED";
+        out.reason = "REPACK_BYTE_ESTIMATE_OVERFLOW";
+        return false;
+    }
     out.estimatedRepackBytes = topo.sharedBytes + keepExpertBytes;
-    // Active-per-token ≠ REAP size; leave as STUB marker via zero unless set.
-    out.activeParametersPerTokenApprox = 0;
-    out.status = "PLAN_READY";
-    out.reason = "DETERMINISTIC_PREFIX_NOT_CALIBRATED";
+    if (topo.routedExpertsPerToken != 0) {
+        const uint64_t routed = std::min<uint64_t>(topo.routedExpertsPerToken, retained);
+        const uint64_t perExpert = topo.expertBytes / origSlices;
+        uint64_t routedBytes = 0;
+        if ((perExpert != 0 && routed > std::numeric_limits<uint64_t>::max() / perExpert) ||
+            (perExpert * routed != 0 && topo.moeLayerCount >
+             std::numeric_limits<uint64_t>::max() / (perExpert * routed))) {
+            out.status = "REJECTED";
+            out.reason = "ACTIVE_BYTE_ESTIMATE_OVERFLOW";
+            return false;
+        }
+        routedBytes = perExpert * routed * topo.moeLayerCount;
+        if (routedBytes > std::numeric_limits<uint64_t>::max() - topo.sharedBytes) {
+            out.status = "REJECTED";
+            out.reason = "ACTIVE_BYTE_ESTIMATE_OVERFLOW";
+            return false;
+        }
+        out.activeParametersPerTokenApprox = topo.sharedBytes + routedBytes;
+        out.status = "PLAN_READY";
+        out.reason = "DETERMINISTIC_PREFIX_WITH_ROUTER_CARDINALITY";
+    } else {
+        out.activeParametersPerTokenApprox = 0;
+        out.status = "PLAN_READY";
+        out.reason = "ROUTER_CARDINALITY_REQUIRED_FOR_ACTIVE_ESTIMATE";
+    }
     return true;
 }
 

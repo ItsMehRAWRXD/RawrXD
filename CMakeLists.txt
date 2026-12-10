@@ -6963,7 +6963,8 @@ endif()
 # authorization; source shards are never overwritten.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     add_executable(rawr-reap src/reap_cli.cpp src/reap_cli_contract.cpp
-        src/deep2/ReapMoETransformer.cpp)
+        src/deep2/ReapMoETransformer.cpp
+        src/deep2/modelgenie/universal_gguf.cpp)
     if(TARGET deep2_engine_lib)
         target_sources(rawr-reap PRIVATE src/reap/ReapRuntime.cpp)
         target_link_libraries(rawr-reap PRIVATE deep2_engine_lib)
@@ -8008,4 +8009,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
         target_compile_options(physical_backend_tensor_provider PRIVATE -std=c++20 -fexceptions)
     endif()
     add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
+endif()
+
+# Canonical REAP streaming/provider regression (no ggml dependency).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_streaming_budget_regression.cpp")
+    add_executable(reap_streaming_budget_regression tests/reap_streaming_budget_regression.cpp)
+    target_include_directories(reap_streaming_budget_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reap_streaming_budget_regression PRIVATE cxx_std_20)
+    add_test(NAME reap_streaming_budget_regression COMMAND reap_streaming_budget_regression)
+endif()
+
+if(TARGET ggml_interface AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reap_writer_budget_regression.cpp")
+    add_executable(reap_writer_budget_regression tests/reap_writer_budget_regression.cpp)
+    target_include_directories(reap_writer_budget_regression PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(reap_writer_budget_regression PRIVATE cxx_std_20)
+    target_link_libraries(reap_writer_budget_regression PRIVATE ggml_interface)
+    add_test(NAME reap_writer_budget_regression COMMAND reap_writer_budget_regression)
 endif()

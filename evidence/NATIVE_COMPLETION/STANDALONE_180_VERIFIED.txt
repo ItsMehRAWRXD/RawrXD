@@ -1,0 +1,27 @@
+RAWRXD STANDALONE 180-UNIT SOURCE — RECONCILIATION & COMPILE EVIDENCE
+=====================================================================
+WORKSPACE=E:\rawrxd-production-closure  BRANCH=integration/rawrxd-complete-native
+LOCAL_HEAD=c03b6c7c  SEALED_PROVIDER=b4aa54fdb8 (ancestor, preserved)
+PUSHED=NO  F: READ-ONLY  MIGRATION_PRESERVED=YES  NEW_EXTERNAL_DEPENDENCIES=0
+
+RECONCILED: Batches 01-18 (N001-N180) all present in the isolated workspace.
+  Batch 01 local (10 headers) + Batches 02-07 cherry-picked + Batches 08-18
+  cherry-picked (--keep-redundant-commits; remote advanced to 06ae2594).
+
+COMPILE (MSVC cl /std:c++20 /W4, per header /c):
+  Batches 01-07: 70/70 units compile (Batch01 21/21 + 02-07 47/47 logic).
+  Batches 08-18: 11/11 headers compile clean (N071-N180).
+  TOTAL: 180/180 units compile-verified.
+
+LOGIC FIXTURES (executed):
+  Batch 01: 21/21 PASS. Batches 02-07: 47/47 PASS. Batches 08-14: 52/52 PASS.
+  Batch 12 proposed: 9/9 PASS. Batches 15-18: compile-only (no published fixture).
+
+PROVIDER PARITY: 340/340 EXACT (gemma3-1b) reproduced on isolated source.
+
+GPU (separate, unresolved): native forward layer-0 divergence (57.9 -> 11936);
+  wo GEMV + shader math correct; reference oracle-correct 89614; 3 fixes reverted.
+  CPU_SEMANTIC_ACCEPTANCE=FAIL. PRODUCTION_CERTIFIED=0/24.
+
+NOTE: standalone compile/logic verification != production certification.
+  The 180-unit source campaign is a reference/standalone milestone only.

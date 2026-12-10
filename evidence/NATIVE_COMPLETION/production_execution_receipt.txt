@@ -1,0 +1,29 @@
+RAWRXD PRODUCTION EXECUTION RECEIPT (isolated E: workspace; F: read-only)
+=======================================================================
+LOCAL_HEAD=6034ed50
+SEALED_PROVIDER_ANCESTOR=b4aa54fdb8 (exit 0)
+CANONICAL_BUILD=PASS
+  rawr-reap.exe SHA256=183D7D7C909C2341FDBDA7CEAB119E1B8827319852FC1B533D5B50157411E4A3
+REAP_PROVIDER_BINDING=RUNTIME PASS
+  quantize gemma3-1b-Q2_K --profile preserve --provider-backed
+  provider_read_calls=931 provider_read_bytes=683281408 provider_read_failures=0
+  total_tensors=340 copied=340 transformed=0 source_bytes=output_bytes=699066720
+  source==output SHA256=ADBD048B1738782BC13819C08C3A14F7FBE9633B13E84D04DE96B57E106C6E08 (BYTE_IDENTICAL)
+REAPSELF_PACKAGE=PASS
+  wrap: 340 tensors, 1 shard
+  selfcontained: SELF_CONTAINED_EXACT blocks=931 decoded=683281408 verified=683281408
+    payload_bytes=662146348 external_backing_used=false
+    peak_working_set_bytes=616243200
+  package bytes=672043301 SHA256=55C14453BA8A5B5C88F850BC5BB6375947F7823F1A7C98A5CEEDED46248F0251
+RECONSTRUCTION_INDEPENDENT=PASS
+  reapself_source_equivalence: MATCHED_TENSORS=340 MISMATCHING_BYTES=0 SOURCE_EQUIVALENCE=PASS
+PACKAGE_ONLY_CPU=PASS (32 tokens)
+  REAPSELF_FORWARD_OK tokens_generated=32 materialized_tensors=0 materialized_bytes=0
+  external_backing_used=false full_model_materialized=false gpu_op_submits=0
+  COHERENCE_NOT_ESTABLISHED (generated text not coherent English)
+PACKAGE_ONLY_VULKAN=NOT_RUN
+LOSSY_QUALITY=NOT_RUN
+GPU_SUBMISSIONS=0 (CPU path)
+ORIGINAL_PAYLOAD_READS_DURING_INFERENCE=0 (package-only)
+PEAK_RAM_BYTES=616243200 (packaging working set; process peak not separately measured)
+PUSHED=NO (migration restriction)

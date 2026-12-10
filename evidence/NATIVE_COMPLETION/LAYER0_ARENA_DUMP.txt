@@ -1,0 +1,128 @@
+RAWXD LAYER-0 ARENA DUMP (read-only, RAWRXD_SNAPSHOT_LAYERS=1, BOS pos0)
+=========================================================================
+model=gemma3-persist.gguf (byte-identical to gemma3-1b-Q2_K.gguf)
+hiddenDim=1152
+
+__gpu_normed.bin (ArenaNormed, RMSNorm output) l2=227.56 maxabs=56.79 nonfinite=0
+__gpu_q.bin      (ArenaQ, Q projection)      l2=284.09 maxabs=52.62 nonfinite=0
+__gpu_ffndown.bin(ArenaDown)                 l2=1786.80 maxabs=287.30 nonfinite=0
+__gpu_resid.bin  (ArenaResidual)             l2=282.03 maxabs=72.95 nonfinite=0
+
+INTERPRETATION:
+  - Layer-0 arenas are FINITE and MODERATE (no 6441 explosion at layer 0).
+  - The 6441 POST_O explosion observed at layer 5 is the COMPOUNDING of a
+    moderate layer-0 divergence (57.9 vs CPU reference) across layers.
+  - wo GEMV correct (155.8); shader decode math correct; reference 89614.
+
+NEXT: capture CPU-reference layer-0 arenas at the SAME BOS pos0 (op6 gate
+  seqLen==1) and diff each arena (normed/q/ffndown/resid) to identify the
+  first wrong tensor; then correct that kernel. Do NOT re-apply the failed
+  ArenaResidual CopyVector attempts (all reverted; tree clean).
+
+UPDATE (same-position BOS diff, with STAGE CAVEAT):
+  native __gpu_resid.bin (ArenaResidual, post-ATTENTION-residual) vs
+  CPU op6[layer0,seq1] (FINAL post-FFN layer output):
+    MAX_ABS=73.3 RMSE=8.55 -> NOT a valid bug signal: these are DIFFERENT
+    stages (ArenaResidual is pre-FFN; op6 is post-FFN).
+  VALID NEXT: compare the native FINAL layer-0 output (the buffer that
+  becomes layer-1 input) vs CPU op6[layer0] at the SAME stage/position.
+  The native final-output buffer for FFN layers must be identified
+  (ArenaResidual after FFN residual, or ArenaHidden) before the diff.
+
+DEFINITIVE (valid same-stage, same-position BOS pos0):
+  Buffer flow: ArenaResidual = ArenaHidden_in + ArenaDown(attn) [1550];
+               ArenaHidden (FINAL layer output) = ArenaResidual + ArenaDown(FFN)
+               [1882/1898]. So POST_O / per-layer snapshot = FINAL output.
+  native __gpu_snap_pos0_prefill_layer000.bin (96-byte header + 1152 floats)
+    vs CPU op6[layer0,seq1]:
+    MAX_ABS=284.5  RMSE=53.6  MATCH=FALSE.
+  => LAYER-0 FINAL OUTPUT IS ALREADY WRONG (284.5) at BOS pos0.
+  wo GEMV correct (155.8) => first wrong sub-op is one of:
+     RMSNorm / Q-K-V GEMV / RoPE / attention / FFN (gate/up/down/SwiGLU).
+  NEXT: instrument CPU forwardLayer intermediates (ArenaNormed, ArenaQ,
+  ArenaDown-FFN) and diff each vs the native __gpu_*.bin at the same BOS
+  position; the first divergent arena identifies the defective kernel.
+
+FIRST DIVERGENT OPERATION = GPU RMSNorm (DispatchRmsNorm), layer 0:
+  Independent FP64 oracle RMSNorm(BOS __gpu_embed.bin, blk.0.attn_norm.weight
+  F32, eps=1e-6) vs native GPU __gpu_normed.bin (ArenaNormed):
+    MAX_ABS=88.34  RMSE=9.72  MATCH=FALSE  -> NORM_DIVERGENT.
+  Embedding verified correct; attn_norm F32; => the GPU RMSNorm kernel
+  (DispatchRmsNorm) is the FIRST demonstrated numerical defect.
+  CAVEAT: eps=1e-6 assumed (Gemma3 rms_eps); 88.3 magnitude >> eps effect.
+  NEXT: verify DispatchRmsNorm (weight binding, formula, eps) and correct;
+  then re-diff ArenaNormed, then Q/K/V, attention, FFN.
+
+ORACLE CONFIRMED (CPU host RMSNorm, Deep2Engine.cpp:6918-6930):
+  sumSq=Sum(v^2); meanSq=sumSq/dim; rms=sqrt(meanSq+eps); out=v*(1/rms)*w;
+  eps=modelWeights.normEps (meta.rmsNormEps or 1e-6). EXACTLY matches oracle.
+  => oracle is CORRECT; GPU OP_RMSNORM (DispatchRmsNorm) is the CONFIRMED
+     first defect (ArenaNormed MAX_ABS 88.3 vs oracle==CPU formula).
+  NEXT: locate the dispatchOps OP_RMSNORM shader source and correct it
+  (weight binding / formula / eps); re-diff ArenaNormed -> Q/K/V -> attn -> FFN.
+
+SHADER AUDIT (deep2_ops.comp OP_RMSNORM, lines 57-64):
+  c[gid] = a[gid] * inversesqrt(sum(a^2)/n + eps) * b[gid]  == CORRECT
+  (matches CPU 6918-6930). Recompiled deep2_ops.comp -> fresh deep2_ops.spv
+  (glslangValidator -V, RAWRXD_DEEP2_SHADER_DIR): SAME 88.3398 divergence.
+  => NOT a stale shader; shader math is correct.
+  DEFECT IS IN HOST ORCHESTRATION of DispatchRmsNorm (vulkan_compute.cpp:4323):
+    - weight buffer b (attnNormDevice) binding (wrong tensor/offset?)
+    - input buffer a (ArenaHidden) contents at RMSNorm time
+    - eps (pc.f0 = modelWeights.normEps) value
+    - n (pc.n = hidden) value
+  NEXT: audit attnNormDevice resolution (weightKey(lw.attnNorm)) and the
+  eps/n passed; verify the weight data equals blk.0.attn_norm.weight; then
+  correct the host binding. Re-diff ArenaNormed -> Q/K/V -> attn -> FFN.
+
+CORRECTION (measurement flaw — RETRACT 88.3 as confirmed defect):
+  - GPU attnNormDevice dump == blk.0.attn_norm.weight (MAX_ABS=0 MATCH=1): WEIGHT CORRECT.
+  - RMSNorm input (ArenaHidden @1045) vs __gpu_embed.bin (old build) MAX_ABS=7.41:
+    the embed dump was from a DIFFERENT build/run.
+  - IntermediateOracleDiff compared __gpu_embed.bin (old) vs __gpu_normed.bin (fresh):
+    INVALID cross-run comparison. The 88.3 "NORM_DIVERGENT" is NOT a confirmed defect.
+  - VALID NEXT: dump __gpu_embed.bin + __gpu_normed.bin + attn_norm from the SAME
+    run/build, then oracle-compare. Do NOT claim a GPU defect from cross-run data.
+
+CONFIRMED (valid SAME-RUN, all 3 dumps one run/build):
+  __gpu_rmsnorm_input.bin (ArenaHidden @1045) + __gpu_attn_norm.bin (attnNormDevice)
+  + __gpu_normed.bin (ArenaNormed @after 1046):
+    oracle RMSNorm(input,weight,eps=1e-6) vs GPU normed:
+    MAX_ABS=98.40  RMSE=7.86  DIFF_COUNT=1152/1152  MATCH=FALSE.
+  => GPU RMSNorm (DispatchRmsNorm / OP_RMSNORM) output is GENUINELY WRONG on
+     ALL elements, same-run confirmed. Weight correct; input is actual ArenaHidden;
+     shader math correct; oracle correct.
+  NEXT: GPU-side cause (input visibility/sync, binding, or dispatch); the defect
+  is CONFIRMED. Then Q/K/V, attention, FFN with same-run dumps.
+
+RETRACTION (readback-timing artifact — NOT a confirmed defect):
+  getOpsDescriptor binding CORRECT (offset0, full size); shader CORRECT;
+  input/weight CORRECT. BUT my DownloadBuf(ArenaNormed) runs right after
+  RECORDING DispatchRmsNorm into fusedCmd_ (NOT yet submitted/completed) =>
+  __gpu_normed.bin is STALE ArenaNormed, not the RMSNorm output.
+  => the 98.4 (same-run) and 88.3 (cross-run) RMSNorm "defects" are MEASUREMENT
+     ARTIFACTS. The GPU RMSNorm is NOT confirmed defective.
+  VALID: the POST_O trace (1558) does EndFusedLayer/BeginFusedLayer BEFORE
+  DownloadHidden => POST_O (layer5 l2=6441) is a POST-FLUSH valid readback and
+  IS anomalous (hidden should be O(1)). But the FIRST wrong sub-op is
+  UNIDENTIFIED (RMSNorm retracted).
+  NEXT: dump intermediates AFTER endSubmitWait (post-completion), same run,
+  then oracle-diff; do NOT read arenas mid-recording.
+
+DEFINITIVE (POST-FLUSH, same-run, valid methodology):
+  Moved __gpu_normed.bin dump AFTER EndFusedLayer/BeginFusedLayer (post-flush).
+  oracle RMSNorm(ArenaHidden, attnNormDevice, eps=1e-6) vs GPU ArenaNormed:
+    MAX_ABS=5.58e-06  RMSE=3.09e-07  MATCH=TRUE  -> RMSNORM PARITY.
+  => GPU RMSNorm is CORRECT. ALL prior "RMSNorm defects" (88.3, 98.4) RETRACTED
+     as readback-timing artifacts. First wrong sub-op is NOT RMSNorm.
+  VALID: layer-5 POST_O 6441 (post-flush) is a real anomaly => divergence is
+  DOWNSTREAM (Q/K/V GEMV / RoPE / attention / FFN).
+  NEXT: apply the SAME post-flush oracle method to ArenaQ (Q GEMV), RoPE,
+  attention output, FFN ArenaDown; first divergent arena = the defective kernel.
+Q4_0 GEMV 712% NOT stale (fresh vulkan1.3 .spv identical 43.95); shader source correct; cause = HOST weight binding/upload in DispatchGemvQuant (GPU wq buffer != blk.0.attn_q.weight); RMSNorm weight matched. NEXT: dump GPU wq buffer vs GGUF.
+
+Q4_0 GEMV path: DispatchGemvQuant(type2)->dispatchQuant(*w,input,output,QPush) -> deep2_qgemv.comp. Device weight BYTE-EXACT (mismatch=0). Shader source + fresh .spv correct. Input ArenaNormed correct (RMSNorm parity). 43.95 (712%) persists => cause in DESCRIPTOR BINDING (getQuantDescriptor range) / PUSH CONSTANTS / actual GPU execution, NOT weight/shader-source. NEXT: audit getQuantDescriptor(*w,input,output) effective range + QPush values at dispatch.
+
+GEMV01-07: getQuantDescriptor binds bufs[0]=w,1=in,2=out, offset0, range=size (quantDescriptorCache_ keyed by buffer ids). DESCRIPTOR BINDING CORRECT. Weight byte-exact. Shader source (deep2_qgemv.comp) + fresh .spv correct. Input ArenaNormed correct. 712% persists => cause in ACTUAL GPU SHADER EXECUTION / activation-at-gemv-time representation / push constants, not descriptor/weight/shader-source.
+
+GEMV08-16: dispatchQuant(type2)->qPipeline_ (deep2_qgemv.spv, FP32 x[] activation, FP32 q4_0 decode, FP32 acc). tiled4x only type12. Weight byte-exact. Descriptor correct. Shader source correct. Input correct. 712% persists => ACTUAL GPU EXECUTION (subgroup reduction / driver / loaded .spv identity) is the remaining suspect; source-level audit exhausted. NEXT: verify loaded .spv SHA identity vs fresh build; subgroupAdd reduction order.

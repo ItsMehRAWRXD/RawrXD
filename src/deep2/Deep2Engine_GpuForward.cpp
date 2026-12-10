@@ -981,6 +981,16 @@ bool Deep2Engine::forwardLayerGpuResident(
     if (!gpu->ResolveResidentF32(attnNormDevice, attnNorm,
                                  weightKey(lw.attnNorm), hidden))
         return reject("reject: resolve resident attnNorm failed");
+    if (layer == 0 && std::getenv("RAWRXD_DUMP_ATTNORM")) {
+        std::vector<float> dn(static_cast<size_t>(hidden));
+        if (gpu->DownloadBuf(attnNormDevice, dn.data(),
+                             static_cast<uint32_t>(hidden))) {
+            if (FILE* fp = std::fopen("__gpu_attn_norm.bin", "wb")) {
+                std::fwrite(dn.data(), sizeof(float), dn.size(), fp);
+                std::fclose(fp);
+            }
+        }
+    }
     if (!attentionOnlyLayer &&
         !gpu->ResolveResidentF32(ffnNormDevice, ffnNorm,
                                  weightKey(mixerNorm), hidden))
@@ -1042,6 +1052,16 @@ bool Deep2Engine::forwardLayerGpuResident(
         return false;
     };
 
+    if (layer == 0 && std::getenv("RAWRXD_DUMP_ATTNORM")) {
+        std::vector<float> in(static_cast<size_t>(hidden));
+        if (gpu->DownloadBuf(gpu->ArenaHidden(), in.data(),
+                             static_cast<uint32_t>(hidden))) {
+            if (FILE* fp = std::fopen("__gpu_rmsnorm_input.bin", "wb")) {
+                std::fwrite(in.data(), sizeof(float), in.size(), fp);
+                std::fclose(fp);
+            }
+        }
+    }
     if (!gpu->DispatchRmsNorm(gpu->ArenaHidden(), attnNormDevice,
                               gpu->ArenaNormed(), hidden, modelWeights.normEps))
         return fail();
@@ -1570,6 +1590,33 @@ bool Deep2Engine::forwardLayerGpuResident(
             ok ? 1 : 0, hidden, std::sqrt(ss), host[0], host[1], host[2],
             host[3], host[4], host[5]);
         std::fflush(stderr);
+        {
+            std::vector<float> downHost(hidden, 0.0f);
+            const bool dok = gpu->DownloadBuf(gpu->ArenaDown(), downHost.data(),
+                                              static_cast<uint32_t>(hidden));
+            double dss = 0.0;
+            for (float v : downHost) if (std::isfinite(v)) dss += static_cast<double>(v) * v;
+            std::fprintf(stderr,
+                "[GPU_ATTN_STAGE] layer=5 stage=WO_DOWN dl=%d n=%zu l2=%.9e first=%.9e %.9e %.9e\n",
+                dok ? 1 : 0, hidden, std::sqrt(dss),
+                downHost[0], downHost[1], downHost[2]);
+            std::fflush(stderr);
+        }
+    }
+    // Post-flush layer-0 ArenaNormed dump (valid readback after EndFusedLayer).
+    if (layer == 0 && std::getenv("RAWRXD_DUMP_ATTNORM")) {
+        if (ownRecording) {
+            if (!gpu->EndFusedLayer() || !gpu->BeginFusedLayer())
+                return fail();
+        }
+        std::vector<float> nd(static_cast<size_t>(hidden));
+        if (gpu->DownloadBuf(gpu->ArenaNormed(), nd.data(),
+                             static_cast<uint32_t>(hidden))) {
+            if (FILE* fp = std::fopen("__gpu_normed.bin", "wb")) {
+                std::fwrite(nd.data(), sizeof(float), nd.size(), fp);
+                std::fclose(fp);
+            }
+        }
     }
 
     // Attention-only blocks terminate after the output projection residual;
@@ -2036,7 +2083,16 @@ bool Deep2Engine::forwardGpuContiguousRange(
     const uint32_t capturePosition =
         static_cast<uint32_t>(kvCache ? kvCache->currentLength() : 0);
     const bool captureRequested = s_snapLayers;
-    const bool captureActive = captureRequested && capturePosition == 0 && hi >= lo;
+    // Position-1 capture override for pos0/pos1 divergence bisection. Default 0
+    // preserves the original BOS-only capture contract; RAWRXD_SNAPSHOT_POS=1
+    // captures the second token's per-layer ArenaHidden instead.
+    static const uint32_t s_snapPos = [] {
+        const char* e = std::getenv("RAWRXD_SNAPSHOT_POS");
+        return (e && e[0] >= '0' && e[0] <= '1' && e[1] == '\0')
+            ? static_cast<uint32_t>(e[0] - '0') : 0u;
+    }();
+    const bool captureActive =
+        captureRequested && capturePosition == s_snapPos && hi >= lo;
     const char* capturePhase = m_inDecode ? "decode" : "prefill";
     bool unfused = !forceFused && !(packageBacked && !forceUnfused);
     if (captureActive) unfused = true;  // authoritative per-layer completion

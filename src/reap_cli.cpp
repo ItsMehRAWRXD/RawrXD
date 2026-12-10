@@ -2,6 +2,8 @@
 #include "deep2/ReapMoETransformer.hpp"
 #include "deep2/ReapSelfContainedCodec.hpp"
 #include "deep2/ReapTransformedWriter.hpp"
+#include "deep2/ReapProviderBinding.hpp"
+#include "deep2/modelgenie/universal_gguf.hpp"
 #include "deep2/Deep2CLIBridge.hpp"
 #include "Deep2Engine.h"
 #include "deep2/ReapSelfContainedCodec.hpp"
@@ -3101,7 +3103,7 @@ static int quantizeCmd(int argc, char** argv) {
     const std::string src = fs::absolute(fs::path(argv[2])).lexically_normal().string();
     std::string dst;
     Deep2::ReapQuant::QuantProfile profile = Deep2::ReapQuant::QuantProfile::BALANCED;
-    bool dryRun = false, overwrite = false, authorizeRequant = false;
+    bool dryRun = false, overwrite = false, authorizeRequant = false, providerBacked = false;
     for (int i = 3; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--output" && i + 1 < argc) dst = fs::absolute(fs::path(argv[++i])).lexically_normal().string();
@@ -3116,6 +3118,7 @@ static int quantizeCmd(int argc, char** argv) {
         else if (a == "--dry-run") dryRun = true;
         else if (a == "--overwrite") overwrite = true;
         else if (a == "--authorize-requant") authorizeRequant = true;
+        else if (a == "--provider-backed") providerBacked = true;
         else { std::cerr << "QUANTIZE_UNKNOWN_OPTION: " << a << "\n"; return 2; }
     }
     if (!dryRun && dst.empty()) { std::cerr << "QUANTIZE_OUTPUT_REQUIRED\n"; return 2; }
@@ -3141,6 +3144,43 @@ static int quantizeCmd(int argc, char** argv) {
     Deep2::ReapTransform::TransformOptions opts;
     opts.overwrite = overwrite;
     opts.authorizeRequant = authorizeRequant;
+
+    // Production provider-backed binding: connect the sealed ModelGenie
+    // provider's TensorRec::readRange to the canonical writer without
+    // introducing another loader or materialising the model.
+    std::shared_ptr<Deep2::ReapTransform::ProviderBinding> providerReceipt;
+    if (providerBacked) {
+        const auto& ingest = RawrXD::Deep2::Universal::Ingest(src, false);
+        if (!ingest.ok) { std::cerr << "PROVIDER_INGEST_FAILED: " << ingest.error << "\n"; return 1; }
+        std::vector<Deep2::ReapTransform::SrcTensor> catalog;
+        catalog.reserve(ingest.tensors.size());
+        for (const auto& t : ingest.tensors) {
+            if (t.name.empty() || !t.bytes) { std::cerr << "PROVIDER_BAD_TENSOR\n"; return 1; }
+            Deep2::ReapTransform::SrcTensor st;
+            st.name = t.name;
+            st.type = t.gguf_type;
+            st.relOffset = t.rel_offset;
+            st.sizeBytes = static_cast<uint64_t>(t.bytes);
+            st.shape.reserve(t.dims.size());
+            for (auto d : t.dims) {
+                if (d > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) { std::cerr << "PROVIDER_DIM_OVERFLOW\n"; return 1; }
+                st.shape.push_back(static_cast<int64_t>(d));
+            }
+            catalog.push_back(std::move(st));
+        }
+        // Retain provider records (and their backing mapping) for the whole
+        // transformation via shared ownership.
+        auto owner = std::make_shared<std::vector<RawrXD::Deep2::Universal::TensorRec>>(ingest.tensors);
+        auto reader = [owner](const std::string& name, uint64_t off, uint8_t* dst, size_t n) -> bool {
+            for (const auto& t : *owner)
+                if (t.name == name) return t.readRange(off, dst, n);
+            return false;
+        };
+        if (!Deep2::ReapTransform::ProviderBinding::Bind(opts, src, std::move(catalog), reader, owner, providerReceipt)) {
+            std::cerr << "PROVIDER_BIND_FAILED\n"; return 1;
+        }
+    }
+
     Deep2::ReapTransform::TransformResult R = Deep2::ReapTransform::writeTransformed(src, target, profile, opts);
     if (!R.success) { std::cerr << "QUANTIZE_FAILED: " << R.error << "\n"; return 1; }
     if (dryRun) { std::error_code ec; fs::remove(target, ec); }
@@ -3157,7 +3197,14 @@ static int quantizeCmd(int argc, char** argv) {
               << ",\"source_bytes\":" << R.sourceBytes << ",\"output_bytes\":" << R.outputBytes
               << ",\"total_tensors\":" << R.totalTensors
               << ",\"transformed_tensors\":" << R.transformedTensors
-              << ",\"copied_tensors\":" << R.copiedTensors << "}\n";
+              << ",\"copied_tensors\":" << R.copiedTensors;
+    if (providerReceipt) {
+        const auto pr = providerReceipt->Receipt();
+        std::cout << ",\"provider_read_calls\":" << pr.calls
+                  << ",\"provider_read_bytes\":" << pr.bytes
+                  << ",\"provider_read_failures\":" << pr.failures;
+    }
+    std::cout << "}\n";
     return 0;
 }
 

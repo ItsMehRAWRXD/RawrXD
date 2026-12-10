@@ -73,6 +73,7 @@ public:
     const reap::ReapRomResolver& resolver() const { return resolver_; }
     reap::ReapRomResolver& resolver() { return resolver_; }
     Deep2::ReapSelf::PackageReader& package() { return package_; }
+    const Deep2::ReapSelf::PackageReader& package() const { return package_; }
     bool isSelfContained() const noexcept { return selfContained_; }
     const std::string& manifestPath() const { return manifestPath_; }
 

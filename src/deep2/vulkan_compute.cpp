@@ -6376,7 +6376,7 @@ bool VulkanCompute::DispatchGemvQuant(
     {
         static bool s_weightReadback = false;
         const char* wrbEnv = std::getenv("RAWRXD_GPU_WEIGHT_READBACK");
-        if (!s_weightReadback && (type == 10 || type == 8) && wrbEnv && wrbEnv[0] == '1' && wrbEnv[1] == '\0') {
+        if (!s_weightReadback && (type == 10 || type == 8 || type == 2) && wrbEnv && wrbEnv[0] == '1' && wrbEnv[1] == '\0') {
             s_weightReadback = true;
             std::vector<unsigned char> host(weightBytes, 0);
             const bool ok = downloadFromBuffer(*w, host.data(), weightBytes);

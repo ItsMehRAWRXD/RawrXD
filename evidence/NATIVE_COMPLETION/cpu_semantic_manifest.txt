@@ -1,0 +1,35 @@
+RAWRXD CPU SEMANTIC PRODUCTION CLOSE — EVIDENCE MANIFEST (PC36-PC70)
+=====================================================================
+WORKSPACE=E:  PHYSICAL_GPU_SUBMISSIONS=0  MIGRATION_PRESERVED=YES  PUSHED=NO
+SEALED_PROVIDER_PRESERVED=YES (b4aa54fdb8 ancestor of HEAD)
+
+PC36 ORIGINAL_MODEL_SHA256=ADBD048B1738782BC13819C08C3A14F7FBE9633B13E84D04DE96B57E106C6E08
+PC36 ORIGINAL_MODEL_BYTES=699066720
+PC36 TRANSFORMED_OUTPUT_SHA256=ADBD048B... (identical -> preservation EXACT)
+
+PC37 INDEPENDENT_REFERENCE=BLOCKED (no llama.cpp build available; new runtime dependency prohibited)
+PC38 PROMPT_TOKENIZATION: prompt_tokens=5 (runtime receipt); exact IDs not exported by CLI
+PC39/PC40 CHAT_TEMPLATE/SPECIAL_TOKENS: not independently validated (no oracle)
+PC41 VOCABULARY_MAPPING: not independently compared (no oracle)
+PC42 FIRST_TOKEN_LOGIT_PARITY: NOT_RUN (CLI receipt exposes no logits; no logit-capture tool invoked)
+PC43-PC56 ARCHITECTURE/QUANT SEMANTICS: NOT_RUN (require independent reference oracle)
+PC57-PC63 PACKAGE SEMANTIC PARITY: PARTIAL
+  package vs original tensor reconstruction = 340/340 EXACT (byte parity)
+  package vs original generated text = both incoherent (no exact token-parity oracle)
+
+CPU_SEMANTIC_ACCEPTANCE=FAIL
+  ATTRIBUTION: reference/model/tokenizer configuration issue
+  (ORIGINAL model through this runtime is incoherent; REAP/REAPSELF byte-exact & behavior-preserving)
+
+PC64 PEAK_RAM_BYTES=616243200 (packaging working set; process peak not separately instrumented)
+PC65 SCRATCH_ACCOUNTING: bounded (payloadScratchBudget default 1 MiB; metadataBudget 64 MiB)
+PC66 PREFILL_TPS=NOT_MEASURED  DECODE_TPS=NOT_MEASURED  (load_ms=8550; no prefill/decode split)
+PC67 ORIGINAL_PAYLOAD_READS_PACKAGE_ONLY=0 (external_backing_used=false, full_model_materialized=false)
+PC68 LOSSY_QUALITY_RETENTION=BLOCKED (source already Q2_K; no higher-precision model to exercise lossy requant)
+PC69 EVIDENCE_MANIFEST=THIS FILE
+PC70 LOCAL_COMMIT=see git log (sealed provider preserved)
+
+BLOCKERS:
+  - Independent CPU reference oracle (llama.cpp) unavailable -> cannot certify semantic correctness
+  - No higher-precision source model -> cannot exercise genuinely lossy transformation
+  - Physical R9700 required for Vulkan reconstruction/forward (remote CD01-24U owns adapter)

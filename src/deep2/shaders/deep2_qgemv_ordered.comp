@@ -1,0 +1,35 @@
+#version 450
+// RT06: deterministic ORDERED FP32 reduction diagnostic for Q4_0 GEMV.
+// Same Q4_0 decode as deep2_qgemv.comp but NO subgroup ops — a fixed-order
+// shared-memory reduction, for differential comparison vs the production
+// subgroup path. Test-only; not a production replacement.
+layout(local_size_x = 128) in;
+layout(std430, binding = 0) readonly buffer W0 { uint w[]; };
+layout(std430, binding = 1) readonly buffer X0 { float x[]; };
+layout(std430, binding = 2) writeonly buffer Y0 { float y[]; };
+layout(push_constant) uniform Push { uint op; uint n; uint p0; uint p1; uint p2; uint p3; uint p4; uint p5; float f0; float f1; } pc;
+shared float partial[128];
+uint getb(uint i){ return (w[i>>2u] >> ((i&3u)*8u)) & 255u; }
+uint geth(uint i){ return getb(i) | (getb(i+1u)<<8u); }
+float fp16(uint i){ return unpackHalf2x16(geth(i)).x; }
+float q4_0(uint rowBase, uint col){
+    uint block = col/32u, i = col%32u, b = rowBase + block*18u;
+    float d = fp16(b); uint q = getb(b+2u+(i%16u));
+    int nib = (i<16u)?(int(q&15u)):(int(q>>4u));
+    return d*(float(nib)-8.0);
+}
+void main(){
+    uint row = gl_WorkGroupID.x, lane = gl_LocalInvocationID.x;
+    if (row >= pc.n) return;
+    uint cols = pc.p0, rowBase = row*pc.p2;
+    float acc = 0.0;
+    for (uint j = lane; j < cols; j += 128u) acc += q4_0(rowBase, j) * x[j];
+    partial[lane] = acc;
+    barrier();
+    // Fixed-order tree reduction (deterministic, no subgroup scope assumptions).
+    for (uint stride = 64u; stride > 0u; stride >>= 1u) {
+        if (lane < stride) partial[lane] += partial[lane + stride];
+        barrier();
+    }
+    if (lane == 0u) y[row] = partial[0];
+}

@@ -20,12 +20,19 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
 #include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <memory>
+#include <fstream>
+#include <mutex>
+#include <limits>
+#include <utility>
 
 #include "ggml.h"
+#include "deep2/vwa/VwaPhysical.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -90,6 +97,99 @@ enum class Role : uint8_t {
 // ---------------------------------------------------------------------------
 // Tensor record (name-level, model-agnostic).
 // ---------------------------------------------------------------------------
+enum class TensorStorageMode : uint8_t {
+    ResidentMapped = 0,
+    ProviderBacked = 1
+};
+
+struct TensorLocation {
+    uint32_t shard = 0;
+    uint64_t offset = 0;
+    uint64_t bytes = 0;
+};
+
+class TensorProvider {
+public:
+    virtual ~TensorProvider() = default;
+    virtual bool read(const TensorLocation& location,
+                      uint64_t relativeOffset,
+                      void* destination,
+                      size_t bytes) noexcept = 0;
+    virtual uint64_t size(const TensorLocation& location) const noexcept = 0;
+};
+
+class ShardedFileTensorProvider final : public TensorProvider {
+    std::vector<std::string> paths_;
+    std::vector<std::unique_ptr<std::ifstream>> files_;
+    std::vector<uint64_t> fileSizes_;
+    mutable std::mutex mutex_;
+
+public:
+    explicit ShardedFileTensorProvider(std::vector<std::string> paths)
+        : paths_(std::move(paths)), files_(paths_.size()), fileSizes_(paths_.size(), 0) {
+        for (size_t i = 0; i < paths_.size(); ++i) {
+            auto file = std::make_unique<std::ifstream>(paths_[i], std::ios::binary);
+            if (!*file) continue;
+            file->seekg(0, std::ios::end);
+            const std::streampos end = file->tellg();
+            if (end < 0) continue;
+            fileSizes_[i] = static_cast<uint64_t>(end);
+            file->seekg(0, std::ios::beg);
+            files_[i] = std::move(file);
+        }
+    }
+
+    bool read(const TensorLocation& location, uint64_t relativeOffset,
+              void* destination, size_t bytes) noexcept override {
+        if ((!destination && bytes) || location.shard >= paths_.size() ||
+            relativeOffset > location.bytes || bytes > location.bytes - relativeOffset)
+            return false;
+        if (bytes == 0) return true;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!files_[location.shard] || location.offset > fileSizes_[location.shard] ||
+            relativeOffset > fileSizes_[location.shard] - location.offset ||
+            bytes > fileSizes_[location.shard] - location.offset - relativeOffset ||
+            location.offset > static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max()) ||
+            relativeOffset > static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max()) - location.offset)
+            return false;
+        auto& in = *files_[location.shard];
+        in.clear();
+        in.seekg(static_cast<std::streamoff>(location.offset + relativeOffset), std::ios::beg);
+        if (!in) return false;
+        in.read(static_cast<char*>(destination), static_cast<std::streamsize>(bytes));
+        return static_cast<size_t>(in.gcount()) == bytes;
+    }
+
+    uint64_t size(const TensorLocation& location) const noexcept override {
+        return location.bytes;
+    }
+};
+
+// Adapter for Q11_GK/REAPSELF and the canonical ROM backend.  The backend
+// owns the representation-specific range logic; modelgenie only retains the
+// immutable logical location and requests bounded reads.
+class PhysicalBackendTensorProvider final : public TensorProvider {
+    std::shared_ptr<::Deep2::vwa::IPhysicalBackend> backend_;
+public:
+    explicit PhysicalBackendTensorProvider(
+        std::shared_ptr<::Deep2::vwa::IPhysicalBackend> backend)
+        : backend_(std::move(backend)) {}
+
+    bool read(const TensorLocation& location, uint64_t relativeOffset,
+              void* destination, size_t bytes) noexcept override {
+        if ((!destination && bytes) || !backend_ ||
+            relativeOffset > location.bytes || bytes > location.bytes - relativeOffset ||
+            relativeOffset > std::numeric_limits<uint64_t>::max() - location.offset)
+            return false;
+        return backend_->Read(location.shard, location.offset + relativeOffset,
+                              static_cast<uint64_t>(bytes), destination);
+    }
+
+    uint64_t size(const TensorLocation& location) const noexcept override {
+        return location.bytes;
+    }
+};
+
 struct TensorRec {
     std::string name;
     std::vector<uint64_t> dims;   // dims[0] == ggml ne[0] (innermost)
@@ -103,6 +203,17 @@ struct TensorRec {
     bool deep2_native = false;    // Deep2 handles this type natively; bypass GGML tensor construction
     bool has_dequant = false;     // ggml can dequantise this type
     bool gpu_quant_capable = false;  // Q4_K / Q6_K: GPU dispatcher can consume raw bytes
+    TensorStorageMode storage = TensorStorageMode::ResidentMapped;
+    TensorLocation location{};
+    std::shared_ptr<TensorProvider> provider;
+
+    bool readRange(uint64_t relativeOffset, void* destination, size_t length) const noexcept {
+        if (relativeOffset > bytes || length > bytes - relativeOffset) return false;
+        if (storage == TensorStorageMode::ResidentMapped)
+            return length == 0 || (data && destination &&
+                (std::memcpy(destination, data + relativeOffset, length), true));
+        return provider && provider->read(location, relativeOffset, destination, length);
+    }
 };
 
 // ---------------------------------------------------------------------------

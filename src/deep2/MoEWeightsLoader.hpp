@@ -30,6 +30,9 @@
 
 namespace Deep2 {
 
+namespace vwa { struct IPhysicalBackend; }
+class ElasticResidencyManager;
+
 // Use types from GGUFLoader.hpp
 
 // Projection type for MoE experts
@@ -95,6 +98,17 @@ public:
     // Open a GGUF file and parse the tensor index
     bool Open(const char* ggufPath);
     void Close();
+
+    // Bind the canonical ROM/package physical source. The loader does not
+    // own this object; Deep2Engine keeps it alive for the residency lifetime.
+    // When set, expert slice reads use IPhysicalBackend::Read rather than
+    // reopening or reading the original GGUF directly.
+    void SetPhysicalBackend(vwa::IPhysicalBackend* backend) noexcept {
+        physicalBackend_ = backend;
+    }
+    void SetResidencyManager(ElasticResidencyManager* manager) noexcept {
+        residencyManager_ = manager;
+    }
     
     bool IsOpen() const;
     
@@ -177,6 +191,8 @@ private:
     uint64_t dataOffset_ = 0;
     std::unique_ptr<ReapSelf::PackageReader> packageReader_;
     bool packageMode_ = false;
+    vwa::IPhysicalBackend* physicalBackend_ = nullptr;
+    ElasticResidencyManager* residencyManager_ = nullptr;
     
     // All tensors from GGUF
     std::vector<TensorInfo> allTensors_;
@@ -207,6 +223,10 @@ private:
     bool OpenFile(const char* path);
     void CloseFile();
     bool ReadAt(uint64_t offset, void* buffer, size_t size);
+    bool ReadProjectionRange(const ExpertProjectionInfo& info,
+                             int expertIndex,
+                             uint64_t relativeOffset,
+                             void* buffer, size_t size);
     
     // Parse GGUF header and tensor index
     bool ParseIndex();

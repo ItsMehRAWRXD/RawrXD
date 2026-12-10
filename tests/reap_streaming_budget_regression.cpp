@@ -1,0 +1,41 @@
+#include "reap/ReapStreamingPipeline.hpp"
+#include <array>
+#include <iostream>
+int main(){
+ using namespace RawrXD::Reap;
+ std::array<uint8_t,12> data{1,1,1,1,2,2,2,2,3,3,3,3};
+ SliceTensorDesc desc{"experts",{4,3},12};
+ StreamingPipeline p(8,4);p.Register(0,desc,data.data());
+ const uint8_t* out=nullptr;
+ if(!p.Acquire(0,0,&out)||out[0]!=1)return 1;
+ if(!p.Acquire(0,1,&out)||out[0]!=2)return 2;
+ if(!p.Acquire(0,0,&out)||p.Hits()!=1)return 3;
+ if(!p.Acquire(0,2,&out)||out[0]!=3||p.ResidencyUsed()!=8)return 4;
+ if(!p.Acquire(0,1,&out)||out[0]!=2||p.Misses()!=4)return 5;
+ p.SetSelection(1);
+ if(p.ResidencyUsed()!=0||!p.Acquire(0,0,&out)||p.Misses()!=5)return 6;
+ if(p.Acquire(0,99,&out)||out!=nullptr)return 7;
+ if(p.Acquire(0,0,nullptr))return 8;
+ ExpertSliceLayout layout;std::string error;
+ if(ComputeExpertSliceLayout(desc.dims,12,{0,0},layout,error))return 9;
+ if(ComputeExpertSliceLayout(desc.dims,0,{0},layout,error))return 10;
+ if(!ComputeExpertSliceLayout(desc.dims,12,{0,2},layout,error)||layout.totalBytes!=8)return 11;
+ size_t reads=0;
+ if(!p.RegisterReader(0,desc,[&](uint64_t offset,uint8_t* dst,size_t bytes){
+     if(bytes!=4||offset>data.size()||bytes>data.size()-offset)return false;
+     std::memcpy(dst,data.data()+offset,bytes);++reads;return true;
+ }))return 12;
+ if(!p.Acquire(0,2,&out)||out[0]!=3||reads!=1)return 13;
+ if(!p.Acquire(0,2,&out)||reads!=1)return 14;
+ ExpertProvider provider;
+ if(!provider.RegisterReader(0,desc,[&](uint64_t offset,uint8_t* dst,size_t bytes){
+     if(bytes!=4||offset>data.size()||bytes>data.size()-offset)return false;
+     std::memcpy(dst,data.data()+offset,bytes);return true;
+ }))return 15;
+ size_t seen=0;bool correct=true;
+ if(!provider.ForEachRetained(0,{0,2},4,[&](uint32_t expert,const uint8_t* bytes,uint64_t n){
+     correct=correct&&n==4&&bytes[0]==expert+1;++seen;
+ })||!correct||seen!=2)return 16;
+ if(provider.ForEachRetained(0,{0},3,[](auto,auto,auto){}))return 17;
+ std::cout<<"REAP_STREAMING_REGRESSION=PASS\n";return 0;
+}

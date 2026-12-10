@@ -22,7 +22,7 @@ struct Inventory {
 
 // Loads the GGUF (including its shard set via GGUFLoader) and records MoE
 // expert tensor bytes. Does not modify the source files.
-bool CollectInventory(const std::string& path, Deep2::GGUFLoader& loader,
+bool CollectInventory(const std::string& path, ::Deep2::GGUFLoader& loader,
                       Inventory& out, std::string& error);
 
 } // namespace RawrXD::Reap

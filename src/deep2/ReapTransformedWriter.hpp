@@ -1,4 +1,18 @@
 #pragma once
+#include <unordered_set>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+#include <algorithm>
+#include <numeric>
+#include <array>
+#include <chrono>
+#include <exception>
+#include <functional>
+#include <limits>
 // ============================================================================
 // ReapTransformedWriter.hpp — Bounded, two-pass TRANSFORMED GGUF writer.
 //
@@ -132,6 +146,7 @@ struct TransformResult {
     bool mixedPrecision = false;   // output contains >1 tensor precision
     uint32_t outputFileType = 0;   // general.file_type written (0 if unchanged)
     std::vector<TransformRecord> records;
+    uint64_t peakPayloadScratchBytes = 0;
 };
 
 // ---- A04-01: canonical physical layout plan (shared by optimizer and writer) ----
@@ -163,6 +178,7 @@ inline LayoutPlan planLayout(const std::vector<SrcTensor>& srcT,
                              uint64_t dataStart, uint64_t alignment) {
     LayoutPlan L;
     L.alignment = alignment; L.dataStart = dataStart; L.prefixBytes = dataStart;
+    if (!alignment || (alignment & (alignment-1))) { L.error="invalid layout alignment"; return L; }
     if (dstTypes.size() != srcT.size()) { L.error = "dstTypes size mismatch"; return L; }
     uint64_t cursor = 0;
     for (size_t i = 0; i < srcT.size(); ++i) {
@@ -176,6 +192,7 @@ inline LayoutPlan planLayout(const std::vector<SrcTensor>& srcT,
         if (off < cursor) { L.error = "offset overflow: " + srcT[i].name; return L; }
         lt.padBefore = off - cursor;
         lt.dstRelOffset = off;
+        if (dsz > UINT64_MAX-off) { L.error="aligned layout overflow"; return L; }
         cursor = off + dsz;
         L.payloadBytes += dsz; L.paddingBytes += lt.padBefore;
         L.tensors.push_back(std::move(lt));
@@ -214,11 +231,13 @@ inline bool skipValue(uint32_t type, const uint8_t*& p, const uint8_t* end, int 
 // Parse the source GGUF prefix. Fills tensors (file order), dataStart, alignment.
 inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors,
                         uint64_t& dataStart, uint64_t& alignment, std::string& err,
-                        uint64_t& prefixBytes) {
+                        uint64_t& prefixBytes, uint64_t metadataBudget = 64ull*1024*1024) {
     std::ifstream in(path, std::ios::binary);
     if (!in) { err = "cannot open source: " + path; return false; }
     in.seekg(0, std::ios::end);
-    const uint64_t fileSize = (uint64_t)in.tellg();
+    const auto endPos = in.tellg();
+    if (endPos < 0) { err = "source size unavailable"; return false; }
+    const uint64_t fileSize = (uint64_t)endPos;
     in.seekg(0, std::ios::beg);
 
     std::vector<uint8_t> buf;
@@ -235,33 +254,47 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
     // Read the rest of the prefix incrementally: we need metadata + directory.
     // Upper bound: read whole prefix up to a sane cap (metadata is small vs data).
     in.seekg(0, std::ios::beg);
-    buf.resize((size_t)std::min<uint64_t>(fileSize, 64ull*1024ull*1024ull));
+    if (metadataBudget < 24 || metadataBudget > std::numeric_limits<size_t>::max() || metadataBudget > uint64_t(std::numeric_limits<std::streamsize>::max())) { err="invalid metadata budget"; return false; }
+    buf.resize((size_t)std::min<uint64_t>(fileSize, metadataBudget));
     in.read((char*)buf.data(), (std::streamsize)buf.size());
     const size_t got = (size_t)in.gcount();
+    if (got < 24) { err = "short prefix"; return false; }
     const uint8_t* p = buf.data();
     const uint8_t* end = buf.data() + got;
     p += 24; // header
 
+    alignment = 32;
+    bool alignmentSeen = false;
     // Skip metadata.
     for (uint64_t i = 0; i < metaCount; ++i) {
         if ((size_t)(end-p) < 8) { err="truncated metadata key"; return false; }
         uint64_t klen = rdU64(p); p += 8;
         if (klen > (uint64_t)(end-p)) { err="truncated metadata key bytes"; return false; }
+        const std::string key(reinterpret_cast<const char*>(p), static_cast<size_t>(klen));
         p += (size_t)klen;
         if ((size_t)(end-p) < 4) { err="truncated metadata type"; return false; }
         uint32_t type = rdU32(p); p += 4;
+        if (key == "general.alignment") {
+            if (alignmentSeen || type != 4 || end-p < 4) { err="invalid alignment metadata"; return false; }
+            alignmentSeen = true;
+            alignment = rdU32(p);
+            if (!alignment || (alignment & (alignment-1))) { err="invalid alignment"; return false; }
+        }
         if (!skipValue(type, p, end, 0)) { err="truncated metadata value"; return false; }
     }
     const uint64_t tensorDirStart = (uint64_t)(p - buf.data());
 
     // Parse tensor descriptors.
     tensors.clear();
+    if (tensorCount > uint64_t(end-p)/32) { err="tensor count exceeds prefix"; return false; }
     tensors.reserve((size_t)tensorCount);
+    std::unordered_set<std::string> names;
     for (uint64_t i = 0; i < tensorCount; ++i) {
         if ((size_t)(end-p) < 8) { err="truncated tensor name"; return false; }
         uint64_t nlen = rdU64(p); p += 8;
         if (nlen > (uint64_t)(end-p)) { err="truncated tensor name bytes"; return false; }
         SrcTensor t; t.name.assign((const char*)p, (size_t)nlen); p += (size_t)nlen;
+        if (t.name.empty() || !names.insert(t.name).second) { err="empty or duplicate tensor name"; return false; }
         if ((size_t)(end-p) < 4) { err="truncated tensor dims"; return false; }
         uint32_t nd = rdU32(p); p += 4;
         if (nd == 0 || nd > 8) { err="bad tensor dim count"; return false; }
@@ -284,10 +317,22 @@ inline bool parseSource(const std::string& path, std::vector<SrcTensor>& tensors
 
     // alignment: read general.alignment from metadata is complex here; default 32
     // (loader default). Source data start must equal alignUp(tableEnd, alignment).
-    alignment = 32;
+    if (tableEnd > UINT64_MAX-(alignment-1)) { err="alignment overflow"; return false; }
     dataStart = alignUp(tableEnd, alignment);
     // Cross-check with file size sanity.
     if (dataStart > fileSize) { err = "data start beyond file"; return false; }
+    for (const auto& t : tensors) {
+        if (t.relOffset % alignment || t.relOffset > fileSize-dataStart ||
+            t.sizeBytes > fileSize-dataStart-t.relOffset) { err="invalid tensor payload range: "+t.name; return false; }
+    }
+    std::vector<std::pair<uint64_t,uint64_t>> ranges;
+    ranges.reserve(tensors.size());
+    for (const auto& t : tensors) ranges.emplace_back(t.relOffset,t.relOffset+t.sizeBytes);
+    std::sort(ranges.begin(),ranges.end());
+    for (size_t i=1;i<ranges.size();++i) {
+        if (ranges[i].first < ranges[i-1].second) { err="overlapping tensor payloads"; return false; }
+    }
+    if (dataStart > metadataBudget) { err="prefix exceeds metadata budget"; return false; }
     prefixBytes = dataStart;
     (void)tensorDirStart;
     return true;
@@ -305,6 +350,12 @@ struct TransformOptions {
     // general conversion, or authorized lossy requant); precision expansion is
     // rejected unless authorizeRequant is set. Unlisted tensors use the profile.
     std::unordered_map<std::string, uint32_t> typeOverrides;
+    // Optional exact tensor-relative reader; caller binds it to the same source identity.
+    std::function<bool(const std::string&, uint64_t, uint8_t*, size_t)> tensorReader;
+    uint64_t metadataBudget = 64ull*1024*1024;
+    uint64_t payloadScratchBudget = 1ull<<20;
+    // Optional provider catalog validation; caller must retain immutable provider ownership.
+    std::function<bool(const std::string&, const std::vector<SrcTensor>&)> validateProviderCatalog;
 };
 
 inline TransformResult writeTransformedTo(const std::string& src, const std::string& dst,
@@ -313,7 +364,10 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     std::vector<SrcTensor> srcT;
     uint64_t align=32, srcDataStart=0, prefix=0;
     std::string err;
-    if (!parseSource(src, srcT, srcDataStart, align, err, prefix)) { R.error = err; return R; }
+    if (!parseSource(src, srcT, srcDataStart, align, err, prefix, opts.metadataBudget)) { R.error = err; return R; }
+    if (opts.validateProviderCatalog && (!opts.tensorReader || !opts.validateProviderCatalog(src,srcT))) {
+        R.error="provider catalog identity mismatch"; return R;
+    }
     R.srcDataStart = srcDataStart; R.prefixBytes = prefix;
 
     // Pass 1: choose per-tensor target types (policy + validated overrides).
@@ -336,6 +390,12 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             }
             if (!ok) { R.error = "invalid/unsupported override for " + t.name; return R; }
             want = ovWant;
+        }
+        const auto conversion=ReapQuant::classifyConv(t.type,want);
+        if (conversion==ReapQuant::ConvClass::UNSUPPORTED ||
+            (!opts.authorizeRequant && (conversion==ReapQuant::ConvClass::LOSSY_REQUANT ||
+             conversion==ReapQuant::ConvClass::PRECISION_EXPANSION))) {
+            R.error="unauthorized or unsupported profile conversion: "+t.name; return R;
         }
         dstTypes[i] = want;
     }
@@ -371,6 +431,13 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     // Mixed precision if we both transformed and copied tensors of differing type.
     R.mixedPrecision = (R.transformedTensors > 0 && R.copiedTensors > 0);
 
+    // Admit the actual planned output size before opening the destination.
+    std::error_code capacityError;
+    const auto parent = std::filesystem::absolute(std::filesystem::path(dst)).parent_path();
+    const auto capacity = std::filesystem::space(parent, capacityError);
+    if (capacityError || capacity.available < R.totalPhysicalBytes) {
+        R.error = "insufficient or unknown disk capacity for planned output"; return R;
+    }
     // Open streams.
     std::ifstream in(src, std::ios::binary);
     if (!in) { R.error = "cannot open source for streaming"; return R; }
@@ -390,18 +457,19 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     // Compute directory start from the records' original layout:
     // Re-parse to get tensorDirStart.
     {
-        std::ifstream in2(src, std::ios::binary);
-        std::vector<uint8_t> b2((size_t)std::min<uint64_t>(srcDataStart, 512ull*1024ull*1024ull));
-        in2.read((char*)b2.data(), (std::streamsize)b2.size());
-        const uint8_t* q = b2.data(); const uint8_t* e2 = b2.data() + in2.gcount();
+        const auto& b2 = pfx;
+        if (b2.size() < 24) { R.error="short metadata prefix"; return R; }
+        const uint8_t* q = b2.data(); const uint8_t* e2 = b2.data() + b2.size();
         q += 24; const uint64_t mc = rdU64(b2.data()+16);
         uint64_t ftValueOff = 0; uint32_t ftType = 0; bool ftFound = false;
         for (uint64_t i=0;i<mc;++i){
+            if (e2-q < 8) { R.error="short metadata key length"; return R; }
             uint64_t kl=rdU64(q); q+=8;
+            if (kl > uint64_t(e2-q) || uint64_t(e2-q)-kl < 4) { R.error="short metadata key/type"; return R; }
             std::string key((const char*)q,(size_t)kl); q+=(size_t)kl;
             uint32_t ty=rdU32(q); q+=4;
             if (key=="general.file_type") { ftValueOff=(uint64_t)(q-b2.data()); ftType=ty; ftFound=true; }
-            skipValue(ty,q,e2,0);
+            if (!skipValue(ty,q,e2,0)) { R.error="invalid metadata value"; return R; }
         }
         const uint64_t dirStart = (uint64_t)(q - b2.data());
         // Build new directory.
@@ -414,7 +482,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             wrU32(b4, rec.dstType); dir.insert(dir.end(),b4,b4+4);
             uint8_t b8[8]; wrU64(b8, rec.dstRelOffset); dir.insert(dir.end(),b8,b8+8);
         }
-        if (dirStart + dir.size() > pfx.size()) { R.error="directory splice overflow"; return R; }
+        if (dirStart > pfx.size() || dir.size() > pfx.size()-dirStart) { R.error="directory splice overflow"; return R; }
         std::memcpy(pfx.data()+dirStart, dir.data(), dir.size());
         // U02-B: mixed-precision output has no single standard file_type; use the
         // documented GUESSED convention (1024) so loaders re-derive from tensors.
@@ -426,6 +494,8 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     out.write((char*)pfx.data(), (std::streamsize)pfx.size());
     if (!out) { R.error = "prefix write failed"; return R; }
 
+    std::vector<uint8_t>().swap(pfx);
+    if (!opts.payloadScratchBudget) { R.error="zero payload scratch budget"; return R; }
     // Pass 2: stream tensor payloads (honoring aligned destination offsets).
     in.clear(); in.seekg(0, std::ios::beg);
     uint64_t outPos = R.dstDataStart;
@@ -433,18 +503,44 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
         // Pad to the planned aligned destination offset (absolute).
         const uint64_t target = R.dstDataStart + rec.dstRelOffset;
         if (target > outPos) {
-            std::vector<uint8_t> pad((size_t)(target - outPos), 0);
-            out.write((char*)pad.data(), (std::streamsize)pad.size());
+            const size_t padSize=static_cast<size_t>(std::min<uint64_t>({target-outPos,4096,opts.payloadScratchBudget}));
+            std::vector<uint8_t> pad(padSize,0);
+            R.peakPayloadScratchBytes=std::max<uint64_t>(R.peakPayloadScratchBytes,padSize);
+            for(uint64_t left=target-outPos;left;) {
+                auto n=std::min<uint64_t>(left,padSize);
+                out.write(reinterpret_cast<const char*>(pad.data()),static_cast<std::streamsize>(n));
+                if(!out){R.error="padding write failed";return R;} left-=n;
+            }
             outPos = target;
         }
-        in.seekg((std::streamoff)(srcDataStart + rec.srcRelOffset));
+        uint64_t consumed = 0;
+        auto readPayload = [&](uint8_t* dstBytes, uint64_t count) -> bool {
+            if (!dstBytes || !count || consumed > rec.srcBytes ||
+                count > rec.srcBytes - consumed ||
+                count > std::numeric_limits<size_t>::max() ||
+                count > uint64_t(std::numeric_limits<std::streamsize>::max())) return false;
+            if (opts.tensorReader) {
+                if (!opts.tensorReader(rec.name, consumed, dstBytes, static_cast<size_t>(count))) return false;
+            } else {
+                const auto maxOff = uint64_t(std::numeric_limits<std::streamoff>::max());
+                if (srcDataStart > maxOff || rec.srcRelOffset > maxOff-srcDataStart ||
+                    consumed > maxOff-srcDataStart-rec.srcRelOffset) return false;
+                in.clear();
+                in.seekg(static_cast<std::streamoff>(srcDataStart+rec.srcRelOffset+consumed));
+                if (!in) return false;
+                in.read(reinterpret_cast<char*>(dstBytes), static_cast<std::streamsize>(count));
+                if (in.gcount() != static_cast<std::streamsize>(count)) return false;
+            }
+            consumed += count;
+            return true;
+        };
         if (rec.op == "COPY_EXACT") {
             uint64_t left = rec.srcBytes;
-            std::vector<uint8_t> chunk(1u<<20);
+            std::vector<uint8_t> chunk(static_cast<size_t>(std::min<uint64_t>({left,1u<<20,opts.payloadScratchBudget})));
+            R.peakPayloadScratchBytes=std::max<uint64_t>(R.peakPayloadScratchBytes,chunk.size());
             while (left) {
                 size_t want = (size_t)std::min<uint64_t>(left, chunk.size());
-                in.read((char*)chunk.data(), (std::streamsize)want);
-                if (in.gcount() != (std::streamsize)want) { R.error = "short tensor read: " + rec.name; return R; }
+                if (!readPayload(chunk.data(), want)) { R.error = "short tensor read: " + rec.name; return R; }
                 out.write((char*)chunk.data(), (std::streamsize)want);
                 left -= want;
             }
@@ -454,10 +550,12 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             const uint64_t blocksPerRow = contig / 256;
             uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
             const uint64_t totalBlocks = blocksPerRow * rows;
+            constexpr uint64_t blockScratch=sizeof(ReapQuant::Q4Block)+sizeof(ReapQuant::Q2Block);
+            if(blockScratch>opts.payloadScratchBudget){R.error="Q4/Q2 scratch budget insufficient";return R;}
+            R.peakPayloadScratchBytes=std::max(R.peakPayloadScratchBytes,blockScratch);
             ReapQuant::Q4Block srcBlk; ReapQuant::Q2Block dstBlk; ReapQuant::Error e;
             for (uint64_t b = 0; b < totalBlocks; ++b) {
-                in.read((char*)srcBlk.data(), ReapQuant::Q4Bytes);
-                if (in.gcount() != (std::streamsize)ReapQuant::Q4Bytes) { R.error = "short Q4_K block: " + rec.name; return R; }
+                if (!readPayload(srcBlk.data(), ReapQuant::Q4Bytes)) { R.error = "short Q4_K block: " + rec.name; return R; }
                 if (!ReapQuant::Convert(srcBlk, dstBlk, e)) { R.error = "encode failed: " + rec.name; return R; }
                 out.write((char*)dstBlk.data(), ReapQuant::Q2Bytes);
             }
@@ -467,46 +565,50 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
             // Bounded streaming: read source in element-bounded chunks, convert via
             // ReapGeneralEncoder, write packed output. Never materializes the whole
             // tensor in f32 (work buffer bounded by workElems).
-            const uint64_t contig = (uint64_t)rec.shape[0];
-            uint64_t rows = 1; for (size_t d=1; d<rec.shape.size(); ++d) rows *= (uint64_t)rec.shape[d];
-            const uint64_t nElems = contig * rows;
-            // Source element size / block.
-            uint32_t sBs = 1, dBs = 1;
-            if (rec.srcType != kTypeF32) { const auto* st = ggml_get_type_traits((enum ggml_type)rec.srcType); sBs = st?(uint32_t)st->blck_size:1; }
-            if (rec.dstType != kTypeF32) { const auto* dt = ggml_get_type_traits((enum ggml_type)rec.dstType); dBs = dt?(uint32_t)dt->blck_size:1; }
-            uint64_t chunk = 4096;
-            if (sBs > 1) chunk = ((chunk + sBs - 1)/sBs)*sBs;
-            if (dBs > 1) chunk = ((chunk + dBs - 1)/dBs)*dBs;
-            std::vector<float> f32(chunk);
+            size_t sBs=0,sBytes=0,dBs=0,dBytes=0;
+            if(!typeGeometry(rec.srcType,sBs,sBytes)||!typeGeometry(rec.dstType,dBs,dBytes)||
+               rec.srcBytes%sBytes||rec.dstBytes%dBytes||rec.srcBytes/sBytes>UINT64_MAX/sBs){
+                R.error="invalid conversion geometry";return R;
+            }
+            const uint64_t nElems=rec.srcBytes/sBytes*sBs;
+            if(nElems%dBs||nElems/dBs!=rec.dstBytes/dBytes){R.error="conversion element mismatch";return R;}
+            const uint64_t unit=std::lcm(sBs,dBs);
+            const uint64_t perUnit=unit/sBs*sBytes+unit*sizeof(float)+unit/dBs*dBytes;
+            const uint64_t overhead=2*dBytes+4096;
+            if(opts.payloadScratchBudget<overhead||!perUnit||
+               (opts.payloadScratchBudget-overhead)/perUnit==0){R.error="conversion scratch budget insufficient";return R;}
+            const uint64_t chunk=unit*std::min<uint64_t>({std::max<uint64_t>(1,4096/unit),
+                (opts.payloadScratchBudget-overhead)/perUnit,nElems/unit});
+            if(!chunk){R.error="empty conversion chunk";return R;}
+            R.peakPayloadScratchBytes=std::max(R.peakPayloadScratchBytes,chunk/unit*perUnit+overhead);
+            std::vector<float> f32(static_cast<size_t>(chunk));
             uint64_t done = 0, outWritten = 0;
             while (done < nElems) {
                 uint64_t n = (nElems - done < chunk) ? (nElems - done) : chunk;
                 // Read source chunk (packed) into a byte buffer.
-                const auto* sTr = (rec.srcType==kTypeF32)?nullptr:ggml_get_type_traits((enum ggml_type)rec.srcType);
-                uint64_t srcChunkBytes = (rec.srcType==kTypeF32) ? n*sizeof(float)
-                                     : (n/(uint64_t)sBs)*(uint64_t)sTr->type_size;
+                uint64_t srcChunkBytes = n/sBs*sBytes;
                 std::vector<uint8_t> sbuf((size_t)srcChunkBytes);
-                in.read((char*)sbuf.data(), (std::streamsize)srcChunkBytes);
-                if (in.gcount() != (std::streamsize)srcChunkBytes) { R.error = "short general-convert source: " + rec.name; return R; }
+                if (!readPayload(sbuf.data(), srcChunkBytes)) { R.error = "short general-convert source: " + rec.name; return R; }
                 // Decode to f32.
                 std::string derr;
                 if (!ReapQuant::decodeToF32(rec.srcType, sbuf.data(), srcChunkBytes, n, f32.data(), chunk, derr)) {
                     R.error = "general decode failed (" + rec.name + "): " + derr; return R;
                 }
                 // Encode to dst (bounded temp).
-                const auto* dTr = (rec.dstType==kTypeF32)?nullptr:ggml_get_type_traits((enum ggml_type)rec.dstType);
-                uint64_t cap = (n/(uint64_t)dBs + 2)*(uint64_t)(dTr?dTr->type_size:sizeof(float)) + 4096;
+                uint64_t cap = n/dBs*dBytes+overhead;
                 std::vector<uint8_t> dbuf((size_t)cap);
                 uint64_t w = 0; std::string eerr;
                 if (!ReapQuant::encodeFromF32(rec.dstType, f32.data(), n, dbuf.data(), cap, w, eerr)) {
                     R.error = "general encode failed (" + rec.name + "): " + eerr; return R;
                 }
+                if(w>cap||w!=n/dBs*dBytes||outWritten>rec.dstBytes||w>rec.dstBytes-outWritten){R.error="encoder byte count mismatch";return R;}
                 out.write((char*)dbuf.data(), (std::streamsize)w);
                 outWritten += w; done += n;
             }
             if (outWritten != rec.dstBytes) { R.error = "general-convert byte mismatch: " + rec.name; return R; }
             outPos += rec.dstBytes;
         }
+        if (consumed != rec.srcBytes || !out) { R.error = "payload coverage or write failure: " + rec.name; return R; }
     }
     out.flush(); out.close();
     if (!out) { R.error = "output flush/close failed"; return R; }
@@ -514,6 +616,7 @@ inline TransformResult writeTransformedTo(const std::string& src, const std::str
     // Actual byte counts.
     { std::ifstream f(src, std::ios::binary|std::ios::ate); R.sourceBytes = (uint64_t)f.tellg(); }
     { std::ifstream f(dst, std::ios::binary|std::ios::ate); R.outputBytes = (uint64_t)f.tellg(); }
+    if (R.outputBytes != R.totalPhysicalBytes) { R.error = "physical output size mismatch"; return R; }
     R.success = true;
     R.outputPath = dst;
     return R;
@@ -534,39 +637,63 @@ inline TransformResult writeTransformed(const std::string& src, const std::strin
     if (!fs::exists(sp, ec)) { R.error = "source does not exist: " + sp.string(); return R; }
     if (fs::exists(dp, ec) && fs::equivalent(sp, dp, ec)) { R.error = "source and destination alias (same file/hardlink)"; return R; }
     if (fs::exists(dp, ec) && !opts.overwrite) { R.error = "destination exists (use overwrite policy)"; return R; }
-    // Disk capacity: require output estimate + margin.
-    const uint64_t srcSize = (uint64_t)fs::file_size(sp, ec);
-    const fs::path tmp = dp;
-    const uint64_t avail = (uint64_t)fs::space(dp.parent_path(), ec).available;
-    if (avail < srcSize / 2) { R.error = "insufficient disk capacity for output"; return R; }
+    const auto sourceSize=fs::file_size(sp,ec);
+    if(ec){R.error="source size unavailable";return R;}
+    const auto sourceTime=fs::last_write_time(sp,ec);
+    if(ec){R.error="source timestamp unavailable";return R;}
+    // Claim a private staging directory using exclusive directory creation.
     static std::atomic<uint64_t> ctr{0};
-    const fs::path tmpPath = fs::path(dp.string() + ".tmp." + std::to_string(++ctr));
+    fs::path staging;
+    for (unsigned attempt=0;attempt<32;++attempt) {
+        const auto tick=std::chrono::steady_clock::now().time_since_epoch().count();
+        auto candidate=dp.parent_path()/(".reap-stage-"+std::to_string(tick)+"-"+std::to_string(++ctr));
+        ec.clear();
+        if (fs::create_directory(candidate,ec)) { staging=std::move(candidate); break; }
+        if (ec) { R.error="cannot create staging directory: "+ec.message(); return R; }
+    }
+    if (staging.empty()) { R.error="cannot claim staging directory"; return R; }
+    struct StageGuard {
+        fs::path path;
+        ~StageGuard() { std::error_code ignored; fs::remove(path/"payload.gguf",ignored); fs::remove(path,ignored); }
+    } guard{staging};
+    const fs::path tmpPath=staging/"payload.gguf";
     std::error_code rmec;
-    fs::remove(tmpPath, rmec);
-
-    TransformResult T = writeTransformedTo(sp.string(), tmpPath.string(), profile, opts);
-    if (!T.success) { fs::remove(tmpPath, rmec); R.error = T.error; return R; }
+    TransformResult T;
+    try { T=writeTransformedTo(sp.string(),tmpPath.string(),profile,opts); }
+    catch (const std::exception& e) { R.error=std::string("transform exception: ")+e.what(); return R; }
+    catch (...) { R.error="unknown transform exception"; return R; }
+    if (!T.success) { R.error=T.error; return R; }
     // Independent structural validation of the temp output.
     {
         std::vector<SrcTensor> vt; uint64_t vds=0, va=0, vp=0; std::string verr;
-        if (!parseSource(tmpPath.string(), vt, vds, va, verr, vp) || vt.size()!=T.totalTensors) {
+        if (!parseSource(tmpPath.string(), vt, vds, va, verr, vp, opts.metadataBudget) || vt.size()!=T.totalTensors) {
             fs::remove(tmpPath, rmec); R.error = "temp output structural validation failed: " + verr; return R;
         }
+        if(vds!=T.dstDataStart){R.error="staged data start mismatch";return R;}
+        for(size_t i=0;i<vt.size();++i){
+            const auto& v=vt[i]; const auto& expected=T.records[i];
+            if(v.name!=expected.name||v.shape!=expected.shape||v.type!=expected.dstType||
+               v.sizeBytes!=expected.dstBytes||v.relOffset!=expected.dstRelOffset){
+                R.error="staged descriptor mismatch: "+expected.name;return R;
+            }
+        }
     }
-    // Publish atomically: move existing dst aside, rename temp->dst, then drop backup.
-    fs::path backup;
-    if (fs::exists(dp, ec)) {
-        backup = fs::path(dp.string() + ".bak." + std::to_string(++ctr));
-        fs::rename(dp, backup, ec);
-        if (ec) { fs::remove(tmpPath, rmec); R.error = "cannot move existing destination aside: " + ec.message(); return R; }
+    const auto finalSize=fs::file_size(sp,ec);
+    if(ec||finalSize!=sourceSize){R.error="source size changed during transform";return R;}
+    const auto finalTime=fs::last_write_time(sp,ec);
+    if(ec||finalTime!=sourceTime){R.error="source timestamp changed during transform";return R;}
+    // Publish without moving the existing destination out of the way.
+#ifdef _WIN32
+    const DWORD flags = MOVEFILE_WRITE_THROUGH |
+        (opts.overwrite ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!::MoveFileExW(tmpPath.c_str(), dp.c_str(), flags)) {
+        R.error = "publication failed: " + std::to_string(::GetLastError()); return R;
     }
-    fs::rename(tmpPath, dp, ec);
-    if (ec) {
-        if (!backup.empty()) fs::rename(backup, dp, rmec); // restore
-        fs::remove(tmpPath, rmec);
-        R.error = "atomic publish failed: " + ec.message(); return R;
-    }
-    if (!backup.empty()) fs::remove(backup, rmec);
+#else
+    if (opts.overwrite) fs::rename(tmpPath, dp, ec);
+    else fs::create_hard_link(tmpPath, dp, ec);
+    if (ec) { R.error = "publication failed: " + ec.message(); return R; }
+#endif
     T.outputPath = dp.string();
     return T;
 }
