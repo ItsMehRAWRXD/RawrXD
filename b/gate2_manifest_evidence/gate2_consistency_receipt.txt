@@ -1,0 +1,10 @@
+﻿=== Gate 2: manifest consistency (2026-11-22T11:20:15.4741780-05:00) ===
+C1 quant_parity_cert           PASS (exit 0, RESULT: RESULT: PASS)
+C2 rawr capabilities           PASS (exit 0, tools=11, revision=ce07e4102478e8f078241e3295794f1f56be7786)
+C3 manifest revision == HEAD   PASS (ce07e4102478e8f078241e3295794f1f56be7786)
+C4 primitive sets agree        PASS (10 primitives)
+C5 binding statuses agree      PASS (no contradictions)
+C6 verified quants backed     PASS (verified=[Q8_K,Q4_K,Q6_K], kquant_dot_parity exit 0)
+C7 cited parity evidence      PASS (3 artifacts exist and record PASS)
+
+GATE2_RESULT: PASS
