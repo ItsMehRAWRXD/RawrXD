@@ -1,0 +1,16 @@
+name: Deep2 service shared-engine lifecycle contract
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/Deep2InferenceService.cpp'
+      - 'tests/closure_wave/test_deep2_service_lifecycle_contract.py'
+      - '.github/workflows/deep2-service-lifecycle-contract.yml'
+  workflow_dispatch:
+jobs:
+  lifecycle-source-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check lock and activity invariants
+        run: python3 -m unittest discover -s tests/closure_wave -p test_deep2_service_lifecycle_contract.py -v
