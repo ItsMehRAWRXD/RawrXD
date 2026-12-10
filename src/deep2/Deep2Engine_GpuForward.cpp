@@ -374,6 +374,14 @@ bool Deep2Engine::forwardLayerGpuResident(
         const auto status = elasticResidency_->AcquireRange(req, lease);
         if (status != ElasticResidencyManager::AcquireStatus::Ready ||
             !lease.ready || !lease.cpuPtr) return nullptr;
+        struct ScopedHostLease {
+            ElasticResidencyManager* owner = nullptr;
+            uint64_t id = 0;
+            ~ScopedHostLease() {
+                if (owner && id) (void)owner->ReleaseRange(id);
+            }
+            void dismiss() noexcept { owner = nullptr; id = 0; }
+        } leaseGuard{elasticResidency_.get(), lease.leaseId};
         storage.resize(wt.sizeBytes);
         std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
         if (gpuForwardTraceEnabled() && wt.name.find("blk.5.attn_") != std::string::npos) {
@@ -389,7 +397,8 @@ bool Deep2Engine::forwardLayerGpuResident(
                          sample > 2 ? storage[2] : 0, sample > 3 ? storage[3] : 0);
             std::fflush(stderr);
         }
-        elasticResidency_->ReleaseRange(lease.leaseId);
+        leaseGuard.dismiss();
+        (void)elasticResidency_->ReleaseRange(lease.leaseId);
         return storage.data();
     };
     // BOT12 DL01: device-native staging. Acquires StorageDomain::Device, then
@@ -2024,8 +2033,6 @@ bool Deep2Engine::forwardGpuContiguousRange(
     const char* fusedEnv = std::getenv("RAWRXD_GPU_FUSED");
     const bool forceUnfused = fusedEnv && fusedEnv[0] == '0' && fusedEnv[1] == '\0';
     const bool forceFused = fusedEnv && fusedEnv[0] == '1' && fusedEnv[1] == '\0';
-    const bool packageBacked =
-        dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()) != nullptr;
 
     // ── Canonical GPU capture hook (RAWRXD_SNAPSHOT_LAYERS=1) ────────────────
     // Reuses the shared rawrxd::deep2::snap writer (layer_snapshot.hpp); it does
@@ -2046,7 +2053,12 @@ bool Deep2Engine::forwardGpuContiguousRange(
     const bool captureRequested = s_snapLayers;
     const bool captureActive = captureRequested && capturePosition == 0 && hi >= lo;
     const char* capturePhase = m_inDecode ? "decode" : "prefill";
-    bool unfused = !forceFused && !(packageBacked && !forceUnfused);
+    // Native-only GGUF ranges are safe to fuse just like package-backed
+    // ranges.  The previous policy made ordinary GGUF execution unfused by
+    // default, even when every projection had a native device kernel.  Keep
+    // host-consumer ranges fenced below; RAWRXD_GPU_FUSED=0 remains the
+    // explicit diagnostic override.
+    bool unfused = forceUnfused;
     if (captureActive) unfused = true;  // authoritative per-layer completion
     // Z03-B: a caller-owned fused recording cannot host a BF16/MXFP4 host
     // MatVec, because that readback consumes a device arena whose producer
@@ -2426,9 +2438,7 @@ bool Deep2Engine::forwardGpuMultiMap(const float* hostIn, float* hostOut) {
         const char* fusedEnv = std::getenv("RAWRXD_GPU_FUSED");
         const bool forceUnfused = fusedEnv && fusedEnv[0] == '0' && fusedEnv[1] == '\0';
         const bool forceFused = fusedEnv && fusedEnv[0] == '1' && fusedEnv[1] == '\0';
-        const bool packageBacked =
-            dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()) != nullptr;
-        const bool fusedOptIn = forceFused || (packageBacked && !forceUnfused);
+        const bool fusedOptIn = forceFused || !forceUnfused;
         // Z03-B: evaluate the recording policy INDEPENDENTLY for this slot's
         // assigned layer range.  A slot whose projections resolve to the
         // host-mediated BF16/MXFP4 path requires owned per-layer completion

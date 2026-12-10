@@ -980,7 +980,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE
         # hand-rolled tools/build_deep2_parity_trace.bat compiles, so the
 # CMake target and the bat now share ONE definition of the build.
         src/deep2/generic_vulkan_matmul.cpp
-src/deep2/quant_dot_dispatch.cpp
+        src/deep2/quant_dot_dispatch.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -1052,6 +1053,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_fixtures.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/generic_vulkan_matmul.cpp
         src/deep2/quant_dot_dispatch.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
@@ -4135,6 +4137,32 @@ endforeach()
         )
 
 message(STATUS "deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)")
+
+# Production adapter target: keep the canonical Deep2 engine library as the
+# sole owner of engine translation units.  The fixture target above retains
+# its historical RuntimeGraph sources; this target avoids compiling those
+# same objects a second time when exercising ProductionCertifyAdapter.
+if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp")
+    add_executable(deep2_production_certify tools/deep2_gpu_certify.cpp)
+    add_dependencies(deep2_production_certify deep2_engine_lib)
+    target_include_directories(deep2_production_certify PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie)
+    target_link_libraries(deep2_production_certify PRIVATE deep2_engine_lib)
+    target_compile_definitions(deep2_production_certify PRIVATE
+        DEEP2_PRODUCTION_ONLY NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_features(deep2_production_certify PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(deep2_production_certify PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(deep2_production_certify PRIVATE -std=c++20 -fexceptions)
+    endif()
+    set_target_properties(deep2_production_certify PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/mars_vulkan_coexistence_test.cpp")
     add_executable(mars_vulkan_coexistence_test tools/mars_vulkan_coexistence_test.cpp)
@@ -7787,6 +7815,7 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
   if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/q5k_gpu_stress.cpp")
       add_executable(deep2_q5k_gpu_stress
           src/deep2/q5k_gpu_stress.cpp
+          src/deep2/MoEPlaceLiveCounters.cpp
           # DispatchGemvQuant shares the production VulkanCompute object,
           # which has real GenericVulkan router/expert references.
           src/deep2/generic_vulkan_matmul.cpp)

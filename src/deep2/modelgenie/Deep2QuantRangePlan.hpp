@@ -27,7 +27,9 @@ inline bool quantGeometry(uint32_t type, QuantGeom& g) noexcept {
         case 2:  g = {32, 18};   return true;   // Q4_0
         case 8:  g = {32, 34};   return true;   // Q8_0
         case 10: g = {256, 84};  return true;   // Q2_K
+        case 11: g = {256, 110}; return true;   // Q3_K
         case 12: g = {256, 144}; return true;   // Q4_K
+        case 13: g = {256, 176}; return true;   // Q5_K
         case 14: g = {256, 210}; return true;   // Q6_K
         case 30: g = {1, 2};     return true;   // BF16
         case 39: g = {32, 17};   return true;   // MXFP4 (packed)

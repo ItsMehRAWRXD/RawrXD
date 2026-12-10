@@ -36,7 +36,7 @@ public:
 
     // Teacher-forced prefill + per-position full logits (production path).
     // Returns false on any engine failure (fail closed; no CPU substitution).
-    bool captureLogits(const std::vector<int>& tokens,
+    bool captureLogits(const std::vector<uint32_t>& tokens,
                        std::vector<std::vector<float>>& outLogits) {
         if (tokens.empty()) return false;
         const size_t hidden = hiddenDim();
@@ -44,13 +44,20 @@ public:
         if (hidden == 0 || vocab == 0) return false;
         outLogits.clear();
         if (tokens.size() > 4096) return false;
-        for (size_t len = 1; len <= tokens.size(); ++len) {
-            engine_.resetInferenceState();
-            std::vector<float> h(hidden * len, 0.0f);
-            // Production prefill of the prefix [0..len); authoritative bit-exact path.
-            if (engine_.prefillSerial(tokens.data(), len, h.data()) != len) return false;
+        std::vector<int> tok(tokens.begin(), tokens.end());
+        // Keep one inference context and advance it once per teacher-forced
+        // token.  Re-prefilling prefixes [0..len) for every position made this
+        // diagnostic adapter O(N^2), repeatedly submitting the same layers and
+        // obscuring the production residency/fence behavior.  A one-token
+        // prefill advances the existing KV state and is mathematically the
+        // same teacher-forced sequence as the old prefix loop.
+        engine_.resetInferenceState();
+        std::vector<float> h(hidden, 0.0f);
+        for (size_t pos = 0; pos < tokens.size(); ++pos) {
+            if (engine_.prefillSerial(tok.data() + pos, 1, h.data()) != 1)
+                return false;
             std::vector<float> logits(vocab, 0.0f);
-            engine_.computeLogits(h.data() + (len - 1) * hidden, logits.data());
+            engine_.computeLogits(h.data(), logits.data());
             outLogits.push_back(std::move(logits));
         }
         return true;

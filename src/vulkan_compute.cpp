@@ -1231,7 +1231,10 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     }
     ++gpu_counters_.descriptor_pool_creates;
 
-    // pos, n_rot-style scalars: n_out, n_in, n_blocks, kind.
+    // quant_dot.comp consumes the legacy Q8-interleaved activation contract:
+    // {n_out,n_in,n_blocks,kind}.  Do not use the Deep2 qgemv ABI here: that
+    // shader consumes raw FP32 activations, while this API uploads the 273-float
+    // Q8_K staging representation.
     VkPushConstantRange pc{};
     pc.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     pc.offset = 0;
@@ -2271,6 +2274,7 @@ bool VulkanCompute::QueueQuantDot(const void* packed, size_t packed_bytes,
     e.q8 = nullptr;
     e.out = nullptr;
     e.q8_bytes = q8_bytes;
+    e.packed_bytes = packed_bytes;
     e.out_bytes = out_bytes;
     e.out_host = out;
     e.ds = quant_batch_sets_[quant_batch_entries_.size()];
@@ -2338,6 +2342,7 @@ bool VulkanCompute::QueueQuantDotDevice(const void* packed, size_t packed_bytes,
     e.q8 = nullptr;
     e.out = nullptr;
     e.q8_bytes = q8_bytes;
+    e.packed_bytes = packed_bytes;
     e.out_bytes = out_bytes;
     e.out_host = nullptr;
     e.out_device = out_device;
@@ -2570,9 +2575,10 @@ bool VulkanCompute::EndQuantDotBatch() {
         }
         vkUpdateDescriptorSets(device_, 3, writes, 0, nullptr);
         ++gpu_counters_.descriptor_reuses;
-        // Push constants: n_out, n_in, super-block count, kind.
+        const uint32_t pc[4] = { e.n_out, e.n_in, e.n_blocks,
+                                 static_cast<uint32_t>(e.kind) };
         vkCmdPushConstants(quant_cmd_, sh->second.layout, VK_SHADER_STAGE_COMPUTE_BIT,
-                           0, sizeof(uint32_t) * 4, &e.n_out);
+                           0, sizeof(pc), pc);
         vkCmdBindDescriptorSets(quant_cmd_, VK_PIPELINE_BIND_POINT_COMPUTE,
                                 sh->second.layout, 0, 1, &e.ds, 0, nullptr);
         const uint32_t tile_rows = QuantDotRowsPerWorkgroup();

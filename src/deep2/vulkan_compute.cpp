@@ -2931,6 +2931,47 @@ bool VulkanCompute::DispatchSsmSelectiveScanHost(std::vector<float>& st, const f
 bool VulkanCompute::uploadToBuffer(DeviceBuf& dst, const void* src, size_t bytes) {
     if (!dst || !src || !bytes || bytes > dst.size) return false;
 
+    // A host upload occurring while a fused layer is recording must join that
+    // command buffer.  Submitting a private transfer command here introduces a
+    // fence wait in the middle of the layer and, more importantly, breaks the
+    // ordering contract between the recorded producer and this upload.  Reuse
+    // the same completion-owned staging arena used by UploadDeviceLease(); it
+    // is reset only after EndFusedLayer observes the fused fence.
+    if (fused_) {
+        const size_t need = (bytes + 3u) / 4u * 4u;
+        if (stagingUsed_ + need > stagingCap_ || !stagingArena_) {
+            const size_t newCap = (stagingUsed_ + need + (1u << 22) + 3u) / 4u * 4u;
+            DeviceBuf nb{};
+            if (!createBuffer(newCap,
+                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, nb))
+                return false;
+            if (stagingArena_ && stagingUsed_) {
+                if (!recordCopy(fusedCmd_, stagingArena_, nb, stagingUsed_, 0, 0)) {
+                    destroyBuffer(nb);
+                    return false;
+                }
+                pendingDeviceBufferFrees_.push_back(std::move(stagingArena_));
+            }
+            stagingArena_ = nb;
+            stagingCap_ = newCap;
+        }
+
+        void* mapped = nullptr;
+        if (vkMapMemory(device_, stagingArena_.memory, stagingUsed_, need, 0,
+                        &mapped) != VK_SUCCESS)
+            return false;
+        std::memcpy(mapped, src, bytes);
+        vkUnmapMemory(device_, stagingArena_.memory);
+        if (!recordCopy(fusedCmd_, stagingArena_, dst, bytes, stagingUsed_, 0))
+            return false;
+        stagingUsed_ += need;
+        recordComputeBarrier(fusedCmd_);
+        return true;
+    }
+
     DeviceBuf* staging = nullptr;
     void* mapped = nullptr;
     if (!ensureMappedStaging(true, bytes, staging, mapped)) return false;
@@ -2956,6 +2997,48 @@ bool VulkanCompute::uploadToBufferRange(
     if(!dst||!src||!bytes||dstOffset>dst.size||
        bytes>dst.size-dstOffset)
         return false;
+
+    // Range uploads must obey the same fused-recording ownership contract as
+    // whole-buffer uploads.  The speculative KV mirror path uses this helper
+    // while a layer command buffer is open; submitting a private transfer here
+    // would force a fence wait in the middle of the layer and could reclaim
+    // staging memory before the fused command consumes it.
+    if (fused_) {
+        const size_t need = (bytes + 3u) / 4u * 4u;
+        if (stagingUsed_ + need > stagingCap_ || !stagingArena_) {
+            const size_t newCap = (stagingUsed_ + need + (1u << 22) + 3u) / 4u * 4u;
+            DeviceBuf nb{};
+            if (!createBuffer(newCap,
+                              VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, nb))
+                return false;
+            if (stagingArena_ && stagingUsed_) {
+                if (!recordCopy(fusedCmd_, stagingArena_, nb, stagingUsed_, 0, 0)) {
+                    destroyBuffer(nb);
+                    return false;
+                }
+                pendingDeviceBufferFrees_.push_back(std::move(stagingArena_));
+            }
+            stagingArena_ = nb;
+            stagingCap_ = newCap;
+        }
+
+        void* mapped = nullptr;
+        if (vkMapMemory(device_, stagingArena_.memory, stagingUsed_, need, 0,
+                        &mapped) != VK_SUCCESS)
+            return false;
+        std::memcpy(mapped, src, bytes);
+        vkUnmapMemory(device_, stagingArena_.memory);
+        if (!recordCopy(fusedCmd_, stagingArena_, dst, bytes,
+                        stagingUsed_, dstOffset))
+            return false;
+        stagingUsed_ += need;
+        recordComputeBarrier(fusedCmd_);
+        return true;
+    }
+
     DeviceBuf* staging=nullptr;
     void* mapped=nullptr;
     if(!ensureMappedStaging(true,bytes,staging,mapped)) return false;

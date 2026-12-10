@@ -1468,6 +1468,33 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
         q8_scratch.resize(n_blk * 273);
         BuildInterleavedQ8K(x.data(), n_in, q8_scratch.data());
         y.assign(n_out, 0.0f);
+        // Q5_K must use the canonical Deep2 packed dispatcher.  The legacy
+        // QuantDot path consumes the Q8-interleaved ABI but its Q5_K shader
+        // does not match the production Q5_K decoder.  This branch is before
+        // the queued/synchronous QuantDot paths because all Q5_K tensors with
+        // 256-aligned input dimensions enter this k-quant block.
+        if (!force_cpu_ && kind == 8 && w.data &&
+            n_in <= UINT32_MAX && n_out <= UINT32_MAX) {
+            auto& deepVk = ::Deep2::GetDeep2VulkanCompute();
+            if (deepVk.EnsureScratch(0, n_in) &&
+                deepVk.EnsureScratch(1, n_out)) {
+                auto& inBuf = deepVk.Scratch(0);
+                auto& outBuf = deepVk.Scratch(1);
+                if (deepVk.UploadVector(inBuf, x.data(), n_in) &&
+                    deepVk.DispatchGemvQuant(
+                        static_cast<int>(w.ggml_type), w.data, w.bytes,
+                        inBuf, outBuf, static_cast<uint32_t>(n_out),
+                        static_cast<uint32_t>(n_in),
+                        reinterpret_cast<uintptr_t>(w.data)) &&
+                    deepVk.DownloadVector(outBuf, y.data(), n_out)) {
+                    ++gpu_calls_;
+                    trace_dispatch_backend_ = "deep2-vulkan-q5k";
+                    trace_dispatch_forced_ = false;
+                    trace_dispatch_fallback_.clear();
+                    return true;
+                }
+            }
+        }
         // NCRO: cache the diagnostic-gate env lookups (were per-linear getenv,
         // hundreds/token). Thread-safe one-time init.
         static const bool quantTrace = std::getenv("QUANT_TRACE") != nullptr;
@@ -1577,20 +1604,6 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
     if (n_in > 0 && n_out > 0) {
         const int kind = QuantKindOf(w.ggml_type);
         if (kind >= 0) {
-            // The legacy QuantDot Q5_K path is numerically divergent on real
-            // model rows even though the canonical GenericVulkan adapter
-            // passes the isolated Q5_K oracle. Route the demonstrated format
-            // through that production adapter before legacy dispatch.
-            if (!force_cpu_ && kind == 8 && w.data &&
-                GenericVulkan::MatVec(BlockVkFor(w.name), w.ggml_type,
-                                      w.data, w.bytes, n_out, n_in,
-                                      x.data(), y.data())) {
-                ++gpu_calls_;
-                trace_dispatch_backend_ = "generic-vulkan-q5k";
-                trace_dispatch_forced_ = false;
-                trace_dispatch_fallback_.clear();
-                return true;
-            }
             const size_t lb_min = (kind >= 2) ? 32u : 256u;   // block granularity
             if (n_in % lb_min == 0) {
                 const size_t row_bytes = QuantRowBytes(kind, n_in);

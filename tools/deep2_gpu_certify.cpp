@@ -33,7 +33,9 @@
 #include "ReapCpuCapture.hpp"
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
-#include "production_certify_adapter.hpp"  // QG20: production Deep2Engine certification path
+#ifdef DEEP2_PRODUCTION_ONLY
+#include "production_certify_adapter.hpp"  // canonical Deep2Engine certification path
+#endif
 
 using namespace RawrXD::Deep2;
 
@@ -156,18 +158,28 @@ bool ReadLogits(const std::string& path, std::vector<float>& values) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    std::atexit([] {
+        std::fprintf(stderr, "[CERT_EXIT] atexit_reached\n");
+        std::fflush(stderr);
+    });
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
 
     const auto started = std::chrono::steady_clock::now();
     std::string model, tokensArg = "1 185", dump = "gpu_certify", reference;
     bool cpuCapture = false, explicitDump = false, explicitTokens = false;
+#ifdef DEEP2_PRODUCTION_ONLY
+    bool production = false;
+#endif
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--model" && i + 1 < argc) model = argv[++i];
         else if (a == "--tokens" && i + 1 < argc) { tokensArg = argv[++i]; explicitTokens = true; }
         else if (a == "--dump" && i + 1 < argc) { dump = argv[++i]; explicitDump = true; }
         else if (a == "--cpu-capture") cpuCapture = true;
+#ifdef DEEP2_PRODUCTION_ONLY
+        else if (a == "--production") production = true;
+#endif
         else if (a == "--reference-dir" && i + 1 < argc) reference = argv[++i];
         else { std::printf("unknown arg %s\n", a.c_str()); return 1; }
     }
@@ -225,6 +237,37 @@ int main(int argc, char* argv[]) {
     for (auto t : tokens) std::printf(" %u", t);
     std::printf("\n");
 
+    // Explicit production-engine mode is compiled only into the dedicated
+    // deep2_production_certify target. The historical GPU certification target
+    // must retain one RuntimeGraph execution authority.
+#ifdef DEEP2_PRODUCTION_ONLY
+    if (production) {
+        rawrxd_certify::ProductionCertifyAdapter adapter;
+        if (!adapter.initialize())
+            return finish(1, "FAIL_PRODUCTION_INIT", "Deep2Engine initialize failed");
+        if (!adapter.loadModel(model))
+            return finish(1, "FAIL_PRODUCTION_LOAD", "Deep2Engine model load failed");
+        std::vector<std::vector<float>> logits;
+        if (!adapter.captureLogits(tokens, logits))
+            return finish(1, "FAIL_PRODUCTION_FORWARD", "ProductionCertifyAdapter capture failed");
+        size_t finite = 0, total = 0;
+        for (const auto& row : logits) {
+            total += row.size();
+            finite += FiniteCount(row);
+        }
+        receipt.execution_status = "PASS_PRODUCTION_ADAPTER";
+        receipt.certification_status = (total != 0 && finite == total)
+            ? "NATIVE_FINITE_LOGITS_ONLY" : "INCOMPLETE_NONFINITE_LOGITS";
+        std::printf("PRODUCTION_ADAPTER_ACTIVE=1\nPRODUCTION_POSITIONS=%zu\n"
+                    "PRODUCTION_LOGIT_VALUES=%zu\nPRODUCTION_FINITE_LOGITS=%zu\n",
+                    logits.size(), total, finite);
+        return finish((total != 0 && finite == total) ? 0 : 1,
+                      (total != 0 && finite == total) ? "PASS_PRODUCTION_ADAPTER" : "FAIL_PRODUCTION_LOGITS",
+                      "production path exercised; native finite-logit scope only");
+    }
+#endif
+
+#ifndef DEEP2_PRODUCTION_ONLY
     const Universal::IngestReport& rep = Universal::Ingest(model, false);
     if (!rep.ok) {
         if (cpuCapture) { std::fprintf(stderr, "BLOCKED_INGEST: %s\n", rep.error.c_str()); return 1; }
@@ -461,4 +504,7 @@ int main(int argc, char* argv[]) {
     receipt.certification_status = "FULL_MODEL_CERTIFIED";
     std::printf("VERDICT=PASS_FULL_MODEL\n");
     return finish(0, "PASS_FULL_MODEL", "full model executed with GPU-only path and independent reference parity");
+#else
+    return finish(1, "FAIL_PRODUCTION_ONLY", "--production is required for the production-only target");
+#endif
 }

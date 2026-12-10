@@ -397,7 +397,7 @@ private:
     // whether the pool is exhausted (lifecycle) or undersized (sizing).
     uint32_t quant_pool_max_sets_ = 0;
     static constexpr const char* kQuantDotShaderPath =
-        "F:\\rawrxd\\tools\\shaders\\quant_dot.spv";
+        "src/deep2/shaders/quant_dot.spv";
     static constexpr const char* kRoPEShaderPath =
         "F:\\rawrxd\\tools\\shaders\\rope_fixed.spv";
 
@@ -520,6 +520,7 @@ private:
         VkBuffer weight = nullptr;
         VkBuffer q8 = nullptr;      // device-side batch buffer (regions per entry)
         VkBuffer out = nullptr;     // ditto
+        size_t packed_bytes = 0;    // shader push-constant weightBytes
         size_t q8_bytes = 0;
         size_t out_bytes = 0;
         void* out_host = nullptr;   // caller's destination buffer

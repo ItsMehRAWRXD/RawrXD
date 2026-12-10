@@ -2019,6 +2019,13 @@ Deep2Engine::~Deep2Engine()
     for (auto& device : vulkanDevices_) {
         if (device && device->Backend()) device->Backend()->ClearNamedLeases();
     }
+    for (size_t i = 0; i < vulkanDevices_.size(); ++i) {
+        std::fprintf(stderr, "[LIFE] destroy vulkan device index=%zu begin\n", i);
+        std::fflush(stderr);
+        vulkanDevices_[i].reset();
+        std::fprintf(stderr, "[LIFE] destroy vulkan device index=%zu end\n", i);
+        std::fflush(stderr);
+    }
     vulkanDevices_.clear();
     vulkanCompute_.reset();
     vulkanInitialized_ = false;
@@ -2329,16 +2336,34 @@ bool Deep2Engine::initialize(const EngineConfig& cfg)
         printf("[Deep2Engine] HotPatcher initialized - The Bottle is ready\n");
     }
 
+    std::fprintf(stderr, "[PROD_INIT] before_quant_registry\n");
+    std::fflush(stderr);
     // Initialize QuantKernelRegistry (quantization dispatch table)
     Deep2::QuantKernelRegistry::Instance().Initialize();
+    std::fprintf(stderr, "[PROD_INIT] after_quant_registry\n");
+    std::fflush(stderr);
 
     // Initialize Deep2 Active Telemetry Controller
+    std::fprintf(stderr, "[PROD_INIT] before_telemetry\n");
+    std::fflush(stderr);
+    const BOOL heapBeforeTelemetry = HeapValidate(GetProcessHeap(), 0, nullptr);
+    std::fprintf(stderr, "[PROD_INIT] heap_before_telemetry=%d\n",
+                 heapBeforeTelemetry ? 1 : 0);
+    std::fflush(stderr);
     telemetryController_ = std::make_unique<Deep2TelemetryController>();
+    const BOOL heapAfterTelemetry = HeapValidate(GetProcessHeap(), 0, nullptr);
+    std::fprintf(stderr, "[PROD_INIT] heap_after_telemetry=%d\n",
+                 heapAfterTelemetry ? 1 : 0);
+    std::fflush(stderr);
     telemetryControllerEnabled_ = true;
     printf("[Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)\n");
 
     initialized = true;
+    std::fprintf(stderr, "[PROD_INIT] before_enhancements\n");
+    std::fflush(stderr);
     enableAllEnhancements();
+    std::fprintf(stderr, "[PROD_INIT] after_enhancements\n");
+    std::fflush(stderr);
     printf("[Deep2Engine] Initialization complete\n");
     return true;
 }
@@ -15838,8 +15863,15 @@ void Deep2Engine::enableAllEnhancements()
         const char* v = std::getenv("RAWR_REAP_CPU_ONLY");
         return v && v[0] == '1' && v[1] == '\0';
     }();
-    if (!reapCpuOnly && modelWeights.loaded && !vulkanInitialized_)
+    if (!reapCpuOnly && modelWeights.loaded && !vulkanInitialized_) {
+        std::fprintf(stderr, "[PROD_INIT] before_enable_vulkan loaded=1\n");
+        std::fflush(stderr);
         enableVulkan(true);
+        std::fprintf(stderr, "[PROD_INIT] after_enable_vulkan initialized=%d enabled=%d devices=%u\n",
+                     vulkanInitialized_ ? 1 : 0, vulkanEnabled_ ? 1 : 0,
+                     vulkanDeviceCount());
+        std::fflush(stderr);
+    }
     if (EnhanceWanted("elastic") && !vulkanEnabled_)
         enableElasticResidency(true);
     if (EnhanceWanted("cyclone"))
