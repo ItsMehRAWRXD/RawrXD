@@ -34,9 +34,10 @@ PUBLIC GenesisAcquireRawBuffer
 PUBLIC GenesisAim
 PUBLIC GenesisStep
 PUBLIC GenesisTraverseNeighbors
+PUBLIC StrLenZ
 
 .const
-MAX_DICT_SLOTS          EQU 512         ; Power-of-2 open-addressed hash table
+MAX_DICT_SLOTS          EQU 1024        ; Power-of-2 open-addressed hash table
 MAX_SPARSE_EDGES        EQU 2048        ; Sparse directed relationship edges
 FNV_OFFSET_BASIS        EQU 14695981039346656037
 FNV_PRIME               EQU 1099511628211
@@ -52,22 +53,22 @@ OFF_PRED_MISSES         EQU 48          ; QWORD: dead-end misses
 OFF_MODE_FLAGS          EQU 56          ; QWORD: 0=clean, 1=raw-acquired
 
 ; Dictionary Tables:
-OFF_HASH_SLOTS          EQU 64          ; 512 * 8B = 4,096 B (0 = empty slot)
-OFF_VOCAB_ENTRIES       EQU 4160        ; 512 * 32B = 16,384 B ([len:1B][chars:31B])
-OFF_EDGE_HEAD           EQU 20544       ; 512 * 2B  = 1,024 B (-1 = no outgoing edge)
+OFF_HASH_SLOTS          EQU 64          ; 1024 * 8B = 8,192 B (0 = empty slot)
+OFF_VOCAB_ENTRIES       EQU 8256        ; 1024 * 32B = 32,768 B ([len:1B][chars:31B])
+OFF_EDGE_HEAD           EQU 43072       ; 1024 * 2B  = 2,048 B (-1 = no outgoing edge)
 
 ; Sparse Edge Pool (2,048 * 12B = 24,576 B):
 ;   [+0] dst_id    (WORD: 0..511)
 ;   [+2] next_edge (WORD: index of next outgoing edge from same src, -1 = end)
 ;   [+4] weight    (DWORD: associative co-occurrence / semantic strength)
 ;   [+8] rel_type  (DWORD: 0=sequential, 1=skip2, 2=axiom)
-OFF_EDGE_POOL           EQU 21568
-STATE_ARENA_SIZE        EQU 49216       ; Aligned multiple of 64 bytes
+OFF_EDGE_POOL           EQU 43072
+STATE_ARENA_SIZE        EQU 67648       ; Aligned multiple of 64 bytes
 
 .code
 
 ; ============================================================================
-; [Milestone 05] GenesisSize() -> RAX = 49216
+; [Milestone 05] GenesisSize() -> RAX = 67648
 ; ============================================================================
 GenesisSize PROC FRAME
     .endprolog
@@ -92,6 +93,7 @@ GenesisInit PROC FRAME
     rep     stosq                   ; Zero entire arena
 
     sub     rdi, STATE_ARENA_SIZE   ; rdi = state base again
+    mov     r8, rdi                   ; r8 = saved state base (volatile, no save needed)
     mov     QWORD PTR [rdi + OFF_LAST_WORD], -1   ; No cursor yet
 
     ; Initialize all edge head slots to -1 (0FFFFFFFFh)
@@ -101,7 +103,7 @@ GenesisInit PROC FRAME
     rep     stosd
 
     ; Anchor hardware RDTSC baseline for latency/lag compensation
-    mov     rdi, rcx                   ; rdi = state base
+    mov     rdi, r8                   ; rdi = state base (restored from saved copy)
     rdtsc
     shl     rdx, 32
     or      rax, rdx
@@ -164,6 +166,12 @@ GenesisDictLookup PROC FRAME
     .pushreg rbx
     push    rsi
     .pushreg rsi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
     test    rcx, rcx
@@ -177,6 +185,8 @@ GenesisDictLookup PROC FRAME
     mov     r8, 31
 @@len_ok:
     mov     rbx, rcx                 ; rbx = state base
+    mov     r12, rdx                 ; r12 = input string
+    mov     r13, r8                  ; r13 = input length
     mov     rcx, rdx                 ; rcx = str ptr
     mov     rdx, r8                  ; rdx = len
     call    ComputeHash              ; RAX = 64-bit hash
@@ -192,7 +202,17 @@ GenesisDictLookup PROC FRAME
     test    rdx, rdx
     jz      @@not_found              ; Empty slot -> definitely absent
     cmp     rdx, rax
-    je      @@found_slot
+    jne     @@lookup_next
+    mov     rcx, rbx
+    mov     rdx, rsi
+    mov     r8, r12
+    mov     r9, r13
+    mov     [rsp], rax
+    call    GenesisDictStringEquals
+    mov     rax, [rsp]
+    test    eax, eax
+    jnz     @@found_slot
+@@lookup_next:
 
     inc     esi
     and     esi, (MAX_DICT_SLOTS - 1)
@@ -201,16 +221,52 @@ GenesisDictLookup PROC FRAME
 
 @@found_slot:
     mov     eax, esi
+    add     rsp, 20h
+    pop     r13
+    pop     r12
     pop     rsi
     pop     rbx
     ret
 
 @@not_found:
     mov     rax, -1
+    add     rsp, 20h
+    pop     r13
+    pop     r12
     pop     rsi
     pop     rbx
     ret
 GenesisDictLookup ENDP
+
+; Exact string comparison for a hash candidate.
+; RCX=state, RDX=slot, R8=input, R9=length; EAX=1 iff exact match.
+GenesisDictStringEquals PROC FRAME
+    .endprolog
+    mov     r10, rdx
+    shl     r10, 5
+    lea     r10, [rcx + OFF_VOCAB_ENTRIES + r10]
+    cmp     byte ptr [r10], r9b
+    jne     @@neq
+    mov     rcx, r9
+    inc     r10
+    mov     r11, r8
+@@cmp_loop:
+    test    rcx, rcx
+    jz      @@eq
+    mov     al, byte ptr [r11]
+    cmp     al, byte ptr [r10]
+    jne     @@neq
+    inc     r11
+    inc     r10
+    dec     rcx
+    jmp     @@cmp_loop
+@@eq:
+    mov     eax, 1
+    ret
+@@neq:
+    xor     eax, eax
+    ret
+GenesisDictStringEquals ENDP
 
 ; ============================================================================
 ; [Milestone 10] GenesisDictIntern(RCX = state, RDX = const char* str, R8 = len)
@@ -226,6 +282,10 @@ GenesisDictIntern PROC FRAME
     .pushreg rdi
     push    r12
     .pushreg r12
+    push    r13
+    .pushreg r13
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
     test    rcx, rcx
@@ -241,6 +301,7 @@ GenesisDictIntern PROC FRAME
     mov     rbx, rcx                 ; rbx = state base
     mov     rsi, rdx                 ; rsi = str ptr
     mov     r12, r8                  ; r12 = len
+    mov     r13, r8                  ; r13 = len preserved for collision check
 
     mov     rcx, rsi
     mov     rdx, r12
@@ -255,7 +316,17 @@ GenesisDictIntern PROC FRAME
     jae     @@err
     mov     rdx, QWORD PTR [rbx + OFF_HASH_SLOTS + rdi*8]
     cmp     rdx, rax
-    je      @@already_exists         ; Hash match -> return existing ID
+    jne     @@intern_next
+    mov     rcx, rbx
+    mov     rdx, rdi
+    mov     r8, rsi
+    mov     r9, r13
+    mov     [rsp], rax
+    call    GenesisDictStringEquals
+    mov     rax, [rsp]
+    test    eax, eax
+    jnz     @@already_exists
+@@intern_next:
     test    rdx, rdx
     jz      @@insert_here            ; Empty slot -> insert here
 
@@ -283,6 +354,8 @@ GenesisDictIntern PROC FRAME
 
 @@already_exists:
     mov     eax, edi
+    add     rsp, 20h
+    pop     r13
     pop     r12
     pop     rdi
     pop     rsi
@@ -291,6 +364,8 @@ GenesisDictIntern PROC FRAME
 
 @@err:
     mov     rax, -1
+    add     rsp, 20h
+    pop     r13
     pop     r12
     pop     rdi
     pop     rsi
@@ -673,6 +748,24 @@ GenesisTraverseNeighbors PROC FRAME
     pop     rbx
     ret
 GenesisTraverseNeighbors ENDP
+
+; ----------------------------------------------------------------------------
+; StrLenZ — Compute null-terminated string length
+; RCX = ptr to null-terminated string
+; Returns: RAX = length in bytes (excluding null terminator)
+; Leaf function: no calls, preserves all non-volatile registers
+; ----------------------------------------------------------------------------
+StrLenZ PROC FRAME
+    .endprolog
+    xor     rax, rax
+@@lp:
+    cmp     BYTE PTR [rcx + rax], 0
+    je      @@done
+    inc     rax
+    jmp     @@lp
+@@done:
+    ret
+StrLenZ ENDP
 
 END
 END

@@ -20,7 +20,6 @@ EXTERNDEF UnmapViewOfFile:PROC
 EXTERNDEF CloseHandle:PROC
 EXTERNDEF VirtualAlloc:PROC
 EXTERNDEF VirtualFree:PROC
-EXTERNDEF PrintStdout:PROC
 
 ; ----------------------------------------------------------------------------
 ; Genesis Associative Core Imports (genesis_core.obj)
@@ -41,19 +40,9 @@ PUBLIC GenesisIdx_ReadKey
 PUBLIC GenesisIdx_ReadPayload
 PUBLIC GenesisIdx_EvictBeaconStep
 PUBLIC GenesisIdx_Fnv1a64
+PUBLIC g_GenesisState
 
 ; ----------------------------------------------------------------------------
-; Diagnostic strings (temporary, for CT01 bring-up)
-; ----------------------------------------------------------------------------
-.CONST
-szDiag_CreateFileW      BYTE "[DIAG] CreateFileW called", 13, 10, 0
-szDiag_CreateFileW_OK   BYTE "[DIAG] CreateFileW OK", 13, 10, 0
-szDiag_GetFileSizeEx_OK BYTE "[DIAG] GetFileSizeEx OK", 13, 10, 0
-szDiag_CreateFileMap_OK BYTE "[DIAG] CreateFileMappingW OK", 13, 10, 0
-szDiag_MapView_OK       BYTE "[DIAG] MapViewOfFile OK", 13, 10, 0
-szDiag_VirtualAlloc_OK  BYTE "[DIAG] VirtualAlloc OK", 13, 10, 0
-szDiag_OpenMapped_Done  BYTE "[DIAG] GenesisIdx_OpenMapped done", 13, 10, 0
-
 ; ----------------------------------------------------------------------------
 ; Win32 Constants
 ; ----------------------------------------------------------------------------
@@ -103,6 +92,10 @@ DGST_INDEX_STATE STRUCT 16
 DGST_INDEX_STATE ENDS
 .ERRNZ (SIZEOF DGST_INDEX_STATE - 64)
 
+.DATA?
+ALIGN 8
+g_GenesisState QWORD ?                 ; legacy private storage; no active caller uses it
+
 .CODE
 
 ; ==============================================================================
@@ -151,8 +144,10 @@ GenesisIdx_OpenMapped PROC FRAME
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 40h                        ; 64 bytes (multiple of 16)
-    .allocstack 40h
+    push    r12
+    .pushreg r12
+    sub     rsp, 38h                    ; 4 pushes + 38h = 8 mod 16 alignment
+    .allocstack 38h
     .endprolog
 
     test    rcx, rcx
@@ -205,11 +200,6 @@ GenesisIdx_OpenMapped PROC FRAME
     inc     edi
     mov     [rbx + DGST_INDEX_STATE.capacity], edi
 
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_CreateFileW
-    call    PrintStdout
-    mov     rbx, [rsp + 38h]              ; Restore pState
-
     mov     rcx, rsi
     mov     edx, GENERIC_READ
     mov     r8d, FILE_SHARE_READ
@@ -219,10 +209,6 @@ GenesisIdx_OpenMapped PROC FRAME
     mov     qword ptr [rsp + 30h], 0
     call    CreateFileW
     mov     r12, rax                      ; Save handle (non-volatile)
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_CreateFileW_OK
-    call    PrintStdout
-    mov     rbx, [rsp + 38h]              ; Restore pState
     cmp     r12, INVALID_HANDLE_VALUE
     je      @@fail_early
     test    r12, r12
@@ -233,10 +219,6 @@ GenesisIdx_OpenMapped PROC FRAME
     mov     rcx, r12
     lea     rdx, [rbx + DGST_INDEX_STATE.cbFile]
     call    GetFileSizeEx
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_GetFileSizeEx_OK
-    call    PrintStdout
-    mov     rbx, [rsp + 38h]              ; Restore pState
     test    eax, eax
     jz      @@fail_cleanup
 
@@ -252,10 +234,6 @@ GenesisIdx_OpenMapped PROC FRAME
     mov     dword ptr [rsp + 20h], 0
     mov     qword ptr [rsp + 28h], 0
     call    CreateFileMappingW
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_CreateFileMap_OK
-    call    PrintStdout
-    mov     rbx, [rsp + 38h]              ; Restore pState
     test    rax, rax
     jz      @@fail_cleanup
     mov     [rbx + DGST_INDEX_STATE.hMapping], rax
@@ -267,10 +245,6 @@ GenesisIdx_OpenMapped PROC FRAME
     xor     r9d, r9d
     mov     qword ptr [rsp + 20h], 0
     call    MapViewOfFile
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_MapView_OK
-    call    PrintStdout
-    mov     rbx, [rsp + 38h]              ; Restore pState
     test    rax, rax
     jz      @@fail_cleanup
     mov     [rbx + DGST_INDEX_STATE.pView], rax
@@ -284,17 +258,12 @@ GenesisIdx_OpenMapped PROC FRAME
     mov     r8d, MEM_COMMIT OR MEM_RESERVE
     mov     r9d, PAGE_READWRITE
     call    VirtualAlloc
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_VirtualAlloc_OK
-    call    PrintStdout
-    mov     rbx, [rsp + 38h]              ; Restore pState
     test    rax, rax
     jz      @@fail_cleanup
     mov     [rbx + DGST_INDEX_STATE.pBuckets], rax
 
-    mov     [rsp + 38h], rbx              ; Save pState
-    lea     rbx, szDiag_OpenMapped_Done
-    call    PrintStdout
+    mov     eax, 1
+    jmp     @@exit
     mov     rbx, [rsp + 38h]              ; Restore pState
 
     mov     eax, 1
@@ -306,7 +275,8 @@ GenesisIdx_OpenMapped PROC FRAME
 @@fail_early:
     xor     eax, eax
 @@exit:
-    add     rsp, 40h
+    add     rsp, 38h                    ; Match prologue: 4 pushes + 38h
+    pop     r12
     pop     rdi
     pop     rsi
     pop     rbx
@@ -403,6 +373,7 @@ GenesisIdx_BuildFromConcepts PROC FRAME
     mov     rdi, [rbx + DGST_INDEX_STATE.pBuckets]
     test    rdi, rdi
     jz      @@zero_ret
+
     xor     r13, r13                          ; R13 = current byte offset in file
     mov     r14d, [rbx + DGST_INDEX_STATE.capacity]
     dec     r14d                              ; R14D = bucket mask (capacity - 1)
@@ -558,6 +529,7 @@ GenesisIdx_BuildFromConcepts PROC FRAME
     mov     word ptr [rcx + DGST_SPARSE_ENTRY.flags], 1   ; DGST_SLOT_ACTIVE
     mov     word ptr [rcx + DGST_SPARSE_ENTRY.heat], 1
     inc     dword ptr [rbx + DGST_INDEX_STATE.count]
+
     jmp     @@line_loop
 
 @@build_done:
@@ -601,8 +573,8 @@ GenesisIdx_Lookup PROC FRAME
     .pushreg r13
     push    r14
     .pushreg r14
-    sub     rsp, 28h
-    .allocstack 28h
+    sub     rsp, 30h                    ; 6 pushes + 30h = 8 mod 16 alignment
+    .allocstack 30h
     .endprolog
 
     test    rcx, rcx
@@ -705,7 +677,7 @@ GenesisIdx_Lookup PROC FRAME
     mov     rax, -1
 
 @@exit:
-    add     rsp, 28h
+    add     rsp, 30h                    ; Match prologue: 6 pushes + 30h
     pop     r14
     pop     r13
     pop     r12
@@ -724,6 +696,7 @@ GenesisIdx_Lookup ENDP
 ; RDX = const DGST_SPARSE_ENTRY* pEntry
 ; R8 = uint32_t* pOutConceptId (optional)
 ; R9 = uint32_t* pOutSynopsisId (optional)
+; [rsp+28h] = caller-owned Genesis core state
 ; Returns: EAX = 1 on success, 0 on failure
 ; ==============================================================================
 ALIGN 16
@@ -755,6 +728,9 @@ GenesisIdx_MaterializeRecord PROC FRAME
     mov     r12, rdx                          ; R12 = pEntry
     mov     r14, r8                           ; R14 = pOutConceptId
     mov     r15, r9                           ; R15 = pOutSynopsisId
+    mov     r13, [rsp + 3A0h]                 ; R13 = caller-owned Genesis state
+    test    r13, r13
+    jz      @@fail
     mov     rsi, [rbx + DGST_INDEX_STATE.pView]
     test    rsi, rsi
     jz      @@fail
@@ -776,7 +752,7 @@ GenesisIdx_MaterializeRecord PROC FRAME
     jbe     @@copy_key
     mov     edx, 255
 @@copy_key:
-    lea     rdi, [rsp + 30h]
+    lea     rdi, [rsp + 30h]                 ; pointer is computed before the two pushes
     push    rsi
     push    rcx
     mov     ecx, edx
@@ -785,22 +761,24 @@ GenesisIdx_MaterializeRecord PROC FRAME
     pop     rcx
     pop     rsi
 
-    ; Intern concept key via GenesisDictIntern(const char* szToken) -> EAX = symbolId
-    push    rcx
-    push    rdx
-    lea     rcx, [rsp + 40h]                  ; +30h + 10h from 2 pushes
+    ; Intern concept key: RCX=Genesis state, RDX=string, R8D=length.
+    mov     dword ptr [rsp + 304h], edx       ; preserve key length before loading RDX
+    mov     dword ptr [rsp + 314h], ecx       ; preserve full line length across call
+    mov     rcx, r13                         ; Genesis core state pointer
+    lea     rdx, [rsp + 30h]
+    mov     r8d, dword ptr [rsp + 304h]
     call    GenesisDictIntern
-    pop     rdx
-    pop     rcx
 
-    mov     r13d, eax                         ; R13D = conceptSymbolId
+    mov     dword ptr [rsp + 318h], eax       ; preserve concept ID without overlapping state pointer
     test    r14, r14
     jz      @@check_synopsis
-    mov     [r14], r13d
+    mov     [r14], eax
 
 @@check_synopsis:
     ; Check if record contains '|synopsis' after key_len
-    mov     eax, edx
+    mov     edx, dword ptr [rsp + 304h]       ; restore key length
+    mov     ecx, dword ptr [rsp + 314h]       ; restore full line length
+    mov     eax, edx                          ; EAX = key_len
     inc     eax                               ; Skip '|'
     cmp     eax, ecx
     jae     @@aim_only                        ; No synopsis payload; prime concept only
@@ -810,13 +788,19 @@ GenesisIdx_MaterializeRecord PROC FRAME
     jbe     @@copy_syn
     mov     ecx, 511
 @@copy_syn:
-    add     rsi, rax                          ; RSI = synopsis start
+    ; RSI still points at record start (popped above); advance past key + '|'
+    mov     DWORD PTR [rsp + 300h], eax       ; Save key_len + 1 in stack slot (R8 is volatile)
+    mov     r8d, DWORD PTR [rsp + 300h]       ; Load back into R8D for immediate use
+    add     rsi, r8                           ; RSI = synopsis start
+    mov     dword ptr [rsp + 310h], ecx       ; preserve synopsis length before rep movsb consumes RCX
     lea     rdi, [rsp + 130h]
     rep     movsb
     mov     byte ptr [rdi], 0
 
-    ; Intern synopsis via GenesisDictIntern
-    lea     rcx, [rsp + 130h]
+    ; Intern synopsis: RCX=Genesis state, RDX=string, R8D=synopsis length.
+    mov     rcx, r13                         ; Genesis core state pointer
+    lea     rdx, [rsp + 130h]
+    mov     r8d, dword ptr [rsp + 310h]
     call    GenesisDictIntern
     mov     edi, eax                          ; EDI = synopsisSymbolId
 
@@ -826,15 +810,17 @@ GenesisIdx_MaterializeRecord PROC FRAME
 
 @@add_edge:
     ; GenesisEdgeAdd(uint32_t srcId, uint32_t dstId, uint32_t weightQ16)
-    mov     ecx, r13d
-    mov     edx, edi
-    mov     r8d, 00010000h                    ; 1.0 in Q16.16 fixed point
+    mov     rcx, r13                         ; Genesis core state pointer
+    mov     edx, dword ptr [rsp + 318h]       ; source concept ID
+    mov     r8d, edi                          ; destination synopsis ID
+    mov     r9d, 00010000h                    ; 1.0 in Q16.16 fixed point
     call    GenesisEdgeAdd
 
 @@aim_only:
     ; GenesisAim(uint32_t targetSymbolId, uint32_t impulseQ16)
-    mov     ecx, r13d
-    mov     edx, 00010000h
+    mov     rcx, r13                         ; Genesis core state pointer
+    mov     edx, dword ptr [rsp + 318h]       ; target concept ID
+    mov     r8d, 00010000h                    ; impulse Q16.16
     call    GenesisAim
 
     mov     eax, 1
