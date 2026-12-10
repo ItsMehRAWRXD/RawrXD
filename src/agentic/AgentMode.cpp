@@ -292,12 +292,24 @@ bool PermissionGate::AllowsWithApproval(const rawrxd::tools::Tool& tool,
 std::string PermissionGate::ExplainDenial(const rawrxd::tools::Tool& tool) const {
     std::lock_guard<std::mutex> lock(m_mtx);
     ToolAuthority granted = ModeRegistry::Instance().AuthorityFor(m_mode, tool.name);
+    if (granted > m_ceiling) granted = m_ceiling;
     std::ostringstream oss;
     oss << "Tool '" << tool.name << "' denied in mode '" << AgentModeName(m_mode)
         << "' (granted: " << ToolAuthorityName(granted)
         << ", ceiling: " << ToolAuthorityName(m_ceiling) << ")";
-    if (granted == ToolAuthority::PlanFiles) {
+    if (granted == ToolAuthority::Denied) {
+        oss << "; mode authority denies this tool";
+    } else if (granted == ToolAuthority::ReadOnly &&
+               tool.risk != rawrxd::tools::Risk::ReadOnly) {
+        oss << "; mode is read-only for mutating tools";
+    } else if (granted == ToolAuthority::PlanFiles) {
         oss << "; writes allowed only under " << m_planDir;
+    } else if (tool.risk != rawrxd::tools::Risk::ReadOnly &&
+               granted >= ToolAuthority::Controlled) {
+        // Controlled/Full still require the approval callback — this is the
+        // usual cause of "granted: full, ceiling: full" denials on CLI.
+        oss << "; mutation approval missing "
+               "(--approve-mutations or RAWRXD_TOOLS_APPROVE_MUTATIONS=YES)";
     }
     return oss.str();
 }

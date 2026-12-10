@@ -18,10 +18,15 @@ public:
     ~Win32TerminalManager();
 
     bool start(ShellType shell);
+    bool startCommandLine(ShellType shell, const std::string& commandLine);
     void stop();
     DWORD pid() const;
     bool isRunning() const;
     void writeInput(const std::string& data);
+    // Close the parent side of stdin after a one-shot script has been
+    // submitted.  PowerShell's `-Command -` consumes the script at EOF;
+    // persistent interactive terminals do not call this.
+    void closeInput();
 
     // Callbacks
     std::function<void(const std::string&)> onOutput;
@@ -50,5 +55,7 @@ private:
     std::thread m_monitorThread;
 
     std::atomic<bool> m_running;
+    std::atomic<uint64_t> m_stdoutBytes{0};
+    std::atomic<uint64_t> m_stderrBytes{0};
     ShellType m_shellType;
 };
