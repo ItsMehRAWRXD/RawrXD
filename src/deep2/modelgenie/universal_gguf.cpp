@@ -6,11 +6,14 @@
 #include "universal_gguf.hpp"
 #include "../QuantTypeTable.hpp"
 #include "../GGUFLoader.hpp"
+#include "../vwa/PackagePhysicalBackend.hpp"
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <mutex>
 
 #include "ggml.h"
@@ -18,6 +21,97 @@
 namespace RawrXD { namespace Deep2 { namespace Universal {
 
 namespace {
+
+// The package stores tensor_offset in the original tensor_data coordinate
+// space.  PackagePhysicalBackend already translates that logical space to
+// bounded block reads; this adapter deliberately never exposes a resident
+// payload pointer.
+static Tokenizer g_tokenizer;
+
+class ReapSelfTensorProvider final : public TensorProvider {
+public:
+    explicit ReapSelfTensorProvider(
+        std::shared_ptr<::Deep2::vwa::PackagePhysicalBackend> backend)
+        : backend_(std::move(backend)) {}
+
+    bool read(const TensorLocation& location, uint64_t relativeOffset,
+              void* destination, size_t bytes) noexcept override {
+        if (!backend_ || !destination || bytes == 0 ||
+            relativeOffset > location.bytes ||
+            static_cast<uint64_t>(bytes) > location.bytes - relativeOffset)
+            return false;
+        const bool ok = backend_->Read(location.shard, location.offset + relativeOffset,
+                                       static_cast<uint64_t>(bytes), destination);
+        if (std::getenv("DEEP2_REAPSELF_PROVIDER_TRACE")) {
+            std::fprintf(stderr, "[REAPSELF_PROVIDER] shard=%u off=%llu rel=%llu bytes=%zu tensor=%llu ok=%d\n",
+                         location.shard, (unsigned long long)location.offset,
+                         (unsigned long long)relativeOffset, bytes,
+                         (unsigned long long)location.bytes, ok ? 1 : 0);
+            std::fflush(stderr);
+        }
+        return ok;
+    }
+
+    uint64_t size(const TensorLocation& location) const noexcept override {
+        return location.bytes;
+    }
+    const TensorProviderCaps& caps() const noexcept override {
+        static const TensorProviderCaps c{true, false, true, true, 0};
+        return c;
+    }
+    const char* name() const noexcept override { return "reapself-package"; }
+
+private:
+    std::shared_ptr<::Deep2::vwa::PackagePhysicalBackend> backend_;
+};
+
+static bool HasReapSelfMagic(const std::string& path) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    char magic[6]{};
+    const size_t n = std::fread(magic, 1, sizeof(magic), f);
+    std::fclose(f);
+    return n == sizeof(magic) && std::memcmp(magic, "REAPSC", 6) == 0;
+}
+
+static std::string JsonScalar(const nlohmann::json& v) {
+    if (v.is_string()) return v.get<std::string>();
+    if (v.is_boolean()) return v.get<bool>() ? "1" : "0";
+    if (v.is_number_integer()) return std::to_string(v.get<int64_t>());
+    if (v.is_number_unsigned()) return std::to_string(v.get<uint64_t>());
+    if (v.is_number_float()) return std::to_string(v.get<double>());
+    return {};
+}
+
+static bool ReadReapSelfTokenizer(const nlohmann::json& metadata) {
+    g_tokenizer = Tokenizer{};
+    auto it = metadata.find("tokenizer.ggml.tokens");
+    if (it != metadata.end() && it->is_array())
+        for (const auto& v : *it) if (v.is_string()) g_tokenizer.tokens.push_back(v.get<std::string>());
+    it = metadata.find("tokenizer.ggml.token_type");
+    if (it != metadata.end() && it->is_array())
+        for (const auto& v : *it) if (v.is_number_integer()) g_tokenizer.types.push_back(v.get<int32_t>());
+    it = metadata.find("tokenizer.ggml.merges");
+    if (it != metadata.end() && it->is_array())
+        for (const auto& v : *it) if (v.is_string()) g_tokenizer.merges.push_back(v.get<std::string>());
+    auto readTokenId = [&](const char* key, int32_t& out) {
+        auto value = metadata.find(key);
+        if (value == metadata.end()) return;
+        if (value->is_number_integer()) { out = value->get<int32_t>(); return; }
+        if (value->is_string()) {
+            char* end = nullptr;
+            const std::string text = value->get<std::string>();
+            const long parsed = std::strtol(text.c_str(), &end, 10);
+            if (end && *end == '\0' && end != text.c_str()) out = static_cast<int32_t>(parsed);
+        }
+    };
+    readTokenId("tokenizer.ggml.bos_token_id", g_tokenizer.bos_id);
+    readTokenId("tokenizer.ggml.eos_token_id", g_tokenizer.eos_id);
+    it = metadata.find("tokenizer.chat_template");
+    if (it != metadata.end() && it->is_string()) g_tokenizer.chat_template = it->get<std::string>();
+    g_tokenizer.ok = !g_tokenizer.tokens.empty();
+    return g_tokenizer.ok;
+}
 // ---------------------------------------------------------------------------
 // SHA-256 (FIPS 180-4), self-contained. Used only to fingerprint the model so a
 // run can be audited after the fact.
@@ -202,7 +296,6 @@ std::string Sha256FilesImpl(const std::vector<std::string>& paths) {
     return s.hex();
 }
 
-Tokenizer g_tokenizer;
 Provenance g_prov;
 
 
@@ -1547,8 +1640,10 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
     // memory, which crashes the first kernel that tries to read a weight.
     static Reader* g_reader = nullptr;
     static std::shared_ptr<::Deep2::GGUFLoader> g_sharded_loader;
+    static std::shared_ptr<::Deep2::vwa::PackagePhysicalBackend> g_package_backend;
     if (g_reader) { g_reader->Close(); delete g_reader; g_reader = nullptr; }
     g_sharded_loader.reset();
+    g_package_backend.reset();
     std::map<std::string, std::string> meta;
     uint64_t tensor_count = 0, kv_count = 0;
     uint64_t source_bytes = 0;
@@ -1557,7 +1652,81 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
     const bool canonical_shards =
         ParseCanonicalShardPath(path, shard_prefix, shard_index, shard_count);
     const bool isSharded = canonical_shards;
-    if (isSharded) {
+    const bool isReapSelf = HasReapSelfMagic(path);
+    nlohmann::json reap_metadata;
+    if (isReapSelf) {
+        g_package_backend = std::make_shared<::Deep2::vwa::PackagePhysicalBackend>();
+        std::string package_error;
+        if (!g_package_backend->Open(path, package_error)) {
+            g_last.error = "REAPSELF package open failed: " + package_error;
+            return g_last;
+        }
+        try {
+            reap_metadata = nlohmann::json::parse(g_package_backend->reader().metadataJson());
+            if (reap_metadata.value("format", std::string{}) != "REAP-ROM" ||
+                !reap_metadata.contains("metadata") || !reap_metadata["metadata"].is_object() ||
+                !reap_metadata.contains("tensors") || !reap_metadata["tensors"].is_array()) {
+                g_last.error = "REAPSELF metadata is not a tensor manifest";
+                return g_last;
+            }
+            for (auto it = reap_metadata["metadata"].begin();
+                 it != reap_metadata["metadata"].end(); ++it) {
+                const std::string scalar = JsonScalar(it.value());
+                if (!scalar.empty()) meta[it.key()] = scalar;
+            }
+            const std::string arch = reap_metadata.value("architecture", std::string{});
+            if (!arch.empty()) meta["general.architecture"] = arch;
+            for (const auto& item : reap_metadata["tensors"]) {
+                TensorRec t;
+                t.name = item.value("name", std::string{});
+                t.gguf_type = item.value("type", 0u);
+                t.ggml_type = static_cast<ggml_type>(t.gguf_type);
+                // Keep the canonical GGUF tensor-data-relative coordinate in
+                // rel_offset, while the provider location uses the package's
+                // logical source-file offset.  Consumers that compare tensor
+                // descriptors must see the same coordinates as mapped GGUF.
+                const uint64_t packageOffset = item.value("offset", uint64_t{0});
+                t.rel_offset = item.value("tensor_offset", packageOffset);
+                t.bytes = static_cast<size_t>(item.value("bytes", uint64_t{0}));
+                t.block = item.value("block", -1);
+                if (item.contains("dimensions") && item["dimensions"].is_array())
+                    for (const auto& d : item["dimensions"])
+                        if (d.is_number_unsigned() || d.is_number_integer())
+                            t.dims.push_back(d.get<uint64_t>());
+                const uint32_t shard = item.value("shard", 0u);
+                if (t.name.empty() || t.bytes == 0 || t.dims.empty() ||
+                    t.rel_offset > std::numeric_limits<uint64_t>::max() - t.bytes) {
+                    g_last.error = "REAPSELF tensor descriptor invalid: " + t.name;
+                    g_last.tensors.clear();
+                    return g_last;
+                }
+                t.data = nullptr;
+                t.storage = TensorStorageMode::ProviderBacked;
+                t.location = TensorLocation{shard, packageOffset, static_cast<uint64_t>(t.bytes)};
+                t.provider = std::make_shared<ReapSelfTensorProvider>(g_package_backend);
+                if (!t.providerBacked()) {
+                    g_last.error = "REAPSELF provider binding failed: " + t.name;
+                    return g_last;
+                }
+                g_last.tensors.push_back(std::move(t));
+            }
+            if (g_last.tensors.empty()) {
+                g_last.error = "REAPSELF contains no tensors";
+                return g_last;
+            }
+            g_last.provider_owner = g_last.tensors.front().provider;
+            tensor_count = g_last.tensors.size();
+            g_last.shard_count = 1;
+            g_last.mapped_bytes = 0;
+            source_bytes = 0;
+            g_last.spec.architecture = arch;
+            ReadReapSelfTokenizer(reap_metadata["metadata"]);
+            trace("reapself-provider-ready");
+        } catch (const std::exception& ex) {
+            g_last.error = std::string("REAPSELF metadata parse failed: ") + ex.what();
+            return g_last;
+        }
+    } else if (isSharded) {
         // The legacy Reader maps one GGUF only.  A canonical split model must
         // be loaded through the shared no-copy loader so every descriptor and
         // payload pointer comes from its owning shard.  Keeping the loader in
@@ -1659,7 +1828,7 @@ const IngestReport& Ingest(const std::string& path, bool want_weights) {
     trace("provenance-ready");
 
     // Tokenizer + the model's own identity, read from metadata.
-    ReadTokenizerAndIdentity(path, g_last.spec);
+    if (!isReapSelf) ReadTokenizerAndIdentity(path, g_last.spec);
     trace("tokenizer-ready");
 
     // Some models (phi3, gemma3, ...) do not declare <arch>.vocab_size. The

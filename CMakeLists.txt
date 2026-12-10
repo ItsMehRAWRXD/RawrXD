@@ -985,6 +985,7 @@ src/deep2/quant_dot_dispatch.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/vulkan_compute.cpp
         src/vulkan_compute_attn.cpp
         src/vulkan_compute_attn.cpp
@@ -1318,6 +1319,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_certify.cpp" AND EXISTS "${CMAKE_
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         # The executor's stateful GDN path uses the Deep2 VulkanCompute
         # implementation (separate from the legacy quant-dot wrapper below).
         # Keep both translation units: quant_dot_dispatch.cpp intentionally
@@ -4347,6 +4349,39 @@ else()
     message(STATUS "deep2_gpu_decode_roofline EXCLUDED: deep2_engine_lib not available or test source/Vulkan SDK unavailable")
 endif()
 
+# Diagnostic teacher-forced runtime dispatch.  This is the existing
+# production capture entry point; keep it as a first-class target so the
+# positional logit contract can be exercised from the recovered build.
+if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_runtime_dispatch.cpp" AND Vulkan_FOUND)
+    add_executable(deep2_runtime_dispatch
+        tools/deep2_runtime_dispatch.cpp)
+    target_sources(deep2_runtime_dispatch PRIVATE
+        src/deep2/runtime_graph_executor.cpp
+        src/deep2/modelgenie/universal_gguf.cpp)
+    target_include_directories(deep2_runtime_dispatch PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/deep2/modelgenie
+        ${_rawrxd_vk_sdk_inc})
+    target_link_libraries(deep2_runtime_dispatch PRIVATE
+        deep2_engine_lib
+        ggml_interface
+        Vulkan::Vulkan)
+    target_compile_features(deep2_runtime_dispatch PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(deep2_runtime_dispatch PRIVATE /EHsc /std:c++20)
+    else()
+        target_compile_options(deep2_runtime_dispatch PRIVATE -std=c++20 -fexceptions)
+    endif()
+    target_compile_definitions(deep2_runtime_dispatch PRIVATE
+        NOMINMAX _CRT_SECURE_NO_WARNINGS
+        DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders")
+    set_target_properties(deep2_runtime_dispatch PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
 # Gate 10 diagnostic — uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
@@ -6911,6 +6946,22 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/tensor_residency_budget_test.cpp")
              COMMAND rawr-tensor-residency-budget-test)
 endif()
 
+# Recovery parity gate: expose the existing production tensor comparator as a
+# real Release target instead of leaving it source-only.
+if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tests/reapself_source_equivalence.cpp")
+    add_executable(reapself_source_equivalence
+        tests/reapself_source_equivalence.cpp)
+    target_include_directories(reapself_source_equivalence PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include)
+    target_compile_features(reapself_source_equivalence PRIVATE cxx_std_17)
+    target_link_libraries(reapself_source_equivalence PRIVATE deep2_engine_lib)
+    if(MSVC)
+        target_compile_options(reapself_source_equivalence PRIVATE /EHsc /W4)
+    else()
+        target_compile_options(reapself_source_equivalence PRIVATE -Wall -Wextra)
+    endif()
+endif()
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
@@ -7961,4 +8012,35 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
         target_compile_options(physical_backend_tensor_provider PRIVATE -std=c++20 -fexceptions)
     endif()
     add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
+endif()
+
+# TR186 production Vulkan MatVec fixtures. These deliberately call the same
+# GenericVulkan adapter used by Deep2; they are not a standalone shader demo.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_vulkan_matvec_fixtures.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND
+   Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+    add_executable(deep2_vulkan_matvec_fixtures
+        tools/deep2_vulkan_matvec_fixtures.cpp
+        src/deep2/generic_vulkan_matmul.cpp)
+    target_include_directories(deep2_vulkan_matvec_fixtures PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/include
+        ${_rawrxd_vk_sdk_inc})
+    if(TARGET ggml_interface)
+        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE ggml_interface)
+    endif()
+    if(TARGET ggml-vulkan)
+        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE ggml-vulkan)
+    endif()
+    if(TARGET Vulkan::Vulkan)
+        target_link_libraries(deep2_vulkan_matvec_fixtures PRIVATE Vulkan::Vulkan)
+    endif()
+    if(MSVC)
+        target_compile_options(deep2_vulkan_matvec_fixtures PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
+    else()
+        target_compile_options(deep2_vulkan_matvec_fixtures PRIVATE -std=c++20 -fexceptions $<$<CONFIG:Release>:-O2>)
+    endif()
+    set_target_properties(deep2_vulkan_matvec_fixtures PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    add_test(NAME deep2_vulkan_matvec_fixtures COMMAND deep2_vulkan_matvec_fixtures)
 endif()

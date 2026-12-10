@@ -78,6 +78,13 @@ namespace moe = ::Deep2::moe;
 
 namespace {
 
+static uint64_t TraceFnv1a(const void* data, size_t bytes) {
+    const auto* p = static_cast<const uint8_t*>(data);
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < bytes; ++i) { h ^= p[i]; h *= 1099511628211ull; }
+    return h;
+}
+
 std::string JsonEscape(const std::string& value) {
     std::string out;
     out.reserve(value.size() + 8);
@@ -588,12 +595,39 @@ void SoftmaxVec(std::vector<float>& x) {
 // calling it unconditionally would be a null call.
 size_t DequantPrefix(const TensorRec& t, std::vector<float>& out, size_t want) {
     out.clear();
-    if (!t.data) return 0;
+    std::vector<uint8_t> providerBytes;
+    const uint8_t* raw = t.data;
+    if (!raw && t.storage == TensorStorageMode::ProviderBacked && t.providerBacked()) {
+        size_t elements = 1;
+        for (uint64_t dim : t.dims) {
+            if (dim == 0 || elements > std::numeric_limits<size_t>::max() / dim) {
+                elements = 0;
+                break;
+            }
+            elements *= static_cast<size_t>(dim);
+        }
+        const size_t requested = std::min(want, elements);
+        size_t bytes = 0;
+        if (t.ggml_type == GGML_TYPE_F32) bytes = requested * sizeof(float);
+        else if (t.ggml_type == GGML_TYPE_F16 || t.ggml_type == GGML_TYPE_BF16) bytes = requested * 2;
+        else {
+            const ggml_type_traits* q = ggml_get_type_traits(t.ggml_type);
+            if (!q || q->blck_size <= 0 || q->type_size <= 0) return 0;
+            const size_t blocks = (requested + static_cast<size_t>(q->blck_size) - 1) /
+                                  static_cast<size_t>(q->blck_size);
+            bytes = blocks * static_cast<size_t>(q->type_size);
+        }
+        if (bytes == 0 || bytes > t.bytes) return 0;
+        providerBytes.resize(bytes);
+        if (!t.readRange(0, providerBytes.data(), providerBytes.size())) return 0;
+        raw = providerBytes.data();
+    }
+    if (!raw) return 0;
     if (t.ggml_type == GGML_TYPE_F32) {
         const size_t n = std::min(want, t.bytes / sizeof(float));
         if (n == 0) return 0;
         out.assign(n, 0.0f);
-        std::memcpy(out.data(), t.data, n * sizeof(float));
+        std::memcpy(out.data(), raw, n * sizeof(float));
         return n;
     }
     if (t.ggml_type == GGML_TYPE_F16 || t.ggml_type == GGML_TYPE_BF16) {
@@ -602,7 +636,7 @@ size_t DequantPrefix(const TensorRec& t, std::vector<float>& out, size_t want) {
         out.assign(n, 0.0f);
         for (size_t i = 0; i < n; ++i) {
             uint16_t h;
-            std::memcpy(&h, t.data + i * 2, 2);
+            std::memcpy(&h, raw + i * 2, 2);
             if (t.ggml_type == GGML_TYPE_F16) {
                 const ggml_fp16_t p = static_cast<ggml_fp16_t>(h);
                 out[i] = ggml_fp16_to_fp32(p);
@@ -632,12 +666,12 @@ size_t DequantPrefix(const TensorRec& t, std::vector<float>& out, size_t want) {
     std::vector<float> block(blk, 0.0f);
     const size_t fullBlocks = n / blk;
     for (size_t b = 0; b < fullBlocks; ++b) {
-        tr->to_float(t.data + b * (size_t)tr->type_size,
+        tr->to_float(raw + b * (size_t)tr->type_size,
                     out.data() + b * blk, static_cast<int64_t>(blk));
     }
     const size_t tail = n % blk;
     if (tail > 0) {
-        tr->to_float(t.data + fullBlocks * (size_t)tr->type_size,
+        tr->to_float(raw + fullBlocks * (size_t)tr->type_size,
                     block.data(), static_cast<int64_t>(blk));
         std::copy_n(block.data(), tail, out.data() + fullBlocks * blk);
     }
@@ -651,7 +685,7 @@ static bool QuantizedRowsDot(const TensorRec& tensor,
                              const std::vector<float>& input,
                              std::vector<float>& output,
                              std::string& failure) {
-    if (!tensor.data) {
+    if (!tensor.data && !tensor.providerBacked()) {
         failure = "quantized row dot tensor data is unavailable";
         return false;
     }
@@ -685,8 +719,16 @@ static bool QuantizedRowsDot(const TensorRec& tensor,
 
     std::vector<float> decoded(input_width, 0.0f);
     output.assign(output_rows, 0.0f);
+    std::vector<uint8_t> provider_row;
+    if (!tensor.data) provider_row.resize(row_bytes);
     for (size_t row_index = 0; row_index < output_rows; ++row_index) {
-        const uint8_t* row = tensor.data + base_bytes + row_index * row_bytes;
+        const uint64_t row_offset = static_cast<uint64_t>(base_bytes) +
+                                    static_cast<uint64_t>(row_index) * row_bytes;
+        const uint8_t* row = tensor.data ? tensor.data + row_offset : provider_row.data();
+        if (!tensor.data && !tensor.readRange(row_offset, provider_row.data(), provider_row.size())) {
+            failure = "quantized row dot provider range read failed";
+            return false;
+        }
         traits->to_float(row, decoded.data(), static_cast<int64_t>(input_width));
         double accumulator = 0.0;
         for (size_t input_index = 0; input_index < input_width; ++input_index) {
@@ -786,7 +828,10 @@ bool Executor::Bind(const Universal::IngestReport& report) {
     // ---- 1. resolve every weight handle once ----
     for (size_t i = 0; i < tensors_.size(); ++i) {
         slot_by_name_[tensors_[i].name] = (int32_t)i;
-        if (tensors_[i].data) ++stats_.weights_resolved; else ++stats_.weights_missing;
+        if (tensors_[i].data || tensors_[i].providerBacked())
+            ++stats_.weights_resolved;
+        else
+            ++stats_.weights_missing;
     }
 
     // Required global tensors must exist.
@@ -1371,11 +1416,178 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
         return false;
     }
     const TensorRec& w = tensors_[(size_t)wslot];
+    const bool traceAttnQ = std::getenv("DEEP2_OPERAND_TRACE") != nullptr &&
+                            w.name == "blk.0.attn_q.weight";
+    auto traceOperand = [&](const char* stage, const void* bytes, size_t count,
+                            size_t rows, size_t cols) {
+        if (!traceAttnQ) return;
+        std::fprintf(stderr,
+                     "[OPERAND_TRACE] stage=%s tensor=%s type=%u rows=%zu cols=%zu bytes=%zu hash=%016llx\n",
+                     stage, w.name.c_str(), w.gguf_type, rows, cols, count,
+                     (unsigned long long)TraceFnv1a(bytes, count));
+        std::fflush(stderr);
+    };
+    if (w.storage == TensorStorageMode::ProviderBacked) {
+        if (!w.providerBacked() || w.dims.size() < 2) {
+            err = "linear: invalid provider-backed weight";
+            return false;
+        }
+        const size_t n_in = static_cast<size_t>(w.dims[0]);
+        const size_t n_out = static_cast<size_t>(w.dims[1]);
+        if (x.size() != n_in || n_in == 0 || n_out == 0) {
+            err = "linear: provider geometry mismatch";
+            return false;
+        }
+        y.assign(n_out, 0.0f);
+        if (traceAttnQ)
+            std::fprintf(stderr, "[OPERAND_TRACE] stage=descriptor tensor=%s type=%u rows=%zu cols=%zu bytes=%zu rel=%llu provider_off=%llu provider_bytes=%llu input_hash=%016llx\n",
+                         w.name.c_str(), w.gguf_type, n_out, n_in, w.bytes,
+                         (unsigned long long)w.rel_offset,
+                         (unsigned long long)w.location.offset,
+                         (unsigned long long)w.location.bytes,
+                         (unsigned long long)TraceFnv1a(x.data(), x.size() * sizeof(float)));
+        // Provider-backed Vulkan bridge: acquire only this logical operand,
+        // dispatch it through the existing canonical MatVec, and release the
+        // temporary host staging immediately after the synchronous dispatch.
+        // This keeps ordinary mapped execution unchanged and provides a
+        // fail-closed bridge until the asynchronous device-lease consumer is
+        // enabled by the native forward path.
+        if (!force_cpu_ && std::getenv("DEEP2_PROVIDER_VULKAN") &&
+            w.bytes <= static_cast<size_t>(std::numeric_limits<uint32_t>::max())) {
+            std::vector<uint8_t> staged(w.bytes);
+            if (!w.readRange(0, staged.data(), staged.size())) {
+                err = "linear: provider Vulkan staging read failed";
+                return false;
+            }
+            if (GenericVulkan::MatVec(BlockVkFor(w.name), w.ggml_type,
+                                      staged.data(), staged.size(), n_out, n_in,
+                                      x.data(), y.data())) {
+                ++gpu_calls_;
+                trace_dispatch_backend_ = "vulkan-provider-staged";
+                trace_dispatch_forced_ = false;
+                trace_dispatch_fallback_.clear();
+                return true;
+            }
+            err = "linear: provider Vulkan MatVec rejected operand";
+            return false;
+        }
+        const int kind = QuantKindOf(w.ggml_type);
+        const size_t specializedRowBytes = kind >= 0
+            ? QuantRowBytes(kind, n_in) : 0u;
+        if (kind >= 0 && specializedRowBytes != 0 &&
+            (n_in % ((kind >= 2) ? 32u : 256u)) == 0 &&
+            specializedRowBytes <= w.bytes &&
+            n_out <= w.bytes / specializedRowBytes) {
+            const size_t rowBytes = specializedRowBytes;
+            std::vector<float> q8;
+            BuildInterleavedQ8(x.data(), n_in, q8);
+            std::vector<uint8_t> row(rowBytes);
+            for (size_t r = 0; r < n_out; ++r) {
+                if (!w.readRange(static_cast<uint64_t>(r) * rowBytes, row.data(), row.size())) {
+                    err = "linear: provider row read failed";
+                    return false;
+                }
+                if (traceAttnQ && r == 0) traceOperand("provider-row0", row.data(), row.size(), n_out, n_in);
+                y[r] = RowDotInterleavedQ8(kind, row.data(), q8.data(), n_in);
+            }
+            ++cpu_calls_;
+            trace_dispatch_backend_ = "provider-cpu-row-tile";
+            trace_dispatch_forced_ = true;
+            trace_dispatch_fallback_ = "provider-backed bounded row access";
+            return true;
+        }
+        // Q2_K/Q3_K use the canonical K-quant Q8 activation contract too,
+        // but their row sizes are 84/110 bytes per 256 values and therefore
+        // are not covered by the legacy specialized stride table above.
+        if ((kind == 5 || kind == 6) && (n_in % 256u) == 0) {
+            const size_t rowBytes = (n_in / 256u) * (kind == 5 ? 84u : 110u);
+            if (rowBytes == 0 || n_out > w.bytes / rowBytes) {
+                err = "linear: provider K-quant geometry exceeds tensor";
+                return false;
+            }
+            std::vector<float> q8;
+            BuildInterleavedQ8(x.data(), n_in, q8);
+            std::vector<uint8_t> row(rowBytes);
+            for (size_t r = 0; r < n_out; ++r) {
+                if (!w.readRange(static_cast<uint64_t>(r) * rowBytes, row.data(), row.size())) {
+                    err = "linear: provider K-quant row read failed";
+                    return false;
+                }
+                if (traceAttnQ && r == 0) traceOperand("provider-kquant-row0", row.data(), row.size(), n_out, n_in);
+                y[r] = KQuantRowDotQ8(kind, row.data(), q8.data(), n_in);
+            }
+            ++cpu_calls_;
+            trace_dispatch_backend_ = "provider-cpu-kquant-row-tile";
+            trace_dispatch_forced_ = true;
+            trace_dispatch_fallback_ = "provider-backed bounded K-quant access";
+            return true;
+        }
+        const ggml_type_traits* providerTraits = ggml_get_type_traits(w.ggml_type);
+        size_t rowBytes = 0;
+        if (w.ggml_type == GGML_TYPE_F32) {
+            rowBytes = n_in * sizeof(float);
+        } else if (w.ggml_type == GGML_TYPE_F16 || w.ggml_type == GGML_TYPE_BF16) {
+            rowBytes = n_in * 2u;
+        } else if (providerTraits && providerTraits->to_float &&
+                   providerTraits->blck_size > 0 && providerTraits->type_size > 0 &&
+                   n_in % static_cast<size_t>(providerTraits->blck_size) == 0) {
+            rowBytes = (n_in / static_cast<size_t>(providerTraits->blck_size)) *
+                       static_cast<size_t>(providerTraits->type_size);
+        }
+        if (rowBytes == 0) {
+            err = "linear: provider quantization geometry unavailable";
+            return false;
+        }
+        std::vector<uint8_t> row(rowBytes);
+        for (size_t r = 0; r < n_out; ++r) {
+            if (!w.readRange(static_cast<uint64_t>(r) * rowBytes, row.data(), row.size())) {
+                err = "linear: provider row read failed";
+                return false;
+            }
+            double acc = 0.0;
+            for (size_t i = 0; i < n_in; ++i) {
+                float weight = 0.0f;
+                if (w.ggml_type != GGML_TYPE_F32 &&
+                    w.ggml_type != GGML_TYPE_F16 && w.ggml_type != GGML_TYPE_BF16) {
+                    if (!providerTraits || !providerTraits->to_float) {
+                        err = "linear: provider quantization decoder unavailable";
+                        return false;
+                    }
+                    std::vector<float> decoded(n_in);
+                    providerTraits->to_float(row.data(), decoded.data(), static_cast<int64_t>(n_in));
+                    acc = 0.0;
+                    for (size_t q = 0; q < n_in; ++q)
+                        acc += static_cast<double>(decoded[q]) * static_cast<double>(x[q]);
+                    break;
+                } else if (w.ggml_type == GGML_TYPE_F32) {
+                    std::memcpy(&weight, row.data() + i * 4u, 4u);
+                } else {
+                    uint16_t bits = 0;
+                    std::memcpy(&bits, row.data() + i * 2u, 2u);
+                    weight = (w.ggml_type == GGML_TYPE_F16)
+                        ? ggml_fp16_to_fp32(static_cast<ggml_fp16_t>(bits))
+                        : [&]() { uint32_t u = static_cast<uint32_t>(bits) << 16; float f; std::memcpy(&f, &u, 4); return f; }();
+                }
+                acc += static_cast<double>(weight) * static_cast<double>(x[i]);
+            }
+            y[r] = static_cast<float>(acc);
+        }
+        ++cpu_calls_;
+        trace_dispatch_backend_ = "provider-cpu-row-tile";
+        trace_dispatch_forced_ = true;
+        trace_dispatch_fallback_ = "provider-backed bounded row access";
+        return true;
+    }
     if (!w.data || w.dims.size() < 2) { err = "linear: bad weight"; return false; }
     // Route this linear op's quant dots to the device that owns its block.
     const DevScope dev_scope(BlockVkFor(w.name));
     const size_t n_in = (size_t)w.dims[0];
     const size_t n_out = (size_t)w.dims[1];
+    if (traceAttnQ)
+        std::fprintf(stderr, "[OPERAND_TRACE] stage=descriptor tensor=%s type=%u rows=%zu cols=%zu bytes=%zu rel=%llu input_hash=%016llx\n",
+                     w.name.c_str(), w.gguf_type, n_out, n_in, w.bytes,
+                     (unsigned long long)w.rel_offset,
+                     (unsigned long long)TraceFnv1a(x.data(), x.size() * sizeof(float)));
     if (x.size() != n_in) { char b2[192]; std::snprintf(b2, sizeof(b2), "linear: x=%zu n_in=%zu weight=%s dims=[%zu,%zu]", x.size(), n_in, w.name.c_str(), (size_t)w.dims[0], w.dims.size()>1?(size_t)w.dims[1]:0); err = b2; return false; }
 
     const bool quant = (w.ggml_type == GGML_TYPE_Q4_K || w.ggml_type == GGML_TYPE_Q6_K ||
@@ -1468,6 +1680,23 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
         q8_scratch.resize(n_blk * 273);
         BuildInterleavedQ8K(x.data(), n_in, q8_scratch.data());
         y.assign(n_out, 0.0f);
+        // Q5_K's legacy QuantDot shader (kind=8) diverges on real model
+        // operands even though the canonical GGML Vulkan adapter passes the
+        // isolated Q5_K fixture. Keep the legacy path for its established
+        // formats, but route this demonstrated failing format through the
+        // verified production adapter. This is intentionally synchronous at
+        // the ownership boundary; correctness precedes batching until the
+        // legacy shader is independently repaired.
+        if (!force_cpu_ && kind == 8 && w.data &&
+            GenericVulkan::MatVec(BlockVkFor(w.name), w.ggml_type,
+                                  w.data, w.bytes, n_out, n_in,
+                                  x.data(), y.data())) {
+            ++gpu_calls_;
+            trace_dispatch_backend_ = "generic-vulkan-q5k";
+            trace_dispatch_forced_ = false;
+            trace_dispatch_fallback_.clear();
+            return true;
+        }
         // NCRO: cache the diagnostic-gate env lookups (were per-linear getenv,
         // hundreds/token). Thread-safe one-time init.
         static const bool quantTrace = std::getenv("QUANT_TRACE") != nullptr;
@@ -1510,6 +1739,12 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
                                               x.data(), n_in, y.data(), n_out, cpu,
                                               q8_scratch.data(), q8_scratch.size() * sizeof(float),
                                               force_cpu_);
+        if (traceAttnQ) {
+            const size_t rowBytes = rb;
+            traceOperand("resident-row0", w.data, rowBytes, n_out, n_in);
+            traceOperand("resident-q8", q8_scratch.data(),
+                         q8_scratch.size() * sizeof(float), n_out, n_in);
+        }
         if (gpu) {
             ++gpu_calls_;
         } else {
@@ -4498,12 +4733,25 @@ bool Executor::PrefillBatch(const std::vector<uint32_t>& tokens, size_t startPos
                     return false;
                 }
                 for (size_t t = 0; t < P; ++t) {
-                    if (tokens[t] >= vocab || !emb.data) {
+                    if (tokens[t] >= vocab || (emb.storage == TensorStorageMode::ResidentMapped && !emb.data) ||
+                        (emb.storage == TensorStorageMode::ProviderBacked && !emb.providerBacked())) {
                         last_error_ = "prefill-batch: token out of range";
                         return false;
                     }
-                    const uint8_t* src = emb.data + (size_t)tokens[t] * row_stride;
-                    if (src + row_stride > emb.data + emb.bytes) {
+                    std::vector<uint8_t> providerRow;
+                    const uint8_t* src = nullptr;
+                    const uint64_t rowOffset = static_cast<uint64_t>(tokens[t]) * row_stride;
+                    if (emb.storage == TensorStorageMode::ProviderBacked) {
+                        providerRow.resize(row_stride);
+                        if (!emb.readRange(rowOffset, providerRow.data(), providerRow.size())) {
+                            last_error_ = "prefill-batch: embedding provider range read failed";
+                            return false;
+                        }
+                        src = providerRow.data();
+                    } else {
+                        src = emb.data + rowOffset;
+                    }
+                    if (rowOffset > emb.bytes || row_stride > emb.bytes - rowOffset) {
                         last_error_ = "prefill-batch: embedding row outside tensor";
                         return false;
                     }
@@ -5329,7 +5577,8 @@ bool Executor::ExecuteToken(uint32_t token, size_t position) {
                 const TensorRec& emb = tensors_[(size_t)embSlot];
                 const size_t n_in = (size_t)emb.dims[0];
                 const size_t vocab = (size_t)emb.dims[1];
-                if (token >= vocab || !emb.data) {
+                if (token >= vocab || (emb.storage == TensorStorageMode::ResidentMapped && !emb.data) ||
+                    (emb.storage == TensorStorageMode::ProviderBacked && !emb.providerBacked())) {
                     last_error_ = "embedding: token out of range";
                     return false;
                 }
@@ -5337,8 +5586,20 @@ bool Executor::ExecuteToken(uint32_t token, size_t position) {
                 // tensor's bytes divided by the number of rows (dims[1]).
                 const size_t row_stride = emb.bytes / std::max<size_t>(vocab, 1);
                 if (row_stride == 0) { last_error_ = "embedding: row stride 0"; return false; }
-                const uint8_t* src = emb.data + (size_t)token * row_stride;
-                if (src + row_stride > emb.data + emb.bytes) {
+                std::vector<uint8_t> providerRow;
+                const uint64_t rowOffset = static_cast<uint64_t>(token) * row_stride;
+                const uint8_t* src = nullptr;
+                if (emb.storage == TensorStorageMode::ProviderBacked) {
+                    providerRow.resize(row_stride);
+                    if (!emb.readRange(rowOffset, providerRow.data(), providerRow.size())) {
+                        last_error_ = "embedding: provider range read failed";
+                        return false;
+                    }
+                    src = providerRow.data();
+                } else {
+                    src = emb.data + rowOffset;
+                }
+                if (rowOffset > emb.bytes || row_stride > emb.bytes - rowOffset) {
                     last_error_ = "embedding: row outside tensor";
                     return false;
                 }

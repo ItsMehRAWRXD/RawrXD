@@ -34,8 +34,9 @@ inline std::vector<uint32_t> ParseTokens(const std::string& text) {
 
 class Capture {
 public:
-    Capture(std::filesystem::path dir, const std::vector<uint32_t>& tokens, size_t vocab)
-        : dir_(std::move(dir)), tokens_(tokens), vocab_(vocab) {
+    Capture(std::filesystem::path dir, const std::vector<uint32_t>& tokens, size_t vocab,
+            bool captureFinalPosition = false)
+        : dir_(std::move(dir)), tokens_(tokens), vocab_(vocab), captureFinal_(captureFinalPosition) {
         static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559, "IEEE F32 required");
         if (tokens_.size() < 2 || vocab_ < 2 || vocab_ > 10000000)
             throw std::runtime_error("capture requires at least two tokens and a valid vocabulary");
@@ -43,7 +44,8 @@ public:
         if (!std::filesystem::create_directories(dir_)) throw std::runtime_error("capture directory already exists");
     }
     void Append(const std::vector<float>& logits) {
-        if (finished_ || pos_ >= tokens_.size() - 1 || logits.size() != vocab_)
+        const size_t limit = captureFinal_ ? tokens_.size() : tokens_.size() - 1;
+        if (finished_ || pos_ >= limit || logits.size() != vocab_)
             throw std::runtime_error("invalid capture position or vocabulary");
         for (float value : logits) if (!std::isfinite(value)) throw std::runtime_error("nonfinite logit");
         const std::string name = "cpu_logits_pos" + std::to_string(pos_) + ".bin";
@@ -51,11 +53,14 @@ public:
         out.write(reinterpret_cast<const char*>(logits.data()), static_cast<std::streamsize>(logits.size() * sizeof(float)));
         out.close();
         if (!out) throw std::runtime_error("logit write failed");
-        rows_ += "s\t" + std::to_string(pos_) + "\t" + std::to_string(tokens_[pos_]) + "\t" + std::to_string(tokens_[pos_+1]) + "\t" + name + "\n";
+        rows_ += "s\t" + std::to_string(pos_) + "\t" + std::to_string(tokens_[pos_]) + "\t" +
+                 (pos_ + 1 < tokens_.size() ? std::to_string(tokens_[pos_ + 1]) : std::string("-")) +
+                 "\t" + name + "\n";
         ++pos_;
     }
     void Finish() {
-        if (finished_ || pos_ != tokens_.size() - 1) throw std::runtime_error("incomplete capture");
+        const size_t limit = captureFinal_ ? tokens_.size() : tokens_.size() - 1;
+        if (finished_ || pos_ != limit) throw std::runtime_error("incomplete capture");
         const auto temp = dir_ / "manifest.tsv.partial";
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << rows_;
@@ -70,6 +75,7 @@ private:
     std::vector<uint32_t> tokens_;
     size_t vocab_, pos_ = 0;
     std::string rows_;
+    bool captureFinal_ = false;
     bool finished_ = false;
 };
 } // namespace reap_capture

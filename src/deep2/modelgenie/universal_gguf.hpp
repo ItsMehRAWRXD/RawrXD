@@ -20,12 +20,15 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
+#include <memory>
 #include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "ggml.h"
+#include "deep2/modelgenie/Deep2TensorProvider.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -103,6 +106,30 @@ struct TensorRec {
     bool deep2_native = false;    // Deep2 handles this type natively; bypass GGML tensor construction
     bool has_dequant = false;     // ggml can dequantise this type
     bool gpu_quant_capable = false;  // Q4_K / Q6_K: GPU dispatcher can consume raw bytes
+
+    // Provider-backed ownership. Resident GGUF tensors keep the existing
+    // `data` fast path; REAPSELF/Q11_GK tensors may leave it null and expose
+    // only a checked logical location plus provider.
+    TensorStorageMode storage = TensorStorageMode::ResidentMapped;
+    TensorLocation location{};
+    std::shared_ptr<TensorProvider> provider;
+
+    bool providerBacked() const noexcept {
+        return storage == TensorStorageMode::ProviderBacked &&
+               provider != nullptr && location.bytes == bytes;
+    }
+
+    bool readRange(uint64_t offset, void* destination, size_t length) const noexcept {
+        if (storage == TensorStorageMode::ResidentMapped) {
+            if (!data || !destination || offset > bytes || length > bytes - offset)
+                return false;
+            std::memcpy(destination, data + offset, length);
+            return true;
+        }
+        if (!providerBacked() || !destination || length == 0)
+            return false;
+        return provider->read(location, offset, destination, length);
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -252,6 +279,9 @@ struct IngestReport {
     std::vector<std::string> unsupported_types;
     uint32_t shard_count = 1;
     uint64_t mapped_bytes = 0;
+    // Keeps the physical provider alive for consumers that retain the report
+    // independently of the TensorRec vector.
+    std::shared_ptr<TensorProvider> provider_owner;
     // Resolution: name -> dequantised row for role-tested tensors.
     std::unordered_map<std::string, std::vector<float>> weights;
 };

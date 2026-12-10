@@ -238,7 +238,12 @@ int main(int argc, char* argv[]) {
     receipt.tensor_count = rep.tensors.size();
     receipt.resolved_tensors = rep.resolved;
     for (const auto& tensor : rep.tensors) {
-        if (!tensor.data || tensor.bytes == 0 || tensor.dims.empty()) ++receipt.unmapped_tensors;
+        // Provider-backed REAPSELF tensors intentionally have no resident
+        // pointer. They are complete when their checked logical location and
+        // provider are valid; only mapped tensors require data != nullptr.
+        const bool accessible = tensor.providerBacked() || tensor.data != nullptr;
+        if (!accessible || tensor.bytes == 0 || tensor.dims.empty())
+            ++receipt.unmapped_tensors;
     }
     receipt.unsupported_ops = rep.graph.unsupported;
     if (receipt.unmapped_tensors != 0 || receipt.resolved_tensors != receipt.tensor_count) {
@@ -271,14 +276,17 @@ int main(int argc, char* argv[]) {
                 (unsigned long long)rep.spec.expert_used);
 
     // Explicit CPU-only capture returns before the GPU execution branch.
-    // The final token is a teacher-forced target, not an additional input.
+    // Capture every explicitly supplied teacher-forced input.  The capture
+    // contract is positional: N input IDs produce N complete LM-head vectors.
+    // Callers that want the historical N-1 target-only convention can pass
+    // only those N-1 IDs explicitly.
     if (cpuCapture) {
         try {
-            reap_capture::Capture capture(dump, tokens, static_cast<size_t>(rep.spec.vocab));
+            reap_capture::Capture capture(dump, tokens, static_cast<size_t>(rep.spec.vocab), true);
             RuntimeGraph::Executor ex;
             ex.SetForceCpu(true);
             if (!ex.Bind(rep)) return finish(1, "FAIL_CPU_BIND", ex.Stats().error);
-            for (size_t pos = 0; pos + 1 < tokens.size(); ++pos) {
+            for (size_t pos = 0; pos < tokens.size(); ++pos) {
                 if (!ex.ExecuteToken(tokens[pos], pos))
                     return finish(1, "FAIL_CPU_EXECUTION", ex.LastError());
                 receipt.gpu_calls = ex.Stats().gpu_calls;
