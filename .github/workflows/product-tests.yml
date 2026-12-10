@@ -42,9 +42,41 @@ jobs:
           echo "PATH=$($vulkanDir.FullName)\bin;$env:PATH" >> $env:GITHUB_ENV
 
       - name: Set up MSVC x64 environment
-        uses: ilammy/msvc-dev-cmd@v2
-        with:
-          arch: amd64
+        shell: pwsh
+        run: |
+          $vcvarsCandidates = @(
+              "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat",
+              "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
+              "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
+              "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+          )
+          $vcvars = $null
+          foreach ($path in $vcvarsCandidates) {
+              if (Test-Path $path) {
+                  $vcvars = $path
+                  break
+              }
+          }
+          if (-not $vcvars) {
+              throw "vcvars64.bat not found in any known location"
+          }
+          Write-Host "MSVC toolchain: $vcvars"
+          $envOutput = & cmd.exe /c "`"$vcvars`" && set" 2>$null
+          $envVarsToPersist = @('PATH', 'INCLUDE', 'LIB', 'LIBPATH',
+              'WindowsSdkDir', 'WindowsSDKVersion', 'UniversalCRTSdkDir',
+              'UCRTVersion', 'VCToolsInstallDir', 'VCINSTALLDIR', 'VSINSTALLDIR',
+              'VSCMD_ARG_TGT_ARCH', 'VSCMD_ARG_HOST_ARCH')
+          foreach ($line in $envOutput) {
+              if ($line -match '^([^=]+)=(.*)$') {
+                  $name = $Matches[1]
+                  $value = $Matches[2]
+                  if ($envVarsToPersist -contains $name) {
+                      echo "$name=$value" >> $env:GITHUB_ENV
+                  }
+              }
+          }
+          echo "CC=cl" >> $env:GITHUB_ENV
+          echo "CXX=cl" >> $env:GITHUB_ENV
 
       - name: Set up CMake linker and librarian
         shell: pwsh
