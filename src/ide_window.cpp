@@ -1,4 +1,6 @@
 #include "ide_window.h"
+#include "win32app/QtLogCompat.h"
+#include "../include/WebView2.h"
 #include <richedit.h>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -2493,7 +2495,7 @@ void IDEWindow::UninstallExtension(const ExtensionInfo& ext) {
     SearchMarketplace(L"");
 }
 
-std::vector<IDEWindow::ExtensionInfo> IDEWindow::QueryVSCodeMarketplace(const std::wstring& query) {
+std::vector<ExtensionInfo> IDEWindow::QueryVSCodeMarketplace(const std::wstring& query) {
     std::vector<ExtensionInfo> results;
     
     // Prepare JSON request for VS Code marketplace
@@ -2664,7 +2666,7 @@ std::vector<IDEWindow::ExtensionInfo> IDEWindow::QueryVSCodeMarketplace(const st
     return results;
 }
 
-std::vector<IDEWindow::ExtensionInfo> IDEWindow::QueryVSMarketplace(const std::wstring& query) {
+std::vector<ExtensionInfo> IDEWindow::QueryVSMarketplace(const std::wstring& query) {
     std::vector<ExtensionInfo> results;
     
     // Prepare JSON request for Visual Studio marketplace

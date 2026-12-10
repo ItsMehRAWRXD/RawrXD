@@ -116,6 +116,9 @@ private:
     std::wstring DetectLanguage();
     void ToggleLineComment();
     void DuplicateLine();
+    void FormatTrimTrailingWhitespace();
+    void DeleteLine();
+    void SortSelectedLines();
     void ListFunctions();
 
     // Generator Integration
