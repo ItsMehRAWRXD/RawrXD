@@ -2665,6 +2665,11 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
         src/deep2/asm_stubs.cpp
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
+        # quant_dot_dispatch.cpp binds the canonical root VulkanCompute class;
+        # keep both root translation units in the production compute library
+        # so IDE/CLI consumers do not fail at link time.
+        src/vulkan_compute.cpp
+        src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
