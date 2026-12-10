@@ -1629,6 +1629,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
         src/utils/Diagnostics.cpp
+        src/utils/input_sanitizer.cpp
     )
     # Keep the headless bridge linked to exactly one production modifier owner.
     get_target_property(_strata_bridge_sources strata_bridge_acceptance SOURCES)
@@ -2732,6 +2733,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMA
         src/deep2/vulkan_compute.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
