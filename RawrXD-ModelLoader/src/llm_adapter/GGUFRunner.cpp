@@ -1,6 +1,16 @@
 #include "GGUFRunner.h"
 #include "brutal_gzip.h"
 
+<<<<<<< HEAD
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <chrono>
+#include <random>
+#include <sstream>
+#include <thread>
+=======
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDebug>
@@ -12,17 +22,30 @@
 
 #include <algorithm>
 #include <cmath>
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
 
+<<<<<<< HEAD
+=======
 // AVX2 intrinsics for SIMD matrix multiplication
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 #if defined(__AVX2__) || (defined(_MSC_VER) && defined(__AVX2__))
 #include <immintrin.h>
 #define GGUF_USE_AVX2 1
 #endif
 
+<<<<<<< HEAD
+#ifndef _WIN32
+#include <sys/mman.h>
+#include <unistd.h>
+#include <fcntl.h>
+#define USE_MMAP
+#endif
+
+=======
 #ifdef Q_OS_UNIX
 #include <sys/mman.h>
 #include <unistd.h>
@@ -30,10 +53,44 @@
 #endif
 
 // Keep linkage visible to the ASM translation unit.
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 extern "C" void matmul_kernel_avx2(float* A, float* B, float* C, int N, int M, int K, bool accumulate = false);
 extern "C" void ggml_gemm_q4_0(int M, int N, int K, const float* A, const uint8_t* Bq4, float scale, float* C);
 
 namespace {
+<<<<<<< HEAD
+
+constexpr const char* kDefaultModelPath = "model/llama-7b-q4_0.gguf";
+struct GGUFHeader { uint32_t magic{0}; uint32_t version{0}; uint64_t tensorCount{0}; uint64_t kvCount{0}; };
+
+template<typename T>
+static bool readLE(std::ifstream& f, T& v) {
+    return !!f.read(reinterpret_cast<char*>(&v), sizeof(T));
+}
+
+static void skipGgufValue(std::ifstream& f, uint32_t type) {
+    switch (type) {
+        case 0: { uint8_t v; readLE(f, v); break; }
+        case 1: { int8_t v; readLE(f, v); break; }
+        case 2: { uint16_t v; readLE(f, v); break; }
+        case 3: { int16_t v; readLE(f, v); break; }
+        case 4: { uint32_t v; readLE(f, v); break; }
+        case 5: { int32_t v; readLE(f, v); break; }
+        case 6: { float v; readLE(f, v); break; }
+        case 7: { uint8_t v; readLE(f, v); break; }
+        case 8: {
+            uint64_t len; readLE(f, len);
+            f.seekg(static_cast<std::streamoff>(len), std::ios::cur);
+            break;
+        }
+        case 9: {
+            uint32_t elemType; readLE(f, elemType);
+            uint64_t len; readLE(f, len);
+            for (uint64_t i = 0; i < len; ++i) skipGgufValue(f, elemType);
+            break;
+        }
+        default:
+=======
 constexpr const char* kDefaultModelPath = "model/llama-7b-q4_0.gguf";
 struct GGUFHeader { uint32_t magic{0}; uint32_t version{0}; uint64_t tensorCount{0}; uint64_t kvCount{0}; };
 
@@ -63,10 +120,24 @@ void skipGgufValue(QDataStream& ds, quint32 type) {
         }
         default:
             ds.setStatus(QDataStream::ReadCorruptData);
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
             break;
     }
 }
 
+<<<<<<< HEAD
+static std::string readGgufStr(std::ifstream& f) {
+    uint64_t len; readLE(f, len);
+    std::string s(static_cast<size_t>(len), '\0');
+    if (len) f.read(&s[0], static_cast<std::streamsize>(len));
+    return s;
+}
+
+static float f16ToF32(uint16_t h) {
+    uint32_t sign = (h >> 15) & 1;
+    uint32_t exp  = (h >> 10) & 0x1F;
+    uint32_t mant = h & 0x3FF;
+=======
 QString readGgufStr(QDataStream& ds) {
     quint64 len; ds >> len;
     QByteArray ba(static_cast<int>(len), '\0');
@@ -79,6 +150,7 @@ float f16ToF32(quint16 h) {
     quint32 sign = (h >> 15) & 1;
     quint32 exp  = (h >> 10) & 0x1F;
     quint32 mant = h & 0x3FF;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     
     if (exp == 0) {
         if (mant == 0) return sign ? -0.0f : 0.0f;
@@ -90,7 +162,11 @@ float f16ToF32(quint16 h) {
     }
     
     exp = exp - 15 + 127;
+<<<<<<< HEAD
+    uint32_t f32 = (sign << 31) | (exp << 23) | (mant << 13);
+=======
     quint32 f32 = (sign << 31) | (exp << 23) | (mant << 13);
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     float result;
     std::memcpy(&result, &f32, sizeof(float));
     return result;
@@ -127,6 +203,59 @@ void dequantizeRowQ8_0_scalar(const void* src, float* dst, size_t n) {
 
 }  // namespace
 
+<<<<<<< HEAD
+bool GGUFRunner::parseGgufTensorTable(std::ifstream& file) {
+    file.seekg(0);
+    uint32_t magic, version;
+    uint64_t tensorCount, kvCount;
+    if (!readLE(file, magic) || !readLE(file, version) || !readLE(file, tensorCount) || !readLE(file, kvCount))
+        return false;
+    if (magic != 0x46554747) return false;
+    if (version < 2) return false;
+
+    for (uint64_t i = 0; i < kvCount; ++i) {
+        uint64_t keyLen; if (!readLE(file, keyLen)) return false;
+        if (keyLen > 0) file.seekg(static_cast<std::streamoff>(keyLen), std::ios::cur);
+        uint32_t valueType; if (!readLE(file, valueType)) return false;
+        skipGgufValue(file, valueType);
+    }
+
+    context_.tensorTable.clear();
+    for (uint64_t i = 0; i < tensorCount; ++i) {
+        ModelContext::TensorDesc desc;
+        uint64_t nameLen; if (!readLE(file, nameLen)) return false;
+        desc.name.resize(static_cast<size_t>(nameLen));
+        if (nameLen) file.read(&desc.name[0], static_cast<std::streamsize>(nameLen));
+        uint32_t nDims; if (!readLE(file, nDims)) return false;
+        desc.dims.resize(nDims);
+        for (uint32_t d = 0; d < nDims; ++d) {
+            uint64_t dim; if (!readLE(file, dim)) return false;
+            desc.dims[d] = static_cast<uint32_t>(dim);
+        }
+        uint32_t typeRaw; if (!readLE(file, typeRaw)) return false;
+        desc.type = static_cast<GgmlType>(typeRaw);
+        uint64_t offset; if (!readLE(file, offset)) return false;
+        desc.offset = offset;
+        context_.tensorTable[desc.name] = desc;
+    }
+    return file.good();
+}
+
+GGUFRunner::GGUFRunner() {
+    checkCpuFeatures();
+    loadGGUFModel(kDefaultModelPath);
+    if (context_.vocabSize > 0)
+        context_.logits.resize(context_.vocabSize);
+}
+
+GGUFRunner::~GGUFRunner() {
+#ifdef USE_MMAP
+    if (context_.mappedData && context_.usesMmap) {
+        (void)::munmap(static_cast<void*>(context_.mappedData), static_cast<size_t>(context_.modelFileSize));
+        context_.mappedData = nullptr;
+    }
+#endif
+=======
 bool GGUFRunner::parseGgufTensorTable(QFile& file)
 {
     file.seek(0);
@@ -197,15 +326,43 @@ GGUFRunner::~GGUFRunner()
     }
 #endif
 
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     if (context_.mappedData) {
         delete[] context_.mappedData;
         context_.mappedData = nullptr;
     }
+<<<<<<< HEAD
+=======
 
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     context_.logits.clear();
     context_.vocabulary.clear();
 }
 
+<<<<<<< HEAD
+bool GGUFRunner::runInference(const std::string& prompt, float* outputBuffer) {
+    if (!context_.mappedData) {
+        if (onInferenceComplete_) onInferenceComplete_(false);
+        return false;
+    }
+    if (!outputBuffer) {
+        if (onInferenceComplete_) onInferenceComplete_(false);
+        return false;
+    }
+    std::vector<float> embeddings;
+    if (!prepareLLMInput(prompt, embeddings)) {
+        if (onInferenceComplete_) onInferenceComplete_(false);
+        return false;
+    }
+    const int M = static_cast<int>(context_.embedDim);
+    const int K = static_cast<int>(context_.vocabSize);
+    float* layerWeightMatrix = getLayerWeights();
+    if (!layerWeightMatrix) {
+        if (onInferenceComplete_) onInferenceComplete_(false);
+        return false;
+    }
+    auto totalStart = std::chrono::steady_clock::now();
+=======
 bool GGUFRunner::runInference(const QString& prompt, float* outputBuffer)
 {
     if (!context_.mappedData) {
@@ -241,10 +398,27 @@ bool GGUFRunner::runInference(const QString& prompt, float* outputBuffer)
     QElapsedTimer totalTimer;
     totalTimer.start();
 
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     const int maxTokens = std::max(1, context_.maxTokens > 0 ? context_.maxTokens : 64);
     size_t lastTokenId = 0;
 
     for (int t = 0; t < maxTokens; ++t) {
+<<<<<<< HEAD
+        if (context_.logits.size() != context_.vocabSize)
+            context_.logits.resize(context_.vocabSize);
+        std::vector<float> x(context_.embedDim);
+        std::memcpy(x.data(), embeddings.data(), context_.embedDim * sizeof(float));
+        for (size_t l = 0; l < context_.nLayers; ++l) {
+            std::vector<float> attn(context_.embedDim);
+            attentionForward(static_cast<int>(l), x.data(), attn.data());
+            for (size_t i = 0; i < context_.embedDim; ++i) x[i] += attn[i];
+            std::vector<float> ff(context_.embedDim);
+            mlpForward(static_cast<int>(l), x.data(), ff.data());
+            for (size_t i = 0; i < context_.embedDim; ++i) x[i] += ff[i];
+        }
+        std::vector<float> xnorm(context_.embedDim);
+        layerNorm(x.data(), xnorm.data(), context_.ln_f_g, context_.ln_f_b, context_.embedDim);
+=======
         // Transformer forward (scalar) to produce logits
         if (context_.logits.size() != context_.vocabSize) {
             context_.logits.resize(context_.vocabSize);
@@ -264,10 +438,77 @@ bool GGUFRunner::runInference(const QString& prompt, float* outputBuffer)
         std::vector<float> xnorm(context_.embedDim);
         layerNorm(x.data(), xnorm.data(), context_.ln_f_g, context_.ln_f_b, context_.embedDim);
         // Prefer raw Q4_0 output.weight if available (runtime-dispatched GEMM)
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         if (!context_.raw_q4_output.empty()) {
             if (context_.logits.size() != context_.vocabSize) context_.logits.resize(context_.vocabSize);
             ggml_gemm_q4_0(1, static_cast<int>(context_.vocabSize), static_cast<int>(context_.embedDim),
                            xnorm.data(), context_.raw_q4_output.data(), 1.0f, context_.logits.data());
+<<<<<<< HEAD
+        } else if (context_.tok_embeddings.size() == context_.vocabSize * context_.embedDim) {
+            for (size_t v = 0; v < context_.vocabSize; ++v) {
+                const float* Ev = context_.tok_embeddings.data() + v * context_.embedDim;
+                float dot = 0.0f;
+                for (size_t d = 0; d < context_.embedDim; ++d) dot += xnorm[d] * Ev[d];
+                context_.logits[v] = dot;
+            }
+        } else {
+            fallback_matrix_multiply(xnorm.data(), layerWeightMatrix, context_.logits.data(), 1, M, K);
+        }
+        std::copy(context_.logits.cbegin(), context_.logits.cend(), outputBuffer);
+        if (context_.temperature > 0.0f && std::abs(context_.temperature - 1.0f) > 0.001f)
+            applyTemperature(context_.logits.data(), context_.temperature);
+        applySoftmax(context_.logits.data());
+        std::copy(context_.logits.cbegin(), context_.logits.cend(), outputBuffer);
+        size_t tokenId;
+        if (context_.temperature < 0.01f)
+            tokenId = sampleGreedy(context_.logits.data());
+        else if (context_.topP < 1.0f && context_.topP > 0.0f)
+            tokenId = sampleTopP(context_.logits.data(), context_.topP);
+        else
+            tokenId = sampleNextToken(context_.logits.data());
+        lastTokenId = tokenId;
+        if (onTokenChunk_) onTokenChunk_(decodeToken(tokenId));
+        if (!embeddings.empty())
+            embeddings.back() = static_cast<float>(tokenId % 1024) / 1024.0f;
+        if (context_.eosTokenId >= 0 && static_cast<size_t>(context_.eosTokenId) == tokenId)
+            break;
+        context_.kvLen = std::min(context_.kvLen + 1, static_cast<size_t>(context_.maxTokens - 1));
+    }
+    if (onInferenceComplete_) onInferenceComplete_(true);
+    (void)lastTokenId;
+    (void)totalStart;
+    return true;
+}
+
+void GGUFRunner::checkCpuFeatures() {
+    context_.hasAVX2 = false;
+    context_.hasAVX512 = false;
+    context_.hasFMA = false;
+#if defined(__AVX2__)
+    context_.hasAVX2 = true;
+#endif
+#if defined(__AVX512F__)
+    context_.hasAVX512 = true;
+#endif
+#if defined(__FMA__)
+    context_.hasFMA = true;
+#endif
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+    int cpuInfo[4] = {0};
+    __cpuid(cpuInfo, 0x7);
+    if ((cpuInfo[1] & (1 << 5)) != 0) context_.hasAVX2 = true;
+    if ((cpuInfo[1] & (1 << 16)) != 0) context_.hasAVX512 = true;
+    if ((cpuInfo[1] & (1 << 12)) != 0) context_.hasFMA = true;
+#endif
+}
+
+static std::string toLower(std::string s) {
+    for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32;
+    return s;
+}
+
+void GGUFRunner::loadGGUFModel(const std::string& filePath) {
+=======
         } else if (context_.tok_embeddings.size() == static_cast<size_t>(context_.vocabSize * context_.embedDim)) {
             for (qsizetype v = 0; v < context_.vocabSize; ++v) {
                 const float* Ev = context_.tok_embeddings.data() + v * context_.embedDim;
@@ -358,12 +599,109 @@ void GGUFRunner::checkCpuFeatures()
 
 void GGUFRunner::loadGGUFModel(const QString& filePath)
 {
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     context_.modelPath = filePath;
     context_.embedDim = 0;
     context_.vocabSize = 0;
     context_.usesMmap = false;
     context_.mappedData = nullptr;
 
+<<<<<<< HEAD
+    std::ifstream file(filePath, std::ios::binary);
+    if (!file.is_open()) {
+        loadVocabulary(filePath + ".vocab");
+        return;
+    }
+    file.seekg(0, std::ios::end);
+    context_.modelFileSize = static_cast<int64_t>(file.tellg());
+    file.seekg(0);
+
+    size_t headSize = static_cast<size_t>(std::min<int64_t>(context_.modelFileSize, 8 * 1024 * 1024));
+    std::string head(headSize, '\0');
+    file.read(&head[0], static_cast<std::streamsize>(headSize));
+    file.seekg(0);
+
+    auto findInt = [&](const char* key, int defVal) {
+        std::string k(key);
+        auto idx = head.find(k);
+        if (idx == std::string::npos) return defVal;
+        auto nl = head.find('\n', idx);
+        std::string line = head.substr(idx, (nl != std::string::npos ? nl - idx : 128));
+        auto eq = line.find('=');
+        if (eq == std::string::npos) return defVal;
+        std::string val = line.substr(eq + 1);
+        while (!val.empty() && (val.back() == '\r' || val.back() == ' ')) val.pop_back();
+        try { return std::stoi(val); } catch (...) { return defVal; }
+    };
+    auto findString = [&](const char* key) -> std::string {
+        std::string k(key);
+        auto idx = head.find(k);
+        if (idx == std::string::npos) return {};
+        auto nl = head.find('\n', idx);
+        std::string line = head.substr(idx, (nl != std::string::npos ? nl - idx : 128));
+        auto eq = line.find('=');
+        if (eq == std::string::npos) return {};
+        std::string val = line.substr(eq + 1);
+        while (!val.empty() && (val.back() == '\r' || val.back() == ' ')) val.pop_back();
+        return val;
+    };
+
+    context_.embedDim = findInt("ggml.embedding_length", 4096);
+    context_.vocabSize = findInt("ggml.vocab_size", 32000);
+    context_.nLayers = findInt("llama.block_count", 32);
+    context_.nHeads = findInt("llama.attention.head_count", 32);
+    context_.nKVHeads = findInt("llama.attention.head_count_kv", context_.nHeads);
+    context_.modelName = findString("general.name");
+    context_.architecture = findString("general.architecture");
+    std::string quantStr = toLower(findString("general.file_type"));
+    std::string pathLower = toLower(filePath);
+    if (quantStr.find("q4_0") != std::string::npos || pathLower.find("q4_0") != std::string::npos)
+        context_.quantType = QuantType::Q4_0;
+    else if (quantStr.find("q4_1") != std::string::npos) context_.quantType = QuantType::Q4_1;
+    else if (quantStr.find("q8_0") != std::string::npos) context_.quantType = QuantType::Q8_0;
+    else if (quantStr.find("f16") != std::string::npos) context_.quantType = QuantType::F16;
+
+    if (context_.embedDim <= 0) context_.embedDim = 4096;
+    if (context_.vocabSize <= 0) context_.vocabSize = 32000;
+    context_.headDim = (context_.nHeads > 0) ? (context_.embedDim / context_.nHeads) : 128;
+    context_.ropeBase = 10000.0f;
+    if (context_.headDim > 0) {
+        context_.invFreq.resize(context_.headDim / 2);
+        for (size_t i = 0; i < context_.headDim / 2; ++i)
+            context_.invFreq[i] = 1.0f / std::pow(context_.ropeBase, 2.0f * static_cast<float>(i) / static_cast<float>(context_.headDim));
+    }
+
+    size_t byteCount = static_cast<size_t>(context_.modelFileSize);
+    context_.mappedData = new float[(byteCount + sizeof(float) - 1) / sizeof(float)]{};
+    file.seekg(0);
+    file.read(reinterpret_cast<char*>(context_.mappedData), static_cast<std::streamsize>(context_.modelFileSize));
+
+    if (!parseGgufTensorTable(file) || !parseGgufTensors(file)) { /* minimal weights may be missing */ }
+
+    if (context_.nLayers > 0 && context_.nKVHeads > 0 && context_.headDim > 0) {
+        size_t cacheSize = context_.nLayers * context_.nKVHeads * static_cast<size_t>(context_.maxTokens) * context_.headDim;
+        context_.keyCache.resize(cacheSize, 0.0f);
+        context_.valueCache.resize(cacheSize, 0.0f);
+        context_.kvLen = 0;
+    }
+    loadVocabulary(filePath + ".vocab");
+    if (context_.vocabulary.empty()) {
+        context_.vocabulary.reserve(context_.vocabSize);
+        for (size_t i = 0; i < context_.vocabSize; ++i)
+            context_.vocabulary.push_back("<" + std::to_string(i) + ">");
+    }
+}
+
+void GGUFRunner::loadVocabulary(const std::string& vocabPath) {
+    context_.vocabulary.clear();
+    std::ifstream f(vocabPath);
+    if (!f.is_open()) return;
+    std::string line;
+    while (std::getline(f, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+        context_.vocabulary.push_back(std::move(line));
+    }
+=======
     QFile file(filePath);
     if (!file.exists()) {
         qWarning() << "GGUF file not found at" << filePath << "- allocating fallback buffer.";
@@ -540,6 +878,7 @@ void GGUFRunner::loadVocabulary(const QString& vocabPath)
     }
 
     qDebug() << "Loaded" << context_.vocabulary.size() << "tokens from vocabulary.";
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 }
 
 float* GGUFRunner::getLayerWeights()
@@ -547,6 +886,62 @@ float* GGUFRunner::getLayerWeights()
     return context_.mappedData;
 }
 
+<<<<<<< HEAD
+bool GGUFRunner::prepareLLMInput(const std::string& prompt, std::vector<float>& embeddings) {
+    if (context_.embedDim <= 0) return false;
+    embeddings.assign(context_.embedDim, 0.0f);
+    size_t limit = std::min(prompt.size(), context_.embedDim);
+    for (size_t i = 0; i < limit; ++i) {
+        float v = static_cast<unsigned char>(prompt[i]) / 255.0f;
+        float pos = static_cast<float>(i) / static_cast<float>(context_.embedDim);
+        embeddings[i] = v + 0.01f * pos;
+    }
+    return true;
+}
+
+void GGUFRunner::applySoftmax(float* buffer) {
+    if (!buffer || context_.vocabSize == 0) return;
+    float maxVal = buffer[0];
+    for (size_t i = 1; i < context_.vocabSize; ++i) if (buffer[i] > maxVal) maxVal = buffer[i];
+    float sumExp = 0.0f;
+    for (size_t i = 0; i < context_.vocabSize; ++i) {
+        buffer[i] = std::exp(buffer[i] - maxVal);
+        sumExp += buffer[i];
+    }
+    if (sumExp <= 0.0f) return;
+    float invSum = 1.0f / sumExp;
+    for (size_t i = 0; i < context_.vocabSize; ++i) buffer[i] *= invSum;
+}
+
+size_t GGUFRunner::sampleNextToken(float* buffer) {
+    if (!buffer || context_.vocabSize == 0) return 0;
+    float maxProb = buffer[0];
+    size_t bestIdx = 0;
+    for (size_t i = 1; i < context_.vocabSize; ++i) {
+        if (buffer[i] > maxProb) { maxProb = buffer[i]; bestIdx = i; }
+    }
+    return bestIdx;
+}
+
+std::string GGUFRunner::decodeToken(size_t tokenId) const {
+    if (!context_.vocabulary.empty() && tokenId < context_.vocabulary.size())
+        return context_.vocabulary[tokenId];
+    return "<token_" + std::to_string(tokenId) + ">";
+}
+
+void GGUFRunner::applyTemperature(float* buffer, float temperature) {
+    if (!buffer || context_.vocabSize == 0 || temperature <= 0.0f) return;
+    if (std::abs(temperature - 1.0f) < 0.001f) return;
+    for (size_t i = 0; i < context_.vocabSize; ++i) buffer[i] /= temperature;
+}
+
+size_t GGUFRunner::sampleTopP(float* buffer, float topP) {
+    if (!buffer || context_.vocabSize == 0) return 0;
+    std::vector<std::pair<size_t, float>> sorted;
+    sorted.reserve(context_.vocabSize);
+    for (size_t i = 0; i < context_.vocabSize; ++i) sorted.emplace_back(i, buffer[i]);
+    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+=======
 bool GGUFRunner::prepareLLMInput(const QString& prompt, std::vector<float>& embeddings)
 {
     if (context_.embedDim <= 0) {
@@ -657,11 +1052,33 @@ size_t GGUFRunner::sampleTopP(float* buffer, float topP)
         [](const auto& a, const auto& b) { return a.second > b.second; });
     
     // Accumulate until we reach topP
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     float cumSum = 0.0f;
     size_t cutoff = 0;
     for (size_t i = 0; i < sorted.size(); ++i) {
         cumSum += sorted[i].second;
         cutoff = i + 1;
+<<<<<<< HEAD
+        if (cumSum >= topP) break;
+    }
+    static std::mt19937 rng(static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::uniform_real_distribution<double> dist(0, 1);
+    float r = static_cast<float>(dist(rng)) * cumSum;
+    float acc = 0.0f;
+    for (size_t i = 0; i < cutoff; ++i) {
+        acc += sorted[i].second;
+        if (acc >= r) return sorted[i].first;
+    }
+    return sorted[0].first;
+}
+
+size_t GGUFRunner::sampleGreedy(float* buffer) {
+    if (!buffer || context_.vocabSize == 0) return 0;
+    float maxProb = buffer[0];
+    size_t bestIdx = 0;
+    for (size_t i = 1; i < context_.vocabSize; ++i) {
+        if (buffer[i] > maxProb) { maxProb = buffer[i]; bestIdx = i; }
+=======
         if (cumSum >= topP) {
             break;
         }
@@ -693,11 +1110,26 @@ size_t GGUFRunner::sampleGreedy(float* buffer)
             maxProb = buffer[i];
             bestIdx = static_cast<size_t>(i);
         }
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     }
     return bestIdx;
 }
 
 // ---- Scalar transformer helpers ----
+<<<<<<< HEAD
+void GGUFRunner::layerNorm(const float* x, float* y, const std::vector<float>& gamma, const std::vector<float>& beta, size_t dim) {
+    float mean = 0.0f;
+    for (size_t i = 0; i < dim; ++i) mean += x[i];
+    mean /= static_cast<float>(dim);
+    float var = 0.0f;
+    for (size_t i = 0; i < dim; ++i) { float d = x[i] - mean; var += d * d; }
+    var /= static_cast<float>(dim);
+    float invStd = 1.0f / std::sqrt(var + 1e-5f);
+    for (size_t i = 0; i < dim; ++i) {
+        float n = (x[i] - mean) * invStd;
+        float g = gamma.empty() ? 1.0f : gamma[i];
+        float b = beta.empty() ? 0.0f : beta[i];
+=======
 void GGUFRunner::layerNorm(const float* x, float* y, const std::vector<float>& gamma, const std::vector<float>& beta, qsizetype dim)
 {
     float mean = 0.0f;
@@ -711,6 +1143,7 @@ void GGUFRunner::layerNorm(const float* x, float* y, const std::vector<float>& g
         float n = (x[i] - mean) * invStd;
         float g = gamma.empty() ? 1.0f : gamma[static_cast<size_t>(i)];
         float b = beta.empty() ? 0.0f : beta[static_cast<size_t>(i)];
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         y[i] = n * g + b;
     }
 }
@@ -737,12 +1170,20 @@ void GGUFRunner::matmul(const float* A, const float* B, float* C, int N, int M, 
     }
 }
 
+<<<<<<< HEAD
+void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y) {
+    const size_t D = context_.embedDim;
+    const size_t nHead = context_.nHeads;
+    const size_t nKVHead = context_.nKVHeads;
+    const size_t headDim = context_.headDim;
+=======
 void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
 {
     const qsizetype D = context_.embedDim;
     const qsizetype nHead = context_.nHeads;
     const qsizetype nKVHead = context_.nKVHeads;
     const qsizetype headDim = context_.headDim;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     
     if (nHead == 0 || headDim == 0 || nKVHead == 0) {
         // Fallback to single-head scalar path if metadata missing
@@ -763,7 +1204,11 @@ void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
         float scale = 1.0f / std::sqrt(static_cast<float>(D));
         for (size_t t = 0; t <= pos; ++t) {
             const float* Kt = context_.keyCache.data() + static_cast<size_t>(layerIdx) * layerStride + t * stride;
+<<<<<<< HEAD
+            float dot = 0.0f; for (size_t i = 0; i < D; ++i) dot += q[i] * Kt[i];
+=======
             float dot = 0.0f; for (qsizetype i = 0; i < D; ++i) dot += q[i] * Kt[i];
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
             weights[t] = dot * scale;
         }
         float maxw = weights[0]; for (size_t t = 1; t < weights.size(); ++t) if (weights[t] > maxw) maxw = weights[t];
@@ -772,7 +1217,11 @@ void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
         std::fill(attnOut.begin(), attnOut.end(), 0.0f);
         for (size_t t = 0; t < weights.size(); ++t) {
             const float* Vt = context_.valueCache.data() + static_cast<size_t>(layerIdx) * layerStride + t * stride;
+<<<<<<< HEAD
+            float wt = weights[t]; for (size_t i = 0; i < D; ++i) attnOut[i] += wt * Vt[i];
+=======
             float wt = weights[t]; for (qsizetype i = 0; i < D; ++i) attnOut[i] += wt * Vt[i];
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         }
         matmul(attnOut.data(), context_.layers[static_cast<size_t>(layerIdx)].attn_o_w.data(), y, 1, static_cast<int>(D), static_cast<int>(D));
         return;
@@ -807,8 +1256,13 @@ void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
     size_t cacheHeadStride = static_cast<size_t>(context_.maxTokens) * static_cast<size_t>(headDim);
     size_t cacheLayerStride = static_cast<size_t>(nKVHead) * cacheHeadStride;
     for (int kvh = 0; kvh < nKVHead; ++kvh) {
+<<<<<<< HEAD
+        float* Kc = context_.keyCache.data() + static_cast<size_t>(layerIdx) * cacheLayerStride + kvh * cacheHeadStride + pos * headDim;
+        float* Vc = context_.valueCache.data() + static_cast<size_t>(layerIdx) * cacheLayerStride + kvh * cacheHeadStride + pos * headDim;
+=======
         float* Kc = context_.keyCache.data() + layerIdx * cacheLayerStride + kvh * cacheHeadStride + pos * headDim;
         float* Vc = context_.valueCache.data() + layerIdx * cacheLayerStride + kvh * cacheHeadStride + pos * headDim;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         std::memcpy(Kc, k.data() + kvh * headDim, static_cast<size_t>(headDim) * sizeof(float));
         std::memcpy(Vc, v.data() + kvh * headDim, static_cast<size_t>(headDim) * sizeof(float));
     }
@@ -824,7 +1278,11 @@ void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
 
         // Compute attention scores for this head
         for (size_t t = 0; t <= pos; ++t) {
+<<<<<<< HEAD
+            const float* Kt = context_.keyCache.data() + static_cast<size_t>(layerIdx) * cacheLayerStride + kvH * cacheHeadStride + t * headDim;
+=======
             const float* Kt = context_.keyCache.data() + layerIdx * cacheLayerStride + kvH * cacheHeadStride + t * headDim;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
             float score = 0.0f;
             for (int d = 0; d < headDim; ++d) score += qHead[d] * Kt[d];
             logits[t] = score * scale;
@@ -841,7 +1299,11 @@ void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
         for (int d = 0; d < headDim; ++d) {
             float acc = 0.0f;
             for (size_t t = 0; t <= pos; ++t) {
+<<<<<<< HEAD
+                const float* Vt = context_.valueCache.data() + static_cast<size_t>(layerIdx) * cacheLayerStride + kvH * cacheHeadStride + t * headDim;
+=======
                 const float* Vt = context_.valueCache.data() + layerIdx * cacheLayerStride + kvH * cacheHeadStride + t * headDim;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
                 acc += logits[t] * Vt[d];
             }
             attnOut[h * headDim + d] = acc;
@@ -852,16 +1314,25 @@ void GGUFRunner::attentionForward(int layerIdx, const float* x, float* y)
     matmul(attnOut.data(), L.attn_o_w.data(), y, 1, static_cast<int>(D), static_cast<int>(D));
 }
 
+<<<<<<< HEAD
+void GGUFRunner::mlpForward(int layerIdx, const float* x, float* y) {
+    const size_t D = context_.embedDim;
+=======
 void GGUFRunner::mlpForward(int layerIdx, const float* x, float* y)
 {
     const qsizetype D = context_.embedDim;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     const auto& L = context_.layers[static_cast<size_t>(layerIdx)];
     std::vector<float> n(D);
     layerNorm(x, n.data(), L.ln_2_g, L.ln_2_b, D);
     std::vector<float> up(4 * D), gate(4 * D), act(4 * D);
     matmul(n.data(), L.mlp_up_w.data(), up.data(), 1, static_cast<int>(D), static_cast<int>(4 * D));
     matmul(n.data(), L.mlp_gate_w.data(), gate.data(), 1, static_cast<int>(D), static_cast<int>(4 * D));
+<<<<<<< HEAD
+    for (size_t i = 0; i < 4 * D; ++i) { float s = 1.0f / (1.0f + std::exp(-gate[i])); act[i] = up[i] * (gate[i] * s); }
+=======
     for (qsizetype i = 0; i < 4 * D; ++i) { float s = 1.0f / (1.0f + std::exp(-gate[i])); act[i] = up[i] * (gate[i] * s); }
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     matmul(act.data(), L.mlp_down_w.data(), y, 1, static_cast<int>(4 * D), static_cast<int>(D));
 }
 
@@ -878,11 +1349,18 @@ void GGUFRunner::fallback_matrix_multiply(float* A, float* B, float* C, int N, i
     }
 }
 
+<<<<<<< HEAD
+bool GGUFRunner::loadModel(const std::string& filePath) {
+    loadGGUFModel(filePath);
+    if (context_.mappedData) {
+        if (onModelLoaded_) onModelLoaded_(filePath, context_.modelFileSize);
+=======
 bool GGUFRunner::loadModel(const QString& filePath)
 {
     loadGGUFModel(filePath);
     if (context_.mappedData) {
         emit modelLoaded(filePath, context_.modelFileSize);
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         return true;
     }
     return false;
@@ -899,6 +1377,39 @@ size_t GGUFRunner::ggmlTypeSize(GgmlType type)
     }
 }
 
+<<<<<<< HEAD
+std::vector<uint8_t> GGUFRunner::readTensorData(std::ifstream& file, uint64_t offset, uint64_t numBytes) {
+    file.seekg(static_cast<std::streamoff>(offset));
+    std::vector<uint8_t> out(static_cast<size_t>(numBytes));
+    if (numBytes) file.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(numBytes));
+    return out;
+}
+
+bool GGUFRunner::loadTensor(std::ifstream& file, const std::string& name, std::vector<float>& weights) {
+    auto it = context_.tensorTable.find(name);
+    if (it == context_.tensorTable.end()) return false;
+    const auto& desc = it->second;
+    size_t totalElements = 1;
+    for (auto dim : desc.dims) totalElements *= dim;
+    size_t numBytes = 0;
+    if (desc.type == GgmlType::F32) numBytes = totalElements * 4;
+    else if (desc.type == GgmlType::Q4_0) numBytes = (totalElements / 32) * 18;
+    else if (desc.type == GgmlType::Q8_0) numBytes = (totalElements / 32) * 34;
+
+    std::vector<uint8_t> rawData = readTensorData(file, desc.offset, numBytes);
+    if (rawData.empty()) return false;
+
+    weights.resize(totalElements);
+    if (desc.type == GgmlType::F32) {
+        const float* ptr = reinterpret_cast<const float*>(rawData.data());
+        std::copy(ptr, ptr + totalElements, weights.begin());
+    } else if (desc.type == GgmlType::Q4_0) {
+        if (name == "output.weight")
+            context_.raw_q4_output = rawData;
+        dequantizeRowQ4_0_scalar(rawData.data(), weights.data(), totalElements);
+    } else if (desc.type == GgmlType::Q8_0) {
+        dequantizeRowQ8_0_scalar(rawData.data(), weights.data(), totalElements);
+=======
 QByteArray GGUFRunner::readTensorData(QFile& file, quint64 offset, quint64 numBytes)
 {
     if (!file.seek(static_cast<qint64>(offset))) return QByteArray();
@@ -940,10 +1451,51 @@ bool GGUFRunner::loadTensor(QFile& file, const QString& name, std::vector<float>
         dequantizeRowQ4_0_scalar(rawData.constData(), weights.data(), totalElements);
     } else if (desc.type == GgmlType::Q8_0) {
         dequantizeRowQ8_0_scalar(rawData.constData(), weights.data(), totalElements);
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     }
     return true;
 }
 
+<<<<<<< HEAD
+bool GGUFRunner::parseGgufTensors(std::ifstream& file) {
+    if (!loadTensor(file, "token_embd.weight", context_.tok_embeddings)) return false;
+    (void)loadTensor(file, "output_norm.weight", context_.output_norm_w);
+    (void)loadTensor(file, "output.weight", context_.output_w);
+    return true;
+}
+
+bool GGUFRunner::readTensorFloat32(std::ifstream& file, int64_t offset, int64_t count, std::vector<float>& out) {
+    const ModelContext::TensorDesc* desc = nullptr;
+    for (const auto& p : context_.tensorTable) {
+        if (p.second.offset == static_cast<uint64_t>(offset)) { desc = &p.second; break; }
+    }
+    if (!desc) return false;
+    uint64_t expect = 1;
+    for (uint64_t dim : desc->dims) expect *= dim;
+    if (expect != static_cast<uint64_t>(count)) return false;
+    size_t typeSize = ggmlTypeSize(desc->type);
+    uint64_t byteSize = 0;
+    if (desc->type == GgmlType::F32 || desc->type == GgmlType::F16)
+        byteSize = expect * typeSize;
+    else if (desc->type == GgmlType::Q4_0 || desc->type == GgmlType::Q8_0)
+        byteSize = (expect / 32) * typeSize;
+    file.seekg(static_cast<std::streamoff>(offset));
+    std::vector<uint8_t> raw(static_cast<size_t>(byteSize));
+    file.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(byteSize));
+    if (file.gcount() != static_cast<std::streamsize>(byteSize)) return false;
+    out.resize(static_cast<size_t>(count));
+    const char* src = reinterpret_cast<const char*>(raw.data());
+    switch (desc->type) {
+    case GgmlType::F32: std::memcpy(out.data(), src, static_cast<size_t>(byteSize)); break;
+    case GgmlType::F16: {
+        const uint16_t* h = reinterpret_cast<const uint16_t*>(src);
+        for (uint64_t i = 0; i < expect; ++i) out[i] = f16ToF32(h[i]);
+        break;
+    }
+    case GgmlType::Q4_0: dequantizeRowQ4_0_scalar(src, out.data(), expect); break;
+    case GgmlType::Q8_0: dequantizeRowQ8_0_scalar(src, out.data(), expect); break;
+    default: return false;
+=======
 bool GGUFRunner::parseGgufTensors(QFile& file)
 {
     // Load essential tensors using table-driven approach
@@ -1027,20 +1579,33 @@ bool GGUFRunner::readTensorFloat32(QFile& file, qint64 offset, qint64 count, std
     default:
         qWarning() << "GGUF: unsupported type" << static_cast<int>(desc->type);
         return false;
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     }
     return true;
 }
 
+<<<<<<< HEAD
+std::vector<uint8_t> GGUFRunner::compressBrutal(const void* data, size_t len) {
+    size_t out_len = 0;
+    void* out_ptr = nullptr;
+=======
 QByteArray GGUFRunner::compressBrutal(const void* data, size_t len)
 {
     size_t out_len = 0;
     void* out_ptr = nullptr;
 
     // Selects the brutal_gzip kernel that matched the current architecture (MASM for x64, NEON for ARM64).
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 #if defined(HAS_BRUTAL_GZIP_MASM)
     out_ptr = deflate_brutal_masm(data, len, &out_len);
 #elif defined(HAS_BRUTAL_GZIP_NEON)
     out_ptr = deflate_brutal_neon(data, len, &out_len);
+<<<<<<< HEAD
+#endif
+    if (!out_ptr) return {};
+    std::vector<uint8_t> result(static_cast<const uint8_t*>(out_ptr), static_cast<const uint8_t*>(out_ptr) + out_len);
+    std::free(out_ptr);
+=======
 #else
     // Fallback or no-op if architecture not supported
     // For now, return empty or implement a slow C++ fallback if needed
@@ -1055,6 +1620,7 @@ QByteArray GGUFRunner::compressBrutal(const void* data, size_t len)
     // Given the speed, a memcpy here is negligible compared to qCompress.
     QByteArray result(reinterpret_cast<const char*>(out_ptr), static_cast<int>(out_len));
     free(out_ptr);
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     return result;
 }
 

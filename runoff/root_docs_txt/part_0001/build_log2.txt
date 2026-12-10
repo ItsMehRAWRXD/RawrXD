@@ -1,0 +1,7 @@
+[1/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\Win32IDE_NativePipeline.cpp.obj
+[2/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\Win32IDE_PowerShellPanel.cpp.obj
+[3/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\Win32IDE_VSCodeUI.cpp.obj
+[4/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\main_win32.cpp.obj
+[5/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\Win32IDE_PowerShell.cpp.obj
+[6/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\Win32IDE_Core.cpp.obj
+[7/367] Building CXX object CMakeFiles\RawrXD-Gold.dir\src\win32app\Win32IDE_Sidebar.cpp.obj

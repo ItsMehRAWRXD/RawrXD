@@ -1,3 +1,4 @@
+
 #ifndef PROMPT_TEMPLATES_H
 #define PROMPT_TEMPLATES_H
 
@@ -20,3 +21,4 @@ private:
 };
 
 #endif // PROMPT_TEMPLATES_H
+

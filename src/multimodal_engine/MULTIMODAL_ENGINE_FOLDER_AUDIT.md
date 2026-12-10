@@ -5,6 +5,8 @@
 ### Summary
 This folder contains multimodal engine logic for the IDE/CLI project. The code here provides internal implementations for handling multimodal (text, image, etc.) model inference and integration, all without external dependencies.
 
+<<<<<<< HEAD
+=======
 <!-- QUANT_TYPES -->
 
 Supported quantization types: F32, IQ4_NL, Q2_K, Q3_K_S, Q4_K_M, Q5_K
@@ -20,6 +22,7 @@ Install git hook to auto-check updates (optional):
 
 This will run `update_quant_types.py` on every commit and prevent committing without updating the audit file.
 
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 ### Contents
 - `multimodal_engine.cpp`: Implements the core multimodal engine for processing and integrating multiple data types in model inference.
 

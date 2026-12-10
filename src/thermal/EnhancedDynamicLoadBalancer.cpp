@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <chrono>
 
-#ifdef 
+#ifdef _WIN32
 #include <Windows.h>
 #include <comdef.h>
 #include <Wbemidl.h>
@@ -28,10 +28,10 @@ namespace rawrxd::thermal {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 EnhancedDynamicLoadBalancer::EnhancedDynamicLoadBalancer(void* parent)
-    : void(parent)
-    , m_healthTimer(std::make_unique<void*>(this))
-    , m_thermalTimer(std::make_unique<void*>(this))
+    : m_healthTimer(nullptr)
+    , m_thermalTimer(nullptr)
 {
+    (void)parent;
 // Qt connect removed
 // Qt connect removed
 }
@@ -58,11 +58,8 @@ void EnhancedDynamicLoadBalancer::setConfig(const EnhancedLoadBalancerConfig& co
         m_config.healthWeight /= total;
     }
     
-    // Update timer intervals
-    if (m_monitoring) {
-        m_healthTimer->setInterval(m_config.healthPollIntervalMs);
-        m_thermalTimer->setInterval(m_config.thermalPollIntervalMs);
-    }
+    // Timer stubs: no-op for Win32 backend (was QTimer::setInterval)
+    (void)m_monitoring;
     
     recalculateScores();
 }
@@ -429,11 +426,7 @@ void EnhancedDynamicLoadBalancer::startMonitoring()
     
     m_monitoring = true;
     
-    m_healthTimer->setInterval(m_config.healthPollIntervalMs);
-    m_thermalTimer->setInterval(m_config.thermalPollIntervalMs);
-    
-    m_healthTimer->start();
-    m_thermalTimer->start();
+    // Timer stubs: no-op for Win32 backend (was QTimer)
     
     // Initial refresh
     refreshHealthData();
@@ -446,9 +439,7 @@ void EnhancedDynamicLoadBalancer::stopMonitoring()
     if (!m_monitoring) return;
     
     m_monitoring = false;
-    m_healthTimer->stop();
-    m_thermalTimer->stop();
-    
+    // Timer stubs: no-op for Win32 backend
 }
 
 bool EnhancedDynamicLoadBalancer::isMonitoring() const
@@ -561,27 +552,27 @@ int EnhancedDynamicLoadBalancer::getCriticalDriveCount() const
     return count;
 }
 
-QVariantMap EnhancedDynamicLoadBalancer::getStatistics() const
+std::map<std::string, std::string> EnhancedDynamicLoadBalancer::getStatistics() const
 {
-    QVariantMap stats;
+    std::map<std::string, std::string> stats;
     
-    stats["driveCount"] = getDriveCount();
-    stats["healthyDriveCount"] = getHealthyDriveCount();
-    stats["criticalDriveCount"] = getCriticalDriveCount();
-    stats["averageHealth"] = getAverageHealth();
-    stats["averageTemperature"] = getAverageTemperature();
-    stats["averageLoad"] = getAverageLoad();
+    stats["driveCount"] = std::to_string(getDriveCount());
+    stats["healthyDriveCount"] = std::to_string(getHealthyDriveCount());
+    stats["criticalDriveCount"] = std::to_string(getCriticalDriveCount());
+    stats["averageHealth"] = std::to_string(getAverageHealth());
+    stats["averageTemperature"] = std::to_string(getAverageTemperature());
+    stats["averageLoad"] = std::to_string(getAverageLoad());
     stats["lastSelectedDrive"] = getLastSelectedDrive();
-    stats["isMonitoring"] = isMonitoring();
+    stats["isMonitoring"] = isMonitoring() ? "true" : "false";
     
     return stats;
 }
 
-QVariantMap EnhancedDynamicLoadBalancer::getDriveStatistics(const std::string& drivePath) const
+std::map<std::string, std::string> EnhancedDynamicLoadBalancer::getDriveStatistics(const std::string& drivePath) const
 {
-    std::lock_guard<std::mutex> lock(&m_mutex);
+    std::lock_guard<std::mutex> lock(m_mutex);
     
-    QVariantMap stats;
+    std::map<std::string, std::string> stats;
     auto it = m_drives.find(drivePath);
     
     if (it != m_drives.end()) {
@@ -590,30 +581,30 @@ QVariantMap EnhancedDynamicLoadBalancer::getDriveStatistics(const std::string& d
         stats["drivePath"] = profile.drivePath;
         stats["driveModel"] = profile.driveModel;
         stats["serialNumber"] = profile.serialNumber;
-        stats["temperature"] = profile.currentTemperature;
-        stats["load"] = profile.currentLoad;
-        stats["healthScore"] = profile.healthScore * 100;
-        stats["thermalScore"] = profile.thermalScore * 100;
-        stats["loadScore"] = profile.loadScore * 100;
-        stats["compositeScore"] = profile.compositeScore * 100;
-        stats["isOnline"] = profile.isOnline;
-        stats["isThrottled"] = profile.isThrottled;
+        stats["temperature"] = std::to_string(profile.currentTemperature);
+        stats["load"] = std::to_string(profile.currentLoad);
+        stats["healthScore"] = std::to_string(profile.healthScore * 100);
+        stats["thermalScore"] = std::to_string(profile.thermalScore * 100);
+        stats["loadScore"] = std::to_string(profile.loadScore * 100);
+        stats["compositeScore"] = std::to_string(profile.compositeScore * 100);
+        stats["isOnline"] = profile.isOnline ? "true" : "false";
+        stats["isThrottled"] = profile.isThrottled ? "true" : "false";
         stats["statusMessage"] = profile.statusMessage;
         
         // SMART data
-        stats["smartHealth"] = profile.smart.overallHealth;
-        stats["smartHealthy"] = profile.smart.isHealthy;
-        stats["smartCritical"] = profile.smart.isCritical;
-        stats["reallocatedSectors"] = profile.smart.reallocatedSectorCount;
-        stats["pendingSectors"] = profile.smart.currentPendingSectorCount;
-        stats["availableSpare"] = profile.smart.availableSpare;
-        stats["mediaErrors"] = profile.smart.mediaErrors;
+        stats["smartHealth"] = std::to_string(profile.smart.overallHealth);
+        stats["smartHealthy"] = profile.smart.isHealthy ? "true" : "false";
+        stats["smartCritical"] = profile.smart.isCritical ? "true" : "false";
+        stats["reallocatedSectors"] = std::to_string(profile.smart.reallocatedSectorCount);
+        stats["pendingSectors"] = std::to_string(profile.smart.currentPendingSectorCount);
+        stats["availableSpare"] = std::to_string(profile.smart.availableSpare);
+        stats["mediaErrors"] = std::to_string(profile.smart.mediaErrors);
         
         // TBW data
-        stats["totalTBW"] = profile.tbw.totalTBW;
-        stats["ratedTBW"] = profile.tbw.ratedTBW;
-        stats["wearLevel"] = profile.tbw.wearLevel;
-        stats["estimatedDaysRemaining"] = profile.tbw.estimatedDaysRemaining;
+        stats["totalTBW"] = std::to_string(profile.tbw.totalTBW);
+        stats["ratedTBW"] = std::to_string(profile.tbw.ratedTBW);
+        stats["wearLevel"] = std::to_string(profile.tbw.wearLevel);
+        stats["estimatedDaysRemaining"] = std::to_string(profile.tbw.estimatedDaysRemaining);
     }
     
     return stats;

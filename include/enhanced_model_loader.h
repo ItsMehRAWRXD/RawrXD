@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include "RawrXD_Foundation.h"
@@ -85,3 +86,4 @@ private:
     std::string m_tempDirectory;
     std::vector<std::string> m_tempFiles;
 };
+

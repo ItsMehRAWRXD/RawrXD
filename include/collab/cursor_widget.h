@@ -1,36 +1,38 @@
+
 #ifndef CURSOR_WIDGET_H
 #define CURSOR_WIDGET_H
 
-#include <QWidget>
-#include <QMap>
-#include <QColor>
-#include <QString>
+#include <string>
+#include <map>
+#include <windows.h>
 
-// Presence: cursor position, user name, avatar color
-class CursorWidget : public QWidget
+// Presence: cursor position, user name, avatar color (Win32 native, no Qt)
+class CursorWidget
 {
-    Q_OBJECT
-
 public:
-    explicit CursorWidget(QWidget *parent = nullptr);
+    explicit CursorWidget(void* parentHandle = nullptr);
 
     struct CursorInfo {
         int position;
-        QString userName;
-        QColor color;
+        std::string userName;
+        COLORREF color;
     };
 
     // Add or update a cursor
-    void updateCursor(const QString &userId, const CursorInfo &info);
+    void updateCursor(const std::string &userId, const CursorInfo &info);
 
     // Remove a cursor
-    void removeCursor(const QString &userId);
+    void removeCursor(const std::string &userId);
 
-protected:
-    void paintEvent(QPaintEvent *event) override;
+    // Paint cursors into the given HDC (call from WM_PAINT of parent)
+    void paint(HDC hdc);
+
+    void setHandle(void* handle) { m_handle = handle; }
 
 private:
-    QMap<QString, CursorInfo> m_cursors;
+    std::map<std::string, CursorInfo> m_cursors;
+    void* m_handle;
 };
 
 #endif // CURSOR_WIDGET_H
+

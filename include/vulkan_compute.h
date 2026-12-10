@@ -6,7 +6,88 @@
 #include <cstdint>
 #include <functional>
 #include <queue>
-#include <vulkan/vulkan.h>
+
+// Phase 46: Vulkan support with graceful fallback for dual GPU testing
+#if defined(RAWR_ENABLE_VULKAN) || defined(RAWR_HAS_VULKAN)
+    #if __has_include(<vulkan/vulkan.h>)
+        #include <vulkan/vulkan.h>
+        #define RAWR_VULKAN_AVAILABLE 1
+    #else
+        #pragma message("Vulkan SDK headers not found — using CPU fallback for dual GPU testing")
+        #define RAWR_VULKAN_AVAILABLE 0
+    #endif
+#else
+    #define RAWR_VULKAN_AVAILABLE 0
+#endif
+
+#if !RAWR_VULKAN_AVAILABLE
+// Dummy types to allow compilation without Vulkan SDK
+// Only define if not already defined by real Vulkan headers
+#ifndef VK_VERSION_1_0
+typedef void* VkDevice;
+typedef void* VkInstance;
+typedef void* VkPhysicalDevice;
+typedef void* VkQueue;
+typedef void* VkCommandPool;
+typedef void* VkDescriptorPool;
+typedef void* VkDescriptorSet;
+typedef void* VkDescriptorSetLayout;
+typedef void* VkShaderModule;
+typedef void* VkPipelineLayout;
+typedef void* VkPipeline;
+typedef void* VkBuffer;
+typedef void* VkDeviceMemory;
+typedef void* VkCommandBuffer;
+typedef void* VkFence;
+typedef void* VkDescriptorSetLayoutBinding;
+typedef uint32_t VkMemoryPropertyFlags;
+
+typedef struct { 
+    uint32_t vendorID; 
+    uint32_t deviceID; 
+    char deviceName[256];
+} VkPhysicalDeviceProperties;
+
+// Define VkMemoryType and VkMemoryHeap first (needed for VkPhysicalDeviceMemoryProperties)
+typedef struct VkMemoryType {
+    uint32_t propertyFlags;
+    uint32_t heapIndex;
+} VkMemoryType;
+
+typedef struct VkMemoryHeap {
+    uint64_t size;
+    uint64_t flags;
+} VkMemoryHeap;
+
+// Now define VkPhysicalDeviceMemoryProperties using the proper types
+typedef struct VkPhysicalDeviceMemoryProperties {
+    uint32_t memoryTypeCount;
+    VkMemoryType memoryTypes[32];
+    uint32_t memoryHeapCount;
+    VkMemoryHeap memoryHeaps[16];
+} VkPhysicalDeviceMemoryProperties;
+
+// VkQueueFamilyProperties for queue family queries
+typedef struct VkQueueFamilyProperties {
+    uint32_t queueFlags;
+    uint32_t queueCount;
+    uint32_t timestampValidBits;
+    uint32_t minImageTransferGranularity[3];
+} VkQueueFamilyProperties;
+
+// Stub function declarations for CPU fallback
+inline void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice, uint32_t* count, VkQueueFamilyProperties*) {
+    if (count) *count = 0;
+}
+inline void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice, VkPhysicalDeviceMemoryProperties*) {}
+
+#endif // VK_VERSION_1_0
+#endif // !RAWR_VULKAN_AVAILABLE
+
+// Forward declaration for gguf_loader.h which uses VulkanTensor at global scope
+struct VulkanTensor;
+
+namespace CPUInference {
 
 // GPU compute optional - CPU inference always works
 // Vulkan is enabled if system supports it, otherwise CPU fallback
@@ -172,3 +253,5 @@ private:
     // Helper for creating staging buffers (reduces code duplication)
     bool CreateStagingBuffer(size_t size, VkBuffer& buffer, VkDeviceMemory& memory);
 };
+
+} // namespace CPUInference

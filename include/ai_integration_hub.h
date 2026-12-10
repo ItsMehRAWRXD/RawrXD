@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <memory>
@@ -146,3 +147,4 @@ private:
     void initializeAIComponents();
     void startBackgroundServices();
 };
+

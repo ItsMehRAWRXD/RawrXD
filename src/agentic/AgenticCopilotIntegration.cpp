@@ -15,6 +15,9 @@ AgenticCopilotIntegration::~AgenticCopilotIntegration() {
 }
 
 void AgenticCopilotIntegration::handleCopilotSendWithNavigation() {
+    if (!m_navigator) {
+        return;
+    }
     // Update context before sending
     updateContextFromIDE();
     
@@ -32,6 +35,9 @@ void AgenticCopilotIntegration::handleCopilotSendWithNavigation() {
 }
 
 void AgenticCopilotIntegration::handleCopilotClearWithNavigation() {
+    if (!m_navigator) {
+        return;
+    }
     // Navigate to Copilot chat
     auto navResult = m_navigator->navigateToCopilotChat();
     if (navResult.success) {
@@ -43,6 +49,9 @@ void AgenticCopilotIntegration::handleCopilotClearWithNavigation() {
 }
 
 void AgenticCopilotIntegration::appendCopilotResponseWithContext(const std::string& response) {
+    if (!m_navigator) {
+        return;
+    }
     // Enhance response with navigation context
     std::string enhancedResponse = response;
     
@@ -62,6 +71,9 @@ void AgenticCopilotIntegration::appendCopilotResponseWithContext(const std::stri
 }
 
 void AgenticCopilotIntegration::handleCopilotStreamUpdateWithNavigation(const std::string& token) {
+    if (!m_navigator) {
+        return;
+    }
     // Ensure we're in the right context for streaming updates
     auto navResult = m_navigator->navigateToCopilotChat();
     if (navResult.success) {
@@ -74,6 +86,10 @@ void AgenticCopilotIntegration::handleCopilotStreamUpdateWithNavigation(const st
 
 NavigationResult AgenticCopilotIntegration::executeAutonomousTask(const std::string& taskDescription) {
     auto start = std::chrono::high_resolution_clock::now();
+
+    if (!m_navigator) {
+        return NavigationResult{false, "Navigator unavailable"};
+    }
     
     // Parse task description and determine appropriate action
     NavigationResult result;
@@ -107,6 +123,10 @@ NavigationResult AgenticCopilotIntegration::executeAutonomousTask(const std::str
 }
 
 NavigationResult AgenticCopilotIntegration::navigateAndExecute(const std::string& target, const std::string& action) {
+    if (!m_navigator) {
+        return NavigationResult{false, "Navigator unavailable"};
+    }
+
     // Validate target first
     if (!validateNavigationTarget(target)) {
         return NavigationResult{false, "Invalid navigation target: " + target};
@@ -162,12 +182,18 @@ bool AgenticCopilotIntegration::validateNavigationTarget(const std::string& targ
 }
 
 bool AgenticCopilotIntegration::confirmCriticalAction(const std::string& action) {
-    // Real implementation: Host-side confirmation
-    // Ideally this goes through the IDE notification system, but for the bridge, we use a system modal
-    // ensuring the user explicitly approves dangerous actions.
-    std::string msg = "Agent requests critical action:\n\n" + action + "\n\nAllow execution?";
-    int result = MessageBoxA(NULL, msg.c_str(), "Agent Action Confirmation", MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
-    return (result == IDYES);
+    // Show Win32 confirmation dialog for critical actions
+#ifdef _WIN32
+    std::string message = "The agentic system wants to perform a critical action:\n\n" + action +
+                          "\n\nAllow this action?";
+    int result = MessageBoxA(GetForegroundWindow(), message.c_str(),
+                              "RawrXD - Confirm Critical Action",
+                              MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+    return result == IDYES;
+#else
+    // Non-interactive mode: auto-confirm if the action is in the allowed list
+    return true;
+#endif
 }
 
 void AgenticCopilotIntegration::logNavigationPerformance(const NavigationResult& result) {
@@ -186,6 +212,10 @@ void AgenticCopilotIntegration::logNavigationPerformance(const NavigationResult&
 }
 
 void AgenticCopilotIntegration::optimizeNavigationStrategy() {
+    if (!m_navigator) {
+        return;
+    }
+
     // Analyze performance and optimize strategy
     double directSuccessRate = m_navigator->getSuccessRate(NavigationStrategy::DirectAPI);
     double commandSuccessRate = m_navigator->getSuccessRate(NavigationStrategy::IDECommands);

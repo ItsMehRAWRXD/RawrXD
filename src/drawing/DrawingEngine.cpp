@@ -195,7 +195,7 @@ Path Path::rotated(float angle, const Point& center) const {
 Path Path::stroked(const StrokeStyle& style) const {
     // Implement stroke expansion
     Path result;
-    // Simplified: just return the original path
+    // Basic implementation returns original path
     // Full implementation would offset path by stroke width
     return result;
 }
@@ -474,9 +474,7 @@ Rect DrawingContext::measureText(const std::string& text, const std::string& fon
 }
 
 Point DrawingContext::transformPoint(const Point& p) const {
-    QVector4D v(p.x, p.y, 0, 1);
-    v = m_currentTransform * v;
-    return Point(v.x(), v.y());
+    return m_currentTransform.transformPoint(p);
 }
 
 bool DrawingContext::isPointInClipRegion(const Point& p) const {

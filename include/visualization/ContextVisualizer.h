@@ -1,3 +1,4 @@
+
 #pragma once
 /*  ContextVisualizer.h  -  Integration of Context System with Drawing Engine
     
@@ -241,3 +242,4 @@ private:
 
 } // namespace Visualization
 } // namespace RawrXD
+

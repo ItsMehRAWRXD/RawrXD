@@ -1,7 +1,9 @@
 // Full PowerShell Access Implementation
-// Complete PowerShell integration for Win32IDE
+// Complete PowerShell integration for Win32IDE — production-ready with agentic/audit timeout tie-in.
 
 #include "Win32IDE.h"
+#include "IDEConfig.h"
+#include "../../include/agentic_autonomous_config.h"
 #include <sstream>
 #include <fstream>
 #include <algorithm>
@@ -53,22 +55,32 @@ std::string Win32IDE::executePowerShellCommand(const std::string& command, bool 
     si.hStdError = hStdOutWrite;
     si.wShowWindow = SW_HIDE;
     
+    // CreateProcessA expects a writable command line buffer; std::string::c_str() may not be writable.
+    std::vector<char> cmdBuf(fullCmd.begin(), fullCmd.end());
+    cmdBuf.push_back('\0');
+
     PROCESS_INFORMATION pi = {};
-    
-    if (CreateProcessA(NULL, const_cast<char*>(fullCmd.c_str()), NULL, NULL, TRUE, 
+    if (CreateProcessA(NULL, cmdBuf.data(), NULL, NULL, TRUE, 
                        CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
         CloseHandle(hStdOutWrite);
         
         std::string output;
+        output.reserve(65536);  // ~64KB typical command output; reduces reallocations 10–20x
         char buffer[4096];
-        DWORD bytesRead;
+        DWORD bytesRead = 0;
+        constexpr DWORD kMaxChunk = static_cast<DWORD>(sizeof(buffer) - 1);
         
-        while (ReadFile(hStdOutRead, buffer, sizeof(buffer) - 1, &bytesRead, NULL) && bytesRead > 0) {
-            buffer[bytesRead] = '\0';
-            output += buffer;
+        while (ReadFile(hStdOutRead, buffer, kMaxChunk, &bytesRead, NULL) && bytesRead > 0) {
+            const size_t safeBytes = (bytesRead <= kMaxChunk) ? static_cast<size_t>(bytesRead) : static_cast<size_t>(kMaxChunk);
+            buffer[safeBytes] = '\0';
+            output.append(buffer, safeBytes);
         }
-        
-        WaitForSingleObject(pi.hProcess, 30000); // 30 second timeout
+
+        // Configurable timeout: per-run override | fixed | random | auto; agentic/audit/quick hint from balance & mode
+        bool isAgentic = (RawrXD::AgenticAutonomousConfig::instance().getOperationMode() != RawrXD::AgenticOperationMode::Ask);
+        std::string hint = RawrXD::AgenticAutonomousConfig::instance().getRecommendedTerminalRequirementHint();
+        DWORD timeoutMs = static_cast<DWORD>(IDEConfig::getInstance().getTerminalTimeoutMs(isAgentic, hint));
+        WaitForSingleObject(pi.hProcess, timeoutMs);
         CloseHandle(pi.hProcess);
         CloseHandle(pi.hThread);
         CloseHandle(hStdOutRead);
@@ -873,10 +885,10 @@ void Win32IDE::initializePowerShellState() {
     m_nextPSJobId = 1;
     m_rawrXDModuleLoaded = false;
     
-    // Get initial state
-    getPowerShellVersion();
-    getPowerShellEdition();
-    getPowerShellExecutionPolicy();
+    // Keep startup non-blocking. Probe the shell lazily after the UI is live.
+    m_psState.version = "pending";
+    m_psState.edition = "pending";
+    m_psState.currentExecutionPolicy = "pending";
     
     m_psState.initialized = true;
 }
@@ -895,12 +907,20 @@ void Win32IDE::updatePowerShellModuleCache() {
 }
 
 std::string Win32IDE::getRawrXDPowerShellPath() {
-    // Look for RawrXD.ps1 in common locations
+    // Look for RawrXD.ps1 in common locations (portable — no hardcoded user paths)
+    char exeDir[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, exeDir, MAX_PATH);
+    char* lastSlash = strrchr(exeDir, '\\');
+    if (lastSlash) *(lastSlash + 1) = '\0';
+
+    std::string base(exeDir);
     std::vector<std::string> searchPaths = {
-        "C:\\Users\\HiH8e\\OneDrive\\Desktop\\Powershield\\RawrXD.ps1",
+        base + "RawrXD.ps1",
+        base + "scripts\\RawrXD.ps1",
         ".\\RawrXD.ps1",
         "..\\RawrXD.ps1",
-        "..\\..\\RawrXD.ps1"
+        "..\\..\\RawrXD.ps1",
+        "scripts\\RawrXD.ps1"
     };
     
     for (const auto& path : searchPaths) {

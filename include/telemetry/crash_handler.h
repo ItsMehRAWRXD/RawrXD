@@ -1,3 +1,4 @@
+
 #ifndef CRASH_HANDLER_H
 #define CRASH_HANDLER_H
 
@@ -23,4 +24,3 @@ private:
     void *m_crashpadClient;
 };
 
-#endif // CRASH_HANDLER_H

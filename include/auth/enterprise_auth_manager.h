@@ -1,3 +1,4 @@
+
 #ifndef ENTERPRISE_AUTH_MANAGER_H
 #define ENTERPRISE_AUTH_MANAGER_H
 
@@ -55,3 +56,4 @@ private:
 };
 
 #endif // ENTERPRISE_AUTH_MANAGER_H
+

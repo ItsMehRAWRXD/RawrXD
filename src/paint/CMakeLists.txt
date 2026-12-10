@@ -1,3 +1,6 @@
+<<<<<<< HEAD
+add_library(dummy_paint INTERFACE)
+=======
 cmake_minimum_required(VERSION 3.20)
 
 # Paint Application & Image Generator Library
@@ -60,3 +63,4 @@ else()
     message(STATUS "  - RawrXD-Paint skipped (Qt6 not found)")
 endif()
 message(STATUS "  - image_gen_example (Image generator showcase)")
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9

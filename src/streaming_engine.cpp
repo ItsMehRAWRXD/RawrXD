@@ -1,4 +1,5 @@
 #include "streaming_engine.h"
+#include "license_enforcement.h"
 #include <chrono>
 #include <sstream>
 #include <algorithm>
@@ -17,6 +18,12 @@ static std::wstring s2ws(const std::string& s) {
     return buf;
 }
 
+#ifdef _WIN32
+#include <Windows.h>
+#include <winhttp.h>
+#pragma comment(lib, "winhttp.lib")
+#endif
+
 // StreamingEngine Implementation
 StreamingEngine::StreamingEngine(
     std::shared_ptr<Logger> logger,
@@ -33,6 +40,12 @@ void StreamingEngine::startStream(
     std::function<void(const std::string&)> onError,
     std::function<void()> onStreamEnd
 ) {
+    if (!RawrXD::Enforce::LicenseEnforcer::Instance().allow(
+            RawrXD::License::FeatureID::TokenStreaming, __FUNCTION__)) {
+        if (onError) onError("[LICENSE] TokenStreaming feature requires Professional license or higher");
+        return;
+    }
+    
     std::lock_guard<std::mutex> lock(m_bufferMutex);
     
     m_onCompletion = onCompletion;
@@ -53,6 +66,11 @@ void StreamingEngine::startStream(
 }
 
 void StreamingEngine::feedChunk(const std::string& chunk) {
+    if (!RawrXD::Enforce::LicenseEnforcer::Instance().allow(
+            RawrXD::License::FeatureID::TokenStreaming, __FUNCTION__)) {
+        return;
+    }
+    
     if (chunk.empty()) return;
 
     // Record time to first chunk
@@ -102,6 +120,11 @@ void StreamingEngine::feedChunk(const std::string& chunk) {
 }
 
 void StreamingEngine::endStream() {
+    if (!RawrXD::Enforce::LicenseEnforcer::Instance().allow(
+            RawrXD::License::FeatureID::TokenStreaming, __FUNCTION__)) {
+        return;
+    }
+    
     {
         std::lock_guard<std::mutex> lock(m_bufferMutex);
         if (!m_chunkBuffer.empty()) {
@@ -189,6 +212,11 @@ void StreamingEngine::reset() {
 }
 
 void StreamingEngine::processChunk(const StreamChunk& chunk) {
+    if (!RawrXD::Enforce::LicenseEnforcer::Instance().allow(
+            RawrXD::License::FeatureID::TokenStreaming, __FUNCTION__)) {
+        return;
+    }
+    
     if (!m_parser) return;
 
     // Parse chunk using response parser to detect boundaries
@@ -236,8 +264,23 @@ bool HTTPStreamingClient::openStream(
     const std::vector<std::pair<std::string, std::string>>& headers,
     const std::string& body
 ) {
+    if (!RawrXD::Enforce::LicenseEnforcer::Instance().allow(
+            RawrXD::License::FeatureID::TokenStreaming, __FUNCTION__)) {
+        m_lastError = "[LICENSE] TokenStreaming feature requires Professional license or higher";
+        return false;
+    }
+    
     if (m_logger) {
-        m_logger->info("Opening HTTP stream to: " + url);
+        m_logger->info("HTTPStreamingClient", "Opening stream to: " + url);
+    }
+
+    m_currentUrl = url;
+    m_currentHeaders = headers;
+    m_currentBody = body;
+
+    if (!setupConnection(url)) {
+        m_lastError = "Failed to setup connection";
+        return false;
     }
 
     // We implement the FULL WinHttp stack here to avoid "simulated" logic
@@ -345,10 +388,22 @@ bool HTTPStreamingClient::openStream(
 }
 
 void HTTPStreamingClient::closeStream() {
+    if (!RawrXD::Enforce::LicenseEnforcer::Instance().allow(
+            RawrXD::License::FeatureID::TokenStreaming, __FUNCTION__)) {
+        return;
+    }
+    
     if (m_logger) {
         m_logger->info("Closing stream connection");
     }
     m_isConnected = false;
+
+#ifdef _WIN32
+    // Close WinHTTP handles (readChunkedResponse may also close them)
+    if (m_hRequest) { WinHttpCloseHandle((HINTERNET)m_hRequest); m_hRequest = nullptr; }
+    if (m_hConnect) { WinHttpCloseHandle((HINTERNET)m_hConnect); m_hConnect = nullptr; }
+    if (m_hSession) { WinHttpCloseHandle((HINTERNET)m_hSession); m_hSession = nullptr; }
+#endif
 }
 
 void HTTPStreamingClient::setConnectionTimeout(int timeoutMs) {
@@ -358,13 +413,224 @@ void HTTPStreamingClient::setConnectionTimeout(int timeoutMs) {
 }
 
 bool HTTPStreamingClient::setupConnection(const std::string& url) {
-    // Deprecated: implemented directly in openStream thread
+    if (m_logger) {
+        m_logger->debug("HTTPStreamingClient", "Setting up WinHTTP connection");
+    }
+
+#ifdef _WIN32
+    // Parse URL components
+    URL_COMPONENTSW urlComp = {};
+    urlComp.dwStructSize = sizeof(urlComp);
+    urlComp.dwSchemeLength = (DWORD)-1;
+    urlComp.dwHostNameLength = (DWORD)-1;
+    urlComp.dwUrlPathLength = (DWORD)-1;
+
+    std::wstring wUrl(url.begin(), url.end());
+    if (!WinHttpCrackUrl(wUrl.c_str(), 0, 0, &urlComp)) {
+        m_lastError = "Failed to parse URL";
+        return false;
+    }
+
+    std::wstring host(urlComp.lpszHostName, urlComp.dwHostNameLength);
+    std::wstring path(urlComp.lpszUrlPath, urlComp.dwUrlPathLength);
+    bool isHttps = (urlComp.nScheme == INTERNET_SCHEME_HTTPS);
+    INTERNET_PORT port = urlComp.nPort;
+
+    // Create session
+    m_hSession = WinHttpOpen(L"RawrXD-StreamingEngine/1.0",
+                              WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!m_hSession) {
+        m_lastError = "WinHttpOpen failed";
+        return false;
+    }
+
+    // Connect
+    m_hConnect = WinHttpConnect((HINTERNET)m_hSession, host.c_str(), port, 0);
+    if (!m_hConnect) {
+        WinHttpCloseHandle((HINTERNET)m_hSession);
+        m_hSession = nullptr;
+        m_lastError = "WinHttpConnect failed";
+        return false;
+    }
+
+    // Create request
+    LPCWSTR verb = m_currentBody.empty() ? L"GET" : L"POST";
+    DWORD flags = isHttps ? WINHTTP_FLAG_SECURE : 0;
+    m_hRequest = WinHttpOpenRequest((HINTERNET)m_hConnect, verb, path.c_str(),
+                                     nullptr, WINHTTP_NO_REFERER,
+                                     WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+    if (!m_hRequest) {
+        WinHttpCloseHandle((HINTERNET)m_hConnect);
+        WinHttpCloseHandle((HINTERNET)m_hSession);
+        m_hConnect = nullptr;
+        m_hSession = nullptr;
+        m_lastError = "WinHttpOpenRequest failed";
+        return false;
+    }
+
+    // Add custom headers
+    for (const auto& [key, value] : m_currentHeaders) {
+        std::string headerLine = key + ": " + value;
+        std::wstring wHeader(headerLine.begin(), headerLine.end());
+        WinHttpAddRequestHeaders((HINTERNET)m_hRequest, wHeader.c_str(),
+                                  (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
+    }
+
+    // Send request
+    BOOL sendOk = WinHttpSendRequest((HINTERNET)m_hRequest,
+                                      WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                      m_currentBody.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)m_currentBody.c_str(),
+                                      (DWORD)m_currentBody.size(),
+                                      (DWORD)m_currentBody.size(), 0);
+    if (!sendOk) {
+        WinHttpCloseHandle((HINTERNET)m_hRequest);
+        WinHttpCloseHandle((HINTERNET)m_hConnect);
+        WinHttpCloseHandle((HINTERNET)m_hSession);
+        m_hRequest = m_hConnect = m_hSession = nullptr;
+        m_lastError = "WinHttpSendRequest failed";
+        return false;
+    }
+
+    // Receive response
+    if (!WinHttpReceiveResponse((HINTERNET)m_hRequest, nullptr)) {
+        WinHttpCloseHandle((HINTERNET)m_hRequest);
+        WinHttpCloseHandle((HINTERNET)m_hConnect);
+        WinHttpCloseHandle((HINTERNET)m_hSession);
+        m_hRequest = m_hConnect = m_hSession = nullptr;
+        m_lastError = "WinHttpReceiveResponse failed";
+        return false;
+    }
+
     return true;
+#else
+    // POSIX: use raw TCP socket for HTTP streaming
+    #include <sys/socket.h>
+    #include <netinet/in.h>
+    #include <netdb.h>
+    #include <unistd.h>
+
+    struct addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    std::string portStr = std::to_string(m_port);
+    if (getaddrinfo(m_host.c_str(), portStr.c_str(), &hints, &res) != 0) {
+        m_lastError = "DNS resolution failed for " + m_host;
+        return false;
+    }
+    int sock = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (sock < 0 || connect(sock, res->ai_addr, res->ai_addrlen) < 0) {
+        freeaddrinfo(res);
+        m_lastError = "TCP connection failed";
+        return false;
+    }
+    freeaddrinfo(res);
+
+    std::string httpReq = (m_currentBody.empty() ? "GET " : "POST ") + m_currentPath + " HTTP/1.1\r\n"
+        "Host: " + m_host + "\r\n"
+        "Content-Type: application/json\r\n"
+        "Content-Length: " + std::to_string(m_currentBody.size()) + "\r\n"
+        "\r\n" + m_currentBody;
+    if (::send(sock, httpReq.c_str(), httpReq.size(), 0) < 0) {
+        ::close(sock);
+        m_lastError = "Socket send failed";
+        return false;
+    }
+
+    // Skip HTTP response headers
+    std::string hdrBuf;
+    char ch;
+    while (::recv(sock, &ch, 1, 0) == 1) {
+        hdrBuf += ch;
+        if (hdrBuf.size() >= 4 && hdrBuf.substr(hdrBuf.size()-4) == "\r\n\r\n") break;
+    }
+
+    m_posixSocket = sock;
+    m_isConnected = true;
+    return true;
+#endif
 }
 
 bool HTTPStreamingClient::readChunkedResponse() {
-    // Deprecated / Unused in favor of WinHttp async thread in openStream
-    return false;
+    if (m_logger) {
+        m_logger->debug("HTTPStreamingClient", "Reading chunked response via WinHTTP");
+    }
+
+#ifdef _WIN32
+    if (!m_hRequest) {
+        m_lastError = "No active request handle";
+        return false;
+    }
+
+    char buffer[4096];
+    DWORD bytesAvailable = 0;
+    DWORD bytesRead = 0;
+
+    // Read data in chunks until stream is closed or error
+    while (m_isConnected) {
+        if (!WinHttpQueryDataAvailable((HINTERNET)m_hRequest, &bytesAvailable)) {
+            DWORD err = GetLastError();
+            if (err == ERROR_WINHTTP_CONNECTION_ERROR || err == ERROR_WINHTTP_TIMEOUT) {
+                break; // Connection closed or timed out
+            }
+            m_streamingEngine->handleStreamError("WinHttpQueryDataAvailable failed: " + std::to_string(err));
+            break;
+        }
+
+        if (bytesAvailable == 0) {
+            break; // End of response
+        }
+
+        // Read available data
+        DWORD toRead = std::min(bytesAvailable, (DWORD)sizeof(buffer));
+        if (!WinHttpReadData((HINTERNET)m_hRequest, buffer, toRead, &bytesRead)) {
+            m_streamingEngine->handleStreamError("WinHttpReadData failed");
+            break;
+        }
+
+        if (bytesRead == 0) {
+            break; // End of data
+        }
+
+        // Feed chunk to streaming engine
+        std::string chunk(buffer, bytesRead);
+        m_streamingEngine->feedChunk(chunk);
+    }
+
+    // Cleanup WinHTTP handles
+    if (m_hRequest) { WinHttpCloseHandle((HINTERNET)m_hRequest); m_hRequest = nullptr; }
+    if (m_hConnect) { WinHttpCloseHandle((HINTERNET)m_hConnect); m_hConnect = nullptr; }
+    if (m_hSession) { WinHttpCloseHandle((HINTERNET)m_hSession); m_hSession = nullptr; }
+
+    return true;
+#else
+    // POSIX: read from raw socket
+    if (m_posixSocket < 0) {
+        m_lastError = "No active socket";
+        return false;
+    }
+
+    char buffer[4096];
+    ssize_t bytesRead;
+    while (m_isConnected && (bytesRead = ::recv(m_posixSocket, buffer, sizeof(buffer), 0)) > 0) {
+        std::string chunk(buffer, bytesRead);
+        m_streamingEngine->feedChunk(chunk);
+    }
+
+    ::close(m_posixSocket);
+    m_posixSocket = -1;
+    return true;
+#endif
+}
+
+std::string HTTPStreamingClient::parseChunkSize(const std::string& line) {
+    // Parse chunk size from chunked transfer encoding
+    // Format: [size in hex] CRLF
+    size_t pos = line.find(';');
+    if (pos != std::string::npos) {
+        return line.substr(0, pos);
+    }
+    return line;
 }
 
 // StreamingResponseBuilder Implementation

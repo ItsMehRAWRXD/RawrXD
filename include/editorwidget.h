@@ -1,3 +1,4 @@
+
 // Editor Widget - Integrated from Cursor IDE Reverse Engineering
 // Integrates Cursor's editor enhancements
 // Generated: 2026-01-25 06:34:12
@@ -9,3 +10,4 @@
 // Source: d:\lazy init ide\Cursor_Source_Extracted
 
 #endif // EDITORWIDGET_H_
+

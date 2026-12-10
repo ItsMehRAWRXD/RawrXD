@@ -216,26 +216,18 @@ void GUI::DisplayModelInfo(const std::string& model_path) {
 
 void GUI::SendMessage(AppState& state, const std::string& message) {
     AddChatMessage(state, "user", message);
-    
-    // Explicit Logic: Real Inference
-    std::string response;
-    
-    if (!state.inference_engine) {
-        state.inference_engine = std::make_shared<RawrXD::CPUInferenceEngine>();
-        // Try to load model if configured
-        if (!state.model_path.empty()) {
-            state.inference_engine->loadModel(state.model_path);
-            state.loaded_model = true;
-        }
-    }
-    
-    if (state.inference_engine) {
-        response = state.inference_engine->infer(message);
+
+    // Route through CPUInferenceEngine if model is loaded
+    if (state.model_ready.load() && state.inference_engine) {
+        auto* engine = static_cast<RawrXD::CPUInferenceEngine*>(state.inference_engine);
+        std::vector<int32_t> promptTokens = engine->Tokenize(message);
+        std::vector<int32_t> generated = engine->Generate(promptTokens, 256);
+        std::string response = engine->Detokenize(generated);
+        if (response.empty()) response = "(empty response)";
+        AddChatMessage(state, "assistant", response);
     } else {
-        response = "Error: Failed to initialize inference engine.";
+        AddChatMessage(state, "assistant", "[No model loaded — type /load <model> to begin]");
     }
-    
-    AddChatMessage(state, "assistant", response);
 }
 
 void GUI::AddChatMessage(AppState& state, const std::string& role, const std::string& content) {

@@ -24,7 +24,7 @@ enum class ToolStatus {
 struct ToolResult {
     ToolStatus status = ToolStatus::Success;
     JsonValue output;
-    QString errorMessage;
+    String errorMessage;
     int64_t executionTimeMs = 0;
 
     bool isSuccess() const { return status == ToolStatus::Success; }
@@ -34,7 +34,7 @@ struct ToolResult {
         obj[L"status"] = static_cast<int64_t>(status);
         obj[L"success"] = status == ToolStatus::Success;
         obj[L"output"] = output;
-        obj[L"error"] = errorMessage.toStdWString();
+        obj[L"error"] = errorMessage;
         obj[L"executionTimeMs"] = executionTimeMs;
         return obj;
     }
@@ -46,7 +46,7 @@ struct ToolResult {
         return r;
     }
 
-    static ToolResult Error(const QString& message) {
+    static ToolResult Error(const String& message) {
         ToolResult r;
         r.status = ToolStatus::Error;
         r.errorMessage = message;
@@ -56,17 +56,17 @@ struct ToolResult {
 
 // Tool parameter definition
 struct ToolParameter {
-    QString name;
-    QString type;  // "string", "number", "boolean", "array", "object"
-    QString description;
+    String name;
+    String type;  // "string", "number", "boolean", "array", "object"
+    String description;
     bool required = false;
     JsonValue defaultValue;
 
     JsonObject toJson() const {
         JsonObject obj;
-        obj[L"name"] = name.toStdWString();
-        obj[L"type"] = type.toStdWString();
-        obj[L"description"] = description.toStdWString();
+        obj[L"name"] = name;
+        obj[L"type"] = type;
+        obj[L"description"] = description;
         obj[L"required"] = required;
         return obj;
     }
@@ -74,9 +74,9 @@ struct ToolParameter {
 
 // Tool definition
 struct ToolDefinition {
-    QString name;
-    QString description;
-    QString category;
+    String name;
+    String description;
+    String category;
     Vector<ToolParameter> parameters;
     bool requiresConfirmation = false;
     bool isDangerous = false;
@@ -84,9 +84,9 @@ struct ToolDefinition {
 
     JsonObject toJson() const {
         JsonObject obj;
-        obj[L"name"] = name.toStdWString();
-        obj[L"description"] = description.toStdWString();
-        obj[L"category"] = category.toStdWString();
+        obj[L"name"] = name;
+        obj[L"description"] = description;
+        obj[L"category"] = category;
         obj[L"requiresConfirmation"] = requiresConfirmation;
         obj[L"isDangerous"] = isDangerous;
         obj[L"timeoutMs"] = static_cast<int64_t>(timeoutMs);
@@ -97,9 +97,9 @@ struct ToolDefinition {
         JsonArray required;
 
         for (const auto& p : parameters) {
-            properties[p.name.toStdWString()] = p.toJson();
+            properties[p.name] = p.toJson();
             if (p.required) {
-                required.push_back(p.name.toStdWString());
+                required.push_back(p.name);
             }
         }
         params[L"properties"] = properties;
@@ -122,7 +122,7 @@ struct ToolEntry {
 
 // Tool execution context
 struct ToolContext {
-    QString workingDirectory;
+    String workingDirectory;
     QMap<QString, QString> environment;
     bool dryRun = false;
     int maxOutputLength = 100000;
@@ -184,8 +184,8 @@ public:
                 JsonObject tool;
                 tool[L"type"] = String(L"function");
                 JsonObject func;
-                func[L"name"] = entry.definition.name.toStdWString();
-                func[L"description"] = entry.definition.description.toStdWString();
+                func[L"name"] = entry.definition.name;
+                func[L"description"] = entry.definition.description;
 
                 JsonObject params;
                 params[L"type"] = String(L"object");
@@ -194,11 +194,11 @@ public:
 
                 for (const auto& p : entry.definition.parameters) {
                     JsonObject prop;
-                    prop[L"type"] = p.type.toStdWString();
-                    prop[L"description"] = p.description.toStdWString();
-                    properties[p.name.toStdWString()] = prop;
+                    prop[L"type"] = p.type;
+                    prop[L"description"] = p.description;
+                    properties[p.name] = prop;
                     if (p.required) {
-                        required.push_back(p.name.toStdWString());
+                        required.push_back(p.name);
                     }
                 }
 
@@ -234,7 +234,7 @@ public:
 
         // Validate required parameters
         for (const auto& p : entry.definition.parameters) {
-            if (p.required && params.find(p.name.toStdWString()) == params.end()) {
+            if (p.required && params.find(p.name) == params.end()) {
                 ToolResult r;
                 r.status = ToolStatus::InvalidParams;
                 r.errorMessage = QString("Missing required parameter: ") + p.name;
@@ -259,7 +259,7 @@ public:
                 result.status = ToolStatus::Success;
                 JsonObject dryRunOutput;
                 dryRunOutput[L"dryRun"] = true;
-                dryRunOutput[L"tool"] = name.toStdWString();
+                dryRunOutput[L"tool"] = name;
                 dryRunOutput[L"params"] = params;
                 result.output = dryRunOutput;
             } else {
@@ -400,7 +400,7 @@ private:
 };
 
 // Helper to get string from JsonValue
-inline QString jsonToString(const JsonValue& val) {
+inline String jsonToString(const JsonValue& val) {
     if (std::holds_alternative<String>(val)) {
         return QString(std::get<String>(val));
     }
@@ -440,7 +440,7 @@ inline JsonObject jsonToObject(const JsonValue& val) {
 }
 
 // Parameter extraction helpers
-inline QString getParam(const JsonObject& params, const String& key, const QString& defaultVal = QString()) {
+inline String getParam(const JsonObject& params, const String& key, const QString& defaultVal = QString()) {
     auto it = params.find(key);
     if (it != params.end()) {
         return jsonToString(it->second);
@@ -465,3 +465,4 @@ inline bool getParamBool(const JsonObject& params, const String& key, bool defau
 }
 
 } // namespace RawrXD
+

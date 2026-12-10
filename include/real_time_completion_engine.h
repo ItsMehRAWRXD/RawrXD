@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <string>
@@ -124,3 +125,4 @@ private:
     void updateCache(const std::string& key, const std::vector<CodeCompletion>& completions);
     std::string generateCacheKey(const std::string& prefix, const std::string& suffix);
 };
+

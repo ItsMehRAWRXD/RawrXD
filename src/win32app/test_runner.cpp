@@ -76,8 +76,12 @@ int main(int argc, char* argv[]) {
         }
 
 
-        // Write detailed results to file
-        std::ofstream resultFile("C:\\RawrXD_IDE_TestResults.txt");
+        // Write detailed results to file (temp dir or cwd)
+        char tempPath[MAX_PATH] = {};
+        std::string resultPath = "RawrXD_IDE_TestResults.txt";
+        if (GetTempPathA(MAX_PATH, tempPath))
+            resultPath = std::string(tempPath) + "RawrXD_IDE_TestResults.txt";
+        std::ofstream resultFile(resultPath);
         if (resultFile.is_open()) {
             resultFile << "RawrXD IDE Test Results\n";
             resultFile << "=======================\n\n";
@@ -98,11 +102,15 @@ int main(int argc, char* argv[]) {
             resultFile << "Passed: " << passed << "\n";
             resultFile << "Failed: " << failed << "\n";
             resultFile.close();
-
-
+            
+            std::cout << "\nDetailed results written to: " << resultPath << "\n";
+            LOG_INFO("Test results written to file");
         }
 
-
+        std::cout << "Log file: see IDELogger output (e.g. %APPDATA%\\RawrXD\\ide.log or cwd)\n";
+        
+        LOG_INFO("Test runner completed");
+        
         // If not headless, keep window open for manual inspection
         if (!headless) {
             

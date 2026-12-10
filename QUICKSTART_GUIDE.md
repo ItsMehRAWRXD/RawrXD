@@ -1,438 +1,137 @@
-# RawrXD QtShell - Quick Start Guide
+# RawrXD IDE - Quick Start Guide for New Features
 
 ## 🚀 Getting Started
 
-### 1. Launch the Application
-
-```bash
-cd build/bin/Release
-./RawrXD-QtShell.exe
-```
-
-**Expected**:
-- Window appears in 2-3 seconds
-- Menu bar, toolbars, and dock widgets visible
-- No errors or warnings in console
+After launching the RawrXD IDE, you'll have access to four new powerful analysis tools:
 
 ---
 
-## 📋 Key Files & Documentation
+## 📊 1. Code Audit
 
-### Executable
-- **Location**: `build/bin/Release/RawrXD-QtShell.exe`
-- **Size**: 1.97 MB (Release, optimized)
-- **Status**: ✅ Production ready
+**Location**: Tools → Code Audit (Ctrl+Alt+A)
 
-### Build Configuration
-- **File**: `CMakeLists.txt` (2,233 lines)
-- **Key Section**: Lines 230-400 (RawrXD-QtShell target definition)
-- **Qt MOC Wrapper**: Lines 455-462 (qt_wrap_cpp for Q_OBJECT headers)
+### What It Does
+Performs a complete analysis of your code including metrics, security issues, performance problems, and style violations.
 
-### GGUF Integration
-- **Inference Engine**: `src/qtapp/inference_engine.hpp` / `.cpp`
-- **GGUF Loader**: `src/qtapp/gguf_loader.h` / `.cpp`
-- **UI Wiring**: `src/qtapp/MainWindow.cpp` (lines 3489-3530)
-- **Menu Integration**: `src/qtapp/MainWindow.cpp` (lines 589-591, 632-633)
+### How to Use
+1. Write or paste code into the editor
+2. Press **Ctrl+Alt+A** or select Tools → Code Audit
+3. Results appear in the output panel
 
-### Testing & Validation
-- **Unit Tests**: `tests/test_gguf_integration.cpp`
-- **Integration Guide**: `GGUF_INTEGRATION_TESTING.md`
-- **Readiness Report**: `PRODUCTION_READINESS_REPORT.md`
-- **Build Summary**: `BUILD_COMPLETION_SUMMARY.md`
+### Output Example
+```
+=== Complete Code Audit ===
+
+Metrics:
+  Lines of Code: 347
+  Functions: 12
+  Classes: 3
+  Cyclomatic Complexity: 5
+  Maintainability Index: 82.15%
+  Duplication Ratio: 8.2%
+
+Security Issues: 1
+  [SEC_003] Fixed-size buffer detected
+    Suggestion: Use std::vector or std::string
+
+Performance Issues: 1
+  [PERF_001] String concatenation in loop detected
+    Suggestion: Use std::stringstream
+
+Style Issues: 2
+  [STYLE_001] Consider using const reference (Count: 2)
+```
+
+### Tips
+- Run after each major code change
+- Focus on Critical/High severity issues first
+- Use suggestions as improvement opportunities
 
 ---
 
-## 🎯 Features & How to Use Them
+## 🔒 2. Security Check
 
-### Load a GGUF Model
+**Location**: Tools → Security Check
 
-**UI Path**:
+### What It Does
+Scans code for security vulnerabilities including buffer overflows, SQL injection, dangerous functions, etc.
+
+### How to Use
+1. Select code or have code open in editor
+2. Click Tools → Security Check
+3. Review security assessment in output panel
+
+### Output Example
 ```
-Menu: AI → "Load GGUF Model..."
-```
+=== Security Assessment ===
+Total Issues: 3
 
-**What Happens**:
-1. File browser opens with *.gguf filter
-2. Select a GGUF model file
-3. Status bar shows "Loading GGUF model..."
-4. Model loads in background thread (non-blocking)
-5. Status updates when complete
+Breakdown:
+  Critical: 0
+  High: 1
+  Medium: 2
+  Low: 0
 
-**Code Path** (technical):
-```cpp
-User clicks menu
-  → MainWindow::loadGGUFModel()
-  → QFileDialog::getOpenFileName()
-  → QMetaObject::invokeMethod(m_inferenceEngine, "loadModel", Qt::QueuedConnection)
-  → InferenceEngine::loadModel(path) [in worker thread]
-  → GGUFLoaderQt opens and parses file
-  → emit modelLoadedChanged(true, modelName)
-```
-
-### Run Inference
-
-**UI Path**:
-```
-Menu: AI → "Run Inference..."
+WARNING: This code has significant security concerns.
 ```
 
-**What Happens**:
-1. Multi-line text dialog appears
-2. Type your prompt
-3. Click OK
-4. Inference engine tokenizes prompt
-5. Model generates tokens
-6. Results appear in hex dump console
-
-**Example Prompts**:
-- "What is machine learning?"
-- "Write a Python function to sort a list"
-- "Explain the concept of neural networks"
-
-### Unload Model
-
-**UI Path**:
-```
-Menu: AI → "Unload Model"
-```
-
-**What Happens**:
-1. Model is unloaded from memory
-2. Thread pool cleaned up
-3. Memory freed
-4. Ready to load another model
+### Security Issues Detected
+| Issue | Risk | Solution |
+|-------|------|----------|
+| `strcpy()` | Critical | Use `std::string` |
+| `gets()` | Critical | Use `std::cin` |
+| Fixed buffers | High | Use `std::vector` |
+| SQL concat | High | Use parameterized queries |
 
 ---
 
-## 🧪 Testing the Integration
+## ⚡ 3. Performance Analysis
 
-### Quick Smoke Test
+**Location**: Tools → Performance Analysis
 
-Run once to verify UI is responsive:
+### What It Does
+Identifies performance bottlenecks and provides optimization recommendations.
 
-```bash
-# Terminal 1: Build
-cmake --build build --config Release --target RawrXD-QtShell
+### How to Use
+1. Open code in editor
+2. Select Tools → Performance Analysis
+3. Review recommendations in output panel
 
-# Terminal 2: Run executable
-cd build/bin/Release
-./RawrXD-QtShell.exe
-
-# In UI: Try loading a model
-# Menu: AI → Load GGUF Model...
-# (Cancel out of file dialog - no crash = success)
-```
-
-**Success Criteria**:
-- ✅ App launches without errors
-- ✅ File dialog opens and closes cleanly
-- ✅ No crashes or exceptions
-- ✅ Memory usage stays reasonable
-
-### Comprehensive Testing
-
-See `GGUF_INTEGRATION_TESTING.md` for full test scenarios:
-
-1. **Scenario 1**: UI Responsiveness (10 min)
-2. **Scenario 2**: Model Selection Dialog (5 min)
-3. **Scenario 3**: GGUF File Loading (30 min - requires model file)
-4. **Scenario 4**: Inference Execution (15 min - requires model file)
-5. **Scenario 5**: Model Unload (5 min)
-6. **Scenario 6**: Memory Monitoring (10 min)
-7. **Scenario 7**: Concurrent Operations (10 min)
+### Performance Issues Checked
+- String operations in loops
+- Expensive object copies
+- Memory allocation patterns
+- Algorithm efficiency
 
 ---
 
-## 📊 Monitoring & Debugging
+## 💚 4. IDE Health Report
 
-### Console Output
+**Location**: Tools → IDE Health Report
 
-The application logs to console with prefixes:
+### What It Does
+Shows overall IDE metrics including diagnostics summary and performance statistics.
 
-```
-[InferenceEngine] Model loading started...
-[InferenceEngine] GGUFLoader opened file successfully
-[InferenceEngine] Model loaded successfully: tinyllama-1.1b
-[MainWindow] Model changed - updating UI
-[Inference] Generating 50 tokens...
-[Streaming] Token: "What"
-[Streaming] Token: "is"
-[Streaming] Inference complete
-```
+### Output Includes
+- Health Score (0-100%)
+- Error/Warning counts
+- Compilation times
+- Inference performance
+- System diagnostics
 
-### Key Logging Points
+---
 
-| Location | Logs |
-|----------|------|
-| `InferenceEngine::loadModel()` | Model load progress |
-| `MainWindow::loadGGUFModel()` | UI actions |
-| `MainWindow::runInference()` | Inference start/end |
-| `GGUFLoaderQt` | File I/O details |
-| Worker thread | Performance metrics |
-
-### Performance Metrics
-
-Watch for these in console:
+## 🎯 Complete Workflow
 
 ```
-Memory Usage: XXX MB
-Tokens/sec: XX.X
-Model: tinyllama-1.1b (n_layer=22, n_embd=768)
-Quantization: Q2_K
+1. Code Audit (Ctrl+Alt+A)        → See overall metrics
+2. Security Check                  → Identify vulnerabilities
+3. Performance Analysis            → Find optimization opportunities
+4. IDE Health Report              → Monitor system performance
+5. Fix issues and repeat          → Continuous improvement
 ```
 
 ---
 
-## 🔧 Common Issues & Solutions
-
-### Issue: "Model is not loading"
-
-**Check**:
-1. Is file a valid GGUF? (File should start with `GGUF` magic bytes)
-2. Does file have read permissions?
-3. Is disk space available? (needs 2x model size)
-4. Check console for error messages
-
-**Solution**:
-```bash
-# Verify GGUF file validity
-file model.gguf
-ls -lh model.gguf  # Check permissions and size
-```
-
-### Issue: "Inference is slow"
-
-**Check**:
-1. Model size (smaller models are faster)
-2. CPU load (other apps using CPU?)
-3. Quantization type (Q2_K faster than Q6_K)
-4. Token length (longer generation = slower)
-
-**Solution**:
-- Try smaller model first (e.g., TinyLlama instead of Llama 70B)
-- Close other applications
-- Request fewer tokens (max_tokens parameter)
-
-### Issue: "Out of memory"
-
-**Check**:
-1. System RAM available?
-2. Model size too large for available RAM?
-3. Running multiple instances?
-
-**Solution**:
-```bash
-# Check available RAM
-wmic OS get TotalVisibleMemorySize,FreePhysicalMemory
-
-# Use smaller quantization (Q2_K vs Q6_K saves ~2GB)
-# Or use smaller model
-```
-
----
-
-## 📈 Expected Performance
-
-### Load Times (approximate)
-
-| Model Size | Quantization | Load Time | Memory |
-|------------|--------------|-----------|--------|
-| 1B params | Q2_K (600MB) | 5-10 sec | +700 MB |
-| 3B params | Q2_K (2GB) | 10-20 sec | +2.2 GB |
-| 7B params | Q4_K (4GB) | 15-30 sec | +4.2 GB |
-
-### Inference Speed (approximate)
-
-| Model | Quantization | Tokens/Sec | Time to First Token |
-|-------|--------------|-----------|-------------------|
-| 1B | Q2_K | 20-40 | 1-2 sec |
-| 3B | Q2_K | 10-20 | 2-3 sec |
-| 7B | Q4_K | 5-10 | 3-5 sec |
-
-*Note*: Actual speeds depend on CPU, RAM, and disk speed.
-
----
-
-## 🚀 Advanced Usage
-
-### Command-line Loading
-
-You can pass a GGUF file path as environment variable:
-
-```bash
-# Load model on startup (future enhancement)
-set RAWRXD_MODEL=path\to\model.gguf
-./RawrXD-QtShell.exe
-```
-
-*Note: Currently requires UI interaction, command-line support coming soon.*
-
-### Programmatic Access
-
-```cpp
-// Access inference engine from code
-InferenceEngine* engine = mainWindow->getInferenceEngine();
-
-// Load model
-QMetaObject::invokeMethod(engine, "loadModel", 
-    Qt::QueuedConnection, Q_ARG(QString, "/path/to/model.gguf"));
-
-// Listen for completion
-connect(engine, &InferenceEngine::modelLoadedChanged,
-    this, [](bool loaded) {
-        qInfo() << "Model loaded:" << loaded;
-    });
-
-// Run inference
-QMetaObject::invokeMethod(engine, "request",
-    Qt::QueuedConnection,
-    Q_ARG(QString, "Your prompt here"),
-    Q_ARG(qint64, QDateTime::currentMSecsSinceEpoch()));
-```
-
----
-
-## 📚 Finding Model Files
-
-### Recommended Sources
-
-1. **HuggingFace Hub** (Primary)
-   - https://huggingface.co/models?library=ggml
-   - Search for GGUF format
-   - Download quantized versions (Q2_K, Q4_K)
-
-2. **Ollama** (Easy download)
-   - https://ollama.ai/library
-   - Download directly or integrate API
-
-3. **TheBloke Collections** (Best quantization)
-   - https://huggingface.co/TheBloke
-   - High-quality GGUF files
-
-### Example Models to Try
-
-```
-Small (Fast, ~600MB):
-- tinyllama-1.1b-chat-v1.0.Q2_K.gguf
-
-Medium (Balanced, ~2GB):
-- mistral-7b-instruct-v0.1.Q2_K.gguf
-
-Large (Quality, ~4GB):
-- neural-chat-7b-v3-1.Q4_K_M.gguf
-```
-
----
-
-## 🔍 Debugging Tips
-
-### Enable Verbose Logging
-
-Modify `inference_engine.cpp` to increase logging:
-
-```cpp
-// Change qDebug() to qInfo() for more output
-qInfo() << "[InferenceEngine] Detailed: " << details;
-```
-
-### Memory Profiling
-
-Use Windows Performance Analyzer:
-
-```bash
-# In Command Prompt (Admin)
-wpr -start GeneralProfile
-# Run your test
-wpr -stop output.etl
-# Analyze with wpa.exe
-```
-
-### Thread Debugging
-
-Use Visual Studio Debugger:
-
-```
-Debug → Windows → Threads
-Debug → Windows → Parallel Stacks
-```
-
----
-
-## 📞 Support & Resources
-
-### Documentation Files
-
-1. **GGUF_INTEGRATION_TESTING.md**
-   - Detailed testing scenarios
-   - Step-by-step instructions
-   - Success criteria
-
-2. **PRODUCTION_READINESS_REPORT.md**
-   - Architecture overview
-   - Quality metrics
-   - Risk assessment
-
-3. **BUILD_COMPLETION_SUMMARY.md**
-   - How we solved 46 errors
-   - Technical insights
-   - Performance baselines
-
-### Code Documentation
-
-- **MainWindow.h**: Central UI component (539 lines)
-- **InferenceEngine.hpp**: Model loading & inference (268 lines)
-- **GGUFLoader.h**: Low-level file operations (193 lines)
-
----
-
-## ✅ Verification Checklist
-
-Before considering the build complete:
-
-- [ ] QtShell.exe launches without errors
-- [ ] UI is responsive (menus, buttons work)
-- [ ] Can open file dialog (AI → Load GGUF Model)
-- [ ] Can close file dialog without crash
-- [ ] Console shows no exceptions
-- [ ] Can load a test model (if available)
-- [ ] Can run inference (if model loaded)
-- [ ] Model unloads cleanly
-- [ ] Can load another model (no stale state)
-- [ ] Memory usage is reasonable (~150MB baseline, +model size)
-
----
-
-## 🎓 Learning Resources
-
-### Qt 6 Documentation
-- Qt Signal/Slot: https://doc.qt.io/qt-6/signalsandslots.html
-- Threading: https://doc.qt.io/qt-6/threads.html
-- MOC: https://doc.qt.io/qt-6/moc.html
-
-### GGML/GGUF Format
-- GGML Repository: https://github.com/ggerganov/ggml
-- GGUF Specification: https://github.com/ggerganov/ggml/blob/master/docs/gguf.md
-- Model Quantization: https://github.com/ggerganov/llama.cpp/wiki
-
-### CMake Best Practices
-- Official CMake Guide: https://cmake.org/cmake/help/
-- Modern CMake: https://cliutils.gitlab.io/modern-cmake/
-
----
-
-## 🎉 Success!
-
-You're now ready to:
-1. ✅ Build RawrXD QtShell from source
-2. ✅ Load GGUF models through the UI
-3. ✅ Run inference on quantized LLMs
-4. ✅ Stream results in real-time
-5. ✅ Monitor performance and memory
-
-**Next milestone**: Load your first production model! 🚀
-
----
-
-*Quick Start Guide v1.0*  
-*Updated: 2025-12-13*  
-*Status: Production Ready*
+**RawrXD IDE - Quick Start**  
+Version: 7.0 | February 4, 2026

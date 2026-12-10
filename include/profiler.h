@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <string>
@@ -60,3 +61,4 @@ private:
     // Simple state
     size_t m_memoryAllocated = 0;
 };
+

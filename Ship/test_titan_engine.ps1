@@ -3,6 +3,10 @@
 
 param(
     [string]$ModelPath = "C:\models\llama-7b-q4_0.gguf",
+<<<<<<< HEAD
+    [string]$DllPath = "",
+=======
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     [int]$MaxTokens = 100,
     [string]$Prompt = "Hello, world!",
     [switch]$Verbose
@@ -96,6 +100,48 @@ function Test-GGUFFile {
     
     $fileInfo = Get-Item $FilePath
     Write-Status "File size: $([math]::Round($fileInfo.Length / 1GB, 2)) GB" "OK"
+<<<<<<< HEAD
+
+    # Parse the fixed-size GGUF header safely.
+    # GGUF header:
+    #   u32 magic, u32 version, u64 n_tensors, u64 n_kv
+    try {
+        $stream = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        $br = New-Object System.IO.BinaryReader($stream)
+
+        $magic = $br.ReadUInt32()
+        if ($magic -ne $GGUF_MAGIC) {
+            Write-Status "Invalid GGUF magic: 0x$('{0:X8}' -f $magic)" "ERROR"
+            $br.Close()
+            $stream.Close()
+            return $null
+        }
+        Write-Status "GGUF magic verified: 0x$('{0:X8}' -f $magic)" "OK"
+
+        $version = $br.ReadUInt32()
+        if ($version -gt $GGUF_VERSION) {
+            Write-Status "Unsupported GGUF version: $version (max $GGUF_VERSION)" "WARN"
+        } else {
+            Write-Status "GGUF version: $version" "OK"
+        }
+
+        $n_tensors = $br.ReadUInt64()
+        $n_kv = $br.ReadUInt64()
+        Write-Status "Tensors: $n_tensors" "OK"
+        Write-Status "Metadata KV pairs: $n_kv" "OK"
+
+        # Full KV parsing is non-trivial; avoid broken partial parsing in the harness.
+        if ($Verbose) {
+            Write-Status "Metadata parsing: skipped (harness header-only mode)" "DEBUG"
+        }
+
+        $br.Close()
+        $stream.Close()
+    } catch {
+        Write-Status "GGUF header parse failed: $_" "ERROR"
+        return $null
+    }
+=======
     
     # Read header
     $stream = [System.IO.File]::OpenRead($FilePath)
@@ -162,6 +208,7 @@ function Test-GGUFFile {
     # Analyze tensors
     Write-Status "Analyzing tensor types..." "INFO"
     $stream.Close()
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     
     # Summary
     $result = @{
@@ -269,7 +316,11 @@ function Estimate-MemoryUsage {
 # ============================================================================
 
 function Test-TitanEngineDLL {
+<<<<<<< HEAD
+    param([string]$DllPath)
+=======
     param([string]$DllPath = "D:\RawrXD\Ship\RawrXD_Titan_Engine.dll")
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     
     Write-Status "Testing Titan Engine DLL..." "INFO"
     
@@ -302,6 +353,27 @@ function Invoke-TitanEngineTests {
     Write-Host @("═" * 80 -join "") -ForegroundColor Cyan
     Write-Host ""
     
+<<<<<<< HEAD
+    $resolvedDllPath = $DllPath
+    if ([string]::IsNullOrWhiteSpace($resolvedDllPath)) {
+        $candidateTitan = Join-Path $PSScriptRoot "RawrXD_Titan_Engine.dll"
+        $candidateInference = Join-Path $PSScriptRoot "RawrXD_InferenceEngine.dll"
+
+        if (Test-Path $candidateTitan) {
+            $resolvedDllPath = $candidateTitan
+        } elseif (Test-Path $candidateInference) {
+            Write-Status "Titan DLL not found; falling back to RawrXD_InferenceEngine.dll" "WARN"
+            $resolvedDllPath = $candidateInference
+        } else {
+            $resolvedDllPath = $candidateTitan
+        }
+    }
+
+    $ggufOk = $true
+    $dllOk = $true
+    
+=======
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     # Test 1: GGUF File Analysis
     Write-Status "TEST 1: GGUF File Analysis" "INFO"
     Write-Host ""
@@ -316,9 +388,18 @@ function Invoke-TitanEngineTests {
             Write-Status "  Size: $([math]::Round($ggufResult.FileSize / 1GB, 2)) GB" "OK"
             Write-Status "  Tensors: $($ggufResult.Tensors)" "OK"
             Write-Status "  Metadata pairs: $($ggufResult.Metadata)" "OK"
+<<<<<<< HEAD
+        } else {
+            $ggufOk = $false
         }
     } else {
         Write-Status "Model file not found, using default values" "WARN"
+        $ggufOk = $false
+=======
+        }
+    } else {
+        Write-Status "Model file not found, using default values" "WARN"
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         $ggufResult = @{
             FileSize = 3.5GB
             Tensors = 291
@@ -331,7 +412,11 @@ function Invoke-TitanEngineTests {
     # Test 2: DLL Validation
     Write-Status "TEST 2: DLL Validation" "INFO"
     Write-Host ""
+<<<<<<< HEAD
+    $dllOk = Test-TitanEngineDLL -DllPath $resolvedDllPath
+=======
     Test-TitanEngineDLL | Out-Null
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     Write-Host ""
     
     # Test 3: Memory Estimation
@@ -360,6 +445,31 @@ function Invoke-TitanEngineTests {
     Write-Host @("═" * 80 -join "") -ForegroundColor Cyan
     
     Write-Host ""
+<<<<<<< HEAD
+    if ($ggufOk) {
+        Write-Host "✓ GGUF file analysis completed" -ForegroundColor Green
+    } else {
+        Write-Host "✗ GGUF file analysis failed (or used fallback values)" -ForegroundColor Red
+    }
+    if ($dllOk) {
+        Write-Host "✓ DLL validated" -ForegroundColor Green
+    } else {
+        Write-Host "✗ DLL validation failed" -ForegroundColor Red
+        Write-Status "DLL path checked: $resolvedDllPath" "DEBUG"
+    }
+    Write-Host "✓ Memory requirements: $([math]::Round($memResult.TotalMemory / 1GB, 2)) GB" -ForegroundColor Green
+    Write-Host "✓ Estimated throughput: $([math]::Round($perfResult.TokensPerSecond, 1)) tokens/sec" -ForegroundColor Green
+    Write-Host ""
+
+    $allOk = ($ggufOk -and $dllOk)
+    if ($allOk) {
+        Write-Status "All tests completed successfully!" "OK"
+    } else {
+        Write-Status "Some tests failed; see errors above." "ERROR"
+    }
+
+    return $allOk
+=======
     Write-Host "✓ GGUF file analysis completed" -ForegroundColor Green
     Write-Host "✓ DLL validated" -ForegroundColor Green
     Write-Host "✓ Memory requirements: $([math]::Round($memResult.TotalMemory / 1GB, 2)) GB" -ForegroundColor Green
@@ -369,6 +479,7 @@ function Invoke-TitanEngineTests {
     Write-Status "All tests completed successfully!" "OK"
     
     return $true
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 }
 
 # ============================================================================

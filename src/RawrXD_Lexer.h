@@ -1,7 +1,6 @@
 #pragma once
 #include "RawrXD_Win32_Foundation.h"
 #include <vector>
-#include <unordered_set>
 
 namespace RawrXD {
 
@@ -41,14 +40,6 @@ public:
         lex(text, outTokens);
         return 0; // Default state
     }
-};
-
-class CppLexer : public Lexer {
-public:
-    CppLexer();
-    void lex(const std::wstring& text, std::vector<Token>& outTokens) override;
-private:
-    std::unordered_set<std::wstring> keywords;
 };
 
 } // namespace RawrXD

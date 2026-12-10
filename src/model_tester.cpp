@@ -35,9 +35,11 @@ static std::string TesterHttpPost(const std::wstring& domain, int port, const st
     return response;
 }
 
-// Note: This implementation shows the framework structure.
-// For full HTTP integration, link against libcurl:
-// #include <curl/curl.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <winhttp.h>
+#pragma comment(lib, "winhttp.lib")
+#endif
 
 ModelTester::ModelTester(
     std::shared_ptr<Logger> logger,
@@ -338,22 +340,97 @@ std::string ModelTester::makeOllamaRequest(
     const std::string& endpoint,
     const std::string& payload) {
 
-    // Real logic: HTTP Request via WinHTTP
-    // Assume default Ollama port 11434 for tests if not specified in endpoint string (endpoint is usually just path)
-    // The previous code assumed endpoint was path.
+    if (m_logger) m_logger->debug("Making Ollama request to {} with {} chars payload", 
+                    endpoint, payload.length());
 
-    // Basic domain/port parsing
-    std::wstring domain = L"localhost";
+#ifdef _WIN32
+    // Use WinHTTP to call Ollama at localhost:11434
+    const char* ollamaHostEnv = std::getenv("OLLAMA_HOST");
+    std::string hostStr = ollamaHostEnv ? ollamaHostEnv : "localhost";
     int port = 11434;
-    
-    // Quick conversion of endpoint to wstring
-    std::wstring wpath(endpoint.begin(), endpoint.end());
+    const char* portEnv = std::getenv("OLLAMA_PORT");
+    if (portEnv) port = std::stoi(portEnv);
+
+    std::wstring wHost(hostStr.begin(), hostStr.end());
+    std::wstring wEndpoint(endpoint.begin(), endpoint.end());
+
+    HINTERNET hSession = WinHttpOpen(L"RawrXD-ModelTester/1.0",
+                                      WINHTTP_ACCESS_TYPE_NO_PROXY,
+                                      WINHTTP_NO_PROXY_NAME,
+                                      WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!hSession) {
+        if (m_logger) m_logger->error("WinHttpOpen failed: {}", GetLastError());
+        return "";
+    }
+
+    HINTERNET hConnect = WinHttpConnect(hSession, wHost.c_str(),
+                                         static_cast<INTERNET_PORT>(port), 0);
+    if (!hConnect) {
+        if (m_logger) m_logger->error("WinHttpConnect failed: {}", GetLastError());
+        WinHttpCloseHandle(hSession);
+        return "";
+    }
+
+    HINTERNET hRequest = WinHttpOpenRequest(hConnect, L"POST",
+                                             wEndpoint.c_str(),
+                                             nullptr, WINHTTP_NO_REFERER,
+                                             WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+    if (!hRequest) {
+        if (m_logger) m_logger->error("WinHttpOpenRequest failed: {}", GetLastError());
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        return "";
+    }
+
+    // Generous timeout for model inference
+    WinHttpSetTimeouts(hRequest, 5000, 10000, 120000, 120000);
+
+    LPCWSTR contentType = L"Content-Type: application/json";
+    BOOL sent = WinHttpSendRequest(hRequest, contentType, -1L,
+                                    (LPVOID)payload.c_str(),
+                                    (DWORD)payload.size(),
+                                    (DWORD)payload.size(), 0);
+    if (!sent) {
+        DWORD err = GetLastError();
+        if (m_logger) m_logger->error("WinHttpSendRequest failed: {} — is Ollama running on {}:{}?",
+                                       err, hostStr, port);
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        return "";
+    }
+
+    if (!WinHttpReceiveResponse(hRequest, nullptr)) {
+        if (m_logger) m_logger->error("WinHttpReceiveResponse failed: {}", GetLastError());
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        return "";
+    }
+
+    // Read response body
+    std::string response;
+    DWORD bytesAvailable = 0;
+    while (WinHttpQueryDataAvailable(hRequest, &bytesAvailable) && bytesAvailable > 0) {
+        std::vector<char> buf(bytesAvailable + 1, 0);
+        DWORD bytesRead = 0;
+        WinHttpReadData(hRequest, buf.data(), bytesAvailable, &bytesRead);
+        response.append(buf.data(), bytesRead);
+    }
+
+    WinHttpCloseHandle(hRequest);
+    WinHttpCloseHandle(hConnect);
+    WinHttpCloseHandle(hSession);
 
     std::string response = TesterHttpPost(domain, port, wpath, payload);
     if (response.empty()) {
         return "{\"error\": \"Connection failed\"}";
     }
     return response;
+#else
+    if (m_logger) m_logger->error("makeOllamaRequest: POSIX requires libcurl (not linked)");
+    return "";
+#endif
 }
 
 std::string ModelTester::parseOllamaStreamingResponse(const std::string& streamResponse) {

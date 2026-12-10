@@ -1,3 +1,4 @@
+
 #ifndef SPECULATIVE_DECODER_H
 #define SPECULATIVE_DECODER_H
 
@@ -35,4 +36,3 @@ private:
     QList<int> verifyTokens(const QString &prompt, const QList<int> &draftTokens);
 };
 
-#endif // SPECULATIVE_DECODER_H

@@ -406,6 +406,8 @@ D:\rawrxd\src\paint\paint_app.cpp
 D:\rawrxd\src\paint\paint_app.h
 D:\rawrxd\src\paint\paint_main.cpp
 D:\rawrxd\src\plugin_system\plugin_loader.cpp
+<<<<<<< HEAD
+=======
 D:\rawrxd\src\qtapp\integration\ProdIntegration.h
 D:\rawrxd\src\qtapp\interfaces\idirectory_manager.h
 D:\rawrxd\src\qtapp\interfaces\ifile_reader.h
@@ -659,6 +661,7 @@ D:\rawrxd\src\qtapp\unified_hotpatch_manager.hpp
 D:\rawrxd\src\qtapp\vocabulary_loader.cpp
 D:\rawrxd\src\qtapp\vocabulary_loader.hpp
 D:\rawrxd\src\qtapp\vulkan_compute.h
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 D:\rawrxd\src\registry_core\include\logger.hpp
 D:\rawrxd\src\registry_core\include\types.hpp
 D:\rawrxd\src\sandbox\sandbox.cpp
@@ -915,14 +918,20 @@ D:\rawrxd\src\main_production_test.cpp
 D:\rawrxd\src\main-minimal.cpp
 D:\rawrxd\src\main-simple.cpp
 D:\rawrxd\src\main.cpp
+<<<<<<< HEAD
+=======
 D:\rawrxd\src\mainwindow_qt_original.cpp
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 D:\rawrxd\src\mainwindow.cpp
 D:\rawrxd\src\masm_decompressor.cpp
 D:\rawrxd\src\mcp_integration.cpp
 D:\rawrxd\src\memory_space_manager.cpp
 D:\rawrxd\src\metadata_guard.cpp
 D:\rawrxd\src\metadata_guard.hpp
+<<<<<<< HEAD
+=======
 D:\rawrxd\src\minimal_qt_test.cpp
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 D:\rawrxd\src\model_interface.cpp
 D:\rawrxd\src\model_interface.h
 D:\rawrxd\src\model_registry.cpp
@@ -964,10 +973,13 @@ D:\rawrxd\src\production_agentic_ide.cpp
 D:\rawrxd\src\production_config_manager.cpp
 D:\rawrxd\src\production_config_manager.h
 D:\rawrxd\src\production_test_suite.cpp
+<<<<<<< HEAD
+=======
 D:\rawrxd\src\QtGUIStubs.hpp
 D:\rawrxd\src\QtReplacements_New.hpp
 D:\rawrxd\src\QtReplacements_Old.hpp
 D:\rawrxd\src\QtReplacements.hpp
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 D:\rawrxd\src\rawrxd_cli.cpp
 D:\rawrxd\src\RawrXD_MainIntegration.cpp
 D:\rawrxd\src\RawrXD_PatternBridgeClient.cpp

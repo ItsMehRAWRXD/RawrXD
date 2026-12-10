@@ -1,3 +1,4 @@
+
 /**
  * @file ai_completion_provider.h
  * @brief AI-powered code completion provider (Ollama/local LLM)
@@ -114,3 +115,4 @@ private:
 };
 
 } // namespace RawrXD
+

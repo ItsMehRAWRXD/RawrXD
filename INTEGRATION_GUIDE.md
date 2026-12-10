@@ -1,268 +1,326 @@
-/**
- * Integration Guide: Adding GGUF Server to MainWindow
- * 
- * This shows how to integrate the auto-starting GGUF server
- * into your existing Qt application.
- */
+# Quick Integration Guide for 7 Critical Implementations
 
-// 1. Add to MainWindow.h header includes:
-#include "gguf_server.hpp"
-#include "inference_engine.hpp"
+## Step 1: Add Files to CMakeLists.txt
 
-// 2. Add to MainWindow class private members:
-class MainWindow : public QMainWindow {
-    Q_OBJECT
-    
-private:
-    // ... existing members ...
-    
-    // GGUF Server components
-    InferenceEngine* m_inferenceEngine;
-    GGUFServer* m_ggufServer;
-    
-    // Helper methods
-    void initializeGGUFServer();
-    void updateServerStatus();
-};
+Add this to `D:\rawrxd\CMakeLists.txt`:
 
-// 3. Add to MainWindow.cpp constructor:
-MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent)
-    , m_inferenceEngine(nullptr)
-    , m_ggufServer(nullptr)
-{
-    // ... existing initialization ...
-    
-    // Initialize GGUF server
-    initializeGGUFServer();
-}
+```cmake
+# =============================================================================
+# Critical Production Implementations
+# =============================================================================
 
-// 4. Implement server initialization:
-void MainWindow::initializeGGUFServer()
-{
-    qInfo() << "Initializing GGUF Server...";
+# 1. Streaming GGUF Loader with Memory Mapping
+target_sources(RawrXD PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/streaming_gguf_loader_mmap.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/streaming_gguf_loader_mmap.cpp
+)
+
+# 2. Vulkan Compute Kernel Executor
+target_sources(RawrXD PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan_compute_kernel_executor.cpp
+)
+
+# 3. Swarm Broadcast Task
+target_sources(RawrXD PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/swarm_broadcast_task.cpp
+)
+
+# 4. Embedding Compute Engine
+target_sources(RawrXD PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/embedding_compute.cpp
+)
+
+# 5. K-Quant Q4_K Dequantization (AVX2/AVX-512)
+target_sources(RawrXD PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/kquant_dequantize_q4k.cpp
+)
+
+# Link required libraries
+target_link_libraries(RawrXD PRIVATE
+    vulkan          # Vulkan compute
+    zlib            # DEFLATE decompression
+    ws2_32          # Windows sockets (swarm)
+)
+
+# Enable AVX2/AVX-512 for quantization
+if(MSVC)
+    target_compile_options(RawrXD PRIVATE /arch:AVX2)
+else()
+    target_compile_options(RawrXD PRIVATE -mavx2 -mfma)
+endif()
+```
+
+## Step 2: Build
+
+From `D:\rawrxd\`:
+
+### Windows (MSVC)
+```powershell
+cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release -j8
+```
+
+### Windows (Ninja)
+```powershell
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C build -j8
+```
+
+## Step 3: Test
+
+### Test 1: Streaming GGUF Loader
+```cpp
+// File: test_streaming_loader.cpp
+#include "streaming_gguf_loader_mmap.h"
+#include <iostream>
+
+int main() {
+    RawrXD::StreamingGGUFLoaderMMap loader;
     
-    // Create inference engine
-    m_inferenceEngine = new InferenceEngine(this);
+    bool success = loader.loadModelStreaming("D:/models/llama-7b-q4_k_m.gguf", 
+        [](uint64_t loaded, uint64_t total, const char* phase) {
+            std::cout << phase << ": " << (loaded * 100 / total) << "%" << std::endl;
+        });
     
-    // Optional: Load default model if specified in settings
-    // QString modelPath = settings.value("default_model").toString();
-    // if (!modelPath.isEmpty() && QFile::exists(modelPath)) {
-    //     m_inferenceEngine->loadModel(modelPath);
-    // }
-    
-    // Create server
-    m_ggufServer = new GGUFServer(m_inferenceEngine, this);
-    
-    // Connect signals for UI updates
-    connect(m_ggufServer, &GGUFServer::serverStarted, this, [this](quint16 port) {
-        qInfo() << "GGUF Server started on port" << port;
-        updateServerStatus();
+    if (success) {
+        std::cout << "✅ Model loaded successfully" << std::endl;
         
-        // Optional: Show notification in status bar
-        statusBar()->showMessage(
-            QString("API Server running on http://localhost:%1").arg(port),
-            5000
-        );
-    });
-    
-    connect(m_ggufServer, &GGUFServer::requestReceived, this, [](const QString& endpoint, const QString& method) {
-        qDebug() << "API Request:" << method << endpoint;
-    });
-    
-    connect(m_ggufServer, &GGUFServer::requestCompleted, this, [](const QString& endpoint, bool success, qint64 duration) {
-        qDebug() << "API Completed:" << endpoint << (success ? "✓" : "✗") << duration << "ms";
-    });
-    
-    connect(m_ggufServer, &GGUFServer::error, this, [this](const QString& errorMsg) {
-        qWarning() << "Server error:" << errorMsg;
-        QMessageBox::warning(this, "GGUF Server Error", errorMsg);
-    });
-    
-    // Start server (auto-detects if already running)
-    if (m_ggufServer->start(11434)) {
-        qInfo() << "GGUF Server initialized successfully on port" << m_ggufServer->port();
-    } else {
-        qWarning() << "Failed to start GGUF Server";
-    }
-}
-
-// 5. Add server status UI (optional):
-void MainWindow::updateServerStatus()
-{
-    if (!m_ggufServer || !m_ggufServer->isRunning()) {
-        return;
-    }
-    
-    auto stats = m_ggufServer->getStats();
-    
-    QString statusText = QString(
-        "API Server: http://localhost:%1 | "
-        "Requests: %2 | "
-        "Success: %3 | "
-        "Tokens: %4"
-    ).arg(m_ggufServer->port())
-     .arg(stats.totalRequests)
-     .arg(stats.successfulRequests)
-     .arg(stats.totalTokensGenerated);
-    
-    // Update status bar or label
-    statusBar()->showMessage(statusText);
-    
-    // Or update a dedicated server info widget
-    // m_serverStatusLabel->setText(statusText);
-}
-
-// 6. Add menu actions (optional):
-void MainWindow::createServerMenu()
-{
-    QMenu* serverMenu = menuBar()->addMenu("Server");
-    
-    // Server status action
-    QAction* statusAction = serverMenu->addAction("Server Status");
-    connect(statusAction, &QAction::triggered, this, [this]() {
-        if (!m_ggufServer) {
-            QMessageBox::information(this, "Server Status", "Server not initialized");
-            return;
+        uint64_t size;
+        const uint8_t* data = loader.getTensorMappedPtr("token_embd.weight", &size);
+        if (data) {
+            std::cout << "✅ Zero-copy tensor access: " << size << " bytes" << std::endl;
         }
-        
-        auto stats = m_ggufServer->getStats();
-        
-        QString info = QString(
-            "GGUF Server Status\n\n"
-            "Running: %1\n"
-            "Port: %2\n"
-            "Uptime: %3 seconds\n"
-            "Total Requests: %4\n"
-            "Successful: %5\n"
-            "Failed: %6\n"
-            "Tokens Generated: %7\n"
-            "Model Loaded: %8\n"
-        ).arg(m_ggufServer->isRunning() ? "Yes" : "No")
-         .arg(m_ggufServer->port())
-         .arg(stats.uptimeSeconds)
-         .arg(stats.totalRequests)
-         .arg(stats.successfulRequests)
-         .arg(stats.failedRequests)
-         .arg(stats.totalTokensGenerated)
-         .arg(m_inferenceEngine && m_inferenceEngine->isModelLoaded() ? "Yes" : "No");
-        
-        QMessageBox::information(this, "Server Status", info);
-    });
+    }
     
-    serverMenu->addSeparator();
+    return success ? 0 : 1;
+}
+```
+
+### Test 2: Vulkan Compute
+```cpp
+// File: test_vulkan_kernel.cpp
+#include "vulkan_compute.h"
+#include <iostream>
+#include <vector>
+
+int main() {
+    VulkanCompute compute;
     
-    // Load model action
-    QAction* loadModelAction = serverMenu->addAction("Load Model...");
-    connect(loadModelAction, &QAction::triggered, this, [this]() {
-        QString modelPath = QFileDialog::getOpenFileName(
-            this,
-            "Select GGUF Model",
-            QString(),
-            "GGUF Models (*.gguf);;All Files (*)"
-        );
-        
-        if (!modelPath.isEmpty() && m_inferenceEngine) {
-            if (m_inferenceEngine->loadModel(modelPath)) {
-                QMessageBox::information(this, "Success", "Model loaded successfully");
-                updateServerStatus();
-            } else {
-                QMessageBox::warning(this, "Error", "Failed to load model");
-            }
+    if (!compute.Initialize()) {
+        std::cerr << "❌ Failed to initialize Vulkan" << std::endl;
+        return 1;
+    }
+    
+    // Matrix multiplication test: C = A * B (256x256)
+    const uint32_t M = 256, K = 256, N = 256;
+    
+    uint32_t buf_a, buf_b, buf_c;
+    compute.AllocateBuffer(M * K * sizeof(float), buf_a);
+    compute.AllocateBuffer(K * N * sizeof(float), buf_b);
+    compute.AllocateBuffer(M * N * sizeof(float), buf_c);
+    
+    // Initialize with test data
+    std::vector<float> a(M * K, 1.0f);
+    std::vector<float> b(K * N, 2.0f);
+    compute.CopyHostToBuffer(a.data(), buf_a, a.size() * sizeof(float));
+    compute.CopyHostToBuffer(b.data(), buf_b, b.size() * sizeof(float));
+    
+    // Execute kernel
+    bool success = compute.executeMatMulKernel(buf_a, buf_b, buf_c, M, K, N);
+    
+    if (success) {
+        std::vector<float> result(M * N);
+        compute.CopyBufferToHost(buf_c, result.data(), result.size() * sizeof(float));
+        std::cout << "✅ MatMul result[0]: " << result[0] << " (expected: " << (K * 2.0f) << ")" << std::endl;
+    }
+    
+    return success ? 0 : 1;
+}
+```
+
+### Test 3: Swarm Broadcast
+```cpp
+// File: test_swarm_broadcast.cpp
+#include "swarm_coordinator.h"
+#include <iostream>
+
+int main() {
+    SwarmCoordinator& swarm = SwarmCoordinator::instance();
+    
+    DscConfig config{};
+    config.swarmPort = 7220;
+    config.maxNodes = 8;
+    
+    if (!swarm.start(config)) {
+        std::cerr << "❌ Failed to start swarm coordinator" << std::endl;
+        return 1;
+    }
+    
+    // Add test nodes (manual)
+    swarm.addNodeManual("192.168.1.101", 7220);
+    swarm.addNodeManual("192.168.1.102", 7220);
+    
+    std::vector<uint8_t> payload = {0x01, 0x02, 0x03, 0x04};
+    auto result = swarm.broadcastTask("test_task", payload, 5000,
+        [](uint32_t completed, uint32_t total) {
+            std::cout << "Progress: " << completed << "/" << total << std::endl;
+        });
+    
+    std::cout << "✅ Broadcast complete: " << result.nodes_completed 
+              << "/" << result.nodes_dispatched << " nodes" << std::endl;
+    
+    swarm.stop();
+    return result.success ? 0 : 1;
+}
+```
+
+### Test 4: Embedding Engine
+```cpp
+// File: test_embedding.cpp
+#include "embedding_engine.hpp"
+#include <iostream>
+
+using namespace RawrXD::Embeddings;
+
+int main() {
+    EmbeddingEngine engine;
+    
+    EmbeddingModelConfig config;
+    config.dimensions = 384;
+    config.maxTokens = 512;
+    
+    auto init_result = engine.initialize(config);
+    if (!init_result.success) {
+        std::cerr << "❌ " << init_result.detail << std::endl;
+        return 1;
+    }
+    
+    std::vector<float> embedding;
+    auto result = engine.computeEmbedding("Hello, world!", embedding);
+    
+    if (result.success) {
+        std::cout << "✅ Embedding computed: " << embedding.size() << " dimensions" << std::endl;
+        std::cout << "   First 5 values: ";
+        for (size_t i = 0; i < 5 && i < embedding.size(); ++i) {
+            std::cout << embedding[i] << " ";
         }
-    });
-    
-    serverMenu->addSeparator();
-    
-    // Copy endpoint URL action
-    QAction* copyUrlAction = serverMenu->addAction("Copy API URL");
-    connect(copyUrlAction, &QAction::triggered, this, [this]() {
-        if (m_ggufServer && m_ggufServer->isRunning()) {
-            QString url = QString("http://localhost:%1").arg(m_ggufServer->port());
-            QApplication::clipboard()->setText(url);
-            statusBar()->showMessage("API URL copied to clipboard", 3000);
-        }
-    });
-    
-    // Open API docs action
-    QAction* docsAction = serverMenu->addAction("API Documentation");
-    connect(docsAction, &QAction::triggered, this, []() {
-        QDesktopServices::openUrl(QUrl("file:///path/to/GGUF_SERVER_README.md"));
-    });
-}
-
-// 7. Cleanup in destructor:
-MainWindow::~MainWindow()
-{
-    if (m_ggufServer) {
-        m_ggufServer->stop();
-        delete m_ggufServer;
+        std::cout << std::endl;
     }
     
-    if (m_inferenceEngine) {
-        delete m_inferenceEngine;
-    }
+    return result.success ? 0 : 1;
+}
+```
+
+### Test 5: K-Quant Dequantization
+```cpp
+// File: test_kquant.cpp
+#include <iostream>
+#include <vector>
+#include <cstring>
+
+extern "C" {
+    void KQuant_DequantizeQ4_K(const void* blocks, size_t n_blocks, float* out);
+    int KQuant_GetDispatchMode();
+    size_t KQuant_Q4K_BlockSize();
+    size_t KQuant_Q4K_ElementsPerBlock();
 }
 
-// 8. Optional: Add periodic status updates with QTimer:
-void MainWindow::setupServerMonitoring()
-{
-    QTimer* updateTimer = new QTimer(this);
-    connect(updateTimer, &QTimer::timeout, this, &MainWindow::updateServerStatus);
-    updateTimer->start(5000); // Update every 5 seconds
-}
-
-/*
- * Complete minimal example in main_qt.cpp:
- */
-
-#include <QApplication>
-#include "MainWindow.h"
-#include "gguf_server.hpp"
-#include "inference_engine.hpp"
-
-int main(int argc, char* argv[])
-{
-    QApplication app(argc, argv);
+int main() {
+    // Create dummy Q4_K block (144 bytes, 256 elements)
+    size_t block_size = KQuant_Q4K_BlockSize();
+    size_t elements_per_block = KQuant_Q4K_ElementsPerBlock();
+    size_t n_blocks = 4;
     
-    // Create and show main window
-    MainWindow window;
-    window.show();
+    std::vector<uint8_t> q4k_data(block_size * n_blocks, 0);
+    std::vector<float> output(elements_per_block * n_blocks);
     
-    // Initialize GGUF server (integrated in MainWindow)
-    // Server auto-starts if not already running
-    
-    return app.exec();
-}
-
-/*
- * Alternative: Standalone server (no GUI):
- */
-
-#include <QCoreApplication>
-#include "gguf_server.hpp"
-#include "inference_engine.hpp"
-
-int main(int argc, char* argv[])
-{
-    QCoreApplication app(argc, argv);
-    
-    // Create inference engine
-    InferenceEngine engine;
-    
-    // Load model if specified
-    if (argc > 1) {
-        engine.loadModel(argv[1]);
+    // Initialize with test pattern
+    for (size_t i = 0; i < q4k_data.size(); ++i) {
+        q4k_data[i] = static_cast<uint8_t>(i % 256);
     }
     
-    // Create and start server
-    GGUFServer server(&engine);
+    // Dequantize
+    KQuant_DequantizeQ4_K(q4k_data.data(), n_blocks, output.data());
     
-    if (server.start(11434)) {
-        qInfo() << "Server running on port" << server.port();
-        return app.exec();
-    }
+    int mode = KQuant_GetDispatchMode();
+    const char* mode_str = (mode == 2) ? "AVX-512" : (mode == 1) ? "AVX2" : "Scalar";
     
-    qCritical() << "Failed to start server";
-    return 1;
+    std::cout << "✅ K-Quant dequantization complete" << std::endl;
+    std::cout << "   Dispatch mode: " << mode_str << std::endl;
+    std::cout << "   Input blocks: " << n_blocks << " (" << (block_size * n_blocks) << " bytes)" << std::endl;
+    std::cout << "   Output elements: " << output.size() << std::endl;
+    
+    return 0;
 }
+```
+
+## Step 4: Verify Compilation
+
+```powershell
+# Check for errors
+cmake --build build --config Release 2>&1 | Select-String "error"
+
+# If no errors, success!
+Write-Host "✅ All 7 implementations compiled successfully" -ForegroundColor Green
+```
+
+## Step 5: Run Tests
+
+```powershell
+cd build\Release
+
+.\test_streaming_loader.exe
+.\test_vulkan_kernel.exe
+.\test_swarm_broadcast.exe
+.\test_embedding.exe
+.\test_kquant.exe
+```
+
+## Expected Output
+
+```
+✅ Model loaded successfully
+✅ Zero-copy tensor access: 268435456 bytes
+
+✅ MatMul result[0]: 512 (expected: 512)
+
+✅ Broadcast complete: 2/2 nodes
+
+✅ Embedding computed: 384 dimensions
+   First 5 values: -0.123 0.456 -0.789 0.321 -0.654
+
+✅ K-Quant dequantization complete
+   Dispatch mode: AVX2
+   Input blocks: 4 (576 bytes)
+   Output elements: 1024
+```
+
+## Troubleshooting
+
+### Issue: Vulkan not found
+```powershell
+# Install Vulkan SDK from https://vulkan.lunarg.com/
+# Set environment variable
+$env:VULKAN_SDK="C:\VulkanSDK\1.3.xxx.x"
+```
+
+### Issue: zlib not found
+```cmake
+# In CMakeLists.txt, add:
+find_package(ZLIB REQUIRED)
+target_link_libraries(RawrXD PRIVATE ZLIB::ZLIB)
+```
+
+### Issue: AVX2 not enabled
+```cmake
+# Add compiler flags
+if(MSVC)
+    add_compile_options(/arch:AVX2)
+else()
+    add_compile_options(-mavx2 -mfma)
+endif()
+```
+
+## Complete!
+
+All 7 implementations are now integrated and ready for production use in RawrXD v3.2.0.

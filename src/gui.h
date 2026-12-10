@@ -1,7 +1,6 @@
 #pragma once
 #include <string>
 #include <atomic>
-#include <memory>
 
 struct AppState {
     std::string governor_status;
@@ -17,10 +16,18 @@ struct AppState {
     bool ryzen_master_detected = false;
     bool adrenalin_cli_detected = false;
 
-    // Inference Engine Integration
-    std::string model_path = "models/model.gguf"; // Default
-    std::shared_ptr<RawrXD::CPUInferenceEngine> inference_engine;
-    bool loaded_model = false;
-    // Legacy/Placeholder flags referenced by APIServer (preserving compatibility)
-    bool gpu_context = true; 
+    // ---- Inference Engine Bridge (Phase 36: API Server → Model) ----
+    // These are set by the model loader when a GGUF is loaded, and consumed
+    // by APIServer::GenerateCompletion / GenerateChatCompletion.
+    void* loaded_model = nullptr;    // Pointer to loaded GGUF model (GGUFModel* or CPUInferenceEngine*)
+    void* gpu_context = nullptr;     // Pointer to VulkanCompute or CPU fallback context
+    void* inference_engine = nullptr; // Pointer to RawrInference or CPUInferenceEngine
+    std::atomic<bool> model_ready{false};
+    std::string loaded_model_name;
+    uint32_t context_size = 2048;
+    
+    // ---- Settings compatibility fields ----
+    bool gpu_enabled = false;
+    int cpu_threads = 8;
+    int vram_mb = 4096;
 };

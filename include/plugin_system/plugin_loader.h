@@ -1,3 +1,4 @@
+
 #ifndef PLUGIN_LOADER_H
 #define PLUGIN_LOADER_H
 
@@ -49,3 +50,4 @@ private:
 };
 
 #endif // PLUGIN_LOADER_H
+

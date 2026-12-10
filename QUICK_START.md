@@ -1,187 +1,215 @@
-# ⚡ Quick Start: CI/CD Pipeline Deployment
+# RawrXD Quick Start Guide
 
-## 🎯 30-Second Summary
-
-**What**: 6 production-ready GitHub Actions workflows for automated testing, building, and deployment  
-**Status**: ✅ Ready to deploy  
-**Action**: Push to GitHub and monitor  
+**Get up and running in 5 minutes**
 
 ---
 
-## 🚀 In 5 Steps
+## Prerequisites
 
-### 1️⃣ Verify Files Exist
-```bash
-ls -la .github/workflows/tests.yml
-ls -la .github/workflows/performance.yml
-ls -la .github/workflows/quality.yml
-ls -la .github/workflows/build.yml
-ls -la .github/workflows/release.yml
-ls -la .github/workflows/diagnostics.yml
-```
-
-### 2️⃣ Add to Git
-```bash
-git add .github/workflows/*.yml
-git add .github/*.md
-git add DEPLOYMENT_INSTRUCTIONS.md
-```
-
-### 3️⃣ Commit
-```bash
-git commit -m "chore: Add comprehensive CI/CD pipelines for Phase 1"
-```
-
-### 4️⃣ Push
-```bash
-git push origin agentic-ide-production
-```
-
-### 5️⃣ Monitor
-Visit: https://github.com/ItsMehRAWRXD/RawrXD/actions
+- Python 3.8+
+- NumPy
+- GGUF model file (e.g., TinyLlama-1.1b)
 
 ---
 
-## 📊 What Each Workflow Does
-
-| Workflow | Trigger | Time | Result |
-|----------|---------|------|--------|
-| **tests.yml** | Every push | 20-25 min | 290+ tests pass ✅ |
-| **build.yml** | Every push | 35-50 min | Builds for x64/x86/ARM64/Linux ✅ |
-| **quality.yml** | Every push | 25-30 min | Code quality checks pass ✅ |
-| **performance.yml** | Every push | 30-35 min | Performance baselines captured ✅ |
-| **release.yml** | Version tag | 2 hours | Release published to GitHub ✅ |
-| **diagnostics.yml** | Manual dispatch | 10 min | Environment info collected ✅ |
-
----
-
-## 🎯 Expected Behavior
-
-### After Push
-
-```
-T+0min   Workflows trigger
-T+20min  Tests complete (290+ pass) ✅
-T+35min  Builds complete (all platforms) ✅
-T+30min  Quality checks pass ✅
-T+35min  Performance baselines established ✅
-→ PR can merge if all pass
-```
-
-### After Tag (v1.0.0)
-
-```
-T+0min    Pre-release checks
-T+50min   Release artifacts built
-T+60min   GitHub release created
-T+75min   Staging deployment complete
-T+120min  Production ready (manual approval)
-```
-
----
-
-## 📋 Files Created
-
-```
-.github/
-├── workflows/
-│   ├── tests.yml (500 lines)
-│   ├── performance.yml (450 lines)
-│   ├── quality.yml (500 lines)
-│   ├── build.yml (600 lines)
-│   ├── release.yml (600 lines)
-│   └── diagnostics.yml (350 lines)
-├── CI_CD_SETUP.md (Complete reference)
-└── CI_CD_DELIVERY_COMPLETE.md (Phase 1 summary)
-
-Root:
-└── DEPLOYMENT_INSTRUCTIONS.md (This guide)
-```
-
----
-
-## ✅ Verification Checklist
-
-After push, verify in GitHub UI:
-
-- [ ] 6 workflows show in Actions tab
-- [ ] tests.yml workflow created
-- [ ] build.yml workflow created
-- [ ] quality.yml workflow created
-- [ ] performance.yml workflow created
-- [ ] release.yml workflow created
-- [ ] diagnostics.yml workflow created
-- [ ] All workflows show in Workflow menu
-- [ ] Tests pass (green checkmark)
-- [ ] Builds successful
-- [ ] Quality checks pass
-- [ ] Performance metrics collected
-
----
-
-## 🔧 Optional: Branch Protection
+## Installation
 
 ```bash
-# Enable branch protection for agentic-ide-production
-# Settings → Branches → Add Rule
+# Clone repository
+git clone <repository-url>
+cd rawrxd
 
-Required Status Checks:
-  ✓ tests.yml
-  ✓ quality.yml
-  ✓ build.yml
+# Install dependencies
+pip install numpy
 
-Required Reviews: 1
-Dismiss Stale: Enabled
+# Optional: For GPU support
+pip install cupy-cuda11x  # Adjust for your CUDA version
 ```
 
 ---
 
-## 🐛 Quick Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| Workflows not showing | Wait 2-3 min, refresh GitHub |
-| Tests failing | Check artifact JUnit reports |
-| Builds failing | Check CMake logs in workflow |
-| Quality issues | Check Clang-Tidy findings |
-| Performance regression | Compare with baseline artifact |
-
----
-
-## 📈 Performance Baselines
-
-All automatically collected:
-
-```
-AgentCoordinator: 3.2ms ✅
-ModelTrainer: 45ms ✅
-InferenceEngine: 22ms/token ✅
-Cache Hit Rate: 92% ✅
-```
-
----
-
-## 🎓 Documentation
-
-- **CI_CD_SETUP.md** - Detailed reference (all workflows explained)
-- **CI_CD_DELIVERY_COMPLETE.md** - Phase 1 summary
-- **DEPLOYMENT_INSTRUCTIONS.md** - Full deployment guide
-- **This file** - Quick start guide
-
----
-
-## 🚀 Ready to Deploy!
+## Quick Test
 
 ```bash
-# One command to deploy:
-git push origin agentic-ide-production
+# Run production readiness check
+cd tests
+python gate15_production_ready.py
 
-# Then monitor:
-# https://github.com/ItsMehRAWRXD/RawrXD/actions
+# Run all validation gates
+python run_all_gates.py
 ```
 
 ---
 
-**Status**: ✅ Production Ready  
-**Next**: Push to GitHub  
-**Time**: 2 hours for complete first run
+## Basic Usage
+
+### Load a Model
+
+```python
+from real_gguf_tensor_parser import GGUFParser
+
+# Parse GGUF file
+parser = GGUFParser("path/to/model.gguf")
+metadata = parser.parse_header()
+print(f"Model: {metadata['general.name']}")
+print(f"Tensors: {metadata['tensor_count']}")
+```
+
+### Extract Tensors
+
+```python
+# Get embedding weights
+token_embd = parser.get_tensor("token_embd.weight")
+print(f"Shape: {token_embd.shape}")
+print(f"Type: {token_embd.dtype}")
+```
+
+### Run Inference
+
+```python
+# See gate11_full_integration.py for complete example
+# Basic flow:
+# 1. Load model
+# 2. Tokenize input
+# 3. Forward pass through transformer
+# 4. Sample next token
+# 5. Repeat
+```
+
+---
+
+## Validation Gates
+
+| Gate | Test | Command |
+|------|------|---------|
+| 1 | GGUF Parsing | `python gate1_gguf_validation.py` |
+| 2 | Quantization | `python gate2_quantization_validation.py` |
+| 3 | Embeddings | `python gate3_embedding_lookup.py` |
+| 4 | Inference | `python gate4_gpu_inference.py` |
+| 5 | Transformer | `python gate5_transformer_layer.py` |
+| 6 | Multi-Layer | `python gate6_multi_layer_fast.py` |
+| 7 | Token Gen | `python gate7_token_gen_simple.py` |
+| 8 | KV Cache | `python gate8_kv_cache.py` |
+| 9 | Generation | `python gate9_autoregressive_gen.py` |
+| 10 | Sampling | `python gate10_sampling.py` |
+| 11 | Integration | `python gate11_full_integration.py` |
+| 12 | Streaming | `python gate12_streaming_load.py` |
+| 13 | Memory Map | `python gate13_memory_mapped.py` |
+| 14 | Progress | `python gate14_progress_callbacks.py` |
+| 15 | Production | `python gate15_production_ready.py` |
+| 16 | Multi-Model | `python gate16_multi_model.py` |
+| 17 | Errors | `python gate17_error_recovery.py` |
+| 18 | Benchmarks | `python gate18_performance_bench.py` |
+| 19 | Integration | `python gate19_integration_tests.py` |
+| 20 | Docs | `python gate20_documentation.py` |
+
+---
+
+## Performance Tips
+
+### CPU Optimization
+- Use memory-mapped loading for large models
+- Enable streaming for models > 1GB
+- Use KV cache for generation
+
+### Memory Management
+- Monitor KV cache size: ~704MB for 22 layers
+- Use chunked loading to reduce parse overhead
+- Unload unused models
+
+---
+
+## Troubleshooting
+
+### Import Errors
+```bash
+# Ensure you're in the tests directory
+cd tests
+python gate1_gguf_validation.py
+```
+
+### Model Not Found
+```python
+# Update model path in test files
+model_path = r"D:\rawrxd\.archive\Full Source\build\llama_cli\models\model.gguf"
+```
+
+### Memory Issues
+- Reduce batch size
+- Use streaming loading
+- Clear KV cache between generations
+
+---
+
+## Next Steps
+
+1. **Validate Installation**: Run `python gate15_production_ready.py`
+2. **Explore Code**: Start with `gate11_full_integration.py`
+3. **Customize**: Modify for your use case
+4. **Optimize**: Add GPU support with CuPy
+
+---
+
+## Documentation
+
+- `PRODUCTION_RELEASE.md` - Release notes
+- `VALIDATION_SUMMARY.md` - Detailed validation
+- `VALIDATION_STATE.md` - System state
+- `tests/` - All test files with examples
+
+---
+
+## Support
+
+For issues or questions:
+1. Check validation gates for examples
+2. Review error messages in test output
+3. Consult `VALIDATION_SUMMARY.md`
+
+---
+
+**Ready to go!** Start with `python gate15_production_ready.py` to verify everything works.
+
+---
+
+## Native Components (Optional)
+
+### 1. Load a Model
+```cmd
+cd d:\rawrxd\compilers\native_toolchain
+unified_model_streamer.exe load ..\..\bench_min.gguf
+```
+
+### 2. Test Streaming (requires Ollama running)
+```cmd
+unified_model_streamer.exe stream deepseek-r1:8b
+```
+
+### 3. Launch IDE
+```cmd
+cd d:\rawrxd\build_win32ide\bin
+RawrXD-Win32IDE.exe
+```
+
+### 4. Run Model Manager
+```cmd
+cd d:\rawrxd\compilers\native_toolchain
+model_manager.exe
+```
+
+## Build Everything
+```cmd
+cd d:\rawrxd
+FINAL_BUILD_MASTER.bat
+```
+
+## System Components
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| Model Loader | `compilers\native_toolchain\unified_model_streamer.exe` | GGUF loading + streaming |
+| IDE | `build_win32ide\bin\RawrXD-Win32IDE.exe` | Native Win32 IDE |
+| Kernels | `src\asm\SwarmV29_*.obj` | PQC acceleration |
+| Config | `config\agentic_config.json` | System settings |
+
+## Status: ✅ OPERATIONAL

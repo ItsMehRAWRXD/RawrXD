@@ -1,3 +1,4 @@
+
 #ifndef AGENTIC_COMMAND_EXECUTOR_H
 #define AGENTIC_COMMAND_EXECUTOR_H
 
@@ -60,3 +61,4 @@ private:
 };
 
 #endif // AGENTIC_COMMAND_EXECUTOR_H
+

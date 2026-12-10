@@ -1,38 +1,35 @@
+
 #ifndef CRDT_BUFFER_H
 #define CRDT_BUFFER_H
 
-#include <QObject>
-#include <QString>
+#include <string>
+#include <functional>
 
-// CRDT text buffer → conflict-free multi-user edits
-class CRDTBuffer : public QObject
+// CRDT text buffer → conflict-free multi-user edits (Win32 native, no Qt)
+class CRDTBuffer
 {
-    Q_OBJECT
-
 public:
-    explicit CRDTBuffer(QObject *parent = nullptr);
+    explicit CRDTBuffer();
 
     // Apply remote operation
-    void applyRemoteOperation(const QString &operation);
+    void applyRemoteOperation(const std::string &operationJson);
 
     // Get current text
-    QString getText() const;
+    std::string getText() const { return m_text; }
 
     // Insert text at position
-    void insertText(int position, const QString &text);
+    void insertText(int position, const std::string &text);
 
     // Delete text from position
     void deleteText(int position, int length);
 
-signals:
-    // Emitted when text changes
-    void textChanged(const QString &newText);
-
-    // Emitted when operation needs to be sent to other clients
-    void operationGenerated(const QString &operation);
+    // Callbacks (replacing Qt signals)
+    std::function<void(const std::string&)> m_onTextChanged;
+    std::function<void(const std::string&)> m_onOperationGenerated;
 
 private:
-    QString m_text;
+    std::string m_text;
 };
 
 #endif // CRDT_BUFFER_H
+

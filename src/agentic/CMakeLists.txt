@@ -10,7 +10,11 @@ if(MSVC)
 endif()
 
 # Set C++ standard
+<<<<<<< HEAD
+set(CMAKE_CXX_STANDARD 20)
+=======
 set(CMAKE_CXX_STANDARD 17)
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Include directories
@@ -54,6 +58,10 @@ set(VULKAN_SOURCES
 )
 
 # Source files - Assembly (NEON Vulkan Fabric)
+<<<<<<< HEAD
+# NOTE: The ml64-compatible implementation is pending; do not link placeholder ASM.
+set(VULKAN_ASM_SOURCES)
+=======
 # Using stub while full production assembly is validated for ml64 compatibility
 if(MSVC)
     set(VULKAN_ASM_SOURCES
@@ -62,6 +70,7 @@ if(MSVC)
 else()
     set(VULKAN_ASM_SOURCES)
 endif()
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 
 # Source files - Bridge
 set(BRIDGE_SOURCES
@@ -77,8 +86,58 @@ set(COORDINATION_SOURCES
 # Source files - Planning (Phase 2)
 set(PLANNING_SOURCES
     planning/ModelGuidedPlanner.cpp
+<<<<<<< HEAD
+    agentic_planning_orchestrator.cpp
+    agentic_orchestrator_integration.cpp
+    agentic_audit_sink.cpp
 )
 
+# Source files - Agentic Agent Loop (Phase: Analysis→Agent Pivot)
+set(AGENT_LOOP_SOURCES
+    AgentToolHandlers.cpp
+    BoundedAgentLoop.cpp
+    OllamaProvider.cpp
+    DiffEngine.cpp
+    RawrXD_AgentLoop.cpp
+)
+
+# Source files - X-Macro Tool Registry + Orchestrator (Phase: LLM Tool-Calling)
+set(ORCHESTRATOR_SOURCES
+    ToolRegistry.cpp
+    AgentOllamaClient.cpp
+    FIMPromptBuilder.cpp
+    AgentOrchestrator.cpp
+    OrchestratorBridge.cpp
+    DiskRecoveryAgent.cpp
+    DiskRecoveryToolHandler.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../agent/DiskRecoveryAgent.cpp
+)
+
+# Source files - T4 Autonomous Recovery Orchestrator
+set(T4_RECOVERY_SOURCES
+    autonomous_recovery_orchestrator.cpp
+    DeterministicReplayEngine.cpp
+)
+
+# ASM Kernel Sources — DiskRecoveryAgent SCSI hammer protocol
+if(MSVC)
+    set(DISK_RECOVERY_ASM_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/../asm/RawrXD_DiskRecoveryAgent.asm
+        ${CMAKE_CURRENT_SOURCE_DIR}/../asm/disk_recovery_scsi.asm
+    )
+    # T4: SourceEdit Kernel — Atomic file replace + git command
+    set(SOURCEEDIT_ASM_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/../asm/RawrXD_SourceEdit_Kernel.asm
+    )
+else()
+    set(DISK_RECOVERY_ASM_SOURCES)
+    set(SOURCEEDIT_ASM_SOURCES)
+endif()
+
+=======
+)
+
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 # Combine all sources
 set(AGENTIC_SOURCES
     ${MANIFESTOR_SOURCES}
@@ -89,7 +148,16 @@ set(AGENTIC_SOURCES
     ${BRIDGE_SOURCES}
     ${COORDINATION_SOURCES}
     ${PLANNING_SOURCES}
+<<<<<<< HEAD
+    ${AGENT_LOOP_SOURCES}
+    ${ORCHESTRATOR_SOURCES}
+    ${T4_RECOVERY_SOURCES}
     ${VULKAN_ASM_SOURCES}
+    ${DISK_RECOVERY_ASM_SOURCES}
+    ${SOURCEEDIT_ASM_SOURCES}
+=======
+    ${VULKAN_ASM_SOURCES}
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 )
 
 # Create library
@@ -102,15 +170,45 @@ if(MSVC)
     # MASM source files - MUST NOT get C++ compiler flags
     set_source_files_properties(
         ${VULKAN_ASM_SOURCES}
+<<<<<<< HEAD
+        ${DISK_RECOVERY_ASM_SOURCES}
+        ${SOURCEEDIT_ASM_SOURCES}
+=======
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         PROPERTIES
         LANGUAGE ASM_MASM
         COMPILE_FLAGS "/DWIN64 /D_WIN64"
     )
+<<<<<<< HEAD
+
+    # DiskRecoveryAgent ASM needs its include path for RawrXD_Common.inc
+    if(DISK_RECOVERY_ASM_SOURCES)
+        set_source_files_properties(
+            ${DISK_RECOVERY_ASM_SOURCES}
+            PROPERTIES
+            COMPILE_FLAGS "/DWIN64 /D_WIN64 /I${CMAKE_CURRENT_SOURCE_DIR}/../asm"
+        )
+    endif()
+
+    # SourceEdit Kernel ASM include path
+    if(SOURCEEDIT_ASM_SOURCES)
+        set_source_files_properties(
+            ${SOURCEEDIT_ASM_SOURCES}
+            PROPERTIES
+            COMPILE_FLAGS "/DWIN64 /D_WIN64 /I${CMAKE_CURRENT_SOURCE_DIR}/../asm"
+        )
+    endif()
+=======
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 endif()
 
 # Target properties
 set_target_properties(RawrXD-Agentic PROPERTIES
+<<<<<<< HEAD
+    CXX_STANDARD 20
+=======
     CXX_STANDARD 17
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     CXX_STANDARD_REQUIRED ON
 )
 if(MSVC)
@@ -136,6 +234,11 @@ target_link_libraries(RawrXD-Agentic PUBLIC
 # Include directories for targets
 target_include_directories(RawrXD-Agentic PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+<<<<<<< HEAD
+    ${CMAKE_CURRENT_SOURCE_DIR}/../
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../include
+=======
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include/rawrxd/agentic>
 )
@@ -157,7 +260,11 @@ target_compile_definitions(RawrXD-Agentic PRIVATE
 # Compiler options (C++ only - not for MASM)
 if(MSVC)
     target_compile_options(RawrXD-Agentic PRIVATE
+<<<<<<< HEAD
+        $<$<COMPILE_LANGUAGE:CXX>:/std:c++20>
+=======
         $<$<COMPILE_LANGUAGE:CXX>:/std:c++17>
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
         $<$<COMPILE_LANGUAGE:CXX>:/W4>
         $<$<COMPILE_LANGUAGE:CXX>:/WX->
         $<$<COMPILE_LANGUAGE:CXX>:/permissive->
@@ -193,6 +300,9 @@ endif()
 install(DIRECTORY
     manifestor/ wiring/ hotpatch/ observability/ vulkan/ bridge/
     DESTINATION include/rawrxd/agentic
+<<<<<<< HEAD
+    FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+=======
     FILES_MATCHING PATTERN "*.hpp"
 )
 
@@ -201,6 +311,7 @@ install(TARGETS RawrXD-Agentic
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib
     RUNTIME DESTINATION bin
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 )
 
 # Feature flags
@@ -210,11 +321,14 @@ target_compile_definitions(RawrXD-Agentic PRIVATE
     $<$<BOOL:${ENABLE_OBSERVABILITY}>:AGENTIC_OBSERVABILITY=1>
 )
 
+<<<<<<< HEAD
+=======
 # Include what you use
 target_include_directories(RawrXD-Agentic PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 # Installation
 install(TARGETS RawrXD-Agentic
     ARCHIVE DESTINATION lib
@@ -224,7 +338,11 @@ install(TARGETS RawrXD-Agentic
 
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/
     DESTINATION include/agentic
+<<<<<<< HEAD
+    FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+=======
     FILES_MATCHING PATTERN "*.hpp"
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 )
 
 # Tests (if enabled)

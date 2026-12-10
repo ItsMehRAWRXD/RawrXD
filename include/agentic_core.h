@@ -1,3 +1,4 @@
+
 // Agentic Core - Integrated from Cursor IDE Reverse Engineering
 // Integrates Cursor's agentic automation system
 // Generated: 2026-01-25 06:34:12
@@ -9,3 +10,4 @@
 // Source: d:\lazy init ide\Cursor_Source_Extracted
 
 #endif // AGENTIC_CORE_H_
+

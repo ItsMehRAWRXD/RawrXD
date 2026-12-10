@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <string>
@@ -160,4 +161,5 @@ private:
         return format;
     }
 };
+
 

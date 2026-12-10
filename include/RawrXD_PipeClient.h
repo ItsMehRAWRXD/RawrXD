@@ -264,7 +264,7 @@ public:
         );
         
         if (m_hPipe == INVALID_HANDLE_VALUE) {
-            DWORD err = GetLastError();
+            DWORD err = ::GetLastError();
             if (err == ERROR_PIPE_BUSY) {
                 m_lastError = "Pipe is busy - another client connected";
             } else if (err == ERROR_FILE_NOT_FOUND) {
@@ -631,3 +631,4 @@ __declspec(dllexport) void RawrXD_GetStats(
 #endif // RAWRXD_EXPORT_C_API
 
 #endif // RAWRXD_PIPE_CLIENT_H
+

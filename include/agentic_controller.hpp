@@ -1,14 +1,10 @@
-#pragma once
 
-#include <QObject>
-#include <QElapsedTimer>
-#include <QJsonObject>
-#include <QTimer>
-#include <QString>
+#pragma once
 
 #include <memory>
 #include <string>
 #include <utility>
+#include <functional>
 
 #include "agentic_agent_coordinator.h"
 
@@ -36,33 +32,38 @@ struct AgenticResult {
     }
 };
 
-class AgenticController : public QObject {
-    Q_OBJECT
-
+class AgenticController {
 public:
-    explicit AgenticController(QObject* parent = nullptr);
-    ~AgenticController();  // Defined in .cpp to allow incomplete type in unique_ptr
+    AgenticController();
+    ~AgenticController();
 
     AgenticResult bootstrap();
 
-signals:
-    void controllerReady();
-    void controllerError(const QString& message);
-    void layoutHydrationRequested(const QString& snapshotHint);
-    void telemetryHeartbeat(const QString& payload);
+    // Callbacks (Qt signal equivalents)
+    using ReadyCallback = std::function<void()>;
+    using ErrorCallback = std::function<void(const std::string&)>;
+    using LayoutCallback = std::function<void(const std::string&)>;
+    using TelemetryCallback = std::function<void(const std::string&)>;
 
-public slots:
-    void handleLayoutRestored(const QString& snapshotId);
+    void setReadyCallback(ReadyCallback cb) { m_readyCb = cb; }
+    void setErrorCallback(ErrorCallback cb) { m_errorCb = cb; }
+    void setLayoutCallback(LayoutCallback cb) { m_layoutCb = cb; }
+    void setTelemetryCallback(TelemetryCallback cb) { m_telemetryCb = cb; }
+
+    void handleLayoutRestored(const std::string& snapshotId);
     void handleWindowActivated();
 
 private:
     AgenticResult ensureCoordinator();
-    QString resolveSnapshotPreference() const;
+    std::string resolveSnapshotPreference() const;
     void publishHeartbeat();
 
     std::unique_ptr<AgenticAgentCoordinator> m_coordinator;
-    QElapsedTimer m_bootTimer;
-    QTimer m_heartbeatTimer;
+    ReadyCallback m_readyCb;
+    ErrorCallback m_errorCb;
+    LayoutCallback m_layoutCb;
+    TelemetryCallback m_telemetryCb;
 };
 
 } // namespace RawrXD::IDE
+

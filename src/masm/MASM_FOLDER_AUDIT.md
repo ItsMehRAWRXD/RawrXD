@@ -10,6 +10,10 @@ This folder contains MASM (Microsoft Macro Assembler) integration and binary wri
 - `mach_o_writer.cpp`, `mach_o_writer.h`: Implements Mach-O binary writing for macOS compatibility.
 - `MASMCompilerWidget.cpp`, `MASMCompilerWidget.h`: GUI widget for MASM compilation and integration.
 - `masm_cli_compiler.cpp`: Command-line MASM compiler integration.
+<<<<<<< HEAD
+- `masm_solo_compiler.asm`: Standalone MASM assembly routines.
+- `pe_writer.cpp`, `pe_writer.h`: Implements PE (Portable Executable) binary writing for Windows.
+=======
 - `masm_solo_compiler.asm`, `masm_solo_compiler_fixed.asm`: Standalone MASM assembly routines.
 - `pe_writer.cpp`, `pe_writer.h`: Implements PE (Portable Executable) binary writing for Windows.
 - `RawrXD_HttpChatServer.asm`, `RawrXD_HttpChatServer.h`, `RawrXD_HttpChatServer.def`: **NEW** Pure x64 MASM HTTP client and Python chat server management. Features:
@@ -22,6 +26,7 @@ This folder contains MASM (Microsoft Macro Assembler) integration and binary wri
 - `RawrXD_LazyTensorPager.asm`: Lazy tensor paging for memory-efficient model loading.
 - `robust_loader.cpp`, `robust_loader.h`: Robust binary loading utilities.
 - `robust_tools.asm`, `robust_tools.h`: Low-level MASM utility routines.
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 - `CMakeLists.txt`: Build configuration for MASM integration components.
 
 ### Dependency Status

@@ -7,6 +7,7 @@
  */
 
 #include "ai_completion_provider.h"
+#include "../deep2/Deep2Discovery.h"
 #include <iostream>
 #include <sstream>
 #include <thread>
@@ -31,9 +32,56 @@ static std::wstring s2ws(const std::string& str) {
     return wstrTo;
 }
 
+static std::string toLowerCopy(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return value;
+}
+
+static bool isTruthy(std::string value) {
+    value = toLowerCopy(value);
+    return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
+static bool isLocalEndpoint(const std::string& endpoint) {
+    std::wstring wUrl = s2ws(endpoint);
+    URL_COMPONENTS urlComp;
+    ZeroMemory(&urlComp, sizeof(urlComp));
+    urlComp.dwStructSize = sizeof(urlComp);
+    urlComp.dwSchemeLength = (DWORD)-1;
+    urlComp.dwHostNameLength = (DWORD)-1;
+    urlComp.dwUrlPathLength = (DWORD)-1;
+    urlComp.dwExtraInfoLength = (DWORD)-1;
+
+    if (!WinHttpCrackUrl(wUrl.c_str(), (DWORD)wUrl.length(), 0, &urlComp)) {
+        return false;
+    }
+
+    std::wstring hostName(urlComp.lpszHostName, urlComp.dwHostNameLength);
+    std::string host;
+    if (!hostName.empty()) {
+        int size = WideCharToMultiByte(CP_UTF8, 0, hostName.c_str(), (int)hostName.size(), nullptr, 0, nullptr, nullptr);
+        if (size > 0) {
+            host.resize(size);
+            WideCharToMultiByte(CP_UTF8, 0, hostName.c_str(), (int)hostName.size(), &host[0], size, nullptr, nullptr);
+        }
+    }
+
+    host = toLowerCopy(host);
+    return host == "localhost" || host == "127.0.0.1" || host == "::1";
+}
+
 AICompletionProvider::AICompletionProvider(void* parent)
 {
     // Parent ignored in pure C++ version
+    const char* allowRemote = std::getenv("RAWRXD_ALLOW_REMOTE_ENDPOINT");
+    if (allowRemote != nullptr) {
+        m_allowRemoteEndpoint = isTruthy(allowRemote);
+    }
+    
+    // Auto-discover best backend on creation
+    discoverEndpoint();
 }
 
 AICompletionProvider::~AICompletionProvider()
@@ -42,9 +90,18 @@ AICompletionProvider::~AICompletionProvider()
 }
 
 void AICompletionProvider::setModelEndpoint(const std::string& endpoint) {
+    if (!m_allowRemoteEndpoint && !isLocalEndpoint(endpoint)) {
+        if (m_errorCallback) {
+            m_errorCallback("Remote endpoint blocked for local jobs");
+        }
+        return;
+    }
     m_modelEndpoint = endpoint;
 }
 
+void AICompletionProvider::setAllowRemoteEndpoint(bool enabled) {
+    m_allowRemoteEndpoint = enabled;
+}
 void AICompletionProvider::setModel(const std::string& modelName) {
     m_modelName = modelName;
 }
@@ -271,6 +328,36 @@ std::string AICompletionProvider::callModel(const std::string& prompt) {
 
 std::string AICompletionProvider::generateFallbackCompletion(const std::string& prompt) {
     return "// AI Unavailable - Auto Fallback";
+}
+
+void AICompletionProvider::autoDiscoverEndpoint() {
+    discoverEndpoint();
+}
+
+void AICompletionProvider::discoverEndpoint() {
+    if (m_endpointDiscovered) return;
+    
+    // Use Deep2 Discovery to find best backend
+    auto backend = Deep2::Deep2Discovery::GetPreferredBackend();
+    
+    if (backend.native && backend.type == "deep2") {
+        fprintf(stderr, "[AICompletionProvider] Deep2 native backend detected: %s\n", backend.url.c_str());
+        m_modelEndpoint = backend.url;
+        m_modelName = "deep2-native";
+        m_usingDeep2Native = true;
+    } else if (backend.type == "ollama") {
+        fprintf(stderr, "[AICompletionProvider] Ollama fallback: %s\n", backend.url.c_str());
+        m_modelEndpoint = backend.url;
+        m_modelName = "llama2";
+        m_usingDeep2Native = false;
+    } else {
+        fprintf(stderr, "[AICompletionProvider] Defaulting to Deep2 port 11436\n");
+        m_modelEndpoint = "http://localhost:11436";
+        m_modelName = "deep2-native";
+        m_usingDeep2Native = true;
+    }
+    
+    m_endpointDiscovered = true;
 }
 
 } // namespace RawrXD

@@ -19,6 +19,11 @@ option(ENABLE_COPILOT "Enable Copilot streaming integration for Win32 IDE" OFF)
 # Force Windows SDK version that ships all required headers
 set(CMAKE_SYSTEM_VERSION "10.0.22621.0")
 
+<<<<<<< HEAD
+# Qt fully eliminated — pure C++20/Win32/MASM architecture
+
+# Win32-based IDE (MSVC only)
+=======
 # Set Qt path
 # Qt path: prefer environment-provided Qt6_DIR (e.g. C:/Qt/6.7.3/msvc2022_64/lib/cmake/Qt6)
 # or CMAKE_PREFIX_PATH (e.g. C:/Qt/6.7.3/msvc2022_64)
@@ -104,6 +109,7 @@ else()
 endif()
 
 # Win32-based IDE (MSVC only to match Qt)
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 if(FALSE AND MSVC) # Disabled until headers exist
     add_executable(RawrXD-Win32IDE 
         src/win32app/main_win32.cpp
@@ -263,10 +269,13 @@ if(Vulkan_FOUND)
     target_link_libraries(RawrXD-CLI PRIVATE Vulkan::Vulkan)
 endif()
 set_target_properties(RawrXD-CLI PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+<<<<<<< HEAD
+=======
 
 if(Qt6Widgets_FOUND)
     message(STATUS "Qt6Widgets already configured above")
 endif()
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 
 # Link libraries
 target_link_libraries(RawrXD-ModelLoader PRIVATE
@@ -372,6 +381,9 @@ set_target_properties(RawrXD-IDE PROPERTIES
 )
 endif()
 
+<<<<<<< HEAD
+# [REMOVED] RawrXD-SimpleIDE (legacy Qt/qtapp target — replaced by RawrXD-IDE Win32)
+=======
 if(FALSE) # Disabled until headers exist
 # Simple C++ IDE with advanced features stubs
 add_executable(RawrXD-SimpleIDE
@@ -421,6 +433,7 @@ else()
 endif()
 target_compile_definitions(RawrXD-SimpleIDE PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 
 # Chromatic Wave Demo - Chameleon/Neon effects with D3D11
 # Target: 540Hz @ 3840x2160 (4K UHD)

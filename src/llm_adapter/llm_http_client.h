@@ -7,7 +7,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <mutex>
-
+#include <queue>
 #include <chrono>
 
 using json = nlohmann::json;
@@ -322,5 +322,3 @@ private:
     std::string urlEncode(const std::string& str);
     bool isValidURL(const std::string& url);
 };
-
-#endif // LLM_HTTP_CLIENT_H

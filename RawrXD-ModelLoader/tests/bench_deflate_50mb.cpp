@@ -1,4 +1,8 @@
+<<<<<<< HEAD
+// bench_deflate_50mb.cpp — Benchmark for 50MB payload (pure C++20, no Qt)
+=======
 // bench_deflate_50mb.cpp — Benchmark for 50MB payload
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -8,11 +12,14 @@
 
 extern "C" void* deflate_brutal_masm(const void* src, size_t len, size_t* out_len);
 
+<<<<<<< HEAD
+=======
 #ifdef HAVE_QT_CORE
 #include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #endif
 
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 using clk = std::chrono::high_resolution_clock;
 
 int main() {
@@ -22,6 +29,12 @@ int main() {
     for (size_t i = 0; i < len; ++i) src[i] = static_cast<unsigned char>(rng());
 
     printf("===========================================\n");
+<<<<<<< HEAD
+    printf("Brutal MASM Stored-Block Gzip Benchmark\n");
+    printf("===========================================\n");
+    printf("Payload: 50 MB random data\n\n");
+
+=======
     printf("Qt qCompress vs Brutal MASM Comparison\n");
     printf("===========================================\n");
     printf("Payload: 50 MB random data\n\n");
@@ -47,6 +60,7 @@ int main() {
 #endif
 
     // Brutal MASM stored-blocks
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
     size_t out_len_masm = 0;
     auto t0 = clk::now();
     void* out_masm = deflate_brutal_masm(src.data(), len, &out_len_masm);
@@ -55,11 +69,21 @@ int main() {
 
     printf("Brutal MASM (stored blocks):\n");
     printf("  Time: %.2f ms\n", ms_masm);
+<<<<<<< HEAD
+    printf("  Size: %zu -> %zu bytes (%.2fx ratio)\n\n", len, out_len_masm, (double)len / (out_len_masm ? out_len_masm : 1));
+=======
     printf("  Size: %zu -> %zu bytes (%.2fx ratio)\n\n", len, out_len_masm, (double)len / out_len_masm);
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9
 
     if (out_masm) std::free(out_masm);
 
     printf("===========================================\n");
+<<<<<<< HEAD
+    printf("Qt-free build: no qCompress comparison.\n");
+    printf("===========================================\n");
+    return 0;
+}
+=======
     if (ms_qt >= 0.0) {
         double speedup = ms_qt / ms_masm;
         printf("Speedup vs Qt: %.2fx\n", speedup);
@@ -80,3 +104,4 @@ int main() {
 
     return 0;
 }
+>>>>>>> 99cf6bb9afc974435d8bd1fc140968c0301b26f9

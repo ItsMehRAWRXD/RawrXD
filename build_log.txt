@@ -1,9 +1,80 @@
-Microsoft (R) Macro Assembler Version 6.14.8444
-Copyright (C) Microsoft Corp 1981-1997.  All rights reserved.
+========================================
+ RawrXD Pure Native Build
+========================================
 
- Assembling: OmegaPro_v3_fixed.asm
+[1/5] Assembling MASM files...
+ Assembling: d:\rawrxd\src\native\RawrXDMain.asm
+  [OK] RawrXDMain.asm
+ Assembling: d:\rawrxd\src\ui\PanelRegistry.asm
+  [OK] PanelRegistry.asm
+ Assembling: d:\rawrxd\src\deep2\sovereign_q4k_gemv.asm
+  [OK] sovereign_q4k_gemv.asm
+ Assembling: d:\rawrxd\src\deep2\sovereign_deep2_kernels.asm
+  [OK] sovereign_deep2_kernels.asm
+ Assembling: d:\rawrxd\src\deep2\sovereign_kernel_stubs.asm
+  [OK] sovereign_kernel_stubs.asm
+[2/5] Compiling C++ sources...
+RawrRuntime.cpp
+  [OK] RawrRuntime.cpp
+ServiceRegistry.cpp
+  [OK] ServiceRegistry.cpp
+EventBus.cpp
+  [OK] EventBus.cpp
+RawrLogger.cpp
+  [OK] RawrLogger.cpp
+Deep2Bridge.cpp
+  [OK] Deep2Bridge.cpp
+InferenceSession.cpp
+  [OK] InferenceSession.cpp
+ModelRegistry.cpp
+  [OK] ModelRegistry.cpp
+PanelManager.cpp
+  [OK] PanelManager.cpp
+RawrWindow.cpp
+  [OK] RawrWindow.cpp
+StateManager.cpp
+  [OK] StateManager.cpp
+Ledger.cpp
+  [OK] Ledger.cpp
+Migration.cpp
+  [OK] Migration.cpp
+IpcRouter.cpp
+  [OK] IpcRouter.cpp
+NamedPipeServer.cpp
+  [OK] NamedPipeServer.cpp
+CrashHandler.cpp
+  [OK] CrashHandler.cpp
+SelfRepair.cpp
+  [OK] SelfRepair.cpp
+PluginRegistry.cpp
+  [OK] PluginRegistry.cpp
+DependencyGraph.cpp
+  [OK] DependencyGraph.cpp
+HotReload.cpp
+  [OK] HotReload.cpp
+PerformanceProfilerStub.cpp
+  [OK] PerformanceProfilerStub.cpp
+RawrXDInferenceAdapter.cpp
+  [OK] RawrXDInferenceAdapter.cpp
+ModelLoader.cpp
+  [OK] ModelLoader.cpp
+GpuManager.cpp
+  [OK] GpuManager.cpp
+RuntimeEntryPoints.cpp
+  [OK] RuntimeEntryPoints.cpp
+[3/5] Compiling release validator...
+ReleaseValidator.cpp
+  [OK] ReleaseValidator.cpp
+[4/5] Compiling resources...
+  [OK] Resources
+[5/5] Linking RawrXD.exe...
+Microsoft (R) Incremental Linker Version 14.51.36246.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
 
-***********
-ASCII build
-***********
+   Creating library d:\rawrxd\release\RawrXD.lib and object d:\rawrxd\release\RawrXD.exp
+  [OK] RawrXD.exe linked
 
+========================================
+ Build Complete
+ Output: d:\rawrxd\release\RawrXD.exe
+========================================

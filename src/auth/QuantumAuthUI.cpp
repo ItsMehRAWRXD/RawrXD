@@ -21,11 +21,18 @@
 #include <intrin.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
+
+// QuantumAuthUI - Production Implementation
+
 #pragma comment(lib, "Bcrypt.lib")
 #pragma comment(lib, "crypt32.lib")
 #endif
 
 namespace rawrxd::auth {
+
+// Forward declarations for static helpers defined at end of file
+static std::vector<uint8_t> dpapiCrypt(const std::vector<uint8_t>& in, bool encrypt);
+static std::string getMachineGuid();
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // KeyMetadata Implementation
@@ -50,7 +57,11 @@ json KeyMetadata::toJson() const
     obj["isRevoked"] = isRevoked;
     obj["revocationReason"] = revocationReason;
     obj["revocationDate"] = revocationDate;
-    obj["customMetadata"] = customMetadata;
+    json metaObj = json::object();
+    for (const auto& [key, value] : customMetadata) {
+        metaObj[key] = value;
+    }
+    obj["customMetadata"] = metaObj;
     return obj;
 }
 
@@ -152,7 +163,7 @@ KeyGenerationResult QuantumAuthManager::generateKey(const std::string& name, Key
     
     if (status != 0) { // Non-zero status indicates error
         result.success = false;
-        result.error = "Failed to generate random bytes: " + std::to_string(status);
+        result.errorMessage = "Failed to generate random bytes: " + std::to_string(status);
         return result;
     }
     
@@ -310,8 +321,9 @@ void KeyStorage::loadFromDisk()
     if(std::filesystem::exists(path)) {
         try {
             std::ifstream f(path);
-            json doc;
-            f >> doc;
+            std::string content((std::istreambuf_iterator<char>(f)),
+                                 std::istreambuf_iterator<char>());
+            json doc = json::parse(content);
             
             if(doc.contains("keys")) {
                  for(auto& el : doc["keys"]) {

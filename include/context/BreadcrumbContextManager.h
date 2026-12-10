@@ -1,3 +1,4 @@
+
 #pragma once
 /*  BreadcrumbContextManager.h  -  Comprehensive Context with Breadcrumb Navigation
     
@@ -339,3 +340,4 @@ private:
 
 } // namespace Context
 } // namespace RawrXD
+

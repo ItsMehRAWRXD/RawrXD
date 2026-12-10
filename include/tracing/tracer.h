@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <string>
@@ -100,3 +101,4 @@ public:
         return m_activeSpans;
     }
 };
+

@@ -154,10 +154,19 @@ public:
 class ActivationPruner {
 public:
     struct PruneConfig {
-        float magnitude_threshold = 0.01f;   // Prune values < threshold
-        float sparsity_target = 0.9f;        // Target 90% sparsity
-        bool use_entropy = true;             // Use entropy weighting
-        bool use_gradient = false;           // Use gradient importance (requires backprop)
+        float magnitude_threshold;            // Prune values < threshold
+        float sparsity_target;               // Target sparsity ratio
+        bool use_entropy;                    // Use entropy weighting
+        bool use_gradient;                   // Use gradient importance (requires backprop)
+
+        constexpr PruneConfig(float magnitudeThreshold = 0.01f,
+                              float sparsityTarget = 0.9f,
+                              bool useEntropy = true,
+                              bool useGradient = false)
+            : magnitude_threshold(magnitudeThreshold),
+              sparsity_target(sparsityTarget),
+              use_entropy(useEntropy),
+              use_gradient(useGradient) {}
     };
 
     struct SparseActivation {
@@ -176,7 +185,7 @@ public:
      * 4. Store only values + indices
      */
     static SparseActivation prune(const float* activation, uint32_t numel, 
-                                  const PruneConfig& cfg = {}) {
+                                  PruneConfig cfg = PruneConfig{}) {
         SparseActivation result;
         result.total_size = numel;
 
@@ -337,10 +346,10 @@ public:
             }
 
             // Quantize
-            auto [, k_params] = QuantizationCodec::quantizeChannelWise(
+            auto [q_keys, k_params] = QuantizationCodec::quantizeChannelWise(
                 head_keys.data(), head_numel, 1
             );
-            auto [, v_params] = QuantizationCodec::quantizeChannelWise(
+            auto [q_values, v_params] = QuantizationCodec::quantizeChannelWise(
                 head_values.data(), head_numel, 1
             );
 
@@ -349,10 +358,10 @@ public:
 
             // Store quantized data
             std::memcpy(&cache.key_data[h * head_numel],
-                       .data(),
+                       q_keys.data(),
                        head_numel);
             std::memcpy(&cache.value_data[h * head_numel],
-                       .data(),
+                       q_values.data(),
                        head_numel);
         }
 
@@ -377,13 +386,13 @@ public:
             uint32_t head_numel = window_size * head_dim;
 
             // Extract quantized data for this head
-            std::vector<int8_t> (head_numel);
-            std::vector<int8_t> (head_numel);
+            std::vector<int8_t> q_keys(head_numel);
+            std::vector<int8_t> q_values(head_numel);
 
-            std::memcpy(.data(),
+            std::memcpy(q_keys.data(),
                        &compressed.key_data[h * head_numel],
                        head_numel);
-            std::memcpy(.data(),
+            std::memcpy(q_values.data(),
                        &compressed.value_data[h * head_numel],
                        head_numel);
 
@@ -394,8 +403,8 @@ public:
             k_params.num_channels = 1;
             k_params.num_elements_per_channel = head_numel;
 
-            auto deq_keys = QuantizationCodec::dequantizeChannelWise(.data(), k_params);
-            auto deq_values = QuantizationCodec::dequantizeChannelWise(.data(), k_params);
+            auto deq_keys = QuantizationCodec::dequantizeChannelWise(q_keys.data(), k_params);
+            auto deq_values = QuantizationCodec::dequantizeChannelWise(q_values.data(), k_params);
 
             // Write back to output buffer
             for (uint32_t i = 0; i < window_size; ++i) {
@@ -445,35 +454,35 @@ enum class CompressionTier {
 inline ActivationPruner::PruneConfig getCompressionConfig(CompressionTier tier) {
     switch (tier) {
         case CompressionTier::TIER_AGGRESSIVE:
-            return {
-                .magnitude_threshold = 0.001f,  // Keep 99.5%
-                .sparsity_target = 0.70f,       // 70% sparse
-                .use_entropy = true,
-                .use_gradient = false
+            return ActivationPruner::PruneConfig{
+                0.001f,  // Keep 99.5%
+                0.70f,   // 70% sparse
+                true,
+                false
             };
         case CompressionTier::TIER_BALANCED:
-            return {
-                .magnitude_threshold = 0.005f,  // Keep 98%
-                .sparsity_target = 0.55f,       // 55% sparse
-                .use_entropy = true,
-                .use_gradient = false
+            return ActivationPruner::PruneConfig{
+                0.005f,  // Keep 98%
+                0.55f,   // 55% sparse
+                true,
+                false
             };
         case CompressionTier::TIER_FAST:
-            return {
-                .magnitude_threshold = 0.01f,   // Keep 95%
-                .sparsity_target = 0.35f,       // 35% sparse
-                .use_entropy = false,
-                .use_gradient = false
+            return ActivationPruner::PruneConfig{
+                0.01f,   // Keep 95%
+                0.35f,   // 35% sparse
+                false,
+                false
             };
         case CompressionTier::TIER_ULTRA_FAST:
-            return {
-                .magnitude_threshold = 0.05f,   // Keep 80%
-                .sparsity_target = 0.20f,       // 20% sparse
-                .use_entropy = false,
-                .use_gradient = false
+            return ActivationPruner::PruneConfig{
+                0.05f,   // Keep 80%
+                0.20f,   // 20% sparse
+                false,
+                false
             };
     }
-    return {};
+    return ActivationPruner::PruneConfig{};
 }
 
 } // namespace inference

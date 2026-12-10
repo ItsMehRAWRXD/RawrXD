@@ -5,6 +5,7 @@
 #include <memory>
 #include "../wiring/CapabilityRouter.hpp"
 #include "../hotpatch/Engine.hpp"
+#include "../observability/Telemetry.hpp"
 
 namespace RawrXD::Agentic::Bridge {
 
@@ -72,7 +73,9 @@ private:
     // Subsystems
     Wiring::CapabilityRouter* router_ = nullptr;
     Hotpatch::Engine* hotpatch_ = nullptr;
-    Observability::
+    RawrXD::Agentic::Observability::Telemetry* telemetry_ = nullptr;
+    std::unique_ptr<RawrXD::Agentic::Observability::Telemetry> telemetryOwned_;
+    bool observabilityReady_ = false;
     
     // Initialization methods
     bool initializeCapabilities();

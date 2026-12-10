@@ -48,11 +48,17 @@ struct DiagnosticCheckpoint {
     DWORD timestamp;
     DWORD threadId;
     HRESULT hr;
+    int severity;  // 1=info, 2=warning, 3=error, 4=critical
     std::string message;
     std::string context;
-    
+
+    // Full constructor with severity
+    DiagnosticCheckpoint(BeaconType t, HRESULT h, int sev, const std::string& msg, const std::string& ctx)
+        : type(t), timestamp(GetTickCount()), threadId(GetCurrentThreadId()), hr(h), severity(sev), message(msg), context(ctx) {}
+
+    // Backward-compatible constructor (defaults severity to 1/info)
     DiagnosticCheckpoint(BeaconType t, HRESULT h = S_OK, const std::string& msg = "", const std::string& ctx = "")
-        : type(t), timestamp(GetTickCount()), threadId(GetCurrentThreadId()), hr(h), message(msg), context(ctx) {}
+        : type(t), timestamp(GetTickCount()), threadId(GetCurrentThreadId()), hr(h), severity(1), message(msg), context(ctx) {}
 };
 
 // Self-Healing Actions
@@ -76,9 +82,9 @@ struct AgentConfig {
     DWORD beaconIntervalMs = 1000;
     DWORD maxRecoveryAttempts = 3;
     DWORD recoveryTimeoutMs = 30000;
-    std::string beaconLogPath = "C:\\RawrXD_Agent_Beacons.log";
-    std::string diagnosticReportPath = "C:\\RawrXD_Diagnostics.json";
-    std::string recoveryLogPath = "C:\\RawrXD_Recovery.log";
+    std::string beaconLogPath;       // default: resolved to %APPDATA%\RawrXD\Agent\beacons.log
+    std::string diagnosticReportPath; // default: %APPDATA%\RawrXD\Agent\diagnostics.json
+    std::string recoveryLogPath;     // default: %APPDATA%\RawrXD\Agent\recovery.log
 };
 
 // Forward Declarations

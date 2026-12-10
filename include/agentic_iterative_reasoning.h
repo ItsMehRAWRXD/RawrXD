@@ -169,3 +169,4 @@ private:
     nlohmann::json m_metrics;
     std::vector<std::pair<std::string, int>> m_phaseDurations;
 };
+

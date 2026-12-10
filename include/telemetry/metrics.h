@@ -1,3 +1,4 @@
+
 #ifndef METRICS_H
 #define METRICS_H
 
@@ -63,4 +64,3 @@ private:
     QString metricKey(const QString &name, const QMap<QString, QString> &labels);
 };
 
-#endif // METRICS_H

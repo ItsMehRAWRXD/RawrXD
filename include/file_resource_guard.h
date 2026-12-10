@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <QString>
@@ -148,3 +149,4 @@ public:
         return m_dirPath;
     }
 };
+

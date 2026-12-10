@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <QObject>
@@ -42,3 +43,4 @@ private:
     bool m_enabled = false;
     qint64 m_limitBytes = 134217728; // Default 128 MB
 };
+

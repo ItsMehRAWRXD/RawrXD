@@ -1,3 +1,4 @@
+
 #ifndef KV_CACHE_OPTIMIZER_H
 #define KV_CACHE_OPTIMIZER_H
 
@@ -37,4 +38,3 @@ private:
     QDateTime m_lastAccessTime;
 };
 
-#endif // KV_CACHE_OPTIMIZER_H

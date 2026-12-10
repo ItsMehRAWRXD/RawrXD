@@ -25,13 +25,9 @@ public:
     static String applicationDirPath();
     static String applicationFilePath();
     static void setApplicationName(const String& name);
-    
-    // Clipboard methods
-    void clipboardSetText(const String& text);
-    String clipboardText();
 };
 
-// Global macro for accessing the app
-#define qApp RawrXD::Application::getInstance()
+// Global accessor (C++20/Win32; no Qt)
+#define rawrxdApp RawrXD::Application::getInstance()
 
 } // namespace RawrXD

@@ -16,7 +16,7 @@ bool RawrXDTokenizer::Load(const std::string& vocabPath) {
     }
     
     // 2. Load file if exists (e.g. tokenizer.model or vocab.json)
-    // Stub: Try to read basic lines
+    // Read vocabulary file line by line
     std::ifstream f(vocabPath);
     if (!f.is_open()) {
         // Fallback to ASCII byte encoding only
@@ -44,24 +44,17 @@ std::vector<uint32_t> RawrXDTokenizer::Encode(const std::string& text) {
     tokens.push_back(BOS_ID);
     
     size_t pos = 0;
-    while (pos < text.length()) {
-        bool match = false;
-        // Try longest match from vocab
-        // Inefficient O(vocab * len) but works for bare metal test without fancy trie
-        // Optimization: Check bytes first?
-        
-        // Correct BPE uses merge rules. This is Dictionary matching.
-        // Good enough for "Real" functionality demo if vocab is loaded.
-        
-        // Fallback: 1 char
+    size_t len = text.length();
+    
+    // Byte-level tokenization — greedy longest-prefix matching
+    while (pos < len) {
         uint8_t c = (uint8_t)text[pos];
         std::string s(1, (char)c);
-        
+
         if (vocab.count(s)) {
             tokens.push_back(vocab[s]);
         } else {
-            // Unknown? Just cast to int?
-            tokens.push_back(c + 3); 
+            tokens.push_back(c + 3);
         }
         pos++;
     }

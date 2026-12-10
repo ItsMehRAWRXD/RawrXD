@@ -1,12 +1,13 @@
+
 #ifndef LOGGER_H
 #define LOGGER_H
 
-#include <QObject>
-#include <QMap>
-#include <QVariant>
-#include <QString>
-#include <QFile>
-#include <QTextStream>
+#include <string>
+#include <map>
+#include <fstream>
+#include <mutex>
+#include <chrono>
+#include <functional>
 #include <QDateTime>
 #include <QMutex>
 
@@ -58,3 +59,4 @@ private:
 };
 
 #endif // LOGGER_H
+

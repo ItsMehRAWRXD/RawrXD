@@ -1,3 +1,4 @@
+
 #ifndef JWT_VALIDATOR_H
 #define JWT_VALIDATOR_H
 
@@ -41,3 +42,4 @@ private:
 };
 
 #endif // JWT_VALIDATOR_H
+

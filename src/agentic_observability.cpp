@@ -1,20 +1,75 @@
-// AgenticObservability Implementation
+// AgenticObservability Implementation (Qt-free)
 #include "agentic_observability.h"
-
-
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <random>
+#include <sstream>
+#include <iomanip>
 
-AgenticObservability::AgenticObservability(void* parent)
-    : void(parent),
-      m_systemStartTime(std::chrono::system_clock::time_point::currentDateTime())
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+static std::string GenerateHexId(int length = 32) {
+    static thread_local std::mt19937 rng(
+        static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::uniform_int_distribution<int> dist(0, 15);
+    const char hex[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(length);
+    for (int i = 0; i < length; ++i) {
+        result += hex[dist(rng)];
+    }
+    return result;
+}
+
+static double SamplingRoll() {
+    static thread_local std::mt19937 rng(
+        static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count() ^ 0xBEEF));
+    std::uniform_real_distribution<double> dist(0.0, 1.0);
+    return dist(rng);
+}
+
+// ---------------------------------------------------------------------------
+// Construction / Destruction
+// ---------------------------------------------------------------------------
+
+AgenticObservability& AgenticObservability::instance() {
+    static AgenticObservability inst;
+    return inst;
+}
+
+AgenticObservability::AgenticObservability()
+    : m_systemStartTime(std::chrono::system_clock::now())
 {
+    fprintf(stderr, "[AgenticObservability] Initialized - Ready for comprehensive observability\n");
+    startHeartbeatLoop();
 }
 
 AgenticObservability::~AgenticObservability()
 {
-             << m_totalLogsWritten << "entries and"
-             << m_totalMetricsRecorded << "metrics";
+    stopHeartbeatLoop();
+    fprintf(stderr, "[AgenticObservability] Destroyed - Logged %d entries and %d metrics\n",
+            m_totalLogsWritten, m_totalMetricsRecorded);
+}
+
+// ---------------------------------------------------------------------------
+// Time helpers
+// ---------------------------------------------------------------------------
+
+std::string AgenticObservability::timePointToISO(const TimePoint& tp) {
+    auto tt = std::chrono::system_clock::to_time_t(tp);
+    std::tm tm_buf{};
+#ifdef _WIN32
+    gmtime_s(&tm_buf, &tt);
+#else
+    gmtime_r(&tt, &tm_buf);
+#endif
+    char buf[64];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm_buf);
+    return std::string(buf);
 }
 
 // ===== STRUCTURED LOGGING =====
@@ -23,15 +78,15 @@ void AgenticObservability::log(
     LogLevel level,
     const std::string& component,
     const std::string& message,
-    const void*& context)
+    const nlohmann::json& context)
 {
     // Apply sampling
-    if (QRandomGenerator::global()->generateDouble() > m_samplingRate) {
+    if (SamplingRoll() > m_samplingRate) {
         return;
     }
 
     LogEntry entry;
-    entry.timestamp = std::chrono::system_clock::time_point::currentDateTime();
+    entry.timestamp = std::chrono::system_clock::now();
     entry.level = level;
     entry.component = component;
     entry.message = message;
@@ -43,59 +98,59 @@ void AgenticObservability::log(
     m_totalLogsWritten++;
 
     // Keep buffer bounded
-    if (m_logs.size() > m_maxLogEntries) {
+    if (static_cast<int>(m_logs.size()) > m_maxLogEntries) {
         m_logs.erase(m_logs.begin());
     }
 
-    logWritten(entry);
+    if (m_logCb) m_logCb(entry, m_logCbData);
 }
 
 void AgenticObservability::logDebug(
     const std::string& component,
     const std::string& message,
-    const void*& context)
+    const nlohmann::json& context)
 {
-    log(LogLevel::DEBUG, component, message, context);
-}
-
-void AgenticObservability::logInfo(
-    const std::string& component,
-    const std::string& message,
-    const void*& context)
-{
-    log(LogLevel::INFO, component, message, context);
+    log(LogLevel::ObsDebug, component, message, context);
 }
 
 void AgenticObservability::logWarn(
     const std::string& component,
     const std::string& message,
-    const void*& context)
+    const nlohmann::json& context)
 {
-    log(LogLevel::WARN, component, message, context);
+    log(LogLevel::ObsWarn, component, message, context);
+}
+
+void AgenticObservability::logInfo(
+    const std::string& component,
+    const std::string& message,
+    const nlohmann::json& context)
+{
+    log(LogLevel::ObsInfo, component, message, context);
 }
 
 void AgenticObservability::logError(
     const std::string& component,
     const std::string& message,
-    const void*& context)
+    const nlohmann::json& context)
 {
-    log(LogLevel::ERROR, component, message, context);
-    m_errorCounts[component.toStdString()]++;
+    log(LogLevel::ObsError, component, message, context);
+    m_errorCounts[component]++;
 }
 
 void AgenticObservability::logCritical(
     const std::string& component,
     const std::string& message,
-    const void*& context)
+    const nlohmann::json& context)
 {
-    log(LogLevel::CRITICAL, component, message, context);
-    m_errorCounts[component.toStdString()]++;
+    log(LogLevel::ObsCritical, component, message, context);
+    m_errorCounts[component]++;
 }
 
 std::vector<AgenticObservability::LogEntry> AgenticObservability::getLogs(
     int limit,
     LogLevel minLevel,
-    const std::string& component)
+    const std::string& component) const
 {
     std::vector<LogEntry> filtered;
 
@@ -105,7 +160,7 @@ std::vector<AgenticObservability::LogEntry> AgenticObservability::getLogs(
         filtered.push_back(entry);
     }
 
-    if (limit > 0 && filtered.size() > limit) {
+    if (limit > 0 && static_cast<int>(filtered.size()) > limit) {
         filtered.erase(filtered.begin(), filtered.end() - limit);
     }
 
@@ -113,9 +168,9 @@ std::vector<AgenticObservability::LogEntry> AgenticObservability::getLogs(
 }
 
 std::vector<AgenticObservability::LogEntry> AgenticObservability::getLogsByTimeRange(
-    const std::chrono::system_clock::time_point& start,
-    const std::chrono::system_clock::time_point& end,
-    LogLevel minLevel)
+    const TimePoint& start,
+    const TimePoint& end,
+    LogLevel minLevel) const
 {
     std::vector<LogEntry> filtered;
 
@@ -133,33 +188,33 @@ std::vector<AgenticObservability::LogEntry> AgenticObservability::getLogsByTimeR
 void AgenticObservability::recordMetric(
     const std::string& metricName,
     float value,
-    const void*& labels,
+    const nlohmann::json& labels,
     const std::string& unit)
 {
     MetricPoint point;
     point.metricName = metricName;
     point.value = value;
     point.labels = labels;
-    point.timestamp = std::chrono::system_clock::time_point::currentDateTime();
+    point.timestamp = std::chrono::system_clock::now();
     point.unit = unit;
 
     m_metrics.push_back(point);
     m_totalMetricsRecorded++;
 
     // Keep buffer bounded
-    if (m_metrics.size() > m_metricsBufferSize) {
+    if (static_cast<int>(m_metrics.size()) > m_metricsBufferSize) {
         m_metrics.erase(m_metrics.begin());
     }
 
-    metricRecorded(metricName);
+    if (m_metricCb) m_metricCb(metricName, m_metricCbData);
 }
 
 void AgenticObservability::incrementCounter(
     const std::string& metricName,
     int delta,
-    const void*& labels)
+    const nlohmann::json& labels)
 {
-    recordMetric(metricName, delta, labels, "count");
+    recordMetric(metricName, static_cast<float>(delta), labels, "count");
 }
 
 float AgenticObservability::getCounterValue(const std::string& metricName) const
@@ -176,7 +231,7 @@ float AgenticObservability::getCounterValue(const std::string& metricName) const
 void AgenticObservability::setGauge(
     const std::string& metricName,
     float value,
-    const void*& labels)
+    const nlohmann::json& labels)
 {
     recordMetric(metricName, value, labels, "gauge");
 }
@@ -195,12 +250,12 @@ float AgenticObservability::getGaugeValue(const std::string& metricName) const
 void AgenticObservability::recordHistogram(
     const std::string& metricName,
     float value,
-    const void*& labels)
+    const nlohmann::json& labels)
 {
     recordMetric(metricName + "_histogram", value, labels, "histogram");
 }
 
-void* AgenticObservability::getHistogramStats(const std::string& metricName) const
+nlohmann::json AgenticObservability::getHistogramStats(const std::string& metricName) const
 {
     std::vector<float> values;
 
@@ -210,7 +265,7 @@ void* AgenticObservability::getHistogramStats(const std::string& metricName) con
         }
     }
 
-    void* stats;
+    nlohmann::json stats;
 
     if (values.empty()) {
         stats["count"] = 0;
@@ -230,11 +285,11 @@ void* AgenticObservability::getHistogramStats(const std::string& metricName) con
 
     // Calculate standard deviation
     float variance = 0.0f;
-    float mean = sum / values.size();
+    float mean = sum / static_cast<float>(values.size());
     for (float v : values) {
         variance += (v - mean) * (v - mean);
     }
-    stats["stddev"] = std::sqrt(variance / values.size());
+    stats["stddev"] = std::sqrt(variance / static_cast<float>(values.size()));
 
     return stats;
 }
@@ -253,7 +308,7 @@ AgenticObservability::TimingGuard::~TimingGuard()
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - m_start);
     
     if (m_obs) {
-        m_obs->recordMetric(m_metricName + "_duration", duration.count(), {}, "ms");
+        m_obs->recordMetric(m_metricName + "_duration", static_cast<float>(duration.count()), {}, "ms");
     }
 }
 
@@ -265,45 +320,45 @@ std::unique_ptr<AgenticObservability::TimingGuard> AgenticObservability::measure
 
 std::vector<AgenticObservability::MetricPoint> AgenticObservability::getMetrics(
     const std::string& pattern,
-    int limit)
+    int limit) const
 {
     std::vector<MetricPoint> filtered;
 
     for (const auto& metric : m_metrics) {
-        if (!pattern.empty() && !metric.metricName.contains(pattern)) {
+        if (!pattern.empty() && metric.metricName.find(pattern) == std::string::npos) {
             continue;
         }
         filtered.push_back(metric);
     }
 
-    if (limit > 0 && filtered.size() > limit) {
+    if (limit > 0 && static_cast<int>(filtered.size()) > limit) {
         filtered.erase(filtered.begin(), filtered.end() - limit);
     }
 
     return filtered;
 }
 
-void* AgenticObservability::getMetricsSummary() const
+nlohmann::json AgenticObservability::getMetricsSummary() const
 {
-    void* summary;
+    nlohmann::json summary;
 
     // Group metrics by name
     std::unordered_map<std::string, std::vector<float>> metricGroups;
     for (const auto& metric : m_metrics) {
-        metricGroups[metric.metricName.toStdString()].push_back(metric.value);
+        metricGroups[metric.metricName].push_back(metric.value);
     }
 
-    void* metrics;
+    nlohmann::json metrics;
     for (const auto& pair : metricGroups) {
         float sum = 0.0f;
         for (float v : pair.second) sum += v;
 
-        void* metricInfo;
+        nlohmann::json metricInfo;
         metricInfo["count"] = static_cast<int>(pair.second.size());
         metricInfo["latest"] = pair.second.back();
-        metricInfo["avg"] = sum / pair.second.size();
+        metricInfo["avg"] = sum / static_cast<float>(pair.second.size());
 
-        metrics[std::string::fromStdString(pair.first)] = metricInfo;
+        metrics[pair.first] = metricInfo;
     }
 
     summary["metrics"] = metrics;
@@ -312,7 +367,7 @@ void* AgenticObservability::getMetricsSummary() const
     return summary;
 }
 
-void* AgenticObservability::getPercentiles(const std::string& metricName) const
+nlohmann::json AgenticObservability::getPercentiles(const std::string& metricName) const
 {
     std::vector<float> values;
 
@@ -322,7 +377,7 @@ void* AgenticObservability::getPercentiles(const std::string& metricName) const
         }
     }
 
-    void* percentiles;
+    nlohmann::json percentiles;
 
     if (values.empty()) {
         return percentiles;
@@ -344,7 +399,7 @@ std::string AgenticObservability::startTrace(const std::string& operation)
     if (!m_tracingEnabled) return "";
 
     std::string traceId = generateTraceId();
-    m_traceSpans[traceId.toStdString()] = {};
+    m_traceSpans[traceId] = {};
 
     return traceId;
 }
@@ -359,11 +414,11 @@ std::string AgenticObservability::startSpan(const std::string& spanName, const s
     span.spanId = spanId;
     span.parentSpanId = parentSpanId;
     span.operation = spanName;
-    span.startTime = std::chrono::system_clock::time_point::currentDateTime();
+    span.startTime = std::chrono::system_clock::now();
     span.hasError = false;
     span.statusCode = 0;
 
-    m_spans[spanId.toStdString()] = span;
+    m_spans[spanId] = span;
 
     return spanId;
 }
@@ -374,50 +429,51 @@ void AgenticObservability::endSpan(
     const std::string& errorMessage,
     int statusCode)
 {
-    auto it = m_spans.find(spanId.toStdString());
+    auto it = m_spans.find(spanId);
     if (it != m_spans.end()) {
-        it->second.endTime = std::chrono::system_clock::time_point::currentDateTime();
+        it->second.endTime = std::chrono::system_clock::now();
         it->second.hasError = hasError;
         it->second.errorMessage = errorMessage;
         it->second.statusCode = statusCode;
 
-        spanCompleted(spanId);
+        if (m_spanCb) m_spanCb(spanId, m_spanCbData);
     }
 }
 
 void AgenticObservability::setSpanAttribute(
     const std::string& spanId,
     const std::string& key,
-    const std::any& value)
+    const nlohmann::json& value)
 {
-    auto it = m_spans.find(spanId.toStdString());
+    auto it = m_spans.find(spanId);
     if (it != m_spans.end()) {
-        it->second.attributes[key] = void*::fromVariant(value);
+        it->second.attributes[key] = value;
     }
 }
 
 void AgenticObservability::addSpanEvent(
     const std::string& spanId,
     const std::string& eventName,
-    const void*& attributes)
+    const nlohmann::json& attributes)
 {
-    auto it = m_spans.find(spanId.toStdString());
+    auto it = m_spans.find(spanId);
     if (it != m_spans.end()) {
-        void* event;
+        nlohmann::json event;
         event["name"] = eventName;
-        event["timestamp"] = std::chrono::system_clock::time_point::currentDateTime().toString(//ISODate);
+        event["timestamp"] = timePointToISO(std::chrono::system_clock::now());
         event["attributes"] = attributes;
         
         // Store event in attributes array
-        void* events = it->second.attributes.value("events").toArray();
-        events.append(event);
-        it->second.attributes["events"] = events;
+        if (!it->second.attributes.contains("events")) {
+            it->second.attributes["events"] = nlohmann::json::array();
+        }
+        it->second.attributes["events"].push_back(event);
     }
 }
 
 AgenticObservability::TraceSpan* AgenticObservability::getSpan(const std::string& spanId)
 {
-    auto it = m_spans.find(spanId.toStdString());
+    auto it = m_spans.find(spanId);
     if (it != m_spans.end()) {
         return &it->second;
     }
@@ -425,14 +481,14 @@ AgenticObservability::TraceSpan* AgenticObservability::getSpan(const std::string
 }
 
 std::vector<AgenticObservability::TraceSpan> AgenticObservability::getTraceSpans(
-    const std::string& traceId)
+    const std::string& traceId) const
 {
     std::vector<TraceSpan> spans;
 
-    auto it = m_traceSpans.find(traceId.toStdString());
+    auto it = m_traceSpans.find(traceId);
     if (it != m_traceSpans.end()) {
         for (const auto& spanId : it->second) {
-            auto spanIt = m_spans.find(spanId.toStdString());
+            auto spanIt = m_spans.find(spanId);
             if (spanIt != m_spans.end()) {
                 spans.push_back(spanIt->second);
             }
@@ -442,23 +498,23 @@ std::vector<AgenticObservability::TraceSpan> AgenticObservability::getTraceSpans
     return spans;
 }
 
-void* AgenticObservability::getTraceVisualization(const std::string& traceId)
+nlohmann::json AgenticObservability::getTraceVisualization(const std::string& traceId) const
 {
-    void* visualization;
+    nlohmann::json visualization;
 
     auto spans = getTraceSpans(traceId);
-    void* spanArray;
+    nlohmann::json spanArray = nlohmann::json::array();
 
     for (const auto& span : spans) {
-        void* spanObj;
+        nlohmann::json spanObj;
         spanObj["spanId"] = span.spanId;
         spanObj["operation"] = span.operation;
-        spanObj["duration"] = static_cast<int>(
-            span.startTime.msecsTo(span.endTime)
-        );
+        auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            span.endTime - span.startTime).count();
+        spanObj["duration"] = static_cast<int>(durationMs);
         spanObj["hasError"] = span.hasError;
 
-        spanArray.append(spanObj);
+        spanArray.push_back(spanObj);
     }
 
     visualization["traceId"] = traceId;
@@ -469,16 +525,17 @@ void* AgenticObservability::getTraceVisualization(const std::string& traceId)
 
 // ===== DIAGNOSTICS =====
 
-void* AgenticObservability::getSystemHealth() const
+nlohmann::json AgenticObservability::getSystemHealth() const
 {
-    void* health;
+    nlohmann::json health;
 
     int errorCount = 0;
     for (const auto& pair : m_errorCounts) {
         errorCount += pair.second;
     }
 
-    float uptime = m_systemStartTime.msecsTo(std::chrono::system_clock::time_point::currentDateTime()) / 1000.0f;
+    auto now = std::chrono::system_clock::now();
+    float uptime = std::chrono::duration<float>(now - m_systemStartTime).count();
 
     health["uptime_seconds"] = uptime;
     health["total_logs"] = m_totalLogsWritten;
@@ -493,17 +550,23 @@ void* AgenticObservability::getSystemHealth() const
 
 bool AgenticObservability::isHealthy() const
 {
-    return getSystemHealth().value("healthy").toBool(true);
+    auto health = getSystemHealth();
+    return health.value("healthy", true);
 }
 
-void* AgenticObservability::getPerformanceSummary() const
+nlohmann::json AgenticObservability::getPerformanceSummary() const
 {
-    void* summary;
+    nlohmann::json summary;
 
     // Find latency-related metrics
     for (const auto& metric : m_metrics) {
-        if (metric.metricName.contains("duration")) {
-            auto stats = getHistogramStats(metric.metricName.replace("_duration", ""));
+        if (metric.metricName.find("duration") != std::string::npos) {
+            std::string histogramName = metric.metricName;
+            auto pos = histogramName.find("_duration");
+            if (pos != std::string::npos) {
+                histogramName.erase(pos);
+            }
+            auto stats = getHistogramStats(histogramName);
             summary[metric.metricName] = stats;
         }
     }
@@ -511,17 +574,17 @@ void* AgenticObservability::getPerformanceSummary() const
     return summary;
 }
 
-void* AgenticObservability::getErrorSummary() const
+nlohmann::json AgenticObservability::getErrorSummary() const
 {
-    void* summary;
+    nlohmann::json summary;
 
-    void* errorsByComponent;
+    nlohmann::json errorsByComponent;
     for (const auto& pair : m_errorCounts) {
-        errorsByComponent[std::string::fromStdString(pair.first)] = pair.second;
+        errorsByComponent[pair.first] = pair.second;
     }
 
     summary["errors_by_component"] = errorsByComponent;
-    summary["total_errors"] = getSystemHealth().value("total_errors");
+    summary["total_errors"] = getSystemHealth().value("total_errors", 0);
 
     return summary;
 }
@@ -530,19 +593,47 @@ std::vector<std::string> AgenticObservability::detectBottlenecks()
 {
     std::vector<std::string> bottlenecks;
 
-    // Find slowest operations
-    std::unordered_map<std::string, float> avgDurations;
+    // Aggregate duration metrics: sum and count per metric name
+    std::unordered_map<std::string, float> sumDurations;
+    std::unordered_map<std::string, int>   countDurations;
 
     for (const auto& metric : m_metrics) {
-        if (metric.metricName.contains("duration")) {
-            // Calculate average
+        if (metric.metricName.find("duration") != std::string::npos) {
+            sumDurations[metric.metricName] += metric.value;
+            countDurations[metric.metricName]++;
         }
     }
+
+    // Compute averages and flag operations exceeding 100ms threshold
+    constexpr float BOTTLENECK_THRESHOLD_MS = 100.0f;
+
+    for (const auto& pair : sumDurations) {
+        int count = countDurations[pair.first];
+        if (count == 0) continue;
+        float avg = pair.second / static_cast<float>(count);
+        if (avg > BOTTLENECK_THRESHOLD_MS) {
+            bottlenecks.push_back(pair.first + " avg=" +
+                std::to_string(avg) + "ms (" +
+                std::to_string(count) + " samples)");
+        }
+    }
+
+    // Sort by severity (longest average first)
+    std::sort(bottlenecks.begin(), bottlenecks.end(),
+        [&](const std::string& a, const std::string& b) {
+            // Extract avg value from string for ordering
+            auto extractAvg = [](const std::string& s) -> float {
+                auto pos = s.find("avg=");
+                if (pos == std::string::npos) return 0.0f;
+                return std::stof(s.substr(pos + 4));
+            };
+            return extractAvg(a) > extractAvg(b);
+        });
 
     return bottlenecks;
 }
 
-void* AgenticObservability::analyzeLatency()
+nlohmann::json AgenticObservability::analyzeLatency()
 {
     return getPerformanceSummary();
 }
@@ -550,103 +641,207 @@ void* AgenticObservability::analyzeLatency()
 // ===== EXPORT/REPORTING =====
 
 std::string AgenticObservability::generateReport(
-    const std::chrono::system_clock::time_point& startTime,
-    const std::chrono::system_clock::time_point& endTime) const
+    const TimePoint& startTime,
+    const TimePoint& endTime) const
 {
-    std::string report;
-    report += "=== OBSERVABILITY REPORT ===\n\n";
+    std::ostringstream report;
+    report << "=== OBSERVABILITY REPORT ===\n\n";
 
-    report += "LOGS:\n";
-    auto logs = getLogs(100, LogLevel::DEBUG);
+    report << "LOGS:\n";
+    auto logs = getLogs(100, LogLevel::ObsDebug);
     for (const auto& log : logs) {
         if (log.timestamp < startTime || log.timestamp > endTime) continue;
-        report += std::string("[%1] %2: %3\n")
-                  )
-                  
-                  ;
+        report << "[" << timePointToISO(log.timestamp) << "] "
+               << log.component << ": " << log.message << "\n";
     }
 
-    report += "\nMETRICS:\n";
+    report << "\nMETRICS:\n";
     for (const auto& metric : getMetrics("", 50)) {
         if (metric.timestamp < startTime || metric.timestamp > endTime) continue;
-        report += std::string("%1 = %2\n");
+        report << metric.metricName << " = " << metric.value << "\n";
     }
 
-    return report;
+    return report.str();
 }
 
 std::string AgenticObservability::exportMetricsAsCsv() const
 {
-    std::string csv = "timestamp,metric_name,value,unit\n";
+    std::ostringstream csv;
+    csv << "timestamp,metric_name,value,unit\n";
 
     for (const auto& metric : m_metrics) {
-        csv += std::string("%1,%2,%3,%4\n")
-               )
-
-
-               ;
+        csv << timePointToISO(metric.timestamp) << ","
+            << metric.metricName << ","
+            << metric.value << ","
+            << metric.unit << "\n";
     }
 
-    return csv;
+    return csv.str();
 }
 
 std::string AgenticObservability::exportTracesAsJson() const
 {
-    void* traces;
+    nlohmann::json traces = nlohmann::json::array();
 
     for (const auto& pair : m_traceSpans) {
-        traces.append(getTraceVisualization(std::string::fromStdString(pair.first)));
+        traces.push_back(getTraceVisualization(pair.first));
     }
 
-    return std::string::fromUtf8(void*(traces).toJson());
+    return traces.dump(2);
 }
 
 std::string AgenticObservability::exportLogsAsJson() const
 {
-    void* logs;
+    nlohmann::json logs = nlohmann::json::array();
 
     for (const auto& log : m_logs) {
-        void* obj;
-        obj["timestamp"] = log.timestamp.toString(//ISODate);
+        nlohmann::json obj;
+        obj["timestamp"] = timePointToISO(log.timestamp);
         obj["level"] = levelToString(log.level);
         obj["component"] = log.component;
         obj["message"] = log.message;
         obj["context"] = log.context;
 
-        logs.append(obj);
+        logs.push_back(obj);
     }
 
-    return std::string::fromUtf8(void*(logs).toJson());
+    return logs.dump(2);
+}
+
+std::string AgenticObservability::exportMetricsAsPrometheus() const
+{
+    std::ostringstream prom;
+    std::unordered_map<std::string, float> latestMetrics;
+    
+    // Grab the latest value for each metric
+    for (const auto& metric : m_metrics) {
+        latestMetrics[metric.metricName] = metric.value;
+    }
+
+    // Add generic info
+    prom << "# HELP agentic_observability_total_logs Total number of written logs\n"
+         << "# TYPE agentic_observability_total_logs counter\n"
+         << "agentic_observability_total_logs " << m_totalLogsWritten << "\n";
+         
+    prom << "# HELP agentic_observability_total_metrics Total number of metrics recorded\n"
+         << "# TYPE agentic_observability_total_metrics counter\n"
+         << "agentic_observability_total_metrics " << m_totalMetricsRecorded << "\n";
+    
+    for (const auto& pair : latestMetrics) {
+        // Sanitize metric name for prometheus (replacing non-alphanumeric with underscores mostly)
+        std::string safeName = pair.first;
+        for(auto& c : safeName) {
+            if(!std::isalnum(c)) c = '_';
+        }
+        prom << "# HELP " << safeName << " Auto-generated metric for " << pair.first << "\n"
+             << "# TYPE " << safeName << " gauge\n"
+             << safeName << " " << pair.second << "\n";
+    }
+
+    return prom.str();
+}
+
+void AgenticObservability::startHeartbeatLoop()
+{
+    if (m_heartbeatRunning) return;
+    m_heartbeatRunning = true;
+    m_heartbeatThread = std::make_unique<std::thread>(&AgenticObservability::heartbeatWorker, this);
+}
+
+void AgenticObservability::stopHeartbeatLoop()
+{
+    if (m_heartbeatRunning) {
+        m_heartbeatRunning = false;
+        if (m_heartbeatThread && m_heartbeatThread->joinable()) {
+            m_heartbeatThread->join();
+        }
+    }
+}
+
+// -----------------------------------------------------------------------
+// Core Agent Metrics Hooks 
+// -----------------------------------------------------------------------
+
+void AgenticObservability::updateTokensPerSecond(float tps)
+{
+    setGauge("inference_tokens_per_sec", tps, {});
+}
+
+void AgenticObservability::updateAgentLoopIterationTime(float ms)
+{
+    recordHistogram("agent_loop_iteration_time_ms", ms, {});
+    setGauge("agent_loop_iteration_latest_ms", ms, {});
+}
+
+void AgenticObservability::updateMemoryUsage(size_t bytes)
+{
+    setGauge("memory_usage_bytes", static_cast<float>(bytes), {});
+}
+
+#include <fstream>
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "psapi.lib")
+#else
+#include <sys/resource.h>
+#endif
+
+void AgenticObservability::heartbeatWorker()
+{
+    while (m_heartbeatRunning) {
+        // Collect automated memory metrics
+        size_t memoryUsage = 0;
+#ifdef _WIN32
+        PROCESS_MEMORY_COUNTERS pmc;
+        if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+            memoryUsage = pmc.WorkingSetSize;
+        }
+#endif
+        if (memoryUsage > 0) {
+            recordMetric("memory_usage_bytes", static_cast<float>(memoryUsage), {}, "bytes");
+        }
+
+        // Write metrics to metrics.prom file
+        std::ofstream promFile("metrics.prom", std::ios::trunc);
+        if (promFile.is_open()) {
+            promFile << exportMetricsAsPrometheus();
+            promFile.flush();
+            promFile.close();
+        }
+
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
 }
 
 // ===== PRIVATE HELPERS =====
 
 std::string AgenticObservability::generateTraceId()
 {
-    return QUuid::createUuid().toString();
+    return GenerateHexId(32);
 }
 
 std::string AgenticObservability::generateSpanId()
 {
-    return QUuid::createUuid().toString();
+    return GenerateHexId(16);
 }
 
 std::string AgenticObservability::levelToString(LogLevel level) const
 {
     switch (level) {
-        case LogLevel::DEBUG: return "DEBUG";
-        case LogLevel::INFO: return "INFO";
-        case LogLevel::WARN: return "WARN";
-        case LogLevel::ERROR: return "ERROR";
-        case LogLevel::CRITICAL: return "CRITICAL";
+        case LogLevel::ObsDebug: return "DEBUG";
+        case LogLevel::ObsInfo: return "INFO";
+        case LogLevel::ObsWarn: return "WARN";
+        case LogLevel::ObsError: return "ERROR";
+        case LogLevel::ObsCritical: return "CRITICAL";
         default: return "UNKNOWN";
     }
 }
 
 void AgenticObservability::checkAndRotateLogs()
 {
-    if (m_logs.size() > m_maxLogEntries) {
-        int toRemove = m_logs.size() - (m_maxLogEntries * 9 / 10);
+    if (static_cast<int>(m_logs.size()) > m_maxLogEntries) {
+        int toRemove = static_cast<int>(m_logs.size()) - (m_maxLogEntries * 9 / 10);
         m_logs.erase(m_logs.begin(), m_logs.begin() + toRemove);
     }
 }

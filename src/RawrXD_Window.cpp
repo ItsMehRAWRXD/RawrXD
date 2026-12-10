@@ -58,13 +58,16 @@ void Window::create(Window* parent_, const String& title, DWORD style, DWORD exS
         classRegistered = true;
     }
     
-    HWND parentHwnd = parent ? parent->nativeHandle() : nullptr;
-    
-    CreateWindowExW(exStyle, className, title.c_str(), style,
+    HWND hwnd_ = CreateWindowExW(exStyle, className, title.c_str(), style,
                     CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
                     parentHwnd, nullptr, GetModuleHandleW(nullptr), this);
+    
+    if (hwnd_ && !hwnd) {
+        hwnd = hwnd_;
+        SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR)this);
+    }
                     
-    // hwnd is set in WndProc WM_NCCREATE
+    // hwnd is set in WndProc WM_NCCREATE or here as fallback
 }
 
 
@@ -100,24 +103,26 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             mouseReleaseEvent(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), button);
             return 0;
         }
-        case WM_MOUSEMOVE:
-             // Explicit Logic: Extract Modifiers
-             {
-                 int modifiers = 0;
-                 if (wParam & MK_CONTROL) modifiers |= 1; // Control
-                 if (wParam & MK_SHIFT)   modifiers |= 2; // Shift
-                 mouseMoveEvent(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), modifiers);
-             }
+        case WM_MOUSEMOVE: {
+            // Extract modifier flags from wParam
+            int modifiers = 0;
+            if (wParam & MK_SHIFT)   modifiers |= 0x01; // Shift
+            if (wParam & MK_CONTROL) modifiers |= 0x02; // Ctrl
+            if (GetKeyState(VK_MENU) & 0x8000) modifiers |= 0x04; // Alt
+            mouseMoveEvent(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), modifiers);
             return 0;
-        case WM_KEYDOWN:
-            {
-                int modifiers = 0;
-                if (GetKeyState(VK_CONTROL) & 0x8000) modifiers |= 1;
-                if (GetKeyState(VK_SHIFT) & 0x8000)   modifiers |= 2;
-                if (GetKeyState(VK_MENU) & 0x8000)    modifiers |= 4; // Alt
-                keyPressEvent((int)wParam, modifiers);
-            }
+        }
+        case WM_KEYDOWN: {
+            // Extract keyboard modifiers from GetKeyState
+            int modifiers = 0;
+            if (GetKeyState(VK_SHIFT)   & 0x8000) modifiers |= 0x01; // Shift
+            if (GetKeyState(VK_CONTROL) & 0x8000) modifiers |= 0x02; // Ctrl
+            if (GetKeyState(VK_MENU)    & 0x8000) modifiers |= 0x04; // Alt
+            if (GetKeyState(VK_LWIN) & 0x8000 || GetKeyState(VK_RWIN) & 0x8000)
+                modifiers |= 0x08; // Win/Super
+            keyPressEvent((int)wParam, modifiers);
             return 0;
+        }
         case WM_CHAR:
             charEvent((wchar_t)wParam);
             return 0;
@@ -125,9 +130,9 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             closeEvent();
             return 0;
         case WM_DESTROY:
-             // If this is the main window, we might want to post quit message, 
-             // but 'Window' shouldn't decide that. Application should.
-             // For now, doing nothing.
+             if (!parent) {
+                 PostQuitMessage(0);
+             }
             return 0;
     }
     return DefWindowProc(hwnd, msg, wParam, lParam);
@@ -142,11 +147,64 @@ void Window::resizeEvent(int w, int h) {
     // Default: resize children?
 }
 
-void Window::mousePressEvent(int x, int y, int button) {}
-void Window::mouseReleaseEvent(int x, int y, int button) {}
-void Window::mouseMoveEvent(int x, int y, int mods) {}
-void Window::keyPressEvent(int key, int mods) {}
-void Window::charEvent(wchar_t c) {}
+void Window::mousePressEvent(int x, int y, int button) {
+    // Track mouse button state
+    if (button >= 0 && button < 3) {
+        m_mouseButtons[button] = true;
+    }
+    m_lastMouseX = x;
+    m_lastMouseY = y;
+    
+    // Notify any registered mouse press callbacks
+    if (m_mousePressCallback) {
+        m_mousePressCallback(x, y, button);
+    }
+}
+
+void Window::mouseReleaseEvent(int x, int y, int button) {
+    // Update button state
+    if (button >= 0 && button < 3) {
+        m_mouseButtons[button] = false;
+    }
+    m_lastMouseX = x;
+    m_lastMouseY = y;
+    
+    // Notify any registered mouse release callbacks
+    if (m_mouseReleaseCallback) {
+        m_mouseReleaseCallback(x, y, button);
+    }
+}
+
+void Window::mouseMoveEvent(int x, int y, int mods) {
+    m_lastMouseX = x;
+    m_lastMouseY = y;
+    m_mouseModifiers = mods;
+    
+    // Notify any registered mouse move callbacks
+    if (m_mouseMoveCallback) {
+        m_mouseMoveCallback(x, y, mods);
+    }
+}
+
+void Window::keyPressEvent(int key, int mods) {
+    // Update key state
+    if (key >= 0 && key < 256) {
+        m_keyStates[key] = true;
+    }
+    m_keyModifiers = mods;
+    
+    // Notify any registered key press callbacks
+    if (m_keyPressCallback) {
+        m_keyPressCallback(key, mods);
+    }
+}
+
+void Window::charEvent(wchar_t c) {
+    // Handle character input (for text entry)
+    if (m_charCallback) {
+        m_charCallback(c);
+    }
+}
 
 void Window::closeEvent() {
     DestroyWindow(hwnd);

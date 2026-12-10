@@ -1,193 +1,129 @@
-/**
- * \file benchmark_menu_widget.hpp
- * \brief Benchmark menu and test selector widget for the IDE (Stubbed for Native Migration)
- * \author RawrXD Team
- * \date 2026-02-01
- */
-
 #pragma once
 
-#include <vector>
-#include <string>
+#include <atomic>
+#include <cstdint>
 #include <memory>
-#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
 
-class BenchmarkRunner;
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+using HWND = void*;
+#endif
 
-// Local TestResult struct for benchmark results display
-struct TestResult {
-    std::string testName;
-    bool passed;
-    double avgLatencyMs;
-    double p95LatencyMs;
-    double successRate;
-};
-
-/**
- * @brief Widget for selecting which benchmarks to run
- * Stubbed out for non-Qt build
- */
+// ============================================================================
+// BenchmarkSelector — Win32 widget for selecting benchmark tests + model path
+// ============================================================================
 class BenchmarkSelector {
 public:
-    explicit BenchmarkSelector(void* parent = nullptr);
-    virtual ~BenchmarkSelector() = default;
+    void create(HWND parent, int x, int y, int w, int h);
+    void setupUI();
 
     std::vector<std::string> getSelectedTests() const;
-    std::string getSelectedModel() const;
-    bool isGpuEnabled() const;
-    bool isVerbose() const;
-
-private:
-    std::vector<void*> testCheckboxes_;
-    void* modelCombo_;
-    void* gpuCheckbox_;
-    void* verboseCheckbox_;
-};
-
-/**
- * @brief Main benchmark control widget
- */
-class BenchmarkMenuWidget {
-public:
-    explicit BenchmarkMenuWidget(void* parent = nullptr);
-    ~BenchmarkMenuWidget();
-
-    void show();
-    void addTestResult(const std::string& name, bool passed, double latency);
-    void updateProgress(int current, int total);
-    void logMessage(const std::string& msg, int level);
-
-private:
-    void setupConnections();
-    void startBenchmarks();
-    void stopBenchmarks();
-
-    std::unique_ptr<BenchmarkRunner> runner_;
-    std::unique_ptr<BenchmarkSelector> selector_;
-    
-    // UI elements stubbed
-    void* runButton_;
-    void* stopButton_;
-    void* progressBar_;
-    void* logView_;
-    void* resultsTable_;
-    void* statusLabel_;
-};
-
-    // Get selected tests
-    std::vector<std::string> getSelectedTests() const;
-    
-    // Get configuration
-    QString getModelPath() const;
+    std::string getModelPath() const;
+    void setModelPath(const std::string& path);
     bool isGPUEnabled() const;
     bool isVerbose() const;
-
-public slots:
     void selectAll();
     void deselectAll();
 
 private:
-    void setupUI();
-
-    // Test selection checkboxes
-    std::vector<QCheckBox*> testCheckboxes_;
-    
-    // Configuration widgets
-    QComboBox* modelCombo_;
-    QCheckBox* gpuCheckbox_;
-    QCheckBox* verboseCheckbox_;
+    HWND parent_ = nullptr;
+    HWND modelCombo_ = nullptr;
+    HWND gpuCheckbox_ = nullptr;
+    HWND verboseCheckbox_ = nullptr;
+    std::vector<HWND> testCheckboxes_;
 };
 
-/**
- * @brief Real-time logging output for benchmark execution
- */
-class BenchmarkLogOutput : public QTextEdit {
-    Q_OBJECT
-
+// ============================================================================
+// BenchmarkLogOutput — Win32 log output widget for benchmark results
+// ============================================================================
+class BenchmarkLogOutput {
 public:
-    explicit BenchmarkLogOutput(QWidget* parent = nullptr);
+    enum LogLevel { DEBUG = 0, INFO = 1, SUCCESS = 2, WARNING = 3, LOG_ERROR = 4 };
 
-    enum LogLevel {
-        DEBUG = 0,
-        INFO = 1,
-        SUCCESS = 2,
-        WARNING = 3,
-        ERROR = 4
-    };
-
-public slots:
-    void logMessage(const QString& message, LogLevel level = INFO);
+    void attach(HWND hwnd);
+    void logMessage(const std::string& message, LogLevel level);
     void logProgress(int current, int total);
-    void logTestResult(const QString& testName, bool passed, double latencyMs);
+    void logTestResult(const std::string& testName, bool passed, double latencyMs);
     void clear();
 
+    std::string levelToString(LogLevel level);
+    uint32_t levelToColor(LogLevel level);
+
 private:
-    void formatLog(const QString& message, LogLevel level);
-    QString levelToString(LogLevel level);
-    QString levelToColor(LogLevel level);
+    void formatLog(const std::string& message, LogLevel level);
+
+    HWND m_hwnd = nullptr;
 };
 
-/**
- * @brief Progress and results display
- */
-class BenchmarkResultsDisplay : public QWidget {
-    Q_OBJECT
+// ============================================================================
+// BenchmarkResultsDisplay — Win32 widget showing benchmark results + progress
+// ============================================================================
+struct TestResult {
+    std::string testName;
+    bool passed = false;
+    double avgLatencyMs = 0.0;
+    double p95LatencyMs = 0.0;
+    double successRate = 0.0;
+};
 
+class BenchmarkResultsDisplay {
 public:
-    explicit BenchmarkResultsDisplay(QWidget* parent = nullptr);
-
-public slots:
+    void create(HWND parent, int x, int y, int w, int h);
+    void setupUI();
     void setTotalTests(int count);
     void updateProgress(int current);
-    void addResult(const QString& testName, bool passed, 
+    void addResult(const std::string& testName, bool passed,
                    double avgLatencyMs, double p95LatencyMs, double successRate);
     void showSummary(int passed, int total, double executionTimeSec);
     void reset();
 
 private:
-    void setupUI();
-
-    QProgressBar* progressBar_;
-    QTextEdit* resultsDisplay_;
-    int totalTests_;
+    HWND parent_ = nullptr;
+    HWND resultsDisplay_ = nullptr;
+    HWND progressBar_ = nullptr;
+    int totalTests_ = 0;
     std::vector<TestResult> results_;
 };
 
-/**
- * @brief Main benchmark menu integration for the IDE
- */
-class BenchmarkMenu : public QObject {
-    Q_OBJECT
+// ============================================================================
+// BenchmarkMenuWidget — Top-level Win32 benchmark dialog controller
+// ============================================================================
+class BenchmarkRunner;
 
+class BenchmarkMenuWidget {
 public:
-    explicit BenchmarkMenu(QMainWindow* mainWindow);
-    ~BenchmarkMenu();
+    explicit BenchmarkMenuWidget(HWND mainWindow);
+    ~BenchmarkMenuWidget();
 
-    // Register the benchmark menu
     void initialize();
-
-public slots:
+    void createMenu();
+    void createDialog();
+    void connectHandlers();
     void openBenchmarkDialog();
+    void show();
     void runSelectedBenchmarks();
     void stopBenchmarks();
     void viewBenchmarkResults();
+    void notifyFinished();
+
+    BenchmarkSelector* ensureSelectorAttached(HWND parent);
+    BenchmarkLogOutput* ensureLogAttached(HWND logEdit);
+    BenchmarkResultsDisplay* ensureResultsAttached(HWND parent);
 
 private:
-    void createMenu();
-    void createDialog();
-    void connectSignals();
-
-    QMainWindow* mainWindow_;
-    QMenu* benchmarkMenu_;
-    
-    // Dialog components
-    BenchmarkSelector* selector_;
-    BenchmarkLogOutput* logOutput_;
-    BenchmarkResultsDisplay* resultsDisplay_;
-    
-    // Benchmark runner thread
+    HWND mainWindow_ = nullptr;
+    HWND dialogHwnd_ = nullptr;
+    BenchmarkSelector* selector_ = nullptr;
+    BenchmarkLogOutput* logOutput_ = nullptr;
+    BenchmarkResultsDisplay* resultsDisplay_ = nullptr;
     std::unique_ptr<BenchmarkRunner> runner_;
-    QThread* runnerThread_;
+    std::thread runnerThread_;
+    std::atomic<bool> running_{false};
 };
-
-// End of benchmark_menu_widget.hpp

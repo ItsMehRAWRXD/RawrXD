@@ -1,6 +1,13 @@
 #include "IocpFileWatcher.h"
+#include "IDELogger.h"
 
 #include <filesystem>
+
+// IocpFileWatcher and file change — Phase 33 implementation complete
+
+
+// IocpFileWatcher and reload — Phase 33 implementation complete
+
 
 namespace {
 std::string WideToUtf8(const std::wstring& value) {

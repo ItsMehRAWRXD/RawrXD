@@ -1,159 +1,110 @@
-/**
- * \file ghost_text_renderer.h
- * \brief Cursor-style inline ghost text with diff preview
- * \author RawrXD Team
- * \date 2025-12-07
- */
-
 #pragma once
 
-#include <QWidget>
-#include <QTextEdit>
-#include <QPlainTextEdit>
-#include <QPainter>
-#include <QTextCursor>
-#include <QString>
-#include <QTimer>
-#include <QMap>
+#include <string>
+#include <utility>
+#include <vector>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+using HWND = void*;
+#endif
 
 namespace RawrXD {
 
-/**
- * \brief Ghost text decoration for inline completions
- */
 struct GhostTextDecoration {
-    int line;                   // Line number (0-indexed)
-    int column;                 // Column position
-    QString text;               // Ghost text to display
-    QString type;               // "completion", "diff", "suggestion"
-    QColor color;              // Ghost text color
-    bool multiline = false;    // Multi-line ghost text
-    QStringList lines;         // For multi-line ghost text
+    int line = 0;
+    int column = 0;
+    std::string text;
+    std::string type = "completion";
+    bool multiline = false;
+    std::vector<std::string> lines;
 };
 
-/**
- * \brief Diff preview decoration
- */
 struct DiffDecoration {
-    int startLine;             // Start line (0-indexed)
-    int endLine;               // End line (0-indexed)
-    QString oldText;           // Original text
-    QString newText;           // Suggested text
-    QString type;              // "add", "remove", "modify"
+    int startLine = 0;
+    int endLine = 0;
+    std::string oldText;
+    std::string newText;
+    std::string type = "modify";
 };
 
-/**
- * \brief Ghost text renderer overlay for QPlainTextEdit
- * 
- * Features:
- * - Cursor-style inline ghost text
- * - Real-time streaming completions
- * - Multi-line ghost text with proper indentation
- * - Diff preview (green additions, red deletions)
- * - Fade-in/fade-out animations
- * - Tab to accept, Esc to dismiss
- */
-class GhostTextRenderer : public QWidget
-{
-    Q_OBJECT
-
+class GhostTextRenderer {
 public:
-    explicit GhostTextRenderer(QPlainTextEdit* editor, QWidget* parent = nullptr);
-    ~GhostTextRenderer() override = default;
+    GhostTextRenderer() = default;
+    explicit GhostTextRenderer(HWND editorHwnd) : m_editorHwnd(editorHwnd) {}
+    ~GhostTextRenderer() = default;
 
-    /**
-     * Two-phase initialization
-     */
-    void initialize();
+    void setEditorHwnd(HWND hwnd) { m_editorHwnd = hwnd; }
+    HWND editorHwnd() const { return m_editorHwnd; }
 
-    /**
-     * Show ghost text at cursor position
-     */
-    void showGhostText(const QString& text, const QString& type = "completion");
+    void initialize() {}
 
-    /**
-     * Show multi-line ghost text
-     */
-    void showMultilineGhost(const QStringList& lines);
+    void showGhostText(const std::string& text, const std::string& type = "completion") {
+        m_currentGhostText = text;
+        m_ghostDecoration.text = text;
+        m_ghostDecoration.type = type;
+        m_visible = !text.empty();
+    }
 
-    /**
-     * Update ghost text (for streaming)
-     */
-    void updateGhostText(const QString& additionalText);
+    void showMultilineGhost(const std::vector<std::string>& lines) {
+        m_ghostDecoration.multiline = true;
+        m_ghostDecoration.lines = lines;
+        m_currentGhostText.clear();
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (i > 0) m_currentGhostText += '\n';
+            m_currentGhostText += lines[i];
+        }
+        m_visible = !m_currentGhostText.empty();
+    }
 
-    /**
-     * Show diff preview
-     */
-    void showDiffPreview(int startLine, int endLine, const QString& oldText, const QString& newText);
+    void updateGhostText(const std::string& additionalText) {
+        m_currentGhostText += additionalText;
+        m_ghostDecoration.text = m_currentGhostText;
+        m_visible = !m_currentGhostText.empty();
+    }
 
-    /**
-     * Clear all ghost text
-     */
-    void clearGhostText();
+    void showDiffPreview(int startLine, int endLine, const std::string& oldText, const std::string& newText) {
+        DiffDecoration diff;
+        diff.startLine = startLine;
+        diff.endLine = endLine;
+        diff.oldText = oldText;
+        diff.newText = newText;
+        if (oldText.empty()) diff.type = "add";
+        else if (newText.empty()) diff.type = "remove";
+        m_diffDecorations.push_back(std::move(diff));
+    }
 
-    /**
-     * Clear diff preview
-     */
-    void clearDiffPreview();
+    void clearGhostText() {
+        m_currentGhostText.clear();
+        m_ghostDecoration = GhostTextDecoration{};
+        m_visible = false;
+    }
 
-    /**
-     * Accept current ghost text (insert into editor)
-     */
-    void acceptGhostText();
+    void clearDiffPreview() {
+        m_diffDecorations.clear();
+    }
 
-    /**
-     * Get current ghost text
-     */
-    QString getCurrentGhostText() const { return m_currentGhostText; }
+    void acceptGhostText() {
+        m_accepted = !m_currentGhostText.empty();
+        clearGhostText();
+    }
 
-    /**
-     * Check if ghost text is visible
-     */
-    bool hasGhostText() const { return !m_currentGhostText.isEmpty(); }
-
-signals:
-    /**
-     * Ghost text accepted by user
-     */
-    void ghostTextAccepted(const QString& text);
-
-    /**
-     * Ghost text dismissed
-     */
-    void ghostTextDismissed();
-
-    /**
-     * Diff accepted
-     */
-    void diffAccepted(const QString& newText);
-
-protected:
-    void paintEvent(QPaintEvent* event) override;
-    bool eventFilter(QObject* obj, QEvent* event) override;
+    std::string getCurrentGhostText() const { return m_currentGhostText; }
+    bool hasGhostText() const { return !m_currentGhostText.empty(); }
+    bool isVisible() const { return m_visible; }
+    bool wasAccepted() const { return m_accepted; }
 
 private:
-    void renderGhostText(QPainter& painter);
-    void renderDiffPreview(QPainter& painter);
-    void updateOverlayGeometry();
-    QPoint getCursorPosition() const;
-    int getLineHeight() const;
-    QFont getEditorFont() const;
-    void fadeIn();
-    void fadeOut();
-
-    QPlainTextEdit* m_editor{};
-    
-    QString m_currentGhostText;
+    HWND m_editorHwnd = nullptr;
+    bool m_visible = false;
+    bool m_accepted = false;
+    std::string m_currentGhostText;
     GhostTextDecoration m_ghostDecoration;
-    QVector<DiffDecoration> m_diffDecorations;
-    
-    qreal m_opacity = 1.0;
-    QTimer* m_fadeTimer{};
-    bool m_fading = false;
-    
-    QColor m_ghostColor{128, 128, 128, 180};  // Gray with transparency
-    QColor m_addColor{0, 255, 0, 100};        // Green for additions
-    QColor m_removeColor{255, 0, 0, 100};     // Red for deletions
+    std::vector<DiffDecoration> m_diffDecorations;
 };
 
 } // namespace RawrXD

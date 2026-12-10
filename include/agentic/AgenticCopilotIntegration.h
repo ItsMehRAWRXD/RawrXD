@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include "agentic/AgenticNavigator.h"
@@ -62,4 +63,3 @@ private:
 std::unique_ptr<AgenticCopilotIntegration> CreateAgenticCopilotIntegration(Win32IDE* ide);
 
 } // namespace Agentic
-} // namespace RawrXD
