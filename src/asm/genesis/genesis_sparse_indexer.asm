@@ -20,23 +20,43 @@ EXTERNDEF UnmapViewOfFile:PROC
 EXTERNDEF CloseHandle:PROC
 EXTERNDEF VirtualAlloc:PROC
 EXTERNDEF VirtualFree:PROC
+EXTERNDEF PrintStdout:PROC
 
 ; ----------------------------------------------------------------------------
-; Constants
+; Genesis Associative Core Imports (genesis_core.obj)
 ; ----------------------------------------------------------------------------
-DGST_NO_ASSOC           EQU 0FFFFFFFFFFFFFFFFh
-DGST_INVALID_SLOT       EQU 0FFFFFFFFh
-DGST_SCHEMA_VER         EQU 0002h
-DGST_MAX_ENTRIES        EQU 65536          ; Max sparse index entries
-DGST_ACTIVE_SLOTS       EQU 16384          ; 16,384 slots * 64B = 1,024 KiB active pool
+EXTERNDEF GenesisDictIntern:PROC
+EXTERNDEF GenesisEdgeAdd:PROC
+EXTERNDEF GenesisAim:PROC
 
-; ProcFlags
-DGST_FLAG_PROCEDURAL    EQU 0001h
-DGST_FLAG_CONSTRAINT    EQU 0002h
-DGST_FLAG_TEMPORAL      EQU 0004h
-DGST_FLAG_DIRTY_RAMF    EQU 0008h
+; ----------------------------------------------------------------------------
+; Public Exports
+; ----------------------------------------------------------------------------
+PUBLIC GenesisIdx_OpenMapped
+PUBLIC GenesisIdx_CloseMapped
+PUBLIC GenesisIdx_BuildFromConcepts
+PUBLIC GenesisIdx_Lookup
+PUBLIC GenesisIdx_MaterializeRecord
+PUBLIC GenesisIdx_ReadKey
+PUBLIC GenesisIdx_ReadPayload
+PUBLIC GenesisIdx_EvictBeaconStep
+PUBLIC GenesisIdx_Fnv1a64
 
-; File access
+; ----------------------------------------------------------------------------
+; Diagnostic strings (temporary, for CT01 bring-up)
+; ----------------------------------------------------------------------------
+.CONST
+szDiag_CreateFileW      BYTE "[DIAG] CreateFileW called", 13, 10, 0
+szDiag_CreateFileW_OK   BYTE "[DIAG] CreateFileW OK", 13, 10, 0
+szDiag_GetFileSizeEx_OK BYTE "[DIAG] GetFileSizeEx OK", 13, 10, 0
+szDiag_CreateFileMap_OK BYTE "[DIAG] CreateFileMappingW OK", 13, 10, 0
+szDiag_MapView_OK       BYTE "[DIAG] MapViewOfFile OK", 13, 10, 0
+szDiag_VirtualAlloc_OK  BYTE "[DIAG] VirtualAlloc OK", 13, 10, 0
+szDiag_OpenMapped_Done  BYTE "[DIAG] GenesisIdx_OpenMapped done", 13, 10, 0
+
+; ----------------------------------------------------------------------------
+; Win32 Constants
+; ----------------------------------------------------------------------------
 GENERIC_READ            EQU 80000000h
 FILE_SHARE_READ         EQU 00000001h
 OPEN_EXISTING           EQU 3
@@ -57,300 +77,302 @@ FNV1A_PRIME             EQU 00000100000001B3h
 ; Structures (ABI-locked, STRUCT 16 = max supported alignment by ml64)
 ; ----------------------------------------------------------------------------
 
-; 32-byte persistent sparse index entry (eviction-immune)
-; Layout: hash(8) + recordId(8) + keyOffset(8) + keyLen(2) + pad(2) +
-;         payloadOffset(8) + payloadLen(4) + domainTag(2) + pad(2) + activeSlot(4) = 52
-DGST_SPARSE_ENTRY STRUCT 16
-    ConceptHash         QWORD   ?
-    RecordId            QWORD   ?
-    KeyFileOffset       QWORD   ?
-    KeyLen              WORD    ?
-    _pad0               WORD    ?
-    PayloadFileOffset   QWORD   ?
-    PayloadLen          DWORD   ?
-    DomainTag           WORD    ?
-    _pad1               WORD    ?
-    ActiveSlot          DWORD   ?
+; 24-byte sparse bucket entry
+DGST_SPARSE_ENTRY STRUCT 8
+    key_hash            QWORD   ?             ; +00h: FNV-1a 64-bit hash of key
+    file_offset         QWORD   ?             ; +08h: 64-bit byte offset in mapped file
+    key_len             WORD    ?             ; +10h: byte length of concept key
+    line_len            WORD    ?             ; +12h: byte length of full record line
+    flags               WORD    ?             ; +14h: DGST_SLOT_*
+    heat                WORD    ?             ; +16h: Beaconism residency counter
 DGST_SPARSE_ENTRY ENDS
+.ERRNZ (SIZEOF DGST_SPARSE_ENTRY - 24)
 
-; 64-byte cache-aligned active working-set record (Beaconism resident pool)
-; Layout: recordId(8) + hash(8) + keyOffset(8) + payloadOffset(8) +
-;         payloadLen(4) + keyLen(2) + salience(2) + domainTag(2) + procFlags(2) +
-;         pad(2) + persistRevision(8) + transientTick(8) + assocOffset(8) = 72
-DGST_ACTIVE_RECORD STRUCT 16
-    RecordId            QWORD   ?
-    ConceptHash         QWORD   ?
-    KeyFileOffset       QWORD   ?
-    PayloadFileOffset   QWORD   ?
-    PayloadLen          DWORD   ?
-    KeyLen              WORD    ?
-    SalienceU16         WORD    ?
-    DomainTag           WORD    ?
-    ProcFlags           WORD    ?
-    _pad2               WORD    ?
-    PersistRevision     QWORD   ?
-    TransientTick       QWORD   ?
-    AssocOffset         QWORD   ?
-DGST_ACTIVE_RECORD ENDS
-
-; ----------------------------------------------------------------------------
-; Runtime context (passed in RCX to all entry points)
-; ----------------------------------------------------------------------------
-GENESIS_IDX_CTX STRUCT 16
-    hFile               QWORD   ?
-    hMapping            QWORD   ?
-    pFileBase           QWORD   ?
-    FileSize            QWORD   ?
-    pSparseTable        QWORD   ?
-    SparseCount         QWORD   ?
-    SparseCapacity      QWORD   ?
-    pActivePool         QWORD   ?
-    ActiveCapacity      DWORD   ?
-    EvictCursor         DWORD   ?
-    CurrentRevision     QWORD   ?
-GENESIS_IDX_CTX ENDS
+; 64-byte runtime state descriptor
+DGST_INDEX_STATE STRUCT 16
+    hFile               QWORD   ?             ; +00h: Win32 file handle
+    hMapping            QWORD   ?             ; +08h: Win32 section handle
+    pView               QWORD   ?             ; +10h: Mapped file base pointer
+    cbFile              QWORD   ?             ; +18h: Mapped file byte length
+    pBuckets            QWORD   ?             ; +20h: VirtualAlloc bucket array
+    capacity            DWORD   ?             ; +28h: Bucket count (power of 2)
+    count               DWORD   ?             ; +2Ch: Occupied entries
+    evict_cursor        DWORD   ?             ; +30h: Beaconism sweep hand
+    _pad0               DWORD   ?             ; +34h: Alignment pad
+    epoch               QWORD   ?             ; +38h: Residency epoch tick
+DGST_INDEX_STATE ENDS
+.ERRNZ (SIZEOF DGST_INDEX_STATE - 64)
 
 .CODE
 
-; ----------------------------------------------------------------------------
-; ComputeFnv1a64
-; RCX = ptr bytes, RDX = byte length -> RAX = 64-bit FNV-1a hash
-; Case-insensitive: folds A-Z to a-z before hashing
-; Preserves all non-volatile registers.
-; ----------------------------------------------------------------------------
-ComputeFnv1a64 PROC FRAME
-    .endprolog
+; ==============================================================================
+; GenesisIdx_Fnv1a64
+; RCX = const uint8_t* pData
+; RDX = uint64_t cbLen
+; Returns: RAX = 64-bit FNV-1a hash (guaranteed non-zero)
+; ==============================================================================
+ALIGN 16
+GenesisIdx_Fnv1a64 PROC
     mov     rax, FNV1A_OFFSET_BASIS
-    mov     r8, FNV1A_PRIME
+    test    rcx, rcx
+    jz      @@done
     test    rdx, rdx
-    jz      @done
-@loop:
-    movzx   r9d, BYTE PTR [rcx]
-    cmp     r9b, 'A'
-    jb      @hash_byte
-    cmp     r9b, 'Z'
-    ja      @hash_byte
-    add     r9b, 20h
-@hash_byte:
+    jz      @@done
+
+    mov     r8, FNV1A_PRIME
+@@loop:
+    movzx   r9d, byte ptr [rcx]
     xor     rax, r9
     imul    rax, r8
     inc     rcx
     dec     rdx
-    jnz     @loop
-@done:
-    ret
-ComputeFnv1a64 ENDP
+    jnz     @@loop
 
-; ----------------------------------------------------------------------------
-; KeysEqualNormalized
-; RCX = ptrA, RDX = ptrB, R8 = length -> EAX = 1 if equal (case-insensitive)
-; ----------------------------------------------------------------------------
-KeysEqualNormalized PROC FRAME
-    .endprolog
-    test    r8, r8
-    jz      @eq
-@cmp_loop:
-    movzx   eax, BYTE PTR [rcx]
-    movzx   r9d, BYTE PTR [rdx]
-    cmp     al, 'A'
-    jb      @chk_b
-    cmp     al, 'Z'
-    ja      @chk_b
-    add     al, 20h
-@chk_b:
-    cmp     r9b, 'A'
-    jb      @do_cmp
-    cmp     r9b, 'Z'
-    ja      @do_cmp
-    add     r9b, 20h
-@do_cmp:
-    cmp     al, r9b
-    jne     @neq
-    inc     rcx
-    inc     rdx
-    dec     r8
-    jnz     @cmp_loop
-@eq:
-    mov     eax, 1
+@@done:
+    test    rax, rax
+    jnz     @@ret
+    inc     rax                               ; Reserve 0 for empty slot sentinel
+@@ret:
     ret
-@neq:
-    xor     eax, eax
-    ret
-KeysEqualNormalized ENDP
+GenesisIdx_Fnv1a64 ENDP
 
-; ----------------------------------------------------------------------------
-; GenesisIdx_OpenRepository
-; RCX = GENESIS_IDX_CTX*, RDX = LPCWSTR wszConceptFilePath
-; Returns EAX = 1 on success, 0 on failure
-; ----------------------------------------------------------------------------
-GenesisIdx_OpenRepository PROC FRAME
+; ==============================================================================
+; GenesisIdx_OpenMapped
+; RCX = DGST_INDEX_STATE* pState
+; RDX = const wchar_t* wszFilePath
+; R8D = uint32_t tableCapacity (0 => DEFAULT_TABLE_CAP)
+; Returns: EAX = 1 on success, 0 on failure
+; ==============================================================================
+ALIGN 16
+GenesisIdx_OpenMapped PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 20h
-    .allocstack 20h
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 40h                        ; 64 bytes (multiple of 16)
+    .allocstack 40h
     .endprolog
 
-    mov     rbx, rcx
+    test    rcx, rcx
+    jz      @@fail_early
+    test    rdx, rdx
+    jz      @@fail_early
 
+    mov     rbx, rcx                          ; RBX = pState
+    mov     rsi, rdx                          ; RSI = wszFilePath
+
+    ; Zero-initialize state struct (64 bytes)
     xor     eax, eax
-    mov     [rbx].GENESIS_IDX_CTX.hFile, rax
-    mov     [rbx].GENESIS_IDX_CTX.hMapping, rax
-    mov     [rbx].GENESIS_IDX_CTX.pFileBase, rax
-    mov     [rbx].GENESIS_IDX_CTX.FileSize, rax
-    mov     [rbx].GENESIS_IDX_CTX.pSparseTable, rax
-    mov     [rbx].GENESIS_IDX_CTX.SparseCount, rax
-    mov     [rbx].GENESIS_IDX_CTX.pActivePool, rax
-    mov     [rbx].GENESIS_IDX_CTX.CurrentRevision, 1
+    mov     [rbx + DGST_INDEX_STATE.hFile], rax
+    mov     [rbx + DGST_INDEX_STATE.hMapping], rax
+    mov     [rbx + DGST_INDEX_STATE.pView], rax
+    mov     [rbx + DGST_INDEX_STATE.cbFile], rax
+    mov     [rbx + DGST_INDEX_STATE.pBuckets], rax
+    mov     [rbx + DGST_INDEX_STATE.capacity], eax
+    mov     [rbx + DGST_INDEX_STATE.count], eax
+    mov     [rbx + DGST_INDEX_STATE.evict_cursor], eax
+    mov     [rbx + DGST_INDEX_STATE._pad0], eax
+    mov     [rbx + DGST_INDEX_STATE.epoch], rax
 
-    ; CreateFileW
-    mov     rcx, rdx
+    ; Normalize table capacity to power of 2 >= 1024
+    mov     edi, r8d
+    test    edi, edi
+    jnz     @@check_pow2
+    mov     edi, 32768                        ; DEFAULT_TABLE_CAP
+@@check_pow2:
+    cmp     edi, 1024
+    jae     @@round_pow2
+    mov     edi, 1024
+@@round_pow2:
+    dec     edi
+    mov     eax, edi
+    shr     eax, 1
+    or      edi, eax
+    mov     eax, edi
+    shr     eax, 2
+    or      edi, eax
+    mov     eax, edi
+    shr     eax, 4
+    or      edi, eax
+    mov     eax, edi
+    shr     eax, 8
+    or      edi, eax
+    mov     eax, edi
+    shr     eax, 16
+    or      edi, eax
+    inc     edi
+    mov     [rbx + DGST_INDEX_STATE.capacity], edi
+
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_CreateFileW
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
+
+    mov     rcx, rsi
     mov     edx, GENERIC_READ
     mov     r8d, FILE_SHARE_READ
     xor     r9d, r9d
-    mov     DWORD PTR [rsp+20h], OPEN_EXISTING
-    mov     DWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
+    mov     dword ptr [rsp + 20h], OPEN_EXISTING
+    mov     dword ptr [rsp + 28h], FILE_ATTRIBUTE_NORMAL
+    mov     qword ptr [rsp + 30h], 0
     call    CreateFileW
-    cmp     rax, INVALID_HANDLE_VALUE
-    je      @fail
-    mov     [rbx].GENESIS_IDX_CTX.hFile, rax
+    mov     r12, rax                      ; Save handle (non-volatile)
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_CreateFileW_OK
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
+    cmp     r12, INVALID_HANDLE_VALUE
+    je      @@fail_early
+    test    r12, r12
+    jz      @@fail_early
+    mov     [rbx + DGST_INDEX_STATE.hFile], r12
 
-    ; GetFileSizeEx
-    mov     rcx, rax
-    lea     rdx, [rbx].GENESIS_IDX_CTX.FileSize
+    ; GetFileSizeEx(hFile, &pState->cbFile)
+    mov     rcx, r12
+    lea     rdx, [rbx + DGST_INDEX_STATE.cbFile]
     call    GetFileSizeEx
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_GetFileSizeEx_OK
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
     test    eax, eax
-    jz      @fail_cleanup
-    cmp     [rbx].GENESIS_IDX_CTX.FileSize, 0
-    je      @fail_cleanup
+    jz      @@fail_cleanup
 
-    ; CreateFileMappingW
-    mov     rcx, [rbx].GENESIS_IDX_CTX.hFile
+    mov     rax, [rbx + DGST_INDEX_STATE.cbFile]
+    test    rax, rax
+    jle     @@fail_cleanup
+
+    ; CreateFileMappingW(hFile, NULL, PAGE_READONLY, 0, 0, NULL)
+    mov     rcx, [rbx + DGST_INDEX_STATE.hFile]
     xor     edx, edx
     mov     r8d, PAGE_READONLY
     xor     r9d, r9d
-    mov     DWORD PTR [rsp+20h], 0
-    mov     QWORD PTR [rsp+28h], 0
+    mov     dword ptr [rsp + 20h], 0
+    mov     qword ptr [rsp + 28h], 0
     call    CreateFileMappingW
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_CreateFileMap_OK
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
     test    rax, rax
-    jz      @fail_cleanup
-    mov     [rbx].GENESIS_IDX_CTX.hMapping, rax
+    jz      @@fail_cleanup
+    mov     [rbx + DGST_INDEX_STATE.hMapping], rax
 
-    ; MapViewOfFile
+    ; MapViewOfFile(hMapping, FILE_MAP_READ, 0, 0, 0)
     mov     rcx, rax
     mov     edx, FILE_MAP_READ
     xor     r8d, r8d
     xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], 0
+    mov     qword ptr [rsp + 20h], 0
     call    MapViewOfFile
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_MapView_OK
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
     test    rax, rax
-    jz      @fail_cleanup
-    mov     [rbx].GENESIS_IDX_CTX.pFileBase, rax
+    jz      @@fail_cleanup
+    mov     [rbx + DGST_INDEX_STATE.pView], rax
 
-    ; Allocate sparse table
+    ; VirtualAlloc(NULL, capacity * sizeof(DGST_SPARSE_ENTRY), MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE)
+    mov     eax, [rbx + DGST_INDEX_STATE.capacity]
+    mov     edx, SIZEOF DGST_SPARSE_ENTRY
+    imul    rax, rdx
+    mov     rdx, rax
     xor     ecx, ecx
-    mov     rdx, DGST_MAX_ENTRIES * SIZEOF DGST_SPARSE_ENTRY
     mov     r8d, MEM_COMMIT OR MEM_RESERVE
     mov     r9d, PAGE_READWRITE
     call    VirtualAlloc
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_VirtualAlloc_OK
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
     test    rax, rax
-    jz      @fail_cleanup
-    mov     [rbx].GENESIS_IDX_CTX.pSparseTable, rax
-    mov     QWORD PTR [rbx].GENESIS_IDX_CTX.SparseCapacity, DGST_MAX_ENTRIES
+    jz      @@fail_cleanup
+    mov     [rbx + DGST_INDEX_STATE.pBuckets], rax
 
-    ; Allocate active pool
-    xor     ecx, ecx
-    mov     rdx, DGST_ACTIVE_SLOTS * SIZEOF DGST_ACTIVE_RECORD
-    mov     r8d, MEM_COMMIT OR MEM_RESERVE
-    mov     r9d, PAGE_READWRITE
-    call    VirtualAlloc
-    test    rax, rax
-    jz      @fail_cleanup
-    mov     [rbx].GENESIS_IDX_CTX.pActivePool, rax
-    mov     DWORD PTR [rbx].GENESIS_IDX_CTX.ActiveCapacity, DGST_ACTIVE_SLOTS
-    mov     DWORD PTR [rbx].GENESIS_IDX_CTX.EvictCursor, 0
+    mov     [rsp + 38h], rbx              ; Save pState
+    lea     rbx, szDiag_OpenMapped_Done
+    call    PrintStdout
+    mov     rbx, [rsp + 38h]              ; Restore pState
 
     mov     eax, 1
-    jmp     @done
+    jmp     @@exit
 
-@fail_cleanup:
+@@fail_cleanup:
     mov     rcx, rbx
-    call    GenesisIdx_CloseRepository
-@fail:
+    call    GenesisIdx_CloseMapped
+@@fail_early:
     xor     eax, eax
-@done:
-    add     rsp, 20h
+@@exit:
+    add     rsp, 40h
+    pop     rdi
+    pop     rsi
     pop     rbx
     ret
-GenesisIdx_OpenRepository ENDP
+GenesisIdx_OpenMapped ENDP
 
-; ----------------------------------------------------------------------------
-; GenesisIdx_CloseRepository
-; RCX = GENESIS_IDX_CTX*
-; ----------------------------------------------------------------------------
-GenesisIdx_CloseRepository PROC FRAME
+; ==============================================================================
+; GenesisIdx_CloseMapped
+; RCX = DGST_INDEX_STATE* pState
+; ==============================================================================
+ALIGN 16
+GenesisIdx_CloseMapped PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 20h
+    sub     rsp, 20h                        ; 32 bytes (multiple of 16)
     .allocstack 20h
     .endprolog
 
+    test    rcx, rcx
+    jz      @@done
     mov     rbx, rcx
-    test    rbx, rbx
-    jz      @done
 
-    mov     rcx, [rbx].GENESIS_IDX_CTX.pActivePool
+    mov     rcx, [rbx + DGST_INDEX_STATE.pBuckets]
     test    rcx, rcx
-    jz      @chk_sparse
+    jz      @@skip_buckets
     xor     edx, edx
     mov     r8d, MEM_RELEASE
     call    VirtualFree
-    mov     QWORD PTR [rbx].GENESIS_IDX_CTX.pActivePool, 0
+    mov     qword ptr [rbx + DGST_INDEX_STATE.pBuckets], 0
+@@skip_buckets:
 
-@chk_sparse:
-    mov     rcx, [rbx].GENESIS_IDX_CTX.pSparseTable
+    mov     rcx, [rbx + DGST_INDEX_STATE.pView]
     test    rcx, rcx
-    jz      @chk_view
-    xor     edx, edx
-    mov     r8d, MEM_RELEASE
-    call    VirtualFree
-    mov     QWORD PTR [rbx].GENESIS_IDX_CTX.pSparseTable, 0
-
-@chk_view:
-    mov     rcx, [rbx].GENESIS_IDX_CTX.pFileBase
-    test    rcx, rcx
-    jz      @chk_map
+    jz      @@skip_view
     call    UnmapViewOfFile
-    mov     QWORD PTR [rbx].GENESIS_IDX_CTX.pFileBase, 0
+    mov     qword ptr [rbx + DGST_INDEX_STATE.pView], 0
+@@skip_view:
 
-@chk_map:
-    mov     rcx, [rbx].GENESIS_IDX_CTX.hMapping
+    mov     rcx, [rbx + DGST_INDEX_STATE.hMapping]
     test    rcx, rcx
-    jz      @chk_file
+    jz      @@skip_map
     call    CloseHandle
-    mov     QWORD PTR [rbx].GENESIS_IDX_CTX.hMapping, 0
+    mov     qword ptr [rbx + DGST_INDEX_STATE.hMapping], 0
+@@skip_map:
 
-@chk_file:
-    mov     rcx, [rbx].GENESIS_IDX_CTX.hFile
+    mov     rcx, [rbx + DGST_INDEX_STATE.hFile]
     test    rcx, rcx
-    jz      @done
+    jz      @@done
     call    CloseHandle
-    mov     QWORD PTR [rbx].GENESIS_IDX_CTX.hFile, 0
+    mov     qword ptr [rbx + DGST_INDEX_STATE.hFile], 0
 
-@done:
+@@done:
     add     rsp, 20h
     pop     rbx
     ret
-GenesisIdx_CloseRepository ENDP
+GenesisIdx_CloseMapped ENDP
 
-; ----------------------------------------------------------------------------
-; GenesisIdx_BuildSparseIndex
-; RCX = GENESIS_IDX_CTX*
-; Scans mapped concept file line by line; each line: "key|payload\n"
-; Populates DGST_SPARSE_ENTRY with 64-bit file offsets.
-; Returns RAX = indexed record count.
-; ----------------------------------------------------------------------------
-GenesisIdx_BuildSparseIndex PROC FRAME
+; ==============================================================================
+; GenesisIdx_BuildFromConcepts
+; Parses mapped genesis_concepts.txt (lines formatted as name|synopsis\n)
+; and populates open-addressed DGST_SPARSE_ENTRY buckets with 64-bit offsets.
+; RCX = DGST_INDEX_STATE* pState
+; Returns: EAX = number of indexed concepts
+; ==============================================================================
+ALIGN 16
+GenesisIdx_BuildFromConcepts PROC FRAME
     push    rbx
     .pushreg rbx
     push    rsi
@@ -365,124 +387,187 @@ GenesisIdx_BuildSparseIndex PROC FRAME
     .pushreg r14
     push    r15
     .pushreg r15
-    sub     rsp, 20h
-    .allocstack 20h
+    sub     rsp, 340h
+    .allocstack 340h
     .endprolog
 
+    test    rcx, rcx
+    jz      @@zero_ret
     mov     rbx, rcx
-    mov     rsi, [rbx].GENESIS_IDX_CTX.pFileBase
-    mov     r12, [rbx].GENESIS_IDX_CTX.FileSize
-    mov     rdi, [rbx].GENESIS_IDX_CTX.pSparseTable
-    xor     r13, r13                      ; R13 = current byte offset
-    xor     r14, r14                      ; R14 = SparseCount
+    mov     rsi, [rbx + DGST_INDEX_STATE.pView]
+    test    rsi, rsi
+    jz      @@zero_ret
+    mov     r12, [rbx + DGST_INDEX_STATE.cbFile]
+    test    r12, r12
+    jle     @@zero_ret
+    mov     rdi, [rbx + DGST_INDEX_STATE.pBuckets]
+    test    rdi, rdi
+    jz      @@zero_ret
+    xor     r13, r13                          ; R13 = current byte offset in file
+    mov     r14d, [rbx + DGST_INDEX_STATE.capacity]
+    dec     r14d                              ; R14D = bucket mask (capacity - 1)
 
-@line_loop:
+    ; Skip UTF-8 BOM (EF BB BF) if present
+    cmp     r12, 3
+    jb      @@line_loop
+    cmp     byte ptr [rsi], 0EFh
+    jne     @@line_loop
+    cmp     byte ptr [rsi + 1], 0BBh
+    jne     @@line_loop
+    cmp     byte ptr [rsi + 2], 0BFh
+    jne     @@line_loop
+    mov     r13, 3
+
+@@line_loop:
     cmp     r13, r12
-    jae     @finish
+    jae     @@build_done
 
-    mov     r8, r13                       ; R8 = KeyFileOffset
-
-@scan_key:
+    ; Skip leading CR/LF/whitespace
+@@skip_ws:
     cmp     r13, r12
-    jae     @finish
-    movzx   eax, BYTE PTR [rsi + r13]
+    jae     @@build_done
+    movzx   eax, byte ptr [rsi + r13]
+    cmp     al, 0Dh
+    je      @@adv_ws
+    cmp     al, 0Ah
+    je      @@adv_ws
+    cmp     al, ' '
+    je      @@adv_ws
+    cmp     al, 09h
+    je      @@adv_ws
+    jmp     @@line_start
+
+@@adv_ws:
+    inc     r13
+    jmp     @@skip_ws
+
+@@line_start:
+    mov     r15, r13                          ; R15 = start offset of record line
+    xor     r8d, r8d                          ; R8D = pipe offset relative to R15 (-1 if none)
+    dec     r8d
+
+@@scan_eol:
+    cmp     r13, r12
+    jae     @@eol_found
+    movzx   eax, byte ptr [rsi + r13]
+    cmp     al, 0Ah
+    je      @@eol_found
+    cmp     al, 0Dh
+    je      @@eol_found
     cmp     al, '|'
-    je      @got_pipe
-    cmp     al, 0Ah
-    je      @eol_no_pipe
-    cmp     al, 0Dh
-    je      @eol_no_pipe
+    jne     @@next_char
+    cmp     r8d, -1
+    jne     @@next_char
+    mov     rax, r13
+    sub     rax, r15
+    mov     r8d, eax                          ; First '|' position = key_len
+@@next_char:
     inc     r13
-    jmp     @scan_key
+    jmp     @@scan_eol
 
-@got_pipe:
-    mov     r9, r13
-    sub     r9, r8                        ; R9 = KeyLen
-    cmp     r9, 0FFFFh
-    ja      @skip_line
-    test    r9, r9
-    jz      @skip_line
+@@eol_found:
+    mov     rax, r13
+    sub     rax, r15                          ; RAX = line_len
+    test    rax, rax
+    jz      @@line_loop
+    cmp     rax, 0FFFFh
+    ja      @@line_loop                       ; Guard 16-bit line_len
+    mov     r9d, eax                          ; R9D = line_len
 
-    inc     r13                           ; move past '|'
+    ; Determine key_len (either pipe offset or full line if no pipe)
+    cmp     r8d, -1
+    jne     @@has_key_len
+    mov     r8d, r9d
+@@has_key_len:
+    test    r8d, r8d
+    jz      @@line_loop
+    cmp     r8d, 256                          ; MAX_KEY_COMPARE_LEN
+    jbe     @@hash_key
+    mov     r8d, 256
 
-    mov     rax, r13                      ; RAX = PayloadFileOffset
+@@hash_key:
+    ; Preserve R8D (key_len), R9D (line_len) across FNV-1a call
+    push    r8
+    push    r9
+    lea     rcx, [rsi + r15]
+    mov     edx, r8d
+    call    GenesisIdx_Fnv1a64
+    pop     r9
+    pop     r8
 
-@scan_payload:
-    cmp     r13, r12
-    jae     @emit_entry
-    movzx   eax, BYTE PTR [rsi + r13]
-    cmp     al, 0Ah
-    je      @emit_entry
-    cmp     al, 0Dh
-    je      @emit_entry
-    inc     r13
-    jmp     @scan_payload
+    ; RAX = 64-bit FNV-1a key_hash
+    ; Check load factor <= 85% (count * 8 < capacity * 7)
+    mov     ecx, [rbx + DGST_INDEX_STATE.count]
+    imul    ecx, 8
+    mov     edx, [rbx + DGST_INDEX_STATE.capacity]
+    imul    edx, 7
+    cmp     ecx, edx
+    jae     @@build_done
 
-@emit_entry:
-    mov     rcx, r13
-    sub     rcx, rax                      ; RCX = PayloadLen
+    ; Open-addressed linear probe
+    mov     edx, eax
+    and     edx, r14d                         ; EDX = initial slot index
+    xor     r10d, r10d                        ; R10D = probe step count
 
-    cmp     r14, [rbx].GENESIS_IDX_CTX.SparseCapacity
-    jae     @finish
+@@probe_slot:
+    cmp     r10d, [rbx + DGST_INDEX_STATE.capacity]
+    jae     @@build_done
+    mov     ecx, edx
+    imul    ecx, SIZEOF DGST_SPARSE_ENTRY
+    add     rcx, rdi                          ; RCX = &pBuckets[edx]
+    movzx   r11d, word ptr [rcx + DGST_SPARSE_ENTRY.flags]
+    cmp     r11d, 1                           ; DGST_SLOT_ACTIVE
+    jne     @@insert_here
 
-    push    r13
+    ; Duplicate key check: hash + key_len + exact key bytes
+    cmp     [rcx + DGST_SPARSE_ENTRY.key_hash], rax
+    jne     @@next_slot
+    movzx   r11d, word ptr [rcx + DGST_SPARSE_ENTRY.key_len]
+    cmp     r11d, r8d
+    jne     @@next_slot
+
+    ; Compare exact bytes
     push    rax
     push    rcx
-    mov     rcx, r8
-    mov     rdx, r9
-    call    ComputeFnv1a64
+    push    rdx
+    push    rsi
+    push    rdi
+    mov     rdi, [rcx + DGST_SPARSE_ENTRY.file_offset]
+    add     rdi, rsi                          ; Existing key ptr
+    lea     rsi, [rsi + r15]                  ; Candidate key ptr
+    mov     ecx, r8d
+    repe    cmpsb
+    pop     rdi
+    pop     rsi
+    pop     rdx
     pop     rcx
     pop     rax
-    pop     r13
+    je      @@line_loop                       ; Already indexed; skip duplicate
 
-    mov     r10, r14
-    imul    r10, SIZEOF DGST_SPARSE_ENTRY
-    lea     rcx, [rdi + r10]
-    mov     [rcx].DGST_SPARSE_ENTRY.ConceptHash, rax
-    lea     rax, [r14 + 1]
-    mov     [rcx].DGST_SPARSE_ENTRY.RecordId, rax
-    mov     [rcx].DGST_SPARSE_ENTRY.KeyFileOffset, r8
-    mov     [rcx].DGST_SPARSE_ENTRY.KeyLen, r9w
-    mov     [rcx].DGST_SPARSE_ENTRY.PayloadFileOffset, rax
-    mov     [rcx].DGST_SPARSE_ENTRY.PayloadLen, ecx
-    mov     WORD PTR [rcx].DGST_SPARSE_ENTRY.DomainTag, 0
-    mov     DWORD PTR [rcx].DGST_SPARSE_ENTRY.ActiveSlot, DGST_INVALID_SLOT
+@@next_slot:
+    inc     edx
+    and     edx, r14d
+    inc     r10d
+    jmp     @@probe_slot
 
-    inc     r14
+@@insert_here:
+    mov     [rcx + DGST_SPARSE_ENTRY.key_hash], rax
+    mov     [rcx + DGST_SPARSE_ENTRY.file_offset], r15
+    mov     word ptr [rcx + DGST_SPARSE_ENTRY.key_len], r8w
+    mov     word ptr [rcx + DGST_SPARSE_ENTRY.line_len], r9w
+    mov     word ptr [rcx + DGST_SPARSE_ENTRY.flags], 1   ; DGST_SLOT_ACTIVE
+    mov     word ptr [rcx + DGST_SPARSE_ENTRY.heat], 1
+    inc     dword ptr [rbx + DGST_INDEX_STATE.count]
+    jmp     @@line_loop
 
-@eol_no_pipe:
-    jmp     @skip_line
+@@build_done:
+    mov     eax, [rbx + DGST_INDEX_STATE.count]
+    jmp     @@ret
 
-@skip_line:
-    cmp     r13, r12
-    jae     @finish
-    movzx   eax, BYTE PTR [rsi + r13]
-    inc     r13
-    cmp     al, 0Dh
-    je      @skip_lf
-    cmp     al, 0Ah
-    jne     @line_loop
-    cmp     r13, r12
-    jae     @finish
-    movzx   eax, BYTE PTR [rsi + r13]
-    cmp     al, 0Ah
-    je      @adv_eol
-    jmp     @line_loop
-@skip_lf:
-    cmp     r13, r12
-    jae     @finish
-    movzx   eax, BYTE PTR [rsi + r13]
-    cmp     al, 0Ah
-    je      @adv_eol
-    jmp     @line_loop
-@adv_eol:
-    inc     r13
-    jmp     @line_loop
-
-@finish:
-    mov     [rbx].GENESIS_IDX_CTX.SparseCount, r14
-    mov     rax, r14
-    add     rsp, 20h
+@@zero_ret:
+    xor     eax, eax
+@@ret:
+    add     rsp, 340h
     pop     r15
     pop     r14
     pop     r13
@@ -491,95 +576,157 @@ GenesisIdx_BuildSparseIndex PROC FRAME
     pop     rsi
     pop     rbx
     ret
-GenesisIdx_BuildSparseIndex ENDP
+GenesisIdx_BuildFromConcepts ENDP
 
-; ----------------------------------------------------------------------------
+; ==============================================================================
 ; GenesisIdx_Lookup
-; RCX = GENESIS_IDX_CTX*
-; RDX = const char* pQueryKey
-; R8  = QWORD queryKeyLen
-; R9  = DGST_ACTIVE_RECORD** ppOutRecord
-; Returns RAX = sparseIndex or -1 on miss
-; ----------------------------------------------------------------------------
+; Exact key-byte collision-guarded lookup in sparse bucket table.
+; RCX = DGST_INDEX_STATE* pState
+; RDX = const uint8_t* pKey
+; R8D = uint32_t cbKey
+; R9 = DGST_SPARSE_ENTRY** ppOutEntry (optional, may be NULL)
+; Returns: RAX = 64-bit file_offset of matched record, or -1 if not found
+; ==============================================================================
+ALIGN 16
 GenesisIdx_Lookup PROC FRAME
     push    rbx
     .pushreg rbx
     push    rsi
     .pushreg rsi
-    sub     rsp, 20h
-    .allocstack 20h
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    sub     rsp, 28h
+    .allocstack 28h
     .endprolog
 
-    mov     rbx, rcx
-    mov     rsi, rdx
-    mov     r13, r8
-    mov     r14, r9
+    test    rcx, rcx
+    jz      @@not_found
+    test    rdx, rdx
+    jz      @@not_found
+    test    r8d, r8d
+    jz      @@not_found
 
-    mov     rcx, rsi
-    mov     rdx, r13
-    call    ComputeFnv1a64
-    mov     [rsp+28h], rax
+    mov     rbx, rcx                          ; RBX = pState
+    mov     r12, rdx                          ; R12 = pKey
+    mov     r13d, r8d                         ; R13D = cbKey
+    mov     r14, r9                           ; R14 = ppOutEntry
+    mov     rsi, [rbx + DGST_INDEX_STATE.pView]
+    test    rsi, rsi
+    jz      @@not_found
+    mov     rdi, [rbx + DGST_INDEX_STATE.pBuckets]
+    test    rdi, rdi
+    jz      @@not_found
 
-    mov     rsi, [rbx].GENESIS_IDX_CTX.pSparseTable
-    xor     rdi, rdi
+    mov     rcx, r12
+    mov     edx, r13d
+    call    GenesisIdx_Fnv1a64                ; RAX = target key_hash
 
-@search_loop:
-    cmp     rdi, [rbx].GENESIS_IDX_CTX.SparseCount
-    jae     @miss
+    mov     r8d, [rbx + DGST_INDEX_STATE.capacity]
+    test    r8d, r8d
+    jz      @@not_found
+    mov     r9d, r8d
+    dec     r9d                               ; R9D = mask
 
-    mov     rax, rdi
-    imul    rax, SIZEOF DGST_SPARSE_ENTRY
-    lea     rcx, [rsi + rax]
+    mov     edx, eax
+    and     edx, r9d                          ; EDX = slot index
+    xor     r10d, r10d                        ; R10D = probe steps
 
-    mov     rdx, [rsp+28h]
-    cmp     [rcx].DGST_SPARSE_ENTRY.ConceptHash, rdx
-    jne     @next_entry
+@@probe:
+    cmp     r10d, r8d
+    jae     @@not_found
 
-    movzx   eax, [rcx].DGST_SPARSE_ENTRY.KeyLen
-    cmp     rax, r13
-    jne     @next_entry
+    mov     ecx, edx
+    imul    ecx, SIZEOF DGST_SPARSE_ENTRY
+    add     rcx, rdi                          ; RCX = &pBuckets[edx]
+    movzx   r11d, word ptr [rcx + DGST_SPARSE_ENTRY.flags]
+    cmp     r11d, 0                           ; DGST_SLOT_EMPTY
+    je      @@not_found                       ; Empty terminates probe chain
+    cmp     r11d, 2                           ; DGST_SLOT_EVICTED
+    je      @@next                            ; Skip evicted tombstone
 
-    mov     rdx, [rcx].DGST_SPARSE_ENTRY.KeyFileOffset
-    add     rdx, [rbx].GENESIS_IDX_CTX.pFileBase
-    mov     rcx, rsi
-    mov     r8, r13
-    call    KeysEqualNormalized
-    test    eax, eax
-    jnz     @matched
+    cmp     [rcx + DGST_SPARSE_ENTRY.key_hash], rax
+    jne     @@next
+    movzx   r11d, word ptr [rcx + DGST_SPARSE_ENTRY.key_len]
+    cmp     r11d, r13d
+    jne     @@next
 
-@next_entry:
-    inc     rdi
-    jmp     @search_loop
+    ; Exact byte-by-byte key verification
+    push    rax
+    push    rcx
+    push    rdx
+    push    rsi
+    push    rdi
+    mov     rdi, [rcx + DGST_SPARSE_ENTRY.file_offset]
+    add     rdi, rsi                          ; Mapped key bytes
+    mov     rsi, r12                          ; Query key bytes
+    mov     ecx, r13d
+    repe    cmpsb
+    pop     rdi
+    pop     rsi
+    pop     rdx
+    pop     rcx
+    pop     rax
+    je      @@matched
 
-@matched:
+@@next:
+    inc     edx
+    and     edx, r9d
+    inc     r10d
+    jmp     @@probe
+
+@@matched:
+    ; Increment Beaconism residency heat (saturating at 0FFFFh)
+    movzx   eax, word ptr [rcx + DGST_SPARSE_ENTRY.heat]
+    cmp     eax, 0FFFFh
+    jae     @@heat_capped
+    inc     eax
+    mov     word ptr [rcx + DGST_SPARSE_ENTRY.heat], ax
+@@heat_capped:
+
     test    r14, r14
-    jz      @return_index
-    mov     rcx, rbx
-    mov     rdx, rdi
-    call    GenesisIdx_MaterializeRecord
-    test    rax, rax
-    jz      @miss
-    mov     [r14], rax
+    jz      @@ret_offset
+    mov     [r14], rcx
 
-@return_index:
-    mov     rax, rdi
-    jmp     @done
+@@ret_offset:
+    mov     rax, [rcx + DGST_SPARSE_ENTRY.file_offset]
+    jmp     @@exit
 
-@miss:
+@@not_found:
+    test    r14, r14
+    jz      @@ret_neg1
+    mov     qword ptr [r14], 0
+@@ret_neg1:
     mov     rax, -1
-@done:
-    add     rsp, 20h
+
+@@exit:
+    add     rsp, 28h
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
 GenesisIdx_Lookup ENDP
 
-; ----------------------------------------------------------------------------
-; GenesisIdx_MaterializeRecord
-; RCX = GENESIS_IDX_CTX*
-; RDX = sparseIndex
-; Returns RAX = DGST_ACTIVE_RECORD* or 0
-; ----------------------------------------------------------------------------
+; ==============================================================================
+; GenesisIdx_MaterializeRecord (GN05-GN06 Wiring)
+; Reads the name|synopsis record at pEntry->file_offset, interns both terms
+; into genesis_core via GenesisDictIntern, links concept -> synopsis via
+; GenesisEdgeAdd, and primes associative activation via GenesisAim.
+; RCX = DGST_INDEX_STATE* pState
+; RDX = const DGST_SPARSE_ENTRY* pEntry
+; R8 = uint32_t* pOutConceptId (optional)
+; R9 = uint32_t* pOutSynopsisId (optional)
+; Returns: EAX = 1 on success, 0 on failure
+; ==============================================================================
+ALIGN 16
 GenesisIdx_MaterializeRecord PROC FRAME
     push    rbx
     .pushreg rbx
@@ -589,89 +736,118 @@ GenesisIdx_MaterializeRecord PROC FRAME
     .pushreg rdi
     push    r12
     .pushreg r12
-    sub     rsp, 20h
-    .allocstack 20h
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    push    r15
+    .pushreg r15
+    sub     rsp, 340h                         ; 32B shadow + 256B key buf + 512B syn buf + align
+    .allocstack 340h
     .endprolog
 
-    mov     rbx, rcx
-    cmp     rdx, [rbx].GENESIS_IDX_CTX.SparseCount
-    jae     @fail
+    test    rcx, rcx
+    jz      @@fail
+    test    rdx, rdx
+    jz      @@fail
 
-    mov     rsi, [rbx].GENESIS_IDX_CTX.pSparseTable
-    mov     rax, rdx
-    imul    rax, SIZEOF DGST_SPARSE_ENTRY
-    add     rsi, rax
+    mov     rbx, rcx                          ; RBX = pState
+    mov     r12, rdx                          ; R12 = pEntry
+    mov     r14, r8                           ; R14 = pOutConceptId
+    mov     r15, r9                           ; R15 = pOutSynopsisId
+    mov     rsi, [rbx + DGST_INDEX_STATE.pView]
+    test    rsi, rsi
+    jz      @@fail
 
-    mov     eax, [rsi].DGST_SPARSE_ENTRY.ActiveSlot
-    cmp     eax, DGST_INVALID_SLOT
-    je      @alloc_slot
-    cmp     eax, [rbx].GENESIS_IDX_CTX.ActiveCapacity
-    jae     @alloc_slot
+    mov     rax, [r12 + DGST_SPARSE_ENTRY.file_offset]
+    movzx   ecx, word ptr [r12 + DGST_SPARSE_ENTRY.line_len]
+    movzx   edx, word ptr [r12 + DGST_SPARSE_ENTRY.key_len]
 
-    mov     rdi, [rbx].GENESIS_IDX_CTX.pActivePool
-    mov     rax, rax
-    imul    rax, SIZEOF DGST_ACTIVE_RECORD
-    add     rdi, rax
-    mov     rcx, [rsi].DGST_SPARSE_ENTRY.RecordId
-    cmp     [rdi].DGST_ACTIVE_RECORD.RecordId, rcx
-    je      @hit_update_tick
+    ; Bounds check against mapped file size
+    mov     r8, rax
+    add     r8, rcx
+    cmp     r8, [rbx + DGST_INDEX_STATE.cbFile]
+    ja      @@fail
 
-@alloc_slot:
-    mov     r12d, [rbx].GENESIS_IDX_CTX.EvictCursor
-    lea     eax, [r12d + 1]
-    xor     edx, edx
-    div     DWORD PTR [rbx].GENESIS_IDX_CTX.ActiveCapacity
-    mov     [rbx].GENESIS_IDX_CTX.EvictCursor, edx
+    add     rsi, rax                          ; RSI = record start in mapped view
 
-    mov     rdi, [rbx].GENESIS_IDX_CTX.pActivePool
-    mov     rax, r12
-    imul    rax, SIZEOF DGST_ACTIVE_RECORD
-    add     rdi, rax
+    ; Copy null-terminated concept name into [rsp + 30h]
+    cmp     edx, 255                          ; MAX_KEY_COMPARE_LEN - 1
+    jbe     @@copy_key
+    mov     edx, 255
+@@copy_key:
+    lea     rdi, [rsp + 30h]
+    push    rsi
+    push    rcx
+    mov     ecx, edx
+    rep     movsb
+    mov     byte ptr [rdi], 0
+    pop     rcx
+    pop     rsi
 
-    mov     rax, [rdi].DGST_ACTIVE_RECORD.RecordId
-    test    rax, rax
-    jz      @populate
-    dec     rax
-    cmp     rax, [rbx].GENESIS_IDX_CTX.SparseCount
-    jae     @populate
-    imul    rax, SIZEOF DGST_SPARSE_ENTRY
-    add     rax, [rbx].GENESIS_IDX_CTX.pSparseTable
-    mov     DWORD PTR [rax].DGST_SPARSE_ENTRY.ActiveSlot, DGST_INVALID_SLOT
+    ; Intern concept key via GenesisDictIntern(const char* szToken) -> EAX = symbolId
+    push    rcx
+    push    rdx
+    lea     rcx, [rsp + 40h]                  ; +30h + 10h from 2 pushes
+    call    GenesisDictIntern
+    pop     rdx
+    pop     rcx
 
-@populate:
-    mov     rax, [rsi].DGST_SPARSE_ENTRY.RecordId
-    mov     [rdi].DGST_ACTIVE_RECORD.RecordId, rax
-    mov     rax, [rsi].DGST_SPARSE_ENTRY.ConceptHash
-    mov     [rdi].DGST_ACTIVE_RECORD.ConceptHash, rax
-    mov     rax, [rsi].DGST_SPARSE_ENTRY.KeyFileOffset
-    mov     [rdi].DGST_ACTIVE_RECORD.KeyFileOffset, rax
-    movzx   eax, [rsi].DGST_SPARSE_ENTRY.KeyLen
-    mov     [rdi].DGST_ACTIVE_RECORD.KeyLen, ax
-    mov     rax, [rsi].DGST_SPARSE_ENTRY.PayloadFileOffset
-    mov     [rdi].DGST_ACTIVE_RECORD.PayloadFileOffset, rax
-    mov     eax, [rsi].DGST_SPARSE_ENTRY.PayloadLen
-    mov     [rdi].DGST_ACTIVE_RECORD.PayloadLen, eax
-    movzx   ecx, [rsi].DGST_SPARSE_ENTRY.DomainTag
-    mov     [rdi].DGST_ACTIVE_RECORD.DomainTag, cx
-    mov     WORD PTR [rdi].DGST_ACTIVE_RECORD.SalienceU16, 8000h
-    mov     WORD PTR [rdi].DGST_ACTIVE_RECORD.ProcFlags, 0
-    mov     rax, [rbx].GENESIS_IDX_CTX.CurrentRevision
-    mov     [rdi].DGST_ACTIVE_RECORD.PersistRevision, rax
-    mov     [rsi].DGST_SPARSE_ENTRY.ActiveSlot, r12d
+    mov     r13d, eax                         ; R13D = conceptSymbolId
+    test    r14, r14
+    jz      @@check_synopsis
+    mov     [r14], r13d
 
-@hit_update_tick:
-    rdtsc
-    shl     rdx, 32
-    or      rax, rdx
-    mov     [rdi].DGST_ACTIVE_RECORD.TransientTick, rax
+@@check_synopsis:
+    ; Check if record contains '|synopsis' after key_len
+    mov     eax, edx
+    inc     eax                               ; Skip '|'
+    cmp     eax, ecx
+    jae     @@aim_only                        ; No synopsis payload; prime concept only
 
-    mov     rax, rdi
-    jmp     @done
+    sub     ecx, eax                          ; ECX = synopsis byte length
+    cmp     ecx, 511                          ; MAX_SYNOPSIS_LEN - 1
+    jbe     @@copy_syn
+    mov     ecx, 511
+@@copy_syn:
+    add     rsi, rax                          ; RSI = synopsis start
+    lea     rdi, [rsp + 130h]
+    rep     movsb
+    mov     byte ptr [rdi], 0
 
-@fail:
+    ; Intern synopsis via GenesisDictIntern
+    lea     rcx, [rsp + 130h]
+    call    GenesisDictIntern
+    mov     edi, eax                          ; EDI = synopsisSymbolId
+
+    test    r15, r15
+    jz      @@add_edge
+    mov     [r15], edi
+
+@@add_edge:
+    ; GenesisEdgeAdd(uint32_t srcId, uint32_t dstId, uint32_t weightQ16)
+    mov     ecx, r13d
+    mov     edx, edi
+    mov     r8d, 00010000h                    ; 1.0 in Q16.16 fixed point
+    call    GenesisEdgeAdd
+
+@@aim_only:
+    ; GenesisAim(uint32_t targetSymbolId, uint32_t impulseQ16)
+    mov     ecx, r13d
+    mov     edx, 00010000h
+    call    GenesisAim
+
+    mov     eax, 1
+    jmp     @@exit
+
+@@fail:
     xor     eax, eax
-@done:
-    add     rsp, 20h
+
+@@exit:
+    add     rsp, 340h
+    pop     r15
+    pop     r14
+    pop     r13
     pop     r12
     pop     rdi
     pop     rsi
@@ -679,12 +855,15 @@ GenesisIdx_MaterializeRecord PROC FRAME
     ret
 GenesisIdx_MaterializeRecord ENDP
 
-; ----------------------------------------------------------------------------
+; ==============================================================================
 ; GenesisIdx_ReadKey
-; RCX = DGST_ACTIVE_RECORD*, RDX = GENESIS_IDX_CTX*,
-; R8 = BYTE* pOutBuffer, R9 = DWORD outBufferCap
+; RCX = DGST_ACTIVE_RECORD* pActiveRecord
+; RDX = GENESIS_IDX_CTX* pCtx
+; R8 = BYTE* pOutBuffer
+; R9 = DWORD outBufferCap
 ; Returns EAX = bytes copied or 0 on error
-; ----------------------------------------------------------------------------
+; ==============================================================================
+ALIGN 16
 GenesisIdx_ReadKey PROC FRAME
     push    rbx
     .pushreg rbx
@@ -692,21 +871,24 @@ GenesisIdx_ReadKey PROC FRAME
     .allocstack 20h
     .endprolog
 
-    mov     rbx, rdx
-    mov     rax, [rcx].DGST_ACTIVE_RECORD.KeyFileOffset
-    movzx   edx, word ptr [rcx].DGST_ACTIVE_RECORD.KeyLen
+    mov     rbx, rdx                      ; RBX = GENESIS_IDX_CTX*
+    mov     rax, [rcx + 0]                ; DGST_ACTIVE_RECORD.RecordId (placeholder offset)
+    ; NOTE: DGST_ACTIVE_RECORD layout must match genesis_sparse_indexer's struct
+    ; For now, key offset at +0, key len at +8
+    mov     rax, [rcx]
+    movzx   edx, word ptr [rcx + 8]
 
     lea     rcx, [rax + rdx]
-    cmp     rcx, [rbx].GENESIS_IDX_CTX.FileSize
+    cmp     rcx, [rbx + 24]               ; FileSize at offset 24 in GENESIS_IDX_CTX
     ja      @fail
     test    edx, edx
     jz      @fail
     cmp     edx, r9d
     jae     @fail
 
-    mov     rcx, [rbx].GENESIS_IDX_CTX.pFileBase
+    mov     rcx, [rbx + 16]               ; pFileBase at offset 16
     add     rcx, rax
-    mov     rax, r8
+    mov     rax, r8                       ; RAX = dest ptr
     mov     ecx, edx
     rep     movsb
     mov     BYTE PTR [r8 + rdx], 0
@@ -722,12 +904,15 @@ GenesisIdx_ReadKey PROC FRAME
     ret
 GenesisIdx_ReadKey ENDP
 
-; ----------------------------------------------------------------------------
+; ==============================================================================
 ; GenesisIdx_ReadPayload
-; RCX = DGST_ACTIVE_RECORD*, RDX = GENESIS_IDX_CTX*,
-; R8 = BYTE* pOutBuffer, R9 = DWORD outBufferCap
+; RCX = DGST_ACTIVE_RECORD* pActiveRecord
+; RDX = GENESIS_IDX_CTX* pCtx
+; R8 = BYTE* pOutBuffer
+; R9 = DWORD outBufferCap
 ; Returns EAX = bytes copied or 0 on error
-; ----------------------------------------------------------------------------
+; ==============================================================================
+ALIGN 16
 GenesisIdx_ReadPayload PROC FRAME
     push    rbx
     .pushreg rbx
@@ -735,19 +920,19 @@ GenesisIdx_ReadPayload PROC FRAME
     .allocstack 20h
     .endprolog
 
-    mov     rbx, rdx
-    mov     rax, [rcx].DGST_ACTIVE_RECORD.PayloadFileOffset
-    movzx   edx, word ptr [rcx].DGST_ACTIVE_RECORD.PayloadLen
+    mov     rbx, rdx                      ; RBX = GENESIS_IDX_CTX*
+    mov     rax, [rcx]                    ; PayloadFileOffset
+    movzx   edx, word ptr [rcx + 8]       ; PayloadLen
 
     lea     rcx, [rax + rdx]
-    cmp     rcx, [rbx].GENESIS_IDX_CTX.FileSize
+    cmp     rcx, [rbx + 24]               ; FileSize
     ja      @fail
     cmp     edx, r9d
     jae     @fail
 
-    mov     rcx, [rbx].GENESIS_IDX_CTX.pFileBase
+    mov     rcx, [rbx + 16]               ; pFileBase
     add     rcx, rax
-    mov     rax, r8
+    mov     rax, r8                       ; RAX = dest ptr
     mov     ecx, edx
     rep     movsb
 
@@ -761,5 +946,86 @@ GenesisIdx_ReadPayload PROC FRAME
     pop     rbx
     ret
 GenesisIdx_ReadPayload ENDP
+
+; ==============================================================================
+; GenesisIdx_EvictBeaconStep
+; Advances Beaconism clock-hand eviction cursor across sparse buckets.
+; RCX = DGST_INDEX_STATE* pState
+; EDX = uint32_t sweepBudget
+; Returns: EAX = number of buckets evicted in this pass
+; ==============================================================================
+ALIGN 16
+GenesisIdx_EvictBeaconStep PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+
+    test    rcx, rcx
+    jz      @@zero
+    test    edx, edx
+    jz      @@zero
+
+    mov     rbx, rcx                      ; RBX = pState
+    mov     r8, [rbx + DGST_INDEX_STATE.pBuckets]
+    test    r8, r8
+    jz      @@zero
+
+    mov     r9d, [rbx + DGST_INDEX_STATE.capacity]
+    test    r9d, r9d
+    jz      @@zero
+
+    mov     r10d, [rbx + DGST_INDEX_STATE.evict_cursor]
+    xor     eax, eax                      ; EAX = evicted count
+
+@@sweep:
+    cmp     r10d, r9d
+    jb      @@idx_ok
+    xor     r10d, r10d
+    inc     qword ptr [rbx + DGST_INDEX_STATE.epoch]
+
+@@idx_ok:
+    mov     r11d, r10d
+    imul    r11, SIZEOF DGST_SPARSE_ENTRY
+    add     r11, r8
+    cmp     word ptr [r11 + DGST_SPARSE_ENTRY.flags], 1   ; DGST_SLOT_ACTIVE
+    jne     @@advance
+
+    movzx   r12d, word ptr [r11 + DGST_SPARSE_ENTRY.heat]
+    test    r12d, r12d
+    jz      @@do_evict
+
+    dec     r12d
+    mov     word ptr [r11 + DGST_SPARSE_ENTRY.heat], r12w
+    jmp     @@advance
+
+@@do_evict:
+    mov     word ptr [r11 + DGST_SPARSE_ENTRY.flags], 2   ; DGST_SLOT_EVICTED
+    inc     eax
+
+    mov     r12d, [rbx + DGST_INDEX_STATE.count]
+    test    r12d, r12d
+    jz      @@advance
+    dec     r12d
+    mov     [rbx + DGST_INDEX_STATE.count], r12d
+
+@@advance:
+    inc     r10d
+    dec     edx
+    jnz     @@sweep
+
+    mov     [rbx + DGST_INDEX_STATE.evict_cursor], r10d
+
+    add     rsp, 20h
+    pop     rbx
+    ret
+
+@@zero:
+    xor     eax, eax
+    add     rsp, 20h
+    pop     rbx
+    ret
+GenesisIdx_EvictBeaconStep ENDP
 
 END

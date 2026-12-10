@@ -51,6 +51,27 @@ g_SymbolCount                       dd 0
 g_RelocTable                        RELOC_ENTRY MAX_RELOCATIONS dup(<0, 0, 0>)
 g_RelocCount                        dd 0
 
+; ==============================================================================
+; B17.07: Cross-object relocation support buffers
+; ==============================================================================
+; Scratch code buffer for per-object assembly (reused for each object)
+g_LinkScratchCode                   db 65536 dup(0)
+
+; Per-object saved data (16 objects max)
+g_ObjCodeSize                       dq MAX_OBJ_MODULES dup(0)       ; code size per object
+g_ObjBaseOffset                     dq MAX_OBJ_MODULES dup(0)       ; merged-buffer base offset per object
+g_ObjSymbolCount                    dd MAX_OBJ_MODULES dup(0)       ; symbol count per object
+g_ObjRelocCount                     dd MAX_OBJ_MODULES dup(0)       ; relocation count per object
+g_ObjSymbolTable                    SYM_ENTRY (MAX_OBJ_MODULES * MAX_SYMBOLS) dup(<0, 0, 0>)  ; 16*64=1024 entries
+g_ObjRelocTable                     RELOC_ENTRY (MAX_OBJ_MODULES * MAX_RELOCATIONS) dup(<0, 0, 0>)  ; 16*64=1024 entries
+
+; Global merged symbol table (all objects' defined symbols)
+g_GlobalSymbolCount                 dd 0
+g_GlobalSymbolTable                 SYM_ENTRY (MAX_OBJ_MODULES * MAX_SYMBOLS) dup(<0, 0, 0>)  ; 1024 entries
+
+; Merged code buffer for linker output (64 KiB)
+g_LinkMergedCode                    db 65536 dup(0)
+
 .code
 
 ; ==============================================================================
@@ -664,9 +685,9 @@ RawrCoff_BuildMinimalObject proc frame
     mov rdi, r12                ; rdi = COFF buffer base (r12 preserved it across rep stosb)
     mov word ptr [rdi + 0], IMAGE_FILE_MACHINE_AMD64
     mov word ptr [rdi + 2], 1
-    lea eax, [r9d + 60]
-    mov dword ptr [rdi + 8], eax
-    mov dword ptr [rdi + 12], 0
+    xor eax, eax
+    mov dword ptr [rdi + 8], eax        ; PointerToSymbolTable = 0 (no symbol table)
+    mov dword ptr [rdi + 12], eax       ; NumberOfSymbols = 0
 
     mov dword ptr [rdi + 20], 7865742Eh
     mov byte ptr [rdi + 24], 74h
@@ -679,8 +700,7 @@ RawrCoff_BuildMinimalObject proc frame
     mov rcx, r9
     rep movsb
 
-    mov dword ptr [rdi], 4
-    lea rax, [r9 + 64]
+    lea rax, [r9 + 60]
     jmp @@coff_exit
 
 @@coff_fail:
@@ -799,90 +819,306 @@ RawrPe_BuildExe64 endp
 ; ==============================================================================
 public RawrNativeLinkMultiObjectToPe64
 RawrNativeLinkMultiObjectToPe64 proc frame
-    push rbx
+    push    rbx
     .pushreg rbx
-    push rsi
+    push    rsi
     .pushreg rsi
-    push rdi
+    push    rdi
     .pushreg rdi
-    push r12
+    push    r12
     .pushreg r12
-    push r13
+    push    r13
     .pushreg r13
-    push r14
+    push    r14
     .pushreg r14
-    sub rsp, 4160
+    push    r15
+    .pushreg r15
+    sub     rsp, 4160                     ; 7 pushes + alignment: (8-56-4160) mod 16 = 0 before CALL
     .allocstack 4160
     .endprolog
 
-    test rcx, rcx
-    jz @@link_fail
-    test rdx, rdx
-    jz @@link_fail
-    test r8d, r8d
-    jz @@link_fail
-    cmp r8d, MAX_OBJ_MODULES
-    ja @@link_fail
-    test r9, r9
-    jz @@link_fail
+    ; ---- Validate inputs ----------------------------------------------------
+    test    rcx, rcx
+    jz      @@link_fail
+    test    rdx, rdx
+    jz      @@link_fail
+    test    r8d, r8d
+    jz      @@link_fail
+    cmp     r8d, MAX_OBJ_MODULES
+    ja      @@link_fail
+    test    r9, r9
+    jz      @@link_fail
 
-    mov rbx, rcx
-    mov rsi, rdx
-    mov r12d, r8d
-    mov r13, r9
-    mov r14, qword ptr [rsp + 4208 + 40]
+    ; Save ABI parameters
+    mov     r12, rcx                    ; r12 = source text pointer array
+    mov     r13, rdx                    ; r13 = source text length array
+    mov     r14d, r8d                   ; r14d = object count
+    mov     r15, r9                     ; r15 = dst PE buffer
 
-    xor eax, eax
-    xor edx, edx
+    ; ---- Phase 1: Assemble each object and save symbol/relocation tables ----
+    xor     rbx, rbx                    ; rbx = object index
+    xor     rsi, rsi                    ; rsi = merged base offset
+@@assemble_loop:
+    cmp     rbx, r14
+    jae     @@build_global_table
+
+    mov     rax, qword ptr [r12 + rbx*8]
+    mov     rcx, rax                    ; RCX = source text
+    mov     rdx, qword ptr [r13 + rbx*8]  ; RDX = source text length
+    lea     r8, g_LinkScratchCode       ; R8 = scratch code buffer
+    mov     r9, 65536                   ; R9 = scratch capacity
+    call    RawrNativeAssembleSourceBuffer
+    test    rax, rax
+    jle     @@link_fail
+
+    lea     r11, g_ObjCodeSize
+    mov     qword ptr [r11 + rbx*8], rax    ; save code size
+    lea     r11, g_ObjBaseOffset
+    mov     qword ptr [r11 + rbx*8], rsi  ; save base offset
+    add     rsi, rax                              ; advance merged base offset
+
+    lea     r11, g_SymbolCount
+    mov     eax, dword ptr [r11]
+    lea     r11, g_ObjSymbolCount
+    mov     dword ptr [r11 + rbx*4], eax   ; save symbol count
+
+    mov     rax, rbx
+    imul    rax, 1024
+    lea     rsi, g_SymbolTable
+    lea     r11, g_ObjSymbolTable
+    lea     rdi, [r11 + rax]
+    mov     rcx, 1024
+    rep     movsb                             ; copy symbol table
+
+    mov     eax, dword ptr [g_RelocCount]
+    lea     r11, g_ObjRelocCount
+    mov     dword ptr [r11 + rbx*4], eax    ; save relocation count
+
+    mov     rax, rbx
+    imul    rax, 1024
+    lea     rsi, g_RelocTable
+    lea     r11, g_ObjRelocTable
+    lea     rdi, [r11 + rax]
+    mov     rcx, 1024
+    rep     movsb                             ; copy relocation table
+
+    inc     rbx
+    jmp     @@assemble_loop
+
+    ; ---- Phase 2: Build global symbol table from all defined symbols --------
+@@build_global_table:
+    xor     rbx, rbx                    ; rbx = object index
+    xor     rsi, rsi                    ; rsi = global symbol count
+@@global_scan_obj:
+    cmp     rbx, r14
+    jae     @@apply_relocations
+
+    lea     r11, g_ObjSymbolCount
+    mov     eax, dword ptr [r11 + rbx*4]
+    test    eax, eax
+    jz      @@global_next_obj
+    mov     r13d, eax                   ; r13d = symbol count for this object
+
+    mov     rax, rbx
+    imul    rax, 1024
+    lea     r11, g_ObjSymbolTable
+    lea     r12, [r11 + rax]            ; r12 = this object's symbol table base
+
+    xor     rdi, rdi                    ; rdi = symbol index within object
+@@global_scan_sym:
+    cmp     rdi, r13
+    jae     @@global_next_obj
+
+    mov     rax, rdi
+    imul    rax, 16
+    add     rax, r12                    ; rax = &this symbol entry
+    cmp     dword ptr [rax + 8], 1      ; SYM_ENTRY.Defined (offset 8)
+    jne     @@global_sym_skip
+
+    ; Get symbol hash into rcx
+    mov     rcx, qword ptr [rax]        ; SYM_ENTRY.NameHash (offset 0)
+    mov     r8d, dword ptr [rax + 8]    ; r8d = symbol's CodeOffset within object
+
+    ; Check for duplicate in global table
+    xor     r9, r9                      ; r9 = global scan index
+    mov     r10d, dword ptr [g_GlobalSymbolCount]
+@@global_dup_scan:
+    cmp     r9, r10
+    jae     @@global_dup_add
+    lea     r11, g_GlobalSymbolTable
+    mov     rax, r9
+    imul    rax, 16
+    add     rax, r11
+    cmp     qword ptr [rax], rcx
+    je      @@global_dup_fail
+    inc     r9
+    jmp     @@global_dup_scan
+
+@@global_dup_fail:
+    jmp     @@link_fail
+
+@@global_dup_add:
+    ; Add to global table: NameHash + (objBase + CodeOffset)
+    lea     r11, g_GlobalSymbolTable
+    mov     rax, rsi
+    imul    rax, 16
+    add     rax, r11
+    mov     qword ptr [rax], rcx        ; NameHash
+    lea     r11, g_ObjBaseOffset
+    mov     rcx, qword ptr [r11 + rbx*8]
+    add     rcx, r8                     ; rcx = objBase + CodeOffset
+    mov     dword ptr [rax + 8], ecx    ; CodeOffset
+    mov     dword ptr [rax + 12], 1     ; Defined
+    inc     rsi                         ; increment global symbol count
+
+@@global_sym_skip:
+    inc     rdi
+    jmp     @@global_scan_sym
+
+@@global_next_obj:
+    inc     rbx
+    jmp     @@global_scan_obj
+
+    ; ---- Phase 3: Apply all relocations using global symbol table -----------
+@@apply_relocations:
+    xor     rbx, rbx                    ; rbx = object index
+@@reloc_scan_obj:
+    cmp     rbx, r14
+    jae     @@merge_code
+
+    lea     r11, g_ObjRelocCount
+    mov     eax, dword ptr [r11 + rbx*4]
+    test    eax, eax
+    jz      @@reloc_next_obj
+    mov     r13d, eax                   ; r13d = relocation count for this object
+
+    mov     rax, rbx
+    imul    rax, 1024
+    lea     r11, g_ObjRelocTable
+    lea     r12, [r11 + rax]            ; r12 = this object's relocation table base
+
+    xor     rdi, rdi                    ; rdi = relocation index within object
+@@reloc_scan_rel:
+    cmp     rdi, r13
+    jae     @@reloc_next_obj
+
+    mov     rax, rdi
+    imul    rax, 16
+    add     rax, r12                    ; rax = &this relocation entry
+
+    ; Get symbol hash from relocation entry (offset 0)
+    mov     rcx, qword ptr [rax]
+
+    ; Look up symbol in global table
+    xor     r9, r9                      ; r9 = global scan index
+    mov     r10d, dword ptr [g_GlobalSymbolCount]
+@@reloc_lookup_scan:
+    cmp     r9, r10
+    jae     @@reloc_lookup_fail
+    lea     r11, g_GlobalSymbolTable
+    mov     rax, r9
+    imul    rax, 16
+    add     rax, r11
+    cmp     qword ptr [rax], rcx
+    je      @@reloc_lookup_found
+    inc     r9
+    jmp     @@reloc_lookup_scan
+
+@@reloc_lookup_found:
+    ; rax = &global symbol entry
+    ; Get target address = global symbol CodeOffset (offset 8)
+    mov     r8d, dword ptr [rax + 8]    ; r8d = target address in merged buffer
+
+    ; Get next instruction address = objBase + relocation.NextInstrOffset (offset 8 in RELOC_ENTRY)
+    ; rax was reused for global table lookup. Recompute relocation entry address.
+    mov     rax, rdi
+    imul    rax, 16
+    add     rax, r12                    ; rax = &this relocation entry again
+    mov     r9d, dword ptr [rax + 8]    ; r9d = NextInstrOffset (offset 8)
+    lea     r11, g_ObjBaseOffset
+    mov     rax, qword ptr [r11 + rbx*8]
+    add     r9d, eax                    ; r9d = next instruction address in merged buffer
+
+    ; Compute rel32 = target - nextInstr
+    mov     eax, r8d
+    sub     eax, r9d                    ; eax = rel32 displacement
+
+    ; Get patch offset from relocation entry (offset 4)
+    mov     rax, rdi
+    imul    rax, 16
+    add     rax, r12
+    mov     r9d, dword ptr [rax + 4]    ; r9d = PatchOffset (offset 4)
+
+    ; Write rel32 to scratch code at patch offset
+    lea     r11, g_LinkScratchCode
+    mov     dword ptr [r11 + r9], eax
+
+    inc     rdi
+    jmp     @@reloc_scan_rel
+
+@@reloc_lookup_fail:
+    jmp     @@link_fail                 ; unresolved symbol reference
+
+@@reloc_next_obj:
+    inc     rbx
+    jmp     @@reloc_scan_obj
+
+    ; ---- Phase 4: Merge relocated code into g_LinkMergedCode ----------------
+@@merge_code:
+    xor     rbx, rbx                    ; rbx = object index
 @@merge_loop:
-    cmp eax, r12d
-    jae @@emit_pe
-    mov r8, qword ptr [rbx + rax*8]
-    mov r9, qword ptr [rsi + rax*8]
-    test r8, r8
-    jz @@link_fail
-    lea rcx, [rdx + r9]
-    cmp rcx, 4096
-    ja @@link_fail
-    push rsi
-    push rdi
-    mov rsi, r8
-    lea rdi, [rsp + 48 + rdx]
-    mov rcx, r9
-    rep movsb
-    pop rdi
-    pop rsi
-    add rdx, r9
-    inc eax
-    jmp @@merge_loop
+    cmp     rbx, r14
+    jae     @@build_pe
 
-@@emit_pe:
-    xor eax, eax
-    xor r9, r9
+    lea     r11, g_ObjCodeSize
+    mov     rax, qword ptr [r11 + rbx*8]
+    test    rax, rax
+    jz      @@merge_next_obj
+
+    mov     rcx, rax                    ; rcx = byte count to copy
+    lea     rsi, g_LinkScratchCode      ; rsi = source
+    lea     r11, g_ObjBaseOffset
+    mov     rax, qword ptr [r11 + rbx*8]
+    lea     r11, g_LinkMergedCode
+    lea     rdi, [r11 + rax]
+    rep     movsb
+
+@@merge_next_obj:
+    inc     rbx
+    jmp     @@merge_loop
+
+    ; ---- Phase 5: Build PE32+ from merged code ------------------------------
+@@build_pe:
+    ; Compute total merged code size
+    xor     rax, rax
+    xor     rdx, rdx
 @@sum_loop:
-    cmp eax, r12d
-    jae @@call_pe
-    add r9, qword ptr [rsi + rax*8]
-    inc eax
-    jmp @@sum_loop
+    cmp     rax, r14
+    jae     @@call_pe
+    lea     r11, g_ObjCodeSize
+    add     rdx, qword ptr [r11 + rax*8]
+    inc     rax
+    jmp     @@sum_loop
 
 @@call_pe:
-    mov rcx, r13
-    mov rdx, r14
-    lea r8, [rsp + 32]
-    call RawrPe_BuildExe64
+    mov     rcx, r15                    ; RCX = dst PE buffer
+    mov     rdx, qword ptr [rsp + 4232] ; RDX = dst PE capacity (5th arg on stack: X=4168 + 64 for 7 pushes + return addr)
+    lea     r8, g_LinkMergedCode        ; R8 = merged code buffer
+    mov     r9, rdx                     ; R9 = total merged code size
+    call    RawrPe_BuildExe64
     jmp @@link_done
 
 @@link_fail:
-    xor eax, eax
+    xor     eax, eax
 @@link_done:
-    add rsp, 4160
-    pop r14
-    pop r13
-    pop r12
-    pop rdi
-    pop rsi
-    pop rbx
+    add     rsp, 4160
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
     ret
 RawrNativeLinkMultiObjectToPe64 endp
 
