@@ -1,0 +1,33 @@
+{
+  "endpoint": "http://127.0.0.1:11434",
+  "failed": 1,
+  "models": [
+    {
+      "capabilities": [
+        "tools",
+        "thinking",
+        "completion"
+      ],
+      "e2e_tps": 0.0,
+      "error": "WinHttpQueryDataAvailable failed (12019)",
+      "eval_tokens": 0,
+      "family": "deepseek4",
+      "gen_ms": 0.0,
+      "load_ms": 0.0,
+      "model": "bluehawana/deepseek-v4-flash:iq2_m-ctx128k",
+      "parameters": "284.3B",
+      "prompt_tokens": 0,
+      "quantization": "IQ3_XXS",
+      "source": "local",
+      "status": "FAIL",
+      "tools_capability": true,
+      "tps": 0.0,
+      "ttft_ms": 66603.9542,
+      "wall_ms": 79875.4009
+    }
+  ],
+  "num_predict": 128,
+  "ok": 0,
+  "prompt": "Write a short paragraph about compilers.",
+  "schema": "rawr.bench.ollama.v1"
+}

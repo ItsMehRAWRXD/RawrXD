@@ -82,6 +82,32 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                 ide->onSize(static_cast<int>(LOWORD(lParam)), static_cast<int>(HIWORD(lParam)));
             }
             return 0;
+        case WM_LBUTTONDOWN:
+            if (ide && ide->m_outputPanelVisible && !ide->m_terminalPanes.empty() &&
+                std::abs(static_cast<int>(HIWORD(lParam)) - ide->m_splitterY) <= 8) {
+                ide->m_splitterDragging = true;
+                SetCapture(hwnd);
+                return 0;
+            }
+            break;
+        case WM_MOUSEMOVE:
+            if (ide && ide->m_splitterDragging) {
+                const int y = static_cast<int>(HIWORD(lParam));
+                RECT rc{}; GetClientRect(hwnd, &rc);
+                const int minHeight = 120;
+                const int maxHeight = (std::max)(minHeight, static_cast<int>(rc.bottom) - 180);
+                ide->m_terminalHeight = (std::clamp)(static_cast<int>(rc.bottom) - y, minHeight, maxHeight);
+                ide->onSize(rc.right, rc.bottom);
+                return 0;
+            }
+            break;
+        case WM_LBUTTONUP:
+            if (ide && ide->m_splitterDragging) {
+                ide->m_splitterDragging = false;
+                ReleaseCapture();
+                return 0;
+            }
+            break;
         case WM_COMMAND:
             if (ide) {
                 ide->onCommand(hwnd, static_cast<int>(LOWORD(wParam)),
@@ -466,6 +492,7 @@ void Win32IDE::onSize(int width, int height)
     const int bottomHeight = std::min(desiredBottom, std::max(0, availableHeight - 100));
     const int workHeight = std::max(0, availableHeight - bottomHeight);
     const int bottomTop = contentTop + workHeight;
+    m_splitterY = bottomTop;
 
     if (m_hwndActivityBar) {
         MoveWindow(m_hwndActivityBar, 0, contentTop, activityWidth, workHeight, TRUE);

@@ -1,0 +1,6 @@
+{
+  "schema": "rawrxd.ide.extension.cert/1",
+  "binary": "RawrXD-Win32IDE-Native.exe",
+  "result": "FAIL",
+  "exit_code": 1
+}

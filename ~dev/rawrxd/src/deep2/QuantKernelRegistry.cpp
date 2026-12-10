@@ -787,8 +787,11 @@ static void gemv_q4_k_scalar(
     float*        RESTRICT y,
     size_t rows, size_t cols
 ) {
-    if (cols % 256 != 0) {
-        // Fallback: FP32 dequant·x (non-ggml-mul_mat shapes)
+    {
+        // Correctness-first path. The Q8_K integer dot implementation is
+        // retained below for reference, but this production runner uses the
+        // direct GGML-layout decode until an independent Q2_K parity receipt
+        // covers every row and block boundary.
         const block_q4_K* blocks = reinterpret_cast<const block_q4_K*>(w);
         size_t blocksPerRow = (cols + 255) / 256;
         for (size_t r = 0; r < rows; ++r) {
@@ -1187,7 +1190,7 @@ static void gemv_q5_0_scalar(
                 int qhIdx = (int)(i / 8);
                 int qhShift = (int)(i % 8);
                 uint8_t high1 = (blk.qh[qhIdx] >> qhShift) & 0x01;
-                float q = q_low + (float)(high1 << 4);
+                float q = q_low + (float)(high1 << 4) - 16.0f;
                 acc += d * q * x[base + i];
             }
         }
@@ -1836,7 +1839,7 @@ static void dequant_q5_0(const uint8_t* src, float* dst, size_t n) {
             int qhIdx = i / 8;
             int qhShift = i % 8;
             uint8_t high1 = (blocks[b].qh[qhIdx] >> qhShift) & 0x01;
-            float q = q_low + (float)(high1 << 4);
+            float q = q_low + (float)(high1 << 4) - 16.0f;
             dst[idx] = d * q;
         }
     }
@@ -1923,7 +1926,8 @@ static void gemv_q2_k_scalar(
         return;
     }
 
-    // Hot path: match llama.cpp CPU mul_mat(Q2_K, Q8_K)
+    // Reference-only hot path: match llama.cpp CPU mul_mat(Q2_K, Q8_K).
+    // Kept unreachable until its independent parity gate is closed.
     const size_t blocksPerRowExact = cols / 256;
     std::vector<block_q8_K> xQ8(blocksPerRowExact);
     quantize_row_q8_K(x, xQ8.data(), cols);

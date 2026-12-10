@@ -59,6 +59,15 @@ struct pe_builder {
   pe_section_t sections[PE_MAX_SECTIONS];
   int num_sections;
 
+  /* Data directory overrides. Index 0 = export, 1 = import, 2 = resource,
+   * 3 = exception, 4 = certificate, 5 = base relocation, 6 = debug,
+   * 9 = TLS, 12 = IAT. */
+  uint32_t dir_rva[PE_NUM_DATA_DIRS];
+  uint32_t dir_size[PE_NUM_DATA_DIRS];
+
+  int is_dll;
+  int deterministic;
+
   uint32_t size_of_headers;  /* file-aligned headers size */
   uint32_t size_of_image;    /* section-aligned total image size */
   uint32_t timestamp;
@@ -105,6 +114,47 @@ void pe_builder_set_image_base(pe_builder_t *pb, uint64_t base)   { if (pb) pb->
 void pe_builder_set_subsystem(pe_builder_t *pb, uint16_t subsys)  { if (pb) pb->subsystem = subsys; }
 void pe_builder_set_stack(pe_builder_t *pb, uint64_t r, uint64_t c) { if (pb) { pb->stack_reserve=r; pb->stack_commit=c; } }
 void pe_builder_set_heap(pe_builder_t *pb, uint64_t r, uint64_t c)  { if (pb) { pb->heap_reserve=r; pb->heap_commit=c; } }
+void pe_builder_set_dll(pe_builder_t *pb, int is_dll)             { if (pb) pb->is_dll = is_dll; }
+void pe_builder_set_deterministic(pe_builder_t *pb, int enable)    { if (pb) pb->deterministic = enable ? 1 : 0; }
+void pe_builder_set_timestamp(pe_builder_t *pb, uint32_t timestamp) { if (pb) pb->timestamp = timestamp; }
+
+/*--------------------------------------------------------------------------
+ * Data directory overrides.
+ *
+ * Every RVA written here is image-relative. Writing a section-relative
+ * offset here is the classic PE defect that makes the loader fail with
+ * STATUS_DLL_NOT_FOUND.
+ *------------------------------------------------------------------------*/
+static void set_dir(pe_builder_t *pb, int index, uint32_t rva, uint32_t size) {
+  if (!pb || index < 0 || index >= PE_NUM_DATA_DIRS) return;
+  pb->dir_rva[index] = rva;
+  pb->dir_size[index] = size;
+}
+
+void pe_builder_set_export_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 0, rva, size);
+}
+void pe_builder_set_import_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 1, rva, size);
+}
+void pe_builder_set_iat_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 12, rva, size);
+}
+void pe_builder_set_reloc_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 5, rva, size);
+}
+void pe_builder_set_tls_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 9, rva, size);
+}
+void pe_builder_set_resource_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 2, rva, size);
+}
+void pe_builder_set_debug_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 6, rva, size);
+}
+void pe_builder_set_bound_import_dir(pe_builder_t *pb, uint32_t rva, uint32_t size) {
+  set_dir(pb, 11, rva, size);
+}
 
 /*--------------------------------------------------------------------------
  * Add a section manually.
@@ -242,7 +292,7 @@ int pe_builder_write(pe_builder_t *pb, const char *out_path) {
   w32(image + pe_off + 12, 0);
   w16(image + pe_off + 16, PE_OPTIONAL_HDR_SIZE);
   /* Characteristics: EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE */
-  w16(image + pe_off + 18, 0x0022);
+  w16(image + pe_off + 18, pb->is_dll ? 0x2022 : 0x0022);
   pe_off += 20;
 
   /*---- Optional Header PE32+ (240 bytes) ----
@@ -338,7 +388,19 @@ int pe_builder_write(pe_builder_t *pb, const char *out_path) {
   w32(opt + 60, pb->size_of_headers);
   w32(opt + 64, 0);   /* CheckSum */
   w16(opt + 68, pb->subsystem);
-  w16(opt + 70, PE_DLL_DYNAMIC_BASE | PE_DLL_NX_COMPAT | PE_DLL_HIGH_ENTROPY_VA | PE_DLL_TERMINAL_SERVER);
+  /* DYNAMIC_BASE is only valid when the image can actually be rebased.
+   *
+   * An executable without a relocation table is simply loaded at its
+   * preferred base, so the flag is harmless there. A DLL is different:
+   * the loader always places a DLL at a base of its choosing, so an image
+   * that advertises dynamic base without a relocation table is rejected
+   * with ERROR_BAD_EXE_FORMAT. The flag is therefore only set when a
+   * relocation directory is present. */
+  {
+    uint16_t dll_chars = PE_DLL_NX_COMPAT | PE_DLL_HIGH_ENTROPY_VA | PE_DLL_TERMINAL_SERVER;
+    if (pb->dir_rva[5] != 0) dll_chars |= PE_DLL_DYNAMIC_BASE;
+    w16(opt + 70, dll_chars);
+  }
   w64(opt + 72, pb->stack_reserve);
   w64(opt + 80, pb->stack_commit);
   w64(opt + 88, pb->heap_reserve);
@@ -346,13 +408,26 @@ int pe_builder_write(pe_builder_t *pb, const char *out_path) {
   w32(opt + 104, 0);  /* LoaderFlags */
   w32(opt + 108, PE_NUM_DATA_DIRS);
 
-  /* Data directories (112..239) - all zero for minimal exe */
-  /* Exception table (.pdata) - if present */
-  for (int i = 0; i < pb->num_sections; i++) {
-    if (strcmp(pb->sections[i].name, ".pdata") == 0) {
-      w32(opt + 112 + 3*8 + 0, pb->sections[i].rva);       /* Exception RVA */
-      w32(opt + 112 + 3*8 + 4, pb->sections[i].virtual_size); /* Exception Size */
-      break;
+  /*---- Data directories ----
+   *
+   * The import, IAT, relocation, TLS, resource and debug entries are
+   * supplied by the caller through the pe_builder_set_*_dir helpers.
+   * The exception table (.pdata) is derived from the section list when
+   * the caller has not set it explicitly.
+   */
+  for (int i = 0; i < PE_NUM_DATA_DIRS; i++) {
+    w32(opt + 112 + i * 8 + 0, pb->dir_rva[i]);
+    w32(opt + 112 + i * 8 + 4, pb->dir_size[i]);
+  }
+
+  /* Exception table (.pdata) - if present and not already set. */
+  if (pb->dir_rva[3] == 0) {
+    for (int i = 0; i < pb->num_sections; i++) {
+      if (strcmp(pb->sections[i].name, ".pdata") == 0) {
+        w32(opt + 112 + 3 * 8 + 0, pb->sections[i].rva);
+        w32(opt + 112 + 3 * 8 + 4, pb->sections[i].virtual_size);
+        break;
+      }
     }
   }
 

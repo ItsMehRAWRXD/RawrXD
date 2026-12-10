@@ -94,4 +94,9 @@ public:
 };
 
 
+// Creates the headless bridge, used by the command line and by the
+// certification. The IDE provides its own Win32 bridge instead.
+ExtensionHostBridge* CreateHeadlessExtensionHostBridge();
+void DestroyExtensionHostBridge(ExtensionHostBridge* bridge);
+
 #endif // RAWRXD_EXTENSION_HOST_BRIDGE_H

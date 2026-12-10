@@ -1,0 +1,18 @@
+{
+  "id": "0d64f3cd99524052ad91154bcde9f714",
+  "name": "RAWRXD_E2E",
+  "description": "functional e2e",
+  "mode": 0,
+  "status": 0,
+  "created_time": "2026-10-24T01:51:05Z",
+  "committed_time": "",
+  "git_commit": "cb885b5b10334ffdcf958cab9d273b3f1eb37dce",
+  "git_branch": "preservation/source-baseline-20261021",
+  "git_dirty": true,
+  "agent_id": "cli",
+  "task_id": "manual",
+  "parent_snapshot_id": "",
+  "benchmark_data": "",
+  "files": [
+  ]
+}

@@ -25,6 +25,7 @@ struct ITokenizer {
     virtual std::string decode(const std::vector<int>& tokens) = 0;
     virtual std::string decode(int token) = 0;
     virtual size_t vocabSize() const = 0;
+    virtual bool isEos(int token) const = 0;
 };
 
 class BPETokenizer : public ITokenizer {
@@ -61,7 +62,7 @@ public:
 
     bool addBos() const { return addBos_; }
     bool addEos() const { return addEos_; }
-    bool isEos(int token) const { return eosId_ >= 0 && token == eosId_; }
+    bool isEos(int token) const override { return eosId_ >= 0 && token == eosId_; }
     bool isSpecial(int token) const;
 
 private:

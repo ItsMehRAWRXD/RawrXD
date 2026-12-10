@@ -31,6 +31,8 @@ std::atomic<int64_t> ProductionRuntime::last_error_ts_ms_{0};
 std::mutex ProductionRuntime::shutdown_mutex_;
 std::vector<std::function<void()>> ProductionRuntime::shutdown_callbacks_;
 ProductionRuntime::Options ProductionRuntime::active_options_;
+std::mutex ProductionRuntime::readiness_report_mutex_;
+std::string ProductionRuntime::readiness_report_;
 
 // ---------------------------------------------------------------------------
 // Crash dumps
@@ -323,6 +325,11 @@ int64_t ProductionRuntime::last_error_ts_ms() {
     return last_error_ts_ms_.load();
 }
 
+std::string ProductionRuntime::last_readiness_report() {
+    std::lock_guard<std::mutex> lock(readiness_report_mutex_);
+    return readiness_report_;
+}
+
 bool ProductionRuntime::do_init(const Options& options) {
     started_at_ = std::chrono::steady_clock::now();
     active_options_ = options;
@@ -398,6 +405,10 @@ bool ProductionRuntime::do_init(const Options& options) {
             .field("config_fingerprint", cfg.config_fingerprint())
             .msg("readiness gates evaluated");
         if (!report.passed) {
+            {
+                std::lock_guard<std::mutex> lock(readiness_report_mutex_);
+                readiness_report_ = report.summary();
+            }
             RXD_LOG_CRITICAL("startup").msg(report.summary());
             if (cfg.get_bool("production", "fail_fast_on_gate_failure")) {
                 return false;

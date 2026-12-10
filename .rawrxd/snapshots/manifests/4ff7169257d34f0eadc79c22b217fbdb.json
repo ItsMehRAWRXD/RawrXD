@@ -1,0 +1,18 @@
+{
+  "id": "4ff7169257d34f0eadc79c22b217fbdb",
+  "name": "test-snapshot",
+  "description": "",
+  "mode": 0,
+  "status": 0,
+  "created_time": "2026-10-24T05:51:46Z",
+  "committed_time": "",
+  "git_commit": "e92ac95d1534344e06798533049ce8ea056e64e9",
+  "git_branch": "preservation/source-baseline-20261021",
+  "git_dirty": true,
+  "agent_id": "test-agent",
+  "task_id": "test-task",
+  "parent_snapshot_id": "",
+  "benchmark_data": "",
+  "files": [
+  ]
+}

@@ -331,6 +331,9 @@ bool LoadModelGenomeFromEvidence(const std::string& evidenceDir, ModelGenome& ge
             tensor.encodedBytes = std::stoull(encodedBytesStr);
             tensor.fileOffset = std::stoull(offsetStr);
             tensor.elementCount = ComputeElementCount(tensor.dims);
+            if (!TensorDescriptor::AlignUp(tensor.fileOffset, TensorDescriptor::kRomAlignment, tensor.romOffset) ||
+                !TensorDescriptor::AlignUp(tensor.encodedBytes, TensorDescriptor::kRomAlignment, tensor.romPaddedBytes))
+                throw std::runtime_error("tensor ROM alignment overflow: " + name);
             
             // Determine role and block from name pattern
             if (name == "token_embd.weight") {
@@ -372,6 +375,9 @@ bool LoadModelGenomeFromEvidence(const std::string& evidenceDir, ModelGenome& ge
             }
             
             nameToTensorId[name] = tensor.tensorId;
+            if (tensor.role == TensorRole::Router) tensor.romFlags = TensorDescriptor::RomFlags::MoeGate | TensorDescriptor::RomFlags::Persistent;
+            else if (tensor.role == TensorRole::Expert) tensor.romFlags = TensorDescriptor::RomFlags::MoeExpert | TensorDescriptor::RomFlags::Streamed;
+
             genome.tensors.push_back(tensor);
         }
     }

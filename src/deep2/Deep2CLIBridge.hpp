@@ -30,6 +30,20 @@ extern "C" bool deep2_generate_stream(Deep2EngineHandle* engine,
                                        void* user,
                                        std::string& outText);
 
+// Format a single chat turn using the loaded model's GGUF metadata.  This is
+// intentionally kept in the opaque bridge so callers cannot accidentally
+// apply a template from a different model family.
+extern "C" bool deep2_format_chat_prompt(Deep2EngineHandle* engine,
+                                          const char* systemPrompt,
+                                          const char* userPrompt,
+                                          std::string& outPrompt);
+
+// Describe a generation that produced no visible text.  A zero-token result
+// is a failure; an EOS token may legitimately produce an empty text payload.
+extern "C" uint32_t deep2_generation_stop_reason(Deep2EngineHandle* engine);
+extern "C" const char* deep2_generation_stop_reason_name(Deep2EngineHandle* engine);
+extern "C" uint64_t deep2_generation_token_count(Deep2EngineHandle* engine);
+
 // Free a Deep2Engine instance.
 extern "C" void deep2_free(Deep2EngineHandle* engine);
 

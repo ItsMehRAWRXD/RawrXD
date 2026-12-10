@@ -1,0 +1,9 @@
+{
+  "schema": "RAWRXD_NEXT15_BUILD_001",
+  "status": "PASS",
+  "target": "RawrXD-CLI-V2",
+  "configuration": "Release",
+  "executable": "F:\\rawrxd\\build_ide\\bin-msvc\\rawr.exe",
+  "executable_sha256": "231B20B00A0F5BCD766A6C6C422BF8207D622EB5C9CE5D418D7B99445A690954",
+  "source_revision": "cb885b5b10334ffdcf958cab9d273b3f1eb37dce"
+}

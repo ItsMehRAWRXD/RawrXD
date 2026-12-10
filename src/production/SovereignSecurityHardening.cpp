@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <ctime>
+#include <cwctype>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -48,6 +49,51 @@ constexpr size_t kTagBytes = 16;
 /// is append-only, so verifying the tail is both cheap and sufficient for a
 /// per-probe check; the readiness gate walks the whole file at startup.
 constexpr size_t kAuditHealthCheckTail = 512;
+
+/// Coordinates audit writers across processes, keyed by normalized file path.
+class AuditFileProcessLock {
+public:
+    explicit AuditFileProcessLock(const fs::path& path) {
+        if (path.empty()) return;
+        std::error_code ec;
+        fs::path normalized = fs::absolute(path, ec);
+        if (ec) normalized = path;
+        std::wstring key = normalized.lexically_normal().wstring();
+        for (auto& ch : key) ch = static_cast<wchar_t>(std::towupper(ch));
+
+        // Stable FNV-1a over UTF-16 code units avoids exposing the path in the
+        // kernel object name while ensuring every process derives the same ID.
+        uint64_t hash = 14695981039346656037ULL;
+        for (wchar_t ch : key) {
+            hash ^= static_cast<uint16_t>(ch);
+            hash *= 1099511628211ULL;
+        }
+        wchar_t name[64]{};
+        swprintf_s(name, L"Local\\RawrXD-Audit-%016llX",
+                   static_cast<unsigned long long>(hash));
+        handle_ = CreateMutexW(nullptr, FALSE, name);
+        if (!handle_) return;
+        const DWORD result = WaitForSingleObject(handle_, INFINITE);
+        owns_ = result == WAIT_OBJECT_0 || result == WAIT_ABANDONED;
+        if (!owns_) {
+            CloseHandle(handle_);
+            handle_ = nullptr;
+        }
+    }
+
+    ~AuditFileProcessLock() {
+        if (owns_) ReleaseMutex(handle_);
+        if (handle_) CloseHandle(handle_);
+    }
+
+    explicit operator bool() const { return owns_; }
+    AuditFileProcessLock(const AuditFileProcessLock&) = delete;
+    AuditFileProcessLock& operator=(const AuditFileProcessLock&) = delete;
+
+private:
+    HANDLE handle_ = nullptr;
+    bool owns_ = false;
+};
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -659,8 +705,8 @@ ValidationReport InputValidator::validate_int(int64_t value, int64_t lo,
 // ---------------------------------------------------------------------------
 
 /// Re-opens a closed log, continuing the chain from the last recovered hash.
-/// Exists separately from initialize() so append() can re-open without taking
-/// the mutex it already holds (initialize() locks mutex_).
+/// Caller holds the path-scoped process lock; this helper takes mutex_ itself
+/// so append() can reopen before taking its write lock.
 bool AuditLogger::open_for_append() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (initialized_ && out_.is_open()) return true;
@@ -682,11 +728,14 @@ bool AuditLogger::open_for_append() {
 }
 
 bool AuditLogger::initialize(const std::string& dir, bool encrypt_at_rest) {
+    const fs::path candidate = fs::path(dir) / "rawrxd_audit.jsonl";
+    AuditFileProcessLock process_lock(candidate);
+    if (!process_lock) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     if (initialized_) return true;
 
     std::error_code ec;
-    path_ = fs::path(dir) / "rawrxd_audit.jsonl";
+    path_ = candidate;
     if (!fs::exists(path_.parent_path(), ec) && !path_.parent_path().empty()) {
         fs::create_directories(path_.parent_path(), ec);
     }
@@ -754,20 +803,37 @@ bool AuditLogger::append(std::string actor, std::string action,
     // Note on locking: `initialize()` takes the same mutex, so append must
     // never call it while holding the lock. The lazy re-open below therefore
     // happens before the lock is taken.
-    if (path_.empty() || !out_.is_open()) {
-        if (path_.empty()) {
-            RXD_LOG_ERROR("security")
-                .field("action", action)
-                .msg("audit log has no configured path; privileged action refused");
-            return false;
-        }
-        if (!open_for_append()) return false;
+    const fs::path audit_path = path();
+    if (audit_path.empty()) {
+        RXD_LOG_ERROR("security")
+            .field("action", action)
+            .msg("audit log has no configured path; privileged action refused");
+        return false;
     }
+    AuditFileProcessLock process_lock(audit_path);
+    if (!process_lock) {
+        RXD_LOG_ERROR("security")
+            .field("action", action)
+            .msg("could not acquire the cross-process audit lock");
+        return false;
+    }
+    if (!out_.is_open() && !open_for_append()) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!out_.is_open()) {
         RXD_LOG_ERROR("security")
             .field("action", action)
             .msg("audit log not open; privileged action refused");
+        return false;
+    }
+
+    // Another process may have appended since this process opened the stream.
+    // Refresh the on-disk head while holding the path-scoped mutex.
+    if (!recover_last_hash_locked()) {
+        out_.close();
+        initialized_ = false;
+        RXD_LOG_ERROR("security")
+            .field("audit_path", path_.string())
+            .msg("audit log has an unreadable tail; refusing to append");
         return false;
     }
 
@@ -819,6 +885,9 @@ bool AuditLogger::append(std::string actor, std::string action,
 }
 
 std::optional<size_t> AuditLogger::verify_chain(size_t max_records) {
+    const fs::path audit_path = path();
+    AuditFileProcessLock process_lock(audit_path);
+    if (!process_lock) return 0;
     std::lock_guard<std::mutex> lock(mutex_);
     out_.flush();
     std::ifstream in(path_, std::ios::binary);
@@ -833,11 +902,13 @@ std::optional<size_t> AuditLogger::verify_chain(size_t max_records) {
     }
 
     last_verified_records_ = lines.size();
+    size_t first_record_index = 0;
     if (max_records > 0 && lines.size() > max_records) {
         // Only the tail is checked; earlier records are trusted to be
         // unchanged because the log is append-only. The startup gate performs
         // the full walk, so this is a deliberate, documented trade-off rather
         // than an unnoticed one.
+        first_record_index = lines.size() - max_records;
         last_verified_records_ = max_records;
         lines.erase(lines.begin(),
                     lines.end() -
@@ -848,17 +919,10 @@ std::optional<size_t> AuditLogger::verify_chain(size_t max_records) {
     // is verified, so only the content hash is checked for that record; every
     // subsequent record is also link-checked against the one before it.
     std::optional<std::string> previous_hash;
-    size_t index = 0;
-    const size_t skipped =
-        stats_.records >= lines.size()
-            ? (lines.size() == last_verified_records_
-                   ? 0
-                   : 0)
-            : 0;
     for (size_t i = 0; i < lines.size(); ++i) {
         const auto parsed = parse_audit_line(lines[i], encrypt_at_rest_);
         // A blank or unparseable line means the log was damaged.
-        if (!parsed) return static_cast<size_t>(skipped) + i;
+        if (!parsed) return first_record_index + i + 1;
         const AuditRecord& rec = *parsed;
 
         // Content check: the stored hash must be the hash of the stored
@@ -866,22 +930,22 @@ std::optional<size_t> AuditLogger::verify_chain(size_t max_records) {
         // and a reordered tail.
         const std::string computed = audit_record_hash(rec.canonical());
         if (!computed.empty() && computed != rec.hash) {
-            return static_cast<size_t>(skipped) + i;
+            return first_record_index + i + 1;
         }
 
         // Link check: each record must reference the record before it, except
         // the first of a tail subset whose predecessor was not verified.
         if (previous_hash && rec.prev_hash != *previous_hash) {
-            return static_cast<size_t>(skipped) + i;
+            return first_record_index + i + 1;
         }
         previous_hash = rec.hash;
-        ++index;
     }
-    (void)index;
     return std::nullopt;
 }
 
 void AuditLogger::close() {
+    const fs::path audit_path = path();
+    AuditFileProcessLock process_lock(audit_path);
     std::lock_guard<std::mutex> lock(mutex_);
     if (out_.is_open()) out_.flush();
     out_.close();

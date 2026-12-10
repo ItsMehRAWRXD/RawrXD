@@ -42,6 +42,7 @@
 #include "vulkan_compute_cpu_ns.hpp"
 #include "vulkan_compute.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -144,21 +145,32 @@ bool VulkanCompute::DispatchGEMV(const float* weights, const float* input,
     // Stage the host activation into the arena input buffer, dispatch, then
     // stage the result back out.
     Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
-    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
+    // Attention projections return hidden-width vectors, while FFN gate/up
+    // projections return intermediate-width vectors.  ArenaResidual is
+    // intentionally hidden-sized; use the existing intermediate arena for
+    // the latter so DispatchGemvDevice can satisfy its output bound check.
+    Deep2::VulkanCompute::DeviceBuf& out =
+        rows > (in.size / sizeof(float)) ? backend_->ArenaGate()
+                                         : backend_->ArenaResidual();
 
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
         // (hidden, intermediate, heads, kvHeads, headDim, maxSeq, layers, kvLayers)
-        if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1)) return false;
+        if (!backend_->EnsureForwardArena(
+                cols, std::max(rows, cols), 1, 1, 1, 1, 1)) return false;
     }
 
-    if (!backend_->UploadVector(in, input, cols)) return false;
-    if (!backend_->DispatchGemvDevice(weights, cacheKey, in, out, rows, cols)) {
-        return false;
-    }
-    if (!backend_->DownloadVector(out, output, rows)) return false;
+    // DEEP2_SUBMIT_AMORTIZATION_001: batch Upload → Dispatch → Download into a
+    // single fused command buffer so one vkQueueSubmit + one vkWaitForFences
+    // covers all three operations instead of three submit/wait pairs per GEMV.
+    if (!backend_->BeginFusedLayer()) return false;
+    bool fusedOk =
+        backend_->UploadVector(in, input, cols) &&
+        backend_->DispatchGemvDevice(weights, cacheKey, in, out, rows, cols) &&
+        backend_->DownloadVector(out, output, rows);
+    if (!backend_->EndFusedLayer()) return false;
+    if (!fusedOk) return false;
 
-    // Read the implementation's counters; they reflect kernels that ran.
     gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
     gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
     gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
@@ -184,22 +196,29 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     (void)cacheKey;  // the quant path keys by weight pointer, see below
 
     Deep2::VulkanCompute::DeviceBuf& in = backend_->ArenaNormed();
-    Deep2::VulkanCompute::DeviceBuf& out = backend_->ArenaResidual();
+    Deep2::VulkanCompute::DeviceBuf& out =
+        rows > (in.size / sizeof(float)) ? backend_->ArenaGate()
+                                         : backend_->ArenaResidual();
 
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        if (!backend_->EnsureForwardArena(cols, cols, 1, 1, 1, 1, 1)) return false;
+        // (hidden, intermediate, heads, kvHeads, headDim, maxSeq, layers, kvLayers)
+        if (!backend_->EnsureForwardArena(
+                cols, std::max(rows, cols), 1, 1, 1, 1, 1)) return false;
     }
 
-    if (!backend_->UploadVector(in, input, cols)) return false;
-    // The packed-quant dispatch takes the host weight pointer directly and
-    // manages its own pin/residency keyed by it, so the caller's cacheKey is
-    // not forwarded here; it is not dropped silently, it is simply the wrong
-    // key identity for this path.
-    if (!backend_->DispatchGemvQuant(ggmlType, packed, bytes, in, out, rows, cols)) {
-        return false;
-    }
-    if (!backend_->DownloadVector(out, output, rows)) return false;
+    // DEEP2_SUBMIT_AMORTIZATION_001: batch Upload → Dispatch → Download into a
+    // single fused command buffer so one vkQueueSubmit + one vkWaitForFences
+    // covers all three operations instead of three submit/wait pairs per GEMV.
+    // This reduces host submission overhead (~4.1s of ~22s fence wait on the
+    // certified baseline) without changing kernel semantics or numerical output.
+    if (!backend_->BeginFusedLayer()) return false;
+    bool fusedOk =
+        backend_->UploadVector(in, input, cols) &&
+        backend_->DispatchGemvQuant(ggmlType, packed, bytes, in, out, rows, cols) &&
+        backend_->DownloadVector(out, output, rows);
+    if (!backend_->EndFusedLayer()) return false;
+    if (!fusedOk) return false;
 
     gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
     gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
@@ -220,6 +239,29 @@ uint64_t VulkanCompute::GemvWeightUploads() const {
 uint64_t VulkanCompute::GemvWeightHits() const {
     if (gemv_weight_hits_ != 0) return gemv_weight_hits_;
     return backend_ != nullptr ? static_cast<uint64_t>(backend_->WeightHitCount()) : 0;
+}
+
+bool VulkanCompute::SubmitWeightPrimeAsync(const void* src, size_t bytes, int type,
+                                           uint64_t cacheKey, uint64_t epoch,
+                                           MaterialUploadTicket& ticket) {
+    if (backend_ == nullptr || src == nullptr || bytes == 0) return false;
+    if (!initialized_ && !backend_->initialize()) return false;
+    initialized_ = true;
+    return backend_->SubmitWeightPrimeAsync(src, bytes, type, cacheKey, epoch,
+                                            ticket.backend);
+}
+
+bool VulkanCompute::WaitMaterialUpload(MaterialUploadTicket& ticket) {
+    return backend_ != nullptr && backend_->WaitMaterialUpload(ticket.backend);
+}
+
+bool VulkanCompute::CommitWeightPrime(MaterialUploadTicket& ticket, int type,
+                                      uint64_t cacheKey) {
+    return backend_ != nullptr && backend_->CommitWeightPrime(ticket.backend, type, cacheKey);
+}
+
+uint64_t VulkanCompute::WorkEpoch() const noexcept {
+    return backend_ != nullptr ? backend_->WorkEpoch() : 0;
 }
 
 const VulkanDeviceInfo& VulkanCompute::GetDeviceInfo() const {

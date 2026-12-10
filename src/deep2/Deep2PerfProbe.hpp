@@ -10,13 +10,15 @@
 #include <mutex>
 #include <string_view>
 
+#include "Deep2Next15Hooks.hpp"
+
 namespace deep2::perf {
 enum class Stage : unsigned {
-    CpuPrepare, QuantGemv, Attention, Moe, GpuSubmit, GpuWait,
+    CpuPrepare, QuantGemv, GpuGemv, Attention, Moe, GpuSubmit, GpuWait,
     HostToDevice, DeviceToHost, Sample, LayerTotal, Count
 };
 inline constexpr std::array<std::string_view, static_cast<unsigned>(Stage::Count)> names = {
-    "cpu_prepare", "quant_gemv", "attention", "moe", "gpu_submit", "gpu_wait",
+    "cpu_prepare", "quant_gemv", "gpu_gemv", "attention", "moe", "gpu_submit", "gpu_wait",
     "host_to_device", "device_to_host", "sample", "layer_total"
 };
 struct Counter {
@@ -39,9 +41,17 @@ public:
         c.bytes.fetch_add(bytes, std::memory_order_relaxed);
     }
     void token() noexcept { if(enabled()) tokens_.fetch_add(1, std::memory_order_relaxed); }
-    void dispatch() noexcept { if(enabled()) gpu_dispatches_.fetch_add(1, std::memory_order_relaxed); }
-    void queueSubmit() noexcept { if(enabled()) gpu_queue_submits_.fetch_add(1, std::memory_order_relaxed); }
-    void fallback() noexcept { if(enabled()) gpu_fallbacks_.fetch_add(1, std::memory_order_relaxed); }
+    void dispatch() noexcept {
+        if(enabled()) gpu_dispatches_.fetch_add(1, std::memory_order_relaxed);
+        deep2::next15::on_gpu_kernel(false);
+    }
+    void queueSubmit() noexcept {
+        if(enabled()) gpu_queue_submits_.fetch_add(1, std::memory_order_relaxed);
+    }
+    void fallback() noexcept {
+        if(enabled()) gpu_fallbacks_.fetch_add(1, std::memory_order_relaxed);
+        deep2::next15::on_cpu_fallback();
+    }
     void reset() noexcept {
         tokens_.store(0, std::memory_order_relaxed);
         gpu_dispatches_.store(0, std::memory_order_relaxed);
@@ -75,6 +85,7 @@ public:
     explicit Scope(Stage s, std::uint64_t bytes=0) noexcept : stage_(s), bytes_(bytes),
         active_(Probe::enabled()), start_(active_?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{}) {}
     ~Scope() noexcept {
+        if(stage_ == Stage::LayerTotal) deep2::next15::on_gpu_layer_complete();
         if(active_) {
             auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start_).count();
             Probe::instance().add(stage_, static_cast<std::uint64_t>(ns),bytes_);

@@ -6,6 +6,8 @@
 #include "qt_block.h"
 #include "core/qt_elimination.h"
 #include <memory>
+#include <filesystem>
+#include "snapshot/SnapshotEngine.hpp"
 
 int main(int argc, char *argv[]) {
     NativeCoreApplication app(argc, argv);
@@ -29,6 +31,28 @@ int main(int argc, char *argv[]) {
     qDebug() << "Agent wish:" << wish;
     
     // ============================================================================
+    // Step 0: Initialize Snapshot Engine (pre-write capture for rollback safety)
+    // ============================================================================
+    kartgib::SnapshotConfig config;
+    config.repository_root = std::filesystem::current_path();
+    config.storage_path = config.repository_root / ".rawrxd" / "snapshots";
+    config.max_storage_gb = 10;
+    config.max_snapshots = 1000;
+    config.retention_days = 30;
+    config.include_untracked = true;
+    config.verify_checksums = true;
+    config.atomic_writes = true;
+    config.journal_enabled = true;
+    
+    kartgib::SnapshotEngine snapshotEngine;
+    if (!snapshotEngine.Initialize(config)) {
+        qCritical() << "Failed to initialize snapshot engine";
+        return 1;
+    }
+    
+    qDebug() << "Snapshot engine initialized at" << config.storage_path.c_str();
+    
+    // ============================================================================
     // Step 1: Plan
     // ============================================================================
     Planner planner;
@@ -36,17 +60,35 @@ int main(int argc, char *argv[]) {
     
     if (tasks.isEmpty()) {
         qCritical() << "Failed to generate plan for:" << wish;
+        snapshotEngine.Shutdown();
         return 1;
     }
     
     qDebug() << "Generated" << tasks.size() << "tasks";
     
     // ============================================================================
-    // Step 2: Execute
+    // Step 2: Begin snapshot transaction (agent-owned reversible operation)
+    // ============================================================================
+    QString agentId = "RawrXD-Agent";
+    QString taskId = QString("agent-%1").arg(QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss"));
+    
+    if (!snapshotEngine.BeginTransaction("agent-task", agentId.toStdString(), taskId.toStdString())) {
+        qCritical() << "Failed to begin snapshot transaction";
+        snapshotEngine.Shutdown();
+        return 1;
+    }
+    
+    qDebug() << "Snapshot transaction begun:" << taskId;
+    
+    // ============================================================================
+    // Step 3: Execute
     // ============================================================================
     SelfPatch patch;
     ReleaseAgent rel;
     MetaLearn ml;
+    
+    // Wire snapshot engine into SelfPatch for pre-write capture
+    patch.setSnapshotEngine(&snapshotEngine);
     
     bool success = true;
     int taskCount = 0;
@@ -112,12 +154,32 @@ int main(int argc, char *argv[]) {
         if (!success) {
             failureCount++;
             qWarning() << "Task failed:" << type << "(" << failureCount << "/" << taskCount << ")";
+            
+            // ============================================================================
+            // Step 4: Rollback on failure — restore all captured files
+            // ============================================================================
+            qWarning() << "Rolling back snapshot transaction...";
+            if (snapshotEngine.RollbackTransaction()) {
+                qWarning() << "Rollback completed — source restored to pre-agent state";
+            } else {
+                qCritical() << "Rollback FAILED — manual intervention required";
+            }
+            
+            snapshotEngine.Shutdown();
             return 1;
         }
     }
     
     // ============================================================================
-    // Summary
+    // Step 5: Commit snapshot transaction — all tasks succeeded
+    // ============================================================================
+    kartgib::SnapshotManifest manifest = snapshotEngine.CommitTransaction();
+    qInfo() << "Snapshot committed:" << manifest.id.c_str();
+    
+    snapshotEngine.Shutdown();
+    
+    // ============================================================================
+    // Step 6: Summary
     // ============================================================================
     
     QString suggested = ml.suggestQuant();
@@ -127,6 +189,7 @@ int main(int argc, char *argv[]) {
     qInfo() << "Agent completed successfully!";
     qInfo() << "Tasks:" << taskCount << "| Failures:" << failureCount << "| Success rate:" 
             << QString::number((100.0 * (taskCount - failureCount) / taskCount), 'f', 1) << "%";
+    qInfo() << "Snapshot checkpoint saved for rollback capability";
     qInfo() << "===============================================";
     
     return 0;

@@ -87,6 +87,8 @@ struct Instr {
     // projection's declared input width. `k`/`v` are unused by the current
     // graph shapes (the arena carries the q/k/v activations by name).
     int32_t q = -1;
+    int32_t q_norm = -1;
+    int32_t k_norm = -1;
     std::string detail;
 };
 
@@ -130,6 +132,11 @@ public:
 
     // Run one token at `position`. Returns false on any kernel failure.
     bool ExecuteToken(uint32_t token, size_t position);
+
+    // Start a new independent session without rebinding model weights.
+    // Recurrent state, KV state, logits, and admission counters are cleared;
+    // immutable tensor bindings and compiled graph instructions are retained.
+    void ResetState();
 
     // RAWRXD_DEEP2_D1_BATCHED_PREFILL: multi-token prefill. Ops run
     // op-major / token-minor: every Linear op queues one dot PER TOKEN into a
@@ -381,6 +388,8 @@ private:
                       std::vector<float>& y, std::string& err);
       bool OpSsmScan(const Instr& in, const std::vector<float>& x,
                      std::vector<float>& y, std::string& err);
+    bool OpGdn(const Instr& in, const std::vector<float>& x,
+               std::vector<float>& y, std::string& err);
       bool OpMlaDecompress(const Instr& mla, const std::vector<float>& x,
                            std::vector<float>& k_out, std::vector<float>& v_out,
                            size_t position, std::string& err);
@@ -446,6 +455,11 @@ private:
           std::vector<float> A, DtB, Dv, ConvB, NormW, ConvW;
       };
       std::vector<SsmWeightCache> ssm_weights_;
+      // A GPU GDN state is owned by VulkanCompute and keyed by this executor
+      // plus block. This mirror records whether that block has crossed from
+      // the reference path to the device-authoritative path; a later device
+      // failure must not silently resume with an unsynchronised host state.
+      std::vector<uint8_t> gdn_gpu_active_;
       // Optional SSM profiling counters. They remain dormant unless
       // DEEP2_SSM_PROFILE=1 is set, so production execution has no logging
       // cost while controlled runs can separate cache and recurrent work.

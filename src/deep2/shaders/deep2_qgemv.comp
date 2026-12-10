@@ -2,7 +2,7 @@
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 // Batch 9 packed GGUF GEMV.
-// Supported: Q8_0(8), Q2_K(10), Q4_K(12), Q6_K(14).
+// Supported: Q8_0(8), Q2_K(10), Q3_K(11), Q4_K(12), Q5_K(13), Q6_K(14).
 //
 // 40TPS_BATCH2:
 //   one workgroup = one output row
@@ -61,8 +61,12 @@ float q2k_weight(uint rowBase, uint col) {
     uint block = col / 256u;
     uint idx = col % 256u;
     uint b = rowBase + block * 84u;
-    float ds = geth(b + 0u);
-    float dm = geth(b + 2u);
+    // Canonical GGML Q2_K layout is scales[16] | qs[64] | d | dmin.
+    // The production quant-dot path and GGML reference both use the FP16
+    // super-block values at offsets 80/82. Reading them from 0/2 interprets
+    // packed scale bytes as half values and can produce NaN GEMV outputs.
+    float ds = geth(b + 80u);
+    float dm = geth(b + 82u);
 
     uint chunk = idx / 128u;
     uint rem = idx % 128u;
@@ -71,14 +75,79 @@ float q2k_weight(uint rowBase, uint col) {
     uint pos = rem % 16u;
 
     uint scaleIdx = chunk * 8u + subBlock * 2u + group;
-    uint packedScale = getb(b + 4u + scaleIdx);
+    uint packedScale = getb(b + scaleIdx);
     float dl = ds * float(packedScale & 15u);
     float ml = dm * float(packedScale >> 4u);
 
     uint qsIdx = chunk * 32u + group * 16u + pos;
     uint shift = subBlock * 2u;
-    uint q = (getb(b + 20u + qsIdx) >> shift) & 3u;
+    uint q = (getb(b + 16u + qsIdx) >> shift) & 3u;
     return dl * float(q) - ml;
+}
+
+// Q3_K weight decoder — GGML block layout: scales[12] | hmask[32] | qs[64] | d(2)
+// Total: 110 bytes per 256-weight block.
+// scales: 16 values, 6 bits each, packed across 12 bytes.
+// hmask: 32 bytes, bit j of byte i indicates sign extension for element (i*8 + j%8).
+// qs: 64 bytes, 2 bits per weight value.
+// d: FP16 super-block scale at offset 108.
+float q3k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 110u;
+
+    // Super-block scale (FP16 at offset 108)
+    float d_all = geth(b + 108u);
+
+    uint group = idx / 128u;        // 0 or 1
+    uint within = idx % 128u;       // 0-127
+    uint sub_group = within / 32u;  // 0-3
+    uint pos_in_subgroup = within % 32u;  // 0-31
+
+    // Scale index within block: sub_group * 2 + half_part (0-15)
+    uint half_part = pos_in_subgroup / 16u;     // 0 or 1
+    uint scale_idx = sub_group * 2u + half_part;
+
+    // Decode packed scale[scale_idx] from 12 bytes at offset 0-11
+    // GGML packing: for j < 8, lower 4 bits in byte j, upper 2 bits in byte 8 + j/4 at bit 2*(j%4)
+    //               for j >= 8, lower 4 bits in byte j-8 (upper nibble), upper 2 bits in byte 8 + j/4 at bit 2*(j%4)
+    uint sc_byte_low, sc_bit_low, sc_byte_high, sc_bit_high;
+    if (scale_idx < 8u) {
+        sc_byte_low = scale_idx;
+        sc_bit_low = 0u;
+    } else {
+        sc_byte_low = scale_idx - 8u;
+        sc_bit_low = 4u;
+    }
+    sc_byte_high = 8u + scale_idx / 4u;
+    sc_bit_high = 2u * (scale_idx % 4u);
+
+    uint sc_low = (getb(b + sc_byte_low) >> sc_bit_low) & 15u;
+    uint sc_high = (getb(b + sc_byte_high) >> sc_bit_high) & 3u;
+    uint sc = sc_low | (sc_high << 4u);
+    sc = sc - 32u;  // signed offset
+
+    float dl = d_all * float(int(sc));
+
+    // Decode qs: 64 bytes at offset 44-107, 2 bits per weight
+    // qs advances by 32 bytes per 128-element group (ggml: q += 32 after each group)
+    uint qs_base = b + 44u + group * 32u;
+    uint qs_byte = getb(qs_base + pos_in_subgroup);
+    uint shift = sub_group * 2u;
+    uint q = (qs_byte >> shift) & 3u;
+    int qv = int(q);
+
+    // Decode hmask: 32 bytes at offset 12-43
+    // hmask byte at offset 12 + pos_in_subgroup, bit position = sub_group
+    uint hbyte = getb(b + 12u + pos_in_subgroup);
+    uint hbit = 1u << sub_group;
+    bool hmask_set = (hbyte & hbit) != 0u;
+
+    if (hmask_set) {
+        qv -= 4;  // sign-extend: q >= 4 means negative value
+    }
+
+    return dl * float(qv);
 }
 
 float q4k_weight(uint rowBase, uint col) {
@@ -96,6 +165,47 @@ float q4k_weight(uint rowBase, uint col) {
     uint pair = sb / 2u;
     uint packed = getb(b + 16u + pair * 32u + l);
     uint q = (sb & 1u) == 0u ? (packed & 15u) : (packed >> 4u);
+    return ds * float(sc) * float(q) - dm * float(mn);
+}
+
+void q5kScaleMin(uint base, uint sb, out uint sc, out uint mn) {
+    uint u0 = getb(base + 0u) | (getb(base + 1u) << 8u) |
+              (getb(base + 2u) << 16u) | (getb(base + 3u) << 24u);
+    uint u1 = getb(base + 4u) | (getb(base + 5u) << 8u) |
+              (getb(base + 6u) << 16u) | (getb(base + 7u) << 24u);
+    uint u2 = getb(base + 8u) | (getb(base + 9u) << 8u) |
+              (getb(base + 10u) << 16u) | (getb(base + 11u) << 24u);
+    const uint kmask1 = 0x3f3f3f3fu;
+    const uint kmask2 = 0x0f0f0f0fu;
+    const uint kmask3 = 0x03030303u;
+    uint u3 = ((u2 >> 4u) & kmask2) | (((u1 >> 6u) & kmask3) << 4u);
+    uint aux = u1 & kmask1;
+    u1 = (u2 & kmask2) | (((u0 >> 6u) & kmask3) << 4u);
+    u2 = aux;
+    u0 &= kmask1;
+    const uint scaleWord = sb < 4u ? u0 : u1;
+    const uint minWord = sb < 4u ? u2 : u3;
+    const uint shift = (sb & 3u) * 8u;
+    sc = (scaleWord >> shift) & 0xffu;
+    mn = (minWord >> shift) & 0xffu;
+}
+
+float q5k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 176u;
+    float ds = geth(b + 0u);
+    float dm = geth(b + 2u);
+    uint sb = idx / 32u;
+    uint l = idx % 32u;
+    uint pair = sb / 2u;
+    uint half_group = sb & 1u;
+    uint packed = getb(b + 48u + pair * 32u + l);
+    uint q = half_group == 0u ? (packed & 15u) : (packed >> 4u);
+    uint high = getb(b + 16u + l);
+    q += (high & (1u << sb)) != 0u ? 16u : 0u;
+    uint sc, mn;
+    q5kScaleMin(b + 4u, sb, sc, mn);
     return ds * float(sc) * float(q) - dm * float(mn);
 }
 
@@ -187,9 +297,15 @@ void main() {
     } else if (pc.type == 10u) {
         blocksPerRow = (pc.cols + 255u) / 256u;
         rowBytes = blocksPerRow * 84u;
+    } else if (pc.type == 11u) {
+        blocksPerRow = (pc.cols + 255u) / 256u;
+        rowBytes = blocksPerRow * 110u;
     } else if (pc.type == 12u) {
         blocksPerRow = (pc.cols + 255u) / 256u;
         rowBytes = blocksPerRow * 144u;
+    } else if (pc.type == 13u) {
+        blocksPerRow = (pc.cols + 255u) / 256u;
+        rowBytes = blocksPerRow * 176u;
     } else if (pc.type == 14u) {
         blocksPerRow = (pc.cols + 255u) / 256u;
         rowBytes = blocksPerRow * 210u;
@@ -214,6 +330,8 @@ void main() {
             float ww = 0.0;
             if (pc.type == 8u) ww = q8_0_weight(rb, j);
             else if (pc.type == 10u) ww = q2k_weight(rb, j);
+            else if (pc.type == 11u) ww = q3k_weight(rb, j);
+            else if (pc.type == 13u) ww = q5k_weight(rb, j);
             else if (pc.type == 14u) ww = q6k_weight(rb, j);
             acc += ww * x[j];
         }

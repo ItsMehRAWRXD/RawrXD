@@ -36,14 +36,16 @@ struct BrowserSession {
     std::shared_ptr<RawrXD::Browser::Page> page;
     std::mutex mutex;
 
-    std::shared_ptr<RawrXD::Browser::Page> ensurePage()
+    std::shared_ptr<RawrXD::Browser::Page> ensurePage(bool visible = false)
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (!playwright) {
             playwright = RawrXD::Browser::createPlaywright();
         }
         if (!browser) {
-            browser = playwright->webview2Launch(json::object()).get();
+            json options = json::object();
+            options["visible"] = visible;
+            browser = playwright->webview2Launch(options).get();
         }
         if (!context) {
             context = browser->newContext().get();
@@ -192,9 +194,10 @@ static json browserNavigate(const json& params)
 
     std::string url = paramString(params, "url");
     int timeoutMs = paramInt(params, "timeout_ms", 30000);
+    const bool visible = paramBool(params, "visible", false);
 
     try {
-        auto page = browserSession().ensurePage();
+        auto page = browserSession().ensurePage(visible);
         RawrXD::Browser::NavigateOptions opts;
         opts.timeoutMs = timeoutMs;
         bool ok = false;
@@ -640,6 +643,7 @@ std::vector<json> workflowToolSchemas()
         json p;
         p["url"] = paramObj("string", "URL to navigate to");
         p["timeout_ms"] = paramObj("integer", "Timeout in milliseconds");
+        p["visible"] = paramObj("boolean", "Show the native WebView2 window");
         tools.push_back(schema("browser_navigate", "Navigate the browser to a URL", p, {"url"}));
     }
     {

@@ -34,7 +34,9 @@ param(
     [ValidateSet("sign_flip","off_by_one","wrong_operator")][string]$Defect = "sign_flip",
     [int]$MaxSteps = 12,
     [int]$MaxNew = 200,
-    [int]$TimeoutSec = 3600
+    [int]$TimeoutSec = 3600,
+    [string]$LoopExe = "",
+    [switch]$Cpu
 )
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot\..
@@ -147,12 +149,17 @@ if (-not $seedFailed) {
 
 # ---- run the agentic loop ---------------------------------------------------
 $loopLog = Join-Path $Evidence "agentic_loop.log"
-$loopExe = Join-Path $PSScriptRoot "deep2_agentic_loop.exe"
+$loopExe = if ($LoopExe) { [System.IO.Path]::GetFullPath($LoopExe) } else { Join-Path $PSScriptRoot "deep2_agentic_loop.exe" }
+if (-not (Test-Path -LiteralPath $loopExe)) {
+    Write-Host "LOOP-EXE-FAIL: $loopExe does not exist"
+    exit 2
+}
 Write-Host ""
 Write-Host "--- running Deep2 native agentic loop (max $MaxSteps steps) ---"
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $loopExe
-$psi.Arguments = "--model `"$Model`" --workdir `"$Workdir`" --max-steps $MaxSteps --max-new $MaxNew"
+$cpuArg = if ($Cpu) { " --cpu" } else { "" }
+$psi.Arguments = "--model `"$Model`" --workdir `"$Workdir`" --max-steps $MaxSteps --max-new $MaxNew$cpuArg"
 $psi.WorkingDirectory = $PSScriptRoot
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true

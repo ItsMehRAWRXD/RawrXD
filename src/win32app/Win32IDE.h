@@ -1253,6 +1253,7 @@ private:
     
     // PowerShell Panel Window Handles
     HWND m_hwndPowerShellPanel = nullptr;           // Main PowerShell panel container
+    HWND m_hwndPowerShellSplitter = nullptr;        // Draggable dock boundary
     HWND m_hwndPowerShellOutput = nullptr;          // PowerShell output/console area
     HWND m_hwndPowerShellInput = nullptr;           // PowerShell command input
     HWND m_hwndPowerShellToolbar = nullptr;         // PowerShell panel toolbar
@@ -1329,6 +1330,7 @@ private:
     std::string getPowerShellPrompt();
     void scrollPowerShellOutputToBottom();
     static LRESULT CALLBACK PowerShellPanelProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+    static LRESULT CALLBACK PowerShellSplitterProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
     static LRESULT CALLBACK PowerShellInputProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
     // ========================================================================

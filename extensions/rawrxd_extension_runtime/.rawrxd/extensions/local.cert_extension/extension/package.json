@@ -1,0 +1,9 @@
+{
+  "name": "rawrxd.cert-extension",
+  "displayName": "RawrXD Certificate Extension",
+  "publisher": "rawrxd",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "contributes": { "commands": [ { "command": "cert.hello", "title": "Certificate Hello" } ] }
+}

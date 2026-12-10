@@ -133,6 +133,7 @@ struct LayerWeights {
 
     // MoE (optional - if numExperts > 0)
     WeightTensor moeRouter;   // [numExperts, hiddenDim]
+    WeightTensor moeRouterBias; // [numExperts] selection bias (exp_probs_b)
     std::vector<WeightTensor> moeGate;  // [numExperts][intermediateDim, hiddenDim]
     std::vector<WeightTensor> moeUp;    // [numExperts][intermediateDim, hiddenDim]
     std::vector<WeightTensor> moeDown;  // [numExperts][hiddenDim, intermediateDim]
@@ -160,6 +161,9 @@ struct LayerWeights {
     WeightTensor ffnLatentDown;  // [hiddenDim, moeLatentSize] — project back from latent space
     size_t       moeLatentSize = 0;
     bool         isLatentMoE = false;
+    // Nemotron-H stores a single expert up projection and uses RELU² instead
+    // of a separate gate/up SwiGLU pair.  The latent projections are optional.
+    bool         isPackedNoGateMoE = false;
 };
 
 // ============================================================================
@@ -177,6 +181,8 @@ struct ModelWeights {
     size_t numHeads       = 0;
     size_t numKVHeads     = 0;
     size_t headDim        = 0;
+    size_t qProjectionDim  = 0;
+    size_t kvProjectionDim = 0;
     size_t vocabSize      = 0;
     size_t intermediateDim = 0;
     size_t moeIntermediateDim = 0;
@@ -269,6 +275,8 @@ struct InferenceStats {
     size_t cacheHits = 0;
     size_t cacheMisses = 0;
     double memoryBandwidthGBps = 0.0;
+    bool eosReached = false;
+    int eosToken = -1;
 };
 
 // ============================================================================
@@ -298,6 +306,8 @@ struct GenerationResult {
 
     bool cancelled = false;
     bool completed = false;
+    bool eosReached = false;
+    int eosToken = -1;
 };
 
 enum class ModelState : uint8_t {
@@ -829,7 +839,7 @@ public:
         Q_Rope = 5, K_Rope = 6, AttnScores = 7, AttnProbs = 8,
         AttnValue = 9, OProj = 10, AttnResidual = 11, FfnNorm = 12,
         FfnGate = 13, FfnUp = 14, Swiglu = 15, FfnDown = 16,
-        LayerResidual = 17, FinalNorm = 18, Logits = 19
+        LayerResidual = 17, FinalNorm = 18, Logits = 19, HiddenFinal = 20
     };
     void enableParityProbe(const char* filePath, int maxSteps);
 
@@ -845,7 +855,7 @@ public:
 
     // Layer-scoped LOGITS_TOP10 record for the CURRENT step: deterministic
     // top-10 (tokenId,logit) pairs with greedy tie-break (first max wins).
-    void parityEmitLogitsTop10(const float* logits, size_t n);
+    void parityEmitLogitsTop10(const float* logitsIn, size_t n);
 
     void disableParityProbe();
 
@@ -1089,6 +1099,10 @@ private:
     size_t ssmStateSize_ = 0;  /* 128 — not heads(96) */
     size_t ssmConvDim_ = 0;
     size_t ssmInRows_ = 0;
+    size_t ssmStateCapacity_ = 0;
+    size_t ssmConvHistoryCapacity_ = 0;
+    std::vector<float> ssmStateByLayer_;
+    std::vector<float> ssmConvStateByLayer_;
     size_t ssmHeads_ = 0;
     size_t ssmHeadDimM_ = 0;
     size_t ssmGroups_ = 0;
@@ -1142,6 +1156,10 @@ private:
     
     // LatentMoE FFN - Nemotron-H latent-space routed experts
     void computeLatentMoEFFN(size_t layer, const float* input, float* output);
+
+    // Nemotron-H packed experts.  This path covers both ordinary hidden-space
+    // experts and the optional latent-down/latent-up form.
+    void computePackedNoGateMoEFFN(size_t layer, const float* input, float* output);
     
     // MoE expert FFN via streamed weights (gate/up/down projections)
     void computeExpertFFN(const MoEWeightHandle& handle,

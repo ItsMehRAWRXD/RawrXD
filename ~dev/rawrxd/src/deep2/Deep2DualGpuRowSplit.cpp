@@ -628,11 +628,10 @@ RowSplitPlan chooseThroughputSplit(
 // types DispatchGemvQuant accepts (see vulkan_compute.cpp). Mirrored here so
 // every caller fails closed with a reason instead of a silent CPU fallback.
 bool Deep2GpuTypeSupported(int t) noexcept {
-    // F32(0) Q4_0(2) Q8_0(8) Q2_K(10) Q4_K(12) Q6_K(14) — the packed quant
-    // GEMV shader path (deep2_qgemv.comp). Types like Q3_K(11) Q4_1(3)
-    // Q5_*(6/7/13) Q8_K(15) BF16(30) are intentionally NOT here until their
-    // shader weight decode is certified against the reference.
-    return t==0 || t==2 || t==8 || t==10 || t==12 || t==14;
+    // F32(0) F16(1) Q4_0(2) Q5_0(6) Q8_0(8) Q2_K(10) Q3_K(11) Q4_K(12)
+    // Q5_K(13) Q6_K(14) BF16(30).
+    return t==0 || t==1 || t==2 || t==6 || t==8 || t==10 || t==11 ||
+           t==12 || t==13 || t==14 || t==30;
 }
 
 bool supportedGpuType(int t) noexcept {
@@ -731,12 +730,8 @@ static void ensureHotLaneFor(
         std::fprintf(stderr,
             "[HOT_LANE_PREP_FAIL] ordinal=%u inCap=%u outCap=%u\n",
             lane.gpuOrdinal, inCap, outCap);
-    } else {
-        std::fprintf(stderr,
-            "[HOT_LANE_PREP_OK] ordinal=%u inCap=%u outCap=%u\n",
-            lane.gpuOrdinal, inCap, outCap);
+        std::fflush(stderr);
     }
-    std::fflush(stderr);
 }
 
 bool Deep2RunDualGpuRowSplit(
@@ -746,16 +741,25 @@ bool Deep2RunDualGpuRowSplit(
 {
     const auto totalStart = std::chrono::steady_clock::now();
     if(receipt) *receipt={};
-    if(!input||!output||wt.rows<2||!wt.cols||!supportedGpuType(wt.type))
+    if(!input||!output||wt.rows<2||!wt.cols||!supportedGpuType(wt.type)) {
+        std::fprintf(stderr, "[DUAL_ROW_FAIL] tensor=%s type=%d reason=arguments\n", wt.name.c_str(), wt.type);
         return false;
+    }
 
     RowSplitPlan plan=cachedThroughputSplit(wt,g0,g1);
-    if(!plan.valid) return false;
+    if(!plan.valid) {
+        std::fprintf(stderr, "[DUAL_ROW_FAIL] tensor=%s type=%d reason=invalid_plan\n", wt.name.c_str(), wt.type);
+        return false;
+    }
 
     GpuWeightView w0{},w1{};
     if(!Deep2BuildGpuWeightView(wt,plan.row0Begin,plan.row0Count,w0) ||
-       !Deep2BuildGpuWeightView(wt,plan.row1Begin,plan.row1Count,w1))
+       !Deep2BuildGpuWeightView(wt,plan.row1Begin,plan.row1Count,w1)) {
+        std::fprintf(stderr, "[DUAL_ROW_FAIL] tensor=%s type=%d reason=slice_view r0=%u/%u r1=%u/%u bytes=%zu\n",
+                     wt.name.c_str(), wt.type, plan.row0Begin, plan.row0Count,
+                     plan.row1Begin, plan.row1Count, wt.sizeBytes);
         return false;
+    }
 
     // Lazy first-use lane preparation (prep thread, before job dispatch).
     ensureHotLaneFor(g0, w0.cols, w0.rows);
@@ -770,7 +774,12 @@ bool Deep2RunDualGpuRowSplit(
     // CPU AVX fallback (promotion behind execution).
     auto* h0 = g0.GetHotHandle(w0.key);
     auto* h1 = g1.GetHotHandle(w1.key);
-    if (!h0 || !h1) return false;
+    if (!h0 || !h1) {
+        std::fprintf(stderr,
+            "[DUAL_ROW_FAIL] tensor=%s type=%d rows=%zu cols=%zu reason=hot_handle lane0=%d lane1=%d\n",
+            wt.name.c_str(), wt.type, wt.rows, wt.cols, h0 ? 1 : 0, h1 ? 1 : 0);
+        return false;
+    }
 
     // Batch2 #7: lanes write directly into the caller's disjoint final row
     // ranges — staging vectors and the host merge memcpy are gone.
@@ -809,7 +818,13 @@ bool Deep2RunDualGpuRowSplit(
         DualRowJob{runFn,&c0},
         DualRowJob{runFn,&c1});
     const auto execEnd = std::chrono::steady_clock::now();
-    if(!both||!c0.ok||!c1.ok) return false;
+    if(!both||!c0.ok||!c1.ok) {
+        std::fprintf(stderr,
+            "[DUAL_ROW_FAIL] tensor=%s type=%d rows=%zu cols=%zu reason=dispatch both=%d lane0=%d lane1=%d\n",
+            wt.name.c_str(), wt.type, wt.rows, wt.cols,
+            both ? 1 : 0, c0.ok ? 1 : 0, c1.ok ? 1 : 0);
+        return false;
+    }
 
     // Host merge eliminated by direct final-range lane writes.
     const uint64_t hostMergeNs = 0;

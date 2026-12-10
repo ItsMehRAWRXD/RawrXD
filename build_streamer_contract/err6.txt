@@ -1,0 +1,8 @@
+CI=1 initialized=1 vram=4096 staging=2048 slots=1 async=1 strict=1 backend=000000ACFA8FD6B0\nD id=1 epoch=2 signal=1 slot=0 valid=1 submits=1 failures=0
+BEFORE_FIRST
+AFTER_FIRST
+FIRST_BEGIN
+FAKE_WAIT
+AFTER_SECOND
+FIRST_END 1
+AFTER_JOIN

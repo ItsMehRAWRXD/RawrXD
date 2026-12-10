@@ -125,7 +125,7 @@ struct Deep2Engine::ParityProbe
                 return "FINAL_NORM";
             case ParityCheckpoint::Logits:
                 return "LOGITS";
-            case (ParityCheckpoint)20:
+            case ParityCheckpoint::HiddenFinal:
                 return "HIDDEN_FINAL";
         }
         return "?";
@@ -261,13 +261,13 @@ void Deep2Engine::parityEmitKvWrite(int layer, const float* k, const float* v, s
     std::fflush(parityProbe_->f);
 }
 
-void Deep2Engine::parityEmitLogitsTop10(const float* logits, size_t n)
+void Deep2Engine::parityEmitLogitsTop10(const float* logitsIn, size_t n)
 {
     if (!parityProbe_ || !parityProbe_->f)
         return;
     if (!parityProbe_->stepMode)
         return;
-    if (!logits || n == 0)
+    if (!logitsIn || n == 0)
         return;
     // Greedy top-10 with first-max-wins tie-break (matches GreedySampler and
     // np.argmax): linear scan, strictly-greater comparison.
@@ -276,7 +276,7 @@ void Deep2Engine::parityEmitLogitsTop10(const float* logits, size_t n)
     const size_t keep = std::min<size_t>(10, n);
     for (size_t i = 0; i < n; ++i)
     {
-        float val = logits[i];
+        float val = logitsIn[i];
         // Insert into the (up to) 10-slot sorted-desc list.
         for (size_t s = 0; s < keep; ++s)
         {
@@ -459,8 +459,17 @@ bool Deep2Engine::allocateBuffers()
 {
     const size_t H = modelWeights.hiddenDim ? modelWeights.hiddenDim : config.hiddenDim;
     const size_t V = modelWeights.vocabSize ? modelWeights.vocabSize : config.vocabSize;
-    const size_t I = modelWeights.intermediateDim ? modelWeights.intermediateDim
-                                                  : (config.intermediateDim ? config.intermediateDim : (H ? H * 4 : 0));
+    size_t I = modelWeights.intermediateDim ? modelWeights.intermediateDim
+                                           : (config.intermediateDim ? config.intermediateDim : (H ? H * 4 : 0));
+    for (const LayerWeights& layer : modelWeights.layers)
+    {
+        if (layer.wUp.data)
+            I = std::max(I, layer.wUp.rows);
+        if (layer.wGate.data)
+            I = std::max(I, layer.wGate.rows);
+        if (layer.moeSharedUp.data)
+            I = std::max(I, layer.moeSharedUp.rows);
+    }
 
     if (H == 0 || V == 0 || I == 0)
         return false;
@@ -471,9 +480,11 @@ bool Deep2Engine::allocateBuffers()
     attentionOutput = new (std::nothrow) float[H];
     ffnOutput = new (std::nothrow) float[H];
     logits = new (std::nothrow) float[V];
-    qProj = new (std::nothrow) float[H];
-    kProj = new (std::nothrow) float[H];
-    vProj = new (std::nothrow) float[H];
+    const size_t qProjectionCapacity = std::max(H, modelWeights.qProjectionDim);
+    const size_t kvProjectionCapacity = std::max(H, modelWeights.kvProjectionDim);
+    qProj = new (std::nothrow) float[qProjectionCapacity];
+    kProj = new (std::nothrow) float[kvProjectionCapacity];
+    vProj = new (std::nothrow) float[kvProjectionCapacity];
     gateBuf = new (std::nothrow) float[I];
     upBuf = new (std::nothrow) float[I];
     layerTemp = new (std::nothrow) float[H];
@@ -490,25 +501,61 @@ bool Deep2Engine::allocateBuffers()
     std::memset(attentionOutput, 0, H * sizeof(float));
     std::memset(ffnOutput, 0, H * sizeof(float));
     std::memset(logits, 0, V * sizeof(float));
-    std::memset(qProj, 0, H * sizeof(float));
-    std::memset(kProj, 0, H * sizeof(float));
-    std::memset(vProj, 0, H * sizeof(float));
+    std::memset(qProj, 0, qProjectionCapacity * sizeof(float));
+    std::memset(kProj, 0, kvProjectionCapacity * sizeof(float));
+    std::memset(vProj, 0, kvProjectionCapacity * sizeof(float));
     std::memset(gateBuf, 0, I * sizeof(float));
     std::memset(upBuf, 0, I * sizeof(float));
     std::memset(layerTemp, 0, H * sizeof(float));
     std::memset(layerOut, 0, H * sizeof(float));
 
-    // SSM / Mamba-2 runtime state buffers
-    const size_t ssmInnerAlloc = 8192;   // d_inner
-    const size_t ssmStateAlloc = 128;    // d_state
-    const size_t ssmConvDimAlloc = 10240; // d_conv
-    const size_t ssmInMax = 18560;       // ssm_in output dimension (d_inner + d_conv + d_dt)
+    // SSM / Mamba-2 runtime state buffers. Derive capacities from the
+    // tensors: Nemotron-H uses z|xBC|dt projection layout, 64 recurrent
+    // heads, 16 groups, and a 4096-wide state stream.
+    size_t ssmInnerAlloc = 0;
+    size_t ssmStateAlloc = 0;
+    size_t ssmConvDimAlloc = 0;
+    size_t ssmInMax = 0;
+    size_t ssmConvHistoryMax = 0;
+    size_t ssmKernelMax = 1;
+    for (const LayerWeights& layer : modelWeights.layers)
+    {
+        if (!layer.hasSSM)
+            continue;
+        const size_t inner = layer.ssmOut.cols;
+        const size_t convDim = layer.ssmConv1d.rows;
+        const size_t dtRank = layer.ssmDtBias.rows * layer.ssmDtBias.cols;
+        const size_t groups = layer.ssmNorm.rows;
+        const size_t statePerGroup = groups != 0 && convDim >= inner
+            ? (convDim - inner) / (2 * groups)
+            : 0;
+        const size_t stateElements = statePerGroup * inner;
+        const size_t kernel = layer.ssmConv1d.cols;
+        ssmInnerAlloc = std::max(ssmInnerAlloc, inner);
+        ssmConvDimAlloc = std::max(ssmConvDimAlloc, convDim);
+        ssmInMax = std::max(ssmInMax, layer.ssmIn.rows);
+        ssmStateAlloc = std::max(ssmStateAlloc, stateElements);
+        ssmKernelMax = std::max(ssmKernelMax, kernel);
+        if (kernel > 0 && convDim > 0)
+            ssmConvHistoryMax = std::max(ssmConvHistoryMax, (kernel - 1) * convDim);
+        (void) dtRank;
+    }
+    if (ssmInnerAlloc == 0)
+        ssmInnerAlloc = H;
+    if (ssmConvDimAlloc == 0)
+        ssmConvDimAlloc = ssmInnerAlloc;
+    if (ssmInMax == 0)
+        ssmInMax = ssmInnerAlloc;
+    if (ssmStateAlloc == 0)
+        ssmStateAlloc = ssmInnerAlloc;
+    if (ssmConvHistoryMax == 0)
+        ssmConvHistoryMax = ssmConvDimAlloc * (ssmKernelMax - 1);
 
     ssmX = new (std::nothrow) float[ssmInMax];
     ssmY = new (std::nothrow) float[ssmInnerAlloc];
     ssmTemp = new (std::nothrow) float[ssmInnerAlloc];
     ssmState = new (std::nothrow) float[ssmStateAlloc];
-    ssmConvState = new (std::nothrow) float[ssmConvDimAlloc * 3]; // width-4 history: 3 previous positions
+    ssmConvState = new (std::nothrow) float[ssmConvHistoryMax];
 
     if (!ssmX || !ssmY || !ssmTemp || !ssmState || !ssmConvState)
     {
@@ -520,14 +567,18 @@ bool Deep2Engine::allocateBuffers()
     std::memset(ssmY, 0, ssmInnerAlloc * sizeof(float));
     std::memset(ssmTemp, 0, ssmInnerAlloc * sizeof(float));
     std::memset(ssmState, 0, ssmStateAlloc * sizeof(float));
-    std::memset(ssmConvState, 0, ssmConvDimAlloc * 3 * sizeof(float));
+    std::memset(ssmConvState, 0, ssmConvHistoryMax * sizeof(float));
 
     ssmStateDim = ssmStateAlloc;
-    ssmConvKernel = 4;
+    ssmConvKernel = ssmKernelMax;
     ssmInner_ = ssmInnerAlloc;
     ssmStateSize_ = ssmStateAlloc;
     ssmConvDim_ = ssmConvDimAlloc;
     ssmInRows_ = ssmInMax;
+    ssmStateCapacity_ = ssmStateAlloc;
+    ssmConvHistoryCapacity_ = ssmConvHistoryMax;
+    ssmStateByLayer_.assign(modelWeights.layers.size() * ssmStateCapacity_, 0.0f);
+    ssmConvStateByLayer_.assign(modelWeights.layers.size() * ssmConvHistoryCapacity_, 0.0f);
 
     config.hiddenDim = H;
     config.vocabSize = V;
@@ -577,6 +628,10 @@ void Deep2Engine::deallocateBuffers()
     ssmStateSize_ = 0;
     ssmConvDim_ = 0;
     ssmInRows_ = 0;
+    ssmStateCapacity_ = 0;
+    ssmConvHistoryCapacity_ = 0;
+    ssmStateByLayer_.clear();
+    ssmConvStateByLayer_.clear();
 }
 
 // =================== RESET (REAL KV RESET) ====================
@@ -592,6 +647,8 @@ void Deep2Engine::reset()
         std::memset(attentionOutput, 0, config.hiddenDim * sizeof(float));
     if (ffnOutput && config.hiddenDim)
         std::memset(ffnOutput, 0, config.hiddenDim * sizeof(float));
+    std::fill(ssmStateByLayer_.begin(), ssmStateByLayer_.end(), 0.0f);
+    std::fill(ssmConvStateByLayer_.begin(), ssmConvStateByLayer_.end(), 0.0f);
 
     // BATCH10_RESET_MLA_CACHE
     for (auto& gpu : vulkanDevices_)
@@ -742,14 +799,18 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     modelWeights.numHeads = metaSize("attention.head_count", 0);
     modelWeights.numKVHeads = metaSize("attention.head_count_kv", modelWeights.numHeads);
 
+    const bool hybridNemotronH = arch == "nemotron_h" || arch == "nemotron_h_moe";
     if (modelWeights.numLayers == 0 || modelWeights.numHeads == 0 || modelWeights.numKVHeads == 0 ||
-        (modelWeights.hiddenDim % modelWeights.numHeads) != 0 || (modelWeights.numHeads % modelWeights.numKVHeads) != 0)
+        ((!hybridNemotronH && (modelWeights.hiddenDim % modelWeights.numHeads) != 0)) ||
+        (modelWeights.numHeads % modelWeights.numKVHeads) != 0)
     {
         std::fprintf(stderr, "[Deep2Engine] invalid transformer head/layer geometry\n");
         return false;
     }
 
-    modelWeights.headDim = modelWeights.hiddenDim / modelWeights.numHeads;
+    modelWeights.headDim = (!hybridNemotronH && modelWeights.hiddenDim % modelWeights.numHeads == 0)
+        ? modelWeights.hiddenDim / modelWeights.numHeads
+        : 0;
 
     modelWeights.intermediateDim = metaSize("feed_forward_length", 0);
     modelWeights.moeIntermediateDim = metaSize("expert_feed_forward_length", 0);
@@ -800,7 +861,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
     const size_t modelContext = metaSize("context_length", 0);
     if (modelContext > 0)
-        config.maxSeqLen = modelContext > 4096 ? 4096 : modelContext;
+    {
+        const size_t requestedContext = config.maxSeqLen ? config.maxSeqLen : 4096;
+        config.maxSeqLen = std::min(requestedContext, modelContext);
+    }
 
     // Global output tensors.
     bindFirst(modelWeights.finalNorm, {"output_norm.weight", "model.norm.weight", "norm.weight"});
@@ -859,6 +923,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         // Batch 8: real MoE router + expert tensor binding.
         bindFirst(lw.moeRouter, {(p + "ffn_gate_inp.weight").c_str(), (p + "moe.router.weight").c_str(),
                                  (p + "router.weight").c_str()});
+        bindTensor(p + "exp_probs_b.bias", lw.moeRouterBias);
 
         auto bindAny = [&](WeightTensor& dst, const std::vector<std::string>& names) -> bool
         {
@@ -978,44 +1043,51 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
             if (!standardMoe)
             {
-                // LatentMoE fallback: Nemotron-H stores expert weights as
-                // packed ffn_up_exps / ffn_down_exps with no separate gate
-                // projection — the router ffn_gate_inp.weight IS the gate.
-                lw.isLatentMoE = true;
-
+                // Nemotron-H uses packed gate-less experts.  Its graph is
+                // input -> optional latent_down -> up_exps -> RELU^2 ->
+                // down_exps -> optional latent_up, with a separate always-on
+                // shared up/down expert.  Do not require latent tensors: the
+                // common 30B checkpoint has hidden-space experts and omits
+                // both projections.
+                lw.moeGate.clear();
+                lw.moeUp.clear();
+                lw.moeDown.clear();
                 bindTensor(p + "ffn_latent_up.weight", lw.ffnLatentUp);
                 bindTensor(p + "ffn_latent_down.weight", lw.ffnLatentDown);
-                if (!lw.ffnLatentUp.data || !lw.ffnLatentDown.data)
+                if (lw.ffnLatentUp.data != nullptr || lw.ffnLatentDown.data != nullptr)
                 {
-                    std::fprintf(stderr, "[Deep2Engine] layer %zu missing LatentMoE latent projections\n", layer);
-                    return false;
+                    if (!lw.ffnLatentUp.data || !lw.ffnLatentDown.data)
+                    {
+                        std::fprintf(stderr, "[Deep2Engine] layer %zu incomplete Nemotron-H latent projections\n", layer);
+                        return false;
+                    }
+                    lw.isLatentMoE = true;
+                    lw.moeLatentSize = lw.ffnLatentDown.rows;
                 }
-                // bindTensor: wt.cols = shape[0] = latent dim L, wt.rows = shape[1] = hidden dim H
-                lw.moeLatentSize = lw.ffnLatentUp.cols;
 
-                // Expert weights: ffn_up_exps [moeLatentSize, expertIntermediate, numExperts]
-                //                  ffn_down_exps [expertIntermediate, moeLatentSize, numExperts]
-                if (!bindPackedExperts({p + "ffn_up_exps.weight", p + "ffn_up_exp.weight"}, lw.moeGate) ||
+                if (!bindPackedExperts({p + "ffn_up_exps.weight", p + "ffn_up_exp.weight"}, lw.moeUp) ||
                     !bindPackedExperts({p + "ffn_down_exps.weight", p + "ffn_down_exp.weight"}, lw.moeDown))
                 {
-                    std::fprintf(stderr, "[Deep2Engine] layer %zu missing LatentMoE packed expert tensors\n", layer);
+                    std::fprintf(stderr, "[Deep2Engine] layer %zu missing Nemotron-H packed expert tensors\n", layer);
                     return false;
                 }
 
-                if (lw.moeGate.size() != layerExperts || lw.moeDown.size() != layerExperts)
+                if (lw.moeUp.size() != layerExperts || lw.moeDown.size() != layerExperts)
                 {
-                    std::fprintf(stderr, "[Deep2Engine] layer %zu incomplete LatentMoE expert set\n", layer);
+                    std::fprintf(stderr, "[Deep2Engine] layer %zu incomplete Nemotron-H expert set\n", layer);
                     return false;
                 }
 
-                // Shared expert projections
-                bindTensor(p + "ffn_up_shexp.weight", lw.moeSharedGate);
+                lw.isPackedNoGateMoE = true;
+
+                // Shared expert projections are also gate-less and use RELU^2.
+                bindTensor(p + "ffn_up_shexp.weight", lw.moeSharedUp);
                 bindTensor(p + "ffn_down_shexp.weight", lw.moeSharedDown);
 
                 std::fprintf(stderr,
-                             "[Deep2Engine] layer %zu LatentMoE: experts=%zu latent=%zu shared=%d\n",
+                             "[Deep2Engine] layer %zu PackedNoGateMoE: experts=%zu latent=%zu shared=%d\n",
                              layer, layerExperts, lw.moeLatentSize,
-                             lw.moeSharedGate.data ? 1 : 0);
+                             (lw.moeSharedUp.data && lw.moeSharedDown.data) ? 1 : 0);
             }
             else
             {
@@ -1053,8 +1125,12 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                                        p + "shared_experts.w2.weight"});
 
             const bool anyShared = lw.moeSharedGate.data || lw.moeSharedUp.data || lw.moeSharedDown.data;
+            const bool noGateShared = (lw.isLatentMoE || lw.isPackedNoGateMoE) &&
+                                      lw.moeSharedUp.data && lw.moeSharedDown.data &&
+                                      !lw.moeSharedGate.data;
             const bool allShared = lw.moeSharedGate.data && lw.moeSharedUp.data && lw.moeSharedDown.data;
-            if ((anyShared && !allShared) || (modelWeights.numSharedExperts > 0 && !allShared))
+            const bool sharedOk = noGateShared || allShared;
+            if ((anyShared && !sharedOk) || (modelWeights.numSharedExperts > 0 && !sharedOk))
             {
                 std::fprintf(stderr, "[Deep2Engine] layer %zu incomplete shared expert\n", layer);
                 return false;
@@ -1140,7 +1216,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             // LatentMoE layers use attn_norm as pre-MoE norm; no separate ffn_norm.
             // Attention-only layers (no FFN weights) also skip ffn_norm.
             const bool hasFFNWeights = lw.wGate.data || lw.wUp.data || lw.wDown.data || lw.moeRouter.data;
-            if (!lw.isLatentMoE && !lw.ffnNorm.data && hasFFNWeights)
+            if (!hybridNemotronH && !lw.isLatentMoE &&
+                !lw.isPackedNoGateMoE && !lw.ffnNorm.data && hasFFNWeights)
             {
                 std::fprintf(stderr, "[Deep2Engine] layer %zu missing FFN norm\n", layer);
                 return false;
@@ -1148,35 +1225,35 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
             if (!splitQkv && !fusedQkv)
             {
-                // Pure MoE / LatentMoE layers may have no attention at all
-                if (!lw.moeRouter.data)
+                const bool denseFfn = lw.wUp.data && lw.wDown.data;
+                if (!lw.moeRouter.data && !denseFfn)
                 {
                     std::fprintf(stderr, "[Deep2Engine] layer %zu missing Q/K/V topology\n", layer);
                     return false;
                 }
-                // Pure MoE layer — skip attention validation
             }
 
-            if (!modelWeights.isMoE)
+            const bool hasDenseFfn = lw.wGate.data || lw.wUp.data || lw.wDown.data;
+            if (hasDenseFfn)
             {
-                if (hasFFNWeights && (!lw.wUp.data || !lw.wDown.data))
+                if (!lw.wUp.data || !lw.wDown.data)
                 {
                     std::fprintf(stderr, "[Deep2Engine] layer %zu missing dense FFN tensors\n", layer);
                     return false;
                 }
 
-                if (hasFFNWeights)
+                const size_t denseI = lw.wUp.rows;
+                if (denseI == 0 || lw.wUp.cols != modelWeights.hiddenDim ||
+                    lw.wDown.rows != modelWeights.hiddenDim || lw.wDown.cols != denseI ||
+                    (lw.wGate.data &&
+                     (lw.wGate.rows != denseI || lw.wGate.cols != modelWeights.hiddenDim)))
                 {
-                    if (modelWeights.intermediateDim == 0)
-                        modelWeights.intermediateDim = lw.wUp.rows;
-
-                    if (lw.wUp.rows != modelWeights.intermediateDim || lw.wUp.cols != modelWeights.hiddenDim ||
-                        lw.wDown.rows != modelWeights.hiddenDim || lw.wDown.cols != modelWeights.intermediateDim)
-                    {
-                        std::fprintf(stderr, "[Deep2Engine] layer %zu FFN geometry mismatch\n", layer);
-                        return false;
-                    }
+                    std::fprintf(stderr, "[Deep2Engine] layer %zu FFN geometry mismatch\n", layer);
+                    return false;
                 }
+
+                if (modelWeights.intermediateDim == 0)
+                    modelWeights.intermediateDim = denseI;
             }
         }
         else
@@ -1190,11 +1267,20 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
         if (splitQkv)
         {
-            // Validate attention projection geometry. Derive KV dimension from
-            // actual tensor to support GQA where metadata head_count_kv may be 0.
+            // Validate attention projection geometry from the actual tensors.
+            // Nemotron-H deliberately has qDim != hiddenDim: its 32 query
+            // heads are 128-wide (4096 total), while the 2 KV heads are 256
+            // channels. The old hidden/numHeads derivation rejected this
+            // valid hybrid topology before the first forward pass.
+            const size_t qDimFromWq = lw.wq.rows;
             const size_t kvDimFromWk = lw.wk.rows;
             const size_t kvDimFromWv = lw.wv.rows;
-            if (lw.wq.rows != modelWeights.hiddenDim || lw.wq.cols != modelWeights.hiddenDim ||
+            const bool qDivisible = modelWeights.numHeads != 0 && qDimFromWq % modelWeights.numHeads == 0;
+            const size_t qHeadDim = qDivisible ? qDimFromWq / modelWeights.numHeads : 0;
+            const bool kvDivisible = qHeadDim != 0 && kvDimFromWk % qHeadDim == 0;
+            const size_t layerKVHeads = kvDivisible ? kvDimFromWk / qHeadDim : 0;
+            if (qDimFromWq == 0 || !qDivisible || !kvDivisible || layerKVHeads == 0 ||
+                modelWeights.numHeads % layerKVHeads != 0 || lw.wq.cols != modelWeights.hiddenDim ||
                 kvDimFromWk != kvDimFromWv || lw.wk.cols != modelWeights.hiddenDim ||
                 lw.wv.cols != modelWeights.hiddenDim)
             {
@@ -1205,7 +1291,17 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                              modelWeights.hiddenDim);
                 return false;
             }
-            modelWeights.numKVHeads = kvDimFromWk / modelWeights.headDim;
+            if ((modelWeights.qProjectionDim != 0 && modelWeights.qProjectionDim != qDimFromWq) ||
+                (modelWeights.kvProjectionDim != 0 && modelWeights.kvProjectionDim != kvDimFromWk) ||
+                (modelWeights.headDim != 0 && modelWeights.headDim != qHeadDim))
+            {
+                std::fprintf(stderr, "[Deep2Engine] layer %zu attention head geometry is inconsistent\n", layer);
+                return false;
+            }
+            modelWeights.headDim = qHeadDim;
+            modelWeights.qProjectionDim = qDimFromWq;
+            modelWeights.kvProjectionDim = kvDimFromWk;
+            modelWeights.numKVHeads = layerKVHeads;
         }
     }
 
@@ -1289,12 +1385,16 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             const bool layerIsLatentMoE = lw.isLatentMoE && lw.moeRouter.data &&
                                           lw.moeGate.size() == routerExperts &&
                                           lw.moeDown.size() == routerExperts;
+            const bool layerIsPackedNoGateMoE = lw.isPackedNoGateMoE && lw.moeRouter.data &&
+                                                lw.moeUp.size() == routerExperts &&
+                                                lw.moeDown.size() == routerExperts;
             const bool layerIsStandardMoE = lw.moeRouter.data && !lw.isLatentMoE &&
+                                            !lw.isPackedNoGateMoE &&
                                             lw.moeGate.size() == modelWeights.numExperts &&
                                             lw.moeUp.size() == modelWeights.numExperts &&
                                             lw.moeDown.size() == modelWeights.numExperts;
 
-            if (!layerIsLatentMoE && !layerIsStandardMoE)
+            if (!layerIsLatentMoE && !layerIsPackedNoGateMoE && !layerIsStandardMoE)
             {
                 // Leading/interleaved dense/SSM layers without FFN are legal in hybrid architectures.
                 const bool hasAnyFFN = lw.wGate.data || lw.wUp.data || lw.wDown.data ||
@@ -1336,8 +1436,18 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 MoEWeightHandle& h = handles[e];
                 h.layer = static_cast<int>(layer);
                 h.expert = static_cast<int>(e);
-                h.gate = &lw.moeGate[e];
-                h.up = lw.isLatentMoE ? nullptr : &lw.moeUp[e];
+                if (lw.isPackedNoGateMoE)
+                {
+                    // This record is used for residency accounting only;
+                    // execution uses the dedicated RELU^2 path below.
+                    h.gate = &lw.moeUp[e];
+                    h.up = nullptr;
+                }
+                else
+                {
+                    h.gate = &lw.moeGate[e];
+                    h.up = lw.isLatentMoE ? nullptr : &lw.moeUp[e];
+                }
                 h.down = &lw.moeDown[e];
 
                 const size_t a = h.gate->sizeBytes;
@@ -1465,19 +1575,19 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     return true;
 }
 
-bool Deep2Engine::loadWeights(const void* weightData, size_t weightSize)
+bool Deep2Engine::loadWeights(const void* weightData, size_t weightBytes)
 {
-    if (!weightData || weightSize == 0)
+    if (!weightData || weightBytes == 0)
         return false;
 
-    uint8_t* copy = new (std::nothrow) uint8_t[weightSize];
+    uint8_t* copy = new (std::nothrow) uint8_t[weightBytes];
     if (!copy)
         return false;
-    std::memcpy(copy, weightData, weightSize);
+    std::memcpy(copy, weightData, weightBytes);
 
     delete[] reinterpret_cast<uint8_t*>(weights);
     weights = reinterpret_cast<float*>(copy);
-    this->weightSize = weightSize;
+    this->weightSize = weightBytes;
     return true;
 }
 
@@ -1683,6 +1793,29 @@ static bool deep2ForwardTraceEnabled()
     return enabled;
 }
 
+static void traceVectorStats(const char* stage, size_t layer, const float* values, size_t count)
+{
+    if (!deep2ForwardTraceEnabled() || !values || count == 0)
+        return;
+
+    size_t nonFinite = 0;
+    float maxAbs = 0.0f;
+    float first = values[0];
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (!std::isfinite(values[i]))
+        {
+            ++nonFinite;
+            continue;
+        }
+        maxAbs = std::max(maxAbs, std::fabs(values[i]));
+    }
+    std::fprintf(stderr,
+                 "[D2_STATS] stage=%s layer=%zu count=%zu nonfinite=%zu max_abs=%.9g first=%.9g\n",
+                 stage, layer, count, nonFinite, maxAbs, first);
+    std::fflush(stderr);
+}
+
 // B4b: once the lmHead slices are pinned at the frozen split geometry, the
 // per-token probe/pin bookkeeping is pure overhead. Re-probing stays
 // available for diagnostics via DEEP2_LMHEAD_GEOMETRY_PROBE=1 (checked
@@ -1844,7 +1977,14 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
             std::fprintf(stderr, "LINEARW_RESULT=GPU_FAIL_TRY_CPU name=%s\n", wtn);
             std::fflush(stderr);
         }
-        // CPU fallback always available — strict mode disabled for single-GPU systems
+        if (vulkanStrictNoCpuFallback_)
+        {
+            ++vulkanUnplannedFallbacks_;
+            vulkanStrictViolation_ = true;
+            throw std::runtime_error(
+                std::string("LinearW: GPU path failed under strict mode: ") +
+                wtn);
+        }
     }
 
     // CPU fallback
@@ -1884,9 +2024,14 @@ void Deep2Engine::LinearW(const WeightTensor& wt, const float* input, const floa
 
     if (!finiteVector(output, outDim))
     {
+        size_t badIndex = outDim;
+        for (size_t i = 0; i < outDim; ++i) {
+            if (!std::isfinite(output[i])) { badIndex = i; break; }
+        }
         std::fprintf(stderr,
-            "[LinearW_DEBUG] name=%s rows=%zu cols=%zu type=%d outDim=%zu\n",
-            wt.name.empty() ? "null" : wt.name.c_str(), rows, cols, wt.type, outDim);
+            "[LinearW_DEBUG] name=%s rows=%zu cols=%zu type=%d outDim=%zu bad_index=%zu value=%g\n",
+            wt.name.empty() ? "null" : wt.name.c_str(), rows, cols, wt.type, outDim,
+            badIndex, badIndex < outDim ? static_cast<double>(output[badIndex]) : 0.0);
         throw std::runtime_error("LinearW: non-finite output");
     }
 }
@@ -1944,6 +2089,17 @@ void Deep2Engine::RMSNormW(const WeightTensor& normWeight, const float* input, f
 
     if (!finiteVector(output, dim))
     {
+        size_t badInput = dim;
+        size_t badWeight = dim;
+        for (size_t i = 0; i < dim; ++i) {
+            if (!std::isfinite(input[i])) { badInput = i; break; }
+        }
+        for (size_t i = 0; i < dim; ++i) {
+            if (!std::isfinite(output[i])) { badWeight = i; break; }
+        }
+        std::fprintf(stderr,
+            "[RMSNORM_FAIL] dim=%zu input_bad=%zu output_bad=%zu weight_type=%d\n",
+            dim, badInput, badWeight, normWeight.type);
         throw std::runtime_error("RMSNormW: non-finite output");
     }
 }
@@ -2041,13 +2197,13 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     const LayerWeights& lw = modelWeights.layers[layer];
     const size_t H = config.hiddenDim;
 
-    // SSM layers use ssmNorm instead of attnNorm for pre-mixer normalization
-    const WeightTensor& preNorm = lw.hasSSM ? lw.ssmNorm : lw.attnNorm;
+    const WeightTensor& preNorm = lw.attnNorm.data ? lw.attnNorm : lw.ssmNorm;
     if (!preNorm.data)
     {
         throw std::runtime_error("forwardLayer: missing pre-mixer norm");
     }
     RMSNormW(preNorm, input, layerTemp, H, modelWeights.normEps);
+    traceVectorStats("pre_norm", layer, layerTemp, H);
     parityEmit(ParityCheckpoint::AttnNorm, layerTemp, H);
     parityEmitLayer(static_cast<int>(layer), lw.hasSSM ? "SSM_NORM" : "ATTN_NORM", layerTemp, H);
 
@@ -2060,11 +2216,13 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
             std::fflush(stderr);
         }
         computeSSM(layer, layerTemp, ssmY);
+        traceVectorStats("ssm_mixer", layer, ssmY, H);
 
         for (size_t i = 0; i < H; ++i)
         {
             output[i] = input[i] + ssmY[i];
         }
+        traceVectorStats("ssm_residual", layer, output, H);
         parityEmit(ParityCheckpoint::AttnResidual, output, H);
         parityEmitLayer(static_cast<int>(layer), "SSM_RESIDUAL", output, H);
 
@@ -2088,6 +2246,7 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
         {
             output[i] = input[i] + attentionOutput[i];
         }
+        traceVectorStats("attention_residual", layer, output, H);
         parityEmit(ParityCheckpoint::AttnResidual, output, H);
         parityEmitLayer(static_cast<int>(layer), "ATTN_RESIDUAL", output, H);
     }
@@ -2111,6 +2270,7 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     {
         if (lw.moeRouter.data)
         {
+            traceVectorStats("ffn_input", layer, layerTemp, H);
             computeMoEFFN(layer, layerTemp, ffnOutput);
         }
         else
@@ -2123,6 +2283,8 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
             throw std::runtime_error("forwardLayer: non-finite FFN output");
         }
 
+        traceVectorStats("ffn_output", layer, ffnOutput, H);
+
         for (size_t i = 0; i < H; ++i)
             output[i] += ffnOutput[i];
     }
@@ -2131,6 +2293,7 @@ void Deep2Engine::forwardLayer(size_t layer, const float* input, float* output, 
     {
         throw std::runtime_error("forwardLayer: non-finite layer output");
     }
+    traceVectorStats("layer_output", layer, output, H);
     parityEmit(ParityCheckpoint::LayerResidual, output, H);
     parityEmitLayer(static_cast<int>(layer), "LAYER_RESIDUAL", output, H);
 }
@@ -2157,20 +2320,25 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
 
     const size_t H = modelWeights.hiddenDim ? modelWeights.hiddenDim : config.hiddenDim;
     const size_t numHeads = modelWeights.numHeads;
-    const size_t numKVHeads = modelWeights.numKVHeads ? modelWeights.numKVHeads : numHeads;
-    const size_t headDim = modelWeights.headDim ? modelWeights.headDim : (numHeads ? H / numHeads : 0);
+    const size_t numKVHeadsFromModel = modelWeights.numKVHeads ? modelWeights.numKVHeads : numHeads;
+    const bool splitQkv = lw.wq.data && lw.wk.data && lw.wv.data;
+    const size_t qDim = splitQkv ? lw.wq.rows : H;
+    const size_t kvDim = splitQkv ? lw.wk.rows
+                                  : (modelWeights.kvProjectionDim ? modelWeights.kvProjectionDim
+                                                                   : numKVHeadsFromModel * modelWeights.headDim);
+    const size_t headDim = numHeads != 0 && qDim % numHeads == 0 ? qDim / numHeads : 0;
+    const size_t numKVHeads = headDim != 0 && kvDim % headDim == 0 ? kvDim / headDim : 0;
 
-    if (H == 0 || numHeads == 0 || numKVHeads == 0 || headDim == 0 || numHeads * headDim != H ||
+    if (H == 0 || numHeads == 0 || numKVHeads == 0 || headDim == 0 || numHeads * headDim != qDim ||
         numHeads % numKVHeads != 0)
     {
         throw std::runtime_error("attention: invalid MHA/GQA geometry");
     }
 
-    const size_t kvDim = numKVHeads * headDim;
     const size_t groupSize = numHeads / numKVHeads;
 
     std::memset(output, 0, H * sizeof(float));
-    std::memset(qProj, 0, H * sizeof(float));
+    std::memset(qProj, 0, qDim * sizeof(float));
     std::memset(kProj, 0, kvDim * sizeof(float));
     std::memset(vProj, 0, kvDim * sizeof(float));
 
@@ -2189,7 +2357,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         if (grouped)
         {
             if (bq)
-                for (size_t i = 0; i < H; ++i)
+                for (size_t i = 0; i < qDim; ++i)
                     qProj[i] += bq[i];
             if (bk)
                 for (size_t i = 0; i < kvDim; ++i)
@@ -2200,25 +2368,25 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         }
         else
         {
-            LinearW(lw.wq, input, bq, qProj, H);
+            LinearW(lw.wq, input, bq, qProj, qDim);
             LinearW(lw.wk, input, bk, kProj, kvDim);
             LinearW(lw.wv, input, bv, vProj, kvDim);
         }
-        parityEmit(ParityCheckpoint::Q, qProj, H);
+        parityEmit(ParityCheckpoint::Q, qProj, qDim);
         parityEmit(ParityCheckpoint::K, kProj, kvDim);
         parityEmit(ParityCheckpoint::V, vProj, kvDim);
-        parityEmitLayer(static_cast<int>(layer), "Q", qProj, H);
+        parityEmitLayer(static_cast<int>(layer), "Q", qProj, qDim);
         parityEmitLayer(static_cast<int>(layer), "K", kProj, kvDim);
         parityEmitLayer(static_cast<int>(layer), "V", vProj, kvDim);
     }
     else if (lw.wqkv.data)
     {
-        const size_t fusedDim = H + 2 * kvDim;
+        const size_t fusedDim = qDim + 2 * kvDim;
         std::vector<float> fused(fusedDim);
         LinearW(lw.wqkv, input, nullptr, fused.data(), fusedDim);
-        std::memcpy(qProj, fused.data(), H * sizeof(float));
-        std::memcpy(kProj, fused.data() + H, kvDim * sizeof(float));
-        std::memcpy(vProj, fused.data() + H + kvDim, kvDim * sizeof(float));
+        std::memcpy(qProj, fused.data(), qDim * sizeof(float));
+        std::memcpy(kProj, fused.data() + qDim, kvDim * sizeof(float));
+        std::memcpy(vProj, fused.data() + qDim + kvDim, kvDim * sizeof(float));
     }
     else
     {
@@ -2262,9 +2430,9 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
             theta = 10000000000.0f;  // Nemotron default RoPE base
         const float scaling = modelWeights.ropeScaling > 0.0f ? modelWeights.ropeScaling : config.ropeScaling;
         applyRoPE(qProj, kProj, headDim, numHeads, numKVHeads, pos, theta, scaling);
-        parityEmit(ParityCheckpoint::Q_Rope, qProj, H);
+        parityEmit(ParityCheckpoint::Q_Rope, qProj, qDim);
         parityEmit(ParityCheckpoint::K_Rope, kProj, kvDim);
-        parityEmitLayer(static_cast<int>(layer), "Q_ROPE", qProj, H);
+        parityEmitLayer(static_cast<int>(layer), "Q_ROPE", qProj, qDim);
         parityEmitLayer(static_cast<int>(layer), "K_ROPE", kProj, kvDim);
     }
 
@@ -2286,12 +2454,13 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     const size_t attend = pos + 1;
     const float scale = 1.0f / std::sqrt(static_cast<float>(headDim));
     std::vector<float> scores(attend);
+    std::vector<float> attentionConcat(qDim, 0.0f);
 
     for (size_t h = 0; h < numHeads; ++h)
     {
         const size_t kvHead = h / groupSize;
         const float* q = qProj + h * headDim;
-        float* headOut = output + h * headDim;
+        float* headOut = attentionConcat.data() + h * headDim;
 
         for (size_t t = 0; t < attend; ++t)
         {
@@ -2326,9 +2495,9 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
             }
         }
     }
-    parityEmitLayer(static_cast<int>(layer), "ATTN_VALUE", output, H);
+    parityEmitLayer(static_cast<int>(layer), "ATTN_VALUE", attentionConcat.data(), qDim);
 
-    if (!finiteVector(output, H))
+    if (!finiteVector(attentionConcat.data(), qDim))
     {
         throw std::runtime_error("attention: non-finite softmax/value output");
     }
@@ -2337,8 +2506,18 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     if (outWeight)
     {
         std::vector<float> projected(H);
-        LinearW(*outWeight, output, nullptr, projected.data(), H);
+        if (outWeight->cols != qDim)
+            throw std::runtime_error("attention: output projection input geometry mismatch");
+        LinearW(*outWeight, attentionConcat.data(), nullptr, projected.data(), H);
         std::memcpy(output, projected.data(), H * sizeof(float));
+    }
+    else if (qDim != H)
+    {
+        throw std::runtime_error("attention: missing output projection for expanded query geometry");
+    }
+    else
+    {
+        std::memcpy(output, attentionConcat.data(), H * sizeof(float));
     }
     parityEmitLayer(static_cast<int>(layer), "O_PROJ", output, H);
 
@@ -2351,13 +2530,12 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
 // =================== FFN (SwiGLU real) ====================
 void Deep2Engine::computeFFN(size_t layer, const float* input, float* output)
 {
-    (void)layer;
     size_t H = config.hiddenDim;
-    size_t I = modelWeights.intermediateDim ? modelWeights.intermediateDim : H * 4;
 
     const LayerWeights& lw = modelWeights.layers[layer];
     if (lw.wGate.data && lw.wUp.data && lw.wDown.data)
     {
+        const size_t I = lw.wUp.rows;
         // Real SwiGLU: gate = Wg @ x, up = Wu @ x
         const WeightTensor* guW[2] = {&lw.wGate, &lw.wUp};
         float* guY[2] = {gateBuf, upBuf};
@@ -2378,6 +2556,23 @@ void Deep2Engine::computeFFN(size_t layer, const float* input, float* output)
         parityEmitLayer(static_cast<int>(layer), "SWIGLU", gateBuf, I);
         // down = Wd @ gateBuf
         LinearW(lw.wDown, gateBuf, nullptr, output, H);
+        parityEmit(ParityCheckpoint::FfnDown, output, H);
+        parityEmitLayer(static_cast<int>(layer), "FFN_DOWN", output, H);
+    }
+    else if (lw.wUp.data && lw.wDown.data && !lw.wGate.data)
+    {
+        const size_t I = lw.wUp.rows;
+        LinearW(lw.wUp, input, nullptr, upBuf, I);
+        parityEmit(ParityCheckpoint::FfnUp, upBuf, I);
+        parityEmitLayer(static_cast<int>(layer), "FFN_UP", upBuf, I);
+        for (size_t i = 0; i < I; ++i)
+        {
+            const float positive = std::max(0.0f, upBuf[i]);
+            upBuf[i] = positive * positive;
+        }
+        parityEmit(ParityCheckpoint::Swiglu, upBuf, I);
+        parityEmitLayer(static_cast<int>(layer), "RELU2", upBuf, I);
+        LinearW(lw.wDown, upBuf, nullptr, output, H);
         parityEmit(ParityCheckpoint::FfnDown, output, H);
         parityEmitLayer(static_cast<int>(layer), "FFN_DOWN", output, H);
     }
@@ -2521,6 +2716,198 @@ void Deep2Engine::computeLatentMoEFFN(size_t layer, const float* input, float* o
         throw std::runtime_error("LatentMoE: non-finite output");
 }
 
+// =================== Nemotron-H PACKED NO-GATE MoE ====================
+// Nemotron-H's expert graph is not a SwiGLU pair.  The GGUF stores one
+// packed up projection and one down projection per expert.  The reference
+// graph applies RELU^2 to the up result, selects experts from sigmoid(router)
+// plus exp_probs_b, and normalizes the unbiased sigmoid probabilities before
+// mixing the selected expert outputs.  The latent projections are optional.
+void Deep2Engine::computePackedNoGateMoEFFN(size_t layer, const float* input, float* output)
+{
+    if (!input || !output || layer >= modelWeights.layers.size())
+        throw std::runtime_error("Nemotron-H MoE: invalid layer/input/output");
+
+    const LayerWeights& lw = modelWeights.layers[layer];
+    if (!lw.isPackedNoGateMoE)
+        throw std::runtime_error("Nemotron-H MoE: layer is not packed gate-less MoE");
+
+    const size_t H = modelWeights.hiddenDim;
+    const size_t E = lw.moeRouter.rows;
+    const size_t K = layer < moeExpertsPerLayer_.size()
+        ? moeExpertsPerLayer_[layer]
+        : modelWeights.numExpertsPerToken;
+    if (H == 0 || E == 0 || K == 0 || K > E ||
+        lw.moeUp.size() != E || lw.moeDown.size() != E ||
+        layer >= moeRouters_.size() || !moeRouters_[layer])
+        throw std::runtime_error("Nemotron-H MoE: invalid routed geometry");
+    if (!lw.moeRouter.data || lw.moeRouter.rows != E || lw.moeRouter.cols != H)
+        throw std::runtime_error("Nemotron-H MoE: router geometry mismatch");
+
+    traceVectorStats("moe_input_before_router", layer, input, H);
+    std::vector<float> routerLogits(E, 0.0f);
+    LinearW(lw.moeRouter, input, nullptr, routerLogits.data(), E);
+    traceVectorStats("moe_input_after_router", layer, input, H);
+    traceVectorStats("moe_router_logits", layer, routerLogits.data(), E);
+
+    const float* selectionBias = nullptr;
+    if (lw.moeRouterBias.data)
+    {
+        if (lw.moeRouterBias.sizeBytes < E * sizeof(float))
+            throw std::runtime_error("Nemotron-H MoE: router bias is truncated");
+        selectionBias = static_cast<const float*>(lw.moeRouterBias.data);
+    }
+
+    TokenRoute route = moeRouters_[layer]->RouteFromLogits(routerLogits.data(), E, selectionBias);
+    if (!route.valid || route.expertIds.size() != K || route.expertWeights.size() != K)
+        throw std::runtime_error("Nemotron-H MoE: route failed");
+
+    const bool hasLatentDown = lw.ffnLatentDown.data != nullptr;
+    const bool hasLatentUp = lw.ffnLatentUp.data != nullptr;
+    if (hasLatentDown != hasLatentUp)
+        throw std::runtime_error("Nemotron-H MoE: incomplete latent projection pair");
+
+    const size_t routedDim = hasLatentDown ? lw.ffnLatentDown.rows : H;
+    if (routedDim == 0)
+        throw std::runtime_error("Nemotron-H MoE: zero routed dimension");
+
+    std::vector<float> routedInput(routedDim, 0.0f);
+    if (hasLatentDown)
+    {
+        if (lw.ffnLatentDown.rows != routedDim || lw.ffnLatentDown.cols != H)
+            throw std::runtime_error("Nemotron-H MoE: latent-down geometry mismatch");
+        LinearW(lw.ffnLatentDown, input, nullptr, routedInput.data(), routedDim);
+    }
+    else
+    {
+        std::memcpy(routedInput.data(), input, H * sizeof(float));
+    }
+    traceVectorStats("moe_routed_input", layer, routedInput.data(), routedDim);
+
+    const size_t expertDim = lw.moeUp[0].rows;
+    if (expertDim == 0 || lw.moeUp[0].cols != routedDim ||
+        lw.moeDown[0].rows != routedDim || lw.moeDown[0].cols != expertDim)
+        throw std::runtime_error("Nemotron-H MoE: expert tensor geometry mismatch");
+
+    auto reluSquared = [](std::vector<float>& values)
+    {
+        for (float& value : values)
+        {
+            const float positive = std::max(0.0f, value);
+            value = positive * positive;
+        }
+    };
+
+    std::vector<std::vector<float>> expertHidden(
+        K, std::vector<float>(expertDim, 0.0f));
+    std::vector<std::vector<float>> expertOutputs(
+        K, std::vector<float>(routedDim, 0.0f));
+
+    // The selected experts consume the same routed input. Record up
+    // projections in groups so one host round-trip carries several dispatches
+    // while preserving the exact per-expert buffers used by RELU^2 and down.
+    for (size_t base = 0; base < K; base += 3)
+    {
+        const size_t groupCount = std::min<size_t>(3, K - base);
+        const WeightTensor* groupWeights[3]{};
+        float* groupOutputs[3]{};
+        bool geometryOk = true;
+        for (size_t j = 0; j < groupCount; ++j)
+        {
+            const int expertId = route.expertIds[base + j];
+            if (expertId < 0 || static_cast<size_t>(expertId) >= E)
+                throw std::runtime_error("Nemotron-H MoE: routed expert id out of range");
+            const size_t expert = static_cast<size_t>(expertId);
+            groupWeights[j] = &lw.moeUp[expert];
+            groupOutputs[j] = expertHidden[base + j].data();
+            if (groupWeights[j]->rows != expertDim ||
+                groupWeights[j]->cols != routedDim)
+                geometryOk = false;
+        }
+
+        bool grouped = geometryOk && tryVulkanHostGEMVGroup(
+            groupWeights, groupOutputs, groupCount,
+            routedInput.data(), routedDim);
+        if (!grouped)
+        {
+            for (size_t j = 0; j < groupCount; ++j)
+                LinearW(*groupWeights[j], routedInput.data(), nullptr,
+                        groupOutputs[j], expertDim);
+        }
+        for (size_t j = 0; j < groupCount; ++j)
+        {
+            traceVectorStats("moe_expert_up", layer,
+                             expertHidden[base + j].data(), expertDim);
+            reluSquared(expertHidden[base + j]);
+            traceVectorStats("moe_expert_relu2", layer,
+                             expertHidden[base + j].data(), expertDim);
+        }
+    }
+
+    std::vector<float> routedAccum(routedDim, 0.0f);
+    for (size_t j = 0; j < K; ++j)
+    {
+        const int expertId = route.expertIds[j];
+        if (expertId < 0 || static_cast<size_t>(expertId) >= E)
+            throw std::runtime_error("Nemotron-H MoE: routed expert id out of range");
+
+        const size_t expert = static_cast<size_t>(expertId);
+        const WeightTensor& up = lw.moeUp[expert];
+        const WeightTensor& down = lw.moeDown[expert];
+        if (up.rows != expertDim || up.cols != routedDim ||
+            down.rows != routedDim || down.cols != expertDim)
+            throw std::runtime_error("Nemotron-H MoE: routed expert geometry mismatch");
+
+        LinearW(down, expertHidden[j].data(), nullptr,
+                expertOutputs[j].data(), routedDim);
+        traceVectorStats("moe_expert_down", layer,
+                         expertOutputs[j].data(), routedDim);
+
+        const float weight = route.expertWeights[j];
+        if (!std::isfinite(weight))
+            throw std::runtime_error("Nemotron-H MoE: non-finite route weight");
+        for (size_t i = 0; i < routedDim; ++i)
+            routedAccum[i] += weight * expertOutputs[j][i];
+    }
+
+    std::vector<float> expertOutput(H, 0.0f);
+    if (hasLatentUp)
+    {
+        if (lw.ffnLatentUp.rows != H || lw.ffnLatentUp.cols != routedDim)
+            throw std::runtime_error("Nemotron-H MoE: latent-up geometry mismatch");
+        LinearW(lw.ffnLatentUp, routedAccum.data(), nullptr, expertOutput.data(), H);
+    }
+    else
+    {
+        std::memcpy(expertOutput.data(), routedAccum.data(), H * sizeof(float));
+    }
+
+    std::vector<float> sharedOutput(H, 0.0f);
+    const bool hasShared = lw.moeSharedUp.data || lw.moeSharedDown.data || lw.moeSharedGate.data;
+    if (hasShared)
+    {
+        if (!lw.moeSharedUp.data || !lw.moeSharedDown.data || lw.moeSharedGate.data)
+            throw std::runtime_error("Nemotron-H MoE: shared expert must be gate-less up/down");
+        const size_t sharedDim = lw.moeSharedUp.rows;
+        if (sharedDim == 0 || lw.moeSharedUp.cols != H ||
+            lw.moeSharedDown.rows != H || lw.moeSharedDown.cols != sharedDim)
+            throw std::runtime_error("Nemotron-H MoE: shared expert geometry mismatch");
+
+        std::vector<float> sharedHidden(sharedDim, 0.0f);
+        LinearW(lw.moeSharedUp, input, nullptr, sharedHidden.data(), sharedDim);
+        traceVectorStats("moe_shared_up", layer, sharedHidden.data(), sharedDim);
+        reluSquared(sharedHidden);
+        traceVectorStats("moe_shared_relu2", layer, sharedHidden.data(), sharedDim);
+        LinearW(lw.moeSharedDown, sharedHidden.data(), nullptr, sharedOutput.data(), H);
+        traceVectorStats("moe_shared_down", layer, sharedOutput.data(), H);
+    }
+
+    for (size_t i = 0; i < H; ++i)
+        output[i] = expertOutput[i] + sharedOutput[i];
+    traceVectorStats("moe_output", layer, output, H);
+    if (!finiteVector(output, H))
+        throw std::runtime_error("Nemotron-H MoE: non-finite output");
+}
+
 // =================== MoE FFN (REAL ROUTED EXPERTS) ====================
 void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
 {
@@ -2528,6 +2915,12 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
         throw std::runtime_error("MoE: invalid layer/input/output");
 
     const LayerWeights& lw = modelWeights.layers[layer];
+
+    if (lw.isPackedNoGateMoE)
+    {
+        computePackedNoGateMoEFFN(layer, input, output);
+        return;
+    }
 
     // LatentMoE dispatch (Nemotron-H)
     if (lw.isLatentMoE)
@@ -2714,7 +3107,7 @@ void Deep2Engine::LinearWT(const WeightTensor& wt, const float* input, const flo
 
     std::vector<float> W_fp32(numElems);
     const uint8_t* data = static_cast<const uint8_t*>(wt.data);
-    float wMin = 1e9f, wMax = -1e9f, wScaleMin = 1e9f, wScaleMax = -1e9f;
+    float wScaleMin = 1e9f, wScaleMax = -1e9f;
     for (size_t r = 0; r < M; ++r)
     {
         const uint8_t* rowData = data + r * blocksPerRow * blockBytes;
@@ -2866,7 +3259,6 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
 {
     if (!input || !output || config.hiddenDim == 0)
         throw std::runtime_error("computeSSM: invalid buffers");
-
     if (layer >= modelWeights.layers.size())
         throw std::runtime_error("computeSSM: layer index out of range");
 
@@ -2874,240 +3266,180 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     if (!lw.hasSSM)
         throw std::runtime_error("computeSSM: layer has no SSM tensors");
 
-    const size_t H = config.hiddenDim;              // 4096
-    const size_t ssmInOut = lw.ssmIn.rows;          // 18560
-    const size_t dInner = lw.ssmOut.cols;           // 8192 (ssm_out output dim = cols)
-    const size_t dConv = lw.ssmConv1d.rows;         // 10240 (conv channels = rows)
-    const size_t dDt = lw.ssmDtBias.rows * lw.ssmDtBias.cols;  // 128
+    const size_t H = config.hiddenDim;
+    const size_t ssmInOut = lw.ssmIn.rows;
+    const size_t dInner = lw.ssmOut.cols;
+    const size_t convDim = lw.ssmConv1d.rows;
+    const size_t convKernel = lw.ssmConv1d.cols;
+    const size_t dtRank = lw.ssmDtBias.rows * lw.ssmDtBias.cols;
+    const size_t nGroups = lw.ssmNorm.rows;
 
-    // Sanity-check geometry
-    if (dInner + dConv + dDt != ssmInOut)
-        throw std::runtime_error("computeSSM: ssm_in geometry mismatch");
-    if (dInner != H * 2)  // 8192 = 2 * 4096
-        throw std::runtime_error("computeSSM: unexpected d_inner");
+    if (lw.ssmIn.cols != H || lw.ssmOut.rows != H || dInner == 0 || convDim < dInner ||
+        convKernel == 0 || dtRank == 0 || nGroups == 0 || dInner % nGroups != 0 ||
+        dInner + convDim + dtRank != ssmInOut)
+    {
+        throw std::runtime_error("computeSSM: tensor-derived geometry mismatch");
+    }
 
-    // Reset SSM recurrent and convolution state for this layer.
-    // Each layer maintains independent state; cross-layer contamination
-    // would cause exponential activation growth.
-    std::memset(ssmState, 0, ssmStateDim * sizeof(float));
-    std::memset(ssmConvState, 0, ssmConvDim_ * ssmConvKernel * sizeof(float));
+    const size_t statePerGroup = (convDim - dInner) / (2 * nGroups);
+    if (statePerGroup == 0 || 2 * nGroups * statePerGroup != convDim - dInner ||
+        dInner % dtRank != 0 || lw.ssmNorm.cols != dInner / nGroups ||
+        lw.ssmA.rows * lw.ssmA.cols < dtRank || lw.ssmD.rows * lw.ssmD.cols < dtRank)
+    {
+        throw std::runtime_error("computeSSM: invalid Mamba-2 group/state geometry");
+    }
 
-    // ------------------------------------------------------------------
-    // 1. SSM input projection: H (4096) → ssmInOut (18560) via NVFP4 GEMV
-    //    output[rows] = dequant(weights[rows, cols]) * input[cols]
-    // ------------------------------------------------------------------
-    auto gemv = QuantKernelRegistry::Instance().GetGEMV(lw.ssmIn.type);
-    if (!gemv)
-        throw std::runtime_error("computeSSM: no GEMV kernel registered for ssm_in");
-    gemv(static_cast<const uint8_t*>(lw.ssmIn.data), input, ssmX, lw.ssmIn.rows, lw.ssmIn.cols);
+    const size_t headDim = dInner / dtRank;
+    const size_t stateElements = dInner * statePerGroup;
+    const size_t convHistoryElements = (convKernel - 1) * convDim;
+    if (layer >= modelWeights.layers.size() ||
+        ssmStateCapacity_ < stateElements || ssmConvHistoryCapacity_ < convHistoryElements ||
+        ssmStateByLayer_.size() < (layer + 1) * ssmStateCapacity_ ||
+        ssmConvStateByLayer_.size() < (layer + 1) * ssmConvHistoryCapacity_)
+    {
+        throw std::runtime_error("computeSSM: recurrent state capacity is insufficient");
+    }
 
-    // Per-tensor scale for ssm_in
+    float* state = ssmStateByLayer_.data() + layer * ssmStateCapacity_;
+    float* convHistory = ssmConvStateByLayer_.data() + layer * ssmConvHistoryCapacity_;
+
+    auto project = [&](const WeightTensor& weight, const float* source, float* destination,
+                       size_t rows, const char* operation)
+    {
+        if (vulkanInitialized_ && !vulkanDevices_.empty() &&
+            tryVulkanHostGEMV(weight, source, destination, rows))
+            return;
+
+        if (vulkanInitialized_ && !vulkanDevices_.empty() && vulkanStrictNoCpuFallback_)
+        {
+            ++vulkanUnplannedFallbacks_;
+            vulkanStrictViolation_ = true;
+            throw std::runtime_error(std::string("computeSSM: GPU projection failed: ") + operation);
+        }
+
+        auto gemv = QuantKernelRegistry::Instance().GetGEMV(weight.type);
+        if (!gemv)
+            throw std::runtime_error(std::string("computeSSM: no GEMV kernel registered for ") + operation);
+        gemv(static_cast<const uint8_t*>(weight.data), source, destination, rows, weight.cols);
+    };
+
+    project(lw.ssmIn, input, ssmX, ssmInOut, "ssm_in");
+
     float ssmInScale = 1.0f;
     if (lw.ssmInScale.data && lw.ssmInScale.sizeBytes >= sizeof(float))
-        memcpy(&ssmInScale, lw.ssmInScale.data, sizeof(float));
+        std::memcpy(&ssmInScale, lw.ssmInScale.data, sizeof(float));
     for (size_t i = 0; i < ssmInOut; ++i)
         ssmX[i] *= ssmInScale;
+    traceVectorStats("ssm_projection", layer, ssmX, ssmInOut);
+    parityEmitLayer(static_cast<int>(layer), "SSM_PROJECTION", ssmX, ssmInOut);
+    if (!finiteVector(ssmX, ssmInOut))
+        throw std::runtime_error("computeSSM: non-finite input projection");
 
-    // Check input activation finite before first GEMV
-    {
-        bool layerTempFinite = true;
-        size_t layerTempNaN = 0;
-        for (size_t i = 0; i < H && layerTempFinite; ++i) {
-            if (!std::isfinite(input[i])) {
-                layerTempFinite = false;
-                layerTempNaN = i;
-            }
-        }
-    }
-
-    bool ssmInFinite = true;
-    for (size_t i = 0; i < ssmInOut && ssmInFinite; ++i)
-        ssmInFinite = std::isfinite(ssmX[i]);
-
-    // ------------------------------------------------------------------
-    // 2. Split ssmInOut: x_in [dInner], conv_in [dConv], dt [dDt]
-    float* xIn = ssmX;                              // [0, dInner)
-    float* convIn = ssmX + dInner;                  // [dInner, dInner+dConv)
-    float* dtParam = ssmX + dInner + dConv;         // [dInner+dConv, ssmInOut)
-
-    // ------------------------------------------------------------------
-    // 3. Causal convolution (width 4): conv_in [dConv] → conv_out [dConv]
-    //    Computed in-place on convIn using persistent history ssmConvState.
-    // ------------------------------------------------------------------
+    // Nemotron-H Mamba-2 projection order is z | xBC | dt. The xBC
+    // portion is convolved, then split into x, B, and C streams.
+    float* z = ssmX;
+    float* xBC = ssmX + dInner;
+    float* dtParam = xBC + convDim;
     const float* convWeight = static_cast<const float*>(lw.ssmConv1d.data);
     const float* convBias = static_cast<const float*>(lw.ssmConv1dBias.data);
+    if (!convWeight || !convBias || !lw.ssmA.data || !lw.ssmD.data || !lw.ssmDtBias.data)
+        throw std::runtime_error("computeSSM: incomplete recurrent tensor set");
 
-    for (size_t c = 0; c < dConv; ++c)
+    for (size_t c = 0; c < convDim; ++c)
     {
         float acc = convBias[c];
-        // tap 0: current input
-        acc += convWeight[0 * dConv + c] * convIn[c];
-        // taps 1-3: persistent history
-        acc += convWeight[1 * dConv + c] * ssmConvState[c * 3 + 0];
-        acc += convWeight[2 * dConv + c] * ssmConvState[c * 3 + 1];
-        acc += convWeight[3 * dConv + c] * ssmConvState[c * 3 + 2];
-        convIn[c] = acc;  // write conv_out in-place
+        // GGUF stores ssm_conv1d as [kernel, channel] with the first
+        // dimension contiguous.  WeightTensor exposes that tensor as
+        // rows=channel and cols=kernel for GEMV, but the raw convolution
+        // bytes remain channel-major: weight[channel * kernel + tap].
+        acc += convWeight[c * convKernel] * xBC[c];
+        for (size_t tap = 1; tap < convKernel; ++tap)
+            acc += convWeight[c * convKernel + tap] * convHistory[(tap - 1) * convDim + c];
+        xBC[c] = silu(acc);
     }
-
-    // Update conv history: shift right, insert current conv output at position 0
-    for (size_t c = 0; c < dConv; ++c)
+    traceVectorStats("ssm_conv", layer, xBC, convDim);
+    parityEmitLayer(static_cast<int>(layer), "SSM_CONV", xBC, convDim);
+    for (size_t tap = convKernel; tap > 2; --tap)
     {
-        ssmConvState[c * 3 + 2] = ssmConvState[c * 3 + 1];
-        ssmConvState[c * 3 + 1] = ssmConvState[c * 3 + 0];
-        ssmConvState[c * 3 + 0] = convIn[c];
+        const size_t dstTap = tap - 2;
+        const size_t srcTap = tap - 3;
+        std::memcpy(convHistory + dstTap * convDim, convHistory + srcTap * convDim,
+                    convDim * sizeof(float));
     }
+    if (convKernel > 1)
+        std::memcpy(convHistory, xBC, convDim * sizeof(float));
 
-    // ------------------------------------------------------------------
-    // 4. Combined scan input: x = x_in + conv_out[0:dInner]
-    // ------------------------------------------------------------------
-    for (size_t i = 0; i < dInner; ++i)
-        ssmX[i] = xIn[i] + convIn[i];
-
-    {
-        bool convFinite = true;
-        for (size_t i = 0; i < dConv && convFinite; ++i)
-            convFinite = std::isfinite(convIn[i]);
-    }
-
-    // ------------------------------------------------------------------
-    // 5. dt = softplus(dt_param + dt_bias)
-    // ------------------------------------------------------------------
+    const size_t groupStateSpan = nGroups * statePerGroup;
+    if (groupStateSpan * 2 != convDim - dInner)
+        throw std::runtime_error("computeSSM: B/C stream geometry mismatch");
+    const float* B = xBC + dInner;
+    const float* C = B + groupStateSpan;
     const float* dtBias = static_cast<const float*>(lw.ssmDtBias.data);
-    float dtLocal[128];
-    for (size_t i = 0; i < dDt; ++i)
+    const float* A = static_cast<const float*>(lw.ssmA.data);
+    const float* D = static_cast<const float*>(lw.ssmD.data);
+    std::vector<float> dt(dtRank);
+    for (size_t h = 0; h < dtRank; ++h)
     {
-        float d = dtParam[i] + dtBias[i];
-        dtLocal[i] = std::log1p(std::exp(d));  // softplus
+        const float value = dtParam[h] + dtBias[h];
+        dt[h] = value > 20.0f ? value : std::log1p(std::exp(value));
     }
 
-    // ------------------------------------------------------------------
-    // 6. Selective scan (Mamba-2, group-wise)
-    //    d_inner=8192, d_state=128, n_groups=8
-    //    per group: 1024 input elements, 16 state elements
-    // ------------------------------------------------------------------
-    const float* ssmA = static_cast<const float*>(lw.ssmA.data);   // [128]
-    const float* ssmD = static_cast<const float*>(lw.ssmD.data);   // [128]
-
-    const size_t nGroups = 8;
-    const size_t dInnerPerGroup = dInner / nGroups;  // 1024
-    const size_t dStatePerGroup = dDt / nGroups;     // 16
-
-    float* scanOut = ssmY;  // [8192]
-
-    for (size_t g = 0; g < nGroups; ++g)
+    float* scanOut = ssmY;
+    for (size_t h = 0; h < dtRank; ++h)
     {
-        const size_t xOffset = g * dInnerPerGroup;
-        const size_t stateOffset = g * dStatePerGroup;
-        const size_t dtOffset = g * dStatePerGroup;
-
-        // Reduce x_group (1024) → dStatePerGroup (16) for state update
-        float xReduced[16];
-        for (size_t i = 0; i < dStatePerGroup; ++i)
+        const size_t group = (h * nGroups) / dtRank;
+        const float dth = dt[h];
+        // GGUF ssm_a already stores the negative continuous-time decay
+        // coefficient.  Do not apply exp() a second time here: GGML's
+        // Mamba-2 reference computes dA = exp(softplus(dt) * A[h]).
+        const float ah = A[h];
+        const float stateTransition = std::exp(dth * ah);
+        const float dh = D[h];
+        for (size_t lane = 0; lane < headDim; ++lane)
         {
-            float sum = 0.0f;
-            for (size_t j = 0; j < 64; ++j)  // 1024 / 16 = 64
-                sum += ssmX[xOffset + i * 64 + j];
-            xReduced[i] = sum / 64.0f;
-            if (!std::isfinite(xReduced[i]))
-                xReduced[i] = 0.0f;
-        }
-
-        // Recurrent state update: h = h * exp(dt * A) + dt * x_reduced
-        // Output: y = h + D * x_reduced
-        float* h = ssmState + stateOffset;
-        for (size_t i = 0; i < dStatePerGroup; ++i)
-        {
-            float a = -std::exp(ssmA[stateOffset + i]);  // A is stored as log(|A|), negate
-            float dti = dtLocal[dtOffset + i];
-            float expDtA = std::exp(dti * a);
-            float hNew = h[i] * expDtA + dti * xReduced[i];
-            if (!std::isfinite(hNew) || std::fabs(hNew) > 1e6f)
-                hNew = 0.0f;
-            h[i] = hNew;
-
-            float dVal = ssmD[stateOffset + i];
-            float yReduced = hNew + dVal * xReduced[i];
-            if (!std::isfinite(yReduced) || std::fabs(yReduced) > 1e6f)
-                yReduced = 0.0f;
-
-            // Expand y_reduced (16) → 64 output elements each
-            size_t outBase = xOffset + i * 64;
-            for (size_t j = 0; j < 64; ++j)
-                scanOut[outBase + j] = yReduced;
+            const size_t xIndex = h * headDim + lane;
+            float* stateHead = state + xIndex * statePerGroup;
+            const float xValue = xBC[xIndex];
+            float y = 0.0f;
+            for (size_t s = 0; s < statePerGroup; ++s)
+            {
+                const float next = stateHead[s] * stateTransition + dth * B[group * statePerGroup + s] * xValue;
+                stateHead[s] = std::isfinite(next) ? next : 0.0f;
+                y += C[group * statePerGroup + s] * stateHead[s];
+            }
+            const float gated = (y + dh * xBC[xIndex]) * silu(z[xIndex]);
+            scanOut[xIndex] = std::isfinite(gated) ? gated : 0.0f;
         }
     }
 
-    // ------------------------------------------------------------------
-    // 7. SSM norm: grouped RMSNorm over scanOut [8192]
-    //    ssm_norm.weight: [1024, 8] → 8 groups of 1024 elements
-    // ------------------------------------------------------------------
-    const float* ssmNormWeight = static_cast<const float*>(lw.ssmNorm.data);
+    const float* normWeight = static_cast<const float*>(lw.ssmNorm.data);
+    const size_t groupWidth = dInner / nGroups;
     const float eps = modelWeights.normEps;
-    for (size_t g = 0; g < 8; ++g)
+    for (size_t group = 0; group < nGroups; ++group)
     {
         float sumSq = 0.0f;
-        for (size_t i = 0; i < 1024; ++i)
-            sumSq += scanOut[g * 1024 + i] * scanOut[g * 1024 + i];
-        float rms = 1.0f / std::sqrt(sumSq / 1024.0f + eps);
-        for (size_t i = 0; i < 1024; ++i)
-            scanOut[g * 1024 + i] *= rms * ssmNormWeight[i * 8 + g];
+        for (size_t i = 0; i < groupWidth; ++i)
+            sumSq += scanOut[group * groupWidth + i] * scanOut[group * groupWidth + i];
+        const float invRms = 1.0f / std::sqrt(sumSq / static_cast<float>(groupWidth) + eps);
+        for (size_t i = 0; i < groupWidth; ++i)
+            scanOut[group * groupWidth + i] *= invRms * normWeight[i * nGroups + group];
     }
+    if (!finiteVector(scanOut, dInner))
+        throw std::runtime_error("computeSSM: non-finite scan output");
+    traceVectorStats("ssm_scan", layer, scanOut, dInner);
+    parityEmitLayer(static_cast<int>(layer), "SSM_SCAN", scanOut, dInner);
 
-    {
-        bool normFinite = true;
-        for (size_t i = 0; i < dInner && normFinite; ++i)
-            normFinite = std::isfinite(scanOut[i]);
-    }
+    project(lw.ssmOut, scanOut, ssmTemp, lw.ssmOut.rows, "ssm_out");
 
-    // ------------------------------------------------------------------
-    // 8. SSM output projection: scanOut [8192] → output [4096] via NVFP4 GEMV
-    // ------------------------------------------------------------------
-    auto gemvOut = QuantKernelRegistry::Instance().GetGEMV(lw.ssmOut.type);
-    if (!gemvOut)
-        throw std::runtime_error("computeSSM: no GEMV kernel registered for ssm_out");
-
-    {
-        bool scanFinite = true;
-        size_t firstNaN = 0;
-        for (size_t i = 0; i < lw.ssmOut.cols && scanFinite; ++i) {
-            if (!std::isfinite(scanOut[i])) {
-                scanFinite = false;
-                firstNaN = i;
-            }
-        }
-    }
-
-    // Fail-fast: validate input activation before GEMV
-    {
-        bool actFinite = true;
-        size_t actNaN = 0;
-        for (size_t i = 0; i < lw.ssmOut.cols && actFinite; ++i) {
-            if (!std::isfinite(scanOut[i])) {
-                actFinite = false;
-                actNaN = i;
-            }
-        }
-        if (!actFinite) {
-            throw std::runtime_error("computeSSM: NaN activation before output projection");
-        }
-    }
-
-    // Fix aliasing: scanOut (=ssmY) and output (=ssmY) must not alias under RESTRICT.
-    // Use ssmTemp as GEMV output, then copy+scale into final output.
-    gemvOut(static_cast<const uint8_t*>(lw.ssmOut.data), scanOut, ssmTemp, lw.ssmOut.rows, lw.ssmOut.cols);
-
-    // Per-tensor scale for ssm_out
     float ssmOutScale = 1.0f;
     if (lw.ssmOutScale.data && lw.ssmOutScale.sizeBytes >= sizeof(float))
-        memcpy(&ssmOutScale, lw.ssmOutScale.data, sizeof(float));
+        std::memcpy(&ssmOutScale, lw.ssmOutScale.data, sizeof(float));
     for (size_t i = 0; i < H; ++i)
         output[i] = ssmTemp[i] * ssmOutScale;
-
-    {
-        bool outFinite = true;
-        for (size_t i = 0; i < H && outFinite; ++i)
-            outFinite = std::isfinite(output[i]);
-    }
+    traceVectorStats("ssm_output", layer, output, H);
+    parityEmitLayer(static_cast<int>(layer), "SSM_OUTPUT", output, H);
+    if (!finiteVector(output, H))
+        throw std::runtime_error("computeSSM: non-finite output projection");
 }
 
 // =================== FORWARD ALL LAYERS ====================
@@ -3118,9 +3450,18 @@ bool Deep2Engine::forwardTokenAllLayers(float* hidden, size_t seqLen)
     if (modelWeights.layers.size() < modelWeights.numLayers)
         return false;
 
-    // Batch10: MoE and MLA currently use host-orchestrated GPU-heavy execution.
-    // It is a product execution lane, but NOT fully-resident GPU authority.
-    if (vulkanEnabled_ && vulkanInitialized_ && (modelWeights.isMoE || modelWeights.useMLA))
+    bool hasSsmLayer = false;
+    for (const LayerWeights& layer : modelWeights.layers)
+    {
+        if (layer.hasSSM)
+        {
+            hasSsmLayer = true;
+            break;
+        }
+    }
+
+    if (vulkanEnabled_ && vulkanInitialized_ &&
+        (modelWeights.isMoE || modelWeights.useMLA || hasSsmLayer))
     {
         if (forwardTokenGpuHybrid(hidden, seqLen))
             return true;
@@ -3176,8 +3517,14 @@ bool Deep2Engine::forwardTokenAllLayers(float* hidden, size_t seqLen)
     {
         try
         {
+            for (auto& device : vulkanDevices_)
+                if (device)
+                    device->SetWaitTraceToken(seqLen ? seqLen - 1u : 0u);
             for (size_t l = 0; l < modelWeights.numLayers; ++l)
             {
+                for (auto& device : vulkanDevices_)
+                    if (device)
+                        device->SetWaitTraceLayer(static_cast<uint32_t>(l));
                 forwardLayer(l, hidden, layerOut, seqLen);
                 std::memcpy(hidden, layerOut, config.hiddenDim * sizeof(float));
                 ++gpuFwd_.hostForwardLayerCalls;  // planned orchestration
@@ -3326,7 +3673,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
     }
 
     auto tPrefillEnd = std::chrono::steady_clock::now();
-    parityEmit((ParityCheckpoint)20, hidden.data(), config.hiddenDim);
+    parityEmit(ParityCheckpoint::HiddenFinal, hidden.data(), config.hiddenDim);
 
     // Context cap is an execution invariant, not a best-effort hint.
     size_t decodeLimit = maxOutputLen;
@@ -3345,6 +3692,8 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
     }
 
     size_t generated = 0;
+    bool eosReached = false;
+    int eosToken = -1;
     bool pendingForward = false;
     int pendingToken = -1;
     const bool specActive = medusaEnabled_ && deterministicGreedy_ && medusaDecoder_ && parityProbe_ == nullptr &&
@@ -3435,11 +3784,20 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                         std::fflush(stderr);
                     }
                     bool stop = false;
+                    bool emitted = false;
                     for (int32_t tok : verified)
                     {
                         if (generated >= decodeLimit)
                             break;
+                        if (tokenizer && tokenizer->isEos(tok))
+                        {
+                            eosReached = true;
+                            eosToken = tok;
+                            stop = true;
+                            break;
+                        }
                         outputTokens[generated++] = tok;
+                        emitted = true;
                         medusaDecoder_->observe(tok);
                         if (onToken && !onToken(tok))
                         {
@@ -3447,7 +3805,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                             break;
                         }
                     }
-                    if (!verified.empty())
+                    if (emitted && !eosReached)
                     {
                         pendingToken = verified.back();
                         pendingForward = true;
@@ -3525,6 +3883,12 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             std::fflush(stderr);
             break;
         }
+        if (tokenizer && tokenizer->isEos(nextTok))
+        {
+            eosReached = true;
+            eosToken = nextTok;
+            break;
+        }
         outputTokens[generated++] = nextTok;
         if (specActive)
             medusaDecoder_->observe(nextTok);
@@ -3570,6 +3934,8 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         {
             stats->latencyMs = stats->totalWallMs / static_cast<double>(generated);
         }
+        stats->eosReached = eosReached;
+        stats->eosToken = eosToken;
     }
 
     modelState_ = ModelState::Choreographable;
@@ -3636,6 +4002,8 @@ GenerationResult Deep2Engine::generateStream(const std::string& prompt, const Ge
     res.generationTimeMs = st.decodeMs;
     res.cancelled = cancelRequested_.load(std::memory_order_acquire);
     res.completed = !res.cancelled;
+    res.eosReached = st.eosReached;
+    res.eosToken = st.eosToken;
     return res;
 }
 

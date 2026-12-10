@@ -1,0 +1,5 @@
+D id=0 epoch=0 signal=0 slot=4294967295 valid=0 submits=0 failures=1
+BEFORE_FIRST
+AFTER_FIRST
+FIRST_BEGIN
+FIRST_END 0

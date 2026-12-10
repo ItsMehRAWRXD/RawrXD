@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <thread>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
@@ -192,6 +193,27 @@ bool OllamaClient::unloadModel(const std::string& model) {
     const std::string body = json({{"model", model}, {"keep_alive", 0}}).dump();
     const std::string response = makePostRequest("/api/generate", body);
     return !m_last_error.empty() ? false : true;
+}
+
+bool OllamaClient::unloadModelAndWait(const std::string& model, int timeout_seconds) {
+    if (model.empty()) return false;
+    unloadModel(model);
+
+    // The release is asynchronous: the request returns before the server has
+    // finished freeing the memory. Poll the resident set until the model is
+    // gone, so that the next model is not asked to load onto a device that is
+    // still occupied.
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::seconds(timeout_seconds);
+    while (std::chrono::steady_clock::now() < deadline) {
+        bool stillResident = false;
+        for (const auto& r : listRunning()) {
+            if (r.name == model || r.model == model) { stillResident = true; break; }
+        }
+        if (!stillResident) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    return false;
 }
 
 std::vector<OllamaRunningModel> OllamaClient::listRunning() {

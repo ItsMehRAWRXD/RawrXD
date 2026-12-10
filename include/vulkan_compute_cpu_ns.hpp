@@ -300,6 +300,19 @@ public:
     uint64_t LastD2hVk() const;
     uint64_t LastD2hPhase() const;
 
+    // Expert residency upload bridge. The adapter owns the implementation's
+    // MaterialTicket so callers never depend on the private backend object.
+    struct MaterialUploadTicket {
+        Deep2::VulkanCompute::MaterialTicket backend{};
+    };
+    bool SubmitWeightPrimeAsync(const void* src, size_t bytes, int type,
+                                uint64_t cacheKey, uint64_t epoch,
+                                MaterialUploadTicket& ticket);
+    bool WaitMaterialUpload(MaterialUploadTicket& ticket);
+    bool CommitWeightPrime(MaterialUploadTicket& ticket, int type,
+                           uint64_t cacheKey);
+    uint64_t WorkEpoch() const noexcept;
+
     // ---- MLA Q / KV buffers -------------------------------------------------
     bool EnsureMlaAttn(uint32_t nHeads, uint32_t qkDim, uint32_t vDim,
                        uint32_t nope, uint32_t rope, uint32_t maxSeq,

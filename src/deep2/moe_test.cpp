@@ -17,6 +17,7 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <limits>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -256,7 +257,14 @@ static int RunModelPath(const char* modelPath, int numTokens, int cacheMB, int t
         printf("Failed to open GGUF file\n");
         return 1;
     }
-    loader.SetMaxCacheSize((size_t)cacheMB * 1024ULL * 1024ULL);
+    // Overflow-safe MiB to bytes conversion
+    size_t cacheBytes = 0;
+    if (cacheMB > 0 && static_cast<size_t>(cacheMB) > std::numeric_limits<size_t>::max() / 1024ULL / 1024ULL) {
+        cacheBytes = std::numeric_limits<size_t>::max();
+    } else {
+        cacheBytes = static_cast<size_t>(cacheMB) * 1024ULL * 1024ULL;
+    }
+    loader.SetMaxCacheSize(cacheBytes);
 
     Deep2::MoEWeightProxy proxy;
     proxy.Attach(&loader);

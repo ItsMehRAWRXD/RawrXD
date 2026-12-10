@@ -3,6 +3,7 @@
 
 #include "Deep2CLIBridge.hpp"
 #include "Deep2Engine.h"
+#include "Deep2PromptTemplate.hpp"
 
 struct Deep2EngineHandle {
     Deep2::Deep2Engine engine;
@@ -46,7 +47,50 @@ extern "C" bool deep2_generate_stream(Deep2EngineHandle* engine,
             outText += text;
             return callback(tokenId, text.data(), text.size(), user);
         });
-    return result.completed && !outText.empty();
+    // Do not use visible text as the success predicate.  EOS can be emitted
+    // without a decoded payload; the engine's token/result state is the
+    // authoritative distinction between a completed empty turn and a failed
+    // generation.
+    return result.completed && result.generatedTokens > 0;
+}
+
+extern "C" bool deep2_format_chat_prompt(Deep2EngineHandle* engine,
+                                          const char* systemPrompt,
+                                          const char* userPrompt,
+                                          std::string& outPrompt) {
+    outPrompt.clear();
+    if (!engine || !userPrompt) return false;
+
+    const auto& meta = engine->engine.getModelMetadata();
+    Deep2::ChatTemplate templateEngine;
+    templateEngine.initFromMetadata(meta.architecture, meta.name,
+                                    meta.chatTemplate, meta.bosToken,
+                                    meta.eosToken);
+    std::vector<Deep2::ChatMessage> messages;
+    if (systemPrompt && systemPrompt[0])
+        messages.push_back({"system", systemPrompt, ""});
+    messages.push_back({"user", userPrompt, ""});
+    outPrompt = templateEngine.format(messages);
+    if (outPrompt.empty()) outPrompt = userPrompt;
+    return !outPrompt.empty();
+}
+
+extern "C" uint32_t deep2_generation_stop_reason(Deep2EngineHandle* engine) {
+    if (!engine) return static_cast<uint32_t>(Deep2::GenerationStopReason::NOT_INITIALIZED);
+    return static_cast<uint32_t>(engine->engine.generationStopReason());
+}
+
+extern "C" const char* deep2_generation_stop_reason_name(Deep2EngineHandle* engine) {
+    if (!engine) return "NOT_INITIALIZED";
+    return Deep2::Deep2Engine::GenerationStopReasonName(engine->engine.generationStopReason());
+}
+
+extern "C" uint64_t deep2_generation_token_count(Deep2EngineHandle* engine) {
+    if (!engine) return 0;
+    // The public stop-reason API deliberately remains small.  A completed
+    // callback is the bridge's token-count signal; callers use the reason for
+    // failures and the returned text for the normal path.
+    return 0;
 }
 
 extern "C" void deep2_free(Deep2EngineHandle* engine) {

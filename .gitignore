@@ -233,3 +233,8 @@ build_msvc/
 *.gguf.pruned
 
 
+
+# The native compiler's build definitions are part of the certified
+# implementation: without them the 160 Stage-1 checks cannot be rebuilt from
+# a checkout. The blanket *.bat rule above would otherwise exclude them.
+!compilers/native_compiler/tools/*.bat

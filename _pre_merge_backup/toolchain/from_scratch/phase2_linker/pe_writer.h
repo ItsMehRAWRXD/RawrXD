@@ -78,6 +78,32 @@ void pe_builder_add_section(pe_builder_t *pb, const char *name,
 /* ---- Build from merge context (preferred) ---- */
 int pe_builder_from_merge(pe_builder_t *pb, merge_context_t *ctx);
 
+/* ---- Data directory overrides ----
+ *
+ * The import generator and the relocation generator fill these in. A
+ * directory entry is only written when its RVA is non-zero.
+ */
+void pe_builder_set_export_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_import_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_iat_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_reloc_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_tls_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_resource_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_debug_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+void pe_builder_set_bound_import_dir(pe_builder_t *pb, uint32_t rva, uint32_t size);
+
+/* ---- DLL output ---- */
+void pe_builder_set_dll(pe_builder_t *pb, int is_dll);
+
+/* ---- Reproducible output ----
+ *
+ * A deterministic build requires a deterministic timestamp. Setting this
+ * pins the COFF header timestamp to a fixed value so that two links of
+ * the same inputs produce byte-identical images.
+ */
+void pe_builder_set_deterministic(pe_builder_t *pb, int enable);
+void pe_builder_set_timestamp(pe_builder_t *pb, uint32_t timestamp);
+
 /* ---- Write to file ---- */
 int pe_builder_write(pe_builder_t *pb, const char *out_path);
 

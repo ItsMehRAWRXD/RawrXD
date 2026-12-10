@@ -323,6 +323,14 @@ public:
 
     // ---- Execution ----
 
+    // A trace of the boundaries an extension passes through: module
+    // resolution, module cache, evaluation, activation and the command
+    // bridge. It is what turns "the second extension did not register" into
+    // a statement about which boundary the two extensions first differ at.
+    const std::vector<std::string>& GetTrace() const { return m_trace; }
+    void ClearTrace() { m_trace.clear(); }
+    void AddTrace(const char* format, ...);
+
     // Execute arbitrary JS in the context of an extension
     PatchResult executeScript(const char* extensionId,
                                const char* script,
@@ -439,4 +447,10 @@ private:
 
     // ---- Statistics ----
     mutable Stats       m_stats;
+
+    // ---- Boundary trace ----
+    // One line per boundary an extension crosses. Written under the
+    // lifecycle mutex so the trace is a consistent sequence.
+    mutable std::mutex  m_traceMutex;
+    std::vector<std::string> m_trace;
 };

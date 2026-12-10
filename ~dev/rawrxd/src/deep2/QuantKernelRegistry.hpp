@@ -66,20 +66,22 @@ struct block_q8_0 {
     int8_t   qs[32];      // int8 quantized values
 };
 
-// Q2_K: 256 weights, 16 scales — 84 bytes
+// Q2_K: 256 weights, 16 scales — 84 bytes.
+// GGML stores the scale/min pair after the packed payload.  Keep this
+// byte-for-byte compatible with ggml-common.h; these structs alias GGUF data.
 struct block_q2_K {
-    uint16_t d;           // fp16 super-scale
-    uint16_t dmin;        // fp16 super-min
     uint8_t  scales[16];  // 4-bit scale/min pairs
     uint8_t  qs[64];      // 2-bit weights (256 values)
+    uint16_t d;           // fp16 super-scale
+    uint16_t dmin;        // fp16 super-min
 };
 
-// Q3_K: 256 weights, 12-byte scale packing, hmask — 110 bytes
+// Q3_K: 256 weights, 12-byte scale packing, hmask — 110 bytes.
 struct block_q3_K {
-    uint16_t d;
     uint8_t  hmask[32];   // high-bit mask
     uint8_t  qs[64];      // 3-bit weights
     uint8_t  scales[12];  // packed scales
+    uint16_t d;            // fp16 super-scale
 };
 
 // Q4_K: 256 weights, 12-byte scales, 128-byte qs — 144 bytes
@@ -90,13 +92,14 @@ struct block_q4_K {
     uint8_t  qs[128];     // 4-bit weights
 };
 
-// Q5_K: 256 weights, 12-byte scales, 64-byte qs, 32-byte qh — 176 bytes
+// Q5_K: 256 weights, 12-byte scales, 128-byte qs, 32-byte qh — 176 bytes.
+// GGML places the high-bit plane before the low-nibble payload.
 struct block_q5_K {
     uint16_t d;
     uint16_t dmin;
     uint8_t  scales[12];
-    uint8_t  qs[64];
     uint8_t  qh[32];      // high bits for 5th bit
+    uint8_t  qs[128];     // low four bits
 };
 
 // Q6_K: 256 weights, 16 signed scales, 128-byte ql, 64-byte qh, fp16 d — 210 bytes
@@ -113,6 +116,19 @@ struct block_q8_K {
     int8_t  qs[256];      // int8 quantized values
     int16_t bsums[16];    // block sums for vec_dot correction
 };
+
+static_assert(sizeof(block_q2_K) == 84 && offsetof(block_q2_K, d) == 80 &&
+                  offsetof(block_q2_K, dmin) == 82,
+              "block_q2_K must match GGML byte layout");
+static_assert(sizeof(block_q3_K) == 110 && offsetof(block_q3_K, d) == 108,
+              "block_q3_K must match GGML byte layout");
+static_assert(sizeof(block_q4_K) == 144 && offsetof(block_q4_K, scales) == 4,
+              "block_q4_K must match GGML byte layout");
+static_assert(sizeof(block_q5_K) == 176 && offsetof(block_q5_K, qh) == 16 &&
+                  offsetof(block_q5_K, qs) == 48,
+              "block_q5_K must match GGML byte layout");
+static_assert(sizeof(block_q6_K) == 210 && offsetof(block_q6_K, d) == 208,
+              "block_q6_K must match GGML byte layout");
 
 // ---------------------------------------------------------------------------
 // Quant type descriptor (lookup table used by geometry / name queries)

@@ -421,6 +421,14 @@ int main(int argc, char** argv) {
     }
 
     // ---- summary ----------------------------------------------------------
+    // The boundary trace says which step the second extension differs at.
+    {
+        std::cout << "\n--- boundary trace ---\n";
+        for (const std::string& line : host.GetTrace()) {
+            std::cout << "  " << line << "\n";
+        }
+    }
+
     int passed = 0, failed = 0;
     for (const Result& r : g_results) {
         if (r.passed) ++passed; else ++failed;

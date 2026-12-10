@@ -144,7 +144,11 @@ struct Args
     bool full_prefill = false;  // baseline: re-feed the whole render each turn
     bool quiet = false;
     bool motd_selftest = false;       // Gate test; does not load a model or initialize GPU inference
-    bool batched_prefill = true;  // PrefillBatch: P dots per op, one submission
+    // PrefillBatch is the production multi-token path. It chunks at the
+    // executor/device descriptor capacity and waits each submitted batch
+    // before consuming its outputs. --batched-prefill 0 remains available for
+    // serial reference comparisons.
+    bool batched_prefill = true;
     // FIRST-TOKEN PARITY: render a plain prompt (no tool protocol), prefill it,
     // and report the first generated token's full ranking with the EOS rank
     // called out explicitly, then continue greedily. Run with and without --cpu
@@ -2783,6 +2787,15 @@ int main(int argc, char* argv[])
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
     const Args args = Parse(argc, argv);
+    const bool handoffTrace = [] {
+        const char* e = std::getenv("DEEP2_HANDOFF_TRACE");
+        return e && e[0] == '1';
+    }();
+    const auto handoff = [&](const char* stage) {
+        if (handoffTrace)
+            Logf_("[HANDOFF_TRACE] %s model=%s cpu=%d max_new=%d max_steps=%d\n",
+                  stage, args.model.c_str(), args.cpu ? 1 : 0, args.max_new, args.max_steps);
+    };
     if (args.model.empty() && !args.motd_selftest)
     {
         std::printf("usage: deep2_agentic_loop.exe --model <gguf> [--task f] [--workdir D] "
@@ -2897,6 +2910,7 @@ int main(int argc, char* argv[])
     Logf_("MOTD_STATUS TURN_START session=%s turn=%llu\n", motdSession.c_str(),
           static_cast<unsigned long long>(motdTurn));
 
+    handoff("MODEL_LOAD_BEGIN");
     Logf_("[stage] loading model %s\n", args.model.c_str());
     const auto t_load0 = std::chrono::steady_clock::now();
     const IngestReport& rep = Ingest(args.model, false);
@@ -2905,6 +2919,7 @@ int main(int argc, char* argv[])
         Logf_("INGEST_FAIL: %s\n", rep.error.c_str());
         return 1;
     }
+    handoff("MODEL_LOAD_END");
     SpEncoder enc;
     enc.Build(GetTokenizer());
     Logf_("[stage] ingest done in %.1f ms: arch=%s blocks=%llu vocab=%zu bos=%d eos=%d\n",
@@ -2935,6 +2950,7 @@ int main(int argc, char* argv[])
             Logf_("[stage] round-trip text was: %s\n", back.c_str());
     }
 
+    handoff("MODEL_BIND_BEGIN");
     Executor ex;
     ex.SetForceCpu(args.cpu);
     if (!ex.Bind(rep))
@@ -2942,7 +2958,10 @@ int main(int argc, char* argv[])
         Logf_("BIND_FAIL: %s\n", ex.Stats().error.c_str());
         return 1;
     }
+    handoff("MODEL_BIND_END");
     Logf_("[stage] executor bound: ops=%zu path=%s\n", ex.Stats().ops_total, args.cpu ? "cpu" : "gpu-first");
+    handoff("AGENT_LOOP_ENTER");
+    handoff("GENERATION_PATH_EXECUTOR_DIRECT");
 
     // ============================================================================
     // SNAP Process Guard: lifecycle integration (H02/H03)
@@ -3177,6 +3196,7 @@ const std::string task = args.task.empty()
     std::string gen;
     if (args.single_turn)
     {
+        handoff("GENERATE_CALL_NOT_USED_SINGLE_TURN_EXECUTOR_PATH");
         Logf_("[diag] TEST A: static prompt, single turn, %s\n",
               args.full_prefill ? "full-prefill baseline" : "incremental feed");
         const std::vector<uint32_t> prompt_tokens =
@@ -3190,11 +3210,17 @@ const std::string task = args.task.empty()
         
         for (size_t i = start; i < prompt_tokens.size(); ++i)
         {
+            if (handoffTrace)
+                Logf_("[HANDOFF_TRACE] EXECUTE_TOKEN_BEGIN phase=single_turn index=%zu token_id=%u ctx=%zu\n",
+                      i, prompt_tokens[i], fed.size());
             if (!ex.ExecuteToken(prompt_tokens[i], fed.size()))
             {
                 Logf_("[diag] EXEC_FAIL prefill pos=%zu err=%s\n", fed.size(), ex.LastError().c_str());
                 return 1;
             }
+            if (handoffTrace)
+                Logf_("[HANDOFF_TRACE] EXECUTE_TOKEN_END phase=single_turn index=%zu ctx=%zu\n",
+                      i, fed.size() + 1);
             fed.push_back(prompt_tokens[i]);
             incremental_stream.push_back(prompt_tokens[i]);
             // RAWRXD_DEEP2_PREFILL_PROGRESS_001: per-token telemetry during
@@ -3474,9 +3500,14 @@ const std::string task = args.task.empty()
     }
 
     // ESP: Start tracking the full agentic task
+    handoff("GENERATE_CALL_NOT_USED_AGENT_LOOP_EXECUTOR_PATH");
+    handoff("ESP_MODEL_LOAD_BEGIN");
     esp_rt.model_load(args.model);
+    handoff("ESP_MODEL_LOAD_END");
     esp_rt.tokenizer(rt_ok);
+    handoff("ESP_PREFILL_START_BEGIN");
     esp_rt.prefill_start(0, 0); // Will update with actual counts per step
+    handoff("ESP_PREFILL_START_END");
 
     for (int step = 1; step <= args.max_steps && !finished; ++step)
     {
@@ -3503,8 +3534,11 @@ const std::string task = args.task.empty()
         }
 
         // ---- FEED only the not-yet-fed tokens (template-faithful render) -------
+        handoff("RENDER_BEGIN");
         const std::vector<uint32_t> rendered =
             RenderChatTokens(markers, msgs, true, enc, GetTokenizer().bos_id, GetTokenizer().eos_id);
+        if (handoffTrace)
+            Logf_("[HANDOFF_TRACE] RENDER_END rendered_tokens=%zu fed=%zu\n", rendered.size(), fed.size());
         const size_t pending_count = rendered.size() > fed.size() ? rendered.size() - fed.size() : 0;
         if (pending_count == 0)
         {
@@ -3518,8 +3552,10 @@ const std::string task = args.task.empty()
         }
 
         {
+            handoff("PREFILL_SCHEDULE_BEGIN");
             profiler.start_phase("prefill", pending_count);
             esp_rt.prefill_start(pending_count, fed.size());
+            handoff("PREFILL_SCHEDULE_END");
             const auto t_step = std::chrono::steady_clock::now();
             bool pref_cancelled = false;
 
@@ -3541,7 +3577,9 @@ const std::string task = args.task.empty()
             if (args.batched_prefill && pending_count > 1)
             {
                 std::vector<uint32_t> batch(rendered.begin() + fed.size(), rendered.end());
+                handoff("PREFILL_BATCH_BEGIN");
                 prefill_ok = ex.PrefillBatch(batch, fed.size());
+                handoff(prefill_ok ? "PREFILL_BATCH_END" : "PREFILL_BATCH_FAIL");
                 if (!prefill_ok)
                 {
                     Logf_("[step %d] PrefillBatch refused (%s); falling back to serial\n",
@@ -3577,11 +3615,17 @@ const std::string task = args.task.empty()
                         pref_cancelled = true;
                         break;
                     }
+                    if (handoffTrace)
+                        Logf_("[HANDOFF_TRACE] EXECUTE_TOKEN_BEGIN phase=agent_prefill index=%zu token_id=%u ctx=%zu\n",
+                              i, rendered[i], fed.size());
                     if (!ex.ExecuteToken(rendered[i], fed.size()))
                     {
                         Logf_("EXEC_FAIL prefill pos=%zu err=%s\n", fed.size(), ex.LastError().c_str());
                         return 1;
                     }
+                    if (handoffTrace)
+                        Logf_("[HANDOFF_TRACE] EXECUTE_TOKEN_END phase=agent_prefill index=%zu ctx=%zu\n",
+                              i, fed.size() + 1);
                     fed.push_back(rendered[i]);
                     incremental_stream.push_back(rendered[i]);
                     // RAWRXD_DEEP2_PREFILL_PROGRESS_001: publish per-token progress

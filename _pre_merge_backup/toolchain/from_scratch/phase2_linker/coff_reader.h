@@ -102,6 +102,9 @@ struct coff_symbol {
   uint8_t  num_aux;           /* number of auxiliary symbol records following */
   int      obj_index;         /* which object file this symbol came from */
   uint32_t resolved_rva;      /* filled in during linking */
+  uint8_t  resolved;          /* 1 once the symbol has a real address.
+                               * An unresolved symbol must never silently
+                               * become RVA 0. */
 };
 
 /* ---- Relocation entry (10 bytes in file) ---- */
@@ -121,6 +124,7 @@ struct coff_file {
   uint32_t num_symbols;       /* number of symbol table entries */
   uint16_t optional_hdr_size; /* should be 0 for .obj files */
   uint16_t characteristics;   /* file-level flags */
+  uint32_t file_size;         /* size of the file in bytes, for bounds checks */
 
   coff_section_t *sections;   /* array of parsed sections with loaded data */
   coff_symbol_t  *symbols;    /* array of parsed symbols with resolved names */

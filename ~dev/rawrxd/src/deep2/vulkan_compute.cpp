@@ -1346,20 +1346,52 @@ bool VulkanCompute::endSubmitWait(
 
     const uint64_t submitNs = nowNs();
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
+    const uint64_t submitDoneNs = nowNs();
+    queueSubmitCpuNs_ += submitDoneNs >= submitNs ? submitDoneNs - submitNs : 0;
     if (submit != VK_SUCCESS) {
         vkDestroyFence(device_, fence, nullptr);
         return false;
     }
-    ++queueSubmitCount_;
+    const uint64_t submitId = ++queueSubmitCount_;
 
+    const uint64_t waitStartNs = nowNs();
     VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
     const uint64_t completeNs = nowNs();
+    queueWaitNs_ += completeNs >= waitStartNs ? completeNs - waitStartNs : 0;
 
     GpuWorkInterval wi{};
     if (wait == VK_SUCCESS) {
         finalizeInterval(query, submitNs, completeNs, epoch, bytes, kind, wi);
         recordInterval(wi);
         if (interval) *interval = wi;
+        if (std::getenv("DEEP2_WAIT_TRACE")) {
+            std::fprintf(stderr,
+                "DEEP2_WAIT_TRACE device=%u submit=%llu kind=%u "
+                "token=%llu layer=%u submit_begin_ns=%llu submit_end_ns=%llu "
+                "wait_begin_ns=%llu wait_end_ns=%llu gpu_begin_ns=%llu "
+                "gpu_end_ns=%llu submit_cpu_ns=%llu wait_ns=%llu gpu_ns=%llu "
+                "bytes=%llu queue=%p cmd=%p producer_submission=%llu "
+                "wait_kind=fence wait_api=fence dependency=queue_submit_to_fence "
+                "timeline_value=0\n",
+                physicalInfo().ordinal,
+                static_cast<unsigned long long>(submitId),
+                static_cast<unsigned>(kind),
+                static_cast<unsigned long long>(waitTraceTokenId_),
+                waitTraceLayerId_,
+                static_cast<unsigned long long>(submitNs),
+                static_cast<unsigned long long>(submitDoneNs),
+                static_cast<unsigned long long>(waitStartNs),
+                static_cast<unsigned long long>(completeNs),
+                static_cast<unsigned long long>(wi.gpuStartNs),
+                static_cast<unsigned long long>(wi.gpuEndNs),
+                static_cast<unsigned long long>(submitDoneNs - submitNs),
+                static_cast<unsigned long long>(completeNs - waitStartNs),
+                static_cast<unsigned long long>(wi.calibratedDurationNs()),
+                static_cast<unsigned long long>(bytes),
+                static_cast<const void*>(queue_),
+                static_cast<const void*>(cmd),
+                static_cast<unsigned long long>(submitId));
+        }
     }
 
     vkDestroyFence(device_, fence, nullptr);
@@ -1959,7 +1991,8 @@ bool VulkanCompute::SubmitWeightPrimeAsync(
 {
     (void)cacheKey;
     if (!src || !bytes) return false;
-    if (type != 0 && type != 8 && type != 10 && type != 12 && type != 14)
+    if (type != 0 && type != 8 && type != 10 && type != 11 &&
+        type != 12 && type != 13 && type != 14)
         return false;
     return SubmitMaterialUploadAsync(src, bytes, epoch, ticket);
 }
@@ -2333,10 +2366,15 @@ bool VulkanCompute::EndFusedLayer() {
     const uint64_t submitNs=nowNs();
     if(vkQueueSubmit(queue_,1,&si,reusableFusedFence_)!=VK_SUCCESS)
         return false;
-    ++queueSubmitCount_;
+    const uint64_t submitDoneNs=nowNs();
+    queueSubmitCpuNs_ += submitDoneNs >= submitNs ? submitDoneNs - submitNs : 0;
+    const uint64_t submitId = ++queueSubmitCount_;
     const uint64_t fusedWaitTimeoutNs = 30000000000ULL; // 30 seconds
+    const uint64_t waitStartNs=nowNs();
     VkResult waitRes = vkWaitForFences(
             device_,1,&reusableFusedFence_,VK_TRUE,fusedWaitTimeoutNs);
+    const uint64_t waitDoneNs=nowNs();
+    queueWaitNs_ += waitDoneNs >= waitStartNs ? waitDoneNs - waitStartNs : 0;
     if(waitRes==VK_TIMEOUT){
         std::fprintf(stderr,"[GPU] EndFusedLayer vkWaitForFences TIMEOUT after 30s\n");
         std::fflush(stderr);
@@ -2355,6 +2393,33 @@ bool VulkanCompute::EndFusedLayer() {
             q,submitNs,completeNs,workEpoch_,0,
             GpuWorkKind::ModelCompute,wi))
         recordInterval(wi);
+    if (std::getenv("DEEP2_WAIT_TRACE")) {
+        std::fprintf(stderr,
+            "DEEP2_WAIT_TRACE device=%u submit=%llu kind=%u "
+            "token=%llu layer=%u submit_begin_ns=%llu submit_end_ns=%llu "
+            "wait_begin_ns=%llu wait_end_ns=%llu gpu_begin_ns=%llu "
+            "gpu_end_ns=%llu submit_cpu_ns=%llu wait_ns=%llu gpu_ns=%llu "
+            "bytes=0 fused=1 queue=%p cmd=%p producer_submission=%llu "
+            "wait_kind=fence wait_api=fence dependency=queue_submit_to_fence "
+            "timeline_value=0\n",
+            physicalInfo().ordinal,
+            static_cast<unsigned long long>(submitId),
+            static_cast<unsigned>(GpuWorkKind::ModelCompute),
+            static_cast<unsigned long long>(waitTraceTokenId_),
+            waitTraceLayerId_,
+            static_cast<unsigned long long>(submitNs),
+            static_cast<unsigned long long>(submitDoneNs),
+            static_cast<unsigned long long>(waitStartNs),
+            static_cast<unsigned long long>(waitDoneNs),
+            static_cast<unsigned long long>(wi.gpuStartNs),
+            static_cast<unsigned long long>(wi.gpuEndNs),
+            static_cast<unsigned long long>(submitDoneNs - submitNs),
+            static_cast<unsigned long long>(waitDoneNs - waitStartNs),
+            static_cast<unsigned long long>(wi.calibratedDurationNs()),
+            static_cast<const void*>(queue_),
+            static_cast<const void*>(cmd),
+            static_cast<unsigned long long>(submitId));
+    }
     // DEEP2_DENSE_ROW_GPU_TIMING_AUTHORITY_001: expose the finalized
     // interval to the caller (post-fence; no new synchronization).
     lastFusedInterval_ = wi;
@@ -3102,8 +3167,10 @@ bool VulkanCompute::DispatchGemvQuant(
 {
     // DEEP2_GPU_COVERAGE_AUTHORITY: mirrors Deep2GpuTypeSupported exactly and
     // the quant weight decode in deep2_qgemv.comp.
-    // F32(0) Q4_0(2) Q8_0(8) Q2_K(10) Q4_K(12) Q6_K(14).
-    if(type!=0 && type!=2 && type!=8 && type!=10 && type!=12 && type!=14) return false;
+    // F32(0) F16(1) Q4_0(2) Q5_0(6) Q8_0(8) Q2_K(10) Q3_K(11) Q4_K(12)
+    // Q5_K(13) Q6_K(14) BF16(30).
+    if(type!=0 && type!=1 && type!=2 && type!=6 && type!=8 && type!=10 &&
+       type!=11 && type!=12 && type!=13 && type!=14 && type!=30) return false;
     if(!weights||!weightBytes||!rows||!cols||
        rows*sizeof(float)>output.size||cols*sizeof(float)>input.size)
         return false;

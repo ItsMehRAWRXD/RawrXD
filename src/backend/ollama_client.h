@@ -192,6 +192,15 @@ public:
     /// of sharing GPU memory with the previous model.
     bool unloadModel(const std::string& model);
 
+    /// @brief Release a model and wait until it has actually left the
+    /// resident set.
+    ///
+    /// The keep_alive = 0 request returns before the server has finished
+    /// freeing the memory, so the next model can be asked to load while the
+    /// previous one still holds the device. The wait makes the release
+    /// observable instead of assumed.
+    bool unloadModelAndWait(const std::string& model, int timeout_seconds = 120);
+
     // ---- Generate (completion) ----
     OllamaResponse generateSync(const OllamaGenerateRequest& request);
     bool generate(const OllamaGenerateRequest& request,
@@ -222,15 +231,19 @@ public:
     // ---- Diagnostics ----
     const std::string& lastError() const { return m_last_error; }
 
+    // ---- Request bodies ----
+    //
+    // Exposed so the contract can be inspected and certified: the message
+    // text must survive escaping unchanged, and the options must be JSON
+    // NUMBERS, because Ollama rejects string-valued options with HTTP 500.
+    std::string createGenerateRequestJson(const OllamaGenerateRequest& req) const;
+    std::string createChatRequestJson(const OllamaChatRequest& req) const;
+
 private:
     std::string m_base_url;
     int         m_timeout_seconds;
     std::atomic<bool> m_cancelled{false};
     mutable std::string m_last_error;
-
-    // JSON builders
-    std::string createGenerateRequestJson(const OllamaGenerateRequest& req) const;
-    std::string createChatRequestJson(const OllamaChatRequest& req) const;
 
     // Response parsing
     OllamaResponse parseResponse(const std::string& json_str) const;

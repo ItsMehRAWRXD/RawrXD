@@ -1,0 +1,88 @@
+{
+  "agentic_fail": 0,
+  "agentic_pass": 1,
+  "candidates": 1,
+  "endpoint": "http://127.0.0.1:11434",
+  "evidence": {
+    "models": [
+      "llama3.2:latest"
+    ],
+    "sweep_report": "F:\\rawrxd/.rawrxd/evidence/ollama_bench.json",
+    "workspace": "F:\\rawrxd"
+  },
+  "gates": [
+    {
+      "detail": "1 local model(s) that the sweep measured as servable",
+      "id": "01",
+      "name": "MODELS",
+      "status": "PASS"
+    },
+    {
+      "detail": "1/1 model(s) executed a tool through the production registry",
+      "id": "02",
+      "name": "TOOL",
+      "status": "PASS"
+    },
+    {
+      "detail": "1/1 model(s) received the tool observation",
+      "id": "03",
+      "name": "OBSERVE",
+      "status": "PASS"
+    },
+    {
+      "detail": "1/1 model(s) reported the token that only the file holds",
+      "id": "04",
+      "name": "VERIFY",
+      "status": "PASS"
+    },
+    {
+      "detail": "1/1 model(s) completed the agent loop",
+      "id": "05",
+      "name": "LOOP",
+      "status": "PASS"
+    },
+    {
+      "detail": "1 agentic pass, 0 accounted failure(s) of 1 model(s)",
+      "id": "06",
+      "name": "COVERAGE",
+      "status": "PASS"
+    }
+  ],
+  "ladder": "OLLAMA_AGENTIC_001",
+  "models": [
+    {
+      "completion_tokens": 62,
+      "final_answer": "RAWRXD_AGENTIC_d799d525a99c041e_1",
+      "iterations": 3,
+      "loop_completed": true,
+      "model": "llama3.2:latest",
+      "observation_excerpt": "RAWRXD_AGENTIC_d799d525a99c041e_1\n",
+      "observation_reached": true,
+      "prompt_tokens": 3706,
+      "status": "AGENTIC_PASS",
+      "tool_call_args": "{\"path\":\".rawrxd/evidence/agentic_probe_d799d525a99c041e.txt\"}",
+      "tool_call_mode": "native",
+      "tool_call_name": "readFile",
+      "tool_calls": 1,
+      "tool_calls_detail": [
+        {
+          "args": "{\"path\":\".rawrxd/evidence/agentic_probe_d799d525a99c041e.txt\"}",
+          "mode": "native",
+          "name": "readFile"
+        },
+        {
+          "args": "{}",
+          "mode": "text-json",
+          "name": "readMotd"
+        }
+      ],
+      "tool_calls_successful": 1,
+      "turns": 3,
+      "verified_token": true,
+      "wall_ms": 799.8978
+    }
+  ],
+  "result": "OLLAMA_AGENTIC_001_PASS",
+  "schema": "rawr.cert.ollama_agentic_001.v1",
+  "workspace": "F:\\rawrxd"
+}

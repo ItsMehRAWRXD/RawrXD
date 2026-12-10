@@ -1085,6 +1085,11 @@ OpGraph BuildGraph(const ModelSpec& s, const std::vector<TensorRec>& tensors) {
                 GraphOp o;
                 o.op = Op::Attention; o.block = (int32_t)b;
                 o.a = "q"; o.b = "k,v"; o.out = "attn_out";
+                if (s.architecture == "qwen35" &&
+                    !name(Role::AttnQNorm).empty() && !name(Role::AttnKNorm).empty()) {
+                    o.detail = "qwen35_gated_attention;qnorm=" + name(Role::AttnQNorm) +
+                               ";knorm=" + name(Role::AttnKNorm);
+                }
                 g.ops.push_back(o);
             }
 // Output projection: only for non-MLA models (MLA handles its own output projection)

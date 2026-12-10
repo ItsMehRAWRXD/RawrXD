@@ -1,0 +1,42 @@
+﻿OLLAMA_AGENTIC_001 - per-model agentic capability
+measured: 2026-10-22 08:03:28
+ladder: rawr certify ollama-agentic
+evidence: F:\RawrXD\.rawrxd\evidence\ollama_agentic_sweep.json
+
+MODEL                                                      TOOL MODE  TOOLS     OBSERVE  TOKEN     VERDICT / REASON
+------------------------------------------------------------------------------------------------------------------------------------------------------
+gemma3:4b                                                  text-json  1         yes      yes       AGENTIC_PASS
+gpt-oss:20b                                                native     1         yes      yes       AGENTIC_PASS
+gpt-oss:latest                                             native     1         yes      yes       AGENTIC_PASS
+granite3.3:8b                                              text-json  1         yes      yes       AGENTIC_PASS
+kiminoto/T0.0.1:latest                                     native     1         yes      yes       AGENTIC_PASS
+llama3.1:8b                                                native     1         yes      yes       AGENTIC_PASS
+llama3.2:3b                                                native     1         yes      yes       AGENTIC_PASS
+llama3.2:latest                                            native     1         yes      yes       AGENTIC_PASS
+nemotron-3.5-bolt:latest                                   native     1         yes      yes       AGENTIC_PASS
+nemotron-3.5-lightning:30b                                 native     1         yes      yes       AGENTIC_PASS
+nemotron-3-nano:4b                                         native     1         yes      yes       AGENTIC_PASS
+pdurugyan/qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2:latest   native     1         yes      yes       AGENTIC_PASS
+qwen3.8:27b                                                native     1         yes      yes       AGENTIC_PASS
+qwen3:8b                                                   native     1         yes      yes       AGENTIC_PASS
+starcoder2:15b                                             text-json  1         yes      yes       AGENTIC_PASS
+bigdaddyglocal:latest                                      none       0         no       no        the model did not execute a tool
+bigdaddygnative:latest                                     none       0         no       no        the model did not execute a tool
+bigdaddyg-productivity-local:latest                        none       0         no       no        the model did not execute a tool
+bigdaddyg-productivity-native:latest                       text-json  6         no       no        agent iteration limit reached
+bluehawana/deepseek-v4-flash:iq2_m                         native     5         no       no        agent iteration limit reached
+bluehawana/deepseek-v4-flash:iq2_m-ctx128k                 native     5         no       no        agent iteration limit reached
+gemma3:latest                                              text-json  1         no       no        the model did not execute a tool
+n4-tiny-oracle:latest                                      text-json  1         no       no        the model did not execute a tool
+ornith-1.5:35b                                             native     6         no       no        agent iteration limit reached
+qwen2.5-coder:1.5b-base                                    none       0         no       no        the model did not execute a tool
+qwen35-40b-heretic-q8:latest                               none       0         no       no        the model did not execute a tool
+
+SUMMARY
+  agentic capable : 15 / 26
+  native tool API : 12
+  JSON contract   : 3
+  no tool call    : 5
+
+A model is agentic capable when it called a tool through the production registry,
+received the observation, and reported the token that only the probe file holds.

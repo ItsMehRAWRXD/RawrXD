@@ -134,6 +134,18 @@ coff_file_t *coff_read(const char *path) {
 
   cf->machine          = rd16(hdr + 0);
   cf->num_sections     = rd16(hdr + 2);
+
+  /* Record the file size so that every offset read from the file can be
+   * validated against it. A malformed object must not be able to make the
+   * reader read outside the file. */
+  {
+    long current = ftell(f);
+    if (current >= 0 && fseek(f, 0, SEEK_END) == 0) {
+      long end = ftell(f);
+      if (end >= 0) cf->file_size = (uint32_t)end;
+      fseek(f, current, SEEK_SET);
+    }
+  }
   cf->timestamp        = rd32(hdr + 4);
   cf->sym_table_offset = rd32(hdr + 8);
   cf->num_symbols      = rd32(hdr + 12);
@@ -173,8 +185,11 @@ coff_file_t *coff_read(const char *path) {
   uint8_t sec_raw[40];
   for (uint16_t i = 0; i < cf->num_sections; i++) {
     if (fread(sec_raw, 1, 40, f) != 40) {
+      /* A truncated object is a hard error. Accepting it would produce an
+       * image built from whatever happened to follow in the file. */
       fprintf(stderr, "[coff_reader] %s: truncated section header %u\n", path, i);
-      break;
+      free(cf->sections);
+      free(cf); fclose(f); return NULL;
     }
     /* Store raw name bytes temporarily; will resolve after loading string table */
     memcpy(cf->sections[i].name, sec_raw, 8);
@@ -296,6 +311,19 @@ coff_file_t *coff_read(const char *path) {
     /* BSS sections have no raw data even if characteristics say initialized */
     if (cf->sections[i].characteristics & SCN_CNT_UNINITIALIZED) continue;
 
+    /* The section's raw data must lie inside the file. A section that
+     * claims to extend past the end of the object is malformed. */
+    if (cf->file_size != 0 &&
+        (uint64_t)cf->sections[i].raw_offset + cf->sections[i].raw_size > cf->file_size) {
+      fprintf(stderr, "[coff_reader] %s: section %s: raw data (0x%X+0x%X) is past "
+              "the end of the file (0x%X)\n",
+              path, cf->sections[i].name, cf->sections[i].raw_offset,
+              cf->sections[i].raw_size, cf->file_size);
+      free(cf->sections[i].data);
+      free(cf->sections);
+      free(cf); fclose(f); return NULL;
+    }
+
     cf->sections[i].data = (uint8_t *)calloc(1, cf->sections[i].raw_size);
     if (!cf->sections[i].data) continue;
 
@@ -304,6 +332,9 @@ coff_file_t *coff_read(const char *path) {
     if (rd != cf->sections[i].raw_size) {
       fprintf(stderr, "[coff_reader] %s: section %s: read %zu/%u bytes\n",
               path, cf->sections[i].name, rd, cf->sections[i].raw_size);
+      free(cf->sections[i].data);
+      free(cf->sections);
+      free(cf); fclose(f); return NULL;
     }
   }
 
@@ -316,6 +347,15 @@ coff_file_t *coff_read(const char *path) {
   for (uint16_t i = 0; i < cf->num_sections; i++) {
     uint32_t nrelocs = cf->sections[i].reloc_count;
     if (nrelocs == 0 || cf->sections[i].reloc_offset == 0) continue;
+
+    /* The relocation table must lie inside the file. */
+    if (cf->file_size != 0 &&
+        (uint64_t)cf->sections[i].reloc_offset + (uint64_t)nrelocs * 10 > cf->file_size) {
+      fprintf(stderr, "[coff_reader] %s: section %s: relocation table is past the "
+              "end of the file\n", path, cf->sections[i].name);
+      free(cf->sections);
+      free(cf); fclose(f); return NULL;
+    }
 
     fseek(f, cf->sections[i].reloc_offset, SEEK_SET);
 

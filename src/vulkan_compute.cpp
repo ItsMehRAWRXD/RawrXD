@@ -1095,6 +1095,45 @@ bool QuantDotDirectIoEnabled() {
     return enabled;
 }
 
+// Format-specialized pipelines are opt-in until their selected artifacts have
+// passed the same real-weight parity gate as the runtime-dispatch shader.
+// The request is thread-local because the Vulkan object is shared by the
+// executor while individual dispatches select a quantization format.
+thread_local int g_quant_requested_kind = -1;
+
+const char* QuantKindName(int kind) {
+    switch (kind) {
+    case 0: return "q4k";
+    case 1: return "q6k";
+    case 5: return "q2k";
+    case 6: return "q3k";
+    case 8: return "q5k";
+    default: return nullptr;
+    }
+}
+
+bool QuantSpecializedEnabled() {
+    const char* value = std::getenv("DEEP2_QUANT_SPECIALIZED");
+    return value && std::strcmp(value, "1") == 0 &&
+           (QuantDotRow4Enabled() || QuantDotRow8Enabled());
+}
+
+std::string QuantPipelineKey(int kind) {
+    const char* name = QuantKindName(kind);
+    if (!QuantSpecializedEnabled() || !name)
+        return "quantdot";
+    return std::string("quantdot_") +
+           (QuantDotRow8Enabled() ? "row8_" : "row4_") + name;
+}
+
+std::string QuantSpecializedPath(int kind) {
+    const char* name = QuantKindName(kind);
+    if (!name) return {};
+    return std::string("F:\\rawrxd\\tools\\shaders\\quant_dot_") +
+           (QuantDotRow8Enabled() ? "row8_" : "row4_") + name +
+           "_specialized.spv";
+}
+
 VkResult WaitQuantFence(VkDevice device, VkFence fence) {
     if (!QuantDotSpinWaitEnabled())
         return vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
@@ -1115,15 +1154,23 @@ VkResult WaitQuantFence(VkDevice device, VkFence fence) {
 }  // namespace
 
 bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
-    if (shaders_.count("quantdot") &&
-        shaders_["quantdot"].pipeline &&
+    const std::string shader_key = QuantPipelineKey(g_quant_requested_kind);
+    if (shaders_.count(shader_key) &&
+        shaders_[shader_key].pipeline &&
         quant_descriptor_set_layout_ &&
         quant_descriptor_pool_) {
         return true;
     }
 
     std::string selected_path = spirv_path;
-    if (QuantDotRow4Enabled() || QuantDotRow8Enabled()) {
+    if (shader_key != "quantdot") {
+        selected_path = QuantSpecializedPath(g_quant_requested_kind);
+        std::ifstream probe(selected_path, std::ios::binary);
+        if (!probe.good()) {
+            std::cerr << "Missing specialized quant-dot shader: " << selected_path << std::endl;
+            return false;
+        }
+    } else if (QuantDotRow4Enabled() || QuantDotRow8Enabled()) {
         const bool row8 = QuantDotRow8Enabled();
         const bool q6_tile = QuantDotQ6SharedTileEnabled();
         const char* override_path = std::getenv(
@@ -1150,7 +1197,9 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
         std::cerr << "Failed to load quant-dot SPIR-V: " << selected_path << std::endl;
         return false;
     }
-    if (QuantDotRow4Enabled() || QuantDotRow8Enabled())
+    if (shader_key != "quantdot")
+        std::cerr << "[quant-specialized] key=" << shader_key << " shader=" << selected_path << std::endl;
+    else if (QuantDotRow4Enabled() || QuantDotRow8Enabled())
         std::cerr << "[quant-row" << QuantDotRowsPerWorkgroup() << "] shader=" << selected_path
                   << " q6_shared=" << (QuantDotQ6SharedTileEnabled() ? 1 : 0) << std::endl;
 
@@ -1160,60 +1209,64 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
     sm.pCode = code.data();
 
     ComputeShader cs;
-    cs.name = "quantdot";
+    cs.name = shader_key;
     cs.spirv_code = code;
     if (vkCreateShaderModule(device_, &sm, nullptr, &cs.module) != VK_SUCCESS) {
         std::cerr << "Failed to create quant-dot shader module" << std::endl;
         return false;
     }
 
-    // Three storage buffers: packed weights (0), Q8 activations (1), output (2).
-    VkDescriptorSetLayoutBinding binds[3] = {};
-    for (uint32_t i = 0; i < 3; ++i) {
-        binds[i].binding = i;
-        binds[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        binds[i].descriptorCount = 1;
-        binds[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    if (!quant_descriptor_set_layout_) {
+        // Three storage buffers: packed weights (0), Q8 activations (1), output (2).
+        VkDescriptorSetLayoutBinding binds[3] = {};
+        for (uint32_t i = 0; i < 3; ++i) {
+            binds[i].binding = i;
+            binds[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            binds[i].descriptorCount = 1;
+            binds[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+
+        VkDescriptorSetLayoutCreateInfo dsl{};
+        dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        dsl.bindingCount = 3;
+        dsl.pBindings = binds;
+        if (vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
+            std::cerr << "Failed to create quant-dot descriptor set layout" << std::endl;
+            return false;
+        }
     }
 
-    VkDescriptorSetLayoutCreateInfo dsl{};
-    dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    dsl.bindingCount = 3;
-    dsl.pBindings = binds;
-    if (vkCreateDescriptorSetLayout(device_, &dsl, nullptr, &quant_descriptor_set_layout_) != VK_SUCCESS) {
-        std::cerr << "Failed to create quant-dot descriptor set layout" << std::endl;
-        return false;
-    }
+    if (!quant_descriptor_pool_) {
+        // Pool capacity is derived from the shader's descriptor-set layout: 3
+        // storage-buffer bindings per set. 256 sets is ample for the recycled
+        // ring plus any future callers; an exhausted pool must surface as a
+        // counted failure, never a silent CPU fallback.
+        VkDescriptorPoolSize pool_size{};
+        pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        pool_size.descriptorCount = 3u * kQuantPoolSets;
 
-    // Pool capacity is derived from the shader's descriptor-set layout: 3
-    // storage-buffer bindings per set. 256 sets is ample for the recycled ring
-    // plus any future callers; an exhausted pool must surface as a counted
-    // failure, never a silent CPU fallback.
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    pool_size.descriptorCount = 3u * kQuantPoolSets;
-
-    VkDescriptorPoolCreateInfo dp{};
-    dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    // ExecuteQuantDot allocates one set per dispatch and recycles it with
-    // vkFreeDescriptorSets once the GPU work has completed. Without
-    // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT that free is invalid
-    // and returns an error, so no set was ever reclaimed and the fixed-size
-    // pool was exhausted after ~64 dispatches. Every subsequent quant-dot then
-    // failed with "Quant-dot descriptor allocation failed", which silently
-    // pushed the model onto CPU and broke the GPU-only certificate. The flag
-    // makes the recycle path actually reclaim sets.
-    dp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    dp.maxSets = kQuantPoolSets;
-    quant_pool_max_sets_ = dp.maxSets;
-    dp.poolSizeCount = 1;
-    dp.pPoolSizes = &pool_size;
-    if (vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
-        ++gpu_counters_.descriptor_alloc_failures;
-        std::cerr << "Failed to create quant-dot descriptor pool" << std::endl;
-        return false;
+        VkDescriptorPoolCreateInfo dp{};
+        dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        // ExecuteQuantDot allocates one set per dispatch and recycles it with
+        // vkFreeDescriptorSets once the GPU work has completed. Without
+        // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT that free is invalid
+        // and returns an error, so no set was ever reclaimed and the fixed-size
+        // pool was exhausted after ~64 dispatches. Every subsequent quant-dot then
+        // failed with "Quant-dot descriptor allocation failed", which silently
+        // pushed the model onto CPU and broke the GPU-only certificate. The flag
+        // makes the recycle path actually reclaim sets.
+        dp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+        dp.maxSets = kQuantPoolSets;
+        quant_pool_max_sets_ = dp.maxSets;
+        dp.poolSizeCount = 1;
+        dp.pPoolSizes = &pool_size;
+        if (vkCreateDescriptorPool(device_, &dp, nullptr, &quant_descriptor_pool_) != VK_SUCCESS) {
+            ++gpu_counters_.descriptor_alloc_failures;
+            std::cerr << "Failed to create quant-dot descriptor pool" << std::endl;
+            return false;
+        }
+        ++gpu_counters_.descriptor_pool_creates;
     }
-    ++gpu_counters_.descriptor_pool_creates;
 
     // pos, n_rot-style scalars: n_out, n_in, n_blocks, kind.
     VkPushConstantRange pc{};
@@ -1247,8 +1300,8 @@ bool VulkanCompute::EnsureQuantDotPipeline(const std::string& spirv_path) {
         return false;
     }
 
-    shaders_["quantdot"] = cs;
-    std::cout << "Quant-dot pipeline and permanent descriptor system initialized successfully" << std::endl;
+    shaders_[shader_key] = cs;
+    std::cout << "Quant-dot pipeline initialized: " << shader_key << std::endl;
     return true;
 }
 
@@ -1355,8 +1408,12 @@ bool VulkanCompute::ExecuteQuantDot(const void* packed, size_t packed_bytes,
     const size_t need_out = n_out * sizeof(float);
     if (packed_bytes < need_packed || q8_bytes < need_q8 || out_bytes < need_out) return false;
 
-    if (!EnsureQuantDotPipeline(kQuantDotShaderPath)) return false;
-    auto it = shaders_.find("quantdot");
+    g_quant_requested_kind = kind;
+    const bool quant_pipeline_ok = EnsureQuantDotPipeline(kQuantDotShaderPath);
+    const std::string quant_shader_key = QuantPipelineKey(kind);
+    g_quant_requested_kind = -1;
+    if (!quant_pipeline_ok) return false;
+    auto it = shaders_.find(quant_shader_key);
     if (it == shaders_.end() || !it->second.pipeline) return false;
     if (!EnsureQuantFastPath()) return false;
 

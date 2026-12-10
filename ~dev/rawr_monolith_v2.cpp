@@ -44,6 +44,7 @@
 #include <functional>
 #include <algorithm>
 #include <chrono>
+#include <charconv>
 #include <iomanip>
 #include <filesystem>
 
@@ -1369,189 +1370,370 @@ struct Engine {
 } // namespace monolith
 } // namespace rawrxd
 
-// =================== MODEL ALIAS RESOLVER ===========================
-// RAWR_MODEL_RESOLVE_001: Thin vertical alias -> local GGUF path map.
-// Replaced later by ModelRegistry JSON / unified inference C API.
-static std::string resolve_model_alias(const std::string& alias) {
-    if (alias == "qwen32") {
-        return "F:\\models\\Qwen2.5-Coder-32B-Instruct-Q4_K_M.gguf";
-    }
-    // No alias match: treat input as a literal filesystem path.
-    return alias;
-}
-
 // RAWR_RUN_STREAM_001 + RAWR_AGENT_LOOP_001 product surfaces.
 // Both drive ONE Deep2Engine through the shared persistent runner.
 #include "rawr_run_stream.hpp"
 #include "rawr_agent.hpp"
 #include "rawr_agent_audit_driver.hpp"
+#include "rawr_model_resolver.hpp"
 
 // =================== 13. MAIN =======================================
 #ifdef RAWR_MONOLITH_STANDALONE
+namespace {
+
+bool parseU32(const std::string& text, uint32_t minimum, uint32_t maximum,
+              uint32_t& out) {
+    if (text.empty()) return false;
+    uint32_t value = 0;
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const auto parsed = std::from_chars(first, last, value);
+    if (parsed.ec != std::errc() || parsed.ptr != last || value < minimum ||
+        value > maximum) return false;
+    out = value;
+    return true;
+}
+
+bool optionValue(const std::string& arg, const char* prefix,
+                 std::string& value) {
+    const std::string p(prefix);
+    if (arg.rfind(p, 0) != 0) return false;
+    value = arg.substr(p.size());
+    return true;
+}
+
+bool parseDevicePolicy(const std::string& value,
+                       rawrxd::runstream::DevicePolicy& out) {
+    std::string lowered = value;
+    for (char& c : lowered)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (lowered == "gpu") {
+        out = rawrxd::runstream::DevicePolicy::Gpu;
+        return true;
+    }
+    if (lowered == "cpu") {
+        out = rawrxd::runstream::DevicePolicy::Cpu;
+        return true;
+    }
+    if (lowered == "auto") {
+        out = rawrxd::runstream::DevicePolicy::Auto;
+        return true;
+    }
+    return false;
+}
+
+std::string lowerCopy(std::string value) {
+    for (char& c : value) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return value;
+}
+
+bool auditIntent(const std::string& request) {
+    const std::string lower = lowerCopy(request);
+    return lower.find("audit") != std::string::npos ||
+           lower.find("stub") != std::string::npos ||
+           lower.find("unfinished") != std::string::npos ||
+           lower.find("missing implementation") != std::string::npos ||
+           lower.find("check the ide") != std::string::npos;
+}
+
+std::string resolve_model_alias(const std::string& alias) {
+    const rawrxd::models::ResolveResult resolved =
+        rawrxd::models::resolve(alias);
+    if (resolved.found) {
+        std::cerr << "[RAWR_MODEL_RESOLVE] REQUEST=" << alias
+                  << " PATH=" << resolved.path.string() << std::endl;
+        return resolved.path.string();
+    }
+
+    std::cerr << "[RAWR_MODEL_RESOLVE] FAIL REQUEST=" << alias << "\n"
+              << "[RAWR_MODEL_RESOLVE] " << resolved.error << std::endl;
+    for (const auto& root : resolved.searchedRoots) {
+        std::cerr << "[RAWR_MODEL_RESOLVE] SEARCH_ROOT=" << root.string()
+                  << std::endl;
+    }
+    return {};
+}
+
+void printUsage(const char* program) {
+    std::cerr << "Usage:\n"
+              << "  " << program << " models\n"
+              << "  " << program << " run <model-name-or.gguf> <request> [options]\n"
+              << "  " << program << " agent <model-name-or.gguf> <request> [options]\n"
+              << "  " << program << " agent-audit <model-name-or.gguf> [options]\n"
+              << "  " << program << " <model.gguf> [prompt] [max_tokens]\n\n"
+              << "Options:\n"
+              << "  --max-tokens=N                 generation bound for run\n"
+              << "  --max-steps=N                  agent loop bound\n"
+              << "  --max-tokens-per-step=N       agent generation bound\n"
+              << "  --context=N                   admitted context-token limit\n"
+              << "  --device=gpu|cpu|auto         execution device policy\n"
+              << "  --interactive                 read prompts from stdin until /exit\n"
+              << "  --receipt=PATH                write deterministic JSON receipt\n"
+              << "  --workspace=PATH              IDE/repository root\n"
+              << "  --audit                        force runtime-owned IDE audit\n";
+}
+
+int printModelCatalog() {
+    const auto records = rawrxd::models::enumerate();
+    std::cout << "RAWR_MODEL_CATALOG count=" << records.size() << "\n";
+    for (const auto& record : records) {
+        std::cout << record.name << "\t" << record.bytes << "\t"
+                  << record.path.string() << "\n";
+    }
+    return records.empty() ? 1 : 0;
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
     srand((unsigned)time(nullptr));
-    
-    if (argc < 2) {
-        std::cerr << "Usage:" << std::endl;
-        std::cerr << "  " << argv[0] << " <model.gguf> [prompt] [max_tokens]" << std::endl;
-        std::cerr << "  " << argv[0] << " run <model_alias> '<free-form request>' [--max-tokens=N]" << std::endl;
-        std::cerr << "  " << argv[0] << " agent <model_alias> '<free-form request>' [--max-steps=N] [--max-tokens-per-step=N] [--workspace=PATH]" << std::endl;
-        std::cerr << "  " << argv[0] << " agent-audit <model_alias> [--workspace=PATH] [--batch-size=N] [--max-batches=N]" << std::endl;
-        std::cerr << "\nExample:" << std::endl;
-        std::cerr << "  " << argv[0] << " model.gguf \"hello world\" 50" << std::endl;
-        std::cerr << "  " << argv[0] << " run qwen32 \"audit my IDE codebase for any stubs\"" << std::endl;
-        std::cerr << "  " << argv[0] << " agent qwen32 \"audit my entire RawrXD IDE codebase for unfinished, fake, disabled, or stub implementations\"" << std::endl;
-        return 1;
+
+    if (argc >= 2 && (std::string(argv[1]) == "--help" ||
+                       std::string(argv[1]) == "-h" ||
+                       std::string(argv[1]) == "help")) {
+        printUsage(argv[0]);
+        return 0;
     }
-    
-    std::string model_path;
-    std::string prompt;
-    int max_tokens = 256;
-    
+    if (argc >= 2 && (std::string(argv[1]) == "models" ||
+                       std::string(argv[1]) == "list-models")) {
+        return printModelCatalog();
+    }
+    if (argc < 2) {
+        printUsage(argv[0]);
+        return 64;
+    }
+
     // RAWR_IDE_AUDIT_E2E_001: runtime-owned durable batch audit driver.
-    // The runtime (never the model) owns the outer loop and completion.
     if (argc >= 3 && std::string(argv[1]) == "agent-audit") {
-        std::string alias = argv[2];
-        std::string model_path = resolve_model_alias(alias);
-        std::string workspace = ".";
+        const std::string alias = argv[2];
+        const std::string model_path = resolve_model_alias(alias);
+        if (model_path.empty()) return 64;
+        std::filesystem::path workspace = rawrxd::models::defaultWorkspace();
         rawrxd::agent::AuditDriverOptions dOpts;
         for (int i = 3; i < argc; ++i) {
-            std::string arg = argv[i];
-            auto val = [&](const char* flag) -> const char* {
-                return arg.rfind(flag, 0) == 0 ? arg.c_str() + strlen(flag) : nullptr;
-            };
-            if (const char* v = val("--workspace=")) { workspace = v; continue; }
-            if (const char* v = val("--batch-size=")) { dOpts.batchSize = (uint32_t)atoi(v); continue; }
-            if (const char* v = val("--max-batches=")) { dOpts.maxBatches = (uint64_t)atoi(v); continue; }
-            if (const char* v = val("--max-tokens-per-step=")) { dOpts.maxTokensPerStep = (uint32_t)atoi(v); continue; }
+            const std::string arg = argv[i];
+            std::string value;
+            if (optionValue(arg, "--workspace=", value)) {
+                if (value.empty()) { std::cerr << "workspace cannot be empty\n"; return 64; }
+                workspace = value;
+            } else if (optionValue(arg, "--batch-size=", value)) {
+                if (!parseU32(value, 1, 256, dOpts.batchSize)) return 64;
+            } else if (optionValue(arg, "--max-batches=", value)) {
+                uint32_t batches = 0;
+                if (!parseU32(value, 0, 100000, batches)) return 64;
+                dOpts.maxBatches = batches;
+            } else if (optionValue(arg, "--max-tokens-per-step=", value)) {
+                if (!parseU32(value, 1, 4096, dOpts.maxTokensPerStep)) return 64;
+            } else {
+                std::cerr << "unknown agent-audit option: " << arg << std::endl;
+                return 64;
+            }
         }
-
-        std::cerr << "[RAWR_AUDIT_E2E] SUBCOMMAND=agent-audit" << std::endl;
-        std::cerr << "[RAWR_AUDIT_E2E] MODEL_ALIAS=" << alias << std::endl;
-        std::cerr << "[RAWR_AUDIT_E2E] MODEL_PATH=" << model_path << std::endl;
-        std::cerr << "[RAWR_AUDIT_E2E] WORKSPACE=" << workspace << std::endl;
-        std::cerr << "[RAWR_AUDIT_E2E] BATCH_SIZE=" << dOpts.batchSize << std::endl;
-
+        std::error_code ec;
+        if (!std::filesystem::is_directory(workspace, ec)) {
+            std::cerr << "workspace is not a directory: " << workspace << std::endl;
+            return 64;
+        }
+        std::cerr << "[RAWR_AUDIT_E2E] MODEL_ALIAS=" << alias << "\n"
+                  << "[RAWR_AUDIT_E2E] MODEL_PATH=" << model_path << "\n"
+                  << "[RAWR_AUDIT_E2E] WORKSPACE=" << workspace.string() << "\n"
+                  << "[RAWR_AUDIT_E2E] BATCH_SIZE=" << dOpts.batchSize << std::endl;
         rawrxd::runstream::RunStreamReceipt receipt{};
-        rawrxd::runstream::RawrDeep2Runner* runner =
-            rawrxd::runstream::acquireSharedRunner(model_path, receipt);
+        auto* runner = rawrxd::runstream::acquireSharedRunner(model_path, receipt);
         if (!runner) {
             std::cerr << "[RAWR_AUDIT_E2E] MODEL_LOAD_FAILED" << std::endl;
             return 2;
         }
-
-        const auto result = rawrxd::agent::runAuditToCompletion(
-            *runner, std::filesystem::path(workspace), dOpts);
-        return result.exitCode;
+        return rawrxd::agent::runAuditToCompletion(*runner, workspace, dOpts).exitCode;
     }
 
-    // RAWR_AGENT_LOOP_001: unified agent subcommand. Same parse, agent mode.
+    // RAWR_AGENT_LOOP_001: explicit general agent surface.
     if (argc >= 4 && std::string(argv[1]) == "agent") {
-        std::string alias = argv[2];
-        model_path = resolve_model_alias(alias);
-
+        const std::string alias = argv[2];
+        const std::string model_path = resolve_model_alias(alias);
+        if (model_path.empty()) return 64;
         std::string request;
         uint32_t max_steps = 32;
         uint32_t max_tokens_per_step = 512;
-        std::string workspace = ".";  // cwd default
+        std::filesystem::path workspace = rawrxd::models::defaultWorkspace();
         bool loop_cert = false;
         for (int i = 3; i < argc; ++i) {
-            std::string arg = argv[i];
-            auto val = [&](const char* flag) -> const char* {
-                return arg.rfind(flag, 0) == 0 ? arg.c_str() + strlen(flag) : nullptr;
-            };
-            if (arg == "--loop-cert") { loop_cert = true; continue; }
-            if (const char* v = val("--max-steps=")) { max_steps = (uint32_t)atoi(v); continue; }
-            if (const char* v = val("--max-tokens-per-step=")) { max_tokens_per_step = (uint32_t)atoi(v); continue; }
-            if (const char* v = val("--workspace=")) { workspace = v; continue; }
-            if (const char* v = val("--max-tokens=")) { max_tokens_per_step = (uint32_t)atoi(v); continue; }
-            if (!request.empty()) request += " ";
-            request += arg;
+            const std::string arg = argv[i];
+            std::string value;
+            if (arg == "--loop-cert") loop_cert = true;
+            else if (optionValue(arg, "--max-steps=", value) &&
+                     parseU32(value, 1, 4096, max_steps)) {}
+            else if ((optionValue(arg, "--max-tokens-per-step=", value) ||
+                      optionValue(arg, "--max-tokens=", value)) &&
+                     parseU32(value, 1, 4096, max_tokens_per_step)) {}
+            else if (optionValue(arg, "--workspace=", value) && !value.empty()) workspace = value;
+            else if (arg.rfind("--", 0) == 0) {
+                std::cerr << "invalid agent option: " << arg << std::endl;
+                return 64;
+            } else {
+                if (!request.empty()) request += " ";
+                request += arg;
+            }
         }
-
-        std::cerr << "[RAWR_AGENT_PARSE] SUBCOMMAND=agent" << std::endl;
-        std::cerr << "[RAWR_AGENT_PARSE] MODEL_ALIAS=" << alias << std::endl;
-        std::cerr << "[RAWR_AGENT_PARSE] MODEL_PATH=" << model_path << std::endl;
-        std::cerr << "[RAWR_AGENT_PARSE] REQUEST_LEN=" << request.size() << std::endl;
-        std::cerr << "[RAWR_AGENT_PARSE] MAX_STEPS=" << max_steps << std::endl;
-        std::cerr << "[RAWR_AGENT_PARSE] WORKSPACE=" << workspace << std::endl;
-
+        if (request.empty()) { std::cerr << "agent request is required\n"; return 64; }
+        std::error_code ec;
+        if (!std::filesystem::is_directory(workspace, ec)) return 64;
         rawrxd::runstream::RunStreamReceipt receipt{};
-        rawrxd::runstream::RawrDeep2Runner* runner =
-            rawrxd::runstream::acquireSharedRunner(model_path, receipt);
-        if (!runner) {
-            std::cerr << "[RAWR_AGENT] MODEL_LOAD_FAILED" << std::endl;
-            return 2;
-        }
-
-        // Audit mode is enabled when the request asks for repository audit.
-        const bool auditMode =
-            request.find("audit") != std::string::npos ||
-            request.find("stub") != std::string::npos ||
-            request.find("unfinished") != std::string::npos;
-
+        auto* runner = rawrxd::runstream::acquireSharedRunner(model_path, receipt);
+        if (!runner) return 2;
+        const bool isAudit = auditIntent(request);
         rawrxd::agent::AgentOptions opts;
         opts.maxSteps = max_steps;
         opts.maxTokensPerStep = max_tokens_per_step;
-
         const auto result = rawrxd::agent::run_agent_session(
-            *runner, request, std::filesystem::path(workspace), opts, auditMode,
-            /*requireCoverage=*/!loop_cert);
-
-        if (!result.finalText.empty()) {
-            std::cout << result.finalText << std::endl;
-        }
+            *runner, request, workspace, opts, isAudit, !loop_cert);
+        if (!result.finalText.empty()) std::cout << result.finalText << std::endl;
         std::cerr << "RAWR_AGENT_EXIT=" << result.exitCode
                   << " STATUS=" << result.status << std::endl;
         return result.exitCode;
     }
 
-    // RAWR_RUN_PARSE_001: CLI free-form parse for 'run' subcommand
+    // RAWR_RUN_PARSE_002: the run verb is a real product route. Audit-like
+    // requests are promoted to the runtime-owned audit driver so the model is
+    // not asked to invent a report before tools have inspected the workspace.
     if (argc >= 4 && std::string(argv[1]) == "run") {
-        std::string alias = argv[2];
-        model_path = resolve_model_alias(alias);
-        
-        // Concatenate remaining args as the free-form request; an optional
-        // trailing --max-tokens=N bounds generation for cert/gate runs.
+        const std::string alias = argv[2];
+        const std::string model_path = resolve_model_alias(alias);
+        if (model_path.empty()) return 64;
         std::string request;
-        uint32_t max_gen_tokens = 1024;  // product-path default
+        uint32_t max_gen_tokens = 1024;
+        uint32_t max_steps = 32;
+        uint32_t max_tokens_per_step = 256;
+        std::filesystem::path workspace = rawrxd::models::defaultWorkspace();
+        bool forceAudit = false;
+        bool forceAgent = false;
+        bool interactive = false;
+        uint32_t context_tokens = 0;
+        rawrxd::runstream::DevicePolicy device =
+            rawrxd::runstream::DevicePolicy::Gpu;
+        std::string receipt_path;
         for (int i = 3; i < argc; ++i) {
-            std::string arg = argv[i];
-            const std::string flag = "--max-tokens=";
-            if (arg.rfind(flag, 0) == 0) {
-                max_gen_tokens = (uint32_t)atoi(arg.c_str() + flag.size());
-                continue;
+            const std::string arg = argv[i];
+            std::string value;
+            if (arg == "--audit") forceAudit = true;
+            else if (arg == "--agent") forceAgent = true;
+            else if (arg == "--interactive") interactive = true;
+            else if (optionValue(arg, "--workspace=", value) && !value.empty()) workspace = value;
+            else if (optionValue(arg, "--context=", value)) {
+                if (!parseU32(value, 1, 1048576, context_tokens)) return 64;
+            } else if (optionValue(arg, "--device=", value)) {
+                if (!parseDevicePolicy(value, device)) {
+                    std::cerr << "invalid device policy: " << value << std::endl;
+                    return 64;
+                }
+            } else if (optionValue(arg, "--receipt=", value)) {
+                if (value.empty()) return 64;
+                receipt_path = value;
             }
-            if (!request.empty()) request += " ";
-            request += arg;
+            else if (optionValue(arg, "--max-tokens=", value)) {
+                if (!parseU32(value, 1, 4096, max_gen_tokens)) return 64;
+            } else if (optionValue(arg, "--max-steps=", value)) {
+                if (!parseU32(value, 1, 4096, max_steps)) return 64;
+            } else if (optionValue(arg, "--max-tokens-per-step=", value)) {
+                if (!parseU32(value, 1, 4096, max_tokens_per_step)) return 64;
+            } else if (arg.rfind("--", 0) == 0) {
+                std::cerr << "invalid run option: " << arg << std::endl;
+                return 64;
+            } else {
+                if (!request.empty()) request += " ";
+                request += arg;
+            }
         }
-        prompt = request;
-        max_tokens = (int)max_gen_tokens;
-        
-        std::cerr << "[RAWR_RUN_PARSE_001] SUBCOMMAND=run" << std::endl;
-        std::cerr << "[RAWR_RUN_PARSE_001] MODEL_ALIAS=" << alias << std::endl;
-        std::cerr << "[RAWR_RUN_PARSE_001] MODEL_PATH=" << model_path << std::endl;
-        std::cerr << "[RAWR_RUN_PARSE_001] REQUEST_LEN=" << prompt.size() << std::endl;
-        std::cerr << "[RAWR_RUN_PARSE_001] MAX_TOKENS=" << max_gen_tokens << std::endl;
-        
-        // RAWR_RUN_STREAM_001: execute via the real Deep2 Vulkan path.
-        // No CPU demo fallback. Exit code is the stream receipt verdict.
-        return rawrxd::runstream::run_rawr_run(model_path, prompt,
-                                               max_gen_tokens);
-    } else {
-        model_path = argv[1];
-        prompt = (argc > 2) ? argv[2] : "hello world";
-        max_tokens = (argc > 3) ? atoi(argv[3]) : 50;
+        if (request.empty() && !interactive) {
+            std::cerr << "run request is required (or use --interactive)\n";
+            return 64;
+        }
+        // Agent prompts include the audit protocol, candidate evidence, and
+        // tool history. Do not admit an agent turn with a context that can
+        // hold the user request but not the protocol itself.
+        if (forceAgent && context_tokens != 0 && context_tokens < 8192) {
+            std::cerr << "agent context raised to 8192 tokens for protocol history\n";
+            context_tokens = 8192;
+        }
+        std::error_code ec;
+        if (!std::filesystem::is_directory(workspace, ec)) {
+            std::cerr << "workspace is not a directory: " << workspace << std::endl;
+            return 64;
+        }
+        const bool routeToAudit = forceAudit || forceAgent || auditIntent(request);
+        std::cerr << "[RAWR_RUN_ROUTE] MODEL=" << alias
+                  << " WORKSPACE=" << workspace.string()
+                  << " MODE=" << (routeToAudit ? "AGENT_AUDIT" : "STREAM")
+                  << " REQUEST_LEN=" << request.size() << std::endl;
+        rawrxd::runstream::RunStreamOptions runOptions;
+        runOptions.maxTokens = max_gen_tokens;
+        runOptions.contextTokens = context_tokens;
+        runOptions.device = device;
+        runOptions.interactive = interactive;
+        runOptions.receiptPath = receipt_path;
+
+        if (interactive) {
+            if (forceAudit || forceAgent) {
+                std::cerr << "--interactive cannot be combined with --audit or --agent\n";
+                return 64;
+            }
+            return rawrxd::runstream::run_rawr_interactive(model_path, runOptions);
+        }
+
+        if (forceAgent) {
+            rawrxd::runstream::RunStreamReceipt receipt{};
+            auto* runner = rawrxd::runstream::acquireSharedRunner(
+                model_path, runOptions, receipt);
+            if (!runner) return 2;
+            if (auditIntent(request)) {
+                rawrxd::agent::AuditDriverOptions opts;
+                opts.maxBatches = max_steps;
+                opts.maxTokensPerStep = max_tokens_per_step;
+                const auto result = rawrxd::agent::runAuditToCompletion(
+                    *runner, workspace, opts);
+                return result.exitCode;
+            }
+            rawrxd::agent::AgentOptions opts;
+            opts.maxSteps = max_steps;
+            opts.maxTokensPerStep = max_tokens_per_step;
+            const auto result = rawrxd::agent::run_agent_session(
+                *runner, request, workspace, opts, auditIntent(request), true);
+            if (!result.finalText.empty()) std::cout << result.finalText << std::endl;
+            std::cerr << "RAWR_AGENT_EXIT=" << result.exitCode
+                      << " STATUS=" << result.status << std::endl;
+            return result.exitCode;
+        }
+
+        if (routeToAudit) {
+            rawrxd::runstream::RunStreamReceipt receipt{};
+            auto* runner = rawrxd::runstream::acquireSharedRunner(
+                model_path, runOptions, receipt);
+            if (!runner) return 2;
+            rawrxd::agent::AuditDriverOptions opts;
+            opts.maxBatches = max_steps;
+            opts.maxTokensPerStep = max_tokens_per_step;
+            const auto result = rawrxd::agent::runAuditToCompletion(*runner, workspace, opts);
+            if (!result.finalReport.empty()) std::cout << result.finalReport << std::endl;
+            return result.exitCode;
+        }
+        return rawrxd::runstream::run_rawr_run(model_path, request, runOptions);
     }
-    
+
+    std::string model_path = argv[1];
+    const std::string prompt = (argc > 2) ? argv[2] : "hello world";
+    uint32_t max_tokens = 50;
+    if (argc > 3) {
+        if (!parseU32(argv[3], 1, 4096, max_tokens)) return 64;
+    }
     try {
         rawrxd::monolith::Engine engine(model_path.c_str());
-        engine.run_inference(prompt, max_tokens);
+        engine.run_inference(prompt, static_cast<int>(max_tokens));
     } catch (const std::exception& e) {
         std::cerr << "[RAWR] Fatal error: " << e.what() << std::endl;
         return 1;
     }
-    
     return 0;
 }
 #endif

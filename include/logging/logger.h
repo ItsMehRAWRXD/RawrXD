@@ -9,6 +9,25 @@
 #include <mutex>
 #include <iomanip>
 
+// The Windows SDK defines ERROR as a macro (wingdi.h), which collides with
+// the enumerator below when a translation unit includes <windows.h> first.
+// The macro is undefined here so that the enumerator is always usable.
+#ifdef ERROR
+#undef ERROR
+#endif
+#ifdef INFO
+#undef INFO
+#endif
+#ifdef WARN
+#undef WARN
+#endif
+#ifdef DEBUG
+#undef DEBUG
+#endif
+#ifdef CRITICAL
+#undef CRITICAL
+#endif
+
 enum class LogLevel {
     DEBUG = 0,
     INFO = 1,

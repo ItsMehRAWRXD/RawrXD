@@ -27,7 +27,9 @@
 #include "rawr_agent.hpp"
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 #endif
 
@@ -64,6 +66,8 @@ std::string readGitHeadSha(const std::filesystem::path& ws) {
 // Adjudication-only tools: everything else is unregistered after the scan
 // completes so the model physically cannot enumerate/build/test mid-review.
 const char* kAdjudicationTools[] = {
+    // AgentToolRegistry canonicalizes dots, underscores, and slashes to
+    // dashes before exposing descriptor IDs.
     "audit-coverage", "audit-candidates", "audit-candidate-read",
     "audit-candidate-review", "file-read", "code-search", "symbol-find",
     "symbol-references", nullptr,
@@ -81,7 +85,8 @@ const char* kAdjudicationPrompt =
     "of your verdicts (no tool tags).\n"
     "3. NEVER fabricate file contents or tool results.\n\n"
     "BATCH WORKFLOW (strict order):\n"
-    "- audit.candidates {\"limit\":%u} to see this batch's pending candidates.\n"
+    "- The runtime has already supplied audit.candidates for this batch; do not\n"
+    "  enumerate it again. Use audit.candidate.read for each listed id.\n"
     "- For EACH candidate: audit.candidate.read {\"id\":N} first. If the "
     "evidence is clear from the read, immediately "
     "audit.candidate.review {\"id\":N,\"verdict\":\"confirmed|false_positive|"
@@ -107,12 +112,19 @@ std::string excerpt(const std::string& s, size_t maxBytes) {
 // Dirty-state evidence: is the working tree clean at HEAD?
 bool gitTreeClean(const std::filesystem::path& ws) {
 #ifdef _WIN32
-    const std::string git = "C:\\Program Files\\Git\\cmd\\git.exe";
+    // Use PATH resolution instead of embedding a space-bearing installation
+    // path into `_popen`'s cmd.exe command line. The old form was parsed as
+    // `C:\\Program` and produced a false dirty-state result.
+    const std::string git = "git";
 #else
     const std::string git = "git";
 #endif
-    std::string cmd = "\"" + git + "\" -C \"" + ws.string() +
-                      "\" diff --quiet --stat";
+    // Leave the executable unquoted: `_popen` invokes cmd.exe on Windows,
+    // whose /c quote rules can treat a quoted bare command as a path and
+    // emit "filename, directory name, or volume label" errors. The workspace
+    // remains quoted because it may contain spaces.
+    std::string cmd = git + " -C \"" + ws.string() +
+                      "\" diff --quiet --stat 2>NUL";
 #ifdef _WIN32
     FILE* pipe = _popen(cmd.c_str(), "r");
 #else
@@ -154,7 +166,32 @@ static AuditBatchResult runAuditBatch(RawrDeep2Runner& runner,
     std::vector<Turn> history;
     constexpr size_t kMaxHistory = 24;  // recent turns only per batch
 
+    // Enumeration is runtime-owned. Supplying the real batch receipt before
+    // the first generation avoids asking smaller local models to discover the
+    // work queue and then reproduce it through a second protocol turn.
+    ToolRequest listRequest;
+    listRequest.surface = AgentToolSurface::AgentCore;
+    listRequest.tool_id = "audit.candidates";
+    listRequest.stdin_text = "{\"limit\":" +
+                             std::to_string(opts.batchSize) + "}";
+    listRequest.working_directory = ledger.workspaceRoot();
+    const ToolResult listResult = authority.invoke(listRequest, {});
+    std::ostringstream listOutput;
+    listOutput << (listResult.ok() ? listResult.stdout_text
+                                   : listResult.stderr_text);
+    if (listOutput.str().empty()) listOutput << "(tool returned no output)";
+    history.push_back({listRequest.tool_id, listRequest.stdin_text,
+                       excerpt(listOutput.str(), 4096)});
+    if (!listResult.ok()) {
+        ++batch.unrecoveredFailures;
+        std::fprintf(stderr,
+                     "[RAWR_AUDIT_BATCH] preflight tool=%s exit=%d error=%s\n",
+                     listRequest.tool_id.c_str(), listResult.exit_code,
+                     listResult.stderr_text.c_str());
+    }
+
     uint32_t modelTurns = 0;
+    uint32_t protocolRepairs = 0;
     bool reachedFinal = false;
     std::string finalText;
 
@@ -179,7 +216,14 @@ static AuditBatchResult runAuditBatch(RawrDeep2Runner& runner,
         prompt << "<|im_start|>user\nContinue the batch: call exactly one "
                   "tool, or give your final batch summary when every "
                   "candidate has a verdict.<|im_end|>\n"
-                  "<|im_start|>assistant\n";
+               << (protocolRepairs != 0
+                       ? "<|im_start|>user\nYour previous response did not "
+                         "follow the required tool protocol. Reply with one "
+                         "exact <tool>...</tool> and <args>...</args> call "
+                         "for a pending candidate. Do not explain yourself."
+                         "<|im_end|>\n"
+                       : "")
+            << "<|im_start|>assistant\n";
 
         std::string replyText;
         bool stoppedOnImEnd = false;
@@ -210,16 +254,43 @@ static AuditBatchResult runAuditBatch(RawrDeep2Runner& runner,
             parseModelReplyForTest(replyText);
 
         if (reply.isFinal) {
-            reachedFinal = true;
-            finalText = reply.tool.empty() ? trim(replyText) : reply.args;
+            const AuditCounters after = ledger.counters();
+            const bool madeProgress =
+                after.candidatesReviewed > before.candidatesReviewed;
+            if (madeProgress) {
+                reachedFinal = true;
+                finalText = reply.tool.empty() ? trim(replyText) : reply.args;
+                break;
+            }
+            if (protocolRepairs++ < 2) {
+                std::fprintf(stderr,
+                             "[RAWR_AUDIT_BATCH] batch=%u protocol repair="
+                             "%u plain reply without progress generated=%zu\n",
+                             batchIndex, protocolRepairs,
+                             genResult.generatedTokens);
+                continue;
+            }
+            std::fprintf(stderr,
+                         "[RAWR_AUDIT_BATCH] batch=%u protocol error: "
+                         "final reply made no progress\n",
+                         batchIndex);
             break;
         }
         if (!reply.isTool) {
-            // Protocol error or empty: hard stop this batch.
+            if (protocolRepairs++ < 2) {
+                std::fprintf(stderr,
+                             "[RAWR_AUDIT_BATCH] batch=%u protocol repair="
+                             "%u malformed reply generated=%zu reply=%s\n",
+                             batchIndex, protocolRepairs,
+                             genResult.generatedTokens,
+                             excerpt(replyText, 256).c_str());
+                continue;
+            }
             std::fprintf(stderr,
                          "[RAWR_AUDIT_BATCH] batch=%u protocol error at "
-                         "step=%u\n",
-                         batchIndex, step);
+                         "step=%u generated=%zu reply=%s\n",
+                         batchIndex, step, genResult.generatedTokens,
+                         excerpt(replyText, 512).c_str());
             break;
         }
 
@@ -244,6 +315,7 @@ static AuditBatchResult runAuditBatch(RawrDeep2Runner& runner,
         if (tr.str().empty()) tr << "(tool returned no output)";
         history.push_back({reply.tool, reply.args,
                            excerpt(tr.str(), 4096)});
+        protocolRepairs = 0;
 
         std::fprintf(stderr,
                      "[RAWR_AUDIT_BATCH] batch=%u step=%u tool=%s exit=%d "
@@ -297,8 +369,13 @@ AuditE2EResult runAuditToCompletion(RawrDeep2Runner& runner,
                                     const AuditDriverOptions& opts) {
     AuditE2EResult e2e;
 
+    std::fprintf(stderr, "[RAWR_AUDIT_E2E] stage=ledger_open workspace=%s\n",
+                 workspaceRoot.string().c_str());
     AuditLedger ledger(workspaceRoot);
+    std::fprintf(stderr, "[RAWR_AUDIT_E2E] stage=ledger_open_done\n");
     const uint64_t enumerated = ledger.enumerateSources();
+    std::fprintf(stderr, "[RAWR_AUDIT_E2E] stage=enumerate_done count=%llu\n",
+                 static_cast<unsigned long long>(enumerated));
     const std::string sourceGitSha = readGitHeadSha(workspaceRoot);
     const bool sourceDirtyAtStart = !gitTreeClean(workspaceRoot);
     std::fprintf(stderr, "[RAWR_AUDIT_E2E] files_enumerated=%llu\n",
@@ -314,14 +391,23 @@ AuditE2EResult runAuditToCompletion(RawrDeep2Runner& runner,
     if (ledger.resumeGeneration()) {
         ledger.refreshScanEpoch();
         if (ledger.generationMatchesLive()) {
-            resumed = true;
-            std::fprintf(stderr,
-                         "[RAWR_AUDIT_E2E] GENERATION_LOADED=1 generation=%llu "
-                         "prior_verdicts=%llu\n",
-                         static_cast<unsigned long long>(
-                             ledger.generation().generationId),
-                         static_cast<unsigned long long>(
-                             ledger.candidatesReviewedAtLoad()));
+            const AuditCounters loaded = ledger.counters();
+            if (loaded.sourceScanComplete) {
+                resumed = true;
+                std::fprintf(stderr,
+                             "[RAWR_AUDIT_E2E] GENERATION_LOADED=1 generation=%llu "
+                             "prior_verdicts=%llu\n",
+                             static_cast<unsigned long long>(
+                                 ledger.generation().generationId),
+                             static_cast<unsigned long long>(
+                                 ledger.candidatesReviewedAtLoad()));
+            } else {
+                std::fprintf(stderr,
+                             "[RAWR_AUDIT_E2E] persisted generation incomplete "
+                             "— archiving and starting fresh\n");
+                ledger.archiveGeneration("INCOMPLETE_SCAN_AT_RESUME");
+                ledger.enumerateSources();
+            }
         } else {
             std::fprintf(stderr,
                          "[RAWR_AUDIT_E2E] persisted generation stale — "

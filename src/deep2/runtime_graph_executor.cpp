@@ -1205,6 +1205,13 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
     }
     const TensorRec& w = tensors_[(size_t)wslot];
     if (!w.data || w.dims.size() < 2) { err = "linear: bad weight"; return false; }
+    const bool linear_boundary_trace = std::getenv("DEEP2_LINEAR_BOUNDARY_TRACE") != nullptr;
+    if (linear_boundary_trace) {
+        std::fprintf(stderr, "[LINEAR_BEGIN] name=%s type=%d dims=[%zu,%zu] bytes=%zu x=%zu\n",
+                     w.name.c_str(), (int)w.ggml_type, (size_t)w.dims[0],
+                     (size_t)w.dims[1], w.bytes, x.size());
+        std::fflush(stderr);
+    }
     // Route this linear op's quant dots to the device that owns its block.
     const DevScope dev_scope(BlockVkFor(w.name));
     const size_t n_in = (size_t)w.dims[0];
@@ -1447,6 +1454,12 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
                         cpu_fallback_reason_ = std::string("legacy quant dot: ") + rcpt.fallback_reason +
                             " (weight=" + w.name + ")";
                     }
+                }
+                if (linear_boundary_trace) {
+                    std::fprintf(stderr, "[LINEAR_END] name=%s kind=%d backend=%s y=%zu first=%g\n",
+                                 w.name.c_str(), kind, ok ? "vulkan" : "cpu",
+                                 y.size(), y.empty() ? 0.0 : (double)y[0]);
+                    std::fflush(stderr);
                 }
                 return true;
             }

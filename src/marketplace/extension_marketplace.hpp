@@ -234,6 +234,7 @@ public:
 
     // Set the extensions install directory
     ExtResult setInstallDirectory(const std::string& path);
+    std::string getInstallDirectory() const { return installDir_; }
 
     // ---- Registry persistence ----
     // The registry is stored so that an extension installed by one

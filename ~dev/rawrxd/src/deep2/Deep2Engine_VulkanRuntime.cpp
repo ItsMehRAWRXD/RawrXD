@@ -459,6 +459,7 @@ bool Deep2Engine::tryGpuTokenForward(float* hidden) {
         if (!d || !d->initialized() || !d->computeReady())
             return false;
         d->SetWorkEpoch(kvCache?kvCache->currentLength():0);
+        d->SetWaitTraceToken(kvCache ? kvCache->currentLength() : 0);
     }
 
     std::vector<float> out(config.hiddenDim,0.0f);

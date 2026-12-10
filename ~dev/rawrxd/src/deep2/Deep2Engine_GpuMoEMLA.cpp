@@ -8,6 +8,7 @@
 #include "vulkan_compute.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -30,6 +31,25 @@ bool fullView(const WeightTensor& wt,GpuWeightView& v) noexcept {
         return false;
     return Deep2BuildGpuWeightView(
         wt,0,static_cast<uint32_t>(wt.rows),v);
+}
+
+void reportUnsupportedGpuWeightOnce(const WeightTensor& wt) {
+    const int type = wt.type;
+    if (type >= 0 && type < 64) {
+        static std::atomic<uint64_t> reported{0};
+        const uint64_t bit = uint64_t{1} << static_cast<unsigned>(type);
+        if ((reported.fetch_or(bit, std::memory_order_relaxed) & bit) != 0)
+            return;
+    }
+    const bool typeOk=Deep2GpuTypeSupported(wt.type);
+    const bool geomOk=(wt.rows!=0 && wt.rows<=std::numeric_limits<uint32_t>::max());
+    const bool bytesOk=(wt.type==0)||(wt.sizeBytes!=0 && wt.rows!=0 && wt.sizeBytes%wt.rows==0);
+    std::fprintf(stderr,
+        "GEMV_SINGLE unsupported weight type=%d rows=%zu cols=%zu "
+        "sizeBytes=%zu supportedType=%d geometryOk=%d bytesOk=%d\n",
+        type,wt.rows,wt.cols,wt.sizeBytes,
+        (int)typeOk,(int)geomOk,(int)bytesOk);
+    std::fflush(stderr);
 }
 
 void applyMlaRope(float* qFull,float* kPe,
@@ -77,7 +97,20 @@ bool Deep2Engine::tryVulkanHostGEMV(
     const uint64_t epoch=kvCache?kvCache->currentLength():0;
 
     // First preference: true simultaneous independent row partitions.
-    if(vulkanDevices_.size()>=2 && wt.rows>=2){
+    const char* dualRowEnv = std::getenv("DEEP2_DUAL_ROW_SPLIT");
+    // Dual-row execution remains experimental until both-device residency and
+    // multi-token parity are certified. The verified single-device route is
+    // the safe default; opt in explicitly for controlled diagnostics.
+    const bool dualRowEnabled = dualRowEnv && dualRowEnv[0] == '1';
+    // Q3_K/Q5_K row slicing is not yet parity-certified across both devices;
+    // keep those tensors on the verified single-device path. This preserves
+    // dual residency for validated formats without turning a format-specific
+    // row-split failure into a whole-token failure.
+    const bool dualRowFormatSafe =
+        wt.type != static_cast<int>(GGMLType::GGML_TYPE_Q3_K) &&
+        wt.type != static_cast<int>(GGMLType::GGML_TYPE_Q5_K);
+    if(dualRowEnabled && dualRowFormatSafe &&
+       vulkanDevices_.size()>=2 && wt.rows>=2){
         RowSplitReceipt r{};
         if(Deep2RunDualGpuRowSplit(
                 *vulkanDevices_[0],*vulkanDevices_[1],
@@ -103,25 +136,7 @@ bool Deep2Engine::tryVulkanHostGEMV(
     }
     GpuWeightView view{};
     if(!fullView(wt,view)){
-        // DEEP2_GPU_GEMV_UNSUPPORTED_TYPE_001: fail CLOSED with the exact
-        // reason. The GPU row-split lane only serves F32(0) Q8_0(8) Q2_K(10)
-        // Q4_K(12) Q6_K(14); any other quant type must be reported with its
-        // geometry so the kernel-coverage gate can see the real gap instead
-        // of a bare "failed" label.
-        const bool typeOk=Deep2GpuTypeSupported(wt.type);
-        const bool geomOk=(wt.rows!=0 && wt.rows<=std::numeric_limits<uint32_t>::max());
-        const bool bytesOk=(wt.type==0)||(wt.sizeBytes!=0 && wt.rows!=0 && wt.sizeBytes%wt.rows==0);
-        std::fprintf(stderr,
-            "GEMV_SINGLE fullView failed name=%s type=%d rows=%zu cols=%zu "
-            "sizeBytes=%zu supportedType=%d geometryOk=%d bytesOk=%d "
-            "reason=%s\n",
-            wt.name.empty()?"null":wt.name.c_str(),
-            (int)wt.type,wt.rows,wt.cols,wt.sizeBytes,
-            (int)typeOk,(int)geomOk,(int)bytesOk,
-            !typeOk?"UNSUPPORTED_QUANT_TYPE":
-            (!geomOk?"BAD_GEOMETRY":
-            (!bytesOk?"BAD_QUANT_BYTES":"UNKNOWN")));
-        std::fflush(stderr);
+        reportUnsupportedGpuWeightOnce(wt);
         return false;
     }
     const char* wtn = wt.name.empty() ? "null" : wt.name.c_str();
@@ -185,12 +200,30 @@ bool Deep2Engine::tryVulkanHostGEMVGroup(
     const WeightTensor* const* weights,float* const* outputs,size_t count,
     const float* input,size_t inputCount)
 {
-    if(!vulkanInitialized_||vulkanDevices_.size()<2||
+    if(!vulkanInitialized_||vulkanDevices_.empty()||
        !weights||!outputs||!input||count<2||count>3||
        inputCount==0||inputCount>UINT32_MAX)
         return false;
 
     const uint64_t epoch=kvCache?kvCache->currentLength():0;
+    const char* dualGroupEnv = std::getenv("DEEP2_DUAL_ROW_SPLIT");
+    const bool dualGroupEnabled = dualGroupEnv && dualGroupEnv[0] == '1';
+    if(vulkanDevices_.size()==1 || !dualGroupEnabled){
+        GpuWeightView views[3]{};
+        for(size_t i=0;i<count;++i){
+            if(!weights[i]||!fullView(*weights[i],views[i])) return false;
+            if(views[i].cols!=inputCount) return false;
+        }
+        if(!vulkanDevices_[0]->RunWeightGroupHostRoundTrip(
+                views,outputs,count,input,(uint32_t)inputCount,epoch))
+            return false;
+        ++gpuFwd_.hostMaterializations;
+        gpuFwd_.matOther+=count;
+        for(size_t i=0;i<count;++i)
+            if(!finiteVec(outputs[i],views[i].rows)) return false;
+        return true;
+    }
+
     RowSplitReceipt r{};
     if(!Deep2RunDualGpuRowSplitGroup(
             *vulkanDevices_[0],*vulkanDevices_[1],
@@ -441,9 +474,15 @@ bool Deep2Engine::forwardTokenGpuHybrid(float* hidden,size_t seqLen)
         return false;
 
     try{
+        for(auto& device : vulkanDevices_)
+            if(device)
+                device->SetWaitTraceToken(seqLen ? seqLen - 1u : 0u);
         for(size_t l=0;l<modelWeights.numLayers;++l){
-            forwardLayer(l,hidden,layerTemp,seqLen);
-            std::memcpy(hidden,layerTemp,config.hiddenDim*sizeof(float));
+            for(auto& device : vulkanDevices_)
+                if(device)
+                    device->SetWaitTraceLayer(static_cast<uint32_t>(l));
+            forwardLayer(l,hidden,layerOut,seqLen);
+            std::memcpy(hidden,layerOut,config.hiddenDim*sizeof(float));
             ++gpuFwd_.hostForwardLayerCalls; // explicit host orchestration
         }
     }catch(const std::exception& ex){

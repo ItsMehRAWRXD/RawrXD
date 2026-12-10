@@ -1,0 +1,10 @@
+^F:\RAWRXD\.WORKTREES\CODEX-D2-REVALIDATE-74FAFE\3RDPARTY\GGML\SRC\CMAKELISTS.TXT
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SF:/rawrxd/.worktrees/codex-d2-revalidate-74fafe/3rdparty/ggml -BF:/rawrxd/.build_d2_revalidate_74fafe/ggml --check-stamp-file F:/rawrxd/.build_d2_revalidate_74fafe/ggml/src/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

@@ -248,10 +248,38 @@ void test_audit_chain() {
     const auto first_hash = audit.stats().records;
     CHECK(first_hash == 2, "two records were accepted");
 
-    // Truncate the file mid-chain and confirm verification detects it, and
-    // that a subsequent open refuses to append into a broken chain.
+    // Corrupt the first valid JSON record without changing its shape. The
+    // verifier must return a one-based record number so startup diagnostics
+    // point at the line operators actually need to inspect.
     const auto path = audit.path();
     audit.close();
+    std::string intact_content;
+    {
+        std::ifstream in(path, std::ios::binary);
+        intact_content.assign(std::istreambuf_iterator<char>(in),
+                              std::istreambuf_iterator<char>());
+    }
+    {
+        std::string changed = intact_content;
+        const auto marker = changed.find("test.action");
+        CHECK(marker != std::string::npos, "first record is available to tamper test");
+        if (marker != std::string::npos) changed[marker + 5] = 'X';
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(changed.data(), static_cast<std::streamsize>(changed.size()));
+    }
+    CHECK(audit.verify_chain().value_or(0) == 1,
+          "verification reports the one-based first broken record");
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(intact_content.data(),
+                  static_cast<std::streamsize>(intact_content.size()));
+    }
+    CHECK(audit.initialize(dir, /*encrypt_at_rest=*/false),
+          "an intact audit log reopens after the tamper test");
+    audit.close();
+
+    // Truncate the file mid-chain and confirm verification detects it, and
+    // that a subsequent open refuses to append into a broken chain.
     {
         std::ifstream in(path, std::ios::binary);
         std::string content((std::istreambuf_iterator<char>(in)),
@@ -443,6 +471,22 @@ void test_readiness_and_runtime() {
     ProductionRuntime::Options options;
     options.enforce_gates = true;
     options.install_signal_handlers = false;
+    const fs::path runtime_test_dir = fs::temp_directory_path() /
+        ("rawrxd_runtime_readiness_test_" +
+         std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(runtime_test_dir, ec);
+    fs::create_directories(runtime_test_dir, ec);
+    options.config_decorators.push_back([runtime_test_dir](ConfigManager& cfg) {
+        cfg.set("security", "audit_dir",
+                (runtime_test_dir / "audit").string());
+        cfg.set("security", "key_file",
+                (runtime_test_dir / "keys" / "audit.key").string());
+        cfg.set("observability", "metrics_dir",
+                (runtime_test_dir / "metrics").string());
+        cfg.set("logging", "dir",
+                (runtime_test_dir / "logs").string());
+    });
     bool ok = false;
     try {
         ok = ProductionRuntime::init(options);
@@ -466,6 +510,7 @@ void test_readiness_and_runtime() {
     ProductionRuntime::shutdown();
     CHECK(!ProductionRuntime::is_initialized(),
           "shutdown clears the initialized flag");
+    fs::remove_all(runtime_test_dir, ec);
 }
 
 } // namespace

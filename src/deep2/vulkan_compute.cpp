@@ -18,6 +18,7 @@
 #include <iostream>
 #include <limits>
 #include <thread>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1875,6 +1876,40 @@ bool VulkanCompute::dispatchQuant(
     }
     prevPipelineType_ = currPipeline;
 
+    // DEEP2_PRODUCTION_QGEMV_PARITY_007: diagnostic — check GPU output for NaN
+    if (push.type == 10) {  // Q2_K only
+        const char* diag = std::getenv("DEEP2_QGEMV_DIAG");
+        if (diag && diag[0] == '1') {
+            // Download output buffer to check for NaN
+            std::vector<float> hOut(push.rows);
+            void* mapped = nullptr;
+            if (vkMapMemory(device_, output.memory, 0, push.rows * sizeof(float), 0, &mapped) == VK_SUCCESS) {
+                std::memcpy(hOut.data(), mapped, push.rows * sizeof(float));
+                vkUnmapMemory(device_, output.memory);
+                size_t nanCount = 0;
+                size_t firstNanRow = push.rows;
+                for (uint32_t r = 0; r < push.rows; ++r) {
+                    if (!std::isfinite(hOut[r])) {
+                        if (firstNanRow == push.rows) firstNanRow = r;
+                        ++nanCount;
+                    }
+                }
+                std::fprintf(stderr,
+                    "[QGEMV_DIAG] type=Q2_K rows=%u cols=%u weightBytes=%u nanRows=%zu firstNanRow=%zu own=%d\n",
+                    push.rows, push.cols, push.weightBytes, nanCount, firstNanRow, own ? 1 : 0);
+                if (firstNanRow < push.rows) {
+                    std::fprintf(stderr,
+                        "[QGEMV_DIAG] NaN output rows: ");
+                    for (uint32_t r = 0; r < std::min<uint32_t>(push.rows, 5); ++r) {
+                        if (!std::isfinite(hOut[r]))
+                            std::fprintf(stderr, "%u:%f ", r, hOut[r]);
+                    }
+                    std::fprintf(stderr, "\n");
+                }
+            }
+        }
+    }
+
     if (!own) return true;
     return endSubmitWait(cmd, query, GpuWorkKind::ModelCompute,
                          push.weightBytes, workEpoch_, nullptr);
@@ -3238,7 +3273,7 @@ bool VulkanCompute::DispatchGemvQuant(
     int type,const void* weights,size_t weightBytes,
     DeviceBuf& input,DeviceBuf& output,uint32_t rows,uint32_t cols)
 {
-    if(type!=8 && type!=10 && type!=12 && type!=13 && type!=14 && type!=40) return false;
+    if(type!=8 && type!=10 && type!=11 && type!=12 && type!=13 && type!=14 && type!=40) return false;
     if(!weights||!weightBytes||!rows||!cols||
        rows*sizeof(float)>output.size||cols*sizeof(float)>input.size)
         return false;

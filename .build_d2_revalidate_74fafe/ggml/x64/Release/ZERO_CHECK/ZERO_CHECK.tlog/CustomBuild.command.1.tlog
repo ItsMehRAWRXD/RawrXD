@@ -1,0 +1,10 @@
+^F:\RAWRXD\.BUILD_D2_REVALIDATE_74FAFE\GGML\CMAKEFILES\F3CD0C9A2C4B37188EC635CB69BF5CF9\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SF:/rawrxd/.worktrees/codex-d2-revalidate-74fafe/3rdparty/ggml -BF:/rawrxd/.build_d2_revalidate_74fafe/ggml --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file F:/rawrxd/.build_d2_revalidate_74fafe/ggml/ggml.sln
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

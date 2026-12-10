@@ -1,0 +1,34 @@
+{
+  "agent_mode": false,
+  "backend": "ollama",
+  "error": "",
+  "full_model_certification": "NOT_CERTIFIED",
+  "iterations": 0,
+  "max_tokens": 8,
+  "model": "llama3.2:3b",
+  "motd_sha256": "3d08b40abb22482209e7585175e76fa8cffc4d999f9edfc252910a38e1ed98de",
+  "prompt": "\\ Reply with exactly: RAWR_CLEAN_BUILD_OK\\",
+  "provenance": {
+    "AGENT_ENGINE": "RAWRXD",
+    "INFERENCE_ENGINE": "OLLAMA",
+    "MODE": "COMPLETION",
+    "MODEL_PROVIDER": "OLLAMA",
+    "MODEL_SOURCE": "OLLAMA_STORE",
+    "TOOL_AUTHORITY": "RAWRXD",
+    "VERIFICATION": "RAWRXD"
+  },
+  "response": "RAWR_CLEAN_BUILD_OK",
+  "response_bytes": 19,
+  "schema": "rawr.run.receipt.v1",
+  "success": true,
+  "telemetry": {
+    "completion_tokens": 6,
+    "e2e_tps": 0.6928292141692026,
+    "eval_duration_ns": 36537000,
+    "inference_tps": 164.21709499958945,
+    "load_duration_ns": 6422345500,
+    "prompt_tokens": 886,
+    "ttft_ms": 6583.6344,
+    "wall_ms": 8660.1429
+  }
+}

@@ -246,15 +246,14 @@ void main() {
                 for (uint lane = 0u; lane < group_count; ++lane) {
                     const uint qsb = pack_byte(base + 48u + (group / 2u) * 32u + lane);
                     const uint low = (group & 1u) == 0u ? (qsb & 15u) : (qsb >> 4u);
-                    // qh advances with qs for each pair of 32-value
-                    // half-groups. Using base+16+lane for every group makes
-                    // groups 2..7 reuse the first 32 high-bit bytes and is a
-                    // silent, large numerical corruption for Q5_K.
-                    const uint pair = group / 2u;
-                    const uint half_group = group & 1u;
+                    // qh is shared by all four 64-value pairs. Each successive
+                    // 32-value half-group consumes the next bit, while qs
+                    // advances by 32 bytes after each pair. This is the same
+                    // bit progression as ggml's block_q5_K dequantizer.
                     const uint high =
-                        (pack_byte(base + 16u + lane) &
-                         (1u << (2u * pair + half_group))) != 0u ? 16u : 0u;
+                        (pack_byte(base + 16u + lane) & (1u << group)) != 0u
+                            ? 16u
+                            : 0u;
                     const int q = int(low + high);
                     const int a = int(q8_data[q8_base + Q8_OFF_QS + group_start + lane]);
                     qsum += q * a;
@@ -262,8 +261,13 @@ void main() {
                 }
                 uint scale, minv;
                 q5_scale_min(base + 4u, group, scale, minv);
-                block_sum += half_to_float(pack_u16(base + 0u)) * float(scale * qsum);
-                block_sum -= half_to_float(pack_u16(base + 2u)) * float(minv * asum);
+                // qsum/asum are signed Q8 products. Cast the unpacked 6-bit
+                // fields before multiplication; leaving uint * int implicit
+                // can wrap negative sums to ~2^32 on conformant GLSL paths.
+                block_sum += half_to_float(pack_u16(base + 0u)) *
+                             float(int(scale) * qsum);
+                block_sum -= half_to_float(pack_u16(base + 2u)) *
+                             float(int(minv) * asum);
             }
             sumf += q8_scale * block_sum;
         }

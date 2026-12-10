@@ -1,15 +1,15 @@
 {
   "schema": "RAWR_RELEASE_CERT_001",
-  "generated_utc": "20261023T011153Z",
+  "generated_utc": "20261023T011255Z",
   "repo_root": "F:\\rawrxd",
-  "git_head": "db04b6e82d7b774a6d18d8e8785eb0d588a5800f",
+  "git_head": "7cecb561687842850d22668e1c1d8e45882f26bb",
   "dirty": true,
-  "tracked_file_count": 230483,
+  "tracked_file_count": 230485,
   "file_hashes": {
-    "build\\bin-msvc\\Release\\rawr.exe": "011CD7E80A7DE812501B5ECF4987C9EAD156B010C9CBE230ECDD7E04A439DB60",
+    "tools\\rawr_blocker_pattern_scanner.ps1": "CACDB5D994C6327AB8BC0137CBB9FD65F56EF24A0AB13281AACE2244EAC1F612",
+    "build\\bin-msvc\\Release\\rawr.exe": "D85DEB121331D794B077715F3104B42D425F07022263B59674D82A576935270B",
     "CMakeLists.txt": "8D2E93EA22BE1341A32279D4F1BC296D1135DF68CBF5EFF050A23F7B0F09980C",
-    "src\\rawrxd_cli_v2.cpp": "5EBBB49A66FC6B71DC89B1BEF3FED0E79A3A3988DE8E5F8BE31C8805C289050E",
-    "tools\\rawr_blocker_pattern_scanner.ps1": "CACDB5D994C6327AB8BC0137CBB9FD65F56EF24A0AB13281AACE2244EAC1F612"
+    "src\\rawrxd_cli_v2.cpp": "5EBBB49A66FC6B71DC89B1BEF3FED0E79A3A3988DE8E5F8BE31C8805C289050E"
   },
   "gates": {
     "snapshot": "PASS",

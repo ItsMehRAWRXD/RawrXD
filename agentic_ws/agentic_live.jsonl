@@ -921,3 +921,48 @@
 {"ts_ns":1792122829663157300,"seq":25,"request":1,"agent":0,"kind":"heartbeat","value":0,"message":"{\"request\":1,\"agent\":0,\"phase\":\"decode\",\"generated\":13,\"prefill_tokens\":434,\"context\":434,\"rolling_tps\":3.422,\"decode_tps\":3.422,\"prefill_tps\":4.289,\"task_tps\":0.124,\"ttft_ms\":101195.235,\"prefill_ms\":101194.974,\"decode_ms\":3798.805,\"task_ms\":104993.920,\"gpu_dispatches\":29453,\"cpu_fallbacks\":0,\"tool_calls\":0,\"failures\":0,\"stalled\":false,\"active\":true,\"slow\":false}"}
 {"ts_ns":1792122829664445000,"seq":26,"request":1,"agent":0,"kind":"error","value":0,"message":"model_output_invalid"}
 {"ts_ns":1792122829664685600,"seq":27,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=245 ctx=447"}
+{"ts_ns":1792808389718113800,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792808389718114700,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792808389718115500,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792808389719477200,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792808458453340900,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792808458453342000,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792808458453342800,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792808458454411500,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792808461090200000,"seq":5,"request":1,"agent":0,"kind":"heartbeat","value":0,"message":"{\"request\":1,\"agent\":0,\"phase\":\"prefill\",\"generated\":0,\"prefill_tokens\":0,\"context\":1,\"rolling_tps\":0.000,\"decode_tps\":0.000,\"prefill_tps\":0.000,\"task_tps\":0.000,\"ttft_ms\":-1.000,\"prefill_ms\":2636.829,\"decode_ms\":0.000,\"task_ms\":2636.833,\"gpu_dispatches\":0,\"cpu_fallbacks\":197,\"tool_calls\":0,\"failures\":0,\"stalled\":false,\"active\":true,\"slow\":false}"}
+{"ts_ns":1792808647752688800,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792808647752689900,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792808647752690800,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792808647753710400,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792808837944727600,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792808837944731900,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792808837944732400,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792808837945651200,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792808889419416900,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792808889419419600,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792808889419420300,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792808889420303600,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792808904474422400,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792808904474426100,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792808904474426800,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792808904475377400,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792810669227625300,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792810669286208000,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792810669329997500,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792810669405075100,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792810794100753800,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792810794157247000,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792810794201499700,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792810794296280200,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792810841588057100,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792810841647315200,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792810841690193400,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792810841786536800,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792811114184772200,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792811114238041800,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792811114283803100,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792811114373375100,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}
+{"ts_ns":1792811503538317400,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\ollamamodels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf"}
+{"ts_ns":1792811503595573400,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1792811503636694100,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=0 ctx=0"}
+{"ts_ns":1792811503724733500,"seq":4,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=196 ctx=0"}

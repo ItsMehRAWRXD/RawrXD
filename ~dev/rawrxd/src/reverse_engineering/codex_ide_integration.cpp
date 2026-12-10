@@ -301,7 +301,8 @@ int main(int argc, char* argv[]) {
         if (strcmp(argv[i], "--gui") == 0) {
 #ifdef _WIN32
             // Launch GUI
-            return WinMain(GetModuleHandle(nullptr), nullptr, "", SW_SHOW);
+            char emptyCmdLine[] = "";
+            return WinMain(GetModuleHandle(nullptr), nullptr, emptyCmdLine, SW_SHOW);
 #else
             fprintf(stderr, "GUI mode only supported on Windows\n");
             return 1;

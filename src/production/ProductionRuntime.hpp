@@ -113,6 +113,8 @@ public:
 
     static bool is_initialized() { return initialized_.load(); }
     static bool is_healthy() { return healthy_.load(); }
+    /// Detailed failure text from the most recent blocking readiness run.
+    static std::string last_readiness_report();
 
     /// Aggregate liveness probe; false means the process should exit.
     static bool probe_liveness();
@@ -158,6 +160,8 @@ private:
     static std::mutex shutdown_mutex_;
     static std::vector<std::function<void()>> shutdown_callbacks_;
     static Options active_options_;
+    static std::mutex readiness_report_mutex_;
+    static std::string readiness_report_;
 
     static bool do_init(const Options& options);
     static void do_shutdown();

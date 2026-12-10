@@ -154,10 +154,6 @@ bool Deep2Engine::ensureGpuForwardArena(unsigned slot) {
                 slot, maxIn, maxRows);
             // Non-fatal: decode falls back to the locked compatibility
             // API until the next successful prepare.
-        } else {
-            std::fprintf(stderr,
-                "[HOT_LANE_PREP_OK] slot=%u maxIn=%u maxRows=%u\n",
-                slot, maxIn, maxRows);
         }
     }
     /* Hard parse: env set + FAIL → do not silently use 512. */
@@ -205,11 +201,28 @@ bool Deep2Engine::ensureGpuForwardArena(unsigned slot) {
 bool Deep2Engine::forwardLayerGpuResident(
     uint32_t layer, unsigned slot, bool uploadEntry, bool downloadExit)
 {
-    if (!vulkanInitialized_ || vulkanDevices_.empty()) return false;
-    if (layer >= modelWeights.layers.size()) return false;
-    if (Deep2MultiGpu_SlotIsCpu(multiGpuLayerPlan_, (int)slot)) return false;
+    if (!vulkanInitialized_ || vulkanDevices_.empty()) {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=uninitialized\n", layer);
+        return false;
+    }
+    if (layer >= modelWeights.layers.size()) {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=out_of_range\n", layer);
+        return false;
+    }
+    if (Deep2MultiGpu_SlotIsCpu(multiGpuLayerPlan_, (int)slot)) {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=cpu_slot slot=%u\n", layer, slot);
+        return false;
+    }
     auto* vc = getVulkanComputeSlot(slot);
-    if (!vc || !ensureGpuForwardArena(slot)) return false;
+    if (!vc) {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=no_device slot=%u\n", layer, slot);
+        return false;
+    }
+    vc->SetWaitTraceLayer(layer);
+    if (!ensureGpuForwardArena(slot)) {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=arena slot=%u\n", layer, slot);
+        return false;
+    }
     vc->SetWorkEpoch(kvCache ? kvCache->currentLength() : 0);
 
     const auto& lw = modelWeights.layers[layer];
@@ -222,8 +235,14 @@ bool Deep2Engine::forwardLayerGpuResident(
                                                     : modelWeights.intermediateDim);
     if (!lw.wq.data || !lw.wk.data || !lw.wv.data ||
         !(lw.wo.data || lw.attnO.data) ||
-        !lw.wGate.data || !lw.wUp.data || !lw.wDown.data)
+        !lw.wGate.data || !lw.wUp.data || !lw.wDown.data) {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=missing_weights q=%d k=%d v=%d o=%d gate=%d up=%d down=%d\n",
+                     layer, lw.wq.data != nullptr, lw.wk.data != nullptr,
+                     lw.wv.data != nullptr, (lw.wo.data || lw.attnO.data) ? 1 : 0,
+                     lw.wGate.data != nullptr, lw.wUp.data != nullptr,
+                     lw.wDown.data != nullptr);
         return false;
+    }
 
     auto& c = gpuFwd_;
     if (uploadEntry) {
@@ -246,7 +265,9 @@ bool Deep2Engine::forwardLayerGpuResident(
     // Only create/submit a per-layer command when no outer fusion exists.
     const bool ownFusion = fuse && !vc->FusedRecording();
     if (ownFusion && !vc->BeginFusedLayer()) return false;
+    const char* stage = "setup";
     auto fail = [&]() -> bool {
+        std::fprintf(stderr, "[GPU_LAYER_FAIL] layer=%u reason=dispatch stage=%s\n", layer, stage);
         if (ownFusion) (void)vc->EndFusedLayer();
         (void)vc->FlushWeightComputes();
         return false;
@@ -272,6 +293,7 @@ bool Deep2Engine::forwardLayerGpuResident(
     auto gemv = [&](const WeightTensor& wt, CPUInference::VulkanCompute::DeviceBuf& in,
                     CPUInference::VulkanCompute::DeviceBuf& out,
                     uint32_t rows, uint32_t cols) -> bool {
+        const char* tensorName = wt.name.empty() ? "unnamed" : wt.name.c_str();
         if (PackedQuant(wt)) {
             if (wt.type == (int)GGMLType::GGML_TYPE_Q4_K) ++c.q4kPackedOps;
             else if (wt.type == (int)GGMLType::GGML_TYPE_Q6_K) ++c.q6kPackedOps;
@@ -286,7 +308,13 @@ bool Deep2Engine::forwardLayerGpuResident(
                 return vc->SubmitGemvPrefetch(sl, in, out, rows, cols, wt.sizeBytes, wt.type);
             }
             /* DualStick armed: prefer in-process 84-byte packed Q2_K (never 72-byte MASM). */
-            return vc->DispatchGemvQuant(wt.type, wt.data, wt.sizeBytes, in, out, rows, cols);
+            const bool ok = vc->DispatchGemvQuant(wt.type, wt.data, wt.sizeBytes, in, out, rows, cols);
+            if (!ok) {
+                std::fprintf(stderr,
+                    "[GPU_GEMV_FAIL] layer=%u tensor=%s type=%d rows=%u cols=%u bytes=%zu\n",
+                    layer, tensorName, wt.type, rows, cols, wt.sizeBytes);
+            }
+            return ok;
         }
         /* Product decode: Q2_K must not host-Expand F32 / 72-byte MASM. */
         if (wt.type == (int)GGMLType::GGML_TYPE_Q2_K) {
@@ -302,7 +330,13 @@ bool Deep2Engine::forwardLayerGpuResident(
             if (!vc->PrefetchWeight(w, (size_t)rows * cols * 4, sl)) return false;
             return vc->SubmitGemvPrefetch(sl, in, out, rows, cols);
         }
-        return vc->DispatchGemvDevice(w, WeightKey(wt), in, out, rows, cols);
+        const bool ok = vc->DispatchGemvDevice(w, WeightKey(wt), in, out, rows, cols);
+        if (!ok) {
+            std::fprintf(stderr,
+                "[GPU_GEMV_FAIL] layer=%u tensor=%s type=%d rows=%u cols=%u bytes=%zu expanded=1\n",
+                layer, tensorName, wt.type, rows, cols, wt.sizeBytes);
+        }
+        return ok;
     };
     // Overlapped QKV: upload next while prior GEMV runs
     auto gemvOverlap3 = [&](const WeightTensor& qa, const WeightTensor& qb,
@@ -362,12 +396,14 @@ bool Deep2Engine::forwardLayerGpuResident(
     using rawr::gpu_iso::Run;
     (void)Run::G0;
 
+    stage = "attention_norm";
     if (!vc->DispatchRmsNorm(vc->ArenaHidden(), *attnNormBuf, vc->ArenaNormed(),
                              H, modelWeights.normEps))
         return fail();
     ++c.rmsNormOps;
 
     const uint32_t pos = kvCache ? (uint32_t)kvCache->currentLength() : 0;
+    stage = "qkv";
     {
         DEEP2_GPU_CHILD_SCOPE(qkvScope, QKV);
         if (!gemvOverlap3(lw.wq, lw.wk, lw.wv, vc->ArenaNormed(),
@@ -375,14 +411,17 @@ bool Deep2Engine::forwardLayerGpuResident(
             return fail();
         c.qkvOps += 3;
     }
+    stage = "rope";
     if (!vc->DispatchRope(vc->ArenaQ(), vc->ArenaK(), headDim, nHeads, nKv, pos,
                           modelWeights.ropeTheta))
         return fail();
     ++c.ropeOps;
+    stage = "kv_append";
     {
         DEEP2_GPU_CHILD_SCOPE(kvScope, KVUpdate);
         if (!vc->AppendKV(vc->ArenaK(), vc->ArenaV(), kvDim, pos, layer)) return fail();
     }
+    stage = "attention";
     {
         DEEP2_GPU_CHILD_SCOPE(attnScope, DeviceAttention);
         const float scale = 1.0f / std::sqrt((float)headDim);
@@ -394,6 +433,7 @@ bool Deep2Engine::forwardLayerGpuResident(
         ++c.softmaxOps;
         ++c.attnValueOps;
     }
+    stage = "output_projection";
     {
         DEEP2_GPU_CHILD_SCOPE(oProjScope, AttentionOutputProj);
         if (!gemv(*woWt, vc->ArenaAttn(), vc->ArenaDown(), H, H)) return fail();
@@ -404,12 +444,14 @@ bool Deep2Engine::forwardLayerGpuResident(
         ++c.residualOps;
     }
 
+    stage = "ffn_norm";
     if (!vc->DispatchRmsNorm(vc->ArenaResidual(), *ffnNormBuf, vc->ArenaNormed(),
                              H, modelWeights.normEps))
         return fail();
 
     ++c.ffnNormOps;
 
+    stage = "ffn";
     {
         DEEP2_GPU_CHILD_SCOPE(ffnScope, FFN);
         if (prefetch && vc->WeightStreamActive() &&
@@ -472,7 +514,14 @@ bool Deep2Engine::forwardGpuContiguousRange(unsigned slot, uint32_t lo, uint32_t
                                             const float* hostIn, float* hostOut) {
     rawr::gpu_iso::Begin();
     auto* vc = getVulkanComputeSlot(slot);
-    if (!vc || !ensureGpuForwardArena(slot)) return false;
+    if (!vc) {
+        std::fprintf(stderr, "[GPU_RANGE_FAIL] slot=%u reason=no_device\n", slot);
+        return false;
+    }
+    if (!ensureGpuForwardArena(slot)) {
+        std::fprintf(stderr, "[GPU_RANGE_FAIL] slot=%u reason=arena\n", slot);
+        return false;
+    }
     const uint32_t H = (uint32_t)config.hiddenDim;
     {
         const auto upStart = std::chrono::steady_clock::now();
@@ -492,11 +541,34 @@ bool Deep2Engine::forwardGpuContiguousRange(unsigned slot, uint32_t lo, uint32_t
     if (rangeFuse && !vc->BeginFusedLayer()) return false;
     // PARITY: resident lane tag for dispatches inside this range.
     vc->SetQ4kLaneTag(CPUInference::VulkanCompute::kQ4kLaneResident);
+    const bool validateLayers = [] {
+        const char* value = std::getenv("DEEP2_VALIDATE_GPU_LAYERS");
+        return value && value[0] == '1';
+    }();
+    if (validateLayers)
+        std::fprintf(stderr, "[GPU_LAYER_VALIDATE] enabled layers=%u-%u\n", lo, hi);
+    std::vector<float> layerCheck;
+    if (validateLayers) layerCheck.resize(H);
     for (uint32_t L = lo; L <= hi; ++L) {
         if (!forwardLayerGpuResident(L, slot, false, false)) {
+            std::fprintf(stderr, "[GPU_RANGE_FAIL] slot=%u layer=%u reason=layer\n", slot, L);
             if (rangeFuse && vc->FusedRecording())
                 (void)vc->EndFusedLayer();
             return false;
+        }
+        if (validateLayers) {
+            if (!vc->DownloadHidden(layerCheck.data(), H)) {
+                std::fprintf(stderr, "[GPU_LAYER_VALIDATE_FAIL] layer=%u reason=download\n", L);
+                return false;
+            }
+            for (uint32_t i = 0; i < H; ++i) {
+                if (!std::isfinite(layerCheck[i])) {
+                    std::fprintf(stderr,
+                        "[GPU_LAYER_VALIDATE_FAIL] layer=%u index=%u value=%g\n",
+                        L, i, static_cast<double>(layerCheck[i]));
+                    return false;
+                }
+            }
         }
     }
     vc->SetQ4kLaneTag(0);
@@ -526,6 +598,14 @@ bool Deep2Engine::forwardGpuContiguousRange(unsigned slot, uint32_t lo, uint32_t
                 dlEnd - dlStart).count());
         ++gpuFwd_.residentFinalDownloadCount;
         ++gpuFwd_.hostSyncBoundaries;
+        for (uint32_t i = 0; i < H; ++i) {
+            if (!std::isfinite(hostOut[i])) {
+                std::fprintf(stderr,
+                    "[GPU_RANGE_FAIL] slot=%u reason=nonfinite_output index=%u value=%g\n",
+                    slot, i, static_cast<double>(hostOut[i]));
+                return false;
+            }
+        }
     }
     return true;
 }

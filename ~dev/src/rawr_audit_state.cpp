@@ -50,7 +50,12 @@ bool isExcludedDirName(const std::string& name) {
         "build_ninja", "build-ninja", "build_win32ide", "build_p1pra_win32ide",
         "build_p2", "build_win32ide-fresh", "build-absolutely-final",
         "_deps", "node_modules", "__pycache__", "Debug", "Release",
-        "x64", ".vs", ".vscode", ".worktrees", ".cursor", "evidence",
+        "x64", ".vs", ".vscode", ".worktrees", ".cursor", ".kilo",
+        ".cache", ".swarm_runs", "archive", "archives", "backup", "backups",
+        "artifacts", "benchmark_results", "benchmark_t_results",
+        "certification_results", "crash_dumps", "demo_logs", "demo_output",
+        "logs", "obj", "out", "bin", "bin-native", "packages", "tmp", "temp",
+        "evidence",
         nullptr
     };
     for (int i = 0; kExcluded[i]; ++i)
@@ -145,7 +150,13 @@ uint64_t AuditLedger::enumerateSources() {
 
         for (const auto& name : names) {
             const std::filesystem::path full = dir / name;
-            if (std::filesystem::is_directory(full, ec)) {
+            const auto status = std::filesystem::symlink_status(full, ec);
+            if (ec) {
+                ec.clear();
+                continue;
+            }
+            if (std::filesystem::is_symlink(status)) continue;
+            if (std::filesystem::is_directory(status)) {
                 if (!isExcludedDirName(name)) stack.push_back(full);
                 else counters_.filesExcluded++;  // approximate dir count
                 continue;

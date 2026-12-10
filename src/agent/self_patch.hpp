@@ -1,27 +1,27 @@
 #pragma once
-#include <QString>
-#include <QObject>
+#include <string>
+#include <memory>
+#include <vector>
 
-class SelfPatch : public QObject {
-    Q_OBJECT
+class ISnapshotEngine;
+
+class SelfPatch {
 public:
-    explicit SelfPatch(QObject* parent = nullptr);
-    
+    SelfPatch();
+    ~SelfPatch();
+
+    // Set snapshot engine for pre-write capture (optional; null = no capture)
+    void setSnapshotEngine(std::unique_ptr<ISnapshotEngine> engine);
+
     // Add Vulkan kernel from template
-    bool addKernel(const QString& name, const QString& templateName);
-    
+    bool addKernel(const std::string& name, const std::string& templateName);
+
     // Add C++ wrapper for kernel
-    bool addCpp(const QString& name, const QString& deps);
-    
-    // Hot-reload the binary (rebuild + restart)
-    bool hotReload();
-    
+    bool addCpp(const std::string& name, const std::string& deps);
+
     // Patch existing file
-    bool patchFile(const QString& filename, const QString& patch);
-    
-signals:
-    void kernelAdded(const QString& name);
-    void cppAdded(const QString& name);
-    void reloadStarted();
-    void reloadCompleted(bool success);
+    bool patchFile(const std::string& filename, const std::string& patch);
+
+private:
+    std::unique_ptr<ISnapshotEngine> m_snapshotEngine;
 };

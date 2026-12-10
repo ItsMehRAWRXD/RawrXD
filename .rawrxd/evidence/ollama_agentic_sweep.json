@@ -1,0 +1,44 @@
+{
+  "agentic_fail": 0,
+  "agentic_pass": 1,
+  "candidates": 1,
+  "endpoint": "http://127.0.0.1:11434",
+  "ladder": "OLLAMA_AGENTIC_001",
+  "models": [
+    {
+      "completion_tokens": 62,
+      "final_answer": "RAWRXD_AGENTIC_d799d525a99c041e_1",
+      "iterations": 3,
+      "loop_completed": true,
+      "model": "llama3.2:latest",
+      "observation_excerpt": "RAWRXD_AGENTIC_d799d525a99c041e_1\n",
+      "observation_reached": true,
+      "prompt_tokens": 3706,
+      "status": "AGENTIC_PASS",
+      "tool_call_args": "{\"path\":\".rawrxd/evidence/agentic_probe_d799d525a99c041e.txt\"}",
+      "tool_call_mode": "native",
+      "tool_call_name": "readFile",
+      "tool_calls": 1,
+      "tool_calls_detail": [
+        {
+          "args": "{\"path\":\".rawrxd/evidence/agentic_probe_d799d525a99c041e.txt\"}",
+          "mode": "native",
+          "name": "readFile"
+        },
+        {
+          "args": "{}",
+          "mode": "text-json",
+          "name": "readMotd"
+        }
+      ],
+      "tool_calls_successful": 1,
+      "turns": 3,
+      "verified_token": true,
+      "wall_ms": 799.8978
+    }
+  ],
+  "result": "OLLAMA_AGENTIC_001_PASS",
+  "schema": "rawr.cert.ollama_agentic_001.v1",
+  "sweep_report": "F:\\rawrxd/.rawrxd/evidence/ollama_bench.json",
+  "workspace": "F:\\rawrxd"
+}

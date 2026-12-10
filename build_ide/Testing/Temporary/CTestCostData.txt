@@ -1,0 +1,22 @@
+deep2_gdn_reference_contract 4 0.00871343
+deep2_qwen4exp_operator_contract 4 0.00403055
+deep2_qwen4exp_operator_gpu_probe 4 0.440122
+deep2_generic_vulkan_quant_probe 4 1.94365
+deep2_q5_0_parity 0 0
+deep2_cpu_state_probe 0 0
+deep2_h11_prefill_parity 0 0
+deep2_snap_test 0 0
+agent_esp_test 0 0
+q8k_edge_tests 0 0
+q8k_byte_parity 0 0
+quant_parity_cert 0 0
+kquant_dot_parity 0 0
+gate2_manifest_consistency 0 0
+snap_process_guard_test 0 0
+flight_recorder_smoke_test 0 0
+rawr_run_self_test 0 0
+rawr_fuzz_parsers 0 0
+RAWRXD_EXTENSION_RUNTIME_001 0 0
+rawrxd_agentic_bounded_self_test 2 0.00479155
+---
+gate2_manifest_consistency

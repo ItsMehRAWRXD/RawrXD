@@ -2,7 +2,8 @@
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 // Batch 9 packed GGUF GEMV.
-// Supported: Q4_0(2), Q8_0(8), Q2_K(10), Q4_K(12), Q6_K(14).
+// Supported: F16(1), Q4_0(2), Q5_0(6), Q8_0(8), Q2_K(10), Q3_K(11),
+// Q4_K(12), Q5_K(13), Q6_K(14), BF16(30).
 //
 // 40TPS_BATCH2:
 //   one workgroup = one output row
@@ -64,6 +65,16 @@ float q4_0_weight(uint rowBase, uint col) {
     return d * float(int(nib) - 8);
 }
 
+float f16_weight(uint rowBase, uint col) {
+    return geth(rowBase + col * 2u);
+}
+
+float bf16_weight(uint rowBase, uint col) {
+    uint bits = getb(rowBase + col * 2u) |
+                (getb(rowBase + col * 2u + 1u) << 8u);
+    return uintBitsToFloat(bits << 16u);
+}
+
 float q8_0_weight(uint rowBase, uint col) {
     uint block = col / 32u;
     uint i = col % 32u;
@@ -71,12 +82,28 @@ float q8_0_weight(uint rowBase, uint col) {
     return geth(b) * float(gets8(b + 2u + i));
 }
 
+// block_q5_0: d(fp16), qh[4] high bits, qs[16] low nibbles, 32 columns.
+// The high bit is stored one bit per element in qh, and the signed value is
+// the five-bit code centered at 16.
+float q5_0_weight(uint rowBase, uint col) {
+    uint block = col / 32u;
+    uint i = col % 32u;
+    uint b = rowBase + block * 22u;
+    float d = geth(b);
+    uint lowByte = getb(b + 6u + (i / 2u));
+    uint low = ((i & 1u) == 0u) ? (lowByte & 15u) : (lowByte >> 4u);
+    uint high = (getb(b + 2u + (i / 8u)) >> (i % 8u)) & 1u;
+    return d * float(int(low | (high << 4u)) - 16);
+}
+
 float q2k_weight(uint rowBase, uint col) {
     uint block = col / 256u;
     uint idx = col % 256u;
     uint b = rowBase + block * 84u;
-    float ds = geth(b + 0u);
-    float dm = geth(b + 2u);
+    // GGML block_q2_K stores scales[16] at 0, qs[64] at 16,
+    // followed by d at 80 and dmin at 82.
+    float ds = geth(b + 80u);
+    float dm = geth(b + 82u);
 
     uint chunk = idx / 128u;
     uint rem = idx % 128u;
@@ -85,14 +112,50 @@ float q2k_weight(uint rowBase, uint col) {
     uint pos = rem % 16u;
 
     uint scaleIdx = chunk * 8u + subBlock * 2u + group;
-    uint packedScale = getb(b + 4u + scaleIdx);
+    uint packedScale = getb(b + scaleIdx);
     float dl = ds * float(packedScale & 15u);
     float ml = dm * float(packedScale >> 4u);
 
     uint qsIdx = chunk * 32u + group * 16u + pos;
     uint shift = subBlock * 2u;
-    uint q = (getb(b + 20u + qsIdx) >> shift) & 3u;
+    uint q = (getb(b + 16u + qsIdx) >> shift) & 3u;
     return dl * float(q) - ml;
+}
+
+// GGML block_q3_K: hmask[32], qs[64], scales[12], d(fp16).
+// The scale/high-bit ordering follows ggml dequantize_row_q3_K exactly.
+float q3k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 110u;
+    float d = geth(b + 108u);
+
+    // GGML block_q3_K: hmask[32], qs[64], scales[12], d.
+    // Reconstruct the sixteen signed scales exactly as the reference loader.
+    uint a0 = getb(b + 96u) | (getb(b + 97u) << 8u) |
+              (getb(b + 98u) << 16u) | (getb(b + 99u) << 24u);
+    uint a1 = getb(b + 100u) | (getb(b + 101u) << 8u) |
+              (getb(b + 102u) << 16u) | (getb(b + 103u) << 24u);
+    uint t = getb(b + 104u) | (getb(b + 105u) << 8u) |
+             (getb(b + 106u) << 16u) | (getb(b + 107u) << 24u);
+    uint s0 = (a0 & 0x0F0F0F0Fu) | (((t >> 0u) & 0x03030303u) << 4u);
+    uint s1 = (a1 & 0x0F0F0F0Fu) | (((t >> 2u) & 0x03030303u) << 4u);
+    uint s2 = ((a0 >> 4u) & 0x0F0F0F0Fu) | (((t >> 4u) & 0x03030303u) << 4u);
+    uint s3 = ((a1 >> 4u) & 0x0F0F0F0Fu) | (((t >> 6u) & 0x03030303u) << 4u);
+    uint scaleIndex = idx / 16u;
+    uint sw = scaleIndex < 4u ? s0 : (scaleIndex < 8u ? s1 : (scaleIndex < 12u ? s2 : s3));
+    uint n128 = (idx / 128u) * 128u;
+    uint rem = idx % 128u;
+    uint j = rem / 32u;
+    uint l = rem % 32u;
+    uint scaleIndexExact = (n128 / 128u) * 8u + j * 2u + (l >= 16u ? 1u : 0u);
+    uint swExact = scaleIndexExact < 4u ? s0 : (scaleIndexExact < 8u ? s1 : (scaleIndexExact < 12u ? s2 : s3));
+    int exactScale = int((swExact >> ((scaleIndexExact & 3u) * 8u)) & 255u);
+    if (exactScale >= 128) exactScale -= 256;
+    uint q = getb(b + 32u + (n128 / 128u) * 32u + l);
+    uint low = (q >> (j * 2u)) & 3u;
+    uint high = (getb(b + l) >> j) & 1u;
+    return d * float(exactScale) * float(int(low) - (high == 0u ? 4 : 0));
 }
 
 float q4k_weight(uint rowBase, uint col) {
@@ -110,6 +173,27 @@ float q4k_weight(uint rowBase, uint col) {
     uint pair = sb / 2u;
     uint packed = getb(b + 16u + pair * 32u + l);
     uint q = (sb & 1u) == 0u ? (packed & 15u) : (packed >> 4u);
+    return ds * float(sc) * float(q) - dm * float(mn);
+}
+
+// GGML block_q5_K: d/dmin at 0/2, scales at 4, qh[32] at 16,
+// qs[128] at 48, 256 columns per 176-byte block.
+float q5k_weight(uint rowBase, uint col) {
+    uint block = col / 256u;
+    uint idx = col % 256u;
+    uint b = rowBase + block * 176u;
+    float ds = geth(b + 0u);
+    float dm = geth(b + 2u);
+
+    uint sb = idx / 32u;
+    uint l = idx % 32u;
+    uint sc, mn;
+    q4kScaleMin(b, sb, sc, mn);
+
+    uint packed = getb(b + 48u + idx / 2u);
+    uint low = ((idx & 1u) == 0u) ? (packed & 15u) : (packed >> 4u);
+    uint high = (getb(b + 16u + idx / 8u) >> (idx % 8u)) & 1u;
+    uint q = low | (high << 4u);
     return ds * float(sc) * float(q) - dm * float(mn);
 }
 
@@ -195,18 +279,24 @@ void main() {
 
     uint blocksPerRow = 0u;
     uint rowBytes = 0u;
-    if (pc.type == 2u) {
+    if (pc.type == 1u || pc.type == 30u) {
+        blocksPerRow = 1u;
+        rowBytes = pc.cols * 2u;
+    } else if (pc.type == 2u) {
         blocksPerRow = (pc.cols + 31u) / 32u;
         rowBytes = blocksPerRow * 18u;
+    } else if (pc.type == 6u) {
+        blocksPerRow = (pc.cols + 31u) / 32u;
+        rowBytes = blocksPerRow * 22u;
     } else if (pc.type == 8u) {
         blocksPerRow = (pc.cols + 31u) / 32u;
         rowBytes = blocksPerRow * 34u;
     } else if (pc.type == 10u) {
         blocksPerRow = (pc.cols + 255u) / 256u;
         rowBytes = blocksPerRow * 84u;
-    } else if (pc.type == 12u) {
+    } else if (pc.type == 11u || pc.type == 12u || pc.type == 13u) {
         blocksPerRow = (pc.cols + 255u) / 256u;
-        rowBytes = blocksPerRow * 144u;
+        rowBytes = blocksPerRow * (pc.type == 11u ? 110u : (pc.type == 12u ? 144u : 176u));
     } else if (pc.type == 14u) {
         blocksPerRow = (pc.cols + 255u) / 256u;
         rowBytes = blocksPerRow * 210u;
@@ -229,10 +319,15 @@ void main() {
     } else {
         for (uint j = lane; j < pc.cols; j += 256u) {
             float ww = 0.0;
-            if (pc.type == 2u) ww = q4_0_weight(rb, j);
+            if (pc.type == 1u) ww = f16_weight(rb, j);
+            else if (pc.type == 2u) ww = q4_0_weight(rb, j);
+            else if (pc.type == 6u) ww = q5_0_weight(rb, j);
             else if (pc.type == 8u) ww = q8_0_weight(rb, j);
             else if (pc.type == 10u) ww = q2k_weight(rb, j);
+            else if (pc.type == 11u) ww = q3k_weight(rb, j);
+            else if (pc.type == 13u) ww = q5k_weight(rb, j);
             else if (pc.type == 14u) ww = q6k_weight(rb, j);
+            else if (pc.type == 30u) ww = bf16_weight(rb, j);
             acc += ww * x[j];
         }
     }

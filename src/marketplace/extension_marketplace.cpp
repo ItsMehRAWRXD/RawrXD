@@ -5,6 +5,7 @@
 // ============================================================================
 
 #include "extension_marketplace.hpp"
+#include "../core/zip_reader.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -895,121 +896,40 @@ ExtResult ExtensionMarketplace::resolveDependencies(
 
 ExtResult ExtensionMarketplace::extractVsix(const std::string& vsixPath,
                                               const std::string& targetDir) {
-    std::filesystem::create_directories(targetDir);
+    std::error_code ec;
+    std::filesystem::create_directories(targetDir, ec);
 
-    // VSIX files are ZIP archives — extract using Win32 Shell API or manual unzip
-#ifdef _WIN32
-    // Use Shell32 CopyHere for ZIP extraction (available on all Windows)
-    // First, try lightweight manual ZIP parsing for .vsix
-    std::ifstream vsixFile(vsixPath, std::ios::binary);
-    if (!vsixFile.is_open())
-        return ExtResult::error("Cannot open VSIX", 7);
+    // A VSIX is a ZIP, and the runtime carries its own reader for that
+    // format. The reader is used rather than a shell-out so that the
+    // extension runtime has no external dependency and works in a
+    // headless context.
+    std::ifstream in(vsixPath, std::ios::binary);
+    if (!in) return ExtResult::error("Cannot open VSIX", 7);
 
-    // Read file into memory for ZIP parsing
-    vsixFile.seekg(0, std::ios::end);
-    size_t fileSize = static_cast<size_t>(vsixFile.tellg());
-    vsixFile.seekg(0);
+    std::string archive((std::istreambuf_iterator<char>(in)),
+                        std::istreambuf_iterator<char>());
+    if (archive.empty()) return ExtResult::error("VSIX is empty", 7);
 
-    if (fileSize < 22) {
-        vsixFile.close();
-        return ExtResult::error("VSIX too small to be valid ZIP", 7);
-    }
-
-    std::vector<uint8_t> zipData(fileSize);
-    vsixFile.read(reinterpret_cast<char*>(zipData.data()), fileSize);
-    vsixFile.close();
-
-    // Verify ZIP signature: PK\x03\x04
-    if (zipData[0] != 'P' || zipData[1] != 'K' ||
-        zipData[2] != 0x03 || zipData[3] != 0x04) {
-        // Not a ZIP — fall back to plain copy
+    RawrXD::ZipReader reader;
+    if (!reader.open(reinterpret_cast<const uint8_t*>(archive.data()), archive.size())) {
+        // Not a readable archive: keep the package so that it can still be
+        // inspected, and report that nothing was extracted.
         std::string destPath = targetDir + "/extension.vsix";
         std::filesystem::copy_file(vsixPath, destPath,
-            std::filesystem::copy_options::overwrite_existing);
+            std::filesystem::copy_options::overwrite_existing, ec);
         return ExtResult::ok("VSIX copied (not a valid ZIP)");
     }
 
-    // Walk local file headers to extract entries
-    size_t offset = 0;
-    int extractedCount = 0;
-
-    while (offset + 30 < fileSize) {
-        // Check for local file header signature: PK\x03\x04
-        if (zipData[offset] != 'P' || zipData[offset + 1] != 'K' ||
-            zipData[offset + 2] != 0x03 || zipData[offset + 3] != 0x04) {
-            break; // End of local headers
-        }
-
-        uint16_t compression = *(uint16_t*)(zipData.data() + offset + 8);
-        uint32_t compressedSize = *(uint32_t*)(zipData.data() + offset + 18);
-        uint32_t uncompressedSize = *(uint32_t*)(zipData.data() + offset + 22);
-        uint16_t nameLen = *(uint16_t*)(zipData.data() + offset + 26);
-        uint16_t extraLen = *(uint16_t*)(zipData.data() + offset + 28);
-
-        std::string entryName(reinterpret_cast<char*>(zipData.data() + offset + 30), nameLen);
-        size_t dataOffset = offset + 30 + nameLen + extraLen;
-
-        if (dataOffset + compressedSize > fileSize) break;
-
-        // Skip directories
-        if (!entryName.empty() && entryName.back() != '/') {
-            // Only extract stored (uncompressed) entries
-            // For deflated entries, we'd need zlib
-            if (compression == 0) {
-                std::filesystem::path outPath = std::filesystem::path(targetDir) / entryName;
-                std::filesystem::create_directories(outPath.parent_path());
-
-                std::ofstream outFile(outPath, std::ios::binary | std::ios::trunc);
-                if (outFile.is_open()) {
-                    outFile.write(reinterpret_cast<char*>(zipData.data() + dataOffset),
-                                 uncompressedSize);
-                    outFile.close();
-                    extractedCount++;
-                }
-            } else {
-                // Deflated entry — copy raw for now, would need zlib to decompress
-                // Store the compressed data with a .deflated extension as marker
-                std::filesystem::path outPath = std::filesystem::path(targetDir) / entryName;
-                std::filesystem::create_directories(outPath.parent_path());
-
-                std::ofstream outFile(outPath, std::ios::binary | std::ios::trunc);
-                if (outFile.is_open()) {
-                    outFile.write(reinterpret_cast<char*>(zipData.data() + dataOffset),
-                                 compressedSize);
-                    outFile.close();
-                    extractedCount++;
-                }
-            }
-        }
-
-        // Advance to next entry
-        offset = dataOffset + compressedSize;
+    int extracted = reader.extractAll(targetDir);
+    if (extracted <= 0) {
+        return ExtResult::error("VSIX extraction produced no files", 7);
     }
 
-    if (extractedCount == 0) {
-        // Fallback: copy raw VSIX
-        std::string destPath = targetDir + "/extension.vsix";
-        std::filesystem::copy_file(vsixPath, destPath,
-            std::filesystem::copy_options::overwrite_existing);
-    }
-
-    {
-        thread_local char _okBuf[256];
-        snprintf(_okBuf, sizeof(_okBuf), "VSIX extracted (%d files)", extractedCount);
-        return ExtResult::ok(_okBuf);
-    }
-#else
-    // POSIX: use system unzip
-    std::string cmd = "unzip -o \"" + vsixPath + "\" -d \"" + targetDir + "\"";
-    int ret = system(cmd.c_str());
-    if (ret != 0) {
-        thread_local char _errBuf[256];
-        snprintf(_errBuf, sizeof(_errBuf), "unzip failed with code %d", ret);
-        return ExtResult::error(_errBuf, 7);
-    }
-    return ExtResult::ok("VSIX extracted via unzip");
-#endif
+    char info[128];
+    std::snprintf(info, sizeof(info), "VSIX extracted (%d files)", extracted);
+    return ExtResult::ok(info);
 }
+
 
 ExtResult ExtensionMarketplace::parseManifest(const std::string& manifestPath,
                                                ExtensionManifest& manifest) {

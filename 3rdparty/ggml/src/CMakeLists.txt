@@ -417,7 +417,12 @@ ggml_add_backend(METAL)
 ggml_add_backend(MUSA)
 ggml_add_backend(RPC)
 ggml_add_backend(SYCL)
-# ggml_add_backend(Vulkan) — DISABLED: Vulkan SDK header incompatibility
+if (GGML_VULKAN)
+    # The root build already requires the Vulkan SDK when ENABLE_VULKAN is on.
+    # Keep the backend conditional so dependency-free CPU builds remain intact,
+    # but do not leave the canonical IQ2_S/MXFP4 kernels unreachable.
+    ggml_add_backend(Vulkan)
+endif()
 ggml_add_backend(WebGPU)
 ggml_add_backend(zDNN)
 ggml_add_backend(OpenCL)

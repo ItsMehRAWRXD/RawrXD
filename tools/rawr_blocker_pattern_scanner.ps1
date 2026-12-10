@@ -8,6 +8,22 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 if (-not $Output) { $Output = Join-Path $RepoRoot 'evidence\rawr_blocker_pattern_scan.json' }
 
+$gitCommit = (& git -C $RepoRoot rev-parse HEAD 2>$null).Trim()
+if (-not $gitCommit) { $gitCommit = 'UNAVAILABLE' }
+$candidateExecutables = @(
+    (Join-Path $RepoRoot 'build_ide\bin\RawrXD-Win32IDE-Native.exe'),
+    (Join-Path $RepoRoot '~dev\build\Release\rawr.exe'),
+    (Join-Path $RepoRoot 'build\Release\rawr.exe')
+) | Where-Object { Test-Path -LiteralPath $_ }
+$executableProvenance = @($candidateExecutables | ForEach-Object {
+    $item = Get-Item -LiteralPath $_
+    [ordered]@{ path=$_.Substring($RepoRoot.Length).TrimStart([char]92,[char]47); sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash;
+        last_write_utc=$item.LastWriteTimeUtc.ToString('o') }
+})
+$latestExecutableUtc = if ($executableProvenance.Count) {
+    (@($executableProvenance | ForEach-Object { [DateTime]$_.last_write_utc }) | Measure-Object -Maximum).Maximum
+} else { [DateTime]::MinValue }
+
 function Rel([string]$Path) {
     return $Path.Substring($RepoRoot.Length).TrimStart('\','/')
 }
@@ -52,13 +68,21 @@ foreach ($p in $patterns) { Scan-Pattern $findings $p.id $p.category $p.pattern 
 $receipts = Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'evidence') -Filter '*.json' -File -ErrorAction SilentlyContinue |
     Where-Object { $_.Length -lt 10MB } | Select-Object -First 500
 foreach ($receipt in $receipts) {
+    if ((Resolve-Path -LiteralPath $receipt.FullName).Path -eq (Resolve-Path -LiteralPath $Output -ErrorAction SilentlyContinue).Path) { continue }
+    if ($receipt.Name -like 'rawr_blocker_pattern_scan*.json') { continue }
     try { $obj = Get-Content -LiteralPath $receipt.FullName -Raw | ConvertFrom-Json } catch { continue }
     $text = $obj | ConvertTo-Json -Depth 20 -Compress
     $explicitFailure = $text -match '"(?:status|verdict|certification|final_verdict|result|execution_truth)"\s*:\s*"(?:FAIL|FAILED|BLOCKED|NOT_CERTIFIED|INCOMPLETE|NOT_RUN|NOT_IMPLEMENTED)"'
     $explicitError = $text -match '"(?:error|failure_reason|first_failure)"\s*:\s*"[^" ]+'
     $nonzeroExit = $text -match '"(?:exit_code|exit|gen_exit)"\s*:\s*(?!0\b)[0-9-]+'
     if ($explicitFailure -or $explicitError -or $nonzeroExit) {
-        Add-Finding $findings 'EVIDENCE-RECEIPT' 'receipt' 'OPEN' (Rel $receipt.FullName) 0 'Receipt contains an explicit failure/verdict/error or nonzero exit field.' 'Inspect the receipt and close the specific gate; do not infer certification from unrelated boolean or zero-valued fields.'
+        $state = if ($receipt.LastWriteTimeUtc -lt $latestExecutableUtc) { 'HISTORICAL' } else { 'NEEDS_REPRODUCTION' }
+        $action = if ($state -eq 'HISTORICAL') {
+            'Historical evidence only. Reproduce this result against the current executable before treating it as actionable.'
+        } else {
+            'Reproduce against the current build, then patch only the demonstrated failure.'
+        }
+        Add-Finding $findings 'EVIDENCE-RECEIPT' 'receipt' $state (Rel $receipt.FullName) 0 'Receipt contains an explicit failure/verdict/error or nonzero exit field.' $action
     }
 }
 
@@ -75,11 +99,13 @@ foreach ($gate in $required) {
     }
 }
 
-$open = @($findings | Where-Object { $_.status -notin @('INFO') })
+$open = @($findings | Where-Object { $_.status -in @('OPEN','NEEDS_REPRODUCTION','MISSING') })
 $report = [ordered]@{
     schema='rawrxd.blocker_pattern_scan.v1'
     generated_utc=[DateTime]::UtcNow.ToString('o')
     repository=$RepoRoot
+    source_revision=$gitCommit
+    executable_provenance=$executableProvenance
     policy='pattern hits are leads; only evidence-backed gates can close; no scan result certifies a model'
     pattern_count=$findings.Count
     open_count=$open.Count

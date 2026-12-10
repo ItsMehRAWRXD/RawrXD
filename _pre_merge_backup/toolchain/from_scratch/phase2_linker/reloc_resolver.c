@@ -45,6 +45,7 @@
  *=========================================================================*/
 #include "coff_reader.h"
 #include "section_merge.h"
+#include "reloc_gen.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -60,21 +61,50 @@ static int64_t rd64s(const uint8_t *p) { return (int64_t)((uint64_t)rd32s(p) | (
 /*--------------------------------------------------------------------------
  * Resolve a single symbol's RVA.
  * Searches the merge context's global symbol table.
- * Returns 0 and sets *found=0 if unresolved.
+ *
+ *   *found     - 1 when the symbol exists in the table
+ *   *resolved  - 1 when the symbol has a real address. An undefined symbol
+ *                that was never bound to an import stays unresolved, and the
+ *                caller turns that into a hard link error rather than
+ *                silently patching RVA 0.
  *------------------------------------------------------------------------*/
 static uint32_t resolve_symbol_rva(merge_context_t *ctx, coff_file_t *cf,
-                                    uint32_t sym_index, int *found) {
+                                   uint32_t sym_index, int *found, int *resolved) {
   *found = 0;
+  *resolved = 0;
   if (!cf->symbols || sym_index >= cf->num_symbols) return 0;
 
   coff_symbol_t *sym = &cf->symbols[sym_index];
   if (!sym->name[0]) return 0;
 
-  /* Search global symbol table for matching name */
-  for (uint32_t g = 0; g < ctx->num_global_symbols; g++) {
-    if (strcmp(ctx->global_symbols[g].name, sym->name) == 0) {
+  /* Search the global symbol table for a matching name.
+   *
+   * The same name can appear more than once: an object that only
+   * references a symbol contributes an undefined entry, while another
+   * object contributes the definition. A resolved definition always wins,
+   * so the whole table is scanned before giving up. */
+  {
+    uint32_t unresolved_index = 0xFFFFFFFFu;
+    int have_unresolved = 0;
+
+    for (uint32_t g = 0; g < ctx->num_global_symbols; g++) {
+      if (strcmp(ctx->global_symbols[g].name, sym->name) != 0) continue;
+
+      if (ctx->global_symbols[g].resolved) {
+        *found = 1;
+        *resolved = 1;
+        return ctx->global_symbols[g].resolved_rva;
+      }
+      if (!have_unresolved) {
+        unresolved_index = g;
+        have_unresolved = 1;
+      }
+    }
+
+    if (have_unresolved) {
       *found = 1;
-      return ctx->global_symbols[g].resolved_rva;
+      *resolved = 0;
+      return ctx->global_symbols[unresolved_index].resolved_rva;
     }
   }
 
@@ -90,6 +120,7 @@ static uint32_t resolve_symbol_rva(merge_context_t *ctx, coff_file_t *cf,
         if (m->contributions[c].obj_index == sym->obj_index &&
             m->contributions[c].sec_index == sec_idx) {
           *found = 1;
+          *resolved = 1;
           return m->contributions[c].rva + (uint32_t)sym->value;
         }
       }
@@ -124,7 +155,7 @@ static uint16_t resolve_symbol_section_index(merge_context_t *ctx, coff_file_t *
  * them to the merged data buffer.
  *------------------------------------------------------------------------*/
 int reloc_resolve_all(merge_context_t *ctx, coff_file_t **files, int num_files,
-                      uint64_t image_base) {
+                      uint64_t image_base, reloc_table_t *relocs) {
   int errors = 0;
   int applied = 0;
 
@@ -160,12 +191,28 @@ int reloc_resolve_all(merge_context_t *ctx, coff_file_t **files, int num_files,
 
         /* Resolve target symbol */
         int found = 0;
-        uint32_t sym_rva = resolve_symbol_rva(ctx, cf, rel->symbol_index, &found);
+        int resolved = 0;
+        uint32_t sym_rva = resolve_symbol_rva(ctx, cf, rel->symbol_index, &found, &resolved);
         if (!found && rel->type != REL_AMD64_ABSOLUTE) {
           const char *sym_name = "<unknown>";
           if (cf->symbols && rel->symbol_index < cf->num_symbols)
             sym_name = cf->symbols[rel->symbol_index].name;
           fprintf(stderr, "[reloc] %-8s: unresolved symbol '%s' at offset 0x%X\n",
+                  m->name, sym_name, patch_offset);
+          errors++;
+          continue;
+        }
+
+        /* A symbol that is present but never bound to an address must be a
+         * hard error. Silently treating it as RVA 0 produces an image that
+         * links cleanly and then faults at run time. */
+        if (found && !resolved && rel->type != REL_AMD64_ABSOLUTE) {
+          const char *sym_name = "<unknown>";
+          if (cf->symbols && rel->symbol_index < cf->num_symbols)
+            sym_name = cf->symbols[rel->symbol_index].name;
+          fprintf(stderr,
+                  "[reloc] %-8s: symbol '%s' is undefined and could not be bound "
+                  "to an import (offset 0x%X)\n",
                   m->name, sym_name, patch_offset);
           errors++;
           continue;
@@ -188,6 +235,10 @@ int reloc_resolve_all(merge_context_t *ctx, coff_file_t **files, int num_files,
             int64_t addend = rd64s(patch);
             uint64_t result = (uint64_t)sym_rva + image_base + addend;
             wr64(patch, result);
+            /* The 8 bytes now hold an absolute address, so the loader must
+             * be able to rebase them. Record the site for the .reloc
+             * section. */
+            if (relocs) reloc_add_site(relocs, reloc_rva, RELOC_DIR64);
             applied++;
             break;
           }

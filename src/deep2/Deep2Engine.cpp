@@ -621,6 +621,9 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out)
     // Match ggml dequantize_row_q4_K: paired scales over 32-byte qs chunks
     float d = fp16ToFloat(block->d);
     float dmin = fp16ToFloat(block->dmin);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d))    d    = 0.0f;
+    if (!std::isfinite(dmin)) dmin = 0.0f;
     const uint8_t* q = block->qs;
     float* y = out;
 
@@ -647,6 +650,8 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out)
 static void dequantizeQ6KBlock(const block_q6_K* block, float* out)
 {
     float d = fp16ToFloat(block->d);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d)) d = 0.0f;
     const uint8_t* ql = block->ql;
     const uint8_t* qh = block->qh;
     const int8_t* sc = block->scales;
@@ -846,6 +851,9 @@ static void dequantizeQ5KBlock(const block_q5_K* block, float* out)
 {
     float d = fp16ToFloat(block->d);
     float dmin = fp16ToFloat(block->dmin);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d))    d    = 0.0f;
+    if (!std::isfinite(dmin)) dmin = 0.0f;
 
     for (int j = 0; j < 8; j++)
     {
@@ -1088,6 +1096,9 @@ static void dequantizeQ2KBlock(const block_q2_K* block, float* out)
 {
     float d = fp16ToFloat(block->d);
     float dmin = fp16ToFloat(block->dmin);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d))    d    = 0.0f;
+    if (!std::isfinite(dmin)) dmin = 0.0f;
 
     for (int chunk = 0; chunk < 2; ++chunk)
     {
@@ -1168,6 +1179,8 @@ static void q2kGEMV(const void* weights, const float* input, float* output, size
 static void dequantizeQ3KBlock(const block_q3_K* block, float* out)
 {
     float d = fp16ToFloat(block->d);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d)) d = 0.0f;
 
     // Unpack 16 6-bit scale values from scales[0..11] using exact GGML interleaving
     uint32_t aux[4];
@@ -1260,6 +1273,9 @@ static void dequantizeQ4_1Block(const block_q4_1* block, float* out)
 {
     float d = fp16ToFloat(block->d);
     float m = fp16ToFloat(block->m);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d)) d = 0.0f;
+    if (!std::isfinite(m)) m = 0.0f;
     for (int i = 0; i < 16; ++i)
     {
         uint8_t byte = block->qs[i];
@@ -1323,6 +1339,8 @@ static void q4_1GEMV(const void* weights, const float* input, float* output, siz
 static void dequantizeQ5_0Block(const block_q5_0* block, float* out)
 {
     float d = fp16ToFloat(block->d);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d)) d = 0.0f;
     for (int i = 0; i < 32; ++i)
     {
         int qsIdx = i / 2;
@@ -1390,6 +1408,9 @@ static void dequantizeQ5_1Block(const block_q5_1* block, float* out)
 {
     float d = fp16ToFloat(block->d);
     float m = fp16ToFloat(block->m);
+    // Sanitize non-finite scale values to prevent NaN propagation
+    if (!std::isfinite(d)) d = 0.0f;
+    if (!std::isfinite(m)) m = 0.0f;
     for (int i = 0; i < 32; ++i)
     {
         int qsIdx = i / 2;
@@ -1844,6 +1865,17 @@ bool Deep2Engine::allocateBuffers()
     size_t kvDim = config.numKVHeads > 0 ? config.numKVHeads * headDim : config.numHeads * headDim;
     size_t qProjSize = config.useMLA ? (config.numHeads * headDim) : (2 * hiddenSize + 2 * kvDim);
 
+    // Hybrid attention can project into a head space wider than the residual
+    // stream. Keep that temporary separate from the residual ping-pong buffers.
+    size_t maxAttentionOutput = (std::max)(hiddenSize, config.numHeads * headDim);
+    for (const auto& layer : modelWeights.layers)
+    {
+        if (layer.wq.data)
+            maxAttentionOutput = (std::max)(maxAttentionOutput, layer.wq.rows);
+        if (layer.wqkv.data && !layer.hasSSM)
+            maxAttentionOutput = (std::max)(maxAttentionOutput, layer.wqkv.rows / 3);
+    }
+
     hiddenStates = alignedAlloc(hiddenSize * maxSeq);
     size_t attnOutSize = config.useMLA ? (config.numHeads * headDim) : hiddenSize;
     attentionOutput = alignedAlloc(attnOutSize);
@@ -1852,6 +1884,7 @@ bool Deep2Engine::allocateBuffers()
     qProj = alignedAlloc(qProjSize);
     kProj = alignedAlloc(hiddenSize);
     vProj = alignedAlloc(hiddenSize);
+    attentionScratch = alignedAlloc(maxAttentionOutput);
     gateBuf = alignedAlloc(ffnDim);
     upBuf = alignedAlloc(ffnDim);
     layerTemp = alignedAlloc(hiddenSize);
@@ -1894,7 +1927,7 @@ bool Deep2Engine::allocateBuffers()
     }
 
     const bool baseOkay = hiddenStates && attentionOutput && ffnOutput && logits && qProj && kProj && vProj &&
-                          gateBuf && upBuf && layerTemp;
+                          attentionScratch && gateBuf && upBuf && layerTemp;
     if (!baseOkay)
     {
         fprintf(stderr, "[Deep2Engine] ERROR: base buffer allocation failed\n");
@@ -1949,6 +1982,7 @@ void Deep2Engine::deallocateBuffers()
         fprintf(stderr, "[FREE_TRACE] vProj=%p\n", (void*)vProj);
         #endif
         if (vProj)          alignedFree(vProj);
+        if (attentionScratch) alignedFree(attentionScratch);
         #ifdef DEEP2_FREE_TRACE
         fprintf(stderr, "[FREE_TRACE] gateBuf=%p\n", (void*)gateBuf);
         #endif
@@ -1984,7 +2018,7 @@ void Deep2Engine::deallocateBuffers()
         fflush(stderr);
     }
     hiddenStates = attentionOutput = ffnOutput = nullptr;
-    logits = qProj = kProj = vProj = gateBuf = upBuf = layerTemp = nullptr;
+    logits = qProj = kProj = vProj = attentionScratch = gateBuf = upBuf = layerTemp = nullptr;
     mlaQ_a = mlaKV_a = mlaQ_b = mlaK_b = mlaV_b = mlaK_pe = nullptr;
     ssmState = ssmConvState = ssmX = ssmY = ssmTemp = nullptr;
     ssmMambaState = ssmMambaConvState = ssmMambaProj = nullptr;
@@ -2853,6 +2887,59 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             }
         }
     }
+
+    // Attention metadata is not authoritative for every hybrid GGUF. Bind
+    // execution geometry from the actual projection tensors: Q rows are
+    // num_heads * head_dim and K/V rows are num_kv_heads * head_dim. This is
+    // required by Nemotron-H, whose metadata may omit head_count_kv and whose
+    // residual width is not its attention projection width.
+    for (const auto& lw : modelWeights.layers)
+    {
+        if (!lw.wq.data || !lw.wk.data || !lw.wv.data || lw.wq.rows == 0 ||
+            lw.wk.rows == 0 || lw.wv.rows == 0)
+            continue;
+
+        const size_t metadataHeads = modelWeights.numHeads;
+        if (metadataHeads == 0 || lw.wq.rows % metadataHeads != 0)
+            continue;
+
+        const size_t headDimFromWeights = lw.wq.rows / metadataHeads;
+        if (headDimFromWeights == 0 || lw.wk.rows % headDimFromWeights != 0 ||
+            lw.wv.rows % headDimFromWeights != 0)
+        {
+            fprintf(stderr,
+                    "[Deep2Engine] ERROR: attention tensor geometry is inconsistent: "
+                    "q=%zu k=%zu v=%zu heads=%zu\n",
+                    lw.wq.rows, lw.wk.rows, lw.wv.rows, metadataHeads);
+            return false;
+        }
+
+        const size_t inferredKVHeads = lw.wk.rows / headDimFromWeights;
+        if (inferredKVHeads == 0 || inferredKVHeads > metadataHeads ||
+            metadataHeads % inferredKVHeads != 0)
+        {
+            fprintf(stderr,
+                    "[Deep2Engine] ERROR: invalid tensor-derived GQA geometry: "
+                    "heads=%zu kvHeads=%zu headDim=%zu\n",
+                    metadataHeads, inferredKVHeads, headDimFromWeights);
+            return false;
+        }
+
+        if (modelWeights.headDim != headDimFromWeights ||
+            modelWeights.numKVHeads != inferredKVHeads)
+        {
+            printf("[Deep2Engine] Tensor geometry overrides metadata: "
+                   "heads=%zu kvHeads=%zu headDim=%zu (q=%zu k=%zu v=%zu)\n",
+                   metadataHeads, inferredKVHeads, headDimFromWeights,
+                   lw.wq.rows, lw.wk.rows, lw.wv.rows);
+            modelWeights.headDim = headDimFromWeights;
+            modelWeights.numKVHeads = inferredKVHeads;
+        }
+        break;
+    }
+    config.numHeads = modelWeights.numHeads;
+    config.numKVHeads = modelWeights.numKVHeads;
+    config.headDim = modelWeights.headDim;
 
     // ── Build per-layer topology from bound tensors ──
     // Classifies each layer as Attention, SSM, or Unknown so the KV cache,
@@ -6088,6 +6175,16 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         return 0;
     }
     maxOutputLen = std::min(maxOutputLen, remainingContext);
+
+    const bool generationTrace = [] {
+        const char* value = std::getenv("DEEP2_GENERATE_TRACE");
+        return value && value[0] == '1';
+    }();
+    if (generationTrace) {
+        std::printf("[GEN_TRACE] PREFILL_BEGIN prompt_tokens=%zu context_capacity=%zu max_output=%zu\\n",
+                    promptLen, config.maxSeqLen, maxOutputLen);
+        std::fflush(stdout);
+    }
     if (remainingContext == 0)
     {
         return 0;
@@ -6298,6 +6395,10 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         // Process prompt tokens (prefill)
     for (size_t t = 0; t < promptLen && t < config.maxSeqLen; ++t)
     {
+        if (generationTrace) {
+            std::printf("[GEN_TRACE] PREFILL_TOKEN_BEGIN index=%zu\\n", t);
+            std::fflush(stdout);
+        }
         // Embed token using real embedding table
         float* h = hiddenStates + t * config.hiddenDim;
         ResidencyCounters::BeginEmbed();
@@ -6327,11 +6428,16 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                         m_generationStop = GenerationStopReason::FORWARD_FAULT;
                     return 0;
                 }
+                if (generationTrace) {
+                    std::printf("[GEN_TRACE] PREFILL_TOKEN_END index=%zu kv_position=%zu\\n",
+                                t, t + 1);
+                    std::fflush(stdout);
+                }
             }
             catch (const std::exception& ex)
             {
-                fprintf(stderr,
-                        "[B3_ABORT] prefill: ex.what()", t);
+                    fprintf(stderr,
+                            "[B3_ABORT] prefill token=%zu: %s\n", t, ex.what());
                 fflush(stderr);
                 m_generationStop = GenerationStopReason::EXCEPTION;
                 return 0;
@@ -6379,7 +6485,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 catch (const std::exception& ex)
                 {
                     fprintf(stderr,
-                            "[B3_ABORT] prefill: ex.what()", layer);
+                            "[B3_ABORT] prefill layer=%zu: %s\n", layer, ex.what());
                     fflush(stderr);
                     return 0;
                 }
@@ -6507,7 +6613,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 catch (const std::exception& ex)
                 {
                     fprintf(stderr,
-                            "[B3_ABORT] prefill: ex.what()");
+                            "[B3_ABORT] prefill: %s\n", ex.what());
                     fflush(stderr);
                     return tokensGenerated;
                 }
@@ -6553,7 +6659,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 catch (const std::exception& ex)
                 {
                     fprintf(stderr,
-                            "[B3_ABORT] prefill: ex.what()", layer);
+                            "[B3_ABORT] prefill layer=%zu: %s\n", layer, ex.what());
                     fflush(stderr);
                     return tokensGenerated;
                 }
@@ -6960,7 +7066,19 @@ void Deep2Engine::setSampling(float temperature, float topP)
 Deep2::GenerationResult Deep2Engine::generateStream(const std::string& prompt, const GenerationOptions& options,
                                                     TokenCallback callback)
 {
+    const bool generationTrace = [] {
+        const char* e = std::getenv("DEEP2_GENERATE_TRACE");
+        return e && e[0] == '1';
+    }();
+    const auto trace = [&](const char* stage) {
+        if (generationTrace)
+            Logf_("[GEN_TRACE] %s prompt_bytes=%zu max_tokens=%u initialized=%d model_loaded=%d vulkan=%d\n",
+                  stage, prompt.size(), options.maxTokens, initialized ? 1 : 0,
+                  modelWeights.loaded ? 1 : 0, isVulkanInitialized() ? 1 : 0);
+    };
+    trace("GENERATE_STREAM_ENTER");
     configureGeneration(options);
+    trace("GENERATE_CONFIGURED");
 
     // Ownership seam: real K2 generate consumes MLA_Gemv via native stream
     // (same control law as forwardTokenAllLayers K2 branch). Do not fall into
@@ -6993,7 +7111,9 @@ Deep2::GenerationResult Deep2Engine::generateStream(const std::string& prompt, c
             printf("LIVE_MLA_DISPATCH=MLA_Gemv\n");
             printf("LIVE_K2_OWNERSHIP=generateStream→runK2NativeStreamPartial\n");
             fflush(stdout);
+            trace("K2_STREAM_BEGIN");
             auto r = runK2NativeStreamPartial(kc);
+            trace(r.ok ? "K2_STREAM_END" : "K2_STREAM_FAIL");
             GenerationResult out;
             out.promptTokens = 1;
             out.generatedTokens = r.ok ? kc.streamTokens : 0;
@@ -7010,7 +7130,10 @@ Deep2::GenerationResult Deep2Engine::generateStream(const std::string& prompt, c
         }
     }
 
+    trace("TOKENIZE_BEGIN");
     std::vector<int> promptTokens = tokenize(prompt);
+    if (generationTrace)
+        Logf_("[GEN_TRACE] TOKENIZE_END prompt_tokens=%zu\n", promptTokens.size());
 
     const bool agentFirstToken = []()
     {
@@ -7681,6 +7804,10 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     size_t numKVHeads = modelWeights.numKVHeads;
     size_t headDim = modelWeights.headDim;
     size_t groupSize = (numKVHeads > 0) ? (numHeads / numKVHeads) : 1;
+    float* attentionHeads = attentionScratch ? attentionScratch : output;
+    const size_t attentionHeadElements = numHeads * headDim;
+    if (attentionHeadElements == 0)
+        throw std::runtime_error("attention geometry is empty");
 
     // ── MLA (K2) path ──────────────────────────────────────────────────
     // Only take MLA path if MLA weights are actually populated. Nemotron-H
@@ -8002,21 +8129,22 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         // Guard: weight matrix rows must not exceed projection buffer sizes
         // (kProj/vProj are sized hiddenDim in allocateBuffers()).  A mismatch
         // between model metadata and engine config would overflow the heap.
+        size_t qDim = lw.wq.rows > 0 ? lw.wq.rows : numHeads * headDim;
         size_t kvDim = lw.wk.rows;  // Use actual weight matrix rows (handles GQA)
         size_t vDim = lw.wv.rows;
-        if (kvDim > hiddenDim || vDim > hiddenDim)
+        if (qDim != attentionHeadElements || kvDim != numKVHeads * headDim ||
+            vDim != numKVHeads * headDim)
         {
             fprintf(stderr,
-                    "[FORWARD_LAYER_FATAL] layer=%zu attention buffer overflow: "
-                    "kvDim=%zu or vDim=%zu exceeds kProj/vProj buffer size=%zu\n",
-                    layer, kvDim, vDim, hiddenDim);
-            fflush(stderr);
-            throw std::runtime_error("attention buffer overflow");
+                    "[FORWARD_LAYER_FATAL] layer=%zu attention geometry mismatch: "
+                    "q=%zu kv=%zu v=%zu expected=%zux%zu\n",
+                    layer, qDim, kvDim, vDim, numHeads, headDim);
+            throw std::runtime_error("attention tensor geometry mismatch");
         }
 
-        // Q projection: [hiddenDim] -> [hiddenDim]
-        LinearW(lw.wq, input, nullptr, qProj, hiddenDim);
-        B3_TraceState("ATTN_Q", layer, qProj, hiddenDim);
+        // Q projection: [hiddenDim] -> [numHeads * headDim]
+        LinearW(lw.wq, input, nullptr, qProj, qDim);
+        B3_TraceState("ATTN_Q", layer, qProj, qDim);
 
         // K projection: [hiddenDim] -> [kvDim]
         LinearW(lw.wk, input, nullptr, kProj, kvDim);
@@ -8176,7 +8304,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                 for (size_t h = 0; h < numHeads; ++h)
                 {
                     size_t kvHead = h / groupSize;
-                    float* headOut = output + h * headDim;
+                    float* headOut = attentionHeads + h * headDim;
                     const float* q = qProj + h * headDim;
 
                     // Dequantize K and V ranges (only within sliding window)
@@ -8276,7 +8404,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                 }
             }
             if (numHeads > 0)
-                B3_TraceState("ATTN_OUT", layer, output, hiddenDim);
+                 B3_TraceState("ATTN_OUT", layer, attentionHeads, attentionHeadElements);
 
             _aligned_free(tempK);
             _aligned_free(tempV);
@@ -8287,16 +8415,16 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
             for (size_t h = 0; h < numHeads; ++h)
             {
                 size_t kvHead = h / groupSize;
-                float* headOut = output + h * headDim;
+                float* headOut = attentionHeads + h * headDim;
                 size_t kl = kvLayerIdx(layer);
                 AttentionWithCache(qProj + h * headDim, *kvCache, kl, kvHead, headOut, attentionEnd);
             }
             if (numHeads > 0)
-                B3_TraceState("ATTN_OUT", layer, output, hiddenDim);
+                 B3_TraceState("ATTN_OUT", layer, attentionHeads, attentionHeadElements);
             if (layer == 0)
             {
                 const std::uint32_t pos = static_cast<std::uint32_t>(kvCache ? kvCache->currentLength() : 0);
-                AttnCert::record(AttnCert::Stage::AttnOut, 0, pos, output, numHeads * headDim);
+                AttnCert::record(AttnCert::Stage::AttnOut, 0, pos, attentionHeads, attentionHeadElements);
             }
         }
 
@@ -8343,7 +8471,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         float* scoreBuf = (attend <= 128) ? scores : (float*)_aligned_malloc(attend * sizeof(float), 32);
         if (!scoreBuf)
         {
-            memset(output, 0, numHeads * headDim * sizeof(float));
+                 memset(attentionHeads, 0, attentionHeadElements * sizeof(float));
         }
         else if (!haveTorus || tokenCount == 0 || !torusKeys || !torusValues)
         {
@@ -8351,7 +8479,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
             for (size_t h = 0; h < numHeads; ++h)
             {
                 size_t kvHead = h / groupSize;
-                float* headOut = output + h * headDim;
+                float* headOut = attentionHeads + h * headDim;
                 const float* v = vProj + kvHead * headDim;
                 memcpy(headOut, v, headDim * sizeof(float));
             }
@@ -8366,7 +8494,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
             {
                 size_t kvHead = h / groupSize;
                 const float* q = qProj + h * headDim;
-                float* headOut = output + h * headDim;
+                float* headOut = attentionHeads + h * headDim;
                 size_t layerOffset = layer * layerStride + kvHead * headDim;
 
                 // Pass 1: compute Q*K^T scores
@@ -8487,7 +8615,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         if (profilingEnabled_ && profiler_)
             profiler_->endAttnCompute();
         if (numHeads > 0)
-            B3_TraceState("ATTN_OUT", layer, output, hiddenDim);
+            B3_TraceState("ATTN_OUT", layer, attentionHeads, attentionHeadElements);
     }
     else
     {
@@ -8498,13 +8626,13 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         for (size_t h = 0; h < numHeads; ++h)
         {
             const float* v = vProj + (h / groupSize) * headDim;
-            float* headOut = output + h * headDim;
+            float* headOut = attentionHeads + h * headDim;
             memcpy(headOut, v, headDim * sizeof(float));
         }
         if (profilingEnabled_ && profiler_)
             profiler_->endAttnCompute();
         if (numHeads > 0)
-            B3_TraceState("ATTN_OUT", layer, output, hiddenDim);
+            B3_TraceState("ATTN_OUT", layer, attentionHeads, attentionHeadElements);
     }
 
     // ── D2-CERT-002: Stage 8 — ATTN_OUT (pre-O projection) ────────────
@@ -8525,7 +8653,7 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
         const size_t tokPos = kvCache ? kvCache->currentLength() : (seqLen > 0 ? seqLen - 1 : 0);
         char key[64];
         std::snprintf(key, sizeof(key), "ATTN_PRE_O_%zu", layer);
-        B3_StageDigest(key, tokPos, output, hiddenDim);
+         B3_StageDigest(key, tokPos, attentionHeads, attentionHeadElements);
     }
     const auto* attnOutWeight = (lw.useMLA && lw.attnO.data != nullptr) ? &lw.attnO
                                 : (lw.wo.data != nullptr)               ? &lw.wo
@@ -8541,13 +8669,11 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
     }
     else
     {
-        float* tempOut = ffnOutput;
         if (profilingEnabled_ && profiler_)
             profiler_->beginAttnOutProj();
-LinearW(*attnOutWeight, output, nullptr, tempOut, hiddenDim);
+        LinearW(*attnOutWeight, attentionHeads, nullptr, output, hiddenDim);
           if (profilingEnabled_ && profiler_)
               profiler_->endAttnOutProj();
-          std::memcpy(output, tempOut, hiddenDim * sizeof(float));
       }
       B3_TraceState("ATTN_O", layer, output, hiddenDim);
     if (layer == 0)
@@ -10824,6 +10950,15 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
          wt.type == (int)GGMLType::GGML_TYPE_Q3_K || wt.type == (int)GGMLType::GGML_TYPE_Q4_K ||
          wt.type == (int)GGMLType::GGML_TYPE_Q5_K || wt.type == (int)GGMLType::GGML_TYPE_Q6_K))
     {
+        if (const char* trace = std::getenv("DEEP2_GPU_TRACE"))
+        {
+            static std::atomic<unsigned> quantContractLines{0};
+            const unsigned line = quantContractLines.fetch_add(1, std::memory_order_relaxed);
+            if (trace[0] == '1' && line < 24)
+                std::fprintf(stderr,
+                             "[GPU_TRACE] quant_contract tensor=%s type=%d rows=%zu cols=%zu bytes=%zu slot=%d\n",
+                             wt.name.c_str(), wt.type, wt.rows, wt.cols, wt.sizeBytes, slot);
+        }
         const bool ok = vc->DispatchGEMVQuant(wt.type, wt.data, wt.sizeBytes, input, output,
                                               static_cast<uint32_t>(wt.rows), static_cast<uint32_t>(wt.cols), cacheKey);
         if (ok)

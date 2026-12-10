@@ -984,6 +984,15 @@ public:
     }
     void ResetVerifiedHidden();
     uint64_t QueueSubmitCount() const noexcept { return queueSubmitCount_; }
+    uint64_t QueueSubmitCpuNs() const noexcept { return queueSubmitCpuNs_; }
+    uint64_t QueueWaitNs() const noexcept { return queueWaitNs_; }
+    void SetWaitTraceToken(uint64_t tokenId) noexcept {
+        waitTraceTokenId_ = tokenId;
+        waitTraceLayerId_ = UINT32_MAX;
+    }
+    void SetWaitTraceLayer(uint32_t layerId) noexcept {
+        waitTraceLayerId_ = layerId;
+    }
     uint64_t hiddenTimelineSubmits_ = 0;
 
     // ========== Layer timeline ==========
@@ -1572,6 +1581,10 @@ private:
                              VkDeviceSize dstOffset);
 
     uint64_t queueSubmitCount_ = 0;
+    uint64_t queueSubmitCpuNs_ = 0;
+    uint64_t queueWaitNs_ = 0;
+    uint64_t waitTraceTokenId_ = UINT64_MAX;
+    uint32_t waitTraceLayerId_ = UINT32_MAX;
 
     VkCommandBuffer reusableFusedCmd_ = VK_NULL_HANDLE;
     VkQueryPool reusableFusedQuery_ = VK_NULL_HANDLE;

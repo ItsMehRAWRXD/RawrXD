@@ -1,0 +1,1 @@
+{"event":"candidate","id":1,"file":"sample.cpp","line":1,"type":"other","scan_kind":"stub_comment","scan_epoch":"0986adf9d801a747","source_file_hash":"2cf69133fa5a22f4","reviewed":0,"verdict":"","evidence":"int placeholder() { return 0; }","note":"","reasoning":""}

@@ -1,0 +1,9 @@
+{
+  "generation_id": 1,
+  "epoch_schema": 2,
+  "epoch_algorithm": "FNV1A64_PATH_CONTENT",
+  "scan_epoch": "0986adf9d801a747",
+  "source_git_sha": "",
+  "next_candidate_id": 2,
+  "files_enumerated": 1
+}

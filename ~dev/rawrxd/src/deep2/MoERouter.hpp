@@ -150,6 +150,14 @@ public:
     }
 
     TokenRoute RouteFromLogits(const float* logits, size_t count) {
+        return RouteFromLogits(logits, count, nullptr);
+    }
+
+    // Some architectures (including Nemotron-H) add a per-expert bias only
+    // when ranking candidates.  The unbiased sigmoid probabilities must still
+    // be used for the normalized mixture weights.
+    TokenRoute RouteFromLogits(const float* logits, size_t count,
+                               const float* selectionBias) {
         TokenRoute route;
         if (!initialized_ || !logits || count != config_.numExperts)
             return route;
@@ -169,8 +177,17 @@ public:
                 return route;
         }
 
+        std::vector<float> rankingScores = scores;
+        if (selectionBias) {
+            for (size_t i = 0; i < count; ++i) {
+                if (!std::isfinite(selectionBias[i])) return route;
+                rankingScores[i] += selectionBias[i];
+                if (!std::isfinite(rankingScores[i])) return route;
+            }
+        }
+
         std::vector<uint8_t> allowed(count, 1);
-        if (!applyGroupMask(scores, allowed))
+        if (!applyGroupMask(rankingScores, allowed))
             return route;
 
         std::vector<int> candidates;
@@ -186,10 +203,10 @@ public:
             candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(k),
             candidates.end(),
             [&](int a, int b) {
-                if (scores[static_cast<size_t>(a)] !=
-                    scores[static_cast<size_t>(b)])
-                    return scores[static_cast<size_t>(a)] >
-                           scores[static_cast<size_t>(b)];
+                if (rankingScores[static_cast<size_t>(a)] !=
+                    rankingScores[static_cast<size_t>(b)])
+                    return rankingScores[static_cast<size_t>(a)] >
+                           rankingScores[static_cast<size_t>(b)];
                 return a < b;
             });
         candidates.resize(k);
@@ -197,7 +214,7 @@ public:
         route.expertIds = candidates;
         route.selectedScores.reserve(k);
         for (int id : candidates)
-            route.selectedScores.push_back(scores[static_cast<size_t>(id)]);
+            route.selectedScores.push_back(rankingScores[static_cast<size_t>(id)]);
 
         if (!computeWeights(logits, scores, allowed, route))
             return TokenRoute{};

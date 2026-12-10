@@ -35,11 +35,14 @@
 #include <vector>
 
 #include "runtime_graph_executor.hpp"
+#include "quant_dot_dispatch.hpp"
 #include "deep2_tokenizer.hpp"
 
 using namespace RawrXD::Deep2;
 using RawrXD::Deep2::RuntimeGraph::BindStats;
 using RawrXD::Deep2::RuntimeGraph::Executor;
+using RawrXD::Deep2::QuantDot::BackendCounters;
+using RawrXD::Deep2::QuantDot::BackendStats;
 using RawrXD::Deep2::Universal::GetTokenizer;
 using RawrXD::Deep2::Universal::Ingest;
 using RawrXD::Deep2::Universal::IngestReport;
@@ -54,6 +57,7 @@ struct Args
     int decode_tokens = 16;
     bool cpu = false;
     bool serial_prefill = false;  // compare PrefillBatch against an ExecuteToken loop
+    bool op_trace = true;          // tracing disables quant-dot batching
 };
 
 static Args Parse(int argc, char* argv[])
@@ -67,6 +71,8 @@ static Args Parse(int argc, char* argv[])
         else if (s == "--decode-tokens" && i + 1 < argc) a.decode_tokens = std::atoi(argv[++i]);
         else if (s == "--cpu") a.cpu = true;
         else if (s == "--serial-prefill") a.serial_prefill = true;
+        else if (s == "--no-op-trace") a.op_trace = false;
+        else if (s == "--op-trace") a.op_trace = true;
     }
     return a;
 }
@@ -133,7 +139,7 @@ int main(int argc, char* argv[])
     if (args.model.empty())
     {
         std::printf("usage: deep2_exec_trace.exe --model <gguf> [--prompt-tokens N] [--decode-tokens N] "
-                    "[--cpu] [--serial-prefill]\n");
+                    "[--cpu] [--serial-prefill] [--no-op-trace]\n");
         return 1;
     }
 
@@ -156,7 +162,11 @@ int main(int argc, char* argv[])
 
     Executor ex;
     ex.SetForceCpu(args.cpu);
-    ex.SetOpTrace(true, false);
+    // The executor deliberately disables quant-dot batching while op tracing
+    // is enabled because queued outputs cannot be inspected before the batch
+    // fence. Keep tracing as the default for diagnostics, but let performance
+    // runs measure the production batching path explicitly.
+    ex.SetOpTrace(args.op_trace, false);
 
     const auto t_bind = Clock::now();
     if (!ex.Bind(rep))
@@ -190,6 +200,38 @@ int main(int argc, char* argv[])
     std::printf("seed_tokens=%zu\n", seed_count);
     std::printf("ingest_ms=%.1f\n", load_ms);
     std::printf("bind_ms=%.1f\n", bind_ms);
+    if (std::getenv("DEEP2_DUMP_QWEN_GEOMETRY"))
+    {
+        const bool dump_block_zero = std::getenv("DEEP2_DUMP_QWEN_BLOCK0_ALL") != nullptr;
+        std::printf("qwen_geometry:\n");
+        for (const auto& tensor : rep.tensors)
+        {
+            if (dump_block_zero && tensor.name.rfind("blk.0.", 0) == 0)
+            {
+                std::printf("[GEOMETRY] %s dims=[", tensor.name.c_str());
+                for (size_t i = 0; i < tensor.dims.size(); ++i)
+                    std::printf("%s%llu", i ? "," : "",
+                                static_cast<unsigned long long>(tensor.dims[i]));
+                std::printf("] type=%u bytes=%llu\n", tensor.gguf_type,
+                            static_cast<unsigned long long>(tensor.bytes));
+                continue;
+            }
+            if (tensor.name.find("attn_qkv") == std::string::npos &&
+                tensor.name.find("attn_gate") == std::string::npos &&
+                tensor.name.find("post_attention_norm") == std::string::npos &&
+                tensor.name.find("attn_output") == std::string::npos)
+                continue;
+            std::printf("  %s dims=[", tensor.name.c_str());
+            for (size_t i = 0; i < tensor.dims.size(); ++i)
+            {
+                if (i) std::printf(",");
+                std::printf("%zu", static_cast<size_t>(tensor.dims[i]));
+            }
+            std::printf("] type=%u bytes=%zu block=%d\n",
+                        static_cast<unsigned>(tensor.gguf_type), tensor.bytes,
+                        static_cast<int>(tensor.block));
+        }
+    }
 
     // ---- EXECUTION: prefill --------------------------------------------------
     std::printf("\n===== EXECUTION: prefill =====\n");
@@ -279,6 +321,21 @@ int main(int argc, char* argv[])
     }
     std::printf("cold_start_ms=%.1f steady_kernel_ms=%.3f dispatch_ms=%.3f\n", st.cold_start_ms,
                 st.steady_kernel_ms, st.dispatch_ms);
+    {
+        const BackendStats backend = BackendCounters();
+        std::printf("backend_submits=%llu backend_waits=%llu upload_bytes=%llu download_bytes=%llu\n",
+                    static_cast<unsigned long long>(backend.submits),
+                    static_cast<unsigned long long>(backend.waits),
+                    static_cast<unsigned long long>(backend.upload_bytes),
+                    static_cast<unsigned long long>(backend.download_bytes));
+        std::printf("weight_cache_hits=%llu weight_cache_misses=%llu device_bytes_live=%llu device_bytes_peak=%llu\n",
+                    static_cast<unsigned long long>(backend.weight_cache_hits),
+                    static_cast<unsigned long long>(backend.weight_cache_misses),
+                    static_cast<unsigned long long>(backend.device_bytes_live),
+                    static_cast<unsigned long long>(backend.device_bytes_peak));
+        std::printf("backend_kernel_ms=%.3f backend_submit_ms=%.3f backend_wait_ms=%.3f backend_gpu_ms=%.3f\n",
+                    backend.kernel_ms, backend.submit_ms, backend.wait_ms, backend.gpu_ms);
+    }
 
     // ---- KV_CACHE ------------------------------------------------------------
     // NOTE ON WHAT IS AND IS NOT PROVEN:
@@ -346,7 +403,18 @@ int main(int argc, char* argv[])
     {
         // Read the true submission/wait/timing split from the dispatch layer.
         const BackendStats b0 = BackendCounters();
-        (void)b0;
+        std::printf("backend_submits_total=%llu backend_waits_total=%llu upload_bytes_total=%llu download_bytes_total=%llu\n",
+                    static_cast<unsigned long long>(b0.submits),
+                    static_cast<unsigned long long>(b0.waits),
+                    static_cast<unsigned long long>(b0.upload_bytes),
+                    static_cast<unsigned long long>(b0.download_bytes));
+        std::printf("weight_cache_hits_total=%llu weight_cache_misses_total=%llu device_bytes_live_total=%llu device_bytes_peak_total=%llu\n",
+                    static_cast<unsigned long long>(b0.weight_cache_hits),
+                    static_cast<unsigned long long>(b0.weight_cache_misses),
+                    static_cast<unsigned long long>(b0.device_bytes_live),
+                    static_cast<unsigned long long>(b0.device_bytes_peak));
+        std::printf("backend_kernel_ms_total=%.3f backend_submit_ms_total=%.3f backend_wait_ms_total=%.3f backend_gpu_ms_total=%.3f\n",
+                    b0.kernel_ms, b0.submit_ms, b0.wait_ms, b0.gpu_ms);
     }
     std::printf("sample=%s\n", gen.size() > 80 ? gen.substr(0, 80).c_str() : gen.c_str());
 
@@ -355,18 +423,31 @@ int main(int argc, char* argv[])
     const BackendTally post = Tally(ex.OpTraces());
     const bool any_tensor = (post.vulkan + post.cpu + post.host + post.other) > 0;
     const BackendTally& chosen = any_tensor ? post : pre;
-    std::printf("actual_backend=%s\n", chosen.vulkan > 0 && chosen.cpu == 0
-                                            ? "vulkan-gpu"
-                                            : (chosen.cpu > 0 && chosen.vulkan == 0
-                                                   ? "cpu"
-                                                   : (chosen.vulkan > 0 ? "mixed(vulkan+cpu)"
-                                                                         : "NO_DISPATCH_RECEIPT")));
+    const bool gpu_observed_without_trace = !args.op_trace && st.gpu_calls > 0 && st.cpu_calls == 0;
+    const bool cpu_observed_without_trace = !args.op_trace && st.cpu_calls > 0 && st.gpu_calls == 0;
+    std::printf("actual_backend=%s\n", gpu_observed_without_trace
+                                            ? "vulkan-gpu (stats; op trace disabled)"
+                                            : cpu_observed_without_trace
+                                                   ? "cpu (stats; op trace disabled)"
+                                                   : (chosen.vulkan > 0 && chosen.cpu == 0
+                                                          ? "vulkan-gpu"
+                                                          : (chosen.cpu > 0 && chosen.vulkan == 0
+                                                                 ? "cpu"
+                                                                 : (chosen.vulkan > 0
+                                                                        ? "mixed(vulkan+cpu)"
+                                                                        : "NO_DISPATCH_RECEIPT"))));
     std::printf("slowest_operations (by reported tensor size):\n%s", TopOps(ex.OpTraces(), 8).c_str());
     const double total_ms = load_ms + bind_ms + prefill_ms + decode_ms;
     std::printf("task_tps=%.3f\n",
                 total_ms > 0 ? (double)(tokens.size() + (size_t)produced) / (total_ms / 1000.0) : 0.0);
 
-    const bool backend_truth = chosen.vulkan > 0 || (chosen.cpu > 0 && args.cpu);
+    // In performance mode the executor intentionally emits no per-op
+    // receipts. BindStats is the authoritative execution witness there;
+    // treating an empty diagnostic trace as failure made successful GPU runs
+    // report EXIT_CODE=3 and obscured their timing receipts.
+    const bool backend_truth = args.op_trace
+                                   ? (chosen.vulkan > 0 || (chosen.cpu > 0 && args.cpu))
+                                   : (gpu_observed_without_trace || cpu_observed_without_trace);
     const bool no_policy_violation = [&]
     {
         for (const auto& tr : ex.OpTraces())

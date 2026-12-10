@@ -23,6 +23,10 @@ add_executable(rawrxd_link
   main.c              # Phase 5 driver / CLI
   coff_reader.c       # Phase 1: COFF parser
   section_merge.c     # Phase 2: section merger
+  import_gen.c        # Phase 1.5/2.5: import table generation
+  known_imports.c     # Windows API -> DLL registry
+  reloc_gen.c         # Phase 3.5: base relocation table generation
+  export_gen.c        # Phase 2.7: export table generation
   reloc_resolver.c    # Phase 3: relocation resolver
   pe_writer.c         # Phase 4: PE writer
   entry_stub.c        # Phase 5: entry stub code

@@ -62,6 +62,13 @@ typedef struct merge_context {
   coff_symbol_t *global_symbols;
   uint32_t num_global_symbols;
   uint32_t global_symbols_capacity;
+
+  /* When set, an empty `.idata` section is created before the RVA
+   * assignment pass. The import generator fills it in afterwards, so its
+   * RVA is already known when the import structures are laid out. */
+  int want_idata;
+  int want_reloc;
+  int want_edata;
 } merge_context_t;
 
 /* ---- API ---- */
@@ -80,7 +87,20 @@ int merged_section_count(merged_section_t *ms);
 
 /* Full merge context (for advanced use by PE writer and reloc resolver) */
 merge_context_t *section_merge_context(coff_file_t **files, int num_files);
+
+/*
+ * As section_merge_context, but also creates an empty `.idata` section when
+ * `want_idata` is non-zero. The section participates in the normal RVA
+ * assignment, so its address is final before the import structures are
+ * written into it.
+ */
+merge_context_t *section_merge_context_ex(coff_file_t **files, int num_files,
+                                          int want_idata, int want_reloc, int want_edata);
+
 void merge_context_free(merge_context_t *ctx);
+
+/* Removes a merged section that turned out to be empty. */
+void section_merge_remove(merge_context_t *ctx, const char *name);
 
 /* Dump merge map for diagnostics */
 void merged_section_dump(merged_section_t *ms, FILE *out);

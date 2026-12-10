@@ -1,0 +1,202 @@
+{
+  "AGENTIC_PASS": 1,
+  "GATES_PASSED": 13,
+  "INFERENCE_PASS": 26,
+  "MODELS_DISCOVERED": 41,
+  "MODELS_TESTED": 41,
+  "STREAMING_PASS": true,
+  "endpoint": "http://127.0.0.1:11434",
+  "evidence": {
+    "errors": {
+      "server_error_detail": "nonexistent model rejected: Ollama returned HTTP 404: model 'rawrxd-nonexistent-model-probe:0' not found",
+      "server_error_reported": true,
+      "transport_error_detail": "unreachable server reported: WinHttpSendRequest failed",
+      "transport_error_reported": true
+    },
+    "installed_count": 41,
+    "installed_models": [
+      "nemotron-3-nano:4b",
+      "nemotron-3.5-bolt:latest",
+      "deepseek-r1:32b",
+      "bluehawana/deepseek-v4-flash:iq2_m-ctx128k",
+      "minimax-m3:cloud",
+      "n4-tiny-oracle:latest",
+      "qwen2.5-coder:1.5b-base",
+      "bluehawana/deepseek-v4-flash:iq2_m",
+      "pdurugyan/qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2:latest",
+      "deepseek-v4.1-flash:cloud",
+      "deepseek-v4-flash:cloud",
+      "glm-5.3-flash:cloud",
+      "glm-5.3:cloud",
+      "nemotron-3.5-lightning:30b",
+      "gpt-oss:120b",
+      "gpt-oss:latest",
+      "deepseek-coder-v2:16b",
+      "kiminoto/T0.0.1:latest",
+      "starcoder2:15b",
+      "ornith-1.5:35b",
+      "gemma3:latest",
+      "bigdaddygnative:latest",
+      "bigdaddyglocal:latest",
+      "deepseek-v4-flash:0731-cloud",
+      "deepseek-r1:70b",
+      "gpt-oss:20b",
+      "laguna-s-2.1:Q4_K_M",
+      "qwen3-next:80b",
+      "blackgrg26/WORMGPT-14:latest",
+      "llama3.1:8b",
+      "qwen3:8b",
+      "gemma3:4b",
+      "llama3.2:3b",
+      "bigdaddyg-productivity-local:latest",
+      "bigdaddyg-productivity-native:latest",
+      "granite3.3:8b",
+      "qwen3.8:27b",
+      "qwen35-40b-heretic-q8:latest",
+      "glm-5.2:cloud",
+      "kimi-k2.6:cloud",
+      "llama3.2:latest"
+    ],
+    "model": "n4-tiny-oracle:latest",
+    "model_source": "sweep-verified-local",
+    "model_sweep": {
+      "discovered": 41,
+      "failed": 15,
+      "measured": 26,
+      "missing": [],
+      "read": true,
+      "report": "F:\\rawrxd/.rawrxd/evidence/ollama_bench.json",
+      "swept": 41
+    },
+    "production_build": {
+      "earlier_gates_passed": true,
+      "exe": "F:\\RawrXD\\build\\bin-msvc\\Release\\rawr.exe",
+      "exists": true,
+      "newest_source": "",
+      "receipt_whole": true,
+      "source_is_newer": false,
+      "sweep_valid": true
+    },
+    "request": {
+      "body_bytes": 299,
+      "body_parses": true,
+      "options_are_numbers": true,
+      "server_accepted": true,
+      "text_round_trips": true
+    },
+    "server_version": "0.40.8",
+    "show_ok": true,
+    "stream": {
+      "chunk_spread_ms": 4.668800000000001,
+      "chunks": 2,
+      "done_chunks": 1,
+      "eval_count": 3,
+      "eval_duration_ns": 10448000,
+      "first_token_ms": 21.6202,
+      "prompt_eval_count": 26,
+      "text_bytes": 9,
+      "wall_ms": 32.2372
+    },
+    "tool_parse": {
+      "classified": 4,
+      "problems": []
+    },
+    "workspace": "F:\\rawrxd"
+  },
+  "gates": [
+    {
+      "detail": "GET /api/version -> 0.40.8",
+      "id": "01",
+      "name": "SERVER",
+      "status": "PASS"
+    },
+    {
+      "detail": "GET /api/tags enumerated 41 installed model(s); 'n4-tiny-oracle:latest' is among them; selected by sweep-verified-local",
+      "id": "02",
+      "name": "DISCOVERY",
+      "status": "PASS"
+    },
+    {
+      "detail": "POST /api/show -> family=llama params=1.1B",
+      "id": "03",
+      "name": "METADATA",
+      "status": "PASS"
+    },
+    {
+      "detail": "the body escapes the text, the options are numbers, and the server accepted it: options={\"num_ctx\":2048,\"num_predict\":8,\"seed\":42,\"temperature\":0.0,\"top_p\":0.9} body_bytes=299",
+      "id": "04",
+      "name": "REQUEST",
+      "status": "PASS"
+    },
+    {
+      "detail": "chunks=2 done_chunks=1 first_token_ms=21 spread_ms=4.660000 bytes=9 eval_tokens=3 eval_duration_ns=10448000",
+      "id": "05",
+      "name": "STREAM",
+      "status": "PASS"
+    },
+    {
+      "detail": "chunks_before_cancel=1 chunks_after=0 error='cancelled' elapsed_ms=21",
+      "id": "06",
+      "name": "CANCEL",
+      "status": "PASS"
+    },
+    {
+      "detail": "nonexistent model rejected: Ollama returned HTTP 404: model 'rawrxd-nonexistent-model-probe:0' not found | unreachable server reported: WinHttpSendRequest failed",
+      "id": "07",
+      "name": "ERRORS",
+      "status": "PASS"
+    },
+    {
+      "detail": "4 call shapes normalized into actions (read, shell, list, unknown)",
+      "id": "08",
+      "name": "TOOL_PARSE",
+      "status": "PASS"
+    },
+    {
+      "detail": "model turns reaching the agent loop=1 iterations=1",
+      "id": "09",
+      "name": "AGENT_LOOP",
+      "status": "PASS"
+    },
+    {
+      "detail": "RawrXD dispatched 1 tool call(s)",
+      "id": "10",
+      "name": "TOOL_EXEC",
+      "status": "PASS"
+    },
+    {
+      "detail": "motd_observation=yes file_observation=yes final_answer=yes",
+      "id": "11",
+      "name": "VERIFY",
+      "status": "PASS"
+    },
+    {
+      "detail": "swept=41/41 measured=26 failed=15",
+      "id": "12",
+      "name": "MODEL_SWEEP",
+      "status": "PASS"
+    },
+    {
+      "detail": "the production executable F:\\RawrXD\\build\\bin-msvc\\Release\\rawr.exe exists and is not older than any bridge source; every earlier gate passed; the sweep report covers all 41 models; the receipt carries the outcome of all 13 gates",
+      "id": "13",
+      "name": "COMPLETE",
+      "status": "PASS"
+    }
+  ],
+  "ladder": "OLLAMA_BRIDGE_001",
+  "model": "n4-tiny-oracle:latest",
+  "model_source": "sweep-verified-local",
+  "passed": 13,
+  "provenance": {
+    "AGENT_ENGINE": "RAWRXD",
+    "INFERENCE_ENGINE": "OLLAMA",
+    "MODEL_PROVIDER": "OLLAMA",
+    "MODEL_SOURCE": "OLLAMA_STORE",
+    "TOOL_AUTHORITY": "RAWRXD",
+    "VERIFICATION": "RAWRXD"
+  },
+  "result": "OLLAMA_BRIDGE_001_PASS",
+  "schema": "rawr.cert.ollama_bridge_001.v1",
+  "total": 13,
+  "workspace": "F:\\rawrxd"
+}

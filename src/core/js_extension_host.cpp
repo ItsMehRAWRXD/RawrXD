@@ -825,6 +825,11 @@ void JSExtensionHost::bindVSCodeCommands(void* ctx) {
             }
             api.registerCommand(cmdId, jsCommandTrampoline,
                                 static_cast<void*>(bindingPtr));
+            if (host) {
+                host->AddTrace("bridge: js registered id='%s' owner='%s' native_count=%zu",
+                               cmdId, binding.extensionId.c_str(),
+                               api.getCommandCount());
+            }
 
             JS_FreeCString(c, cmdId);
 
@@ -2272,6 +2277,8 @@ PatchResult JSExtensionHost::loadExtensionFromDir(const char* extensionDir) {
         std::lock_guard<std::recursive_mutex> lock(m_extensionsMutex);
         m_extensions[extensionId] = std::move(state);
     }
+    AddTrace("load: id='%s' entry='%s' main='%s'", extensionId,
+             mainPath.c_str(), mainEntry.c_str());
 
     m_stats.jsExtensionsLoaded++;
 
@@ -2288,6 +2295,20 @@ PatchResult JSExtensionHost::loadExtensionFromDir(const char* extensionDir) {
 // Extension Lifecycle
 // ============================================================================
 
+// Emit a boundary trace line.
+void JSExtensionHost::AddTrace(const char* format, ...) {
+    char buffer[768];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+    std::lock_guard<std::mutex> lock(m_traceMutex);
+    m_trace.emplace_back(buffer);
+    OutputDebugStringA("[JSExtensionHost][trace] ");
+    OutputDebugStringA(buffer);
+    OutputDebugStringA("\n");
+}
+
 PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
     if (!extensionId) return PatchResult::error("Null extensionId");
     if (!m_initialized) return PatchResult::error("Host not initialized");
@@ -2300,6 +2321,7 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
 
     JSExtensionState* state = it->second.get();
     if (state->activated) {
+        AddTrace("activate: already activated id='%s'", extensionId);
         return PatchResult::ok("Already activated");
     }
 
@@ -2312,6 +2334,8 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
     // ---- Read entry point source ----
     std::string source = readFileToString(state->entryPoint.c_str());
     if (source.empty()) {
+        AddTrace("activate: entry point unreadable id='%s' file='%s'", extensionId,
+                 state->entryPoint.c_str());
         return PatchResult::error("Failed to read extension entry point");
     }
 
@@ -2475,8 +2499,12 @@ PatchResult JSExtensionHost::activateExtension(const char* extensionId) {
     std::string wrappedSource = wrapper.str();
 
     // ---- Execute ----
+    AddTrace("eval: begin id='%s' file='%s' bytes=%zu", extensionId,
+             state->entryPoint.c_str(), wrappedSource.size());
     JSValue result = JS_Eval(extCtx, wrappedSource.c_str(), wrappedSource.size(),
                               state->entryPoint.c_str(), JS_EVAL_TYPE_GLOBAL);
+    AddTrace("eval: returned id='%s' is_exception=%d", extensionId,
+             JS_IsException(result) ? 1 : 0);
 
     if (JS_IsException(result)) {
         JSValue exc = JS_GetException(extCtx);

@@ -2953,7 +2953,10 @@ void WebView2Browser::staThreadProc() {
         nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
 
     if (m_hiddenWindow) {
-        ShowWindow(m_hiddenWindow, SW_HIDE);
+        const bool visible = m_options.contains("visible") && m_options["visible"].is_boolean() &&
+            m_options["visible"].get<bool>();
+        ShowWindow(m_hiddenWindow, visible ? SW_SHOWNORMAL : SW_HIDE);
+        if (visible) UpdateWindow(m_hiddenWindow);
     }
 
     // Signal that the window is ready.
@@ -3500,19 +3503,27 @@ std::future<BrowserTestResult> BrowserTestAgentImpl::runTestCode(const std::stri
             result.screenshots.push_back("screenshot_test_initial.png");
 
             // Execute the test code as JavaScript on the page
-            auto jsResult = page->evaluateJavaScript(testCode).get();
+            auto jsResult = page->evaluate(testCode).get();
             result.stepsExecuted.push_back("Execute test code");
 
             // Parse JavaScript result for pass/fail
-            if (jsResult.contains("passed") || jsResult.contains("true")) {
+            bool passed = false;
+            if (jsResult.is_boolean()) {
+                passed = jsResult.get<bool>();
+            } else if (jsResult.is_object() && jsResult.contains("passed")) {
+                passed = jsResult.at("passed").is_boolean()
+                    ? jsResult.at("passed").get<bool>()
+                    : false;
+            } else {
+                const std::string serialized = jsResult.dump();
+                passed = serialized.find("true") != std::string::npos ||
+                         serialized.find("passed") != std::string::npos;
+            }
+            if (passed) {
                 result.success = true;
                 result.summary = "Test code executed successfully";
-                result.testsRun = 1;
-                result.testsPassed = 1;
             } else {
                 result.summary = "Test code execution returned non-pass result";
-                result.testsRun = 1;
-                result.testsPassed = 0;
             }
 
             // Take final screenshot

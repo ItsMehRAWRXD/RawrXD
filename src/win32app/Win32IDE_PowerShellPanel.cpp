@@ -19,6 +19,7 @@
 #define IDC_PS_BTN_RESTART 5014
 #define IDC_PS_BTN_LOAD_RAWRXD 5015
 #define IDC_PS_BTN_TOGGLE 5016
+#define IDC_PS_SPLITTER 5017
 
 // ============================================================================
 // POWERSHELL PANEL CREATION
@@ -43,6 +44,18 @@ void Win32IDE::createPowerShellPanel() {
     
     if (!m_hwndPowerShellPanel) {
         return;
+    }
+
+    m_hwndPowerShellSplitter = CreateWindowEx(
+        0, "STATIC", "", WS_CHILD | WS_VISIBLE | SS_NOTIFY,
+        0, 0, 800, 6, m_hwndPowerShellPanel,
+        (HMENU)IDC_PS_SPLITTER, m_hInstance, NULL);
+    if (m_hwndPowerShellSplitter) {
+        SetProp(m_hwndPowerShellSplitter, "IDE_PTR", this);
+        WNDPROC oldSplitter = (WNDPROC)SetWindowLongPtr(
+            m_hwndPowerShellSplitter, GWLP_WNDPROC,
+            (LONG_PTR)PowerShellSplitterProc);
+        SetProp(m_hwndPowerShellSplitter, "OLDPROC", (HANDLE)oldSplitter);
     }
     
     // Store IDE pointer for callbacks
@@ -151,7 +164,7 @@ void Win32IDE::createPowerShellToolbar() {
     
     // Create toolbar buttons
     int btnX = 5;
-    int btnY = 5;
+    int btnY = 9;
     int btnWidth = 90;
     int btnHeight = 25;
     int btnSpacing = 5;
@@ -294,12 +307,18 @@ void Win32IDE::layoutPowerShellPanel() {
 
 void Win32IDE::updatePowerShellPanelLayout(int width, int height) {
     if (!m_hwndPowerShellPanel) return;
+
+    const int splitterHeight = 6;
+    if (m_hwndPowerShellSplitter) {
+        SetWindowPos(m_hwndPowerShellSplitter, NULL, 0, 0, width, splitterHeight,
+                     SWP_NOZORDER);
+    }
     
     // Layout internal controls
     if (m_hwndPowerShellOutput) {
         SetWindowPos(m_hwndPowerShellOutput, NULL,
-            5, 35,
-            width - 10, height - 95,
+            5, 35 + splitterHeight,
+            width - 10, height - 95 - splitterHeight,
             SWP_NOZORDER);
     }
     
@@ -673,6 +692,36 @@ LRESULT CALLBACK Win32IDE::PowerShellPanelProc(HWND hwnd, UINT uMsg, WPARAM wPar
     }
     
     return DefWindowProc(hwnd, uMsg, wParam, lParam);
+}
+
+LRESULT CALLBACK Win32IDE::PowerShellSplitterProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    auto* ide = reinterpret_cast<Win32IDE*>(GetProp(hwnd, "IDE_PTR"));
+    auto oldProc = reinterpret_cast<WNDPROC>(GetProp(hwnd, "OLDPROC"));
+    static bool dragging = false;
+    static int startY = 0;
+    static int startHeight = 0;
+    switch (uMsg) {
+    case WM_SETCURSOR:
+        SetCursor(LoadCursor(NULL, IDC_SIZENS)); return TRUE;
+    case WM_LBUTTONDOWN:
+        if (ide) { dragging = true; SetCapture(hwnd); startY = static_cast<short>(HIWORD(lParam)); startHeight = ide->m_powerShellPanelHeight; }
+        return 0;
+    case WM_MOUSEMOVE:
+        if (dragging && ide) {
+            POINT p{0, static_cast<short>(HIWORD(lParam))}; ClientToScreen(hwnd, &p); ScreenToClient(ide->m_hwndMain, &p);
+            RECT panel{}; GetWindowRect(ide->m_hwndPowerShellPanel, &panel);
+            POINT top{panel.left, panel.top}; ScreenToClient(ide->m_hwndMain, &top);
+            ide->m_powerShellPanelHeight = (std::max)(120, startHeight + static_cast<int>(top.y - p.y));
+            ide->layoutPowerShellPanel(); return 0;
+        }
+        break;
+    case WM_LBUTTONUP:
+        if (dragging) { dragging = false; ReleaseCapture(); return 0; }
+        break;
+    case WM_NCDESTROY:
+        RemoveProp(hwnd, "IDE_PTR"); RemoveProp(hwnd, "OLDPROC"); break;
+    }
+    return oldProc ? CallWindowProc(oldProc, hwnd, uMsg, wParam, lParam) : DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
 
 LRESULT CALLBACK Win32IDE::PowerShellInputProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {

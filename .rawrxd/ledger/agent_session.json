@@ -2,7 +2,7 @@
   "acceptance": {
     "agent_turns": 1,
     "build_passed": false,
-    "crash_free_exit": false,
+    "crash_free_exit": true,
     "final_ledger_present": true,
     "source_edit_performed": false,
     "tests_passed": false,
@@ -16,12 +16,17 @@
   "commits": [],
   "conversation": [
     {
-      "content": "2+2",
+      "content": "\\ Reply with exactly: RAWR_CLEAN_BUILD_OK\\",
       "role": "user",
-      "timestamp": 1792216547
+      "timestamp": 1792827590
+    },
+    {
+      "content": "RAWR_CLEAN_BUILD_OK",
+      "role": "assistant",
+      "timestamp": 1792827598
     }
   ],
-  "driver_exit_code": -1,
+  "driver_exit_code": 0,
   "failure_reasons": [],
   "files_modified": [],
   "final_answer": {
@@ -32,14 +37,14 @@
     "valid": false,
     "validation_error": ""
   },
-  "final_verdict": "",
-  "git_branch": "local-30b-backend",
-  "git_revision": "42652d304188f775ee7aac306930f944b6acacc6",
-  "model_identity": "unknown",
+  "final_verdict": "one-shot task completed",
+  "git_branch": "preservation/source-baseline-20261021",
+  "git_revision": "bf2be64dbf6268db9cd7e9ade2ba65a79c14b999",
+  "model_identity": "auto/llama3.2:3b",
   "schema": "RAWRXD_AGENT_LEDGER/1.0",
-  "session_start": 1792216547,
+  "session_start": 1792827589,
   "task_id": "",
-  "termination_reason": "running",
+  "termination_reason": "model_completed",
   "tests_executed": [],
   "tool_calls": [],
   "workspace_root": "F:\\rawrxd"

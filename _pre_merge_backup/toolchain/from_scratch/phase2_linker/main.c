@@ -25,6 +25,9 @@
 #include "coff_reader.h"
 #include "pe_writer.h"
 #include "section_merge.h"
+#include "import_gen.h"
+#include "reloc_gen.h"
+#include "export_gen.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +35,8 @@
 
 /* External: relocation resolver */
 extern int reloc_resolve_all(merge_context_t *ctx, coff_file_t **files,
-                             int num_files, uint64_t image_base);
+                             int num_files, uint64_t image_base,
+                             reloc_table_t *relocs);
 
 /* External: entry stub data */
 extern uint8_t entry_stub_code[];
@@ -137,6 +141,10 @@ int main(int argc, char **argv) {
   uint64_t heap_reserve = 0x100000;
   int verbose = 0;
   int write_map = 0;
+  int deterministic = 0;
+  int make_dll = 0;
+  const char* export_name = NULL;
+  const char* dll_out = NULL;
 
   int num_objs = 0;
   coff_file_t **objs = NULL;
@@ -159,6 +167,14 @@ int main(int argc, char **argv) {
       heap_reserve = strtoull(argv[++i], NULL, 0);
     } else if (strcmp(argv[i], "-map") == 0) {
       write_map = 1;
+    } else if (strcmp(argv[i], "-dll") == 0 || strcmp(argv[i], "--shared") == 0) {
+      make_dll = 1;
+    } else if (strcmp(argv[i], "-deterministic") == 0 ||
+               strcmp(argv[i], "--deterministic") == 0 ||
+               strcmp(argv[i], "-reproducible") == 0) {
+      deterministic = 1;
+    } else if (strcmp(argv[i], "-export") == 0 && i + 1 < argc) {
+      export_name = argv[++i];
     } else if (argv[i][0] == '-') {
       fprintf(stderr, "rawrxd_link: unknown option '%s'\n", argv[i]);
       return 1;
@@ -195,10 +211,28 @@ int main(int argc, char **argv) {
 
   fprintf(stderr, "[linker] phase 1 complete: %d object file(s) loaded\n", num_objs);
 
+  /*==== Phase 1.5: Scan for imports ====*/
+  import_table_t *imports = import_table_new();
+  if (!imports) {
+    fprintf(stderr, "rawrxd_link: out of memory\n");
+    for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
+    free(objs);
+    return 1;
+  }
+  import_scan(imports, objs, num_objs);
+  if (verbose && imports->num_dlls > 0) {
+    fprintf(stderr, "[linker] phase 1.5 complete: %d import DLL(s), %d symbol(s)\n",
+            imports->num_dlls, imports->num_symbols);
+  }
+
   /*==== Phase 2: Merge sections ====*/
-  merge_context_t *ctx = section_merge_context(objs, num_objs);
+  /* The .idata section is created inside the merge so that its RVA is
+   * final before the import structures are laid out. */
+  merge_context_t *ctx = section_merge_context_ex(objs, num_objs,
+                                                   imports->num_dlls > 0, 1, make_dll);
   if (!ctx) {
     fprintf(stderr, "rawrxd_link: section merge failed\n");
+    import_table_free(imports);
     for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
     free(objs);
     return 1;
@@ -208,9 +242,116 @@ int main(int argc, char **argv) {
   fprintf(stderr, "[linker] phase 2 complete: %d merged section(s), next RVA=0x%X\n",
           ctx->num_sections, ctx->next_rva);
 
+  /*==== Phase 2.5: Lay out the import table ====*/
+  if (imports->num_dlls > 0) {
+    merged_section_t *text = merged_section_find(ctx->head, ".text");
+    merged_section_t *idata = merged_section_find(ctx->head, ".idata");
+    if (!text || !idata) {
+      fprintf(stderr, "rawrxd_link: internal error: missing .text or .idata section\n");
+      merge_context_free(ctx);
+      import_table_free(imports);
+      for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
+      free(objs);
+      return 1;
+    }
+    if (import_layout(imports, ctx, text, idata) != 0) {
+      fprintf(stderr, "rawrxd_link: import table generation failed\n");
+      merge_context_free(ctx);
+      import_table_free(imports);
+      for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
+      free(objs);
+      return 1;
+    }
+    if (verbose) import_table_dump(imports, stderr);
+    fprintf(stderr, "[linker] phase 2.5 complete: %d DLL(s), %d symbol(s), %d thunk(s)\n",
+            imports->num_dlls, imports->num_symbols, imports->num_thunks);
+  }
+
+  /*==== Phase 2.7: Collect the exported symbols ====*/
+  export_table_t *exports = NULL;
+  uint32_t export_rva = 0, export_size = 0;
+
+  if (make_dll) {
+    exports = export_table_new();
+    if (!exports) {
+      fprintf(stderr, "rawrxd_link: out of memory\n");
+      merge_context_free(ctx);
+      import_table_free(imports);
+      for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
+      free(objs);
+      return 1;
+    }
+    /* The DLL name is what consumers see in the export directory. */
+    {
+      const char* base = strrchr(out_path, '/');
+      if (!base) base = strrchr(out_path, '\\');
+      strncpy(exports->dll_name, base ? base + 1 : out_path,
+              sizeof(exports->dll_name) - 1);
+      exports->dll_name[sizeof(exports->dll_name) - 1] = '\0';
+    }
+
+    /* Every defined external symbol is exported. A symbol that is only
+     * referenced (undefined) belongs to an import, not to this module's
+     * export table. */
+    for (uint32_t g = 0; g < ctx->num_global_symbols; g++) {
+      coff_symbol_t* sym = &ctx->global_symbols[g];
+      if (!sym->name[0]) continue;
+      if (sym->storage_class != SYM_CLASS_EXTERNAL) continue;
+      if (sym->section_num <= 0) continue;      /* undefined or absolute */
+      if (strncmp(sym->name, "__imp_", 6) == 0) continue;
+      if (sym->name[0] == '_' && sym->name[1] == '_') continue;  /* runtime */
+      export_add(exports, sym->name, sym->resolved_rva);
+    }
+
+    merged_section_t* edata = merged_section_find(ctx->head, ".edata");
+    if (edata && exports->num_entries > 0) {
+      if (export_build(exports, edata) == 0) {
+        export_rva = exports->data_rva;
+        export_size = (uint32_t)exports->data_len;
+        if (verbose) export_table_dump(exports, stderr);
+        fprintf(stderr, "[linker] phase 2.7 complete: %d export(s)\n",
+                exports->num_entries);
+      }
+    } else if (edata) {
+      /* A DLL with no exports has no export table, so the section is
+       * removed rather than left empty. */
+      section_merge_remove(ctx, ".edata");
+    }
+  }
+
   /*==== Phase 3: Resolve relocations ====*/
-  int reloc_errors = reloc_resolve_all(ctx, objs, num_objs, image_base);
+  reloc_table_t *relocs = reloc_table_new();
+  int reloc_errors = reloc_resolve_all(ctx, objs, num_objs, image_base, relocs);
   fprintf(stderr, "[linker] phase 3 complete: relocation errors=%d\n", reloc_errors);
+
+  if (reloc_errors > 0) {
+    fprintf(stderr, "rawrxd_link: %d relocation error(s); refusing to emit an image\n",
+            reloc_errors);
+    reloc_table_free(relocs);
+    merge_context_free(ctx);
+    import_table_free(imports);
+    for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
+    free(objs);
+    return 1;
+  }
+
+  /*==== Phase 3.5: Build the base relocation table ====*/
+  uint32_t reloc_rva = 0, reloc_size = 0;
+  merged_section_t *reloc_sec = merged_section_find(ctx->head, ".reloc");
+  if (reloc_sec && relocs && relocs->num_sites > 0) {
+    if (reloc_build(relocs, reloc_sec, &reloc_rva, &reloc_size) == 0) {
+      fprintf(stderr, "[linker] phase 3.5 complete: %d base relocation(s), %u bytes\n",
+              relocs->num_sites, reloc_size);
+    }
+  } else if (reloc_sec) {
+    /* No absolute addresses were emitted, so the image is not relocatable.
+     * Advertising DYNAMIC_BASE without a relocation table would be a lie
+     * that the loader would have to work around, and a section that claims
+     * initialized data but has no raw data is not a valid PE section. */
+    reloc_rva = 0;
+    reloc_size = 0;
+    section_merge_remove(ctx, ".reloc");
+  }
 
   /*==== Phase 5: Find/inject entry point ====*/
   uint32_t entry_rva = find_entry_rva(ctx, entry_name);
@@ -219,6 +360,8 @@ int main(int argc, char **argv) {
   pe_builder_t *pb = pe_builder_new(0x8664);
   if (!pb) {
     merge_context_free(ctx);
+    import_table_free(imports);
+    reloc_table_free(relocs);
     for (int j = 0; j < num_objs; j++) coff_free(objs[j]);
     free(objs);
     return 1;
@@ -227,13 +370,45 @@ int main(int argc, char **argv) {
   pe_builder_set_entry(pb, entry_rva);
   pe_builder_set_image_base(pb, image_base);
   pe_builder_set_subsystem(pb, subsystem);
-  pe_builder_set_stack(pb, stack_reserve, stack_reserve / 16);
-  pe_builder_set_heap(pb, heap_reserve, heap_reserve / 16);
+  /* Commit sizes are the standard 4 KiB, not a fraction of the reserve. */
+  pe_builder_set_stack(pb, stack_reserve, 0x1000);
+  pe_builder_set_heap(pb, heap_reserve, 0x1000);
   pe_builder_from_merge(pb, ctx);
+  if (deterministic) {
+    /* A reproducible build must not embed the wall-clock time. */
+    pe_builder_set_deterministic(pb, 1);
+    pe_builder_set_timestamp(pb, 0);
+  }
+
+  /* Data directories. Every RVA here is image-relative. */
+  if (imports->num_dlls > 0) {
+    pe_builder_set_import_dir(pb, imports->idata_rva, imports->idata_size);
+    /* The IAT directory spans the address tables of every imported DLL. */
+    uint32_t iat_start = 0xFFFFFFFFu, iat_end = 0;
+    for (int d = 0; d < imports->num_dlls; d++) {
+      uint32_t start = imports->dlls[d].iat_rva;
+      uint32_t end = start + (uint32_t)(imports->dlls[d].num_symbols + 1) * 8;
+      if (start < iat_start) iat_start = start;
+      if (end > iat_end) iat_end = end;
+    }
+    if (iat_start != 0xFFFFFFFFu) {
+      pe_builder_set_iat_dir(pb, iat_start, iat_end - iat_start);
+    }
+  }
+  if (reloc_rva) {
+    pe_builder_set_reloc_dir(pb, reloc_rva, reloc_size);
+  }
+  if (export_rva) {
+    pe_builder_set_export_dir(pb, export_rva, export_size);
+  }
+  if (make_dll) {
+    pe_builder_set_dll(pb, 1);
+  }
 
   if (verbose) pe_builder_dump(pb, stderr);
 
   int ret = pe_builder_write(pb, out_path);
+  if (exports) export_table_free(exports);
   if (ret == 0) {
     fprintf(stderr, "[linker] phase 4 complete: %s written successfully\n", out_path);
   } else {
