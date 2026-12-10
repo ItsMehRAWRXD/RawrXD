@@ -15,10 +15,24 @@ on:
   workflow_dispatch:
 jobs:
   native-ide:
-    runs-on: windows-latest
+    # Pin a fixed, verified runner image instead of relying on windows-latest
+    # while the configure step requires a specific Visual Studio generator.
+    # windows-2022 ships Visual Studio 17 2022, so the "Visual Studio 17 2022"
+    # generator below is guaranteed to be present.
+    runs-on: windows-2022
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Toolchain inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cmake --version
+          cmake -G
+          where.exe cl
+          where.exe msbuild
+          Write-Output 'toolchain inventory complete'
+          exit 0
       - name: Configure native IDE without Qt or downloads
         shell: pwsh
         run: |

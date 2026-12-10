@@ -1,0 +1,71 @@
+{
+    "source":  "reap_closure_forward_t1.log",
+    "note":  "AppendKV trace events occur every 2 layers (11 events / 22 layers); per_layer derived as event/2",
+    "appendkv_event_count":  11,
+    "total_run_ms":  706562,
+    "mean_ms_per_event":  64232.9,
+    "mean_ms_per_layer":  32116.4,
+    "baseline_70_4s_speedup_x":  2.192,
+    "layer_timings":  [
+                          {
+                              "layer":  1,
+                              "stage":  "forward",
+                              "duration_ms":  64969,
+                              "duration_s":  64.969
+                          },
+                          {
+                              "layer":  2,
+                              "stage":  "forward",
+                              "duration_ms":  61921,
+                              "duration_s":  61.921
+                          },
+                          {
+                              "layer":  3,
+                              "stage":  "forward",
+                              "duration_ms":  82531,
+                              "duration_s":  82.531
+                          },
+                          {
+                              "layer":  4,
+                              "stage":  "forward",
+                              "duration_ms":  83746,
+                              "duration_s":  83.746
+                          },
+                          {
+                              "layer":  5,
+                              "stage":  "forward",
+                              "duration_ms":  61708,
+                              "duration_s":  61.708
+                          },
+                          {
+                              "layer":  6,
+                              "stage":  "forward",
+                              "duration_ms":  84793,
+                              "duration_s":  84.793
+                          },
+                          {
+                              "layer":  7,
+                              "stage":  "forward",
+                              "duration_ms":  83200,
+                              "duration_s":  83.2
+                          },
+                          {
+                              "layer":  8,
+                              "stage":  "forward",
+                              "duration_ms":  61370,
+                              "duration_s":  61.37
+                          },
+                          {
+                              "layer":  9,
+                              "stage":  "forward",
+                              "duration_ms":  61099,
+                              "duration_s":  61.099
+                          },
+                          {
+                              "layer":  10,
+                              "stage":  "forward",
+                              "duration_ms":  61225,
+                              "duration_s":  61.225
+                          }
+                      ]
+}

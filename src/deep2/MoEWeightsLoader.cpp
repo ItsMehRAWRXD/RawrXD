@@ -4,6 +4,8 @@
 // ============================================================================
 
 #include "MoEWeightsLoader.hpp"
+#include "deep2/vwa/VwaPhysical.hpp"
+#include "deep2/ElasticResidencyManager.hpp"
 #include <cstdio>
 #include <cstring>
 #include <chrono>
@@ -222,6 +224,12 @@ void MoEWeightsLoader::CloseFile() {
 
 bool MoEWeightsLoader::ReadAt(uint64_t offset, void* buffer, size_t size) {
     if (!buffer || size == 0) return false;
+    if (physicalBackend_) {
+        // ROM/package mode uses the same absolute single-shard address space
+        // recorded by the GGUF tensor directory. No direct file fallback is
+        // permitted once the canonical backend is bound.
+        return physicalBackend_->Read(0, offset, static_cast<uint64_t>(size), buffer);
+    }
     if (packageMode_) {
         std::string error;
         return packageReader_ && packageReader_->readLogicalRange(
@@ -273,6 +281,49 @@ bool MoEWeightsLoader::ReadAt(uint64_t offset, void* buffer, size_t size) {
     ssize_t n = read(fileHandle_, buffer, size);
     return n == (ssize_t)size;
 #endif
+}
+
+bool MoEWeightsLoader::ReadProjectionRange(const ExpertProjectionInfo& info,
+                                            int expertIndex,
+                                            uint64_t relativeOffset,
+                                            void* buffer, size_t size) {
+    if (!buffer || size == 0 || relativeOffset > info.bytesPerExpert ||
+        size > info.bytesPerExpert - relativeOffset)
+        return false;
+    if (residencyManager_) {
+        ElasticResidencyManager::RangeRequest request;
+        request.tensorName = info.tensorName;
+        request.byteOffset = static_cast<uint64_t>(expertIndex) *
+                             static_cast<uint64_t>(info.bytesPerExpert) + relativeOffset;
+        request.byteLength = size;
+        request.alignment = 4096;
+        ElasticResidencyManager::RangeHandle lease;
+        const auto status = residencyManager_->AcquireRange(request, lease);
+        if (status != ElasticResidencyManager::AcquireStatus::Ready ||
+            !lease.cpuPtr || lease.byteLength < size) {
+            std::fprintf(stderr,
+                         "[MOE_RANGE_FAIL] tensor=%s expert=%d offset=%llu bytes=%zu status=%d lease=%llu\n",
+                         info.tensorName.c_str(), expertIndex,
+                         static_cast<unsigned long long>(request.byteOffset), size,
+                         static_cast<int>(status),
+                         static_cast<unsigned long long>(lease.leaseId));
+            return false;
+        }
+        std::memcpy(buffer, lease.cpuPtr, size);
+        const bool released = residencyManager_->ReleaseRange(lease.leaseId);
+        if (released) {
+            std::fprintf(stderr,
+                         "[MOE_RANGE] tensor=%s expert=%d offset=%llu bytes=%zu lease=%llu\n",
+                         info.tensorName.c_str(), expertIndex,
+                         static_cast<unsigned long long>(request.byteOffset), size,
+                         static_cast<unsigned long long>(lease.leaseId));
+        }
+        return released;
+    }
+    return ReadAt(info.fileOffset +
+                  (static_cast<uint64_t>(expertIndex) *
+                   static_cast<uint64_t>(info.bytesPerExpert)) + relativeOffset,
+                  buffer, size);
 }
 
 size_t GGMLTypeBlockSizeStatic(GGMLType type) {
@@ -752,22 +803,19 @@ const void* MoEWeightsLoader::LoadExpertInternal(int layer, int expert) {
     
     // Read gate (if present)
     if (gateInfo && ok) {
-        ok = ReadAt(gateInfo->fileOffset + gateExpertOffset,
-                     buffer, gateInfo->bytesPerExpert);
+        ok = ReadProjectionRange(*gateInfo, expert, 0, buffer, gateInfo->bytesPerExpert);
         offset += gateInfo->bytesPerExpert;
     }
     // Read up
     if (ok) {
-        ok = ReadAt(upInfo->fileOffset + upExpertOffset,
-                    (uint8_t*)buffer + offset,
-                    upInfo->bytesPerExpert);
+        ok = ReadProjectionRange(*upInfo, expert, 0, (uint8_t*)buffer + offset,
+                                 upInfo->bytesPerExpert);
         offset += upInfo->bytesPerExpert;
     }
     // Read down
     if (ok) {
-        ok = ReadAt(downInfo->fileOffset + downExpertOffset,
-                    (uint8_t*)buffer + offset,
-                    downInfo->bytesPerExpert);
+        ok = ReadProjectionRange(*downInfo, expert, 0, (uint8_t*)buffer + offset,
+                                 downInfo->bytesPerExpert);
     }
     
     if (!ok) {

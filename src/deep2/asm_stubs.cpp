@@ -59,7 +59,10 @@ void silu_activation_avx512(const float* input, float* output, size_t dim) {
 // ============================================================================
 void Dequant_Q4_0_AVX2(const uint8_t* weights, const float* input, float* output,
                        size_t outDim, size_t inDim) {
-    (void)input; // GEMV uses weights directly; this is a dequant stub
+    if ((!weights && outDim && inDim) || (!input && inDim) || (!output && outDim) ||
+        inDim == 0 || (inDim % 32) != 0) {
+        return;
+    }
     const size_t blockSize = 32;
     const size_t numBlocks = inDim / blockSize;
     
@@ -67,7 +70,8 @@ void Dequant_Q4_0_AVX2(const uint8_t* weights, const float* input, float* output
         float sum = 0.0f;
         for (size_t b = 0; b < numBlocks; ++b) {
             size_t blockOffset = o * numBlocks * 20 + b * 20; // 20 = 4 scale + 16 quants
-            float scale = *reinterpret_cast<const float*>(weights + blockOffset);
+            float scale = 0.0f;
+            std::memcpy(&scale, weights + blockOffset, sizeof(scale));
             const uint8_t* quants = weights + blockOffset + 4;
             
             for (size_t i = 0; i < blockSize; ++i) {

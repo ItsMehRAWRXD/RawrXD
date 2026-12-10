@@ -540,7 +540,24 @@ bool Deep2Engine::commitFitPlan(const rawrxd::ModelFitPlan& plan) {
     // Single-GPU: reset the multi-GPU layer plan so the all-layers contiguous
     // range path is used (no cross-device handoff, no host bounce). Assigning a
     // default-constructed plan matches how enableVulkan() itself resets it.
-    if (plan.devices.size() <= 1 && multiGpuLayerPlan_.active) {
+    // An explicit dual-device request is authoritative even when the memory
+    // fit estimator describes the model as a single-device fit.  enableVulkan
+    // may already have opened and partitioned two devices before the model
+    // fit is committed (this is required for provider-backed/REAPSELF models
+    // whose payload is not resident during fitting).  Clearing that plan here
+    // silently leaves two live devices with no layer owner and routes the
+    // forward path back through the primary slot.
+    const char* gpuPolicy = std::getenv("RAWRXD_GPU_POLICY");
+    const bool explicitDual =
+        (gpuPolicy && (_stricmp(gpuPolicy, "DUAL") == 0 ||
+                       _stricmp(gpuPolicy, "MULTI") == 0 ||
+                       _stricmp(gpuPolicy, "DUAL_LANE") == 0)) ||
+        (std::getenv("DEEP2_DUALSTICK_ARM") &&
+         std::getenv("DEEP2_DUALSTICK_ARM")[0] == '1') ||
+        (std::getenv("DEEP2_FORCE_MULTI_GPU") &&
+         std::getenv("DEEP2_FORCE_MULTI_GPU")[0] == '1');
+    if (plan.devices.size() <= 1 && multiGpuLayerPlan_.active &&
+        !(explicitDual && multiGpuLayerPlan_.gpuSlotCount >= 2)) {
         multiGpuLayerPlan_ = MultiGpuLayerPlan{};
     }
 
@@ -720,7 +737,9 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     const size_t H = config.hiddenDim;
     const size_t B = batch.batch;
 
-    if (!lw.attnNorm.data || !lw.ffnNorm.data) return false;
+    // WHA/REAPSELF tensors may have null payload pointers until their ranges
+    // are acquired. Use the same logical-backing contract as LinearW.
+    if (!lw.attnNorm.hasLogicalBacking() || !lw.ffnNorm.hasLogicalBacking()) return false;
 
     // ---- attention norm (per row) ----
     static thread_local std::vector<float> normed;
@@ -737,8 +756,9 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     const size_t kvDim = numKVHeads * headDim;
     if (!numHeads || !numKVHeads || !headDim) return false;
     if (numHeads * headDim != H) return false;
-    if (!lw.wq.data || !lw.wk.data || !lw.wv.data) return false;
-    if (!lw.wo.data && !lw.attnO.data) return false;
+    if (!lw.wq.hasLogicalBacking() || !lw.wk.hasLogicalBacking() ||
+        !lw.wv.hasLogicalBacking()) return false;
+    if (!lw.wo.hasLogicalBacking() && !lw.attnO.hasLogicalBacking()) return false;
 
     static thread_local std::vector<float> qAll, kAll, vAll;
     qAll.assign(B * H, 0.0f);
@@ -759,13 +779,13 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     }
 
     // ---- per-head Q/K norms (Qwen3-style, optional) ----
-    if (lw.attnQNorm.data) {
+    if (lw.attnQNorm.hasLogicalBacking()) {
         for (size_t j = 0; j < B; ++j)
             for (size_t h = 0; h < numHeads; ++h)
                 RMSNormW(lw.attnQNorm, &qAll[j * H + h * headDim],
                          &qAll[j * H + h * headDim], headDim, modelWeights.normEps);
     }
-    if (lw.attnKNorm.data) {
+    if (lw.attnKNorm.hasLogicalBacking()) {
         for (size_t j = 0; j < B; ++j)
             for (size_t h = 0; h < numKVHeads; ++h)
                 RMSNormW(lw.attnKNorm, &kAll[j * kvDim + h * headDim],
@@ -869,7 +889,7 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
         if (!H11TraceBatchVector("attention", layer, j, attn.row(j), H)) return false;
 
     // ---- output projection + attention residual ----
-    const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
+    const WeightTensor& wo = lw.wo.hasLogicalBacking() ? lw.wo : lw.attnO;
     static thread_local std::vector<float> proj;
     proj.assign(B * H, 0.0f);
     for (size_t j = 0; j < B; ++j)
@@ -929,7 +949,7 @@ size_t Deep2Engine::prefillSerial(const int* promptTokens, size_t promptLen,
         float* h = hiddenStates + t * config.hiddenDim;
         if (!embedToken(promptTokens[t], h)) break;
         if (!forwardTokenAllLayers(h, t + 1)) break;
-        if (modelWeights.finalNorm.data)
+        if (modelWeights.finalNorm.hasLogicalBacking())
             RMSNormW(modelWeights.finalNorm, h, h, config.hiddenDim, modelWeights.normEps);
         // Publish the same post-normalization hidden state that the serial
         // leg actually used.  The old implementation accepted hiddenOut but
@@ -993,7 +1013,7 @@ size_t Deep2Engine::prefillBatched(const int* promptTokens, size_t promptLen,
         for (size_t j = 0; j < n; ++j) {
             float* h = hiddenStates + (base + j) * H;
             std::memcpy(h, batch.row(j), H * sizeof(float));
-            if (modelWeights.finalNorm.data)
+            if (modelWeights.finalNorm.hasLogicalBacking())
                 RMSNormW(modelWeights.finalNorm, h, h, H, modelWeights.normEps);
             // Publish the same normalized state to the caller-owned output
             // buffer used by the parity gate and generation path.

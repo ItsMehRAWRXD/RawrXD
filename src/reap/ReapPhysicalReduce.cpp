@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <sstream>
 #include <vector>
+#include <limits>
 
 namespace RawrXD::Reap {
 namespace {
@@ -22,6 +23,18 @@ enum class TensorClass : uint8_t {
     RoutedExps,
     Keep
 };
+
+bool checkedAdd(uint64_t a, uint64_t b, uint64_t& out) {
+    if (b > std::numeric_limits<uint64_t>::max() - a) return false;
+    out = a + b;
+    return true;
+}
+
+bool checkedMul(uint64_t a, uint64_t b, uint64_t& out) {
+    if (a != 0 && b > std::numeric_limits<uint64_t>::max() / a) return false;
+    out = a * b;
+    return true;
+}
 
 TensorClass classifyTensor(const std::string& name) {
     if (name.find("ffn_gate_exps") != std::string::npos ||
@@ -86,11 +99,11 @@ bool BuildPhysicalReducePlan(const RuntimePlan& runtime,
     if (!listShardPaths(fs::path(runtime.actual.model), shards, error))
         return false;
 
-    /* F-tree GGUFLoadOptions is global (::), not Deep2::. loadTensors=true
-       with mmap=true enumerates TensorInfo.size without heap-copying payloads
-       (F's loadTensors=false clears tensors and would zero the inventory). */
+    /* F-tree GGUFLoadOptions is global (::), not Deep2::. Inventory must not
+       map the model payload: tensor descriptors are sufficient for the
+       physical plan and the canonical ROM backend owns demand reads later. */
     ::GGUFLoadOptions options{};
-    options.mmap = true;
+    options.mmap = false;
     options.loadTensors = true;
     options.verbose = false;
 
@@ -104,7 +117,11 @@ bool BuildPhysicalReducePlan(const RuntimePlan& runtime,
 
     for (const auto& shard : shards) {
         std::error_code ec;
-        disk += static_cast<uint64_t>(fs::file_size(shard, ec));
+        const uint64_t shardBytes = static_cast<uint64_t>(fs::file_size(shard, ec));
+        if (ec || !checkedAdd(disk, shardBytes, disk)) {
+            error = "PHYSICAL_SHARD_SIZE_OVERFLOW";
+            return false;
+        }
     }
     /* F GGUFLoader::Load on -00001-of-N opens the full shard set once.
        Loading every shard path would triple-count tensor sizes. */
@@ -124,11 +141,22 @@ bool BuildPhysicalReducePlan(const RuntimePlan& runtime,
             expertCount = result.metadata.numExperts;
         for (const auto& tensor : result.tensors) {
             const uint64_t bytes = static_cast<uint64_t>(tensor.size);
+            if (tensorCount == std::numeric_limits<uint64_t>::max()) {
+                error = "PHYSICAL_TENSOR_COUNT_OVERFLOW";
+                return false;
+            }
             ++tensorCount;
-            if (classifyTensor(tensor.name) == TensorClass::RoutedExps)
-                routed += bytes;
-            else
-                keep += bytes;
+            if (classifyTensor(tensor.name) == TensorClass::RoutedExps) {
+                if (!checkedAdd(routed, bytes, routed)) {
+                    error = "PHYSICAL_ROUTED_BYTES_OVERFLOW";
+                    return false;
+                }
+            } else {
+                if (!checkedAdd(keep, bytes, keep)) {
+                    error = "PHYSICAL_SHARED_BYTES_OVERFLOW";
+                    return false;
+                }
+            }
         }
     }
 
@@ -142,6 +170,10 @@ bool BuildPhysicalReducePlan(const RuntimePlan& runtime,
         : (runtime.actual.layerCount > 1 ? runtime.actual.layerCount - 1 : 1);
 
     const uint64_t E = (std::max)(uint64_t{1}, out.originalExpertCount);
+    if (routed % E != 0) {
+        error = "PHYSICAL_ROUTED_EXPERT_BYTES_NOT_UNIFORM";
+        return false;
+    }
     const uint64_t bytesPerExpertAllLayers = routed / E;
     if (!bytesPerExpertAllLayers) {
         error = "PHYSICAL_ROUTED_EXPERT_BYTES_ZERO";
@@ -171,14 +203,24 @@ bool BuildPhysicalReducePlan(const RuntimePlan& runtime,
     }
 
     out.retainedExpertsPerLayer = retained;
-    out.retainedExpertSlices = retained * out.moeLayerCount;
+    if (!checkedMul(retained, out.moeLayerCount, out.retainedExpertSlices)) {
+        error = "PHYSICAL_RETAINED_SLICES_OVERFLOW";
+        return false;
+    }
     /* Honest scope: keep tensors + retained routed expert slices only. */
-    out.repackedModelBytes = keep + bytesPerExpertAllLayers * retained;
-    out.prunedParameterEstimate =
-        bytesPerExpertAllLayers * (E - retained);
-    out.activeParametersPerToken =
-        out.topK *
-        (bytesPerExpertAllLayers / (std::max)(out.moeLayerCount, uint64_t{1}));
+    uint64_t retainedExpertBytes = 0;
+    if (!checkedMul(bytesPerExpertAllLayers, retained, retainedExpertBytes) ||
+        !checkedAdd(keep, retainedExpertBytes, out.repackedModelBytes) ||
+        !checkedMul(bytesPerExpertAllLayers, E - retained, out.prunedParameterEstimate)) {
+        error = "PHYSICAL_REPACK_BYTES_OVERFLOW";
+        return false;
+    }
+    const uint64_t activePerExpert =
+        bytesPerExpertAllLayers / (std::max)(out.moeLayerCount, uint64_t{1});
+    if (!checkedMul(out.topK, activePerExpert, out.activeParametersPerToken)) {
+        error = "PHYSICAL_ACTIVE_BYTES_OVERFLOW";
+        return false;
+    }
 
     out.enabled = true;
     out.physicalRepresentation = true;
