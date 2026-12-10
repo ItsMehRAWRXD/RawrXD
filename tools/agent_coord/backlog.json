@@ -62,7 +62,7 @@
                       "id":  "branch-reconciliation",
                       "package":  "integration",
                       "title":  "Non-destructive reconciliation of 3195 ahead / 769 behind",
-                      "status":  "OPEN",
+                      "status":  "CLOSED",
                       "deps":  [
 
                                ]
