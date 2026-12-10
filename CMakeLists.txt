@@ -1138,6 +1138,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_loader.cpp
@@ -1167,6 +1168,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_descriptor_stress.cpp" AND
     if(TARGET rawrxd_compression_core)
         target_link_libraries(deep2_descriptor_stress PRIVATE rawrxd_compression_core)
     endif()
+    set_target_properties(deep2_descriptor_stress PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    add_custom_command(TARGET deep2_descriptor_stress POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "${CMAKE_BINARY_DIR}/bin/src/deep2/shaders"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_BINARY_DIR}/src/deep2/shaders/deep2_argmax.spv"
+            "${CMAKE_BINARY_DIR}/bin/src/deep2/shaders/deep2_argmax.spv"
+        VERBATIM
+    )
+    add_test(NAME deep2_descriptor_stress
+        COMMAND deep2_descriptor_stress
+    )
 endif()
 
 # D03-E/F PG02 production greedy LM-head->argmax fixture. Exercises the
