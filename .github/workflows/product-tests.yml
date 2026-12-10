@@ -91,6 +91,21 @@ jobs:
           echo "PATH=$newPath" >> $env:GITHUB_ENV
           echo "CC=cl" >> $env:GITHUB_ENV
           echo "CXX=cl" >> $env:GITHUB_ENV
+
+          # Explicitly set CMAKE_LINKER and CMAKE_AR to MSVC's tools to avoid
+          # CMake picking up ld.exe from llvm-mingw (WinGet MSVCRT package)
+          $clPath = (Get-Command cl.exe -ErrorAction SilentlyContinue).Source
+          if ($clPath) {
+              $msvcBinDir = Split-Path $clPath -Parent
+              $linkerPath = Join-Path $msvcBinDir "link.exe"
+              $libPath = Join-Path $msvcBinDir "lib.exe"
+              echo "CMAKE_LINKER=$linkerPath" >> $env:GITHUB_ENV
+              echo "CMAKE_AR=$libPath" >> $env:GITHUB_ENV
+              Write-Host "CMAKE_LINKER=$linkerPath"
+              Write-Host "CMAKE_AR=$libPath"
+          } else {
+              throw "cl.exe not found after vcvars64.bat"
+          }
           Write-Host "MSVC environment configured from: $vcvars"
 
       - name: Configure product-tests preset
@@ -98,7 +113,7 @@ jobs:
         run: |
           $env:CC = "cl"
           $env:CXX = "cl"
-          cmake --preset product-msvc-tests -DVulkan_ROOT=$env:VULKAN_SDK
+          cmake --preset product-msvc-tests -DVulkan_ROOT=$env:VULKAN_SDK -DCMAKE_LINKER=$env:CMAKE_LINKER -DCMAKE_AR=$env:CMAKE_AR
 
       - name: Build product
         shell: pwsh
