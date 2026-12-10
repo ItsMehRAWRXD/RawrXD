@@ -97,6 +97,10 @@ add_executable(reap_q8k_to_q8_regression tools/reap_q8k_to_q8_regression.cpp)
 target_include_directories(reap_q8k_to_q8_regression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_executable(reap_q8k_to_q4_regression tools/reap_q8k_to_q4_regression.cpp)
 target_include_directories(reap_q8k_to_q4_regression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(reap_f16_guard_regression tools/reap_f16_guard_regression.cpp)
+target_include_directories(reap_f16_guard_regression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(reap_q5k_to_q4_regression tools/reap_q5k_to_q4_regression.cpp)
+target_include_directories(reap_q5k_to_q4_regression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_executable(production_smoke_test
     src/tools/production_smoke_test.cpp
@@ -202,6 +206,8 @@ add_test(NAME REAP_Q6K_To_Q5_0_Regression COMMAND reap_q6k_to_q5_regression)
 add_test(NAME REAP_Q6K_To_Q4_0_Regression COMMAND reap_q6k_to_q4_regression)
 add_test(NAME REAP_Q8K_To_Q8_0_Regression COMMAND reap_q8k_to_q8_regression)
 add_test(NAME REAP_Q8K_To_Q4_0_Regression COMMAND reap_q8k_to_q4_regression)
+add_test(NAME REAP_F16_Guard_Regression COMMAND reap_f16_guard_regression)
+add_test(NAME REAP_Q5K_To_Q4_0_Regression COMMAND reap_q5k_to_q4_regression)
 add_test(NAME Deep2Engine_SmokeTest
     COMMAND Deep2Engine_Benchmark --help
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
