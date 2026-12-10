@@ -1,0 +1,400 @@
+CompareToolOutput|---- Timing analysis ----
+ContextSensitiveHelp|
+CheckerThread|Y
+indexSymbolRecursive|
+testLanguageDetection|============================================================================
+DequantizeQ8_0|Quantization support — K-quant super-blocks (256-element blocks)
+ggml_cpy_f16_f16_sycl|
+configLocker|
+AppearanceSettingsWidget|Two-phase init
+addOptimization|Performance Optimization Widget
+approver|Controlled / Full: mutating tools require explicit approval.
+SetESPBus|Generation worker thread
+deactivateQuery|Then activate the selected model
+outFi|
+rope_multi_sycl|
+get_row_split|
+riscv_compute_fp16_to_fp32|
+EnsureChildJob|ESP event publishing
+SubmitMaterialRangeAsync|DEEP2_HOT_LANE_CONTEXT_001 — thread-co
+getQuantDescriptorTransient|a (partia
+readGgufStr|F16 to F32 conversion
+ggml_compute_forward_norm_f32|ggml_compute_forward_norm
+ggml_cl_glu|
+ggml_vk_guess_split_k|
+onOptimizeCode|Model Router actions
+repack_q4_0_to_q4_0_8_bl|
+WaitTimelineValue|
+ggml_log_internal|
+expandVariable|Debugger Commands
+ValidateHyperconnectionDescriptor|namespace
+SetTaskCompleteCallback|Events
+cmdMention|C54: @-mention / context governor (shared ContextMentionParser).
+vk_tensor_offset|NOLINT
+openViewerWindow|Windows command-line quoting, including quotes and
+sendDidChange|
+testAvailableRefactorings|Check for common refactori
+planQuantKernel|Sharing/distribution intentions
+make_block_q2_Kx8|Delta(scale) and dmin values of the eight Q2_K structures are copied onto the output interleaved structure
+TestSub|
+SxIdx|namespace
+snapshotAgentFileBytes|Profiling
+RunSpecSwiGLUHostBatch|========== Spec ops device ==========
+ggml_hash_size|returns G
+ggml_vec_neg_f16|
+HandleTagsRequest|Inference utilities
+onDiffMerged|
+ApplyPatchToFile|Utility
+RMSNormW|RoPE: apply rotary position embedding
+dma_queue_push|
+EvidenceEmitE2EProductComplete|
+killSubAgent|I4/C1 build output -> Problems (Win32IDE_BuildParser.cpp).
+cmdSemFindImplementations|
+gguf_set_val_u64|
+analysisReady|
+onReasoningModeChanged|
+checkForNestedLoops|
+onSuggestionGenerated|Error recovery slots
+MLA_QaWantFused|
+ggml_backend_sycl_print_sycl_devices|
+TerminalManager|
+ggml_backend_buffer_get_alloc_size|
+ggml_cl_compute_forward|
+SetEventJournal|
+PREFETCHWT1|
+apply_inline_var|MARKER: Inline this variable\");
+GuardTurn|Explicitly revoke an ACK on normal return and exception unwinding.
+MoEEliminate_Reset|Default ON for live K2 — MLA pin owns VRAM; unused MoE stay blanks.
+CallWindowProc|namespace RawrXD::UX
+TensorAccessed|
+unBlock_gguf_q6k|d        @ 208 (ggml_half super-block scale)
+stopAgenticBrowser|Annotation Overlay (Batch 6 C02)
+TestJobCancellation|Increase simulated delay to ensure job is in-flight
+ggml_backend_amx_buffer_type_get_alloc_size|namespace ggml::cpu::amx
+FindProc|
+rawrxd_specverifier_verify|
+ggml_metal_encoder_debug_group_pop|
+hex_dump_dspbuf|
+witness_forward_begin|C API for integration with existing code
+is_identifier_char|
+loadingStage|
+ggml_cann_argsort|
+d2_session_install_binding|
+globalFunction|
+setStateCallback|
+K2LiveCache_Bytes|namespace Deep2
+DownloadHidden|
+hvx_copy_fp16_aa|copy n fp16 elements : source and destination are aligned to HVX Vector (128)
+actionDelete|Context menu actions
+ggml_metal_pipeline_set_nr1|
+ggml_get_op_params_f32|
+aclnn_sub|
+minimapHitTest|Syntax Highlighting (Tree-sitter based)
+displayMessage|Production features: Enhanced UI integration
+handleESPEvent|
+OutInt|
+validateGeneratedCode|Internal helpers
+JS_ToInt32|
+planningCancelled|
+onEditorTextChanged|Basic Editor Slots
+dequantize_mul_mat_vec_q4_k|
+handleStartDebug|===============
+ApplyManifestToSandbox|
+executeAnnotationAction|
+handleSetExceptionBreakpoints|
+updateSystemHealth|Built-in recovery methods
+showCodeActions|
+GenerateSyntheticKVCache|Simulate KV cache data
+configureModelSelectorCombo|posted finishDocTabs/finishSession handlers run. Gate layout until armed.
+hvx_vec_neg_fp16|abs by clearing the fp32 sign bit
+op_activations|
+ggml_backend_rpc_buffer_init_tensor|CUDA backend on the server pads everything to 512 due to CUDA limitations.
+ropeNeoX|K2MLA_PathB_Attn.cpp — Everything: device Q→pack→attn; host KV = oracle
+test_phase3_predictive_scheduling|1ms predicted
+AddRef|
+ggml_sycl_init|
+readProcessOutput|Parse agentic loop output for tool calls
+Test_ArithmeticWithTrace|Build bytecode: v0 =
+F32|
+onScanCode|
+cleanup|
+renderSingleWaveLayer|High refresh rate support
+showPeekReferences|Peek Overlay — Definition/References Overlay (Win32IDE_PeekOverlay.cpp)
+LivePath_RecordPinball|Higher residual → more bo
+ggml_zdnn_free|
+applySelectedRenames|Hover Tooltips
+calculateSecurity|Learning and adaptation
+suggestionComplete|Command executi
+securitySettingsChanged|
+saveRecentFiles|panel.height / visible / tab — product ide_session.json (P08)
+shouldUseCloudExecution|Intelligent routing
+CompressData|GGUF Alignment Helpers (tensor data section is 32-byte aligned per spec)
+endpointSwitchRequested|
+RecoverDeviceIfOptIn|D03-E: true once the nat
+d2_pd_step|
+verifyEquivalence|
+ggml_compute_forward_rms_norm_back|
+ComputePidDelta|Use GPU boost step the same as CPU for now
+ggml_backend_metal_buffer_private_cpy_tensor|
+ModulePanelProc|File Explorer Sidebar
+MatVec|namespace
+sendHTTPRequest|Request building
+ggml_cpy_f32_q5_0_sycl|
+onChatMessage|Production features: Enhanced UI integration
+testFlowPlanGenerateEditAndTestExecution|
+access|Constants
+ggml_backend_sycl_guid|
+copy_tensor|
+showAuditDashboard|Static Analysis command IDs
+findProjectRoot|
+QueryPerformanceFrequency|
+execute_all|
+unpack_q4|======== Q4x4x2 ====================
+UnhandledFilter|
+onGenerateButtonClicked|Button clicks
+ggml_mem_ranges_reset|- new dst range overlaps with any existing
+onSystemHealthUpdated|Performance monitoring slots
+executeOnCloud|Cloud-specific execution (from cpp)
+Fused_NoteDroppedPrefetch|namespace Deep2
+registerDocumentSymbolProvider|
+testActivityBar|Sidebar is created in onCreate, should exist
+hvx_vec_recip_xp1_O3_unsigned|input is 0..0xffff representing 0.0  .. 1.0
+dequant_q8_0|
+build_result|
+correctionSucceeded|
+callStackDialogProc|Rich edit for stack trace display
+CleanupApplication|Ignore errors in directory iteration
+js_window_createOutputChannel|
+setInstanceCountForModel|Serialization (for REPL/AP
+is_emitter_available|Capability flag (default off) to allow PE emission in locked-down environments
+t15DeterministicRequested|============================================================================
+buildPeekItemsFromLspLocations|
+execute_single_test|
+dispatch_ggml_sycl_op_unary|
+onCostLimitChanged|Model preferences
+op_reuse_src1|scan the graph and figure ou
+ggml_vec_dot_q3_K_q8_K_generic|
+onThroughputUpdated|
+setModelSelectionMode|clamped to [1
+ggml_zdnn_type_mapping|
+scale_C|used for QKK format
+ReadExpertSlice|
+onTerminalCommand|
+setQualitySpeedBalanceFromString|When noTokenOrTimeConstraints is true, uses MAX_MODE-style depth without reducing by constraints.
+setWaveFrequency|Chromatic/neon text parameters
+unloadModule|Explicit UTF-8 boundary for text that crosses into JSON/agent APIs.
+importPolicies|---- Persis
+d2rf_muldiv_u64|
+ggml_vk_instance_debug_utils_ext_available|Check for portability enumeration extension for MoltenVK support
+model_load|
+ggml_backend_blas_device_buffer_from_host_ptr|
+hoverReceived|
+ExecuteRoPE|
+JS_SetContextOpaque|
+setCycleAgentCounter|Quality/Speed Balance: Auto | QualityBias | SpeedBias | MAX_MODE
+deriveKeyPBKDF2|===== Encryption Implementation =====
+ggml_cann_mul_mat_id|
+ggml_backend_blas_device_init_backend|
+agentComplete|
+ggml_opt_result_loss|Number of physical batches.
+vmaxvq_f32|
+dataExpired|
+__vsub4|__has_builtin(__builtin_elementwise_sub_sat)
+JS_ExecutePendingJob|
+RequestGhostTextStream|---- Configuration ----
+populateProfilingInfo|Op output size.
+improveCode|Internal
+settings|Save to Qt SettingsManager
+armAgentThoughtTimer|A1 agent panel host (Win32IDE_AgentPanel.cpp).
+__lsx_f16x4_load|F16 LSX
+ggml_backend_cpu_aarch64_score|Apple apparently does not implement SVE yet
+beginForward|
+htp_l2fetch|
+base64Encode|namespace
+sendCopilotMessage|
+TestQuantization|Fill with realistic weights (normal distribution)
+DualStickApplyPinBudgets|namespace
+Q6_V_vor_VV|Peak Err
+cmdLSPDocumentSymbols|
+clearOutput|Document tabs (VS Code style editor tabs)
+ggml_compute_forward_gelu_f32|ggml_compute_forward_gelu
+patchMetadata|before output creation; it must never be silently clamped or rewritten.
+onExit|View menu actions
+RunQwenGdnRecurrence|namespace
+delegate|
+switchPanelTab|create-if-missing 1302/1303/1312/1305
+K2LivePolicy_EstimateLayerBytes|
+d2rf_time_ns_for_bytes|
+ToolExecutor_Initialize|============================================================================
+DeploymentConfig|
+__lzs_f16cx4_store|see: https://github.com/ggml-org/llama.cpp/issues/12846
+PLEStateLength|namespace
+qtype_has_amx_kernels|TODO: fix padding for vnni format
+runAllDemos|
+animateNotificationIn|Drawing
+enableWarmupScheduler|VAL-000 Component: Memory Engine → NVMe Streaming (HostNvme acc
+stopTraining|===== Status & Queries =====
+ggml_cpy_f32_f16_sycl|
+dequantizeQ5KBlock|============================================================================
+ggml_backend_opencl_device_init|Getting a new reference to the backend, increase ref_count
+ggml_vec_geglu_quick_f32|
+StreamChatCompletion|JSON serialization
+handleSpecialCases|
+saveUserTemplate|
+settingsLoaded|/< Global settings
+Test_GatewayStartStop|Different port to avoid conflict
+stress_test|Print results
+formatOutput|Document tabs (VS Code style editor tabs)
+updateBreakpointList|Watch Expression Management
+queueSuggestion|Helper functions
+quantize_row_iq3_s_ref|Dequantization
+K2GpuStreamCopy_OverlapWanted|
+rebuildTextLayout|Wave rendering
+enqueue|Dequeue a ready task (non-blocking)
+registerCompletionItemProvider|Language registration
+ggml_metal_library_get_pipeline_argsort|
+gen_q5_K|
+SyntaxColorTimerProc|
+test_siem_syslog_export|
+DispatchQuantRowsResident|resident-lookup violation (the
+waitPowerShellJob|PowerShell Transcription
+ggml_backend_cann_set_tensor_async|
+aclnn_add|
+ggml_cl_gelu|
+setExternalAgentCoordinator|
+RecordAgentTurn|---- Event recording (each triggers an incremental flush) ----
+SiLU|Quantization support — basic types
+BeginUserTurn|overlapping sessions fail closed
+seq|
+DispatchSiLU|
+RgieCore_Generate|
+RgieCore_Plan|
+GpuTransfer_Snapshot|
+RecordTaskFail|============================================================================
+ggml_backend_hexagon_synchronize|Wait until all pending ops complete
+warning|
+get_alignment|
+getConfigPath|
+dequantize_row_q4_1|Dequantization
+Aperture_Q4_0_BenchmarkDispatched|Test result tracking
+disposeFileSystemWatcher|---- Webview Panels ----
+hvx_vec_dump_fp16_n|
+handleVariables|
+_mm512_mask_blend_ps|computes silu x/(1+exp(-x)) in single precision vector
+ggml_v_expf_m2|workaround for compiler bug (gcc 14.3.0: Error: unrecognized opcode `th.vmv1r.v v2,v4')
+extractSymbolAtLine|Focus window construction
+enableFailover|Failover and retry
+logMessage|Comprehensive Logging System
+setInterval|Stop the timer and join the worker thread
+firstShardFor|
+issueIgnored|
+quickActionTriggered|Remove all message widgets except the stretch
+ggml_mem_ranges_check_dst|
+SetTermination|writ
+MLA_FusedQ4KT_NowUs|returns wall-clock microseconds for the fused-path caller to subtract.
+ggml_compute_forward_conv_3d|
+runHealthCheck|
+quantize_q8k|
+validateConfiguration|MODEL_ROUTER_ADAPTER_H
+Phase2MultiAgentSwarm|
+ggml_vk_ssm_scan|
+appendAgentTranscript|I2 SAST inline diagnostics (Win32IDE_SastBridge.cpp).
+ggml_backend_multi_buffer_clear|
+onInferenceComplete|View Operations
+generateTestCases|Documentation helpers
+ProgressCallback|Header callback for capturing response headers
+model2Selected|Resolve O
+deferMainSize|Tiny clients (minimized restore race) would collapse the dock to ~24px.
+ClearCallStack|namespace RawrXD
+ggml_metal_op_flash_attn_ext_extra_pad|return true if we should use the FA vector kernel for this op
+isValidGGUF|
+js_commands_getCommands|
+gen_q2_K|---------------------------------------------------------------------------
+transformCode|Production features: User feedback mechanism
+Recompute|Composite drift from the current sample; recomputes BrakeState.
+flushDeferredModelDiscoveryIfIdle|
+pe_builder_write|
+ggml_opt_eval|
+ggml_vk_buffer_copy|
+onApplySuggestion|UI interactions
+noteGpuSyncNs|DEEP2_ENGINE_H
+hsl2rgb|HSL to RGB conversion
+projectDir|
+onResetAllClicked|
+ProbeClangd|Returns 0 on C36 path success (init + hover|completion|definition).
+RunTestBeforeApply|
+derivedKey|Simple PBKDF2 implementation (in production, use QPasswordDigestor or OpenSSL)
+ReapPhysicalBankClear|
+setGenerationActive|
+stopServer|Debugger state hooks (called from native debugger engine)
+readDeviceLease|C494: uncertain standalone submissions retain ownership unt
+dequantize_block_sycl|
+EvidenceGetCommittedCount|
+quantize_row_q4_K_ref|
+updateSummaryLabels|Summary labels
+vld1q_s8|
+connectSignals|Top toolbar widgets
+ggml_vec_sigmoid_f32|
+js_window_showErrorMessage|
+readKv_|
+InitializeHardware|Two-phase initialization: call this after QApplication is running
+TestLower|
+skip_whitespace|
+acc_f32|
+ZoneFree|
+collectFeedback|AI Core Component 6: Security and Validation
+ggml_backend_opencl_buffer_type_get_alignment|
+ggml_backend_hexagon_buffer_type_get_max_size|1GB per buffer
+partialRowGemv|VAL-000 Phase 3: Advanced feature control
+ggml_compute_forward_win_part_f32|ggml_compute_forward_win_part
+update|
+test_tensor_decomposition|
+q4kGEMV|144 bytes
+Sovereign_Q3K_GEMV_AVX2_V2|ABI: RCX=blocks, RDX=x, R8=out, R9=nBlocks
+handleChatResponse|Find / Replace floating panel elements
+ggml_metal_op_ssm_scan|
+dmpoll|
+testPublicationFailureRequested|
+parseStreamChunk|==================================================
+MLA_UploadO|
+testEditRejection|
+SetOOMCallback|Statistics
+AttnCacheRangeMismatch|
+onStatusUpdate|Direct access (for advanced use)
+PLEReferenceDecode|
+testFuzzyMatching|Remove snippet
+ensureReusableFusedSubmitObjects|Entropy dispatch telemetry (Step 2: zero-fallback verification)
+ggml_vqtbl1q_u8|NOTE: not tested
+removeProvider|Provider management
+ggml_vec_sigmoid_f16|TODO: optimize performance
+showWarningMessage|
+consume|
+deviceChanged|
+taskReady|Handle plan-level finalization
+commitChangesFromSidebar|Run and Debug View
+ReapPhysicalTopKMismatch|namespace Deep2
+InferenceSettingsDialog|
+EvictLocked|
+TestInitialization|Test 1: Inference engine initialization
+ggml_backend_metal_buffer_type_shared_get_alignment|
+ContainsStopSequence|---- Smart line counting ----
+TestKVCache|Simulate KV cache operations
+ggml_backend_cpu_device_get_memory|
+stopVoiceListening|FileSystem Events / Incremental Indexing (Batch 6 R04)
+MakeErrorResponse|.response still see a distinguishable failure marker.
+appDataDir|Get application data directory for log file
+ggml_hash_contains|visited all hash table entries -> not found
+mul_mat_vec_q3_K_q8_1_sycl|
+countMarkdownTokens|======================================
+InitializeModelData|Worker thread - simulates token generation
+InterpretabilityPanel|Visualization types
+resetBehaviorSteering|temperature <= 0 or topK <= 1 enables deterministic greedy (hard argmax).
+quantChanged|
+replaceAllInEditor|Search helpers
+setCurrentModelPath|Recent models
+metaByArchitecture|
+ggml_backend_hexagon_buffer_clear|we might optimize this later, for now take the slow path (ie get/set_tensor)
+ggml_backend_webgpu_device_init|
+FillSyntheticQ4K|============================================================================
+LogitsSplit_Wanted|
+K2LiveCache_Clear|timed arm borrows retained bytes (SHARD_ATTN → 0) instead of rereading.
