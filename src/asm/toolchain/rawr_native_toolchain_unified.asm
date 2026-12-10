@@ -638,6 +638,8 @@ RawrCoff_BuildMinimalObject proc frame
     .pushreg rsi
     push rdi
     .pushreg rdi
+    push r12
+    .pushreg r12
     .endprolog
 
     test rcx, rcx
@@ -651,14 +653,15 @@ RawrCoff_BuildMinimalObject proc frame
     cmp rax, rdx
     ja @@coff_fail
 
-    mov rdi, rcx
+    mov r12, rcx                ; R12 = preserved COFF buffer base (nonvolatile, survives rep stosb)
+    mov rdi, r12
     mov rsi, r8
 
     xor eax, eax
     mov ecx, 60
-    rep stosb
+    rep stosb                   ; clobbers rcx (->0) and rdi (->base+60); r12 preserves base
 
-    mov rdi, rcx
+    mov rdi, r12                ; rdi = COFF buffer base (r12 preserved it across rep stosb)
     mov word ptr [rdi + 0], IMAGE_FILE_MACHINE_AMD64
     mov word ptr [rdi + 2], 1
     lea eax, [r9d + 60]
@@ -683,6 +686,7 @@ RawrCoff_BuildMinimalObject proc frame
 @@coff_fail:
     xor eax, eax
 @@coff_exit:
+    pop r12
     pop rdi
     pop rsi
     ret
@@ -719,11 +723,12 @@ RawrPe_BuildExe64 proc frame
     mov rdi, rcx
     mov rsi, r8
 
-    push rdi
+    ; Zero-fill dst buffer. rep stosb modifies rdi; restore it after via sub.
     mov rcx, rax
     xor eax, eax
     rep stosb
-    pop rdi
+    lea rax, [rbx + 512]      ; recompute total size (rax was zeroed by xor)
+    sub rdi, rax              ; rdi = output buffer base again
 
     mov word ptr [rdi + 0], 5A4Dh
     mov dword ptr [rdi + 60], 80h
@@ -908,8 +913,8 @@ B288_AssembleAndBuildPe64 PROC FRAME
     .pushreg r14
     push    r15
     .pushreg r15
-    sub     rsp, 40                   ; 32-byte shadow space + 8-byte alignment
-    .allocstack 40
+    sub     rsp, 32                   ; 32-byte shadow space (RSP already 16-aligned after the 7 pushes)
+    .allocstack 32
     .endprolog
 
     mov     r12, rcx                  ; R12 = srcText
@@ -993,7 +998,8 @@ B288_AssembleAndBuildPe64 PROC FRAME
     call    HeapFree
 
 @B288_ret:
-    add     rsp, 40
+    mov     rax, rdi                  ; return PE byte count (rdi=0 on failure, peBytes on success)
+    add     rsp, 32                   ; match prologue sub rsp, 32 / .allocstack 32
     pop     r15
     pop     r14
     pop     r13

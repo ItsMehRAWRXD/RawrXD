@@ -1126,6 +1126,8 @@ bool VulkanCompute::DispatchGemvQ4KBatch4Row(
         vkCmdPushConstants(cmd,q4kQ8PipelineLayout_,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(p),&p);
         vkCmdDispatch(cmd,rows,1,1);
         recordComputeBarrier(cmd);
+        if (!own) return true;            // Q8K fast path borrows fusedCmd_/fusedQuery_;
+                                          // EndFusedLayer owns submission + releaseOneShot teardown.
         if(!endSubmitWait(cmd,query,GpuWorkKind::ModelCompute,0,0,nullptr)) return false;
         return true;
     }
@@ -1789,8 +1791,11 @@ void VulkanCompute::recordInterval(const GpuWorkInterval& interval) {
 }
 
 void VulkanCompute::releaseOneShot(const OneShotHandles& h) noexcept {
-    if (h.cmd) vkFreeCommandBuffers(device_, commandPool_, 1, &h.cmd);
-    if (h.query) vkDestroyQueryPool(device_, h.query, nullptr);
+    // NOTE: endSubmitWait() owns the VkFence it creates internally — destroy it here.
+    // The caller retains ownership of VkCommandBuffer (allocated from commandPool_
+    // via beginCommand) and VkQueryPool (created via beginCommand) and is
+    // responsible for freeing them. Destroying cmd/query here would double-free
+    // with caller-side cleanup, causing 0xC0000409 heap corruption.
     if (h.fence) vkDestroyFence(device_, h.fence, nullptr);
 }
 
@@ -1858,6 +1863,8 @@ bool VulkanCompute::endSubmitWait(
     stage("api_lock_begin");
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     stage("api_lock_end");
+    std::fprintf(stderr, "[ESW_INSTR] stage=after_api_lock cmd=%p device=%p\n", (void*)cmd, (void*)device_);
+    std::fflush(stderr);
     if (!cmd || !device_) { stage("invalid_handles", -1); return false; }
     // D03-F: request-scoped submission/fence accounting. The guard bumps
     // MOE_GPU_SUBMISSIONS on entry and MOE_GPU_FENCE_WAITS on exit only when
@@ -1873,9 +1880,15 @@ bool VulkanCompute::endSubmitWait(
             std::fflush(stderr);
         }
     }
-    const auto discardUnsubmitted = [&] {
-        vkFreeCommandBuffers(device_, commandPool_, 1, &cmd);
-        if (query) vkDestroyQueryPool(device_, query, nullptr);
+    std::fprintf(stderr, "[ESW_INSTR] stage=after_enter_log oneShotBlocked=%d deviceLost=%d\n",
+        OneShotBlocked() ? 1 : 0, DeviceIsLost() ? 1 : 0);
+    std::fflush(stderr);
+    const auto discardUnsubmitted = [&]() noexcept {
+        // Do NOT free cmd/query here — callers own those handles and free them
+        // on both success and error returns from endSubmitWait().
+        // endSubmitWait() only owns the internally-created VkFence, which is
+        // destroyed via releaseOneShot() on success or explicitly below on
+        // each failure path after fence creation.
     };
     // RAWRXD_GUARD_5: once the device has been lost, refuse every further
     // submission so callers fail fast instead of executing on a dead queue.
@@ -1904,6 +1917,9 @@ bool VulkanCompute::endSubmitWait(
     stage("end_command_begin");
     const VkResult endResult = vkEndCommandBuffer(cmd);
     stage("end_command_end", static_cast<int>(endResult));
+    std::fprintf(stderr, "[ESW_INSTR] stage=after_end_command vk=%d cmd=%p\n",
+        static_cast<int>(endResult), (void*)cmd);
+    std::fflush(stderr);
     if (endResult != VK_SUCCESS) {
         std::fprintf(stderr, "[GPU] endSubmitWait stage=end_command vk=%d\n",
                      static_cast<int>(endResult));
@@ -1920,6 +1936,9 @@ bool VulkanCompute::endSubmitWait(
     stage("create_fence_begin");
     const VkResult fenceResult = vkCreateFence(device_, &fi, nullptr, &fence);
     stage("create_fence_end", static_cast<int>(fenceResult));
+    std::fprintf(stderr, "[ESW_INSTR] stage=after_create_fence vk=%d fence=%p\n",
+        static_cast<int>(fenceResult), (void*)fence);
+    std::fflush(stderr);
     if (fenceResult != VK_SUCCESS) {
         std::fprintf(stderr, "[GPU] endSubmitWait stage=create_fence vk=%d\n",
                      static_cast<int>(fenceResult));
@@ -1942,6 +1961,7 @@ bool VulkanCompute::endSubmitWait(
     const uint64_t oneShotTicket =
         oneShot_.Acquire({cmd, query, fence}, deviceGeneration_);
     stage("ownership_end", oneShotTicket ? 0 : -1);
+    std::fprintf(stderr, "[ESW_INSTR] after_acquire ticket=%llu\n", (unsigned long long)oneShotTicket); std::fflush(stderr);
     if (!oneShotTicket) {
         discardUnsubmitted();
         vkDestroyFence(device_, fence, nullptr);
@@ -1978,11 +1998,12 @@ bool VulkanCompute::endSubmitWait(
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
     const uint64_t submitReturnedNs = nowNs();
     stage("queue_submit_end", static_cast<int>(submit));
+    std::fprintf(stderr, "[ESW_INSTR] after_queue_submit submit=%d\n", (int)submit); std::fflush(stderr);
     if (submit != VK_SUCCESS) {
-        // Submission outcome is unresolved. Keep the owned slot intact.
-        std::fprintf(stderr, "[GPU] endSubmitWait stage=queue_submit quarantined vk=%d\n",
-                     static_cast<int>(submit));
-        std::fflush(stderr);
+        // Submission outcome is unresolved. Destroy the internally-created
+        // fence since oneShot_.Complete() / releaseOneShot() will not be
+        // reached on this failure path (no ticket was acquired).
+        vkDestroyFence(device_, fence, nullptr);
         // Track A: record the first FAILED submission (seq is next to be assigned)
         // and dump the ring so the last successful vs first failed is captured.
         D2SubmitRecord(queueSubmitCount_ + 1, (unsigned)kind, bytes, (int)submit, -999);
@@ -2015,6 +2036,7 @@ bool VulkanCompute::endSubmitWait(
     VkResult wait = static_cast<VkResult>(wait_diag.vk_result);
     const uint64_t completeNs = nowNs();
     stage("fence_wait_end", static_cast<int>(wait));
+    std::fprintf(stderr, "[ESW_INSTR] after_fence_wait wait=%d\n", (int)wait); std::fflush(stderr);
     if (wait == VK_TIMEOUT) stage("fence_timeout_pending", static_cast<int>(wait));
     else if (wait == VK_ERROR_DEVICE_LOST) stage("fence_device_lost", static_cast<int>(wait));
     else if (wait != VK_SUCCESS) stage("fence_wait_error", static_cast<int>(wait));
@@ -2090,6 +2112,7 @@ bool VulkanCompute::endSubmitWait(
     const bool reclaimed = oneShot_.Complete(static_cast<int>(wait), oneShotTicket,
         [this](const OneShotHandles& h) noexcept { releaseOneShot(h); });
     stage("retire_end", reclaimed ? 0 : -1);
+    std::fprintf(stderr, "[ESW_INSTR] after_complete reclaimed=%d\n", reclaimed ? 1 : 0); std::fflush(stderr);
     if (!reclaimed) {
         std::fprintf(stderr, "[GPU] endSubmitWait owned quarantine vk=%d\n",
                      static_cast<int>(wait));
@@ -2108,6 +2131,7 @@ bool VulkanCompute::endSubmitWait(
     // cleanup() performs controlled teardown via DrainQuarantined. The caller
     // must not treat a timed-out fence as successful.
     stage("return", wait == VK_SUCCESS ? 0 : -1);
+    std::fprintf(stderr, "[ESW_INSTR] before_return result=%d\n", wait == VK_SUCCESS ? 1 : 0); std::fflush(stderr);
     return wait == VK_SUCCESS;
 }
 
@@ -12399,6 +12423,9 @@ VulkanCompute::BatchDecodeTimingResult VulkanCompute::SubmitEntropyBatchAsync(
         destroyBuffer(descBuf);
         return res;
     }
+    // Step 6: Increment GPU entropy dispatch counter on successful batch submission
+    gpuEntropyDispatches_.fetch_add(1, std::memory_order_relaxed);
+    gpuEntropySubmitted_.fetch_add(1, std::memory_order_relaxed);
 
     // 6. R11: Read back GPU timestamps
     uint64_t tsData[4] = {0, 0, 0, 0};
@@ -13033,6 +13060,8 @@ std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
             cleanupShared();
             return results;
         }
+
+        std::fprintf(stderr, "[ESW_INSTR] after_endSubmitWait_in_SubmitBlockBatch\n"); std::fflush(stderr);
 
         for (uint32_t i = 0; i < numBlocks; ++i) {
             if (blockAllocated[i]) {
