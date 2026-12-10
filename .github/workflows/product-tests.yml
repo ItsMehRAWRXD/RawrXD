@@ -29,6 +29,18 @@ jobs:
       - name: Install Vulkan SDK
         run: choco install vulkan-sdk -y --no-progress
 
+      - name: Set Vulkan SDK environment
+        shell: pwsh
+        run: |
+          # Find Vulkan SDK installation
+          $vulkanDir = Get-ChildItem "C:\VulkanSDK\*" | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $vulkanDir) {
+              $vulkanDir = "C:\VulkanSDK"
+          }
+          Write-Host "Vulkan SDK: $($vulkanDir.FullName)"
+          echo "VULKAN_SDK=$($vulkanDir.FullName)" >> $env:GITHUB_ENV
+          echo "PATH=$($vulkanDir.FullName)\bin;$env:PATH" >> $env:GITHUB_ENV
+
       - name: Set up MSVC x64 environment
         shell: pwsh
         run: |
@@ -86,7 +98,7 @@ jobs:
         run: |
           $env:CC = "cl"
           $env:CXX = "cl"
-          cmake --preset product-msvc-tests
+          cmake --preset product-msvc-tests -DVulkan_ROOT=$env:VULKAN_SDK
 
       - name: Build product
         shell: pwsh
