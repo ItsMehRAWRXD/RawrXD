@@ -2956,7 +2956,17 @@ int Win32IDE::runMessageLoop()
 #endif
             TranslateMessage(&msg);
             AIWorkersProcessInvokeQueue();
+            if (msg.message == WM_CLOSE) {
+                LOG_INFO("WM_CLOSE_DISPATCH_ENTER");
+                std::ofstream cw("wm_close_trace.txt", std::ios::app);
+                if (cw) cw << "WM_CLOSE_DISPATCH_ENTER tid=" << GetCurrentThreadId() << "\n";
+            }
             DispatchMessage(&msg);
+            if (msg.message == WM_CLOSE) {
+                LOG_INFO("WM_CLOSE_DISPATCH_EXIT");
+                std::ofstream cx("wm_close_trace.txt", std::ios::app);
+                if (cx) cx << "WM_CLOSE_DISPATCH_EXIT tid=" << GetCurrentThreadId() << "\n";
+            }
         }
         RawrXD::CommandTelemetry::CmdDiagBreadcrumb(-1,
             gm == 0 ? "MESSAGE_LOOP_WM_QUIT" : "MESSAGE_LOOP_GETMESSAGE_ERR");
