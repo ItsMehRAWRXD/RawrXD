@@ -1120,6 +1120,47 @@ class PackageReader {
     friend struct PackageReaderSha256Fixture;
     friend struct PackageReaderAdmissionFixture; // CPU-only cache-admission regression
 public:
+    // Test-facing, bounded entropy-record view.  The returned bytes are a
+    // caller-owned copy of one encoded record; package payload storage never
+    // escapes the reader and no decoded cache is populated.
+    bool readEntropyRecord(uint64_t index, std::vector<uint8_t>& encoded,
+                           uint32_t& decodedBytes) {
+        encoded.clear();
+        decodedBytes = 0;
+        Record r{};
+        if (!readRecord(index, r) || r.enc != Enc::Entropy ||
+            r.encodedBytes < 5 || r.decodedBytes == 0 ||
+            recordStart_ < payloadStart_ ||
+            r.payloadOffset > recordStart_ - payloadStart_ ||
+            r.encodedBytes > recordStart_ - payloadStart_ - r.payloadOffset) {
+            return false;
+        }
+        FILE* f = threadFile();
+        if (!f || !seekFile(f, payloadStart_ + r.payloadOffset)) return false;
+        try { encoded.resize(r.encodedBytes); }
+        catch (...) { encoded.clear(); return false; }
+        if (std::fread(encoded.data(), 1, encoded.size(), f) != encoded.size()) {
+            encoded.clear(); return false;
+        }
+        decodedBytes = r.decodedBytes;
+        return true;
+    }
+
+    // Exact CPU codec oracle for one entropy record.  This deliberately
+    // bypasses GPU callbacks, caches and device leases.
+    bool decodeEntropyRecordCpu(uint64_t index, std::vector<uint8_t>& decoded) {
+        std::vector<uint8_t> encoded;
+        uint32_t decodedBytes = 0;
+        if (!readEntropyRecord(index, encoded, decodedBytes)) return false;
+        try { decoded.resize(decodedBytes); }
+        catch (...) { decoded.clear(); return false; }
+        if (!DecodeEntropy(encoded.data(), static_cast<uint32_t>(encoded.size()),
+                           decoded.data(), decodedBytes)) {
+            decoded.clear(); return false;
+        }
+        return true;
+    }
+
     ~PackageReader() { close(); }
     bool setScratchBudgetBytes(uint64_t bytes) {
         if(isOpen()||!bytes||totalTransientBytes_->load()>bytes)return false;
@@ -1129,6 +1170,7 @@ public:
     uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
     uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
     uint64_t activeTransientBytes() const noexcept {return totalTransientBytes_->load();}
+    uint64_t recordCount() const noexcept { return recordCount_; }
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
@@ -1343,8 +1385,6 @@ public:
 
     bool isOpen() const noexcept { return file_ != nullptr; }
     const std::string& metadataJson() const noexcept { return metadata_; }
-    uint64_t recordCount() const noexcept { return recordCount_; }
-
     // Test-facing, read-only, bounded view of Enc::Entropy records. Backed by
     // the package record table (records_ when resident, otherwise the on-disk
     // table via readRecord). Payload bounds mirror decodeIntoUncached and the

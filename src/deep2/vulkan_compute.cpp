@@ -12672,6 +12672,22 @@ void VulkanCompute::ReleaseDeviceLease(int id) {
     }
 }
 
+bool VulkanCompute::ReadbackDeviceLease(int id, void* dst, size_t bytes) {
+    if (id < 0 || !dst || bytes == 0) return false;
+    DeviceBuf buf{};
+    {
+        std::lock_guard<std::mutex> lk(leaseMu_);
+        if (static_cast<size_t>(id) >= deviceLeases_.size()) return false;
+        DeviceLease& lease = deviceLeases_[static_cast<size_t>(id)];
+        if (!lease.buf || lease.refcount == 0 || bytes > lease.buf.size) return false;
+        ++lease.refcount;
+        buf = lease.buf;
+    }
+    const bool ok = DownloadBufIsolated(buf, dst, bytes);
+    ReleaseDeviceLease(id);
+    return ok;
+}
+
 // G06: complete a ticket by transferring the device-resident result into a
 // lease that survives context reuse. Returns the lease id, or -1 on failure.
 int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) {

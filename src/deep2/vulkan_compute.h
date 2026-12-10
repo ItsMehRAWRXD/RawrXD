@@ -2340,6 +2340,10 @@ public:
     // lease for the duration of the copy, then reads through DownloadVector
     // (byte tail via the same downloadFromBuffer primitive).
     bool readDeviceLease(int leaseId, void* dst, size_t bytes);
+    // Read back a validated lease while holding a temporary reference.  The
+    // caller's ownership is unchanged; the temporary reference is retired on
+    // every return path.
+    bool ReadbackDeviceLease(int id, void* dst, size_t bytes);
     // C491/C492: lookup and retain are atomic relative to named replacement.
     bool RetainNamedDeviceLease(const std::string& name, int& lease, DeviceBuf& buffer);
     // C494: uncertain standalone submissions retain ownership until device idle.
