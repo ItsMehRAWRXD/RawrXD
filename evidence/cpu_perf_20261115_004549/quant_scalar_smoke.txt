@@ -1,0 +1,1 @@
+﻿quant_scalar_smoke: PASS (Q5/Q6)

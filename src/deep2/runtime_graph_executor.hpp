@@ -200,6 +200,11 @@ public:
     void SetForceCpu(bool force) { force_cpu_ = force; }
     bool ForceCpu() const { return force_cpu_; }
 
+    // Batch3 M32/M33: DequantCached hit / miss / dequant counters.
+    void DequantCacheStats(uint64_t& hits, uint64_t& misses, uint64_t& dequants) const {
+        hits = dc_hits_; misses = dc_misses_; dequants = dc_dequants_;
+    }
+
     // ---- Execution Trace -----------------------------------------------------
     // Enable/disable execution tracing
     void SetExecutionTrace(bool enable) { trace_active_ = enable; }
@@ -480,6 +485,13 @@ private:
       double ssm_profile_total_ms_ = 0.0;
       double ssm_profile_linear_ms_ = 0.0;
       double ssm_profile_post_ms_ = 0.0;
+      // Batch3 M32/M33: DequantCached hit / miss / dequant counters. Plain integer
+      // increments on the element-wise dequant-cache path (rms-norm weights only),
+      // so the cost is negligible and they stay on unconditionally. Read via
+      // DequantCacheStats().
+      uint64_t dc_hits_ = 0;
+      uint64_t dc_misses_ = 0;
+      uint64_t dc_dequants_ = 0;
       bool first_bind_ = true;   // trace only the primary executor
       std::vector<uint32_t> ssm_state_slots_;
     std::vector<float> logits_;

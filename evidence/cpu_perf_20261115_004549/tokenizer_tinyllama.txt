@@ -1,0 +1,42 @@
+﻿==================================================================
+ M41/M42  Tokenizer decode validation (real Deep2::BPETokenizer)
+ model : F:\rawrxd\models\tinyllama.gguf
+==================================================================
+ GGUF vocab=32000  merges=61249  model=llama  bos=1 eos=2 unk=0
+ BPETokenizer vocab size = 32000
+
+ prompt : "Hello, world! This is a tokenizer round-trip test."
+  tokens(15): 15043 29892 3186 29991 910 338 263 5993 3950 4513 29899 3626 29886 1243 29889
+  decoded: " Hello, world! This is a tokenizer round-trip test."
+  M42 round-trip = PASS
+
+ prompt : "The quick brown fox jumps over the lazy dog."
+  tokens(12): 450 4996 17354 1701 29916 432 17204 975 278 17366 11203 29889
+  decoded: " The quick brown fox jumps over the lazy dog."
+  M42 round-trip = PASS
+
+ prompt : "def add(a, b):
+    return a + b
+"
+  tokens(14): 822 788 29898 29874 29892 289 1125 13 1678 736 263 718 289 13
+  decoded: " def add(a, b):
+    return a + b
+"
+  M42 round-trip = PASS
+
+[M41] Decode explicit token IDs
+  ids(4): 15043 29892 3186 29991
+  decode(all)      = " Hello, world!"
+  decode(per-token): [ Hello] [,] [ world] [!]
+  decode(single id=15043) = " Hello"
+
+[M42] Special-token handling
+  bos  id=1  decode -> "<s>"  (len=3)
+  eos  id=2  decode -> "</s>"  (len=4)
+  unk  id=0  decode -> "<unk>"  (len=5)
+  decode([bos, "Hello" ids, eos]) -> "<s> Hello</s>"
+
+[M41] encode determinism = PASS (n=14)
+
+SUMMARY M42 round-trip: 3/3 PASS
+DONE tokenizer_decode_harness

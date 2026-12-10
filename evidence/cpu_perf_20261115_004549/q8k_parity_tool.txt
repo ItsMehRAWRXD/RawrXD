@@ -1,0 +1,40 @@
+﻿=== BEFORE the fix (Deep2's previous quantiser) ===
+blocks_compared      : 2000
+d bit mismatches     : 1394
+blocks with qs diff  : 1000 (values: 186731)
+blocks with bsum diff: 1000 (values: 14742)
+fully identical      : NO
+
+=== AFTER the Q8KQuant.h fix (production) ===
+d bit mismatches     : 0
+blocks with qs diff  : 0 (values: 0)
+blocks with bsum diff: 0 (values: 0)
+fully identical      : YES
+
+--- BEFORE only: first divergent block 0 ---
+d bits match        : NO
+qs[256] match       : NO (194 mismatches, first at 0)
+bsums[16] match     : NO (13 mismatches)
+
+scale d:
+  ggml  ref : -0.0265993942  (bits 0xBCD9E6F9)
+  deep2 old : 0.0265993942  (bits 0x3CD9E6F9)
+  d bit patterns identical: NO
+
+qs[0] (first differing index):
+  ggml  ref : -2
+  deep2 old : 2
+
+bsums (first differing group of 16 values):
+  bsums[ 0] ref=1 deep2_old=-1
+
+VERDICT (before): scale-selection: ggml uses the SIGNED extremum (iscale=-127/max, d=1/iscale); Deep2 uses unsigned amax/127
+
+=== FINAL VERDICT ===
+Q8_K packing parity: PASS
+
+=== decision table (for any remaining divergence) ===
+d bits differ  -> scale selection/calculation (signed extremum)
+d same, qs diff-> rounding or clamp semantics (nearest_int + MIN(127,v))
+qs same, bsum diff -> signed accumulation or grouping
+all fields same -> divergence is downstream (Q4_K/Q6_K decode or dot)

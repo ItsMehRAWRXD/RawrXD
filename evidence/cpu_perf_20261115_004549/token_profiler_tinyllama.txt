@@ -1,0 +1,26 @@
+﻿Deep2 per-token profiler - real ggml, real quantized weights
+model: F:\rawrxd\models\tinyllama.gguf
+  embedding dim=2048  vocab=32000  emb_quant=q4_K  out_quant=q6_K
+  embedding 35.2 MiB, output 51.3 MiB
+  full-vocabulary soft_max over 32000 logits (no cap)
+  (profiling proxy: attention/FFN phases sweep the real output
+   weight tensor, so their byte counts are an upper bound, not a
+   per-layer measurement. Output projection and sampling are exact.)
+
+=== Deep2 per-token profile (model F:\rawrxd\models\tinyllama.gguf) ===
+  tokens generated      : 8
+  total decode time     : 18.56 ms
+  throughput            : 430.97 tok/s
+  avg ms per token      : 2.320 ms
+  weight bytes / token  : 153.81 MiB  (total swept 1230.48 MiB)
+  effective bandwidth   : 64.73 GiB/s
+  phase breakdown (avg ms/token):
+    embedding           :    0.004
+    attention           :    1.268
+    feed-forward        :    0.508
+    output-norm         :    0.023
+    output-projection   :    0.486
+    sampling            :    0.031
+  dominant phase        : attention
+  failed ggml ops       : 0
+===========================================================

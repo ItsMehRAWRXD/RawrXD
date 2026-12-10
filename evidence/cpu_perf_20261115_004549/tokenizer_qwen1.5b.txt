@@ -1,0 +1,42 @@
+﻿==================================================================
+ M41/M42  Tokenizer decode validation (real Deep2::BPETokenizer)
+ model : F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf
+==================================================================
+ GGUF vocab=151936  merges=151387  model=gpt2  bos=1 eos=2 unk=0
+ BPETokenizer vocab size = 151936
+
+ prompt : "Hello, world! This is a tokenizer round-trip test."
+  tokens(13): 9707 11 1879 0 1096 374 264 45958 4778 10188 573 1273 13
+  decoded: "Hello, world! This is a tokenizer round-trip test."
+  M42 round-trip = PASS
+
+ prompt : "The quick brown fox jumps over the lazy dog."
+  tokens(10): 785 3974 13876 38835 34208 916 279 15678 5562 13
+  decoded: "The quick brown fox jumps over the lazy dog."
+  M42 round-trip = PASS
+
+ prompt : "def add(a, b):
+    return a + b
+"
+  tokens(12): 750 912 2877 11 293 982 257 689 264 488 293 198
+  decoded: "def add(a, b):
+    return a + b
+"
+  M42 round-trip = PASS
+
+[M41] Decode explicit token IDs
+  ids(4): 9707 11 1879 0
+  decode(all)      = "Hello, world!"
+  decode(per-token): [Hello] [,] [ world] [!]
+  decode(single id=9707) = "Hello"
+
+[M42] Special-token handling
+  bos  id=1  decode -> """  (len=1)
+  eos  id=2  decode -> "#"  (len=1)
+  unk  id=0  decode -> "!"  (len=1)
+  decode([bos, "Hello" ids, eos]) -> ""Hello#"
+
+[M41] encode determinism = PASS (n=11)
+
+SUMMARY M42 round-trip: 3/3 PASS
+DONE tokenizer_decode_harness

@@ -1,0 +1,9 @@
+﻿deep2_token_profiler.exe : deep2_token_profiler: model lacks token_embd.weight / output.weight (emb=1 out=0) - not a 
+decoder GGUF?
+At line:8 char:1
++ & $tp --model "F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf" --token ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (deep2_token_pro...a decoder GGUF?:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Deep2 per-token profiler - real ggml, real quantized weights

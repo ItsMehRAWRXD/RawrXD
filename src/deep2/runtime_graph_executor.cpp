@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // runtime_graph_executor.cpp  --  RAWRXD_DEEP2_RUNTIME_DISPATCH
 // ============================================================================
 #include "runtime_graph_executor.hpp"
@@ -1118,6 +1118,7 @@ bool Executor::DequantCached(int32_t slot, size_t need, std::vector<float>& out)
     if (it != dequant_cache_.end() && it->second.size() >= need) {
         out = it->second;
         out.resize(need);
+        dc_hits_++;
         return true;
     }
     if (static_cast<size_t>(slot) >= tensors_.size()) return false;
@@ -1127,6 +1128,8 @@ bool Executor::DequantCached(int32_t slot, size_t need, std::vector<float>& out)
     fresh.resize(need);
     out = fresh;
     dequant_cache_[slot] = std::move(fresh);
+    dc_misses_++;
+    dc_dequants_++;
     return true;
 }
 

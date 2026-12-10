@@ -1,0 +1,7 @@
+﻿=== RawrXD K-quant parity gate (Deep2 vs vendored ggml reference) ===
+  [PASS] Q8_K_packing     blocks_tested=32  d_mismatch=0  qs_block_diff=0  qs_value_diff=0  bsum_block_diff=0  bsum_value_diff=0  identical=32
+  [PASS] Q4K_dot_Q8K      blocks=8  worst_abs=0  worst_rel=0  tolerance=1e-05
+  [PASS] Q6K_dot_Q8K      blocks=8  worst_abs=5.36e-07  worst_rel=5.36e-07  tolerance=1e-05
+
+=== VERDICT: PASS (0 failure(s)) ===
+PARITY_STATUS=PASS

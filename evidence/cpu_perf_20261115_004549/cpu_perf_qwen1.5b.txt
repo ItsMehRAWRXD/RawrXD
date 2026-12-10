@@ -1,0 +1,57 @@
+﻿==================================================================
+ Batch3 M31-M45  CPU profiling harness  (real ggml + real GGUF)
+ model      : F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf
+ decode     : 16 tokens   prefill: 32 tokens   reps: 30
+==================================================================
+ GGUF: tensors=338  vocab=151936  merges=151387  model=gpt2  bos=1 eos=2 unk=0
+ hidden dim = 1536
+
+[M31] OpLinear timing per linear layer (single-token quantized GEMV, weight resident)
+  layer                           n_out        ms/op        MiB        GiB/s
+  token_embd.weight              151936       2.2998    182.571        77.52
+  blk.0.attn_q.weight              1536       0.0127      1.266        97.32
+  blk.0.attn_k.weight               256       0.0151      0.211        13.64
+  blk.0.attn_v.weight               256       0.0095      0.308        31.62
+  blk.0.attn_output.weight         1536       0.0129      1.266        95.81
+  blk.0.ffn_gate.weight            8960       0.0312      7.383       231.08
+  blk.0.ffn_up.weight              8960       0.0312      7.383       231.08
+  --> sum of measured per-layer OpLinear (decode) = 2.4124 ms
+
+[M32/M33/M36] DequantCached hit/miss, dequant frequency, validity across positions
+  norm slots=3  requests=48  hits=45  misses=3  dequants=3
+  hit rate = 93.75%
+  dequants at cold position 0 = 3 (one per slot)
+  steady-state dequants per generated token (pos>=1) = 0.000
+  M36 cached-weights-valid-across-positions = PASS
+
+[M34] Repeated tensor allocations during decode
+  decode tokens=16  allocations=144 (9.00/token)  frees=144  net-live=0
+  bytes allocated=3429872 (0.204 MiB/token)
+
+[M35/M38] Quantized dot-product: ggml_mul_mat (SIMD kernel) vs scalar reference
+  weight=token_embd.weight  n_in=1536  n_out=151936  type=q6_K  row_bytes=1260
+  SIMD (ggml_mul_mat)  total=2.3133 ms  -> 0.015225 us/dot  (all 151936 rows)
+  scalar(dequant+dot)  -> 1.965430 us/dot  (sampled 512 rows)
+  SIMD speedup vs scalar = 129.09x
+  row0 dot(SIMD)=-0.003164  dot(scalar)=-0.003163  max_abs_err=1.001e-06  max_rel_err=3.164e-04
+
+[M39] Threading / synchronization overhead (Deep2::ThreadPool)
+  hardware_concurrency=32  pool threads=8  tasks=2000
+  serial loop (volatile)   = 0.7 us total
+  enqueue_void + waitAll   = 3.098 ms  (1.549 us/task sync)
+  enqueue+future round-trip= 8.507 ms  (4.254 us/task)
+
+[M40] Prefill (batched) vs decode (single-token)
+  decode : 1 x 1536 -> 151936   2.2732 ms/token
+  prefill: 32 x 1536 -> 151936   total 10.5565 ms  = 0.3299 ms/token
+
+[M43] Deterministic multi-token generation (reproducible)
+  token ids : 67250 98324 75274 94848 17534 5370 2090 48685
+  checksum1=0xa2c6ac5eed5c53ae  checksum2=0xa2c6ac5eed5c53ae
+  M43 deterministic multi-token = PASS
+
+[M44] Cancellation and resource cleanup
+  (a) ThreadPool teardown: live heap delta = 0 (0 => no leak)
+  (b) cooperative cancel: steps=1000000  join latency=0.003 ms  cleanup=PASS
+
+DONE cpu_perf_harness
