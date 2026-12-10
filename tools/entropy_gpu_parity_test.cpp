@@ -41,6 +41,7 @@ struct DevResult {
     uint64_t cpuFallbacks = 0;
     uint64_t startNs = 0;
     uint64_t endNs = 0;
+    bool batched = false;
 };
 
 static uint64_t monotonicNowNs() noexcept {
@@ -106,6 +107,68 @@ void runDevice(uint32_t ordinal, const std::vector<Block>& blocks, DevResult& re
     res.cpuFallbacks = vk->cpuEntropyFallbackCount();
 }
 
+// Batched path: submit all blocks in one SubmitEntropyLeaseBatch call,
+// then read back each lease and compare against CPU reference.
+void runDeviceBatched(uint32_t ordinal, const std::vector<Block>& blocks, DevResult& res,
+                      uint64_t maxReport) {
+    res.ordinal = ordinal;
+    auto vk = std::make_unique<VulkanCompute>(ordinal);
+    if (!vk->initialize()) { res.lines.push_back("init failed"); return; }
+    res.initOk = true;
+    res.name = vk->physicalInfo().name;
+    vk->resetEntropyTelemetry();
+
+    res.startNs = monotonicNowNs();
+
+    std::vector<Deep2::VulkanCompute::EntropyBlockInput> inputs;
+    inputs.reserve(blocks.size());
+    for (const Block& b : blocks) {
+        inputs.push_back({b.enc.data(), b.enc.size(), b.cpu.size()});
+    }
+
+    const std::vector<int> leases = vk->SubmitEntropyLeaseBatch(inputs);
+    res.checked = static_cast<uint64_t>(blocks.size());
+
+    char buf[512];
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        const Block& b = blocks[i];
+        const int lease = leases[i];
+        std::vector<uint8_t> gpu(b.cpu.size(), 0xCD);
+        bool ok = lease >= 0 && vk->readDeviceLease(lease, gpu.data(), gpu.size());
+        if (lease >= 0) vk->ReleaseDeviceLease(lease);
+        if (!ok) {
+            ++res.gpuFailed;
+            std::snprintf(buf, sizeof buf, "GPU_FAIL rec=%" PRIu64 " lease=%d enc=%u dec=%u",
+                          b.view.recordIndex, lease, b.view.encodedBytes, b.view.decodedBytes);
+            res.lines.push_back(buf);
+            continue;
+        }
+        if (std::memcmp(gpu.data(), b.cpu.data(), gpu.size()) == 0) { ++res.matched; continue; }
+        ++res.mismatched;
+        size_t first = 0, count = 0;
+        bool have = false;
+        for (size_t k = 0; k < gpu.size(); ++k)
+            if (gpu[k] != b.cpu[k]) { if (!have) { first = k; have = true; } ++count; }
+        if (res.mismatched <= maxReport) {
+            std::snprintf(buf, sizeof buf,
+                "MISMATCH rec=%" PRIu64 " logical=0x%" PRIx64 " enc=%u dec=%u bad_bytes=%zu first_off=%zu cpu=0x%02X gpu=0x%02X",
+                b.view.recordIndex, b.view.logicalOffset, b.view.encodedBytes, b.view.decodedBytes,
+                count, first, b.cpu[first], gpu[first]);
+            std::string line = buf;
+            size_t shown = 0;
+            for (size_t k = first + 1; k < gpu.size() && shown < 8; ++k)
+                if (gpu[k] != b.cpu[k]) {
+                    std::snprintf(buf, sizeof buf, " [%zu]=%02X/%02X", k, b.cpu[k], gpu[k]);
+                    line += buf; ++shown;
+                }
+            res.lines.push_back(line);
+        }
+    }
+    res.endNs = monotonicNowNs();
+    res.gpuDispatches = vk->gpuEntropyDispatchCount();
+    res.cpuFallbacks = vk->cpuEntropyFallbackCount();
+}
+
 void printResult(const DevResult& r) {
     std::printf("DEVICE ordinal=%u name=\"%s\" init=%d checked=%" PRIu64 " matched=%" PRIu64
                 " mismatched=%" PRIu64 " gpu_failed=%" PRIu64 "\n",
@@ -118,7 +181,7 @@ void printResult(const DevResult& r) {
 int main(int argc, char** argv) {
     std::string pkg;
     std::vector<uint32_t> ordinals;
-    bool concurrent = false, list = false;
+    bool concurrent = false, list = false, batched = false;
     int64_t expect = -1;
     uint64_t maxReport = 64;
     for (int i = 1; i < argc; ++i) {
@@ -147,6 +210,7 @@ int main(int argc, char** argv) {
         else if (a == "--list-devices") list = true;
         else if (a == "--expect-blocks") { const char* v = next(); if (v) expect = std::strtoll(v, nullptr, 10); }
         else if (a == "--max-report") { const char* v = next(); if (v) maxReport = std::strtoull(v, nullptr, 10); }
+        else if (a == "--batched") batched = true;
         else { std::fprintf(stderr, "unknown arg %s\n", a.c_str()); return 2; }
     }
     if (list) {
@@ -191,7 +255,7 @@ int main(int argc, char** argv) {
         std::latch startBarrier(ordinals.size());
         std::vector<std::thread> ts;
         for (size_t i = 0; i < ordinals.size(); ++i)
-            ts.emplace_back([&, i] { runDevice(ordinals[i], blocks, results[i], maxReport, &startBarrier); });
+            ts.emplace_back([&, i] { if (batched) runDeviceBatched(ordinals[i], blocks, results[i], maxReport); else runDevice(ordinals[i], blocks, results[i], maxReport, &startBarrier); });
         for (auto& t : ts) t.join();
         
         // Concurrent overlap verification
@@ -218,8 +282,11 @@ int main(int argc, char** argv) {
             // Verify telemetry
             const bool telemetryValid = (overlapNs > 0);
             for (const auto& r : results) {
-                if (r.cpuFallbacks != 0 || r.gpuDispatches < r.checked) {
-                    pass = false;
+                if (r.cpuFallbacks != 0) { pass = false; }
+                if (batched) {
+                    if (r.gpuDispatches == 0) { pass = false; }
+                } else {
+                    if (r.gpuDispatches < r.checked) { pass = false; }
                 }
             }
             if (!telemetryValid) {
@@ -228,7 +295,10 @@ int main(int argc, char** argv) {
             }
         }
     } else {
-        for (size_t i = 0; i < ordinals.size(); ++i) runDevice(ordinals[i], blocks, results[i], maxReport);
+        for (size_t i = 0; i < ordinals.size(); ++i) {
+            if (batched) runDeviceBatched(ordinals[i], blocks, results[i], maxReport);
+            else runDevice(ordinals[i], blocks, results[i], maxReport);
+        }
     }
     for (const auto& r : results) {
         printResult(r);
@@ -241,14 +311,23 @@ int main(int argc, char** argv) {
                         static_cast<unsigned long long>(r.cpuFallbacks));
             pass = false;
         }
-        if (r.gpuDispatches < r.checked) {
-            std::printf("  TELEMETRY_FAIL: gpu_dispatches=%llu < checked=%llu\n",
-                        static_cast<unsigned long long>(r.gpuDispatches),
-                        static_cast<unsigned long long>(r.checked));
-            pass = false;
+        if (batched) {
+            if (r.gpuDispatches == 0) {
+                std::printf("  TELEMETRY_FAIL: gpu_dispatches=%llu (expected >= 1 for batched)\n",
+                            static_cast<unsigned long long>(r.gpuDispatches));
+                pass = false;
+            }
+        } else {
+            if (r.gpuDispatches < r.checked) {
+                std::printf("  TELEMETRY_FAIL: gpu_dispatches=%llu < checked=%llu\n",
+                            static_cast<unsigned long long>(r.gpuDispatches),
+                            static_cast<unsigned long long>(r.checked));
+                pass = false;
+            }
         }
     }
-    std::printf("ENTROPY_PARITY mode=%s devices=%zu %s\n", concurrent ? "concurrent" : "sequential",
+    const char* modeLabel = batched ? (concurrent ? "concurrent+batched" : "single+batched") : (concurrent ? "concurrent" : "sequential");
+    std::printf("ENTROPY_PARITY mode=%s devices=%zu %s\n", modeLabel,
                 ordinals.size(), pass ? "PASS" : "FAIL");
     return pass ? 0 : 1;
 }

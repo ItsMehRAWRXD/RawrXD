@@ -1,0 +1,6 @@
+PACKAGE E:\reap_build\cd01_gemma3\gemma3.reapsc records=931 entropy_records=638
+CPU_REFERENCE decoded=638 failed=0
+COUNT_MISMATCH expected=1 actual=638
+DEVICE ordinal=0 name="AMD Radeon AI PRO R9700" init=1 checked=638 matched=638 mismatched=0 gpu_failed=0
+  TELEMETRY gpu_dispatches=1 cpu_fallbacks=0
+ENTROPY_PARITY mode=single+batched devices=1 FAIL

@@ -383,10 +383,13 @@ class SourceDigester {
             "win32" = @()
         }
         
-        foreach ($filePath in $this.KnowledgeBase.Files.Keys) {
+        $filePaths = @($this.KnowledgeBase.Files.Keys)
+        $topicNames = @($topics.Keys)
+        
+        foreach ($filePath in $filePaths) {
             $fileInfo = $this.KnowledgeBase.Files[$filePath]
             
-            foreach ($topic in $topics.Keys) {
+            foreach ($topic in $topicNames) {
                 $searchText = ($fileInfo.Name + " " + $fileInfo.Synopsis + " " + ($fileInfo.Keywords -join " ")).ToLower()
                 
                 if ($searchText -match $topic) {
@@ -410,7 +413,7 @@ class SourceDigester {
         
         $keywordMap = @{}
         
-        foreach ($filePath in $this.KnowledgeBase.Files.Keys) {
+        foreach ($filePath in @($this.KnowledgeBase.Files.Keys)) {
             $fileInfo = $this.KnowledgeBase.Files[$filePath]
             
             foreach ($keyword in $fileInfo.Keywords) {

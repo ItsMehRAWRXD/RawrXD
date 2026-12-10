@@ -65,7 +65,12 @@ void main() {
 
     uint i = 0u;
     uint wi = 0u;
-    while (i < blk.decodedBytes) {
+    // R11: bounded loop guard — malformed streams must terminate deterministically
+    // without triggering a TDR. max_iters = decodedBytes * 8 + 64 covers every
+    // symbol plus renormalization byte reads with headroom.
+    const uint maxIters = blk.decodedBytes * 8u + 64u;
+    uint iters = 0u;
+    while (i < blk.decodedBytes && iters < maxIters) {
         uint packed = 0u;
         for (uint lane = 0u; lane < 4u && i < blk.decodedBytes; ++lane, ++i) {
             range /= total;
@@ -123,6 +128,8 @@ void main() {
         }
         dec[blk.dstWordBase + wi] = packed;
         wi++;
+        iters++;
     }
+    if (iters >= maxIters) { decodeStatus[blk.statusIndex] = 2u; return; }
     decodeStatus[blk.statusIndex] = 1u;
 }
