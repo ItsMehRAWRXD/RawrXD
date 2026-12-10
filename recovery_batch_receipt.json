@@ -1,0 +1,48 @@
+﻿{
+    "timestamp_utc":  "2026-12-07T23:24:42.5310609Z",
+    "branch":  "codex/reap-production-closure",
+    "local_head":  "7c3086cdab39685ba9fa80818618e4247147ccac",
+    "remote_head":  "2827d86298c7b6a283bb3f3e9da2e726eb472249",
+    "audit_dir":  "F:\\rawrxd\\_recovery_audit_20261207_232417",
+    "residency_methods":  {
+                              "RegisterFileTensor":  "RETAINED_COMPLETE (1 candidates -\u003e lines 378..418)",
+                              "AcquireLease":  "RETAINED_COMPLETE (1 candidates -\u003e lines 454..462)",
+                              "AcquireTensor":  "RETAINED_COMPLETE (1 candidates -\u003e lines 446..452)",
+                              "UpdatePeakBytes":  "RETAINED_COMPLETE (1 candidates -\u003e lines 502..506)",
+                              "GetOpenBackingFileCount":  "RETAINED_COMPLETE (4 candidates -\u003e lines 551..555)",
+                              "StopPrefetch":  "RETAINED_COMPLETE (1 candidates -\u003e lines 77..100)",
+                              "RegisterOwnedTensor":  "RETAINED_COMPLETE (1 candidates -\u003e lines 323..329)",
+                              "Reset":  "RETAINED_COMPLETE (1 candidates -\u003e lines 259..312)",
+                              "Shutdown":  "RETAINED_COMPLETE (1 candidates -\u003e lines 157..228)",
+                              "AlignedOffset":  "RETAINED_COMPLETE (1 candidates -\u003e lines 497..500)",
+                              "CancelQueuedAsync":  "RETAINED_COMPLETE (1 candidates -\u003e lines 103..109)",
+                              "InvokeCounterCallbacks":  "RETAINED_COMPLETE (1 candidates -\u003e lines 508..512)",
+                              "~ResidencyManager":  "RETAINED_COMPLETE (1 candidates -\u003e lines 53..75)",
+                              "Initialize":  "RETAINED_COMPLETE (1 candidates -\u003e lines 121..155)",
+                              "AcquireAsync":  "RETAINED_COMPLETE (1 candidates -\u003e lines 464..493)",
+                              "RegisterTensor":  "RETAINED_COMPLETE (1 candidates -\u003e lines 317..321)",
+                              "GetRegisteredTensorCount":  "RETAINED_COMPLETE (1 candidates -\u003e lines 526..530)",
+                              "GetPendingAsyncCount":  "RETAINED_COMPLETE (1 candidates -\u003e lines 111..119)",
+                              "GetActiveLeaseCount":  "RETAINED_COMPLETE (1 candidates -\u003e lines 517..524)",
+                              "RegisterTensorImpl":  "RETAINED_COMPLETE (1 candidates -\u003e lines 331..376)",
+                              "DrainPendingPrefetches":  "RETAINED_COMPLETE (1 candidates -\u003e lines 230..257)",
+                              "UnregisterTensor":  "RETAINED_COMPLETE (1 candidates -\u003e lines 420..441)",
+                              "GetRegisteredBytes":  "RETAINED_COMPLETE (2 candidates -\u003e lines 532..536)"
+                          },
+    "target_builds":  {
+                          "rawrxd_gpu_compute":  {
+                                                     "exit_code":  0,
+                                                     "passed":  true,
+                                                     "log":  "F:\\rawrxd\\_recovery_audit_20261207_232417\\build_rawrxd_gpu_compute.log"
+                                                 },
+                          "deep2_exec_trace":  {
+                                                   "exit_code":  1,
+                                                   "passed":  false,
+                                                   "log":  "F:\\rawrxd\\_recovery_audit_20261207_232417\\build_deep2_exec_trace.log"
+                                               }
+                      },
+    "full_release_exit":  null,
+    "ctest_exit":  null,
+    "gui_smoke_exit":  null,
+    "promote_eligibility":  0
+}

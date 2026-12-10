@@ -249,7 +249,11 @@ struct NativeDebugSnapshot;
 }
 
 // Global IDE instance pointer for menu handler routing
-extern Win32IDE* g_ideInstance;
+extern Win32IDE* g_ideInstance;
+
+namespace Win32App {
+    bool CompilerIntegration_HandleCommand(uint32_t commandId);
+}
 
 struct ChatModelEntry {
     enum class Source {
@@ -550,8 +554,13 @@ public:
     LRESULT panelThemeControlColor(UINT message, WPARAM wParam, LPARAM lParam);
 
     // Test agent access
-    HWND getMainWindow() const { return m_hwndMain; }
-    void runNativeCodexPrompt(const std::string& prompt);
+HWND getMainWindow() const { return m_hwndMain; }
+
+    void setMainWindow(HWND hwnd) { m_hwndMain = hwnd; }
+
+    HWND getTerminalOutputPane() const { return m_hwndTerminal; }
+
+    void runNativeCodexPrompt(const std::string& prompt);
     // Returns a non-blocking, idempotent cancel handle for the dispatched
     // GhostText request. An empty handle means no transport was started.
     NativeGhostTextController::RequestCancel requestNativeGhostText(

@@ -1,4 +1,5 @@
 #include "Win32IDE.h"
+#include "Win32IDE_Commands.h"
 
 #include <commctrl.h>
 #include <filesystem>
@@ -181,3 +182,34 @@ void Win32IDE::discardChanges()
     refreshSourceControlView();
     refreshFileTree();
 }
+
+#include "Win32IDE_Commands.h"
+
+extern "C" void Win32IDE_OnNativeBuildCommand(HWND hMainWnd, HWND hCompilerLogEdit);
+
+namespace RawrXD::Win32App {
+
+bool CompilerIntegration_HandleCommand(uint32_t commandId) {
+    switch (commandId) {
+        case IDM_BUILD_NATIVE_ASM:
+        case IDM_BUILD_NATIVE_PE64: {
+            HWND hwndMain = g_ideInstance ? g_ideInstance->getMainWindow() : nullptr;
+            if (!hwndMain || !::IsWindow(hwndMain)) {
+                hwndMain = ::GetActiveWindow();
+            }
+            if (!hwndMain || !::IsWindow(hwndMain)) {
+                return false;
+            }
+            HWND hwndLog = g_ideInstance ? g_ideInstance->getTerminalOutputPane() : nullptr;
+            if (!hwndLog || !::IsWindow(hwndLog)) {
+                hwndLog = nullptr;
+            }
+            Win32IDE_OnNativeBuildCommand(hwndMain, hwndLog);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+} // namespace RawrXD::Win32App

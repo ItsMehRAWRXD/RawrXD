@@ -1,0 +1,18 @@
+== RGIE-14: Generate (core + bridge)/grammar/stream
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Generate
+  [FAIL] RgieCore_Generate from a -> len 1 [0 4008636142] expect [98 99]   (n>=2 && out[0]==(u32)b && out[1]==(u32)c)
+  call rgie_generate_next
+  [FAIL] rgie_generate_next(seed=a) -> 0 (expect 98)   (g==b)
+  call rgie_grammar_verify_output
+  call rgie_grammar_verify_output
+  call rgie_grammar_verify_output
+  [ok] grammar check   (C2(rgie_grammar_verify_output,"valid output",12)==1&&C2(rgie_grammar_verify_output,"",0)==0&&C2(rgie_grammar_verify_output,"bad\0nul",7)==0)
+  call rgie_stream_tokens
+  [ok] stream stops when callback returns 0: callbacks=2 accepted=1   (cnt==2&&st==1)

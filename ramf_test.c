@@ -1,0 +1,143 @@
+// RAMF Loader / Test Harness — Diagnostic Build
+// Loads ramf_proto.dll, resolves the native inference API, runs forward pass.
+// All diagnostics go to stderr (unbuffered) with fflush to capture crash point.
+
+#include <stdio.h>
+#include <windows.h>
+#include <stdint.h>
+
+typedef int64_t ramf_token_t;
+
+#pragma pack(push, 1)
+typedef struct {
+    int32_t version;
+    int32_t vocab_size;
+    int32_t ctx_len;
+    int32_t dim;
+    int32_t n_layers;
+    int32_t n_heads;
+    int32_t n_kv_heads;
+    int32_t quant_type;
+    int64_t knowledge_bytes;
+    int64_t reap_metadata_bytes;
+    uint32_t verify_hash[4];
+} ramf_header_t;
+#pragma pack(pop)
+
+typedef int32_t (*ramf_init_fn)(const void* model_base, size_t model_size, ramf_header_t* out_header);
+typedef int32_t (*ramf_forward_fn)(void* ctx, const ramf_token_t* tokens, int32_t n_tokens,
+                                   ramf_token_t* out_token, float* out_logits);
+typedef int32_t (*ramf_token_fn)(void* ctx, float* logits, ramf_token_t* out_token);
+typedef int32_t (*ramf_query_fn)(void* ctx, const char* prompt, char* out, int32_t out_cap);
+typedef int32_t (*ramf_verify_fn)(void* ctx, uint32_t* out_hash);
+typedef void    (*ramf_free_fn)(void* ctx);
+
+typedef struct {
+    int32_t         version;
+    int32_t         vocab_size;
+    int32_t         ctx_len;
+    int32_t         dim;
+    int32_t         n_layers;
+    int32_t         n_heads;
+    int32_t         n_kv_heads;
+    int32_t         quant_type;
+    int64_t         knowledge_bytes;
+    int64_t         reap_metadata_bytes;
+    uint32_t        verify_hash[4];
+    ramf_init_fn    init;
+    ramf_forward_fn forward;
+    ramf_token_fn   token;
+    ramf_query_fn   query;
+    ramf_verify_fn  verify;
+    ramf_free_fn    free;
+} ramf_api_t;
+
+typedef int32_t (WINAPI *ramf_get_api_fn)(ramf_api_t* api);
+
+#define TRACE(msg) do { fprintf(stderr, "[TRACE] %s (GLE=%lu)\n", msg, GetLastError()); fflush(stderr); } while(0)
+#define CHECK(cond, failcode) do { if (!(cond)) { fprintf(stderr, "[FAIL] %s at line %d (GLE=%lu)\n", #cond, __LINE__, GetLastError()); fflush(stderr); return failcode; } } while(0)
+
+int main(void) {
+    SetLastError(0);
+    TRACE("Starting RAMF diagnostic harness");
+
+    HMODULE hMod = LoadLibraryA("ramf_proto.dll");
+    CHECK(hMod != NULL, 10);
+    TRACE("LoadLibraryA succeeded");
+
+    ramf_get_api_fn get_api = (ramf_get_api_fn)GetProcAddress(hMod, "ramf_get_api");
+    CHECK(get_api != NULL, 11);
+    TRACE("GetProcAddress ramf_get_api succeeded");
+
+    ramf_api_t api = {0};
+    int32_t rc = get_api(&api);
+    CHECK(rc == 0, 12);
+    TRACE("ramf_get_api returned 0");
+
+    fprintf(stderr, "[INFO] version=%d vocab=%d dim=%d quant=%d knowledge_bytes=%lld reap_bytes=%lld\n",
+            api.version, api.vocab_size, api.dim, api.quant_type,
+            (long long)api.knowledge_bytes, (long long)api.reap_metadata_bytes);
+    fprintf(stderr, "[INFO] verify_hash=%08X %08X %08X %08X\n",
+            api.verify_hash[0], api.verify_hash[1],
+            api.verify_hash[2], api.verify_hash[3]);
+    fflush(stderr);
+
+    // ramf_init
+    TRACE("Calling ramf_init(hMod, 0, &api)");
+    rc = api.init(hMod, 0, (ramf_header_t*)&api);
+    fprintf(stderr, "[TRACE] ramf_init returned %d\n", rc);
+    fflush(stderr);
+    CHECK(rc == 0, 13);
+    TRACE("ramf_init succeeded");
+
+    // ramf_verify
+    uint32_t hash[4] = {0, 0, 0, 0};
+    TRACE("Calling ramf_verify(NULL, hash)");
+    rc = api.verify(NULL, hash);
+    fprintf(stderr, "[TRACE] ramf_verify returned %d\n", rc);
+    fflush(stderr);
+    CHECK(rc == 0, 14);
+    TRACE("ramf_verify succeeded");
+
+    // ramf_forward: token 5 -> output
+    ramf_token_t tokens[1] = {5};
+    ramf_token_t out_token = 0;
+    float logits[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    TRACE("Calling ramf_forward(NULL, tokens, 1, &out_token, logits)");
+    rc = api.forward(NULL, tokens, 1, &out_token, logits);
+    fprintf(stderr, "[TRACE] ramf_forward returned %d, out_token=%d\n", rc, (int)out_token);
+    fprintf(stderr, "[INFO] logits=[%.4f %.4f %.4f %.4f]\n",
+            logits[0], logits[1], logits[2], logits[3]);
+    fflush(stderr);
+    CHECK(rc == 0, 15);
+    TRACE("ramf_forward succeeded");
+
+    // ramf_token: sampling from logits
+    ramf_token_t sampled = 0;
+    TRACE("Calling ramf_token(NULL, logits, &sampled)");
+    rc = api.token(NULL, logits, &sampled);
+    fprintf(stderr, "[TRACE] ramf_token returned %d, sampled=%d\n", rc, (int)sampled);
+    fflush(stderr);
+    CHECK(rc == 0, 16);
+    TRACE("ramf_token succeeded");
+
+    // ramf_query
+    char out[128] = {0};
+    TRACE("Calling ramf_query(NULL, \"hello RAMF\", out, 128)");
+    rc = api.query(NULL, "hello RAMF", out, 128);
+    fprintf(stderr, "[TRACE] ramf_query returned %d, out='%s'\n", rc, out);
+    fflush(stderr);
+    CHECK(rc >= 0, 17);
+    TRACE("ramf_query succeeded");
+
+    api.free(NULL);
+    TRACE("ramf_free called");
+
+    FreeLibrary(hMod);
+    TRACE("FreeLibrary called");
+
+    printf("RAMF prototype end-to-end: PASS\n");
+    fflush(stdout);
+    return 0;
+}

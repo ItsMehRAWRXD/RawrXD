@@ -1,0 +1,47 @@
+== SELF-02: ABI sweep: non-volatile GPR + XMM6-15 preserved
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_EspScore
+  call RgieCore_Arithmetic
+  call RgieCore_Ping
+  call RgieCore_SetTscPerMs
+  call RgieCore_Plan
+  call RgieCore_Verify
+  call RgieCore_Tick
+  call RgieCore_LastError
+  (excluded because they crash in the first run, reported separately: RgieCore_Aim/Generate/Execute [gEspScore index bug], rgie_math_eval [5th arg not forwarded])
+  call rgie_utf8_validate
+  call rgie_utf8_decode_one
+  call rgie_tokenize_buffer
+  call rgie_morph_stem_len
+  call rgie_syntax_check_balanced
+  call rgie_semantic_score
+  call rgie_classify_intent
+  call rgie_extract_entities
+  ABI VIOLATION in rgie_extract_entities: mask=0x4
+  call rgie_encode_relation_triple
+  call rgie_context_push_token
+  call rgie_context_peek_token
+  call rgie_retrieve_term_freq
+  call rgie_hebbian_associate
+  call rgie_vec_dot_f32_avx2
+  call rgie_logic_modus_ponens
+  call rgie_deduce_closure
+  call rgie_induce_invariant_mask
+  call rgie_abduce_best_hypothesis
+  call rgie_check_constraints
+  call rgie_prob_basis_points
+  call rgie_select_top_candidate
+  call rgie_rank_candidates_desc
+  call rgie_detect_contradiction
+  call rgie_fold_evidence_chain
+  call rgie_self_correct_mask
+  call rgie_grammar_verify_output
+  call rgie_stream_tokens
+  call rgie_calibrate_confidence
+  call rgie_verify_x64_abi
+  (bridge modules graph/infer/plan/search/verify/generate excluded here; covered by RGIE-07/11/13/14)
+  [FAIL] no non-volatile register clobbered across all safe-argument exports   (g_abi==0)

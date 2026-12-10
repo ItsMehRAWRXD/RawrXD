@@ -1,0 +1,9 @@
+symbol	status	candidate_owner	current_evidence
+GenesisInit	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run
+GenesisIntern	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run
+GenesisLearn	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run
+GenesisGenerate	historical-reported	Phase 3 rgie_core.asm	Historical receipt has CORE-12 failure; not a linker receipt
+GenesisArithmetic	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run
+GenesisAim	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run
+GenesisPlan	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run
+GenesisVerify	historical-reported	Phase 3 rgie_core.asm	Not reproduced in current linker run

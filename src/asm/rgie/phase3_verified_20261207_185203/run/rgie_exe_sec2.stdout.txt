@@ -1,0 +1,7 @@
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-12 RAMF prototype + Genesis execution graph
+[PASS] ramf_get_api == 0 (TRIVIAL: header fields are all zero)  actual=0x0000000000000000
+[PASS] GenesisCompileAndRun(21*2) emits 2 bytes  actual=0x0000000000000002
+[PASS] GenesisCompileAndRun output text == '42'  actual=0x0000000000003234
+[PASS] GenesisCompileAndRun(div by zero) suppressed (0 bytes)  actual=0x0000000000000000
+SUMMARY failures=0x0000000000000000 abi_violations=0x0000000000000000 checks=0x0000000000000004

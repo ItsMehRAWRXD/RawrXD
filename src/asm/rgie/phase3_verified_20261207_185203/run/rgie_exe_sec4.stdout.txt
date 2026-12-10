@@ -1,0 +1,3 @@
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-11b Genesis core (genesis_core.asm)
+[PASS] GenesisSize == 49216 (documented arena size)  actual=0x000000000000C040

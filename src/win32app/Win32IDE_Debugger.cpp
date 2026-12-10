@@ -1257,6 +1257,11 @@ void Win32IDE::startDebugging()
 {
     ensureNativeDebugBackend();
     if (m_debuggerAttached || m_debuggingActive) return;
+    appendToOutput("[Debug] startDebugging\n", "Debug", OutputSeverity::Info);
+    // Reveal the debugger panel now that a session is starting.
+    if (m_hwndDebuggerContainer && IsWindow(m_hwndDebuggerContainer)) {
+        ShowWindow(m_hwndDebuggerContainer, SW_SHOW);
+    }
     attachDebugger();
 }
 

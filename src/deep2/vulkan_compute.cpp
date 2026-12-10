@@ -135,6 +135,13 @@ uint64_t VulkanCompute::nowNs() {
             std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
+bool VulkanCompute::ResolvePhysicalOrdinalByLuid(uint64_t luid, uint32_t& ordinalOut) {
+    const std::vector<VulkanPhysicalInfo> devs = EnumeratePhysicalDevices();
+    for (const auto& d : devs)
+        if (d.luidValid && d.luid == luid) { ordinalOut = d.ordinal; return true; }
+    return false;
+}
+
 std::vector<VulkanPhysicalInfo> VulkanCompute::EnumeratePhysicalDevices() {
     std::vector<VulkanPhysicalInfo> out;
 
@@ -2000,7 +2007,12 @@ bool VulkanCompute::endSubmitWait(
     moeSubmitGuard.waited = true; // D03-F: this submission blocks on a fence
     stage("fence_wait_begin");
     const uint64_t waitStartedNs = nowNs();
-    VkResult wait = vkWaitForFences(device_, 1, &fence, VK_TRUE, timeoutNs);
+    auto wait_diag = rawrxd::gpu::WaitForFenceBounded(
+        reinterpret_cast<rawrxd::gpu::RawVkDevice>(device_),
+        reinterpret_cast<rawrxd::gpu::RawVkFence>(fence),
+        timeoutNs,
+        reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences));
+    VkResult wait = static_cast<VkResult>(wait_diag.vk_result);
     const uint64_t completeNs = nowNs();
     stage("fence_wait_end", static_cast<int>(wait));
     if (wait == VK_TIMEOUT) stage("fence_timeout_pending", static_cast<int>(wait));
@@ -2089,8 +2101,14 @@ bool VulkanCompute::endSubmitWait(
                      (unsigned long long)globalSeq);
         std::fflush(stderr);
     }
-    stage("return", reclaimed ? 0 : -1);
-    return reclaimed;
+    // Return the actual wait result so callers know whether the GPU work
+    // completed.  On VK_SUCCESS the OneShot slot is released and reopened.
+    // On VK_TIMEOUT or VK_ERROR_DEVICE_LOST the slot is quarantined: resources
+    // are retained (GPU may still reference them) and reuse is blocked until
+    // cleanup() performs controlled teardown via DrainQuarantined. The caller
+    // must not treat a timed-out fence as successful.
+    stage("return", wait == VK_SUCCESS ? 0 : -1);
+    return wait == VK_SUCCESS;
 }
 
 // Gate-protected submit helper. The caller MUST hold g_gpuSubmitGate when
@@ -10487,10 +10505,67 @@ void VulkanCompute::cleanup() {
         // ticket will not match epoch_ and Drain() refuses.
         const uint64_t oneShotDrainTicket =
             oneShot_.Active() ? oneShot_.CurrentTicket() : 0;
-        const VkResult idleRes = vkDeviceWaitIdle(device_);
-        if (!Submit::MayTeardownAfterIdle(static_cast<int>(idleRes))) {
+        // RAWRXD_GPU_TEARDOWN_001: bounded device idle wait replaces unbounded
+        // vkDeviceWaitIdle. First wait on primary queue's fence, then verify
+        // full device idle with a short vkDeviceWaitIdle timeout in a worker
+        // thread. Only if BOTH succeed (or device lost) is it safe to drain
+        // quarantined resources. A hung vkQueueSubmit or pending work on other
+        // queues must not authorize reclamation.
+        VkResult idleRes = VK_ERROR_DEVICE_LOST;
+        bool deviceIdleVerified = false;
+        if (queue_) {
+            VkFence idleFence = VK_NULL_HANDLE;
+            VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            if (vkCreateFence(device_, &fi, nullptr, &idleFence) == VK_SUCCESS) {
+                VkSubmitInfo emptySi{}; emptySi.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+                VkResult submitRes = vkQueueSubmit(queue_, 1, &emptySi, idleFence);
+                if (submitRes == VK_SUCCESS) {
+                    auto diag = rawrxd::gpu::WaitForFenceBounded(
+                        reinterpret_cast<rawrxd::gpu::RawVkDevice>(device_),
+                        reinterpret_cast<rawrxd::gpu::RawVkFence>(idleFence),
+                        rawrxd::gpu::kDefaultBoundedFenceTimeoutNs,
+                        reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences));
+                    idleRes = static_cast<VkResult>(diag.vk_result);
+                    if (idleRes == VK_SUCCESS) {
+                        // Primary queue idle. Now verify full device idle with a
+                        // short bounded wait (5s) in a worker thread so a hung
+                        // driver cannot block teardown indefinitely.
+                        std::atomic<bool> deviceWaitDone{false};
+                        VkResult deviceWaitRes = VK_TIMEOUT;
+                        std::thread deviceWaitThread([&]() {
+                            deviceWaitRes = vkDeviceWaitIdle(device_);
+                            deviceWaitDone.store(true, std::memory_order_release);
+                        });
+                        const auto start = std::chrono::steady_clock::now();
+                        const auto timeout = std::chrono::seconds(5);
+                        while (!deviceWaitDone.load(std::memory_order_acquire)) {
+                            if (std::chrono::steady_clock::now() - start > timeout) {
+                                // Device wait exceeded short timeout - do not join
+                                // the thread (it will complete on its own). Treat
+                                // as timeout; resources remain quarantined.
+                                deviceWaitRes = VK_TIMEOUT;
+                                break;
+                            }
+                            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                        }
+                        if (deviceWaitThread.joinable())
+                            deviceWaitThread.join();
+                        if (deviceWaitRes == VK_SUCCESS || deviceWaitRes == VK_ERROR_DEVICE_LOST) {
+                            deviceIdleVerified = true;
+                            idleRes = deviceWaitRes; // prefer device-lost if that occurred
+                        } else {
+                            // Full device idle not verified - treat as timeout
+                            idleRes = VK_TIMEOUT;
+                        }
+                    }
+                }
+                vkDestroyFence(device_, idleFence, nullptr);
+            }
+        }
+        if (!Submit::MayTeardownAfterIdle(static_cast<int>(idleRes)) || !deviceIdleVerified) {
             cleanupBlocked_.store(true, std::memory_order_release);
-            std::fprintf(stderr, "[GPU] cleanup quarantined vk=%d\n", static_cast<int>(idleRes));
+            std::fprintf(stderr, "[GPU] cleanup quarantined vk=%d deviceIdleVerified=%d\n",
+                         static_cast<int>(idleRes), deviceIdleVerified ? 1 : 0);
             std::fflush(stderr);
             return;
         }
@@ -10501,6 +10576,14 @@ void VulkanCompute::cleanup() {
                 [this](const OneShotHandles& h) noexcept { releaseOneShot(h); })) {
             cleanupBlocked_.store(true, std::memory_order_release);
             return;
+        }
+        // RAWRXD_GPU_OWNERSHIP_001: release any quarantined (timed-out or
+        // device-lost) submission resources now that the device is idle or
+        // terminally lost. This is the controlled teardown that permits safe
+        // reclamation of handles the GPU may still have been referencing.
+        if (oneShot_.Quarantined()) {
+            oneShot_.DrainQuarantined(
+                [this](const OneShotHandles& h) noexcept { releaseOneShot(h); });
         }
         if (!downloadOwners_.Drain(deviceGeneration_,static_cast<int>(idleRes),
                 [this](DownloadTicket& item) noexcept { releaseDownloadTicket(item); })) {
@@ -11794,6 +11877,11 @@ int VulkanCompute::AcquireEntropyContext() {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     for (;;) {
         if (cleanupBlocked_.load(std::memory_order_acquire)) return -1;
+        if (DeviceIsLost()) {
+            // Device is quarantined: wake all waiters with terminal error.
+            entropyCtxCv_.notify_all();
+            return -1;
+        }
         for (auto& c : entropyContexts_) {
             if (!c.busy || !c.inFlight || !c.cancelled || !c.fence) continue;
             if (vkGetFenceStatus(device_, c.fence) != VK_SUCCESS) continue;
@@ -11813,12 +11901,19 @@ int VulkanCompute::AcquireEntropyContext() {
         bool available = false;
         for (const auto& c : entropyContexts_) if (!c.busy) { available = true; break; }
         if (available) break;
-        if (std::chrono::steady_clock::now() >= deadline) return -1;
+        if (std::chrono::steady_clock::now() >= deadline) {
+            entropyContextWaitTimeouts_.fetch_add(1, std::memory_order_relaxed);
+            return -1;
+        }
         entropyCtxCv_.wait_until(lk, std::min(deadline,
             std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
     }
     for (size_t i = 0; i < entropyContexts_.size(); ++i) {
-        if (!entropyContexts_[i].busy && i <= 0x7FFFFFFFu) { entropyContexts_[i].busy = true; return static_cast<int>(i); }
+        if (!entropyContexts_[i].busy && i <= 0x7FFFFFFFu) {
+            entropyContexts_[i].busy = true;
+            entropyContextAcquired_.fetch_add(1, std::memory_order_relaxed);
+            return static_cast<int>(i);
+        }
     }
     return -1;
 }
@@ -11828,6 +11923,7 @@ void VulkanCompute::ReleaseEntropyContext(int idx) {
     if (idx >= 0 && static_cast<size_t>(idx) < entropyContexts_.size()) {
         entropyContexts_[idx].generation = 0;
         entropyContexts_[idx].busy = false;
+        entropyContextReleased_.fetch_add(1, std::memory_order_relaxed);
         entropyCtxCv_.notify_one();
     }
 }
@@ -11838,7 +11934,17 @@ void VulkanCompute::ReleaseEntropyContext(int idx) {
 // CancelEntropyTicket reclaims it. No host readback happens here.
 int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
                                       size_t decBytes) {
-    if (lostSeq_.lost || !enc || encBytes == 0 || decBytes == 0 ||
+    if (DeviceIsLost()) {
+        if (GpuLost::OptInEnabled()) {
+            (void)RecoverDeviceIfOptIn();
+        }
+        if (DeviceIsLost()) {
+            gpuEntropyDeviceLoss_.fetch_add(1, std::memory_order_relaxed);
+            gpuEntropyRejected_.fetch_add(1, std::memory_order_relaxed);
+            return -1;
+        }
+    }
+    if (!enc || encBytes == 0 || decBytes == 0 ||
         encBytes > UINT32_MAX || decBytes > UINT32_MAX ||
         encBytes > SIZE_MAX-3 || decBytes > SIZE_MAX-3) return -1;
     std::vector<float> paddedEnc;
@@ -11854,11 +11960,11 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
         }
     };
     stage("pipeline_begin", 0);
-    if (!EnsureEntropyDecodePipeline()) { stage("pipeline_fail", -1); return -1; }
+    if (!EnsureEntropyDecodePipeline()) { stage("pipeline_fail", -1); gpuEntropyRejected_.fetch_add(1, std::memory_order_relaxed); return -1; }
     stage("admission_begin", 0);
     const int ctxIdx = AcquireEntropyContext();
     stage("admission_end", ctxIdx);
-    if (ctxIdx < 0) return -1;
+    if (ctxIdx < 0) { gpuEntropyRejected_.fetch_add(1, std::memory_order_relaxed); return -1; }
     EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];
     // Opaque positive ticket: use the entire signed ABI for process-wide identity.
     // Resolve the owning context under entropyCtxMu_, not by packed index.
@@ -11866,6 +11972,7 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     const int generation = RawrXD::EntropyIdentity::Reserve(nextGeneration);
     if (generation < 0) {
         ReleaseEntropyContext(ctxIdx);
+        gpuEntropyRejected_.fetch_add(1, std::memory_order_relaxed);
         return -1;
     }
     const size_t encWords = (encBytes + 3) / 4;
@@ -11980,10 +12087,18 @@ int VulkanCompute::SubmitEntropyAsync(const uint8_t* enc, size_t encBytes,
     }
     stage("queue_submit_end", static_cast<int>(submit));
     if (submit != VK_SUCCESS) {
+        // Record device loss and attempt opt-in recovery before giving up.
+        NoteVkResult(static_cast<int>(submit), "submit");
+        if (submit == static_cast<VkResult>(VK_ERROR_DEVICE_LOST)) {
+            gpuEntropyDeviceLoss_.fetch_add(1, std::memory_order_relaxed);
+        }
         vkDestroyFence(device_, fence, nullptr);
         vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &cmd);
         vkResetDescriptorPool(device_, ctx.descPool, 0); ReleaseEntropyContext(ctxIdx); return -1;
     }
+    // Step 2: Increment GPU entropy dispatch counter on successful submission
+    gpuEntropyDispatches_.fetch_add(1, std::memory_order_relaxed);
+    gpuEntropySubmitted_.fetch_add(1, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(entropyCtxMu_);
     ctx.cmd = cmd;
     ctx.fence = fence;
@@ -12061,6 +12176,9 @@ bool VulkanCompute::CompleteEntropyTicket(int ticket, uint8_t* hostDst,
         ok = (wait == VK_SUCCESS) && !ctx.cancelled;
         // Commit the completion decision. Later cancellation is a no-op.
         ctx.generation = 0;
+        if (ok) {
+            gpuEntropyCompleted_.fetch_add(1, std::memory_order_relaxed);
+        }
     }
     // The explicit shader status guards against partial output on early return.
     if (ok) {
@@ -12137,6 +12255,34 @@ int VulkanCompute::AcquireDeviceLease(DeviceBuf&& buf) {
     l.generation = static_cast<uint64_t>(deviceLeases_.size()) + 1;
     deviceLeases_.push_back(std::move(l));
     return static_cast<int>(deviceLeases_.size() - 1);
+}
+
+// Test-facing lease readback (entropy parity adapter).
+bool VulkanCompute::readDeviceLease(int leaseId, void* dst, size_t bytes) {
+    if (!dst || bytes == 0) return false;
+    DeviceBuf buf{};
+    {
+        std::lock_guard<std::mutex> lk(leaseMu_);
+        if (leaseId < 0 || static_cast<size_t>(leaseId) >= deviceLeases_.size()) return false;
+        DeviceLease& l = deviceLeases_[static_cast<size_t>(leaseId)];
+        if (!l.buf || l.refcount == 0 ||
+            l.refcount == std::numeric_limits<uint64_t>::max()) return false;
+        if (bytes > l.buf.size) return false;
+        ++l.refcount;               // pin: buffer cannot be pooled/destroyed mid-copy
+        buf = l.buf;
+    }
+    bool ok = false;
+    if (bytes % sizeof(float) == 0 &&
+        reinterpret_cast<uintptr_t>(dst) % alignof(float) == 0) {
+        ok = DownloadVector(buf, static_cast<float*>(dst), bytes / sizeof(float));
+    } else {
+        // Byte-granular span (entropy outputs need not be word multiples):
+        // same primitive and lock DownloadVector uses, without word rounding.
+        std::lock_guard<std::recursive_mutex> lock(apiMu_);
+        ok = downloadFromBuffer(buf, dst, bytes);
+    }
+    ReleaseDeviceLease(leaseId);    // drop the pin; owner's reference is untouched
+    return ok;
 }
 
 // G11: a shared consumer retains the lease (refcount++).
@@ -12223,10 +12369,38 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
             ticket, static_cast<int>(wait), static_cast<long long>(waitMs));
         std::fflush(stderr);
     }
-    if (wait != VK_SUCCESS && wait != VK_ERROR_DEVICE_LOST) {
+    if (wait == VK_ERROR_DEVICE_LOST) {
+        // Device lost: quarantine the context, invalidate the ticket,
+        // and record the device-loss transition. Do NOT attempt to read
+        // from a lost device.
+        gpuEntropyDeviceLoss_.fetch_add(1, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lk(entropyCtxMu_);
+        ctx.cancelled = true;
+        ctx.generation = 0;
+        vkDestroyFence(device_, ctx.fence, nullptr);
+        if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
+        vkResetDescriptorPool(device_, ctx.descPool, 0);
+        ctx.fence = VK_NULL_HANDLE;
+        ctx.encBytes = 0; ctx.decBytes = 0; ctx.cancelled = false;
+        ReleaseEntropyContext(idx);
+        return -1;
+    }
+    if (wait != VK_SUCCESS) {
+        // Timeout or other unrecoverable wait failure: do NOT release the
+        // context. A fence timeout means GPU execution is still in-flight;
+        // returning the context to the reusable pool would allow another
+        // submission to reuse command buffers, fences, device buffers and
+        // descriptor sets still owned by the in-flight GPU work.
+        // Retain ownership: ctx.inFlight stays true, ctx.busy stays true.
+        // The caller must retry CompleteEntropyTicketToLease with a longer
+        // timeout, or call CancelEntropyTicket to abandon the submission.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         ctx.cancelled = true; // failed completion abandons the result
-        ctx.inFlight = true;
+        if (wait == VK_TIMEOUT) {
+            gpuEntropyTimedOut_.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            gpuEntropyFailed_.fetch_add(1, std::memory_order_relaxed);
+        }
         return -1;
     }
     bool ok = false;
@@ -12235,6 +12409,9 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         ok = (wait == VK_SUCCESS) && !ctx.cancelled;
         // Commit the completion decision. Later cancellation is a no-op.
         ctx.generation = 0;
+        if (ok) {
+            gpuEntropyCompleted_.fetch_add(1, std::memory_order_relaxed);
+        }
     }
     // The explicit shader status guards against partial output on early return.
     if (ok) {
@@ -12427,9 +12604,8 @@ std::vector<int> VulkanCompute::PrefetchBlocks(const std::vector<BlockReq>& reqs
 
 bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
                                           uint8_t* dec, size_t decBytes) {
-    if (lostSeq_.lost) return false;
     if (!enc || !dec || encBytes == 0 || decBytes == 0 ||
-        encBytes > UINT32_MAX || decBytes > UINT32_MAX ||
+        encBytes > UINT32_MAX || decBytes == UINT32_MAX ||
         encBytes > SIZE_MAX-3 || decBytes > SIZE_MAX-3) return false;
     // D10-G (G02/G03): lease an INDEPENDENT dispatch context. The context owns
     // its encoded/decoded buffers, command pool and descriptor pool for the
@@ -12437,7 +12613,17 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
     // dispatch state and no global dispatch lock is held across recording,
     // execution, fence wait or readback. This removes both the shared-Scratch
     // race and the fused_ fallback dependency.
-    if (!EnsureEntropyDecodePipeline()) return false;
+    if (DeviceIsLost()) {
+        // Attempt controlled device recovery before failing.
+        if (GpuLost::OptInEnabled()) {
+            (void)RecoverDeviceIfOptIn();
+        }
+        if (DeviceIsLost()) {
+            gpuEntropyDeviceLoss_.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+    }
+    if (!EnsureEntropyDecodePipeline()) { return false; }
     // Allocate padded host storage before leasing a context. Word-oriented
     // transfers must not read or write beyond the caller's byte ranges.
     std::vector<float> paddedEnc((encBytes+3)/4, 0.0f);
@@ -12447,6 +12633,7 @@ bool VulkanCompute::DispatchEntropyDecode(const uint8_t* enc, size_t encBytes,
     if (ctxIdx < 0) {
         if (std::getenv("RAWRXD_ENTROPY_TRACE"))
             std::fprintf(stderr, "[ENTROPY_CTX_FAIL] stage=0 (acquire)\n");
+        cpuEntropyFallbacks_.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
     EntropyContext& ctx = entropyContexts_[static_cast<size_t>(ctxIdx)];

@@ -1,0 +1,163 @@
+{
+  "receipt": "RGIE alternate implementation - Phase 3 P3-10..P3-14 verification",
+  "generated_et": "2026-12-07 (America/New_York)",
+  "implementation_class": "ALTERNATE (regenerated 34 modules via emit_rgie_34.ps1)",
+  "snapshot": {
+    "path": "F:\\rawrxd_rgie_alt_snapshot_20261207_183432",
+    "files": 607,
+    "mismatches": 0,
+    "manifest_sha256": "766327068808E5FA46DF379D582665D0869C6AEF420E04BABED6F37B0B032FFF"
+  },
+  "build": {
+    "dir": "F:\\rawrxd\\src\\asm\\rgie\\phase3_verified_20261207_185203",
+    "toolchain": "VS2022 BuildTools ml64 14.44.35228 / MSVC 14.44.35207 / SDK 10.0.26100.0",
+    "modules_assembled": "35/35",
+    "lib_exit": 0,
+    "defined_externals": 137,
+    "duplicate_symbols": 0,
+    "rgie_exe_link": "exit 0, NO /FORCE",
+    "rgie_exe_imports": "KERNEL32 only"
+  },
+  "gates": {
+    "P3-10": {
+      "status": "FAIL",
+      "what": "unified rgie.exe RGIE core section",
+      "checks": 8,
+      "failures": 2,
+      "abi_violations": 0,
+      "exit": 2,
+      "failed": [
+        "Learn('a b c a b c a b c')=8 expected 9 (gIsDelim ZF inverted)",
+        "Generate first token=0 expected id(b) (gIntern id low-byte overwrite / gEspScore indexing)"
+      ]
+    },
+    "P3-11": {
+      "status": "FAIL",
+      "what": "Genesis core + Curriculum",
+      "curriculum": {
+        "result": "TIMEOUT 45s after 5 checks",
+        "passed": [
+          "Size==272448",
+          "Init==1",
+          "InternWord dedup",
+          "ConceptId(unknown)==-1"
+        ],
+        "failed": [
+          "ConceptId('river')=-1 expected 0xD1"
+        ],
+        "abi_violations": [
+          "CurriculumInternWord R13 (mask 0x20)",
+          "CurriculumConceptId RDI (mask 0x8)"
+        ],
+        "hang": "CurriculumObserveText (next call after ConceptId)"
+      },
+      "genesis_core": {
+        "result": "CRASH 0xC0000005 at rgie.exe+0x2A5B inside GenesisInit after Size==49216 PASS",
+        "cause": "genesis_core.asm GenesisInit: mov rdi,rcx after rep stosd (rcx=0) -> write to 0x18"
+      }
+    },
+    "P3-12": {
+      "status": "PASS_WITH_TRIVIAL",
+      "checks": 4,
+      "failures": 0,
+      "abi_violations": 0,
+      "exit": 0,
+      "notes": [
+        "ramf_get_api==0 is TRIVIAL (header all zero)",
+        "GenesisCompileAndRun 21*2 -> '42' real",
+        "div0 suppressed real"
+      ],
+      "reap_objects": "NONE EXIST - not linked/tested"
+    },
+    "P3-13": {
+      "status": "FAIL",
+      "what": "RGIE-01..15 (rgie_p3_cert.exe, per-test process isolation)",
+      "pass": [
+        "RGIE-03",
+        "RGIE-06",
+        "RGIE-08",
+        "RGIE-09",
+        "RGIE-12",
+        "RGIE-13 (verify part WEAK: count=0 vacuous)"
+      ],
+      "fail": [
+        "RGIE-01",
+        "RGIE-02",
+        "RGIE-04",
+        "RGIE-05",
+        "RGIE-14",
+        "RGIE-15"
+      ],
+      "crash_0xC0000005": [
+        "RGIE-07 graph",
+        "RGIE-10 math_eval",
+        "RGIE-11 plan_path"
+      ],
+      "spec_note": "RGIE-xx IDs had no definitions in F:\\rawrxd; defined here from module header contracts"
+    },
+    "P3-14": {
+      "status": "FAIL",
+      "what": "SELF-01..06",
+      "pass": [
+        "SELF-01 (WEAK: determinism over broken learner)",
+        "SELF-03",
+        "SELF-04"
+      ],
+      "fail": [
+        "SELF-02 ABI: rgie_entities clobbers RSI; crashers Aim/Generate/Execute/math_eval excluded",
+        "SELF-05 plan len1 verify1 execute1 lastErr 6",
+        "SELF-06 non-sequential intern ids"
+      ],
+      "spec_note": "SELF-xx had no definitions anywhere; defined here"
+    }
+  },
+  "totals": {
+    "rgie_p3_cert": "9/21 pass",
+    "rgie_exe_sections": {
+      "1": "6/8 exit 2",
+      "2": "4/4 exit 0",
+      "3": "timeout",
+      "4": "crash"
+    }
+  },
+  "other_harnesses": {
+    "ramf_test.exe": "exit 0 (TRIVIAL)",
+    "test_exec_graph.exe": "ALL PASS 8 cases (real arithmetic, not GEN-01..15)",
+    "rgie_cert_harness.exe (test-fixed)": "exit 2: Intern dedup/collision fail alpha=97 beta=97 alpha_again=0; Execute rc=2; LastError 3",
+    "rgie_full_cert.exe (test-fixed)": "28 PASS / 7 FAIL printed through CTX-02, then 0xC0000005 at +0x5FF1"
+  },
+  "artifacts_sha256": {
+    "rgie.exe": "FEAE17E5B168AEC3137299B9746B9EBBEDBE584913123860CE37D391ED0407FB",
+    "rgie_engine.lib": "8313A4FD42FE8BEEC03556A3EECD5136CC35D7CBDA600A02DFBDB0BE654755FD",
+    "rgie_p3_cert.exe": "607E289A096B1E9A2D2A4D57191217AE28DDACDBA624BF572B7DF42B010366D5",
+    "rgie_cert_harness.exe": "59285191A5DAF3ED9B690E3A415FF54457F871F8C2F9C95DF1BA3D1E9CF51B46",
+    "rgie_full_cert.exe": "20D50A6B5C9FEEEE29C21BBAAF08987FB07206E5B96FF09C2DF8D5A4FFB6EFB4"
+  },
+  "source_changes_sha256": {
+    "rgie_cert_harness.cpp": "82611B2A816E9387CF2B7816831E30BC9E1EBB9437DD2CB405DC81BF1884F359",
+    "rgie_full_cert.cpp": "6919B26F59CAEBD5607051DEE13CE1F14B8B9E4E25CABB0BA6440E3B4E326A6B",
+    "genesis_entry.asm": "76B55F0DF334AC51EC4EC51BC87BED3B2C7647E076425AB322B0EBF9000E5090",
+    "rgie_p3_cert.c": "87834DFF89412CFF3D2C061914688EDA65DC0153EC614505804327A0B3FFDD2C",
+    "rgie_demo.asm": "C03C722D318E5FDFE25DAC844E93206A64F1577CADEFE475E6AC6FF3211D575C",
+    "rgie_search.asm": "35289D05ADA342F51BCA58E283C7089FD8F586047DD2DA106469BF1BD17DF094",
+    "rgie_abi_probe.asm": "931E2B80B4DFEA011AC9F10F6FF2EFE3AAC50745850B1348860C318427BA39C0",
+    "rgie_core.asm": "AE14F94C8997279CFB79E40D68F963E2856C5AD5C15BEC73FC28B1CDE892D503"
+  },
+  "changes": [
+    "rgie_core.asm: impl procs renamed RgieCoreImpl_*, RGIE_ABI_WRAP FRAME wrappers export RgieCore_* + Genesis* aliases preserving non-volatiles; removed GenesisSize/Init/Aim (collided with genesis_core.asm)",
+    "rgie_search.asm, rgie_demo.asm: GenesisAim/Init -> RgieCore_Aim/Init",
+    "rgie_abi_probe.asm: NEW test infra (canary ABI probe GPR+XMM6-15+DF)",
+    "genesis_entry.asm: rewritten real entry point calling existing APIs only; section selector",
+    "rgie_p3_cert.c: NEW RGIE-01..15/SELF-01..06 tests",
+    "rgie_cert_harness.cpp, rgie_full_cert.cpp: test buffer-size fixes (out128, scores[256]), unbuffered stdout"
+  ],
+  "not_fixed": "RGIE core logic bugs (gIntern, gIsDelim, gEspScore, gDelimTab size, missing unwind), bridge module arg-shape bugs, Phase 2 genesis_core/curriculum bugs",
+  "constraints": {
+    "commits": "none",
+    "pushes": "none",
+    "ide_wiring": "none",
+    "D_rawrxd": "untouched",
+    "vault_and_work_folders": "untouched",
+    "force_multiple": "not used"
+  }
+}

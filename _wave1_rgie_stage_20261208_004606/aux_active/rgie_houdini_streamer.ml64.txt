@@ -1,0 +1,6 @@
+ Assembling: F:\rawrxd\src\asm\rgie\rgie_houdini_streamer.asm
+F:\rawrxd\src\asm\rgie\rgie_houdini_streamer.asm(115) : error A2008:syntax error : size
+F:\rawrxd\src\asm\rgie\rgie_houdini_streamer.asm(127) : error A2008:syntax error : type
+F:\rawrxd\src\asm\rgie\rgie_houdini_streamer.asm(157) : error A2177:nested structure improperly initialized
+F:\rawrxd\src\asm\rgie\rgie_houdini_streamer.asm(640) : error A2081:missing operand after unary operator
+F:\rawrxd\src\asm\rgie\rgie_houdini_streamer.asm(679) : error A2081:missing operand after unary operator

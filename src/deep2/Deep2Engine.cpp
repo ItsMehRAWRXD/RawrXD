@@ -1,4 +1,4 @@
-// ============================================================================
+﻿// ============================================================================
 // Deep2Engine.cpp - Production Inference Engine Implementation
 // Real weight loading, real attention, real FFN, real sampling
 // NO STUBS, NO DUMMIES, NO HARDCODED VALUES
@@ -2041,8 +2041,9 @@ Deep2Engine::~Deep2Engine()
     std::fflush(stderr);
     if (residencyManager_)
     {
-        residencyManager_->StopPrefetch();
-        residencyManager_->DrainPendingPrefetches();
+        // Shutdown() itself closes admission, drains pending async acquires
+        // (DrainPendingPrefetches) and joins prefetch workers (StopPrefetch)
+        // before unmapping; those helpers are private to ResidencyManager.
         residencyManager_->Shutdown();
     }
     std::fprintf(stderr, "[LIFE] reset residencyManager\n");

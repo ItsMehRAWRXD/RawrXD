@@ -1,0 +1,80 @@
+
+Dump of file F:\rawrxd\_wave1_rgie_stage_20261208_004606\historical.obj
+
+File Type: COFF OBJECT
+
+COFF SYMBOL TABLE
+000 0103899C ABS    notype       Static       | @comp.id
+001 00000010 ABS    notype       Static       | @feat.00
+002 00000000 SECT1  notype       Static       | .text$mn
+    Section length  C84, #relocs    1, #linenums    0, checksum        0
+004 00000000 SECT2  notype       Static       | .data
+    Section length   E0, #relocs    0, #linenums    0, checksum        0
+006 00000000 SECT3  notype       Static       | .pdata
+    Section length   B4, #relocs   2D, #linenums    0, checksum        0
+008 00000000 SECT4  notype       Static       | .xdata
+    Section length  168, #relocs    0, #linenums    0, checksum        0
+00A 00000000 SECT5  notype       Static       | .debug$S
+    Section length   88, #relocs    0, #linenums    0, checksum        0
+00C 00000A20 SECT1  notype ()    External     | GenesisLearn
+00D 00000AB9 SECT1  notype ()    External     | GenesisGenerate
+00E 00000B1F SECT1  notype ()    External     | GenesisPing
+00F 00000000 SECT2  notype       Label        | gDelimTab
+010 00000A53 SECT1  notype ()    External     | GenesisEspScore
+011 00000B52 SECT1  notype ()    External     | GenesisSetTscPerMs
+012 00000BEB SECT1  notype ()    External     | GenesisTick
+013 00000C51 SECT1  notype ()    External     | GenesisLastError
+014 000009ED SECT1  notype ()    External     | GenesisIntern
+015 00000C1E SECT1  notype ()    External     | GenesisExecute
+016 00000AEC SECT1  notype ()    External     | GenesisArithmetic
+017 00000B85 SECT1  notype ()    External     | GenesisPlan
+018 00000BB8 SECT1  notype ()    External     | GenesisVerify
+019 00000000 SECT1  notype ()    External     | RgieCoreImpl_Size
+01A 00000008 SECT1  notype ()    External     | RgieCoreImpl_Init
+01B 0000005A SECT1  notype ()    External     | gIsDelim
+01C 0000006B SECT1  notype ()    External     | gIntern
+01D 0000012A SECT1  notype ()    External     | RgieCoreImpl_Intern
+01E 00000135 SECT1  notype ()    External     | RgieCoreImpl_Learn
+01F 000001E1 SECT1  notype ()    External     | gRand
+020 00000208 SECT1  notype ()    External     | gEspScore
+021 00000262 SECT1  notype ()    External     | RgieCoreImpl_EspScore
+022 00000272 SECT1  notype ()    External     | gAim
+023 0000033F SECT1  notype ()    External     | RgieCoreImpl_Aim
+024 00000373 SECT1  notype ()    External     | gRingPush
+025 000003B4 SECT1  notype ()    External     | gCheckBudget
+026 000003E1 SECT1  notype ()    External     | RgieCoreImpl_Generate
+027 000004D2 SECT1  notype ()    External     | RgieCoreImpl_Arithmetic
+028 0000059D SECT1  notype ()    External     | RgieCoreImpl_Ping
+029 000005C2 SECT1  notype ()    External     | RgieCoreImpl_SetTscPerMs
+02A 000005CA SECT1  notype ()    External     | RgieCoreImpl_Plan
+02B 000006DE SECT1  notype ()    External     | RgieCoreImpl_Verify
+02C 00000762 SECT1  notype ()    External     | gExecId
+02D 000007B0 SECT1  notype ()    External     | RgieCoreImpl_Tick
+02E 00000895 SECT1  notype ()    External     | RgieCoreImpl_Execute
+02F 0000097F SECT1  notype ()    External     | RgieCoreImpl_LastError
+030 00000987 SECT1  notype ()    External     | RgieCore_Size
+031 00000000 SECT4  notype       Static       | $xdatasym
+032 000009BA SECT1  notype ()    External     | RgieCore_Init
+033 000009ED SECT1  notype ()    External     | RgieCore_Intern
+034 00000A20 SECT1  notype ()    External     | RgieCore_Learn
+035 00000A53 SECT1  notype ()    External     | RgieCore_EspScore
+036 00000A86 SECT1  notype ()    External     | RgieCore_Aim
+037 00000AB9 SECT1  notype ()    External     | RgieCore_Generate
+038 00000AEC SECT1  notype ()    External     | RgieCore_Arithmetic
+039 00000B1F SECT1  notype ()    External     | RgieCore_Ping
+03A 00000B52 SECT1  notype ()    External     | RgieCore_SetTscPerMs
+03B 00000B85 SECT1  notype ()    External     | RgieCore_Plan
+03C 00000BB8 SECT1  notype ()    External     | RgieCore_Verify
+03D 00000BEB SECT1  notype ()    External     | RgieCore_Tick
+03E 00000C1E SECT1  notype ()    External     | RgieCore_Execute
+03F 00000C51 SECT1  notype ()    External     | RgieCore_LastError
+
+String Table Size = 0x30D bytes
+
+  Summary
+
+          E0 .data
+          88 .debug$S
+          B4 .pdata
+         C84 .text$mn
+         168 .xdata

@@ -1,0 +1,538 @@
+== RGIE-01: Perceive: UTF-8 validate/decode (rgie_utf8)
+  call rgie_utf8_validate
+  [ok] validate mixed text -> 7 codepoints   (n==7)
+  call rgie_utf8_validate
+  [FAIL] overlong C0 AF rejected -> 1   (n==-1)
+  call rgie_utf8_validate
+  [ok] truncated E2 82 rejected -> -1   (n==-1)
+  call rgie_utf8_validate
+  [FAIL] UTF-16 surrogate ED A0 80 rejected -> 1   (n==-1)
+  call rgie_utf8_decode_one
+  [ok] decode U+2713 -> len 3 cp 0x2713   (k==3&&cp==0x2713)
+>> RGIE-01 FAIL exit=0x00000001  Perceive: UTF-8 validate/decode (rgie_utf8)
+== RGIE-02: Tokenize + intern dedup (rgie_tokenizer -> RgieCore_Intern)
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call rgie_tokenize_buffer
+  [ok] token count 5   (n==5)
+  [FAIL] ids 101 116 116 0 1 dedup   (ids[0]==ids[3]&&ids[1]==ids[4]&&ids[0]!=ids[1]&&ids[2]!=ids[0])
+  call RgieCore_Intern
+  [FAIL] tokenizer ids match RgieCore_Intern   ((i64)ids[0]==intern(s,"the")&&(i64)ids[1]==intern(s,"cat"))
+>> RGIE-02 FAIL exit=0x00000001  Tokenize + intern dedup (rgie_tokenizer -> RgieCore_Intern)
+== RGIE-03: Morphology stems (rgie_morphology)
+  call rgie_morph_stem_len
+  call rgie_morph_stem_len
+  call rgie_morph_stem_len
+  call rgie_morph_stem_len
+  [ok] stems jumping=4 played=4 cats=3 go=2   (a==4&&b==4&&c==3&&d==2)
+>> RGIE-03 PASS exit=0x00000000  Morphology stems (rgie_morphology)
+== RGIE-04: Syntax delimiter balance (rgie_syntax)
+  call rgie_syntax_check_balanced
+  [ok] 'f(a[1]{x})' balanced -> 1   (a==1)
+  call rgie_syntax_check_balanced
+  [FAIL] '({[})' rejected -> 1   (a==0)
+  call rgie_syntax_check_balanced
+  [FAIL] ')(' rejected -> 1   (a==0)
+  call rgie_syntax_check_balanced
+  [FAIL] empty input balanced -> 0   (a==1)
+>> RGIE-04 FAIL exit=0x00000001  Syntax delimiter balance (rgie_syntax)
+== RGIE-05: Semantics/intent/entities
+  call rgie_semantic_score
+  call rgie_semantic_score
+  call rgie_semantic_score
+  [ok] semantic score deterministic & order-sensitive 971834289 971834289 221942425   (s1==s2&&s1!=s3)
+  call rgie_classify_intent
+  call rgie_classify_intent
+  call rgie_classify_intent
+  call rgie_classify_intent
+  call rgie_classify_intent
+  [FAIL] leading verbs fix=2 verify=3 generate=4 query=4   (i1==2&&i2==3&&i3==4&&i4==1)
+  [FAIL] embedded verb 'can you verify this' -> 1 (header says leading/embedded)   (i5==3)
+  call rgie_extract_entities
+  ABI VIOLATION in rgie_extract_entities: mask=0x4
+  [FAIL] entities 64   (n==3&&h[0]!=h[1]&&h[1]!=h[2])
+>> RGIE-05 FAIL exit=0x00000001  Semantics/intent/entities
+== RGIE-06: Relations key + context ring
+  call rgie_encode_relation_triple
+  call rgie_encode_relation_triple
+  call rgie_encode_relation_triple
+  call rgie_encode_relation_triple
+  [ok] triple key deterministic and directional   (a==b&&a!=c&&a!=d)
+  call rgie_context_push_token
+  call rgie_context_push_token
+  call rgie_context_push_token
+  call rgie_context_peek_token
+  call rgie_context_peek_token
+  [ok] context peek0=30 peek2=10   (p0==30&&p2==10)
+>> RGIE-06 PASS exit=0x00000000  Relations key + context ring
+== RGIE-07: Graph upsert visible in engine (rgie_graph bridge)
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_EspScore
+  call rgie_graph_upsert_edge
+>> RGIE-07 CRASH exit=0xC0000005  Graph upsert visible in engine (rgie_graph bridge)
+== RGIE-08: Retrieval/Hebbian/AVX2 dot
+  call rgie_retrieve_term_freq
+  [ok] tf=3   (tf==3)
+  call rgie_hebbian_associate
+  call rgie_hebbian_associate
+  call rgie_hebbian_associate
+  [ok] hebbian 266 32767 -32768   (w1==266&&w2==32767&&w3==-32768)
+  call rgie_vec_dot_f32_avx2
+  [ok] avx2 dot = 408.000000 (ref 408.000000)   (got==(float)ref)
+>> RGIE-08 PASS exit=0x00000000  Retrieval/Hebbian/AVX2 dot
+== RGIE-09: Logic/deduction/induction/abduction
+  call rgie_logic_modus_ponens
+  call rgie_logic_modus_ponens
+  [ok] modus ponens fire=0x10 nofire=0x0   (mp==0x10&&mn==0)
+  call rgie_deduce_closure
+  [ok] deductive closure 0x7 (expect 0x7)   (cl==0x7)
+  call rgie_induce_invariant_mask
+  [ok] induced invariant 0x31   (inv==0x31)
+  call rgie_abduce_best_hypothesis
+  [ok] abduction best=1   (best==1)
+>> RGIE-09 PASS exit=0x00000000  Logic/deduction/induction/abduction
+== RGIE-10: Exact arithmetic via rgie_math -> RgieCore_Arithmetic
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call rgie_math_eval
+>> RGIE-10 CRASH exit=0xC0000005  Exact arithmetic via rgie_math -> RgieCore_Arithmetic
+== RGIE-11: Constraints + planner/search bridges
+  call rgie_check_constraints
+  call rgie_check_constraints
+  call rgie_check_constraints
+  [ok] constraints   (C3(rgie_check_constraints,0x7,0x3,0x8)==1 && C3(rgie_check_constraints,0x7,0x3,0x4)==0 && C3(rgie_check_constraints,0x1,0x3,0)==0)
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call rgie_plan_path
+>> RGIE-11 CRASH exit=0xC0000005  Constraints + planner/search bridges
+== RGIE-12: Probability/candidates/rank
+  call rgie_prob_basis_points
+  call rgie_prob_basis_points
+  call rgie_prob_basis_points
+  [ok] basis points   (C2(rgie_prob_basis_points,1,4)==2500&&C2(rgie_prob_basis_points,5,0)==0&&C2(rgie_prob_basis_points,3,3)==10000)
+  call rgie_select_top_candidate
+  [ok] top index 2   (top==2)
+  call rgie_rank_candidates_desc
+  [ok] rank desc sorted=1 id/score pairing kept=1   (okk&&pair)
+>> RGIE-12 PASS exit=0x00000000  Probability/candidates/rank
+== RGIE-13: Contradiction/evidence/correct/verify bridge
+  call rgie_detect_contradiction
+  call rgie_detect_contradiction
+  [ok] contradiction mask   (C2(rgie_detect_contradiction,0xF,0x4)==0x4&&C2(rgie_detect_contradiction,0x3,0xC)==0)
+  call rgie_fold_evidence_chain
+  call rgie_fold_evidence_chain
+  [ok] evidence chain order-sensitive   (C2(rgie_fold_evidence_chain,e1,3)!=C2(rgie_fold_evidence_chain,e2,3))
+  call rgie_self_correct_mask
+  [ok]   call rgie_self_correct_mask
+self-correct 0x1B   (C3(rgie_self_correct_mask,0xF,0x4,0x10)==0x1B)
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call rgie_verify_state
+  [ok] rgie_verify_state(state) -> 0  (WEAK: bridge forwards no plan; probe passes count=0 so verify is vacuous)   (v==0)
+>> RGIE-13 PASS exit=0x00000000  Contradiction/evidence/correct/verify bridge
+== RGIE-14: Generate (core + bridge)/grammar/stream
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Generate
+  [FAIL] RgieCore_Generate from a -> len 1 [0 4008636142] expect [98 99]   (n>=2 && out[0]==(u32)b && out[1]==(u32)c)
+  call rgie_generate_next
+  [FAIL] rgie_generate_next(seed=a) -> 0 (expect 98)   (g==b)
+  call rgie_grammar_verify_output
+  call rgie_grammar_verify_output
+  call rgie_grammar_verify_output
+  [ok] grammar check   (C2(rgie_grammar_verify_output,"valid output",12)==1&&C2(rgie_grammar_verify_output,"",0)==0&&C2(rgie_grammar_verify_output,"bad\0nul",7)==0)
+  call rgie_stream_tokens
+  [ok] stream stops when callback returns 0: callbacks=2 accepted=1   (cnt==2&&st==1)
+>> RGIE-14 FAIL exit=0x00000001  Generate (core + bridge)/grammar/stream
+== RGIE-15: Confidence calibration + rgie_verify_x64_abi
+  call rgie_calibrate_confidence
+  call rgie_calibrate_confidence
+  call rgie_calibrate_confidence
+  [ok] confidence pass=8500 contradiction=0   (c1==8500&&c2==0)
+  [FAIL] confidence clamps 20000 -> 3616 (header: 0..10000)   (c3==10000)
+  call rgie_verify_x64_abi
+  [ok] rgie_verify_x64_abi()==1 (TRIVIAL: only checks RSP alignment)   (C0(rgie_verify_x64_abi)==1)
+>> RGIE-15 FAIL exit=0x00000001  Confidence calibration + rgie_verify_x64_abi
+== SELF-01: Deterministic generation
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Generate
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Generate
+  [ok] deterministic generation len 1/1   (n1>0&&n1==n2&&memcmp(o1,o2,sizeof(u32)*(size_t)(n1>0?n1:0))==0)
+>> SELF-01 PASS exit=0x00000000  Deterministic generation
+== SELF-02: ABI sweep: non-volatile GPR + XMM6-15 preserved
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_EspScore
+  call RgieCore_Arithmetic
+  call RgieCore_Ping
+  call RgieCore_SetTscPerMs
+  call RgieCore_Plan
+  call RgieCore_Verify
+  call RgieCore_Tick
+  call RgieCore_LastError
+  (excluded because they crash in the first run, reported separately: RgieCore_Aim/Generate/Execute [gEspScore index bug], rgie_math_eval [5th arg not forwarded])
+  call rgie_utf8_validate
+  call rgie_utf8_decode_one
+  call rgie_tokenize_buffer
+  call rgie_morph_stem_len
+  call rgie_syntax_check_balanced
+  call rgie_semantic_score
+  call rgie_classify_intent
+  call rgie_extract_entities
+  ABI VIOLATION in rgie_extract_entities: mask=0x4
+  call rgie_encode_relation_triple
+  call rgie_context_push_token
+  call rgie_context_peek_token
+  call rgie_retrieve_term_freq
+  call rgie_hebbian_associate
+  call rgie_vec_dot_f32_avx2
+  call rgie_logic_modus_ponens
+  call rgie_deduce_closure
+  call rgie_induce_invariant_mask
+  call rgie_abduce_best_hypothesis
+  call rgie_check_constraints
+  call rgie_prob_basis_points
+  call rgie_select_top_candidate
+  call rgie_rank_candidates_desc
+  call rgie_detect_contradiction
+  call rgie_fold_evidence_chain
+  call rgie_self_correct_mask
+  call rgie_grammar_verify_output
+  call rgie_stream_tokens
+  call rgie_calibrate_confidence
+  call rgie_verify_x64_abi
+  (bridge modules graph/infer/plan/search/verify/generate excluded here; covered by RGIE-07/11/13/14)
+  [FAIL] no non-volatile register clobbered across all safe-argument exports   (g_abi==0)
+>> SELF-02 FAIL exit=0x00000001  ABI sweep: non-volatile GPR + XMM6-15 preserved
+== SELF-03: Error paths set documented codes
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Intern
+  call RgieCore_LastError
+  [ok] empty token -> -1, LastError=2   (r==-1&&(i64)C1(RgieCore_LastError,s)==2)
+  call RgieCore_Arithmetic
+  call RgieCore_LastError
+  [ok] bad opcode -> 4, LastError=4 (got 4)   (r==4&&(i64)C1(RgieCore_LastError,s)==4)
+  call RgieCore_Arithmetic
+  [ok] null out pointer -> ERR_NULLPTR(5) (got 5)   (r==5)
+  call RgieCore_Init
+  [ok] Init(NULL) -> 5 (got 5)   (r==5)
+>> SELF-03 PASS exit=0x00000000  Error paths set documented codes
+== SELF-04: Contradiction -> self-correction -> confidence
+  call rgie_detect_contradiction
+  call rgie_self_correct_mask
+  call rgie_detect_contradiction
+  call rgie_calibrate_confidence
+  call rgie_calibrate_confidence
+  [ok] contradiction 0x5 -> corrected 0x2A -> residual 0x0, confidence 0 -> 9000   (c==0x5&&c2==0&&before==0&&after==9000)
+>> SELF-04 PASS exit=0x00000000  Contradiction -> self-correction -> confidence
+== SELF-05: Plan -> verify -> execute to completion
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Plan
+  call RgieCore_Verify
+  call RgieCore_Execute
+  call RgieCore_LastError
+  plan len=1 verify=1 execute=1 lastErr=6
+  [FAIL] plan -> verify(0) -> execute reaches 'plan complete'(1) with LastError 0   (n>0&&v==0&&x==1&&le==0)
+>> SELF-05 FAIL exit=0x00000001  Plan -> verify -> execute to completion
+== SELF-06: Vocabulary capacity + full handling
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call RgieCore_LastError
+  call RgieCore_Intern
+  [FAIL] 256 unique ids sequential=0, 257th=-1 lastErr=1, re-intern w000=0   (okc&&over==-1&&le==1&&again==0)
+>> SELF-06 FAIL exit=0x00000001  Vocabulary capacity + full handling
+
+=== rgie_p3_cert: 9/21 passed ===

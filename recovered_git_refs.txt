@@ -1,0 +1,119 @@
+﻿7067136c20 untracked files on cline checkpoint
+ab56748e6c Agent host session 252ef4a1-d781-48e5-8ada-d2410aed4008 - baseline checkpoint
+04be584dcd merge: resolve ResidencyManager teardown conflict with remote async prefetch infrastructure
+0cbc28a8f0 Agent host session 7f7e05a7-e036-45b8-9fea-34e663e9fca0 - baseline checkpoint
+10f12a6052 fix(beaconism): remove duplicate inline AcquireAsync definition; retain cpp owner
+e8e6a97104 fix(beaconism): remove duplicate inline AcquireAsync definition; retain bounded cpp worker
+5fc1ff2b55 beaconism: implement bounded epoch-qualified async lease acquisition
+a7c199cb73 merge: resolve ResidencyManager teardown conflict with remote async prefetch infrastructure
+bd8a0af278 fix(deep2): defer capacity eviction observers and remove duplicate mutex declaration
+bae69198f5 fix(deep2): serialize public eviction and residency diagnostics
+303d49c7f1 Agent host session 431c7d43-b214-4a31-8f1a-f1648c913db7 - baseline checkpoint
+b5088816a9 restore(build): preserve complete repository tree and source guard
+60ec225af8 fix(build): link BackendModifiers into strata bridge acceptance
+2f2f27758b Agent host session 4d294f26-70b9-42f0-b344-7368724f77c1 - baseline checkpoint
+398be0b6d0 Agent host session 1003c7d2-f7fc-4986-aae2-316f334a0b2c - baseline checkpoint
+02f7632e16 Agent host session 286493f6-07aa-4b2a-ad10-856664ef2444 - baseline checkpoint
+74543e5ac9 Preserve source snapshot: worktree/codex/d2-revalidate-74fafe Original commit: 4deb5816ce32ed6d7779c8aa42fe9e5199574e38 No release acceptance is claimed.
+193de3000f Preserve source snapshot: upload/repair-candidate-20261110 Original commit: a5daf6594107b190a2f7a6982ffb089c7e89f217 No release acceptance is claimed.
+0c47393844 Preserve source snapshot: worktree/audit/ide-authority-closure-001 Original commit: a0c98e7fb1b938046f7db7b20c2d2c4c178939bf No release acceptance is claimed.
+5f71e8822e Preserve source snapshot: worktree/codex/d1-batched-prefill Original commit: 1d756c1cc8a92d429bcc872241283a5aa85d9b40 No release acceptance is claimed.
+5aa53ff33a Preserve source snapshot: worktree/codex/d1-opmajor Original commit: c3a850c53894ca61a31c52f3c819171051689682 No release acceptance is claimed.
+676874e576 Preserve source snapshot: worktree/codex/gate16-18-audit Original commit: 93fe08748cdd6c517fe10f809047dee0344cb3f3 No release acceptance is claimed.
+6a65ff9016 Preserve source snapshot: worktree/detached-8ad11f817edb Original commit: 8ad11f817edb0d95006f798c59cc2de3160d837d No release acceptance is claimed.
+5426a9d28d Preserve source snapshot: worktree/detached-8dfeeaf0b729 Original commit: 8dfeeaf0b729e2d76e0f23437bb52df3c256f0ad No release acceptance is claimed.
+1e80dccb12 Preserve source snapshot: worktree/detached-f68bebfa24ae Original commit: f68bebfa24ae9f727675ee13605320a168e48bf0 No release acceptance is claimed.
+345ba71a88 Preserve source snapshot: worktree/feat/hexmag-polymorphic-repeat-tuner-masm Original commit: 9d91af0237b38e2ab4b5533b6e61503b5d4b0501 No release acceptance is claimed.
+7a534fddd4 Preserve source snapshot: worktree/feature/qwen4exp-hyperconnection-slice Original commit: 80ef16152c52eccebb30aed98dff782fb9918b22 No release acceptance is claimed.
+3050078e26 Preserve source snapshot: worktree/general-mollusk Original commit: 18e67ac13f7c4ae1f59634b98a8e7b2df3c3eb1c No release acceptance is claimed.
+f5e3493dfd Preserve source snapshot: worktree/native-agent-single-authority Original commit: 548ef7f7a51ee382c591cd83488d6c0ef0d49596 No release acceptance is claimed.
+287cbdc1ec Preserve source snapshot: worktree/piranha1-gate2-provenance Original commit: a551012de37a9e6cb48b26cfd73f8d9b8f97c82a No release acceptance is claimed.
+eca6182790 Preserve source snapshot: worktree/piranha2-gate4-dispatch Original commit: a551012de37a9e6cb48b26cfd73f8d9b8f97c82a No release acceptance is claimed.
+248d43f5bf Preserve source snapshot: worktree/recovery/unit1-build-ci Original commit: 47af78d4a7929c20aeb38e73019b9385fc9cfce1 No release acceptance is claimed.
+5152ae7721 Preserve source snapshot: worktree/release/freeze-001 Original commit: b7db735b7644d4c9df57cef75a6e4c28c590dccf No release acceptance is claimed.
+49ee5db544 Preserve source snapshot: worktree/repair/request-a-diag-4ed Original commit: 106630813b3d59a063b4b45aea4e924a67f2466f No release acceptance is claimed.
+af8b8c460a Preserve source snapshot: worktree/thorn-measure Original commit: d9c664b95be5cf0f65f6c8873ff0ce13d3076e20 No release acceptance is claimed.
+31c4c4adec Preserve source snapshot: worktree/upload/ide-fixes-20261111 Original commit: 57c8c6976b0c63079893d6a90d2cd454a115272d No release acceptance is claimed.
+b05b6110e6 Preserve source snapshot: worktree/upload/ide-fixes-20261111 Original commit: 13e3a05d70bbb47e574f40eb7352a772afafc5cb No release acceptance is claimed.
+206b3770db Preserve source snapshot: general-mollusk Original commit: 18e67ac13f7c4ae1f59634b98a8e7b2df3c3eb1c No release acceptance is claimed.
+6220968a29 Preserve source snapshot: integration/cert-reconciliation-20261025 Original commit: 033a8acb55d46d2fc22a84428e81f3167a0c3897 No release acceptance is claimed.
+921ff7451a Preserve source snapshot: local-30b-backend Original commit: 4cdbf7f963cc0f4f3f032aa7d3819ecdfef4957d No release acceptance is claimed.
+6c2ec60091 Preserve source snapshot: master Original commit: 052fbd54fea6398ebaf97098141eaf703bf85d2a No release acceptance is claimed.
+5c450bcc67 Preserve source snapshot: native-agent-single-authority Original commit: 548ef7f7a51ee382c591cd83488d6c0ef0d49596 No release acceptance is claimed.
+cc7810b2b4 Preserve source snapshot: piranha1-gate2-provenance Original commit: a551012de37a9e6cb48b26cfd73f8d9b8f97c82a No release acceptance is claimed.
+9d5e8e228a Preserve source snapshot: piranha2-gate4-dispatch Original commit: a551012de37a9e6cb48b26cfd73f8d9b8f97c82a No release acceptance is claimed.
+d6ce3d8c8d Preserve source snapshot: pr37/ci-hygiene Original commit: 33e71d5d115e5a44a6d238ea1a2a420ee6b296f5 No release acceptance is claimed.
+87583ba33a Preserve source snapshot: preservation/source-baseline-20261021 Original commit: 272cc3d5849ae15e3c33c6a5f1b1dc9ebf46628f No release acceptance is claimed.
+6162c2b3cf Preserve source snapshot: production-lazy-init Original commit: 4c8b2fa537fe3b3e6608c109e301706c04a0d75c No release acceptance is claimed.
+4237e85f09 Preserve source snapshot: promote/hexmag-p1-ide-product Original commit: 3c92b781bd72cdd523f5415a019f94aa45fb28ad No release acceptance is claimed.
+59f012b81d Preserve source snapshot: reconcile/kimi-parity-canonical-20261027 Original commit: d35da627810f3d5a95db3eb4e04ee43b1bfe8c2a No release acceptance is claimed.
+a19da81808 Preserve source snapshot: recovery/unit1-build-ci Original commit: 47af78d4a7929c20aeb38e73019b9385fc9cfce1 No release acceptance is claimed.
+27bdbd115e Preserve source snapshot: release/freeze-001 Original commit: b7db735b7644d4c9df57cef75a6e4c28c590dccf No release acceptance is claimed.
+d529d6c1cd Preserve source snapshot: repair/menu-handler-defects Original commit: b7db735b7644d4c9df57cef75a6e4c28c590dccf No release acceptance is claimed.
+f4b2a1e018 Preserve source snapshot: repair/request-a-diag-4ed Original commit: 106630813b3d59a063b4b45aea4e924a67f2466f No release acceptance is claimed.
+08ff1534c4 Preserve source snapshot: thorn-measure Original commit: d9c664b95be5cf0f65f6c8873ff0ce13d3076e20 No release acceptance is claimed.
+1b90376c6d Preserve source snapshot: tmp-rebase Original commit: ca60c0be2157cf61b50951666ade92cef2c76193 No release acceptance is claimed.
+6272e25426 Preserve source snapshot: worktree/codex/gate16-18-audit Original commit: 93fe08748cdd6c517fe10f809047dee0344cb3f3 No release acceptance is claimed.
+b9c3ba2df4 Preserve source snapshot: worktree/detached-8ad11f817edb Original commit: 8ad11f817edb0d95006f798c59cc2de3160d837d No release acceptance is claimed.
+895f2966aa Preserve source snapshot: worktree/detached-8dfeeaf0b729 Original commit: 8dfeeaf0b729e2d76e0f23437bb52df3c256f0ad No release acceptance is claimed.
+67dcabeb1e Preserve source snapshot: worktree/detached-f68bebfa24ae Original commit: f68bebfa24ae9f727675ee13605320a168e48bf0 No release acceptance is claimed.
+71f83a7741 Preserve source snapshot: worktree/feature/qwen4exp-hyperconnection-slice Original commit: 80ef16152c52eccebb30aed98dff782fb9918b22 No release acceptance is claimed.
+a41ed67798 Preserve source snapshot: worktree/general-mollusk Original commit: 18e67ac13f7c4ae1f59634b98a8e7b2df3c3eb1c No release acceptance is claimed.
+e8829ff431 Preserve source snapshot: worktree/native-agent-single-authority Original commit: 548ef7f7a51ee382c591cd83488d6c0ef0d49596 No release acceptance is claimed.
+4c5aeb9a9c Preserve source snapshot: worktree/piranha1-gate2-provenance Original commit: a551012de37a9e6cb48b26cfd73f8d9b8f97c82a No release acceptance is claimed.
+e2ef28c524 Preserve source snapshot: worktree/piranha2-gate4-dispatch Original commit: a551012de37a9e6cb48b26cfd73f8d9b8f97c82a No release acceptance is claimed.
+3edef31881 Preserve source snapshot: worktree/recovery/unit1-build-ci Original commit: 47af78d4a7929c20aeb38e73019b9385fc9cfce1 No release acceptance is claimed.
+49d51c183e Preserve source snapshot: worktree/release/freeze-001 Original commit: b7db735b7644d4c9df57cef75a6e4c28c590dccf No release acceptance is claimed.
+751a433d24 Preserve source snapshot: worktree/repair/request-a-diag-4ed Original commit: 106630813b3d59a063b4b45aea4e924a67f2466f No release acceptance is claimed.
+0b829f3b43 Preserve source snapshot: worktree/thorn-measure Original commit: d9c664b95be5cf0f65f6c8873ff0ce13d3076e20 No release acceptance is claimed.
+6aeaa640fa Preserve source snapshot: worktree/upload/repair-candidate-20261110 Original commit: 509573dd7eac7425f94d5504fe7d5fdc7b3c2af1 No release acceptance is claimed.
+710eb400c8 Snapshot: native IDE dock, Computer Use, terminal/output/debug console fixes and evidence (2026-11-11)
+8e17bc0396 Sync native IDE dock, Computer Use, terminal/output/debug console fixes and evidence snapshot
+a7a502ed5a Preserve source snapshot: worktree/upload/repair-candidate-20261110 Original commit: 509573dd7eac7425f94d5504fe7d5fdc7b3c2af1 No release acceptance is claimed.
+45f81157b4 Preserve source snapshot: 2026-02-12-nsh4 Original commit: 362d5c550e85b5849d5edb4bbfa9af4d24102519 No release acceptance is claimed.
+9f5315769a Preserve source snapshot: audit/ide-authority-closure-001 Original commit: a0c98e7fb1b938046f7db7b20c2d2c4c178939bf No release acceptance is claimed.
+fc4e3e19d0 Preserve source snapshot: b004-validate-isolated Original commit: ed12e302e820810407f54193c0822e8a6c5ca1bb No release acceptance is claimed.
+85d197e9a8 Preserve source snapshot: backup/local-working-tree-20261027 Original commit: 99f02e078cb068bf663860b2d30caf6513da0d4c No release acceptance is claimed.
+6f0b69fbf7 Preserve source snapshot: backup/pre-certification-sync Original commit: 2a711b454bb4cc29b4eba4401b1317b9b5c7f04e No release acceptance is claimed.
+d9713bf0c4 Preserve source snapshot: backup/pre-full-push-20261023 Original commit: cb885b5b10334ffdcf958cab9d273b3f1eb37dce No release acceptance is claimed.
+28dd902ebe Preserve source snapshot: backup/pre-github-push-0e06d9d Original commit: 0e06d9d1152dac20dcafe40460eccf3b5968d8b6 No release acceptance is claimed.
+810d03e511 Preserve source snapshot: ci/github-control-loop-001 Original commit: 86869bd301f8fa54be30a996ff95ccf079c78f46 No release acceptance is claimed.
+f995efc0cc Preserve source snapshot: ci/ide-native-build-local Original commit: 80dcfd1b0824a334438adfc97dcc39683b4c1164 No release acceptance is claimed.
+4fb0fa01cc Preserve source snapshot: codex/d1-batched-prefill Original commit: 1d756c1cc8a92d429bcc872241283a5aa85d9b40 No release acceptance is claimed.
+9999ddeaba Preserve source snapshot: codex/d1-opmajor Original commit: c3a850c53894ca61a31c52f3c819171051689682 No release acceptance is claimed.
+07ceb70a41 Preserve source snapshot: codex/d1-replay-1977e041 Original commit: 74fafe258498749cbd22d443752f8cc792ac31f9 No release acceptance is claimed.
+25e1f3ec33 Preserve source snapshot: codex/d2-gpu-batching Original commit: bbb6712307c5bccb92c1cd928387f71a8df90961 No release acceptance is claimed.
+fd01a558da Preserve source snapshot: codex/d2-revalidate-74fafe Original commit: 4deb5816ce32ed6d7779c8aa42fe9e5199574e38 No release acceptance is claimed.
+6b5afda59a Preserve source snapshot: codex/gate16-18-audit Original commit: 93fe08748cdd6c517fe10f809047dee0344cb3f3 No release acceptance is claimed.
+6d9bdba77f Preserve source snapshot: continue-ensure/qwen3-cpu-inference-006 Original commit: 033a8acb55d46d2fc22a84428e81f3167a0c3897 No release acceptance is claimed.
+532d2afd25 Preserve source snapshot: evidence/oneshot-integ-20261109 Original commit: c9b9db50e15329b2d8831c38900f9826b248b9d0 No release acceptance is claimed.
+e40dfbbf3b Preserve source snapshot: feat/gpu-quant-dot Original commit: 61449fe74271971d21b9c7afb074ea2f9c4642bf No release acceptance is claimed.
+039bc3770a Preserve source snapshot: feat/hexmag-polymorphic-repeat-tuner-masm Original commit: 9d91af0237b38e2ab4b5533b6e61503b5d4b0501 No release acceptance is claimed.
+32f7dba9c6 Preserve source snapshot: feature/deep2-promethevs-native-75 Original commit: a5d686b5bfcdf51142566078d4d1487dcf0fa508 No release acceptance is claimed.
+0c18af586c Preserve source snapshot: feature/ide-endtoend-15-20261106 Original commit: 2a711b454bb4cc29b4eba4401b1317b9b5c7f04e No release acceptance is claimed.
+3cf8d07bab Preserve source snapshot: feature/native-compiler-stage2 Original commit: 8d4457d099a56a2db9a33f5f4c3b7c2606f06fee No release acceptance is claimed.
+c14e55fb25 Preserve source snapshot: feature/native-compiler-stage3 Original commit: a967fd93c3dfb6426ebe5b6ac6e354630673f9e8 No release acceptance is claimed.
+96acc57fe9 Preserve source snapshot: feature/qwen4exp-hyperconnection-slice Original commit: 80ef16152c52eccebb30aed98dff782fb9918b22 No release acceptance is claimed.
+1d4fe108d1 Preserve source snapshot: feature/reap-size-integration Original commit: e705d3c292785c840de096dcb17b523f77c213b9 No release acceptance is claimed.
+040a7744e8 Preserve source snapshot: fix/deep2-multimodel-safety-20261025 Original commit: afb656f715a3aa88f0541d843a62798a45e849b2 No release acceptance is claimed.
+b863d89d6d Preserve source snapshot: fix/kimi-parity-test-fixture-20261027 Original commit: 4093f12598517db48dafe4541ad900e14da65846 No release acceptance is claimed.
+ee2588ef1a Preserve source snapshot: worktree/upload/repair-candidate-20261110 Original commit: 509573dd7eac7425f94d5504fe7d5fdc7b3c2af1 No release acceptance is claimed.
+9d360c5cba Preserve source snapshot: worktree/upload/repair-candidate-20261110 Original commit: 509573dd7eac7425f94d5504fe7d5fdc7b3c2af1 No release acceptance is claimed.
+c1f442e89c Agent host session 000a3969-8b17-4c0e-b188-a21261544c59 - baseline checkpoint
+9d91af0237 backup: uncommitted WIP snapshot 2026-10-12 (drive-failure insurance)
+582fdbe36c chore: complete source closure - all untracked files, headers, asm, evidence, and tooling
+bafc5ef0c2 Update CONTRIBUTING.md
+ff340146c2 Lock greedy DualStick stick-hash for L61t8 logit determinism.
+bf2a7da56a Seal GPU_FORWARD child ladder (G0-G8) and lock A8 owning cut.
+dcc219031c Clarify Batch 004 ASYNC_FIRST_TOKEN witness and ninja nonblocking status.
+2b48dc8ed5 Push remaining gate evidence and seal IDE Product Batch 006.
+01f740ca08 fix(asm): telemetry kernel ring-buffer edge cases
+104d39726f cert(deep2): L12..L21 growth map = AMPLIFICATION_MAP
+994250b324 fix(sync): qualify StreamingGGUFLoader with RawrXD:: for Win32IDE link
+45057c45c5 docs(cert): freeze ~$135M P0-reconcile; Deep2 PONG finite-but-wrong
+b57a988082 VAL-051.7+ ResidencyTrace MASM tracer compiled and linked
+8596768718 fix(runtime): Fix ElasticResidencyManager races, MoEWeightProxy Vulkan cast, Win32IDE json ambiguity
+cdb5065314 Batch 1 Runtime Fixes: ElasticResidencyManager + MoEWeightProxy
+1474e6eaf9 Fix MoEWeightProxy::PrefetchAsync: replace invalid VkBuffer cast with CreateStagingBuffer + CPU fallback for stub Vulkan backend
+030df388c2 Sync: Deep2 certification, Win32IDE fixes, Vulkan compute updates, and audit evidence
+0688dd5a08 P0+P1 Blockers: Q2_K-Q6

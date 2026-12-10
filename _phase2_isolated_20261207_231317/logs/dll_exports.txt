@@ -1,0 +1,71 @@
+﻿Microsoft (R) COFF/PE Dumper Version 14.44.35228.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file F:\rawrxd\_phase2_isolated_20261207_231317\ramf_proto.dll
+
+File Type: DLL
+
+  Section contains the following exports for ramf_proto.dll
+
+    00000000 characteristics
+    FFFFFFFF time date stamp
+        0.00 version
+           1 ordinal base
+          43 number of functions
+          43 number of names
+
+    ordinal hint RVA      name
+
+          1    0 00001900 ClassifyOpcode
+          2    1 0000138C ComputeHash
+          3    2 00002107 CurriculumAssociateConcepts
+          4    3 00001E88 CurriculumConceptId
+          5    4 0000230C CurriculumConfidenceScore
+          6    5 00002482 CurriculumContextCreate
+          7    6 0000248D CurriculumContextDestroy
+          8    7 00002329 CurriculumDetectContradiction
+          9    8 000022FB CurriculumEvidenceLog
+         10    9 000023B0 CurriculumExecuteVerified
+         11    A 000023F3 CurriculumFeedbackAndCorrection
+         12    B 0000243F CurriculumGeneralizationTest
+         13    C 00001DA2 CurriculumInit
+         14    D 00001DD8 CurriculumInternWord
+         15    E 00001F52 CurriculumNormalizeUTF8
+         16    F 00002176 CurriculumObserveText
+         17   10 00002251 CurriculumPersistState
+         18   11 0000235F CurriculumRankCandidates
+         19   12 000022A7 CurriculumRestoreState
+         20   13 00001D9A CurriculumSize
+         21   14 00001D50 CurryHashWord
+         22   15 00001000 DllMain
+         23   16 000019AD FormatInt64
+         24   17 0000169C GenesisAcquireRawBuffer
+         25   18 000016A1 GenesisAim
+         26   19 00001A1C GenesisCompileAndRun
+         27   1A 00001441 GenesisDictIntern
+         28   1B 000013D8 GenesisDictLookup
+         29   1C 000014E8 GenesisEdgeAdd
+         30   1D 00001338 GenesisInit
+         31   1E 0000158E GenesisObserve
+         32   1F 00001330 GenesisSize
+         33   20 00001713 GenesisStep
+         34   21 00001757 GenesisTraverseNeighbors
+         35   22 000017C0 ParseNextToken
+         36   23 00001826 ParseOperandClean
+         37   24 000010AB ramf_forward
+         38   25 00001327 ramf_free
+         39   26 000012B7 ramf_get_api
+         40   27 00001010 ramf_init
+         41   28 000011FC ramf_query
+         42   29 000011AE ramf_token
+         43   2A 00001280 ramf_verify
+
+  Summary
+
+        1000 .exports
+        1000 .pdata
+        1000 .rdata
+        1000 .reap
+        1000 .reloc
+        2000 .text

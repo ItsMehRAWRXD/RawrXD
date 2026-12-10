@@ -1,0 +1,12 @@
+INCLUDE rgie.inc
+EXTERN GetProcessHeap:PROC
+EXTERN HeapAlloc:PROC
+EXTERN HeapFree:PROC
+EXTERN GetStdHandle:PROC
+EXTERN WriteFile:PROC
+EXTERN ExitProcess:PROC
+
+
+
+__IMPL_RgieProbability_Softmax EQU 1;============================================================================== ; rgie_probability.asm ??? Probability Computation (RGIE Module 024) ; Log-probabilities, normalization, softmax over scores (fixed point). ;==============================================================================  INCLUDE rgie.inc  .code  ;--------------------------------------------------------------------------- ; RgieProbability_Softmax ;   rcx = scores (qword array, Q16.16) ;   rdx = count ;   r8  = out_probs (qword array, Q16.16) ; Returns: rax = RGIE_OK ;--------------------------------------------------------------------------- PUBLIC RgieProbability_Softmax RgieProbability_Softmax PROC     push rbx     push rsi     push rdi     push r12     push r13     sub rsp, 48     .endprolog      mov rsi, rcx              ; scores     mov rcx, rdx              ; count     mov rdi, r8               ; output     test rcx, rcx     jz .done     ; Find max score for numerical stability     xor rbx, rbx              ; max_score     xor r12, r12              ; index .find_max:     cmp r12, rcx     jge .compute     mov rax, [rsi + r12 * 8]     cmp rax, rbx     jbe .next_max     mov rbx, rax .next_max:     inc r12     jmp .find_max .compute:     ; Compute exp(score - max) and sum     xor r12, r12     xor r13, r13              ; sum .exp_loop:     cmp r12, rcx     jge .normalize     mov rax, [rsi + r12 * 8]     sub rax, rbx              ; score - max     ; exp approximation: exp(x) ??? 1 + x + x^2/2 for small x     ; Fixed-point: use simple shift for now     mov r14, rax     sar r14, 16               ; convert Q16.16 to integer-ish     add r13, r14     inc r12     jmp .exp_loop .normalize:     ; Normalize: prob = exp(score-max) / sum     xor r12, r12 .norm_loop:     cmp r12, rcx     jge .done     mov rax, [rsi + r12 * 8]     sub rax, rbx     mov r14, rax     sar r14, 16     ; prob = exp_val * FIXED_ONE / sum     mov rax, r14     imul rax, RGIE_FIXED_ONE     mov r15, r13     test r15, r15     jz .set_zero     xor rdx, rdx     div r15     jmp .store .set_zero:     xor rax, rax .store:     mov [rdi + r12 * 8], rax     inc r12     jmp .norm_loop .done:     mov eax, RGIE_OK     add rsp, 48     pop r13     pop r12     pop rdi     pop rsi     pop rbx     ret RgieProbability_Softmax ENDP
+END

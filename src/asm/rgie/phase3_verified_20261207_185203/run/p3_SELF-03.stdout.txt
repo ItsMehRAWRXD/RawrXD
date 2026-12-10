@@ -1,0 +1,14 @@
+== SELF-03: Error paths set documented codes
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Intern
+  call RgieCore_LastError
+  [ok] empty token -> -1, LastError=2   (r==-1&&(i64)C1(RgieCore_LastError,s)==2)
+  call RgieCore_Arithmetic
+  call RgieCore_LastError
+  [ok] bad opcode -> 4, LastError=4 (got 4)   (r==4&&(i64)C1(RgieCore_LastError,s)==4)
+  call RgieCore_Arithmetic
+  [ok] null out pointer -> ERR_NULLPTR(5) (got 5)   (r==5)
+  call RgieCore_Init
+  [ok] Init(NULL) -> 5 (got 5)   (r==5)

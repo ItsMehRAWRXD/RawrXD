@@ -14,6 +14,7 @@
 // ============================================================================
 
 #include "Win32IDE.h"
+#include "Win32NativeDebugBackend.h"
 #include <commctrl.h>
 #include <sstream>
 #include <iomanip>

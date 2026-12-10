@@ -1,0 +1,9 @@
+== RGIE-04: Syntax delimiter balance (rgie_syntax)
+  call rgie_syntax_check_balanced
+  [FAIL] 'f(a[1]{x})' balanced -> 0   (a==1)
+  call rgie_syntax_check_balanced
+  [ok] '({[})' rejected -> 0   (a==0)
+  call rgie_syntax_check_balanced
+  [ok] ')(' rejected -> 0   (a==0)
+  call rgie_syntax_check_balanced
+  [FAIL] empty input balanced -> 0   (a==1)

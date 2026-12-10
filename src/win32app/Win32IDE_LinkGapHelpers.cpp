@@ -230,9 +230,7 @@ DWORD Win32IDE::getTokenColor(int /*tokenType*/, int /*modifier*/, const Semanti
 
 void Win32IDE::initSymbolEngine() {}
 
-void Win32IDE::setBreakpoint(const std::string& file, int line) {
-    appendToOutput("[Debug] setBreakpoint " + file + ":" + std::to_string(line) + "\n", "Debug", OutputSeverity::Info);
-}
+// setBreakpoint: real implementation (addBreakpoint) lives in Win32IDE_Debugger.cpp.
 
 void Win32IDE::createPrimarySidebar(HWND hwndParent) {
     // Sidebar chrome is created by Win32IDE_Sidebar / lifecycle; keep HWND affinity.
@@ -273,15 +271,7 @@ void Win32IDE::toggleSidebar() {
         ShowWindow(m_hwndSidebar, m_sidebarVisible ? SW_SHOW : SW_HIDE);
     }
 }
-void Win32IDE::startDebugging() {
-    appendToOutput("[Debug] startDebugging\n", "Debug", OutputSeverity::Info);
-    // Reveal the debugger panel now that a session is starting.
-    if (m_hwndDebuggerContainer && IsWindow(m_hwndDebuggerContainer)) {
-        ShowWindow(m_hwndDebuggerContainer, SW_SHOW);
-    }
-    ensureNativeDebugBackend();
-    launchNativeDebuggee();
-}
+// startDebugging: single owner in Win32IDE_Debugger.cpp (panel reveal merged there).
 void Win32IDE::stopDebugging() {
     appendToOutput("[Debug] stopDebugging\n", "Debug", OutputSeverity::Info);
     if (m_nativeDebug) {

@@ -59,7 +59,7 @@ function Find-Toolchain {
     )
     foreach ($base in $candidates) {
         if (Test-Path $base) {
-            $vers = Get-ChildItem -Directory $base | Sort-Object Name -Descending
+            $vers = @(Get-ChildItem -Directory $base | Sort-Object Name -Descending)
             if ($vers.Count -gt 0) { return $vers[0].FullName }
         }
     }
@@ -73,9 +73,9 @@ function Find-WindowsSDK {
     )
     foreach ($base in $bases) {
         if (Test-Path "$base\Include") {
-            $vers = Get-ChildItem -Directory "$base\Include" `
+            $vers = @(Get-ChildItem -Directory "$base\Include" `
                     | Where-Object { Test-Path "$($_.FullName)\um\windows.h" } `
-                    | Sort-Object Name -Descending
+                    | Sort-Object Name -Descending)
             if ($vers.Count -gt 0) { return @{ Root=$base; Ver=$vers[0].Name } }
         }
     }
@@ -144,7 +144,7 @@ $LinkFlagsBase = @("/nologo", "/MACHINE:X64", "/WX", "/INCREMENTAL:NO",
 function Invoke-Exe {
     param([string]$Exe, [string[]]$Args, [string]$Desc)
     Write-Host "  [$Desc]" -ForegroundColor Yellow
-    & $Exe @Args
+    & $Exe @Args | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "$Desc failed with exit code $LASTEXITCODE"
     }
@@ -169,7 +169,19 @@ function Compile {
 function Link-Exe {
     param([string]$OutExe, [string[]]$Objs, [string[]]$ExtraFlags)
     $args = $LinkFlagsBase + $ExtraFlags + @("/OUT:$OutExe") + $Objs + $LinkLibs
-    Invoke-Exe $LINK $args "LINK $([System.IO.Path]::GetFileName($OutExe))"
+    
+    # Diagnostic output for linker failure analysis
+    Write-Host "LINKER: $LINK"
+    for ($i = 0; $i -lt $args.Count; $i++) {
+        Write-Host "$args[$i]: <$($args[$i])>"
+    }
+    
+    & $LINK @args 2>&1 | Tee-Object -FilePath "$PSScriptRoot\link_diagnostics.log"
+    $linkExit = $LASTEXITCODE
+    
+    if ($linkExit -ne 0) {
+        throw "Native linker failed: $linkExit"
+    }
 }
 
 # ============================================================================
@@ -190,46 +202,25 @@ New-Item -ItemType Directory -Force -Path $ObjDir | Out-Null
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
 
 # ============================================================================
-# Build IPC / Widget core objects (shared by both targets)
+# Build assembly objects from actual existing source files
 # ============================================================================
-Write-Host "`n=== Core Objects ===" -ForegroundColor Cyan
-$ObjIPC     = Assemble (Join-Path $SrcDir "RawrXD_IPC_Bridge.asm")      "IPC_Bridge.obj"
-$ObjWidget  = Assemble (Join-Path $SrcDir "RawrXD_WidgetEngine.asm")    "WidgetEngine.obj"
-$ObjHW      = Assemble (Join-Path $SrcDir "RawrXD_HeadlessWidgets.asm") "HeadlessWidgets.obj"
+Write-Host "`n=== MASM Objects ===" -ForegroundColor Cyan
+$ObjAsm1   = Assemble (Join-Path $SrcDir "asm/toolchain/RawrCoff_BuildMinimalObject.asm") "RawrCoff_BuildMinimalObject.obj"
+$ObjAsm2   = Assemble (Join-Path $SrcDir "asm/toolchain/rawr_x64_encoder.asm") "rawr_x64_encoder.obj"
+$ObjAsm3   = Assemble (Join-Path $SrcDir "asm/toolchain/rawr_pe_writer.asm") "rawr_pe_writer.obj"
+$ObjAsm4   = Assemble (Join-Path $SrcDir "asm/toolchain/rgie_coff.asm") "rgie_coff.obj"
+$ObjAsm5   = Assemble (Join-Path $SrcDir "asm/toolchain/rgie_pe.asm") "rgie_pe.obj"
 
-$CoreObjs = @($ObjIPC, $ObjWidget, $ObjHW)
-
-# ============================================================================
-# Build GPU/DMA Engine objects (large files — may take several minutes)
-# ============================================================================
-Write-Host "`n=== Engine Objects ===" -ForegroundColor Cyan
-$ObjGPU     = Assemble (Join-Path $AgentDir "gpu_dma_complete_final.asm") "gpu_dma.obj"
-$ObjTitan   = Assemble (Join-Path $AgentDir "RawrXD_Titan_Master_GodSource_REVERSE_ENGINEERED.asm") "titan_master.obj"
-
-$EngineObjs = @($ObjGPU, $ObjTitan)
+$CoreObjs = @($ObjAsm1, $ObjAsm2, $ObjAsm3, $ObjAsm4, $ObjAsm5)
 
 # ============================================================================
-# Build IDE Shell
+# Build IDE executable
 # ============================================================================
 if ($Target -in @("all","ide")) {
-    Write-Host "`n=== IDE Shell ===" -ForegroundColor Cyan
-    $ObjIDEShell  = Assemble (Join-Path $SrcDir "RawrXD_IDE_Shell.asm")    "IDE_Shell.obj"
-    $ObjIDEWrap   = Compile  (Join-Path $SrcDir "RawrXD_IDE_Wrapper.cpp")  "IDE_Wrapper.obj"
-
-    $IDEObjs = $CoreObjs + $EngineObjs + @($ObjIDEShell, $ObjIDEWrap)
-    $IDEOut  = Join-Path $BinDir "RawrXD_IDE.exe"
-    Link-Exe $IDEOut $IDEObjs @("/SUBSYSTEM:WINDOWS", "/ENTRY:IDEShellMain")
-    Write-Host "  Built: $IDEOut" -ForegroundColor Green
-}
-
-# ============================================================================
-# Build Widget Server
-# ============================================================================
-if ($Target -in @("all","widget")) {
-    Write-Host "`n=== Widget Server ===" -ForegroundColor Cyan
-    $WidgetOut = Join-Path $BinDir "RawrXD_Widget.exe"
-    Link-Exe $WidgetOut $CoreObjs @("/SUBSYSTEM:CONSOLE", "/ENTRY:Widget_Main")
-    Write-Host "  Built: $WidgetOut" -ForegroundColor Green
+    Write-Host "`n=== Native IDE Build ===" -ForegroundColor Cyan
+    $OutExe = Join-Path $BinDir "RawrXD_IDE.exe"
+    Link-Exe $OutExe $CoreObjs @("/SUBSYSTEM:CONSOLE", "/ENTRY:main")
+    Write-Host "  Built: $OutExe" -ForegroundColor Green
 }
 
 # ============================================================================
