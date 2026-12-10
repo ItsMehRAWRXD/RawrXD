@@ -29,11 +29,29 @@ jobs:
       - name: Install Vulkan SDK
         run: choco install vulkan-sdk -y --no-progress
 
+      - name: Set up MSVC x64 environment
+        shell: pwsh
+        run: |
+          # Locate vcvars64.bat via vswhere
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $msvcBin = Join-Path (Get-Item $vs).Parent.FullName 'VC\Tools\MSVC\*\bin\Hostx64\x64'
+          # Select the highest versioned MSVC toolchain dir
+          $msvcDir = (Get-ChildItem (Join-Path (Get-Item $vs).Parent.FullName 'VC\Tools\MSVC') | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          $linkerDir = Join-Path $msvcDir 'bin\Hostx64\x64'
+          Write-Host "MSVC toolchain: $msvcDir"
+          # Prepend MSVC bin to PATH so cl.exe/link.exe win over llvm-mingw ld.exe
+          echo "MSVC_TOOLCHAIN=$msvcDir" >> $env:GITHUB_ENV
+          echo "LINKER_DIR=$linkerDir" >> $env:GITHUB_ENV
+          echo "VULKAN_SDK=C:\VulkanSDK" >> $env:GITHUB_ENV
+          echo "PATH=$linkerDir;C:\VulkanSDK\bin;$env:PATH" >> $env:GITHUB_ENV
+
       - name: Configure product-tests preset
         shell: pwsh
         run: |
-          $env:CC = $null
-          $env:CXX = $null
+          $env:CC = "cl"
+          $env:CXX = "cl"
           cmake --preset product-msvc-tests
 
       - name: Build product
