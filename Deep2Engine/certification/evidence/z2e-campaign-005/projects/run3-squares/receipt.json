@@ -1,0 +1,64 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 0,
+    "executable": "",
+    "exit_code": -1,
+    "repair_rounds": 0,
+    "success": false
+  },
+  "entry_point": "unknown",
+  "error": "the model did not produce a usable plan: plan listed fewer than two files",
+  "failed_stage": "plan",
+  "failure_class": "none",
+  "generated_files": [],
+  "model": "qwen3:8b",
+  "model_calls": 3,
+  "model_eval_tokens": 300,
+  "model_prompt_tokens": 1288,
+  "plan": {
+    "expected_stdout": [],
+    "files": [],
+    "kind": "console",
+    "project_name": "",
+    "valid": false,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "the model did not produce a usable plan: plan listed fewer than two files",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": ""
+}

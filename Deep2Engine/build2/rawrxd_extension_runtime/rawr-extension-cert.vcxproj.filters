@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="F:\rawrxd\extensions\rawrxd_extension_runtime\tests\extension_cert.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="F:\rawrxd\extensions\rawrxd_extension_runtime\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{F20384F6-0B47-31D3-8ECE-1F50D602BC7C}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

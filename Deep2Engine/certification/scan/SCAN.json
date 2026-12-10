@@ -1,0 +1,103 @@
+﻿{
+    "schema_version":  "deep2.cert.scan/1",
+    "cert_run_id":  "cert-20261020T1000Z",
+    "result":  "PASS",
+    "thresholds":  {
+                       "max_abs_diff":  0.00291077118,
+                       "max_abs_diff_overridden":  false,
+                       "logit_bar_absolute_floor":  0.0024,
+                       "logit_bar_relative_tolerance":  0.0002,
+                       "expected_tokens":  32,
+                       "expected_stop_reason":  "",
+                       "mandatory_stages":  [
+                                                "MODEL_FIT_ADMITTED",
+                                                "TENSOR_PROVIDER_READY",
+                                                "TOKENIZER_READY",
+                                                "PROMPT_TOKENS",
+                                                "GENERATE_ENTER",
+                                                "LAYER_ENTER",
+                                                "LAYER_EXIT",
+                                                "LOGITS_FINITE",
+                                                "SAMPLE_TOKEN",
+                                                "TOKEN_COMMITTED",
+                                                "GENERATION_RECEIPT"
+                                            ]
+                   },
+    "model":  {
+                  "configured":  "G:\\~dev\\rawrxd\\models\\llama3.2-3b-Q2_K.gguf",
+                  "size_bytes":  1363935456,
+                  "fingerprint":  "fee01a58ab3a77e2600a347d86cf62c2b49a128a5117330d3d2a36cc081e85c3"
+              },
+    "receipts":  {
+                     "parity":  "G:\\VSC0de\\Deep2Engine\\certification\\scan\\LLAMA_PARITY.json",
+                     "generation":  "G:\\VSC0de\\Deep2Engine\\certification\\scan\\GENERATION_RECEIPT.json"
+                 },
+    "checks":  [
+                   {
+                       "id":  "receipt_existence",
+                       "ok":  true,
+                       "detail":  "parity=True generation=True"
+                   },
+                   {
+                       "id":  "json_integrity",
+                       "ok":  true,
+                       "detail":  "both receipts parsed as JSON"
+                   },
+                   {
+                       "id":  "schema_version",
+                       "ok":  true,
+                       "detail":  "parity=\u0027deep2.cert.receipt/1\u0027 generation=\u0027deep2.cert.receipt/1\u0027 supported=\u0027deep2.cert.receipt/1\u0027"
+                   },
+                   {
+                       "id":  "test_identity",
+                       "ok":  true,
+                       "detail":  "parity gate=\u0027llama-parity\u0027 generation gate=\u0027generate\u0027"
+                   },
+                   {
+                       "id":  "model_identity",
+                       "ok":  true,
+                       "detail":  "the receipts name the configured model and its 1363935456 byte fingerprint still matches"
+                   },
+                   {
+                       "id":  "tolerance_policy",
+                       "ok":  true,
+                       "detail":  "the receipt used the bar the policy allows (0.002910771179 = max(0.0024, 0.0002 x 14.5538559))"
+                   },
+                   {
+                       "id":  "numerical_parity",
+                       "ok":  true,
+                       "detail":  "the largest recorded difference is 0.002302885056 and the threshold is 0.00291077118 across 8 recorded comparison(s) (the policy\u0027s bar)"
+                   },
+                   {
+                       "id":  "token_agreement",
+                       "ok":  true,
+                       "detail":  "the reference, full-prefix and incremental paths agree on every recorded step"
+                   },
+                   {
+                       "id":  "generation",
+                       "ok":  true,
+                       "detail":  "32 tokens, stop reason token_limit, context length 37"
+                   },
+                   {
+                       "id":  "boundary_trace",
+                       "ok":  true,
+                       "detail":  "all 11 mandatory stages were reached in order"
+                   },
+                   {
+                       "id":  "transaction_linkage",
+                       "ok":  true,
+                       "detail":  "no ledger was supplied, the linkage was not checked"
+                   },
+                   {
+                       "id":  "artifact_linkage",
+                       "ok":  true,
+                       "detail":  "no executable was supplied, the artifact was not checked"
+                   },
+                   {
+                       "id":  "freshness",
+                       "ok":  true,
+                       "detail":  "both receipts belong to run cert-20261020T1000Z"
+                   }
+               ],
+    "scanned_utc":  "2026-10-20T09:57:14Z"
+}

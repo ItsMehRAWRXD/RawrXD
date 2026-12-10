@@ -1,0 +1,15 @@
+{"schema_version":"deep2.cert.receipt/1","gate":"generate","cert_run_id":"20261020T075403Z","model":"G:\\~dev\\rawrxd\\models\\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf","model_size_bytes":668788096,"model_sha256_head_tail":"0adaa7c08072b94dc92d926a4e55244422db808a8869ccf2c2afaea217ecf28d","prompt":"The capital of France is","mode":"cpu","max_tokens":8,"result":"PASS","prompt_token_count":6,"generated_token_count":8,"first_token_id":278,"first_token_piece":"▁the","text":" the city of Paris, which is the","stop_reason":"token_limit","context_length":13,"prompt_ms":4152.853,"decode_ms":598.2175,"decode_tokens_per_second":13.37306247,"model_load_ms":2586.0885,"resident_placement_ms":0,"resident_tensor_count":155,"resident_placed":false,"failure_stage":"","failure_reason":"","token_ids":[278,4272,310,3681,29892,607,338,278
+  ],"boundaries":[{"stage":"MODEL_FIT_ADMITTED","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"TENSOR_PROVIDER_READY","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"TOKENIZER_READY","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"PROMPT_TOKENS","reached":true,"failed":false,"reason":"","counter":6
+    },{"stage":"GENERATE_ENTER","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"LAYER_ENTER","reached":true,"failed":false,"reason":"","counter":7
+    },{"stage":"LAYER_EXIT","reached":true,"failed":false,"reason":"","counter":7
+    },{"stage":"LOGITS_FINITE","reached":true,"failed":false,"reason":"","counter":7
+    },{"stage":"SAMPLE_TOKEN","reached":true,"failed":false,"reason":"","counter":7
+    },{"stage":"TOKEN_COMMITTED","reached":true,"failed":false,"reason":"","counter":8
+    },{"stage":"GENERATION_RECEIPT","reached":true,"failed":false,"reason":"","counter":8
+    }
+  ]
+}

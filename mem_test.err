@@ -1,0 +1,13 @@
+[GgufTokenizer] Loaded 128256 tokens, 280147 merges, model=gpt2 (bpe) pre=llama-bpe bos=128000 eos=128009 unk=4294967295
+[ROM] shard 0: magic=GGUF version=3 tensors=255 kv=30 dataOffset=7837664 dataSize=2011539712
+[ROM] index complete: 1 shard(s), 255 tensor(s), arch=llama geometry: hidden=3072 layers=28 heads=24 kvHeads=8 ffn=8192 vocab=128256 ctx=131072 theta=500000.00
+[ADMISSION] admitted: 1918 MB of weights, 14336 MB of cache for 131072 positions, 38199 MB of commit left, and the largest context that fits is 572665
+[VULKAN] found GPU: AMD Radeon AI PRO R9700 (vendor 0x1002, device-local heaps 32624 MB)
+[VULKAN] skipping D3D12 interop proxy: Microsoft Direct3D12 (AMD Radeon AI PRO R9700)
+[VULKAN] initialized device: 
+[ROM_EXEC_BRIDGE] Vulkan ready on 1 GPU(s)
+[VULKAN] gpu0: AMD Radeon AI PRO R9700 (32624 MB)
+[ROPE_ADAPT] maxSeqLen=131072 -> Theta=500000.00 Scale=1.000000
+[Llama] forward pass for 202 tokens: layers=28 hidden=3072 heads=24 kvHeads=8 headDim=128 kvWidth=1024 vocab=128256 intermediate=8192
+[KV_WINDOW] advertised=131072 budget=11 GB -> window=65536 (fp16, 7168 MB)
+[Llama] the output projection is tied to the token embedding

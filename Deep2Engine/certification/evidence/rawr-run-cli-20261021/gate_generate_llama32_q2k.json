@@ -1,0 +1,15 @@
+﻿{"schema_version":"deep2.cert.receipt/1","gate":"generate","cert_run_id":"20261021T064217Z","model":"G:/~dev/rawrxd/models/llama3.2-3b-Q2_K.gguf","model_size_bytes":1363935456,"model_sha256_head_tail":"fee01a58ab3a77e2600a347d86cf62c2b49a128a5117330d3d2a36cc081e85c3","prompt":"The capital of France is","mode":"cpu","max_tokens":12,"result":"PASS","prompt_token_count":6,"generated_token_count":12,"first_token_id":12366,"first_token_piece":"Ä Paris","text":" Paris, the capital of France, the capital of France,","stop_reason":"token_limit","context_length":17,"prompt_ms":21044.97,"decode_ms":93608.1202,"decode_tokens_per_second":0.1281940068,"model_load_ms":832.8713,"resident_placement_ms":0,"resident_tensor_count":0,"resident_placed":false,"failure_stage":"","failure_reason":"","token_ids":[12366,11,279,6864,315,9822,11,279,6864,315,9822,11
+  ],"boundaries":[{"stage":"MODEL_FIT_ADMITTED","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"TENSOR_PROVIDER_READY","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"TOKENIZER_READY","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"PROMPT_TOKENS","reached":true,"failed":false,"reason":"","counter":6
+    },{"stage":"GENERATE_ENTER","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"LAYER_ENTER","reached":true,"failed":false,"reason":"","counter":11
+    },{"stage":"LAYER_EXIT","reached":true,"failed":false,"reason":"","counter":11
+    },{"stage":"LOGITS_FINITE","reached":true,"failed":false,"reason":"","counter":11
+    },{"stage":"SAMPLE_TOKEN","reached":true,"failed":false,"reason":"","counter":11
+    },{"stage":"TOKEN_COMMITTED","reached":true,"failed":false,"reason":"","counter":12
+    },{"stage":"GENERATION_RECEIPT","reached":true,"failed":false,"reason":"","counter":12
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1797,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\notepadlite\\build\\Release\\NotepadLite.exe",
+    "exit_code": 0,
+    "repair_rounds": 2,
+    "success": true
+  },
+  "entry_point": "gui",
+  "error": "the application did not create a visible top-level window",
+  "failed_stage": "verify",
+  "failure_class": "runtime",
+  "generated_files": [
+    "src/main.cpp",
+    "src/notepadlite.cpp"
+  ],
+  "model": "llama3.1:8b",
+  "model_calls": 5,
+  "model_eval_tokens": 1233,
+  "model_prompt_tokens": 3926,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\notepadlite\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "entry point and window creation"
+      },
+      {
+        "path": "src/notepadlite.cpp",
+        "purpose": "window painting and message handling"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "NotepadLite",
+    "valid": true,
+    "window_class": "NotepadLiteWindow",
+    "window_title": "NotepadLite"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4219,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "6f1c82b743fe4b13",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2100,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 3348,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "0078881a0943c134",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2138,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 8558,
+    "error": "",
+    "exit_code": -1073740771,
+    "launched": true,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\notepadlite",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 4219,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 1 file(s) changed",
+      "duration_ms": 3348,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\notepadlite\\build\\Release\\NotepadLite.exe",
+      "duration_ms": 1797,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 8558,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the application did not create a visible top-level window",
+      "duration_ms": 8558,
+      "name": "verify",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

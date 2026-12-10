@@ -256,19 +256,19 @@ int wmain(int argc, wchar_t* argv[]) {
             uint32_t val = 0;
             input.read(reinterpret_cast<char*>(&val), sizeof(val));
             gguf_alignment = val;
-        } else if (key == "general.architecture.block_count" || key == "phi3.block_count" || key == "llama.block_count" || key == "gemma3.block_count") {
+        } else if (key == "general.architecture.block_count" || key == "phi3.block_count" || key == "llama.block_count") {
             uint32_t val = 0;
             input.read(reinterpret_cast<char*>(&val), sizeof(val));
             num_layers = val;
-        } else if (key == "general.architecture.embedding_length" || key == "phi3.embedding_length" || key == "llama.embedding_length" || key == "gemma3.embedding_length") {
+        } else if (key == "general.architecture.embedding_length" || key == "phi3.embedding_length" || key == "llama.embedding_length") {
             uint32_t val = 0;
             input.read(reinterpret_cast<char*>(&val), sizeof(val));
             hidden_dim = val;
-        } else if (key == "general.architecture.attention.head_count" || key == "phi3.attention.head_count" || key == "llama.attention.head_count" || key == "gemma3.attention.head_count") {
+        } else if (key == "general.architecture.attention.head_count" || key == "phi3.attention.head_count" || key == "llama.attention.head_count") {
             uint32_t val = 0;
             input.read(reinterpret_cast<char*>(&val), sizeof(val));
             kv_heads = val;
-        } else if (key == "general.architecture.attention.head_count_kv" || key == "phi3.attention.head_count_kv" || key == "gemma3.attention.head_count_kv") {
+        } else if (key == "general.architecture.attention.head_count_kv" || key == "phi3.attention.head_count_kv") {
             uint32_t val = 0;
             input.read(reinterpret_cast<char*>(&val), sizeof(val));
             kv_heads = val;

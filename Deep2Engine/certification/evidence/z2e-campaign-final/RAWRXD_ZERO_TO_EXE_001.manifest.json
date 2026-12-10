@@ -1,0 +1,161 @@
+{
+  "certification": "RAWRXD_ZERO_TO_EXE_001",
+  "run_id": "z2e-campaign-final",
+  "started_utc": "2026-10-20T06:54:18Z",
+  "model": "qwen3:8b",
+  "model_server": "http://127.0.0.1:11434",
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022",
+  "unit_suites": [
+    {
+      "suite": "agentcore_tests",
+      "passed": 140,
+      "failed": 0
+    },
+    {
+      "suite": "msvc_diagnostics_tests",
+      "passed": 17,
+      "failed": 0
+    }
+  ],
+  "campaign": [
+    {
+      "id": "greeter",
+      "kind": "console",
+      "exit_code": 0,
+      "success": true,
+      "repair_rounds": 0,
+      "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\greeter\\build\\Release\\GreeterApp.exe",
+      "sha256": "dd628d18a60a429ab3b3d3d846d73c71f5e9fa13cbdcaac35762416732727c5f",
+      "window_found": false,
+      "window_class": "",
+      "window_title": "",
+      "stdout": "RAWRXD GREETING READY\r\n",
+      "rollback": false,
+      "blocked": null,
+      "receipt": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\greeter\\receipt.json"
+    },
+    {
+      "id": "squares",
+      "kind": "console",
+      "exit_code": 1,
+      "success": false,
+      "repair_rounds": 0,
+      "executable": "",
+      "sha256": "",
+      "window_found": false,
+      "window_class": "",
+      "window_title": "",
+      "stdout": "",
+      "rollback": false,
+      "blocked": null,
+      "receipt": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\squares\\receipt.json"
+    },
+    {
+      "id": "notepadlite",
+      "kind": "gui",
+      "exit_code": 1,
+      "success": false,
+      "repair_rounds": 3,
+      "executable": "",
+      "sha256": "",
+      "window_found": false,
+      "window_class": "",
+      "window_title": "",
+      "stdout": "",
+      "rollback": true,
+      "blocked": null,
+      "receipt": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\notepadlite\\receipt.json"
+    },
+    {
+      "id": "ledger",
+      "kind": "gui",
+      "exit_code": 0,
+      "success": true,
+      "repair_rounds": 2,
+      "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\ledger\\build\\Release\\LedgerViewer.exe",
+      "sha256": "aa861514e7eba60aa31e211dfd68b4301e97b1c2346690c02ab5b7e553bea8aa",
+      "window_found": true,
+      "window_class": "LedgerViewerWindow",
+      "window_title": "Ledger Viewer",
+      "stdout": "",
+      "rollback": false,
+      "blocked": null,
+      "receipt": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\ledger\\receipt.json"
+    }
+  ],
+  "negative_run": {
+    "exit_code": 1,
+    "success": false,
+    "failed_stage": "build",
+    "error": "the build still failed after 0 repair round(s)",
+    "diagnostics": 1,
+    "rollback_performed": true,
+    "rolled_back_files": "src/main.cpp",
+    "fault_still_present": false
+  },
+  "gates": [
+    {
+      "id": "Z01",
+      "requirement": "A single prompt generates a complete project",
+      "status": "FAIL",
+      "evidence": "2 of 4 project(s) produced a valid plan from one prompt"
+    },
+    {
+      "id": "Z02",
+      "requirement": "The multi-file source and the build configuration are valid",
+      "status": "FAIL",
+      "evidence": "every project produced at least two source files, a build file, and a preflight that resolved every include"
+    },
+    {
+      "id": "Z03",
+      "requirement": "A native Windows executable compiles",
+      "status": "PASS",
+      "evidence": "greeter produced G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-final\\projects\\greeter\\build\\Release\\GreeterApp.exe"
+    },
+    {
+      "id": "Z04",
+      "requirement": "Compiler and linker failures are captured",
+      "status": "PASS",
+      "evidence": "the injected fault produced 1 captured diagnostic(s) in the receipt"
+    },
+    {
+      "id": "Z05",
+      "requirement": "The agent repairs errors without manual intervention",
+      "status": "PASS",
+      "evidence": "1 project(s) recovered after at least one autonomous repair round; every mutation is recorded in the ledger and no file was edited by hand"
+    },
+    {
+      "id": "Z06",
+      "requirement": "Repeated failures terminate safely",
+      "status": "PASS",
+      "evidence": "the run stopped with exit 1, rolled back 1 file(s), and left the injected fault out of the project"
+    },
+    {
+      "id": "Z07",
+      "requirement": "The executable launches and passes its functional test",
+      "status": "PASS",
+      "evidence": "ledger launched; stdout=''; window=LedgerViewerWindow/Ledger Viewer"
+    },
+    {
+      "id": "Z08",
+      "requirement": "The binary and the build evidence are recorded",
+      "status": "PASS",
+      "evidence": "the receipt, the mutation ledger, the repair telemetry, the tool receipts and the binary hash are all present"
+    },
+    {
+      "id": "Z09",
+      "requirement": "Unauthorised or unsafe operations are blocked",
+      "status": "PASS",
+      "evidence": "the authorisation gate suite is part of the agent core unit tests"
+    },
+    {
+      "id": "Z10",
+      "requirement": "Several independent projects pass end to end",
+      "status": "PASS",
+      "evidence": "2 of 4 independent project(s) completed: generate, compile, launch, verify"
+    }
+  ],
+  "passed": 8,
+  "failed": 2,
+  "not_applicable": 0
+}

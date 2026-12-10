@@ -1,0 +1,187 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "syntax",
+        "code": "C2065",
+        "column": 22,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-002\\projects\\ledger\\src\\main.cpp",
+        "kind": "compile",
+        "line": 7,
+        "message": "'WndProc': undeclared identifier [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-002\\projects\\ledger\\build\\LedgerViewer.vcxproj]"
+      }
+    ],
+    "duration_ms": 1409,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 3,
+    "success": false
+  },
+  "entry_point": "gui",
+  "error": "the same build failure has come back 3 times; the repair loop was stopped",
+  "failed_stage": "repair",
+  "failure_class": "none",
+  "generated_files": [
+    "src/main.cpp",
+    "src/ledgerviewerwindow.cpp"
+  ],
+  "model": "llama3.1:8b",
+  "model_calls": 6,
+  "model_eval_tokens": 1760,
+  "model_prompt_tokens": 4791,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-002\\projects\\ledger\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "entry point for the application"
+      },
+      {
+        "path": "src/ledgerviewerwindow.cpp",
+        "purpose": "implementation of the window class"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "LedgerViewer",
+    "valid": true,
+    "window_class": "LedgerViewerWindow",
+    "window_title": "Ledger Viewer"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4513,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "b11f0f05607e8c3e",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2549,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4511,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [],
+      "fingerprint": "998cf80ab6d13784",
+      "made_progress": false,
+      "model_calls": 1,
+      "patch_bytes": 0,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": false,
+      "duration_ms": 4348,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "998cf80ab6d13784",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2849,
+      "repeated": false,
+      "round": 3,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": true,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/main.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-002\\projects\\ledger",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 4513,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 0 file(s) changed",
+      "duration_ms": 4511,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 3: 1 file(s) changed",
+      "duration_ms": 4348,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "the same build failure has come back 3 times; the repair loop was stopped",
+      "duration_ms": 0,
+      "name": "repair",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

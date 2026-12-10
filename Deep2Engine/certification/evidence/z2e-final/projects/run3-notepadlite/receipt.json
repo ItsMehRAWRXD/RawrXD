@@ -1,0 +1,118 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run3-notepadlite\\build\\Release\\NotepadLite.exe",
+    "sha256": "2b876c563828880f4c7b6fe89773a52a0a277cca999b0cde78238792134234d5",
+    "size_bytes": 12288
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1239,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run3-notepadlite\\build\\Release\\NotepadLite.exe",
+    "exit_code": 0,
+    "repair_rounds": 0,
+    "success": true
+  },
+  "entry_point": "gui",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/NotepadLite.h",
+    "src/main.cpp",
+    "src/NotepadLite.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 5,
+  "model_eval_tokens": 1515,
+  "model_prompt_tokens": 4269,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run3-notepadlite\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/NotepadLite.h",
+        "purpose": "Declares the window class and message handler"
+      },
+      {
+        "path": "src/main.cpp",
+        "purpose": "Implements the entry point and window procedure"
+      },
+      {
+        "path": "src/NotepadLite.cpp",
+        "purpose": "Implements the window painting logic"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "NotepadLite",
+    "valid": true,
+    "window_class": "NotepadLiteWindow",
+    "window_title": "NotepadLite"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": true,
+    "duration_ms": 132,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "NotepadLiteWindow",
+    "window_found": true,
+    "window_title": "NotepadLite"
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run3-notepadlite",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run3-notepadlite\\build\\Release\\NotepadLite.exe",
+      "duration_ms": 1239,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 132,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 132,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

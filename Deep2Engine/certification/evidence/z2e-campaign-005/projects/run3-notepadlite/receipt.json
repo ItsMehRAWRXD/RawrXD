@@ -1,0 +1,222 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "syntax",
+        "code": "C2661",
+        "column": 5,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run3-notepadlite\\src\\DrawText.cpp",
+        "kind": "compile",
+        "line": 14,
+        "message": "'DrawTextW': no overloaded function takes 4 arguments [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run3-notepadlite\\build\\NotepadLite.vcxproj]"
+      }
+    ],
+    "duration_ms": 1122,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 4,
+    "success": false
+  },
+  "entry_point": "gui",
+  "error": "the same build failure has come back 3 times; the repair loop was stopped",
+  "failed_stage": "repair",
+  "failure_class": "none",
+  "generated_files": [
+    "src/main.cpp",
+    "src/WindowProc.cpp",
+    "src/DrawText.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 13,
+  "model_eval_tokens": 2578,
+  "model_prompt_tokens": 10929,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run3-notepadlite\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "contains the main function and window creation logic"
+      },
+      {
+        "path": "src/WindowProc.cpp",
+        "purpose": "handles window procedure messages"
+      },
+      {
+        "path": "src/DrawText.cpp",
+        "purpose": "draws the text 'NotepadLite ready' in the client area"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "NotepadLite",
+    "valid": true,
+    "window_class": "NotepadLiteWindow",
+    "window_title": "NotepadLite"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4516,
+      "error": "",
+      "error_codes": [
+        "C2660",
+        "C2661"
+      ],
+      "files_changed": [
+        "src/WindowProc.cpp",
+        "src/DrawText.cpp"
+      ],
+      "fingerprint": "5d42e883bd203abe",
+      "made_progress": true,
+      "model_calls": 2,
+      "patch_bytes": 2185,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4448,
+      "error": "",
+      "error_codes": [
+        "C2660",
+        "C2661"
+      ],
+      "files_changed": [
+        "src/WindowProc.cpp"
+      ],
+      "fingerprint": "db4f668de1e4c16a",
+      "made_progress": true,
+      "model_calls": 2,
+      "patch_bytes": 1004,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 2327,
+      "error": "",
+      "error_codes": [
+        "C2661"
+      ],
+      "files_changed": [
+        "src/DrawText.cpp"
+      ],
+      "fingerprint": "66c5cd9803a9c79c",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 1089,
+      "repeated": false,
+      "round": 3,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": false,
+      "duration_ms": 2406,
+      "error": "",
+      "error_codes": [
+        "C2661"
+      ],
+      "files_changed": [],
+      "fingerprint": "66c5cd9803a9c79c",
+      "made_progress": false,
+      "model_calls": 1,
+      "patch_bytes": 0,
+      "repeated": false,
+      "round": 4,
+      "stalled": true
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": true,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/main.cpp",
+      "src/WindowProc.cpp",
+      "src/DrawText.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run3-notepadlite",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 2 file(s) changed",
+      "duration_ms": 4516,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 1 file(s) changed",
+      "duration_ms": 4448,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 3: 1 file(s) changed",
+      "duration_ms": 2327,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 4: 0 file(s) changed (stalled)",
+      "duration_ms": 2406,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "the same build failure has come back 3 times; the repair loop was stopped",
+      "duration_ms": 0,
+      "name": "repair",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

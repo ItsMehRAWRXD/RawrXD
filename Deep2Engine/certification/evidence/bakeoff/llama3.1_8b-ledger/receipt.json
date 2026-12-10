@@ -1,0 +1,164 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\llama3.1_8b-ledger\\build\\Release\\LedgerViewer.exe",
+    "sha256": "b4d7789b6c7bc246326585cac081621b6a938f5d19cde09f1ce1559f7149c21a",
+    "size_bytes": 10752
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1466,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\llama3.1_8b-ledger\\build\\Release\\LedgerViewer.exe",
+    "exit_code": 0,
+    "repair_rounds": 2,
+    "success": true
+  },
+  "entry_point": "gui",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/main.cpp",
+    "src/ledgerviewerwindow.cpp"
+  ],
+  "model": "llama3.1:8b",
+  "model_calls": 5,
+  "model_eval_tokens": 1184,
+  "model_prompt_tokens": 3963,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\llama3.1_8b-ledger\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "entry point and window creation"
+      },
+      {
+        "path": "src/ledgerviewerwindow.cpp",
+        "purpose": "window class implementation"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "LedgerViewer",
+    "valid": true,
+    "window_class": "LedgerViewerWindow",
+    "window_title": "Ledger Viewer"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4195,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "6ad9c3f6c8f56c49",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2306,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 3579,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "7ced0717173f8d08",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2322,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 8150,
+    "error": "the application did not exit after its window was closed; it was terminated",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "LedgerViewerWindow",
+    "window_found": true,
+    "window_title": "Ledger Viewer"
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\llama3.1_8b-ledger",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 4195,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 1 file(s) changed",
+      "duration_ms": 3579,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\llama3.1_8b-ledger\\build\\Release\\LedgerViewer.exe",
+      "duration_ms": 1466,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 8150,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 8150,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

@@ -1,0 +1,120 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-greeter\\build\\Release\\Greeter.exe",
+    "sha256": "15c74242a2bd5995ee97a882363162581a0d20614c80e5268a98ceb08c89cc33",
+    "size_bytes": 16384
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1411,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-greeter\\build\\Release\\Greeter.exe",
+    "exit_code": 0,
+    "repair_rounds": 0,
+    "success": true
+  },
+  "entry_point": "console",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/greeter.h",
+    "src/main.cpp",
+    "src/greeter.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 4,
+  "model_eval_tokens": 278,
+  "model_prompt_tokens": 2417,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-greeter\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [
+      "RAWRXD GREETING READY"
+    ],
+    "files": [
+      {
+        "path": "src/greeter.h",
+        "purpose": "Declares the greeting function prototype"
+      },
+      {
+        "path": "src/main.cpp",
+        "purpose": "Implements the main function and calls the greeting function"
+      },
+      {
+        "path": "src/greeter.cpp",
+        "purpose": "Implements the greeting function"
+      }
+    ],
+    "kind": "console",
+    "project_name": "Greeter",
+    "valid": true,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 37,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "RAWRXD GREETING READY\r\n",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-greeter",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-greeter\\build\\Release\\Greeter.exe",
+      "duration_ms": 1411,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 37,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 37,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

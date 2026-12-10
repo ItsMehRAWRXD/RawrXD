@@ -1,0 +1,146 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run1-greeter\\build\\Release\\Greeter.exe",
+    "sha256": "49dee3e4a2e0e3578729ff779e1c8ae44d518721270720b193bdf4c9887cf810",
+    "size_bytes": 13312
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1349,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run1-greeter\\build\\Release\\Greeter.exe",
+    "exit_code": 0,
+    "repair_rounds": 1,
+    "success": true
+  },
+  "entry_point": "console",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/greeter.h",
+    "src/main.cpp",
+    "src/greeter.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 5,
+  "model_eval_tokens": 300,
+  "model_prompt_tokens": 3046,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run1-greeter\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [
+      "RAWRXD GREETING READY"
+    ],
+    "files": [
+      {
+        "path": "src/greeter.h",
+        "purpose": "Declares the greeting function"
+      },
+      {
+        "path": "src/main.cpp",
+        "purpose": "Implements the main function and calls the greeting function"
+      },
+      {
+        "path": "src/greeter.cpp",
+        "purpose": "Implements the greeting function"
+      }
+    ],
+    "kind": "console",
+    "project_name": "Greeter",
+    "valid": true,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 727,
+      "error": "",
+      "error_codes": [
+        "C3861"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "4d4783082dc2e996",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 191,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 36,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "RAWRXD GREETING READY\r\n",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run1-greeter",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 727,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run1-greeter\\build\\Release\\Greeter.exe",
+      "duration_ms": 1349,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 36,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 36,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

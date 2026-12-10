@@ -1,0 +1,96 @@
+{
+  "certification": "RAWRXD_ZERO_TO_EXE_001",
+  "run_id": "z2e-20261020T060542Z",
+  "started_utc": "2026-10-20T06:06:12Z",
+  "model": "llama3.1:8b",
+  "model_server": "http://127.0.0.1:11434",
+  "toolchain": "",
+  "unit_suites": [
+    {
+      "suite": "agentcore_tests",
+      "passed": 110,
+      "failed": 0
+    },
+    {
+      "suite": "msvc_diagnostics_tests",
+      "passed": 17,
+      "failed": 0
+    }
+  ],
+  "campaign": [],
+  "negative_run": {
+    "exit_code": -1,
+    "success": false,
+    "failed_stage": "skipped",
+    "error": "",
+    "diagnostics": 0,
+    "rollback_performed": false,
+    "rolled_back_files": [],
+    "fault_still_present": false
+  },
+  "gates": [
+    {
+      "id": "Z01",
+      "requirement": "A single prompt generates a complete project",
+      "status": "FAIL",
+      "evidence": "0 of 0 project(s) produced a valid plan from one prompt"
+    },
+    {
+      "id": "Z02",
+      "requirement": "The multi-file source and the build configuration are valid",
+      "status": "FAIL",
+      "evidence": "no project produced a receipt"
+    },
+    {
+      "id": "Z03",
+      "requirement": "A native Windows executable compiles",
+      "status": "FAIL",
+      "evidence": "no project produced an executable"
+    },
+    {
+      "id": "Z04",
+      "requirement": "Compiler and linker failures are captured",
+      "status": "FAIL",
+      "evidence": "the injected fault produced 0 captured diagnostic(s) in the receipt"
+    },
+    {
+      "id": "Z05",
+      "requirement": "The agent repairs errors without manual intervention",
+      "status": "N/A",
+      "evidence": "0 project(s) recovered after at least one autonomous repair round; every mutation is recorded in the ledger and no file was edited by hand"
+    },
+    {
+      "id": "Z06",
+      "requirement": "Repeated failures terminate safely",
+      "status": "FAIL",
+      "evidence": "the run stopped with exit -1, rolled back 0 file(s), and left the injected fault out of the project"
+    },
+    {
+      "id": "Z07",
+      "requirement": "The executable launches and passes its functional test",
+      "status": "FAIL",
+      "evidence": "no project was launched"
+    },
+    {
+      "id": "Z08",
+      "requirement": "The binary and the build evidence are recorded",
+      "status": "PASS",
+      "evidence": "no project produced evidence"
+    },
+    {
+      "id": "Z09",
+      "requirement": "Unauthorised or unsafe operations are blocked",
+      "status": "PASS",
+      "evidence": "the authorisation gate suite is part of the agent core unit tests"
+    },
+    {
+      "id": "Z10",
+      "requirement": "Several independent projects pass end to end",
+      "status": "FAIL",
+      "evidence": "0 of 0 independent project(s) completed: generate, compile, launch, verify"
+    }
+  ],
+  "passed": 2,
+  "failed": 7,
+  "not_applicable": 1
+}

@@ -274,11 +274,6 @@ uint64_t TensorEntry::byteSize() const {
 // TensorROM
 // ---------------------------------------------------------------------------
 
-// The index announces itself by default. A load is something a person
-// wants to watch, and the announcement says what was read and what the
-// model declares about itself.
-bool TensorROM::s_announce = true;
-
 TensorROM::TensorROM() = default;
 TensorROM::~TensorROM() = default;
 
@@ -382,7 +377,7 @@ bool TensorROM::addShard(const std::string& path) {
 
     if (!parseShard(*manifest.file, manifest)) return false;
 
-    if (s_announce) fprintf(stderr, "[ROM] shard %zu: magic=GGUF version=%u tensors=%llu kv=%llu "
+    fprintf(stderr, "[ROM] shard %zu: magic=GGUF version=%u tensors=%llu kv=%llu "
                     "dataOffset=%llu dataSize=%llu\n",
             m_shards.size(), manifest.version,
             (unsigned long long)manifest.tensorCount, (unsigned long long)manifest.kvCount,
@@ -413,7 +408,7 @@ bool TensorROM::finalizeIndex() {
     };
 
     const std::vector<std::string> prefixes = {
-        "llama", "qwen2", "qwen3", "gemma2", "gemma3", "phi3", "nemotron", "granite", "starcoder2", "glm"
+        "llama", "qwen2", "gemma2", "phi3", "nemotron", "granite", "starcoder2", "glm"
     };
     for (const auto& p : prefixes) {
         parseU64(lookup(p + ".embedding_length"), m_geom.hiddenDim);
@@ -441,8 +436,8 @@ bool TensorROM::finalizeIndex() {
     if (auto* s = lookup("general.architecture")) {
         if (*s == "phi3") {
             m_geom.arch = ModelArch::Phi3;
-        } else if (*s == "llama" || *s == "qwen2" || *s == "qwen3" || *s == "gemma2" ||
-                   *s == "gemma3" || *s == "nemotron" || *s == "granite" || *s == "starcoder2" ||
+        } else if (*s == "llama" || *s == "qwen2" || *s == "gemma2" ||
+                   *s == "nemotron" || *s == "granite" || *s == "starcoder2" ||
                    *s == "glm") {
             m_geom.arch = ModelArch::Llama;
         }
@@ -454,7 +449,6 @@ bool TensorROM::finalizeIndex() {
     if (auto* s = lookup("general.feed_forward_length")) parseU64(s, m_geom.intermediateDim);
     if (auto* s = lookup("general.rope.freq_base")) parseF64(s, m_geom.ropeTheta);
     if (auto* s = lookup("phi3.context_length")) parseU64(s, m_geom.maxSeqLen);
-    if (auto* s = lookup("gemma3.context_length")) parseU64(s, m_geom.maxSeqLen);
 
     // DeepSeek2 architecture detection + MLA/MoE geometry (Move 7).
     bool isDeepSeek2 = false;
@@ -532,7 +526,7 @@ bool TensorROM::finalizeIndex() {
         });
     }
 
-    if (s_announce) fprintf(stderr, "[ROM] index complete: %zu shard(s), %zu tensor(s), arch=%s geometry: "
+    fprintf(stderr, "[ROM] index complete: %zu shard(s), %zu tensor(s), arch=%s geometry: "
                     "hidden=%llu layers=%llu heads=%llu kvHeads=%llu ffn=%llu vocab=%llu "
                     "ctx=%llu theta=%.2f\n",
             m_shards.size(), m_nameIndex.size(),
@@ -542,7 +536,7 @@ bool TensorROM::finalizeIndex() {
             (unsigned long long)m_geom.intermediateDim, (unsigned long long)m_geom.vocabSize,
             (unsigned long long)m_geom.maxSeqLen, m_geom.ropeTheta);
     if (m_geom.arch == ModelArch::DeepSeek2) {
-        if (s_announce) fprintf(stderr, "[ROM] deepseek2 MLA/MoE: qLora=%u kvLora=%u qkNope=%u qkRope=%u vHead=%u "
+        fprintf(stderr, "[ROM] deepseek2 MLA/MoE: qLora=%u kvLora=%u qkNope=%u qkRope=%u vHead=%u "
                         "experts=%u shared=%u topK=%u firstMoeLayer=%llu moeLayers=%llu hasMla=%d\n",
                 m_geom.qLoraRank, m_geom.kvLoraRank, m_geom.qkNopeHeadDim, m_geom.qkRopeHeadDim,
                 m_geom.vHeadDim, m_geom.nRoutedExperts, m_geom.nSharedExperts, m_geom.moeTopK,

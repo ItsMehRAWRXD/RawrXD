@@ -1,0 +1,58 @@
+{
+  "validation_timestamp": "2026-10-21T04:38:50.4999975-04:00",
+  "pe_size": 1536,
+  "results": {
+    "E1_ENTRYPOINT": {
+      "detail": "EntryPoint=0x00001072 ImageBase=0x0000000040000000 Subsystem=3",
+      "pass": true
+    },
+    "E2_IMPORTS": {
+      "detail": "Import directory present at RVA=0x00002000 Size=0x00000028",
+      "pass": true
+    },
+    "PE_LOAD": {
+      "detail": "PE signature valid",
+      "pass": true
+    },
+    "E1_ALIGNMENT": {
+      "detail": "SectionAlignment=4096 FileAlignment=512 SizeOfImage=12288 SizeOfHeaders=512",
+      "pass": true
+    },
+    "E1_SECTION_.idata": {
+      "detail": "VA=0x00002000 VS=0x000000E4 RawSize=0x00000200 RawPtr=0x00000400",
+      "pass": true
+    },
+    "E1_SECTION_.text": {
+      "detail": "VA=0x00001000 VS=0x00000080 RawSize=0x00000200 RawPtr=0x00000200",
+      "pass": true
+    },
+    "E5_TLS": {
+      "detail": "No TLS directory present",
+      "pass": false
+    },
+    "PE_HEADERS": {
+      "detail": "Optional header: PE32+ (magic=0x20B)",
+      "pass": true
+    },
+    "E3_RELOCATIONS": {
+      "detail": "No relocation directory present (ASLR may not be supported)",
+      "pass": false
+    },
+    "E4_EXCEPTIONS": {
+      "detail": "No exception directory present (no .pdata/unwind metadata)",
+      "pass": false
+    },
+    "E6_RESOURCES": {
+      "detail": "No resource directory present",
+      "pass": false
+    },
+    "E2_IMPORTS_DETAIL": {
+      "detail": "1 DLL(s), 0 function(s) imported, but 3 RVA validation error(s)",
+      "pass": false
+    }
+  },
+  "pe_path": "G:\\VSC0de\\certification\\NATIVE_EXE_CERT.exe",
+  "pe_sha256": "DCB5FDEDBD51A70281678616D8D08AE00763A5A9B9A4E4B796CC6984125A4F15",
+  "overall_pass": false,
+  "builder": "RawrXD Native Builder - PE Self-Validator"
+}

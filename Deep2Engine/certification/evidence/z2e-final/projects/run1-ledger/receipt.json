@@ -1,0 +1,144 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run1-ledger\\build\\Release\\LedgerViewer.exe",
+    "sha256": "10fd2d1ce3889e091d43f52405ee6c4098ffa6c814e065a10aa8f993cce1c5f4",
+    "size_bytes": 12800
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1546,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run1-ledger\\build\\Release\\LedgerViewer.exe",
+    "exit_code": 0,
+    "repair_rounds": 1,
+    "success": true
+  },
+  "entry_point": "gui",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/LedgerViewer.h",
+    "src/main.cpp",
+    "src/LedgerViewer.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 5,
+  "model_eval_tokens": 1378,
+  "model_prompt_tokens": 4167,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run1-ledger\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/LedgerViewer.h",
+        "purpose": "Declares the window class and message handler"
+      },
+      {
+        "path": "src/main.cpp",
+        "purpose": "Implements the entry point and window procedure"
+      },
+      {
+        "path": "src/LedgerViewer.cpp",
+        "purpose": "Implements the window painting logic"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "LedgerViewer",
+    "valid": true,
+    "window_class": "LedgerViewerWindow",
+    "window_title": "Ledger Viewer"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 5940,
+      "error": "",
+      "error_codes": [
+        "C3861"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "4955c6fc442aabb9",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 3589,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": true,
+    "duration_ms": 128,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "LedgerViewerWindow",
+    "window_found": true,
+    "window_title": "Ledger Viewer"
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run1-ledger",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 5940,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-final\\projects\\run1-ledger\\build\\Release\\LedgerViewer.exe",
+      "duration_ms": 1546,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 128,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 128,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

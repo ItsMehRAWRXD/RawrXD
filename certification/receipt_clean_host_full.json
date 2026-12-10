@@ -1,0 +1,65 @@
+{
+  "pe_validation_passed": false,
+  "builder": "RawrXD Native Builder",
+  "output_exe": "G:\\VSC0de\\certification\\NATIVE_EXE_CERT_clean.exe",
+  "path_poisoned": true,
+  "gate": "RAWRXD_NATIVE_EXE_001",
+  "executable_loaded": false,
+  "start_time": "2026-10-21T04:39:07.1942879-04:00",
+  "output_sha256": "2738EC46C4C1D0E9D5883C8AA2CB78288C275D902766C94E5D3A7767EB803974",
+  "child_processes": [
+    {
+      "process_id": 29896,
+      "end_time": "2026-10-21T04:39:07.4982136-04:00",
+      "exit_code": 0,
+      "tool": "Assembler",
+      "start_time": "2026-10-21T04:39:07.4769054-04:00",
+      "executable": "F:\\rawrxd\\compilers\\native_toolchain\\rawrxd_native_assembler.exe",
+      "arguments": "/c \"G:\\VSC0de\\certification\\NATIVE_EXE_CERT.asm\" \"G:\\VSC0de\\certification\\NATIVE_EXE_CERT_clean.obj\""
+    },
+    {
+      "process_id": 15836,
+      "end_time": "2026-10-21T04:39:07.5334063-04:00",
+      "exit_code": 0,
+      "tool": "Linker",
+      "start_time": "2026-10-21T04:39:07.5026253-04:00",
+      "executable": "F:\\rawrxd\\compilers\\native_toolchain\\rawrxd_native_linker.exe",
+      "arguments": "\"G:\\VSC0de\\certification\\NATIVE_EXE_CERT_clean.obj\" /out:\"G:\\VSC0de\\certification\\NATIVE_EXE_CERT_clean.exe\" /entry:cert_start /subsystem:3 /machine:x64"
+    },
+    {
+      "process_id": 26532,
+      "end_time": "2026-10-21T04:39:07.9599077-04:00",
+      "exit_code": 1,
+      "tool": "PE Validator",
+      "start_time": "2026-10-21T04:39:07.5348772-04:00",
+      "executable": "pwsh",
+      "arguments": "-File \"G:\\VSC0de\\certification\\validate_pe.ps1\" -PePath \"G:\\VSC0de\\certification\\NATIVE_EXE_CERT_clean.exe\" -ReceiptPath \"G:\\VSC0de\\certification\\receipt_clean_host.json\""
+    },
+    {
+      "process_id": 9332,
+      "end_time": "2026-10-21T04:39:07.9899863-04:00",
+      "exit_code": -1073741515,
+      "tool": "Target Executable",
+      "start_time": "2026-10-21T04:39:07.9632823-04:00",
+      "executable": "G:\\VSC0de\\certification\\NATIVE_EXE_CERT_clean.exe",
+      "arguments": ""
+    }
+  ],
+  "external_compiler": false,
+  "external_linker": false,
+  "external_packager": false,
+  "rawrxd_tools_used": [
+    "rawrxd_native_assembler.exe",
+    "rawrxd_native_linker.exe",
+    "rawrxd_native_librarian.exe",
+    "rawrxd_native_rc.exe",
+    "rawrxd_native_manifest.exe",
+    "rawrxd_native_implib.exe",
+    "rawrxd_native_debug.exe"
+  ],
+  "external_build_tool": false,
+  "build_passed": false,
+  "end_time": "2026-10-21T04:39:08.0310684-04:00",
+  "blocked_tools_absent": false,
+  "overall_pass": false
+}

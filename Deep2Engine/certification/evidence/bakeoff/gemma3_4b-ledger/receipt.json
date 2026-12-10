@@ -1,0 +1,83 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 0,
+    "executable": "",
+    "exit_code": -1,
+    "repair_rounds": 0,
+    "success": false
+  },
+  "entry_point": "unknown",
+  "error": "model produced no usable content for src/LedgerViewerWindow.h",
+  "failed_stage": "generate",
+  "failure_class": "none",
+  "generated_files": [],
+  "model": "gemma3:4b",
+  "model_calls": 2,
+  "model_eval_tokens": 277,
+  "model_prompt_tokens": 1163,
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "Contains the wWinMain function and window creation logic."
+      },
+      {
+        "path": "src/LedgerViewerWindow.cpp",
+        "purpose": "Defines the LedgerViewerWindow class, including the paint event handler."
+      },
+      {
+        "path": "src/LedgerViewerWindow.h",
+        "purpose": "Header file for the LedgerViewerWindow class."
+      }
+    ],
+    "kind": "gui",
+    "project_name": "LedgerViewer",
+    "valid": true,
+    "window_class": "LedgerViewerWindow",
+    "window_title": "Ledger Viewer"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "model produced no usable content for src/LedgerViewerWindow.h",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": ""
+}

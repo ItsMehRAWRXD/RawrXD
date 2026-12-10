@@ -1,0 +1,116 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "syntax",
+        "code": "C2440",
+        "column": 26,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\negative-abort\\src\\main.cpp",
+        "kind": "compile",
+        "line": 9,
+        "message": "'initializing': cannot convert from 'const char [36]' to 'int' [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\negative-abort\\build\\GreeterApp.vcxproj]"
+      }
+    ],
+    "duration_ms": 814,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 0,
+    "success": false
+  },
+  "entry_point": "console",
+  "error": "the build still failed after 0 repair round(s)",
+  "failed_stage": "build",
+  "failure_class": "syntax",
+  "generated_files": [
+    "src/main.cpp",
+    "src/greeter.cpp",
+    "src/main.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 4,
+  "model_eval_tokens": 264,
+  "model_prompt_tokens": 2090,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\negative-abort\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [
+      "RAWRXD GREETING READY"
+    ],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "Contains the main function that prints the greeting message"
+      },
+      {
+        "path": "src/greeter.cpp",
+        "purpose": "Contains the implementation of the greeting logic"
+      }
+    ],
+    "kind": "console",
+    "project_name": "GreeterApp",
+    "valid": true,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/main.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\negative-abort",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "the build still failed after 0 repair round(s)",
+      "duration_ms": 814,
+      "name": "build",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

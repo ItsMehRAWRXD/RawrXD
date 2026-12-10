@@ -69,14 +69,6 @@ struct Deep2Engine {
     // Whether the weights are resident on the devices.
     bool residentPlaced() const { return m_residentPlaced; }
 
-    // QKV dequantization instrumentation accessors
-    uint64_t qkvDequantCalls() const { return m_qkvDequantCalls; }
-    uint64_t qkvDequantBytes() const { return m_qkvDequantBytes; }
-    double qkvDequantTimeMs() const { return m_qkvDequantTimeMs; }
-    uint64_t weightDequantCalls() const { return m_weightDequantCalls; }
-    uint64_t weightDequantBytes() const { return m_weightDequantBytes; }
-    double weightDequantTimeMs() const { return m_weightDequantTimeMs; }
-
     // The admission report of the model that was accepted.
     //
     // The footprint the model needs and the room there was when it was
@@ -551,15 +543,6 @@ struct Deep2Engine {
     double m_residentDequantMs = 0.0;
     double m_residentUploadMs = 0.0;
     size_t m_residentTensorCount = 0;
-
-    // QKV weight dequantization instrumentation (repeated-per-token detection)
-    uint64_t m_qkvDequantCalls = 0;
-    uint64_t m_qkvDequantBytes = 0;
-    double m_qkvDequantTimeMs = 0.0;
-    uint64_t m_weightDequantCalls = 0;
-    uint64_t m_weightDequantBytes = 0;
-    double m_weightDequantTimeMs = 0.0;
-
     // The admission report of the model that was accepted.
     deep2::AdmissionReport m_admission;
 

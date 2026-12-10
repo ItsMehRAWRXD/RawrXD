@@ -1,0 +1,119 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\gemma3_4b-squares\\build\\Release\\Squares.exe",
+    "sha256": "44e22c9741f7c4828c60b49ec09d19552e80ec62dec607d752a533eee0722192",
+    "size_bytes": 16896
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1691,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\gemma3_4b-squares\\build\\Release\\Squares.exe",
+    "exit_code": 0,
+    "repair_rounds": 0,
+    "success": true
+  },
+  "entry_point": "console",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/main.cpp",
+    "src/utils.cpp"
+  ],
+  "model": "gemma3:4b",
+  "model_calls": 4,
+  "model_eval_tokens": 514,
+  "model_prompt_tokens": 2406,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\gemma3_4b-squares\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [
+      "RAWRXD SQUARES 1",
+      "RAWRXD SQUARES 2",
+      "RAWRXD SQUARES 3",
+      "RAWRXD SQUARES 4",
+      "RAWRXD SQUARES 5"
+    ],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "Contains the main function and loop to calculate and print squares."
+      },
+      {
+        "path": "src/utils.cpp",
+        "purpose": "Contains a utility function to calculate the square of a number."
+      }
+    ],
+    "kind": "console",
+    "project_name": "Squares",
+    "valid": true,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 35,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "RAWRXD SQUARES 1\r\nRAWRXD SQUARES 2\r\nRAWRXD SQUARES 3\r\nRAWRXD SQUARES 4\r\nRAWRXD SQUARES 5\r\n",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\gemma3_4b-squares",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\gemma3_4b-squares\\build\\Release\\Squares.exe",
+      "duration_ms": 1691,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 35,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 35,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

@@ -1,0 +1,54 @@
+{
+  "overall_pass": false,
+  "validation_timestamp": "2026-10-21T04:24:16.8730448-04:00",
+  "pe_sha256": "DCB5FDEDBD51A70281678616D8D08AE00763A5A9B9A4E4B796CC6984125A4F15",
+  "pe_path": "G:\\VSC0de\\certification\\NATIVE_EXE_CERT.exe",
+  "builder": "RawrXD Native Builder - PE Self-Validator",
+  "results": {
+    "E5_TLS": {
+      "detail": "No TLS directory present",
+      "pass": false
+    },
+    "E1_ENTRYPOINT": {
+      "detail": "EntryPoint=0x00001072 ImageBase=0x0000000040000000 Subsystem=3",
+      "pass": true
+    },
+    "E1_ALIGNMENT": {
+      "detail": "SectionAlignment=4096 FileAlignment=512 SizeOfImage=6 SizeOfHeaders=0",
+      "pass": true
+    },
+    "PE_HEADERS": {
+      "detail": "Optional header: PE32+ (magic=0x20B)",
+      "pass": true
+    },
+    "E2_IMPORTS": {
+      "detail": "No import directory present",
+      "pass": false
+    },
+    "E4_EXCEPTIONS": {
+      "detail": "No exception directory present (no .pdata/unwind metadata)",
+      "pass": false
+    },
+    "E6_RESOURCES": {
+      "detail": "No resource directory present",
+      "pass": false
+    },
+    "E1_SECTION_\u0002": {
+      "detail": "Raw data out of bounds: ptr=0x6164692E size=0x60500020 fileSize=0x00000600",
+      "pass": false
+    },
+    "E3_RELOCATIONS": {
+      "detail": "No relocation directory present (ASLR may not be supported)",
+      "pass": false
+    },
+    "PE_LOAD": {
+      "detail": "PE signature valid",
+      "pass": true
+    },
+    "E1_SECTION_\u0004": {
+      "detail": "Raw data out of bounds: ptr=0x00000000 size=0xC0000040 fileSize=0x00000600",
+      "pass": false
+    }
+  },
+  "pe_size": 1536
+}

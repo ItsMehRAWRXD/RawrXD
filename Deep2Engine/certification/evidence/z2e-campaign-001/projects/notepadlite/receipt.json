@@ -1,0 +1,113 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-001\\projects\\notepadlite\\build\\Release\\NotepadLite.exe",
+    "sha256": "5ff140e58d3a873100f7c42d0756efa852856c96cccaa78bd655eedf3fbe18dd",
+    "size_bytes": 11264
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1285,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-001\\projects\\notepadlite\\build\\Release\\NotepadLite.exe",
+    "exit_code": 0,
+    "repair_rounds": 0,
+    "success": true
+  },
+  "entry_point": "gui",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/main.cpp",
+    "src/notepadlitewindow.cpp"
+  ],
+  "model": "llama3.1:8b",
+  "model_calls": 3,
+  "model_eval_tokens": 573,
+  "model_prompt_tokens": 2000,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-001\\projects\\notepadlite\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "entry point wWinMain, creates window and paints client area"
+      },
+      {
+        "path": "src/notepadlitewindow.cpp",
+        "purpose": "window class implementation, handles WM_PAINT and WM_DESTROY"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "NotepadLite",
+    "valid": true,
+    "window_class": "NotepadLiteWindow",
+    "window_title": "NotepadLite"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": true,
+    "duration_ms": 130,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "NotepadLiteWindow",
+    "window_found": true,
+    "window_title": "NotepadLite"
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-001\\projects\\notepadlite",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-001\\projects\\notepadlite\\build\\Release\\NotepadLite.exe",
+      "duration_ms": 1285,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 130,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 130,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

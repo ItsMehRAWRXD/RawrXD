@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "approvalMode": "auto_approve"
+}

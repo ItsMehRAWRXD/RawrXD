@@ -1,0 +1,120 @@
+{
+  "artifact": {
+    "path": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\granite3.3_8b-greeter\\build\\Release\\Greeter.exe",
+    "sha256": "8a5deaf3942f6a25d6085d7975d6805b74fd88309f8d7c51071e2f1a0e9f8531",
+    "size_bytes": 13312
+  },
+  "build": {
+    "diagnostics": [],
+    "duration_ms": 1494,
+    "executable": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\granite3.3_8b-greeter\\build\\Release\\Greeter.exe",
+    "exit_code": 0,
+    "repair_rounds": 0,
+    "success": true
+  },
+  "entry_point": "console",
+  "error": "",
+  "failed_stage": "",
+  "failure_class": "none",
+  "generated_files": [
+    "src/utils.h",
+    "src/main.cpp",
+    "src/utils.cpp"
+  ],
+  "model": "granite3.3:8b",
+  "model_calls": 4,
+  "model_eval_tokens": 311,
+  "model_prompt_tokens": 2532,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\granite3.3_8b-greeter\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [
+      "RAWRXD GREETER READY"
+    ],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "Entry point for console application"
+      },
+      {
+        "path": "src/utils.cpp",
+        "purpose": "Utility functions"
+      },
+      {
+        "path": "src/utils.h",
+        "purpose": "Utility functions declarations"
+      }
+    ],
+    "kind": "console",
+    "project_name": "Greeter",
+    "valid": true,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 52,
+    "error": "",
+    "exit_code": 0,
+    "launched": true,
+    "stderr": "",
+    "stdout": "RAWRXD GREETER READY\r\n",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": false,
+    "rolled_back_files": []
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\granite3.3_8b-greeter",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "built G:\\VSC0de\\Deep2Engine\\certification\\evidence\\bakeoff\\granite3.3_8b-greeter\\build\\Release\\Greeter.exe",
+      "duration_ms": 1494,
+      "name": "build",
+      "ok": true
+    },
+    {
+      "detail": "executable launched",
+      "duration_ms": 52,
+      "name": "run",
+      "ok": true
+    },
+    {
+      "detail": "the running application was verified",
+      "duration_ms": 52,
+      "name": "verify",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

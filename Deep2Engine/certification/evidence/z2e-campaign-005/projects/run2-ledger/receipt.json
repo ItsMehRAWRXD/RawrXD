@@ -1,0 +1,244 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "syntax",
+        "code": "C2660",
+        "column": 39,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\src\\DrawLedger.cpp",
+        "kind": "compile",
+        "line": 27,
+        "message": "'GetWindow': function does not take 1 arguments [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "syntax",
+        "code": "C2065",
+        "column": 23,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\src\\DrawLedger.cpp",
+        "kind": "compile",
+        "line": 30,
+        "message": "'hOld': undeclared identifier [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "syntax",
+        "code": "C1075",
+        "column": 26,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\src\\DrawLedger.cpp",
+        "kind": "compile",
+        "line": 3,
+        "message": "'{': no matching token found [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\build\\LedgerViewer.vcxproj]"
+      }
+    ],
+    "duration_ms": 1140,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 4,
+    "success": false
+  },
+  "entry_point": "gui",
+  "error": "the build still failed after 4 repair round(s)",
+  "failed_stage": "build",
+  "failure_class": "syntax",
+  "generated_files": [
+    "src/main.cpp",
+    "src/WindowProc.cpp",
+    "src/DrawLedger.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 13,
+  "model_eval_tokens": 3220,
+  "model_prompt_tokens": 11681,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "Contains the main function and window creation logic"
+      },
+      {
+        "path": "src/WindowProc.cpp",
+        "purpose": "Handles window procedure messages"
+      },
+      {
+        "path": "src/DrawLedger.cpp",
+        "purpose": "Draws the 'Ledger ready' text in the client area"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "LedgerViewer",
+    "valid": true,
+    "window_class": "LedgerViewerWindow",
+    "window_title": "Ledger Viewer"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 6119,
+      "error": "",
+      "error_codes": [
+        "C2664",
+        "C3861"
+      ],
+      "files_changed": [
+        "src/WindowProc.cpp",
+        "src/DrawLedger.cpp"
+      ],
+      "fingerprint": "fd7aa31d66e900da",
+      "made_progress": true,
+      "model_calls": 2,
+      "patch_bytes": 3666,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 5557,
+      "error": "",
+      "error_codes": [
+        "C2664",
+        "C3861"
+      ],
+      "files_changed": [
+        "src/WindowProc.cpp",
+        "src/DrawLedger.cpp"
+      ],
+      "fingerprint": "51a6fdd7751a2009",
+      "made_progress": true,
+      "model_calls": 2,
+      "patch_bytes": 3605,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 3682,
+      "error": "",
+      "error_codes": [
+        "C1075",
+        "C2065"
+      ],
+      "files_changed": [
+        "src/DrawLedger.cpp"
+      ],
+      "fingerprint": "d6614a68c2a74da9",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2199,
+      "repeated": false,
+      "round": 3,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 3517,
+      "error": "",
+      "error_codes": [
+        "C2664"
+      ],
+      "files_changed": [
+        "src/DrawLedger.cpp"
+      ],
+      "fingerprint": "8805123d9e1d95cb",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2220,
+      "repeated": false,
+      "round": 4,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/main.cpp",
+      "src/WindowProc.cpp",
+      "src/DrawLedger.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-005\\projects\\run2-ledger",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 2 file(s) changed",
+      "duration_ms": 6119,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 2 file(s) changed",
+      "duration_ms": 5557,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 3: 1 file(s) changed",
+      "duration_ms": 3682,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 4: 1 file(s) changed",
+      "duration_ms": 3517,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "the build still failed after 4 repair round(s)",
+      "duration_ms": 1140,
+      "name": "build",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

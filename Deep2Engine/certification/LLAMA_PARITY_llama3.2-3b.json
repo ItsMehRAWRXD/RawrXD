@@ -1,0 +1,35 @@
+{"schema_version":"deep2.cert.receipt/1","gate":"llama-parity","cert_run_id":"20261020T080054Z","model":"G:\\~dev\\rawrxd\\models\\llama3.2-3b-Q2_K.gguf","model_size_bytes":1363935456,"model_sha256_head_tail":"fee01a58ab3a77e2600a347d86cf62c2b49a128a5117330d3d2a36cc081e85c3","prompt":"The capital of France is","mode":"cpu","decode_steps":8,"result":"PASS","first_divergent_stage":"","first_divergent_step":-1,"worst_step_max_abs_diff":0.00252866745,"argmax_reference":12366,"argmax_executor":12366,"argmax_incremental":12366,"argmax_agrees":true,"logits_agree":true,"stages_agree":true,"ring_agrees":true,"decode_agrees":true,"logit_bar":0.002910771179,"logit_bar_absolute_floor":0.0024,"logit_bar_relative_tolerance":0.0002,"max_abs_logit":14.5538559,"token_ids":[128000,791,6864,315,9822,374
+  ],"generated_token_ids":[12366,11,279,6864,315,9822,11,279
+  ],"logits":{"full_vs_reference":{"max_abs_diff":0.002302885056,"rms_error":0.0004643988717,"cosine_similarity":0.9999999894,"count":128256
+    },"incremental_vs_reference":{"max_abs_diff":0.002302885056,"rms_error":0.0004643988717,"cosine_similarity":0.9999999894,"count":128256
+    },"incremental_vs_full":{"max_abs_diff":0,"rms_error":0,"cosine_similarity":1,"count":128256
+    },"ring_keys":{"max_abs_diff":2.384185791e-07,"rms_error":7.450580597e-09,"cosine_similarity":1,"count":1024
+    },"ring_values":{"max_abs_diff":3.814697266e-06,"rms_error":1.192092896e-07,"cosine_similarity":1,"count":1024
+    }
+  },"stages":[{"name":"0.embedding","present":true,"divergent":false,"max_abs_diff":0,"rms_error":0,"cosine_similarity":1
+    },{"name":"1.attn_norm_out","present":true,"divergent":false,"max_abs_diff":2.384185791e-07,"rms_error":1.607768938e-08,"cosine_similarity":1
+    },{"name":"2.q","present":true,"divergent":false,"max_abs_diff":3.814697266e-06,"rms_error":2.951229258e-07,"cosine_similarity":1
+    },{"name":"3.k","present":true,"divergent":false,"max_abs_diff":3.814697266e-06,"rms_error":3.176546184e-07,"cosine_similarity":1
+    },{"name":"4.v","present":true,"divergent":false,"max_abs_diff":1.490116119e-07,"rms_error":2.075901306e-08,"cosine_similarity":1
+    },{"name":"5.q_rope","present":true,"divergent":false,"max_abs_diff":3.814697266e-06,"rms_error":3.025143013e-07,"cosine_similarity":1
+    },{"name":"6.k_rope","present":true,"divergent":false,"max_abs_diff":3.814697266e-06,"rms_error":3.259737555e-07,"cosine_similarity":1
+    },{"name":"7.attention","present":true,"divergent":false,"max_abs_diff":3.090826795e-06,"rms_error":1.339309907e-07,"cosine_similarity":1
+    },{"name":"8.attn_proj","present":true,"divergent":false,"max_abs_diff":5.36441803e-07,"rms_error":7.792666466e-08,"cosine_similarity":1
+    },{"name":"9.ffn_norm_out","present":true,"divergent":false,"max_abs_diff":2.905726433e-06,"rms_error":5.300885963e-07,"cosine_similarity":1
+    },{"name":"10.ffn_gate","present":true,"divergent":false,"max_abs_diff":8.583068848e-06,"rms_error":7.448111554e-07,"cosine_similarity":1
+    },{"name":"11.ffn_up","present":true,"divergent":false,"max_abs_diff":6.809830666e-06,"rms_error":6.260721853e-07,"cosine_similarity":1
+    },{"name":"12.ffn_swiglu","present":true,"divergent":false,"max_abs_diff":1.907348633e-06,"rms_error":7.027070498e-08,"cosine_similarity":1
+    },{"name":"13.ffn_down","present":true,"divergent":false,"max_abs_diff":8.195638657e-07,"rms_error":1.209485721e-07,"cosine_similarity":1
+    },{"name":"14.residual","present":true,"divergent":false,"max_abs_diff":6.016343832e-07,"rms_error":1.257702739e-07,"cosine_similarity":1
+    }
+  ],"decode":[{"step":0,"reference_token":12366,"executor_token":12366,"tokens_agree":true,"max_abs_diff":0.002302885056,"bar":0.002910771179
+    },{"step":1,"reference_token":11,"executor_token":11,"tokens_agree":true,"max_abs_diff":0.001309283078,"bar":0.002789743042
+    },{"step":2,"reference_token":279,"executor_token":279,"tokens_agree":true,"max_abs_diff":0.00227200985,"bar":0.002832080078
+    },{"step":3,"reference_token":6864,"executor_token":6864,"tokens_agree":true,"max_abs_diff":0.001551151276,"bar":0.002620334816
+    },{"step":4,"reference_token":315,"executor_token":315,"tokens_agree":true,"max_abs_diff":0.001608014107,"bar":0.003130107117
+    },{"step":5,"reference_token":9822,"executor_token":9822,"tokens_agree":true,"max_abs_diff":0.002472313121,"bar":0.003256600189
+    },{"step":6,"reference_token":11,"executor_token":11,"tokens_agree":true,"max_abs_diff":0.00252866745,"bar":0.00271507206
+    },{"step":7,"reference_token":279,"executor_token":279,"tokens_agree":true,"max_abs_diff":0.002102613449,"bar":0.002824136925
+    }
+  ]
+}

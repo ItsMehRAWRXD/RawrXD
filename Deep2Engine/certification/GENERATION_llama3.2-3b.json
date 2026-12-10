@@ -1,0 +1,15 @@
+{"gate":"generate","model":"G:\\~dev\\rawrxd\\models\\llama3.2-3b-Q2_K.gguf","prompt":"The capital of France is","mode":"cpu","result":"PASS","prompt_token_count":6,"generated_token_count":32,"first_token_id":12366,"first_token_piece":"ĠParis","text":" Paris, the capital of France, the capital of France, is a city of France, and the capital of the city of the city of the city, not","stop_reason":"token_limit","context_length":37,"prompt_ms":10657.13,"decode_ms":20933.2603,"decode_tokens_per_second":1.528667754,"failure_stage":"","failure_reason":"","token_ids":[12366,11,279,6864,315,9822,11,279,6864,315,9822,11,374,264,3363,315,9822,11,323,279,6864,315,279,3363,315,279,3363,315,279,3363,11,539
+  ],"boundaries":[{"stage":"MODEL_FIT_ADMITTED","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"TENSOR_PROVIDER_READY","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"TOKENIZER_READY","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"PROMPT_TOKENS","reached":true,"failed":false,"reason":"","counter":6
+    },{"stage":"GENERATE_ENTER","reached":true,"failed":false,"reason":"","counter":0
+    },{"stage":"LAYER_ENTER","reached":true,"failed":false,"reason":"","counter":31
+    },{"stage":"LAYER_EXIT","reached":true,"failed":false,"reason":"","counter":31
+    },{"stage":"LOGITS_FINITE","reached":true,"failed":false,"reason":"","counter":31
+    },{"stage":"SAMPLE_TOKEN","reached":true,"failed":false,"reason":"","counter":31
+    },{"stage":"TOKEN_COMMITTED","reached":true,"failed":false,"reason":"","counter":32
+    },{"stage":"GENERATION_RECEIPT","reached":true,"failed":false,"reason":"","counter":32
+    }
+  ]
+}

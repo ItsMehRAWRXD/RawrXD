@@ -1,0 +1,182 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "squares.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"int __cdecl squares(int)\" (?squares@@YAHH@Z) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\squares\\build\\Squares.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK1169",
+        "column": 0,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\squares\\build\\Release\\Squares.exe",
+        "kind": "link",
+        "line": 0,
+        "message": "one or more multiply defined symbols found [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\squares\\build\\Squares.vcxproj]"
+      }
+    ],
+    "duration_ms": 2530,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 2,
+    "success": false
+  },
+  "entry_point": "console",
+  "error": "the same build failure has come back 3 times; the repair loop was stopped",
+  "failed_stage": "repair",
+  "failure_class": "none",
+  "generated_files": [
+    "src/main.cpp",
+    "src/squares.cpp"
+  ],
+  "model": "llama3.1:8b",
+  "model_calls": 5,
+  "model_eval_tokens": 585,
+  "model_prompt_tokens": 3313,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\squares\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [
+      "RAWRXD SQUARES 1",
+      "RAWRXD SQUARES 2",
+      "RAWRXD SQUARES 3",
+      "RAWRXD SQUARES 4",
+      "RAWRXD SQUARES 5"
+    ],
+    "files": [
+      {
+        "path": "src/main.cpp",
+        "purpose": "entry point and console application logic"
+      },
+      {
+        "path": "src/squares.cpp",
+        "purpose": "function to calculate and print squares"
+      }
+    ],
+    "kind": "console",
+    "project_name": "Squares",
+    "valid": true,
+    "window_class": "",
+    "window_title": ""
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 1719,
+      "error": "",
+      "error_codes": [
+        "LNK1169",
+        "LNK2005"
+      ],
+      "files_changed": [
+        "src/squares.cpp"
+      ],
+      "fingerprint": "f9ea8a723513e064",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 242,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": false,
+      "duration_ms": 1552,
+      "error": "",
+      "error_codes": [
+        "LNK1169",
+        "LNK2005"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "f9ea8a723513e064",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 699,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": true,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/main.cpp",
+      "src/squares.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "2 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "2 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-003\\projects\\squares",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 1719,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 1 file(s) changed",
+      "duration_ms": 1552,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "the same build failure has come back 3 times; the repair loop was stopped",
+      "duration_ms": 0,
+      "name": "repair",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

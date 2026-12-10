@@ -869,7 +869,7 @@ void inspect_layer_boundary_tensors(uint32_t layer_idx, const float* hidden_stat
         float mean = element_count ? (sum / element_count) : 0.0f;
 
         std::cout << "  Tensor Address     : 0x" << std::hex << reinterpret_cast<uintptr_t>(hidden_states) << std::dec << "\n";
-        std::cout << "  Value Range        : [" << min_val << " to " << max_val << "]\n";
+        std::cout << "  Value Range        : [" << max_val << " to " << min_val << "]\n";
         std::cout << "  Mathematical Mean  : " << mean << "\n";
         std::cout << "  Zero Elements Count: " << exact_zero_count << " / " << element_count << "\n";
         std::cout << "  NaN Exceptions     : " << nan_count << "\n";
@@ -1006,7 +1006,7 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
         return false;
     }
 
-    std::cerr << "[Move 10] Starting Phi-3 ROM-path forward pass for " << inputTokens.size() << " tokens\n" << std::flush;
+    std::cout << "[Move 10] Starting Phi-3 ROM-path forward pass for " << inputTokens.size() << " tokens\n" << std::flush;
 
     const auto& geometry = rom.geometry();
     const size_t hiddenDim = geometry.hiddenDim;
@@ -1054,7 +1054,6 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
     }
 
     if (!m_tokenEmbReady) {
-        const auto tDqStart = std::chrono::steady_clock::now();
         std::cout << "[Move 10] Dequantizing token_embd.weight...\n" << std::flush;
         if (!dequantTensor(*tokenEmb, m_tokenEmb)) {
             fprintf(stderr, "[Move 10] Failed to dequantize token_embd.weight\n");
@@ -1063,12 +1062,7 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
         m_tokenEmbReady = true;
         // The layer weights belong to this model, so the cache goes with it.
         m_cpuLayerWeights.clear();
-        const auto tDqEnd = std::chrono::steady_clock::now();
-        const double dqMs = std::chrono::duration<double, std::milli>(tDqEnd - tDqStart).count();
-        m_weightDequantCalls++;
-        m_weightDequantBytes += static_cast<uint64_t>(m_tokenEmb.rows) * static_cast<uint64_t>(m_tokenEmb.cols) * sizeof(float);
-        m_weightDequantTimeMs += dqMs;
-        std::cout << "[Move 10] token_embd.weight dequantized: " << m_tokenEmb.rows << "x" << m_tokenEmb.cols << " (" << dqMs << " ms)\n" << std::flush;
+        std::cout << "[Move 10] token_embd.weight dequantized: " << m_tokenEmb.rows << "x" << m_tokenEmb.cols << "\n" << std::flush;
     }
     const deep2::DequantizedTensor& tokenEmbDq = m_tokenEmb;
 
@@ -1244,19 +1238,16 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
         const uint64_t resident = deep2::KvResidentWeightBytes(
             (uint32_t)numLayers, (uint32_t)geometry.hiddenDim,
             (uint32_t)geometry.intermediateDim, (uint32_t)geometry.vocabSize);
-        const uint64_t hostBudget = 8ull * 1024ull * 1024ull * 1024ull;
         const uint64_t margin = totalVram / 4;
         const uint64_t budget = (totalVram > resident + margin) ? (totalVram - resident - margin) : 0;
-        // If the GPU budget is zero (model too large for resident weights), fall back
-        // to the host budget so the window is not truncated to the minimum.
-        const uint64_t effectiveBudget = budget ? budget : hostBudget;
         uint32_t chosen = deep2::DetermineSafeContextWindow(
             (uint32_t)geometry.maxSeqLen, (uint32_t)numLayers, kvHeads, headDim,
-            deep2::kKvBytesFp16, effectiveBudget);
+            deep2::kKvBytesFp16, budget);
         // The reference path keeps a copy of the same window in host memory,
         // so the window also has to fit there. A window the cards could hold
         // but the host could not would make the CPU path unusable and the
         // parity comparison impossible to run.
+        const uint64_t hostBudget = 8ull * 1024ull * 1024ull * 1024ull;
         const uint32_t hostWindow = deep2::DetermineSafeContextWindow(
             (uint32_t)geometry.maxSeqLen, (uint32_t)numLayers, kvHeads, headDim,
             deep2::kKvBytesFp16, hostBudget);
@@ -1265,7 +1256,7 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
         fprintf(stderr, "[KV_WINDOW] advertised=%u vram=%llu GB reserved=%llu GB budget=%llu GB -> window=%u (fp16, %llu MB)\n",
                 (uint32_t)geometry.maxSeqLen, (unsigned long long)(totalVram / (1024ull * 1024ull * 1024ull)),
                 (unsigned long long)(resident / (1024ull * 1024ull * 1024ull)),
-                (unsigned long long)(effectiveBudget / (1024ull * 1024ull * 1024ull)),
+                (unsigned long long)(budget / (1024ull * 1024ull * 1024ull)),
                 kvWindow,
                 (unsigned long long)(deep2::KvWindowBytes((uint32_t)numLayers, kvHeads, headDim,
                                                            deep2::kKvBytesFp16, kvWindow) / (1024ull * 1024ull)));
@@ -1306,6 +1297,7 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
 
     // Process each token position
     for (size_t tokenPos = 0; tokenPos < inputTokens.size(); ++tokenPos) {
+        std::cout << "[Move 10] Processing token " << tokenPos << "\n" << std::flush;
 
         // Each position starts from its own token embedding.
         {
@@ -1360,22 +1352,13 @@ bool Deep2Engine::executePhi3ROMForwardImpl(const std::vector<uint32_t>& inputTo
 
             const bool resident = useResident && m_residentLayers[layer].ready;
             if (!resident) {
-                const auto tDqStart = std::chrono::steady_clock::now();
                 std::cout << "[Move 10] Layer " << layer << ": Dequantizing " << qkvName << "...\n" << std::flush;
                 qkvDq = ensureCpuWeight(layer, 0);
                 if (!qkvDq) {
                     fprintf(stderr, "[Move 10] Layer %zu: Failed to dequantize QKV\n", layer);
                     return false;
                 }
-                const auto tDqEnd = std::chrono::steady_clock::now();
-                const double dqMs = std::chrono::duration<double, std::milli>(tDqEnd - tDqStart).count();
-                m_qkvDequantCalls++;
-                m_qkvDequantBytes += static_cast<uint64_t>(qkvDq->rows) * static_cast<uint64_t>(qkvDq->cols) * sizeof(float);
-                m_qkvDequantTimeMs += dqMs;
-                m_weightDequantCalls++;
-                m_weightDequantBytes += static_cast<uint64_t>(qkvDq->rows) * static_cast<uint64_t>(qkvDq->cols) * sizeof(float);
-                m_weightDequantTimeMs += dqMs;
-                std::cout << "[Move 10] Layer " << layer << ": QKV dequantized: " << qkvDq->rows << "x" << qkvDq->cols << " (" << dqMs << " ms)\n" << std::flush;
+                std::cout << "[Move 10] Layer " << layer << ": QKV dequantized: " << qkvDq->rows << "x" << qkvDq->cols << "\n" << std::flush;
 
                 qkvRows = qkvDq->rows;
                 qkvCols = qkvDq->cols;

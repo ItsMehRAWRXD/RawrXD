@@ -1,0 +1,52 @@
+{
+  "gate": "KARTGIB_REPULSIVE_PACKER_001",
+  "gate_version": 1,
+  "profile": "COMBAT_RACE",
+  "root_seed": 1337,
+  "candidates": 48,
+  "generations": 0,
+  "sources": {
+    "MapTypes.hpp": "991241450014f469a7d1461f16f76b02695daa456da0b51ec0b96e9f3fc93f77",
+    "MapRecipe.hpp": "f6795f92acfa419d3fdf83cb46d77c6bf0b9537c4df038ccd4b1bbebbbf0cff3",
+    "MapRecipe.cpp": "e62b909361946bd450f15d18a83c9f8c8b93eb3eff0590098abc9dd29e6b0c8e",
+    "TrackPiece.hpp": "358f38c878407e4e692febd68f064e40c4822099e88da01cb3a2206c3a320212",
+    "TrackPiece.cpp": "44a90d197635d4e141fe4a675ed292948b2439b53d237f9dfac55e49e8c63c2a",
+    "TrackGraph.hpp": "defdb674a49d59b7cb131294f81102176872202947bdd39fbd206054d6ed2ada",
+    "TrackGraph.cpp": "c8cefc389718a3540233a54877ea3d6ddcf06671f6c25202aadc6655a7c1a6e9",
+    "TrackQuery.hpp": "ae9826391def707757a50d6b89e2f8f64c4bcab3a49074f74ac1b96b19e7b973",
+    "TrackQuery.cpp": "0ad951fa6d5c3c8967591529bd0ee45cbfc647c95565088322f86aa330d9ec4c",
+    "MapGenerator.hpp": "8c1ac52d46ed5ef471475fa4c6572c48d30d3fae46853389eb55ee38adce2431",
+    "MapGenerator.cpp": "b7f6d7131d30407a8194adf2fd43d87a2f1332d54964c88590a3cfc175225ba3",
+    "Fitness.hpp": "2e769b7c42067429dd6c87795097cfc5832e0f11a07ad5b220bcd9df260eb3c6",
+    "Fitness.cpp": "0185000f03441d8cd542fe9ba5e6eb30f0d87d20f048e6acad037d8bf22aa03a",
+    "Archive.hpp": "52b8b35e487c2d52fed6760f8e98294608aaaf0f0edad69bcf34afb6e23f0d1a",
+    "Archive.cpp": "38e64f582f653a00854a44dd05b652369dd99f76196f50c17cd9f0302dd80e2a",
+    "Certification.hpp": "21c0d0d08fbf45fdcff143897e90374a50ea738436045b3389528077a3aac252",
+    "Certification.cpp": "cb493ae4bf9b842519ee960d5af9a05ba5c70b521e209572e37b938b2aab1aa6",
+    "Repulsion.hpp": "e134a19686c966a2fb0c54e61f8b74d58b962e0b79a13e4e2fa18ed97ab9734d",
+    "Repulsion.cpp": "afba7de2440c8020e62898548e720315a633cdd4ff6ce39b57f805ecb146a9d1",
+    "Sha256.hpp": "b6d7ff8346c0cd6e87b3125e943e8aaf694f2c06730c35fa756a5e1cd2d21ac9",
+    "RacingLine.hpp": "14d8256c39a4230f4a785f30a66d1d3a0e0e4294c8e4e66415d145017381d746",
+    "CMakeLists.txt": "771f1a7b851c28a2bb2d2b3369a57c87d9e63afd34c61012bec04f25fece6826",
+    "cli/main.cpp": "4cae0d5bf27584ec1e517973acf1253c8ac85616c40b979d279036fab77ae614",
+    "tests/mapgen_test.cpp": "f6834f43a5620901d2078acfb4b5dfb3b5fadee30b0acd513d9749059493888a"
+  },
+  "before_after": {
+    "baseline": {"packed": 48, "attempted": 48, "yield_per_1000": 1000.0000, "mean_clearance_m": 56.2235, "cost_per_candidate": 0.0000},
+    "repulsion": {"packed": 48, "attempted": 48, "yield_per_1000": 1000.0000, "mean_clearance_m": 65.5601, "cost_per_candidate": 66.2292, "applied_moves": 1548, "rejected_moves": 30, "mean_displacement_m": 0.4500, "max_displacement_m": 0.4500}
+  },
+  "soak": {"seeds": 48, "failures": 0},
+  "checks": {
+    "RP-01_deterministic": true,
+    "RP-02_lengths_and_endpoints": true,
+    "RP-03_no_new_self_intersections": true,
+    "RP-04_minimum_clearance_maintained": true,
+    "RP-05_connectivity_and_sockets": true,
+    "RP-06_bounded_iterations": true,
+    "RP-07_rejected_candidates_compared": true,
+    "RP-08_packing_quality_compared": true,
+    "RP-09_geometry_soak": true,
+    "RP-10_byte_identical_receipt": true
+  },
+  "result": "PASS"
+}

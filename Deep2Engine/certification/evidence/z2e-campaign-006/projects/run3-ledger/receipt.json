@@ -1,0 +1,246 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "LedgerViewer.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"void __cdecl CreateMainWindow(struct HINSTANCE__ *,int)\" (?CreateMainWindow@@YAXPEAUHINSTANCE__@@H@Z) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "LedgerViewer.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"void __cdecl HandleWindowMessages(void)\" (?HandleWindowMessages@@YAXXZ) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "LedgerViewer.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"void __cdecl InitializeWindow(struct HINSTANCE__ *,int)\" (?InitializeWindow@@YAXPEAUHINSTANCE__@@H@Z) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "LedgerViewer.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"void __cdecl RegisterWindowClass(struct HINSTANCE__ *)\" (?RegisterWindowClass@@YAXPEAUHINSTANCE__@@@Z) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "LedgerViewer.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"__int64 __cdecl WndProc(struct HWND__ *,unsigned int,unsigned __int64,__int64)\" (?WndProc@@YA_JPEAUHWND__@@I_K_J@Z) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK2005",
+        "column": 0,
+        "file": "LedgerViewer.obj",
+        "kind": "link",
+        "line": 0,
+        "message": "\"struct HWND__ * hwnd\" (?hwnd@@3PEAUHWND__@@EA) already defined in main.obj [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      },
+      {
+        "class": "unresolved_external",
+        "code": "LNK1169",
+        "column": 0,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\Release\\LedgerViewer.exe",
+        "kind": "link",
+        "line": 0,
+        "message": "one or more multiply defined symbols found [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\build\\LedgerViewer.vcxproj]"
+      }
+    ],
+    "duration_ms": 1304,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 3,
+    "success": false
+  },
+  "entry_point": "gui",
+  "error": "the same build failure has come back 3 times; the repair loop was stopped",
+  "failed_stage": "repair",
+  "failure_class": "none",
+  "generated_files": [
+    "src/LedgerViewer.h",
+    "src/main.cpp",
+    "src/LedgerViewer.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 7,
+  "model_eval_tokens": 2261,
+  "model_prompt_tokens": 8670,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/LedgerViewer.h",
+        "purpose": "Declares the window class and message handler"
+      },
+      {
+        "path": "src/main.cpp",
+        "purpose": "Implements the window procedure and entry point"
+      },
+      {
+        "path": "src/LedgerViewer.cpp",
+        "purpose": "Implements the window painting logic"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "LedgerViewer",
+    "valid": true,
+    "window_class": "LedgerViewerWindow",
+    "window_title": "Ledger Viewer"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 4910,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/LedgerViewer.cpp"
+      ],
+      "fingerprint": "9465fa84f5bbb822",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 2473,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 5164,
+      "error": "",
+      "error_codes": [
+        "LNK1169",
+        "LNK2005"
+      ],
+      "files_changed": [],
+      "fingerprint": "60a3422042665cee",
+      "made_progress": false,
+      "model_calls": 1,
+      "patch_bytes": 0,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": false,
+      "duration_ms": 4672,
+      "error": "",
+      "error_codes": [
+        "LNK1169",
+        "LNK2005"
+      ],
+      "files_changed": [],
+      "fingerprint": "60a3422042665cee",
+      "made_progress": false,
+      "model_calls": 1,
+      "patch_bytes": 0,
+      "repeated": false,
+      "round": 3,
+      "stalled": true
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": true,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/LedgerViewer.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-006\\projects\\run3-ledger",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 4910,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 0 file(s) changed",
+      "duration_ms": 5164,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 3: 0 file(s) changed (stalled)",
+      "duration_ms": 4672,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "the same build failure has come back 3 times; the repair loop was stopped",
+      "duration_ms": 0,
+      "name": "repair",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}

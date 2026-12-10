@@ -1,0 +1,30 @@
+{
+  "gate": "KARTGIB_MAP_ELITES_001",
+  "gate_version": 1,
+  "profile": "COMBAT_RACE",
+  "root_seed": 1337,
+  "candidates": 48,
+  "generations": 3,
+  "archive": {
+    "cells": 256,
+    "occupied": 21,
+    "coverage": 0.0820,
+    "mean_quality": 0.6577,
+    "best_quality": 0.7659,
+    "diversity": 0.1176,
+    "improvement": 0.0217,
+    "replacements": 10
+  },
+  "controls": {
+    "weighted_best": 0.7763,
+    "pareto_best": 0.7763,
+    "pareto_front": 8
+  },
+  "checks": {
+    "elitism": true,
+    "deterministic": true,
+    "reproducible_receipt": true,
+    "controls_ran": true
+  },
+  "result": "PASS"
+}

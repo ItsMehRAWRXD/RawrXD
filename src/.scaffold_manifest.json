@@ -1,0 +1,439 @@
+{
+  "version": 1,
+  "subsystems": [
+    {
+      "area": "hackups",
+      "name": "Hackup",
+      "header": "hackups/Hackup.hpp",
+      "source": "hackups/Hackup.cpp",
+      "methods": 5
+    },
+    {
+      "area": "hackups",
+      "name": "HackupCarrier",
+      "header": "hackups/HackupCarrier.hpp",
+      "source": "hackups/HackupCarrier.cpp",
+      "methods": 6
+    },
+    {
+      "area": "hackups",
+      "name": "AimbotHackup",
+      "header": "hackups/AimbotHackup.hpp",
+      "source": "hackups/AimbotHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "TriggerbotHackup",
+      "header": "hackups/TriggerbotHackup.hpp",
+      "source": "hackups/TriggerbotHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "SilentAimHackup",
+      "header": "hackups/SilentAimHackup.hpp",
+      "source": "hackups/SilentAimHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "WallhackHackup",
+      "header": "hackups/WallhackHackup.hpp",
+      "source": "hackups/WallhackHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "EspHackup",
+      "header": "hackups/EspHackup.hpp",
+      "source": "hackups/EspHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "RadarHackup",
+      "header": "hackups/RadarHackup.hpp",
+      "source": "hackups/RadarHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "SpeedhackHackup",
+      "header": "hackups/SpeedhackHackup.hpp",
+      "source": "hackups/SpeedhackHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "FlyhackHackup",
+      "header": "hackups/FlyhackHackup.hpp",
+      "source": "hackups/FlyhackHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "AntigravHackup",
+      "header": "hackups/AntigravHackup.hpp",
+      "source": "hackups/AntigravHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "BunnyhopHackup",
+      "header": "hackups/BunnyhopHackup.hpp",
+      "source": "hackups/BunnyhopHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "NoclipHackup",
+      "header": "hackups/NoclipHackup.hpp",
+      "source": "hackups/NoclipHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "TeleportHackup",
+      "header": "hackups/TeleportHackup.hpp",
+      "source": "hackups/TeleportHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "GodmodeHackup",
+      "header": "hackups/GodmodeHackup.hpp",
+      "source": "hackups/GodmodeHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "LagswitchHackup",
+      "header": "hackups/LagswitchHackup.hpp",
+      "source": "hackups/LagswitchHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "DdosHackup",
+      "header": "hackups/DdosHackup.hpp",
+      "source": "hackups/DdosHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "AdminHackup",
+      "header": "hackups/AdminHackup.hpp",
+      "source": "hackups/AdminHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "BhopHackup",
+      "header": "hackups/BhopHackup.hpp",
+      "source": "hackups/BhopHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "WallhackFootHackup",
+      "header": "hackups/WallhackFootHackup.hpp",
+      "source": "hackups/WallhackFootHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "AimbotFootHackup",
+      "header": "hackups/AimbotFootHackup.hpp",
+      "source": "hackups/AimbotFootHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "SpeedFootHackup",
+      "header": "hackups/SpeedFootHackup.hpp",
+      "source": "hackups/SpeedFootHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "LowGravityHackup",
+      "header": "hackups/LowGravityHackup.hpp",
+      "source": "hackups/LowGravityHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "GhostHackup",
+      "header": "hackups/GhostHackup.hpp",
+      "source": "hackups/GhostHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "ArmorPatchHackup",
+      "header": "hackups/ArmorPatchHackup.hpp",
+      "source": "hackups/ArmorPatchHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "VehicleJackHackup",
+      "header": "hackups/VehicleJackHackup.hpp",
+      "source": "hackups/VehicleJackHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "EmpFootHackup",
+      "header": "hackups/EmpFootHackup.hpp",
+      "source": "hackups/EmpFootHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "hackups",
+      "name": "AdminTokenHackup",
+      "header": "hackups/AdminTokenHackup.hpp",
+      "source": "hackups/AdminTokenHackup.cpp",
+      "methods": 0
+    },
+    {
+      "area": "pilot",
+      "name": "PilotMoveConfig",
+      "header": "pilot/PilotMoveConfig.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "pilot",
+      "name": "PilotState",
+      "header": "pilot/PilotState.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "pilot",
+      "name": "PilotMovement",
+      "header": "pilot/PilotMovement.hpp",
+      "source": "pilot/PilotMovement.cpp",
+      "methods": 11
+    },
+    {
+      "area": "pilot",
+      "name": "PilotInput",
+      "header": "pilot/PilotInput.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "mech",
+      "name": "MechConfig",
+      "header": "mech/MechConfig.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "mech",
+      "name": "MechDropEvent",
+      "header": "mech/MechDropEvent.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "mech",
+      "name": "MechFactory",
+      "header": "mech/MechFactory.hpp",
+      "source": "mech/MechFactory.cpp",
+      "methods": 3
+    },
+    {
+      "area": "mech",
+      "name": "MechDropManager",
+      "header": "mech/MechDropManager.hpp",
+      "source": "mech/MechDropManager.cpp",
+      "methods": 3
+    },
+    {
+      "area": "cyber",
+      "name": "CyberTarget",
+      "header": "cyber/CyberTarget.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "cyber",
+      "name": "CyberAttack",
+      "header": "cyber/CyberAttack.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "cyber",
+      "name": "CyberCombatSystem",
+      "header": "cyber/CyberCombatSystem.hpp",
+      "source": "cyber/CyberCombatSystem.cpp",
+      "methods": 4
+    },
+    {
+      "area": "procweapons",
+      "name": "WeaponPart",
+      "header": "procweapons/WeaponPart.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "procweapons",
+      "name": "GeneratedWeapon",
+      "header": "procweapons/GeneratedWeapon.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "procweapons",
+      "name": "WeaponGenerator",
+      "header": "procweapons/WeaponGenerator.hpp",
+      "source": "procweapons/WeaponGenerator.cpp",
+      "methods": 4
+    },
+    {
+      "area": "procweapons",
+      "name": "LootEcosystem",
+      "header": "procweapons/LootEcosystem.hpp",
+      "source": "procweapons/LootEcosystem.cpp",
+      "methods": 2
+    },
+    {
+      "area": "worldgen",
+      "name": "BuildingSocket",
+      "header": "worldgen/BuildingSocket.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "worldgen",
+      "name": "GeneratedBuilding",
+      "header": "worldgen/GeneratedBuilding.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "worldgen",
+      "name": "WorldGenerator",
+      "header": "worldgen/WorldGenerator.hpp",
+      "source": "worldgen/WorldGenerator.cpp",
+      "methods": 3
+    },
+    {
+      "area": "warfare",
+      "name": "Faction",
+      "header": "warfare/Faction.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "warfare",
+      "name": "TerritoryNode",
+      "header": "warfare/TerritoryNode.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "warfare",
+      "name": "WarDirector",
+      "header": "warfare/WarDirector.hpp",
+      "source": "warfare/WarDirector.cpp",
+      "methods": 4
+    },
+    {
+      "area": "audio",
+      "name": "AudioEngine",
+      "header": "audio/AudioEngine.hpp",
+      "source": "audio/AudioEngine.cpp",
+      "methods": 4
+    },
+    {
+      "area": "ui",
+      "name": "HudModel",
+      "header": "ui/HudModel.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "replay",
+      "name": "ReplayRecorder",
+      "header": "replay/ReplayRecorder.hpp",
+      "source": "replay/ReplayRecorder.cpp",
+      "methods": 4
+    },
+    {
+      "area": "net",
+      "name": "NetworkSession",
+      "header": "net/NetworkSession.hpp",
+      "source": "net/NetworkSession.cpp",
+      "methods": 4
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotTypes",
+      "header": "snapshot/SnapshotTypes.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotConfig",
+      "header": "snapshot/SnapshotConfig.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "snapshot",
+      "name": "FileSnapshot",
+      "header": "snapshot/FileSnapshot.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotManifest",
+      "header": "snapshot/SnapshotManifest.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "snapshot",
+      "name": "JournalEntry",
+      "header": "snapshot/JournalEntry.hpp",
+      "source": null,
+      "methods": 0
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotStorage",
+      "header": "snapshot/SnapshotStorage.hpp",
+      "source": "snapshot/SnapshotStorage.cpp",
+      "methods": 13
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotJournal",
+      "header": "snapshot/SnapshotJournal.hpp",
+      "source": "snapshot/SnapshotJournal.cpp",
+      "methods": 6
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotEngine",
+      "header": "snapshot/SnapshotEngine.hpp",
+      "source": "snapshot/SnapshotEngine.cpp",
+      "methods": 16
+    },
+    {
+      "area": "snapshot",
+      "name": "SnapshotCLI",
+      "header": "snapshot/SnapshotCLI.hpp",
+      "source": "snapshot/SnapshotCLI.cpp",
+      "methods": 2
+    }
+  ]
+}

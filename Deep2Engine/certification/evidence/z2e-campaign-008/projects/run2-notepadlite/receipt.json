@@ -1,0 +1,215 @@
+{
+  "artifact": {
+    "path": "",
+    "sha256": "",
+    "size_bytes": 0
+  },
+  "build": {
+    "diagnostics": [
+      {
+        "class": "missing_symbol",
+        "code": "C3861",
+        "column": 5,
+        "file": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-008\\projects\\run2-notepadlite\\src\\main.cpp",
+        "kind": "compile",
+        "line": 9,
+        "message": "'RegisterWindowClass': identifier not found [G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-008\\projects\\run2-notepadlite\\build\\NotepadLite.vcxproj]"
+      }
+    ],
+    "duration_ms": 1273,
+    "executable": "",
+    "exit_code": 1,
+    "repair_rounds": 4,
+    "success": false
+  },
+  "entry_point": "gui",
+  "error": "the build still failed after 4 repair round(s)",
+  "failed_stage": "build",
+  "failure_class": "syntax",
+  "generated_files": [
+    "src/NotepadLite.h",
+    "src/main.cpp",
+    "src/NotepadLite.cpp"
+  ],
+  "model": "qwen3:8b",
+  "model_calls": 8,
+  "model_eval_tokens": 3086,
+  "model_prompt_tokens": 7952,
+  "mutation_ledger": "G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-008\\projects\\run2-notepadlite\\mutation-ledger.jsonl",
+  "plan": {
+    "expected_stdout": [],
+    "files": [
+      {
+        "path": "src/NotepadLite.h",
+        "purpose": "Declares the window class and message handler"
+      },
+      {
+        "path": "src/main.cpp",
+        "purpose": "Implements the window procedure and entry point"
+      },
+      {
+        "path": "src/NotepadLite.cpp",
+        "purpose": "Implements the window painting logic"
+      }
+    ],
+    "kind": "gui",
+    "project_name": "NotepadLite",
+    "valid": true,
+    "window_class": "NotepadLiteWindow",
+    "window_title": "NotepadLite"
+  },
+  "plan_kind_mismatch": false,
+  "repair_rounds": [
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 7179,
+      "error": "",
+      "error_codes": [
+        "C2065"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "8fdad6d3181a4831",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 4174,
+      "repeated": false,
+      "round": 1,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 7029,
+      "error": "",
+      "error_codes": [
+        "C2660"
+      ],
+      "files_changed": [],
+      "fingerprint": "0016b6bec579b337",
+      "made_progress": false,
+      "model_calls": 1,
+      "patch_bytes": 0,
+      "repeated": false,
+      "round": 2,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": false,
+      "duration_ms": 5772,
+      "error": "",
+      "error_codes": [
+        "C2660"
+      ],
+      "files_changed": [
+        "src/main.cpp"
+      ],
+      "fingerprint": "0016b6bec579b337",
+      "made_progress": true,
+      "model_calls": 1,
+      "patch_bytes": 3816,
+      "repeated": false,
+      "round": 3,
+      "stalled": false
+    },
+    {
+      "aborted": false,
+      "diagnostics_changed": true,
+      "duration_ms": 6036,
+      "error": "",
+      "error_codes": [
+        "C3861"
+      ],
+      "files_changed": [],
+      "fingerprint": "16f4c270d3028a4a",
+      "made_progress": false,
+      "model_calls": 1,
+      "patch_bytes": 0,
+      "repeated": false,
+      "round": 4,
+      "stalled": false
+    }
+  ],
+  "run": {
+    "closed_cleanly": false,
+    "duration_ms": 0,
+    "error": "",
+    "exit_code": -1,
+    "launched": false,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false,
+    "window_class": "",
+    "window_found": false,
+    "window_title": ""
+  },
+  "safety": {
+    "blocked_operations": [],
+    "repeated_failure_abort": false,
+    "rollback_performed": true,
+    "rolled_back_files": [
+      "src/main.cpp"
+    ]
+  },
+  "steps": [
+    {
+      "detail": "3 files planned",
+      "duration_ms": 0,
+      "name": "plan",
+      "ok": true
+    },
+    {
+      "detail": "3 files generated",
+      "duration_ms": 0,
+      "name": "generate",
+      "ok": true
+    },
+    {
+      "detail": "every include resolves",
+      "duration_ms": 0,
+      "name": "preflight",
+      "ok": true
+    },
+    {
+      "detail": "project written to G:\\VSC0de\\Deep2Engine\\certification\\evidence\\z2e-campaign-008\\projects\\run2-notepadlite",
+      "duration_ms": 0,
+      "name": "write",
+      "ok": true
+    },
+    {
+      "detail": "repair round 1: 1 file(s) changed",
+      "duration_ms": 7179,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 2: 0 file(s) changed",
+      "duration_ms": 7029,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 3: 1 file(s) changed",
+      "duration_ms": 5772,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "repair round 4: 0 file(s) changed",
+      "duration_ms": 6036,
+      "name": "repair",
+      "ok": true
+    },
+    {
+      "detail": "the build still failed after 4 repair round(s)",
+      "duration_ms": 1273,
+      "name": "build",
+      "ok": false
+    }
+  ],
+  "success": false,
+  "toolchain": "cmake=C:\\Program Files\\CMake\\bin\\cmake.exe (cmake version 4.4.2); vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; vs=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools; vcvars64=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat; generator=Visual Studio 17 2022"
+}
