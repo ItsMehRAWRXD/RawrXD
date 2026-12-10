@@ -3634,6 +3634,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_repair.cpp" AND EXISTS "${CMA
         src/deep2/vulkan_compute.cpp
         src/deep2/op_gdn.cpp
         src/vulkan_compute.cpp
+        src/gpu/vulkan_fence_guard.cpp
         src/vulkan_compute_attn.cpp
         src/streaming_gguf_loader.cpp
         src/gguf_vocab_resolver.cpp
