@@ -216,10 +216,11 @@ inline constexpr UINT kRawrxdPowerShellUiUpdate = WM_APP + 108;
 // threads.  Own their payload and marshal it through the main window before
 // touching the terminal or Problems controls.
 struct TerminalUiUpdate {
-    enum class Kind { Output, Error };
+    enum class Kind { Output, Error, Finished };
     Kind kind = Kind::Output;
     int paneId = -1;
     std::string text;
+    int exitCode = 0;
 };
 
 inline constexpr UINT kRawrxdTerminalUiUpdate = WM_APP + 110;
@@ -746,6 +747,7 @@ private:
     void removeDocumentTab(int index);
     void switchDocumentTab(int index);
     void updateDocumentTabs();
+    void closeDocumentTab(int index);
     int findDocumentTab(const std::string& path) const;
     void loadEditorSession();
     void saveEditorSession();
@@ -1632,6 +1634,7 @@ private:
     void restoreClosedChatSession();
     void checkpointActiveChat(const std::string& reason);
     void rollbackActiveChat();
+    bool saveChatLog(const std::string& requestedPath = {});
     ChatSessionState* activeChatSession();
     
     // Debugger Execution Control

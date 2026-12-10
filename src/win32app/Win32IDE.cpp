@@ -9,8 +9,11 @@
 #include "Win32IDE_CommandIDs.h"
 #include "Win32IDE_Deep2Bridge.h"
 #include "GeneratedChatRouteMenu.h"
+#if __has_include(<QString>)
 #include "../cloud_api_client.h"
 #include "../universal_model_router.h"
+#define RAWRXD_NATIVE_CLOUD_API 1
+#endif
 #include <regex>
 #include "IDELogger.h"
 #include "Win32IDE_AgenticBridge.h"
@@ -53,6 +56,12 @@
 #include <nlohmann/json.hpp>
 
 namespace {
+
+void StartupTrace(const char* message)
+{
+    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    if (trace) trace << message << '\n';
+}
 
 void WriteChatRuntimeEvidence(const std::string& line)
 {
@@ -472,6 +481,96 @@ std::vector<ChatModelEntry> discoverOllamaModels(
 {
     std::vector<ChatModelEntry> models;
 
+    // Keep the native IDE on the verified Vulkan route.  Do not alter the
+    // ROCm installation: the installed gfx1201 runtime reaches the device
+    // and then fails kernel selection.  Bootstrap only from this bounded
+    // worker so window creation and message dispatch remain non-blocking.
+    auto runtimeLog = [](const std::string& line) {
+        const char* configured = std::getenv("RAWRXD_LOG_DIR");
+        const std::string path = (configured && *configured)
+            ? std::string(configured) + "\\ollama_runtime.log"
+            : std::string("ollama_runtime.log");
+        std::ofstream out(path, std::ios::app);
+        if (out) out << line << std::endl;
+    };
+    auto httpProbe = [&](std::string* body) -> bool {
+        HINTERNET session = WinHttpOpen(L"RawrXD Vulkan Bootstrap/1.0",
+            WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
+            WINHTTP_NO_PROXY_BYPASS, 0);
+        if (!session) return false;
+        WinHttpSetTimeouts(session, 750, 750, 750, 750);
+        HINTERNET connect = WinHttpConnect(session, L"127.0.0.1", 11434, 0);
+        if (!connect) { WinHttpCloseHandle(session); return false; }
+        HINTERNET request = WinHttpOpenRequest(connect, L"GET", L"/api/version",
+            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+        bool ok = false;
+        if (request && WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+            WinHttpReceiveResponse(request, nullptr)) {
+            DWORD status = 0, length = sizeof(status);
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE |
+                WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                &status, &length, WINHTTP_NO_HEADER_INDEX);
+            ok = status >= 200 && status < 300;
+            if (body) {
+                DWORD available = 0;
+                while (WinHttpQueryDataAvailable(request, &available) && available) {
+                    std::string chunk(available, '\0'); DWORD read = 0;
+                    if (!WinHttpReadData(request, chunk.data(), available, &read) || !read) break;
+                    body->append(chunk.data(), read);
+                }
+            }
+        }
+        if (request) WinHttpCloseHandle(request);
+        WinHttpCloseHandle(connect); WinHttpCloseHandle(session);
+        return ok;
+    };
+    auto launchVulkanServer = [&]() -> bool {
+        std::string script = environmentValue("RAWRXD_OLLAMA_LAUNCHER");
+        if (script.empty()) {
+            std::array<char, MAX_PATH> exe{};
+            const DWORD n = GetModuleFileNameA(nullptr, exe.data(),
+                static_cast<DWORD>(exe.size()));
+            if (!n || n >= exe.size()) return false;
+            std::string path(exe.data(), n);
+            const size_t marker = path.find("\\build_ide\\bin\\");
+            if (marker == std::string::npos) return false;
+            script = path.substr(0, marker) + "\\tools\\Start-OllamaVulkan.ps1";
+        }
+        if (GetFileAttributesA(script.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+        std::string command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"";
+        STARTUPINFOA startup{}; startup.cb = sizeof(startup);
+        startup.dwFlags = STARTF_USESHOWWINDOW; startup.wShowWindow = SW_HIDE;
+        PROCESS_INFORMATION process{};
+        std::vector<char> mutableCommand(command.begin(), command.end());
+        mutableCommand.push_back('\0');
+        const BOOL started = CreateProcessA(nullptr, mutableCommand.data(), nullptr, nullptr,
+            FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
+        if (!started) return false;
+        CloseHandle(process.hThread); CloseHandle(process.hProcess);
+        return true;
+    };
+
+    std::string version;
+    bool serverReady = httpProbe(&version);
+    if (serverReady) {
+        runtimeLog("OLLAMA_REUSE=PASS OLLAMA_BACKEND_POLICY=vulkan");
+    } else if (!cancel->load()) {
+        // A refused TCP/HTTP probe means no usable Ollama API.  The launcher
+        // performs the final port-owner safety check and refuses unrelated
+        // listeners; RawrXD never kills an unknown process.
+        const bool launched = launchVulkanServer();
+        runtimeLog(std::string("OLLAMA_START=") + (launched ? "REQUESTED" : "REFUSED") +
+            " OLLAMA_BACKEND_POLICY=vulkan");
+        if (launched) {
+            for (int attempt = 0; attempt < 30 && !cancel->load(); ++attempt) {
+                Sleep(500);
+                if (httpProbe(&version)) { serverReady = true; break; }
+            }
+            runtimeLog(std::string("OLLAMA_START_READY=") + (serverReady ? "PASS" : "TIMEOUT"));
+        }
+    }
+
     // Ollama stores weights as content-addressed blobs without model-file
     // extensions. Its local tags endpoint is the authoritative local catalog.
     if (!cancel->load()) {
@@ -486,7 +585,7 @@ std::vector<ChatModelEntry> discoverOllamaModels(
             // /api/tags was available.  Keep discovery bounded, but give the
             // local HTTP endpoint enough time to return its real catalog.
             WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
-            HINTERNET connect = WinHttpConnect(session, L"127.0.0.1", 11434, 0);
+            HINTERNET connect = serverReady ? WinHttpConnect(session, L"127.0.0.1", 11434, 0) : nullptr;
             if (connect) {
                 HINTERNET request = WinHttpOpenRequest(connect, L"GET", L"/api/tags",
                     nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
@@ -843,7 +942,8 @@ std::string generateOllamaModel(const std::string& baseUrl,
                                  int contextTokens,
                                  ReasoningMode reasoningMode = ReasoningMode::Instant,
                                  OllamaHttpCancelSlots cancel = {},
-                                 uint64_t requestGeneration = 0)
+                                 uint64_t requestGeneration = 0,
+                                 const std::function<void(const std::string&)>& onToken = {})
 {
     // DEBUG: Log to both OutputDebugStringA and a file
     auto logDebug = [](const char* fmt, ...) {
@@ -953,7 +1053,7 @@ std::string generateOllamaModel(const std::string& baseUrl,
     const int requestTokens = (std::min)(1048576,
         safeMaxTokens + effectiveReasoningReserve);
     const auto bodyJson = nlohmann::json{
-        {"model", model}, {"prompt", prompt}, {"stream", false},
+        {"model", model}, {"prompt", prompt}, {"stream", true},
         // Send the model-advertised wire type: boolean for Nemotron/Qwen
         // variants and named levels for GPT-OSS. This avoids HTTP 500 errors
         // from passing a string to servers that only accept bool, while still
@@ -1004,6 +1104,32 @@ std::string generateOllamaModel(const std::string& baseUrl,
     publishOllamaHandle(cancel.requestSlot, request);
 
     std::string raw;
+    std::string streamPending;
+    std::string streamedAnswer;
+    std::string streamedThinking;
+    auto consumeStreamLine = [&](const std::string& line) {
+        if (line.empty()) return;
+        try {
+            const auto item = nlohmann::json::parse(line);
+            const std::string error = item.value("error", std::string{});
+            if (!error.empty()) {
+                logDebug("[OLLAMA_DEBUG] Stream error: %s\\n", error.c_str());
+                return;
+            }
+            const std::string delta = item.value("response", std::string{});
+            const std::string thinkingDelta = item.value("thinking", std::string{});
+            if (!delta.empty()) {
+                streamedAnswer += delta;
+                if (onToken && !(cancel.stopRequested &&
+                    cancel.stopRequested->load(std::memory_order_acquire))) {
+                    onToken(delta);
+                }
+            }
+            if (!thinkingDelta.empty()) streamedThinking += thinkingDelta;
+        } catch (const std::exception& error) {
+            logDebug("[OLLAMA_DEBUG] Invalid stream JSON line: %s\\n", error.what());
+        }
+    };
     const wchar_t headers[] = L"Content-Type: application/json\r\n";
     bool cancelled = cancel.stopRequested &&
         cancel.stopRequested->load(std::memory_order_acquire);
@@ -1021,6 +1147,18 @@ std::string generateOllamaModel(const std::string& baseUrl,
             DWORD read = 0;
             if (!WinHttpReadData(request, chunk.data(), available, &read) || !read) break;
             raw.append(chunk.data(), read);
+            streamPending.append(chunk.data(), read);
+            size_t newline = std::string::npos;
+            while ((newline = streamPending.find('\n')) != std::string::npos) {
+                std::string line = streamPending.substr(0, newline);
+                streamPending.erase(0, newline + 1);
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                consumeStreamLine(line);
+            }
+        }
+        if (!streamPending.empty() && !(cancel.stopRequested &&
+            cancel.stopRequested->load(std::memory_order_acquire))) {
+            consumeStreamLine(streamPending);
         }
         if (cancel.stopRequested &&
             cancel.stopRequested->load(std::memory_order_acquire)) {
@@ -1046,6 +1184,18 @@ std::string generateOllamaModel(const std::string& baseUrl,
     closeOwnedOllamaHandle(cancel.sessionSlot, session);
     if (cancelled) {
         return "[Ollama request cancelled]";
+    }
+
+    // Streaming Ollama responses are newline-delimited JSON.  The deltas
+    // were already delivered to onToken while the request was live; return
+    // the complete accumulated answer for the existing completion path.
+    if (!streamedAnswer.empty() || !streamedThinking.empty()) {
+        logDebug("[OLLAMA_RUNTIME] streamed_response_bytes=%zu streamed_thinking_bytes=%zu\\n",
+                 streamedAnswer.size(), streamedThinking.size());
+        if (!streamedAnswer.empty()) return streamedAnswer;
+        if (!streamedThinking.empty()) {
+            return "[Ollama returned reasoning but no final answer.]\\n" + streamedThinking;
+        }
     }
     
     logDebug("[OLLAMA_DEBUG] Raw response length: %zu\n", raw.length());
@@ -1274,9 +1424,12 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
     , m_hwndModelSelector(nullptr), m_hwndMaxTokensSlider(nullptr), m_hwndMaxTokensLabel(nullptr)
     , m_currentMaxTokens(4096)
 {
+    StartupTrace("Win32IDE constructor body entered");
     // Initialize Native Fallback Engine
     try {
+        StartupTrace("before CPUInferenceEngine constructor");
         m_nativeEngine = new RawrXD::CPUInferenceEngine();
+        StartupTrace("after CPUInferenceEngine constructor");
         m_nativeEngineLoaded = true;
     } catch (...) {
         m_nativeEngine = nullptr;
@@ -1285,6 +1438,7 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
     }
 
     // Initialize logger
+    StartupTrace("before logger initialization");
     try {
         IDELogger::getInstance().initialize("");
         IDELogger::getInstance().setLevel(IDELogger::Level::DEBUG);
@@ -1299,7 +1453,9 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
     }
 
     // Initialize Agentic Bridge (Native)
+    StartupTrace("before initializeAgenticBridge");
     initializeAgenticBridge();
+    StartupTrace("after initializeAgenticBridge");
 
     
     // Prepare DirectX renderer with safety wrapper
@@ -1318,11 +1474,14 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
         OutputDebugStringA("ERROR: TransparentRenderer failed with unknown exception\n");
         m_renderer = nullptr;
     }
+    StartupTrace("after TransparentRenderer creation");
     
     // Initialize PowerShell state with safety
     try {
 
+        StartupTrace("before initializePowerShellState");
         initializePowerShellState();
+        StartupTrace("after initializePowerShellState");
 
     } catch (const std::exception& e) {
 
@@ -1335,7 +1494,9 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
     // Initialize default theme
     try {
 
+        StartupTrace("before resetToDefaultTheme");
         resetToDefaultTheme();
+        StartupTrace("after resetToDefaultTheme");
 
     } catch (...) {
 
@@ -1345,7 +1506,9 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
     // Load code snippets
     try {
 
+        StartupTrace("before loadCodeSnippets");
         loadCodeSnippets();
+        StartupTrace("after loadCodeSnippets");
 
     } catch (...) {
 
@@ -3030,7 +3193,26 @@ void Win32IDE::setEditorText(const std::string& text)
     // The primary editor is a Unicode RichEdit.  Keep all file/programmatic
     // loads on the same UTF-8 boundary used by FileOps so ANSI conversion
     // cannot turn CJK or supplementary characters into mojibake.
-    setEditorTextUtf8FromFile(text);
+    const bool loaded = setEditorTextUtf8FromFile(text);
+    // RichEdit versions shipped with different Windows builds have been
+    // observed to reject EM_SETTEXTEX when the control is created through the
+    // Unicode class but receives a UTF-16 codepage descriptor.  Keep the
+    // production load path byte-safe, then use a native Unicode fallback when
+    // the control still reports zero characters.  This makes command-line
+    // opens and File > Open observable in the actual editor, not only in the
+    // document bookkeeping.
+    if (!text.empty() && (!loaded || GetWindowTextLengthW(m_hwndEditor) == 0)) {
+        const int wideLength = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+            text.data(), static_cast<int>(text.size()), nullptr, 0);
+        if (wideLength > 0) {
+            std::wstring wide(static_cast<size_t>(wideLength), L'\0');
+            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                static_cast<int>(text.size()), wide.data(), wideLength);
+            SetWindowTextW(m_hwndEditor, wide.c_str());
+        } else {
+            SetWindowTextA(m_hwndEditor, text.c_str());
+        }
+    }
 }
 
 void Win32IDE::createEditor(HWND hwnd)
@@ -3120,6 +3302,15 @@ int Win32IDE::createTerminalPane(Win32TerminalManager::ShellType shellType, cons
     pane.manager->onError = [this, paneId](const std::string& error) {
         auto* update = new TerminalUiUpdate{
             TerminalUiUpdate::Kind::Error, paneId, error};
+        if (!m_hwndMain || !PostMessageA(
+                m_hwndMain, kRawrxdTerminalUiUpdate, 0,
+                reinterpret_cast<LPARAM>(update))) {
+            delete update;
+        }
+    };
+    pane.manager->onFinished = [this, paneId](int exitCode) {
+        auto* update = new TerminalUiUpdate{
+            TerminalUiUpdate::Kind::Finished, paneId, {}, exitCode};
         if (!m_hwndMain || !PostMessageA(
                 m_hwndMain, kRawrxdTerminalUiUpdate, 0,
                 reinterpret_cast<LPARAM>(update))) {
@@ -3667,6 +3858,12 @@ void Win32IDE::startPowerShell()
     if (!pane || !pane->manager) return;
     stopTerminal();
     if (pane->manager->start(Win32TerminalManager::PowerShell)) {
+        // PowerShell is launched with -Command - and consumes commands from
+        // its redirected stdin.  Give the child a brief opportunity to finish
+        // process/pipe initialization before callers immediately enqueue a
+        // build or test script.  Without this, the first WriteFile can race
+        // process startup and silently leave the command sitting unexecuted.
+        Sleep(100);
         appendText(pane->hwnd, "PowerShell started...\n");
         SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 1, (LPARAM)"PowerShell");
         updateMenuEnableStates();
@@ -3704,6 +3901,14 @@ void Win32IDE::executeCommand()
     if (command.empty()) return;
 
     SetWindowTextA(m_hwndCommandInput, "");
+
+    // T080/T15 harnesses and normal users can persist the active transcript
+    // without entering terminal or model mode.  Keep this command local to
+    // the IDE so it cannot be interpreted by an arbitrary shell.
+    if (command == "save" || command == "/save") {
+        saveChatLog();
+        return;
+    }
     
     // Check if we're in chat mode with a loaded model
     if (m_chatMode && isModelLoaded()) {
@@ -3744,10 +3949,45 @@ void Win32IDE::executeCommand()
     }
 }
 
+bool Win32IDE::saveChatLog(const std::string& requestedPath)
+{
+    std::string path = requestedPath;
+    if (path.empty()) {
+        path = "chat_log.txt";
+        if (!m_currentFile.empty()) {
+            const size_t slash = m_currentFile.find_last_of("\\/");
+            if (slash != std::string::npos) {
+                path = m_currentFile.substr(0, slash + 1) + "chat_log.txt";
+            }
+        }
+    }
+
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) {
+        appendToOutput("Failed to save chat log: " + path + "\n",
+                       "Errors", OutputSeverity::Error);
+        return false;
+    }
+    for (const auto& message : m_chatHistory) {
+        file << (message.first == "user" ? "You: " : "Copilot: ")
+             << message.second << "\n\n";
+    }
+    file.flush();
+    const bool ok = file.good();
+    file.close();
+    appendToOutput((ok ? "Chat log saved: " : "Failed to save chat log: ") +
+                       path + "\n",
+                   ok ? "Output" : "Errors",
+                   ok ? OutputSeverity::Info : OutputSeverity::Error);
+    return ok;
+}
+
 void Win32IDE::onTerminalOutput(int paneId, const std::string& output)
 {
     TerminalPane* pane = findTerminalPane(paneId);
     if (!pane || !pane->hwnd) return;
+    { std::ofstream trace("F:\\rawrxd\\evidence\\RAWRXD_BUILD_OUTPUT_latest.log", std::ios::app);
+      if (trace) trace << output; }
     appendText(pane->hwnd, output);
     appendToOutput(output, "Debug", OutputSeverity::Info);
 
@@ -3774,6 +4014,8 @@ void Win32IDE::onTerminalError(int paneId, const std::string& error)
 {
     TerminalPane* pane = findTerminalPane(paneId);
     if (!pane || !pane->hwnd) return;
+    { std::ofstream trace("F:\\rawrxd\\evidence\\RAWRXD_BUILD_OUTPUT_latest.log", std::ios::app);
+      if (trace) trace << error; }
     appendText(pane->hwnd, error);
     appendToOutput(error, "Errors", OutputSeverity::Error);
 
@@ -5636,7 +5878,7 @@ void Win32IDE::loadModelFromPath(const std::string& filepath)
         // All GGUF entry points use the bounded streaming loader.  A model
         // selected from the explorer or a recent-file route may be multi-GB;
         // the legacy whole-file loader is not a safe UI default.
-        m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
+        m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
         m_useStreamingLoader = true;
         if (loadGGUFModel(filepath)) {
             // Initialize inference system
@@ -5661,7 +5903,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
         // Keep the safety boundary at the shared loader entry point.  This
         // covers file dialogs, explorer commands, recent files, and agent
         // routes that did not explicitly construct a loader first.
-        m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
+        m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
         m_useStreamingLoader = true;
         LOG_INFO("GGUF loader was not initialized; selected StreamingGGUFLoader");
     }
@@ -6197,7 +6439,7 @@ void Win32IDE::onFileExplorerDoubleClick()
 void Win32IDE::loadModelFromExplorer(const std::string& filePath)
 {
     try {
-        m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
+        m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
         m_useStreamingLoader = true;
         if (loadGGUFModel(filePath)) {
             std::string message = " Model loaded from File Explorer:\n" + filePath + "\n\n" + getModelInfo();
@@ -6733,7 +6975,7 @@ bool Win32IDE::loadModelForInference(const std::string& filepath)
     // The menu must parse and bind the chosen model before reporting readiness.
     // A user-selected GGUF may be many gigabytes; never route this production
     // UI path through the legacy whole-file loader.
-    m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
+    m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
     m_useStreamingLoader = true;
     m_nativeEngineLoaded = false;
     if (!loadGGUFModel(filepath) || !initializeInference()) {
@@ -7071,6 +7313,7 @@ void Win32IDE::generateResponseAsync(
 
             switch (selectedModel.source) {
             case ChatModelEntry::Source::KiloFree: {
+#if defined(RAWRXD_NATIVE_CLOUD_API)
                 const auto* route = RawrXD::ChatRouteMenu::find(
                     RawrXD::ChatRouteMenu::RouteKind::KiloFree);
                 const char* apiKey = route && route->authEnv[0]
@@ -7094,6 +7337,10 @@ void Win32IDE::generateResponseAsync(
                     ? "Kilo did not return a response. Check the Kilo credential and network connection."
                     : response, !response.empty());
                 return;
+#else
+                finishIfCurrent("The CPU-only native build requires the Qt cloud transport for Kilo routes; use a local GGUF or Ollama route.", false);
+                return;
+#endif
             }
             case ChatModelEntry::Source::Ollama: {
                 const auto* route = RawrXD::ChatRouteMenu::find(
@@ -7107,18 +7354,27 @@ void Win32IDE::generateResponseAsync(
                     &m_ollamaHttpSession,
                     &m_ollamaHttpConnect,
                     &m_ollamaHttpRequest};
+                bool streamedAny = false;
                 const std::string response = generateOllamaModel(
                     m_ollamaBaseUrl, selectedModel.identifier, routedPrompt,
                     requestMaxTokens, requestContextTokens, reasoningMode,
-                    cancelSlots, requestGeneration);
+                    cancelSlots, requestGeneration,
+                    [callback, &streamedAny](const std::string& token) {
+                        if (!token.empty()) streamedAny = true;
+                        if (callback) callback(token, false, true);
+                    });
                 if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
                     response == "[Ollama request cancelled]") {
                     finishIfCurrent("", false);
                     return;
                 }
-                finishIfCurrent(response.empty()
-                    ? "The selected Ollama model did not respond. Check that Ollama is running locally."
-                    : response, !response.empty());
+                // Every streamed delta has already been appended by the UI.
+                // Do not append the aggregate response a second time.
+                finishIfCurrent(streamedAny
+                    ? std::string{}
+                    : (response.empty()
+                        ? "The selected Ollama model did not respond. Check that Ollama is running locally."
+                        : response), !response.empty());
                 return;
             }
             case ChatModelEntry::Source::LocalFile: {
@@ -7137,6 +7393,36 @@ void Win32IDE::generateResponseAsync(
                         selectedModel.identifier, false);
                     return;
                 }
+
+                // Daily-driver Deep2 mode: keep the existing native-agent
+                // route as the default, but allow a local GGUF selected in
+                // the normal chat model selector to use the Deep2 bridge
+                // without requiring a separate Deep2 menu workflow.  The
+                // bridge is initialized lazily on the inference worker, and
+                // the selected model is loaded explicitly so a stale
+                // hard-coded startup model cannot capture the request.
+                if (environmentValue("RAWRXD_CHAT_BACKEND") == "deep2") {
+                    if (!m_deep2Bridge) initializeDeep2Bridge();
+                    if (!m_deep2Bridge || !m_deep2Bridge->IsInitialized()) {
+                        finishIfCurrent("Deep2 backend is unavailable. Unset RAWRXD_CHAT_BACKEND=deep2 or repair the Deep2 runtime.", false);
+                        return;
+                    }
+                    if (m_deep2Bridge->GetCurrentModel() != selectedModel.identifier &&
+                        !m_deep2Bridge->LoadModel(selectedModel.identifier)) {
+                        finishIfCurrent("Deep2 could not load the selected GGUF: " + selectedModel.identifier, false);
+                        return;
+                    }
+                    const std::string response = m_deep2Bridge->GenerateSync(
+                        routedPrompt, requestMaxTokens);
+                    const bool success = !response.empty() &&
+                        response.rfind("Error:", 0) != 0 &&
+                        response.rfind("[Deep2", 0) != 0;
+                    finishIfCurrent(response.empty()
+                        ? "Deep2 returned an empty response."
+                        : response, success);
+                    return;
+                }
+
                 if (m_agenticChatLoadedModelPath != selectedModel.identifier) {
                     const AgentResponse load = m_agenticBridge->ExecuteAgentCommand(
                         "/load " + selectedModel.identifier);
@@ -7573,7 +7859,9 @@ void Win32IDE::createChatPanel() {
             }
         }
         SendMessageA(m_hwndMaxTokensSelector, CB_SETCURSEL, 3, 0);
-        SetWindowSubclass(m_hwndMaxTokensSelector, &PresetSelectorSubclassProc, 2, 0);
+        // Use the same native-combo lifetime hook as the model selectors.
+        // Popup ownership stays with the stock ComboBox implementation.
+        SetWindowSubclass(m_hwndMaxTokensSelector, &Win32IDE::ModelSelectorSubclassProc, 2, 0);
     }
 
     m_hwndContextCaption = CreateWindowExA(0, "STATIC", "Context:",
@@ -7618,7 +7906,7 @@ void Win32IDE::createChatPanel() {
             }
         }
         SendMessageA(m_hwndContextSelector, CB_SETCURSEL, 3, 0);
-        SetWindowSubclass(m_hwndContextSelector, &PresetSelectorSubclassProc, 3, 0);
+        SetWindowSubclass(m_hwndContextSelector, &Win32IDE::ModelSelectorSubclassProc, 3, 0);
     }
 
     m_hwndReasoningLabel = CreateWindowExA(0, "STATIC", "Reasoning:",
@@ -7634,7 +7922,7 @@ void Win32IDE::createChatPanel() {
         SendMessageA(m_hwndReasoningSelector, CB_SETDROPPEDWIDTH, 260, 0);
         SendMessageA(m_hwndReasoningSelector, CB_SETMINVISIBLE, 5, 0);
         SendMessageA(m_hwndReasoningSelector, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), 20);
-        SetWindowSubclass(m_hwndReasoningSelector, &ReasoningSelectorSubclassProc, 1, 0);
+        SetWindowSubclass(m_hwndReasoningSelector, &Win32IDE::ModelSelectorSubclassProc, 4, 0);
         static const char* modes[] = {
             "Instant (no reasoning)", "Low thinking", "Medium thinking",
             "High thinking", "Max thinking"
@@ -7739,7 +8027,21 @@ void Win32IDE::createChatPanel() {
     // is constructed.  Reuse those sessions when present; appending a fresh
     // default here would duplicate Chat 1 on every cold launch.
     if (m_chatSessions.empty()) {
-        createChatSession("Chat 1");
+        // Start with the five persistent chat workspaces expected by the
+        // multi-session UI.  They remain independent and are immediately
+        // selectable; Send dispatches through the active session.
+        for (int i = 1; i <= 5; ++i) {
+            ChatSessionState session;
+            session.id = m_nextChatSessionId++;
+            session.title = "Chat " + std::to_string(i);
+            session.model = m_selectedChatModel;
+            session.reasoningMode = m_reasoningMode;
+            session.webBrowsingEnabled = m_webBrowsingEnabled;
+            m_chatSessions.push_back(std::move(session));
+        }
+        m_activeChatSession = 0;
+        updateChatSessionTabs();
+        switchChatSession(m_activeChatSession);
     } else {
         if (m_activeChatSession < 0 ||
             m_activeChatSession >= static_cast<int>(m_chatSessions.size())) {
@@ -8357,6 +8659,10 @@ void Win32IDE::HandleCopilotSend() {
     } else {
         m_chatHistory.push_back({"user", userMessage});
     }
+    // The prompt is copied into the request before the worker starts. Clear
+    // the editable control so a later submission cannot append to this one.
+    // GhostText was dismissed above, so no stale completion timer remains.
+    SetWindowTextA(m_hwndCopilotChatInput, "");
     if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, TRUE);
 
     // ChatWindow is a text-chat surface.  Agent/tool execution is entered only
@@ -8616,10 +8922,25 @@ void Win32IDE::appendCopilotChatUtf8(const std::string& text)
 void Win32IDE::HandleCopilotClear() {
     if (!m_hwndCopilotChatOutput || !m_hwndCopilotChatInput) return;
 
+    // Clearing a chat is also a lifecycle boundary.  Invalidate the active
+    // generation before mutating the session so a late Ollama/Deep2 callback
+    // cannot repopulate a transcript the user just cleared.  stopInference()
+    // releases admission immediately and aborts any active WinHTTP request;
+    // the generation fence in handleCopilotUiUpdate rejects queued updates.
+    if (m_inferenceRunning.load(std::memory_order_acquire) ||
+        m_activeInferenceGeneration.load(std::memory_order_acquire) != 0) {
+        stopInference();
+    }
+    if (m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, FALSE);
+    m_blockModelDiscoveryUi.store(false, std::memory_order_release);
+
     checkpointActiveChat("before clearing chat");
 
-    SetWindowTextW(m_hwndCopilotChatOutput, L"Welcome to RawrXD AI Chat!\r\n\r\nSelect a model and type a message to begin.\r\n");
-    SetWindowTextW(m_hwndCopilotChatInput, L"");
+    const wchar_t* welcome = L"Welcome to RawrXD AI Chat!\r\n\r\nSelect a model and type a message to begin.\r\n";
+    if (!SetWindowTextW(m_hwndCopilotChatOutput, welcome) ||
+        !SetWindowTextW(m_hwndCopilotChatInput, L"")) {
+        LOG_ERROR("Chat clear failed to update one or more native controls");
+    }
     disarmAgentThoughtTimer();
     m_agentStepTimeline.clear();
     m_chatHistory.clear();
