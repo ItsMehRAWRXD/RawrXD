@@ -1,0 +1,11 @@
+reap_quant_range_test 3 0.00292747
+reap_virtual_payload_adaptive_test 3 0.00205463
+reap_scalar_acceptance_test 2 0.0060538
+reap_cache_singleflight_test 2 0.0165947
+reap_adaptive_dispatch_test 3 0.0063431
+reap_adaptive_range_test 3 0.00282027
+reap_virtual_payload_msvc_adaptive_test 4 0.00245182
+reap_msvc_link_contract_test 4 0.0022643
+reap_msvc_anchor_only_test 4 0.00226808
+reap_q4k_to_q2k_test 1 0.0377777
+---
