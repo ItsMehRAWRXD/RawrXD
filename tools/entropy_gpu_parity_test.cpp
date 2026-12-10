@@ -251,9 +251,15 @@ int main(int argc, char** argv) {
         }, err);
     if (!ok) { std::fprintf(stderr, "entropy view failed: %s\n", err.c_str()); return 3; }
     std::printf("CPU_REFERENCE decoded=%zu failed=%" PRIu64 "\n", blocks.size(), cpuFail);
-    if (maxBlocks >= 0 && blocks.size() > static_cast<size_t>(maxBlocks)) {
-        blocks.resize(static_cast<size_t>(maxBlocks));
-        std::printf("MAX_BLOCKS truncated decoded=%zu to %" PRId64 "\n", blocks.size(), maxBlocks);
+    if (maxBlocks >= 0) {
+        if (maxBlocks <= 0) {
+            std::fprintf(stderr, "[ERR] --max-blocks must be > 0 (got %lld)\n", maxBlocks);
+            return 2;
+        }
+        if (blocks.size() > static_cast<size_t>(maxBlocks)) {
+            blocks.resize(static_cast<size_t>(maxBlocks));
+            std::printf("MAX_BLOCKS truncated decoded=%zu to %" PRId64 "\n", blocks.size(), maxBlocks);
+        }
     }
 
     bool pass = cpuFail == 0 && (expect < 0 || (uint64_t)expect == blocks.size());
