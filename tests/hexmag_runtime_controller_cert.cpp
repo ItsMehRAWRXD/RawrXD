@@ -91,28 +91,24 @@ bool testNeedInputLatchesNoRetry() {
 }
 
 bool testFinalizePolicyIsAuthority() {
-    FinalizePolicy policy;
-    
-    // Valid candidate
-    Candidate c1{};
-    c1.content = "return a + b;";
-    c1.kind = CandidateKind::CodeChange;
-    auto d1 = policy.evaluate(c1);
+    Claim c1{};
+    c1.text = "return a + b;";
+    c1.state = ClaimState::Proven;
+    c1.evidence.push_back({"acceptance", "controller regression", "hexmag_runtime_controller_cert", true});
+    auto d1 = evaluateFinalize(c1);
     if (!d1.allowed) return false;
-    
-    // Empty candidate
-    Candidate c2{};
-    c2.content = "";
-    auto d2 = policy.evaluate(c2);
+
+    Claim c2{};
+    c2.text = "";
+    auto d2 = evaluateFinalize(c2);
     if (d2.allowed) return false;
-    
-    // Wrong kind
-    Candidate c3{};
-    c3.content = "fix";
-    c3.kind = CandidateKind::Explanation;
-    auto d3 = policy.evaluate(c3);
+
+    Claim c3{};
+    c3.text = "fix";
+    c3.state = ClaimState::Contradicted;
+    auto d3 = evaluateFinalize(c3);
     if (d3.allowed) return false;
-    
+
     return true;
 }
 
@@ -215,7 +211,7 @@ int main() {
     run("phase_ordering", testPhaseOrdering);
     run("max_retries_enforced", testMaxRetriesEnforced);
     run("need_input_latches_no_retry", testNeedInputLatchesNoRetry);
-    run("finalize_policy_authority", testFinalizePolicyAuthority);
+    run("finalize_policy_authority", testFinalizePolicyIsAuthority);
     run("no_fabricated_final", testControllerDoesNotFabricateFinal);
     run("tuner_mutation_on_wrong", testTunerMutationOnWrong);
     run("weight_delta_zero", testWeightDeltaAlwaysZero);

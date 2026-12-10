@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstring>
 #include <exception>
+#include <stdexcept>
 
 namespace RawrXD {
 namespace HexMag {
@@ -90,8 +91,7 @@ ControllerResult HexMagRuntimeController::sequenceClientResult(
     // backend failure (scripted certs inject candidates without fillIdentity).
     // Require transport failure signals: !clientSuccess and/or explicit diagnostics.
     const bool pathMarkedUnavailable =
-        c.trace.id.clientPath
-        && std::strcmp(c.trace.id.clientPath, "UNAVAILABLE") == 0;
+        c.trace.id.clientPath == "UNAVAILABLE";
     const bool unavailableDiag =
         c.trace.diagnostic.find("unavailable") != std::string::npos
         || c.ask.error.find("unavailable") != std::string::npos
@@ -343,7 +343,7 @@ ControllerResult HexMagRuntimeController::run(const std::string& prompt,
 
         ensureTunerRequest(prompt);
 
-        const ClientIdentity id = clientIdentity();
+        const ClientIdentity id = transport_->clientIdentity();
         const bool backendReady = (std::strcmp(id.backend, "MASM") == 0)
             && id.linked == 1
             && std::strcmp(id.clientPath, "MASM") == 0;

@@ -95,12 +95,14 @@ inline const char* controllerFailName(ControllerFail f) {
 /// Injected transport — live HexMagClient or scripted adversarial port.
 struct IHexMagTransport {
     virtual ~IHexMagTransport() = default;
+    virtual ClientIdentity clientIdentity() const noexcept { return {}; }
     virtual ClientAskResult ask(const std::string& prompt,
                                 const std::string& context) = 0;
 };
 
 struct LiveHexMagTransport final : IHexMagTransport {
     HexMagClient client;
+    ClientIdentity clientIdentity() const noexcept override { return client.identity(); }
     ClientAskResult ask(const std::string& prompt,
                         const std::string& context) override {
         return client.ask(prompt, context);

@@ -2561,6 +2561,7 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tu
     # HexMag IDE E2E cert (uses runtime controller, control plane, oracle binder, swarm MASM)
     add_executable(hexmag_ide_e2e_cert
         ${CMAKE_SOURCE_DIR}/tests/hexmag_ide_e2e_cert.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/agent/hexmag_client.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp
@@ -2568,7 +2569,7 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tu
         $<TARGET_OBJECTS:rawrxd_hexmag_repeat>
     )
     set_source_files_properties(${CMAKE_SOURCE_DIR}/src/asm/RawrXD_HexMag_Swarm.asm
-        PROPERTIES LANGUAGE ASM_MASM)
+        PROPERTIES LANGUAGE ASM_MASM HEADER_FILE_ONLY FALSE)
     target_include_directories(hexmag_ide_e2e_cert PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/agentic
@@ -2590,6 +2591,7 @@ if(MSVC AND RAWR_HAS_MASM AND EXISTS "${CMAKE_SOURCE_DIR}/tests/hexmag_repeat_tu
     # HexMag runtime controller cert (uses runtime controller, control plane, oracle binder, swarm MASM)
     add_executable(hexmag_runtime_controller_cert
         ${CMAKE_SOURCE_DIR}/tests/hexmag_runtime_controller_cert.cpp
+        ${CMAKE_SOURCE_DIR}/src/core/agent/hexmag_client.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_runtime_controller.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_control_plane.cpp
         ${CMAKE_SOURCE_DIR}/src/core/hexmag_oracle_binder.cpp
@@ -4062,6 +4064,12 @@ if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND
             list(APPEND RAWRXD_HEXMAG_OBJS ${_hexmag_obj})
         endforeach()
         message(STATUS "HexMag MASM enabled: ${RAWRXD_HEXMAG_OBJS} (2 objects, ml64.exe)")
+        if(TARGET hexmag_ide_e2e_cert)
+            target_sources(hexmag_ide_e2e_cert PRIVATE ${RAWRXD_HEXMAG_OBJS})
+        endif()
+        if(TARGET hexmag_runtime_controller_cert)
+            target_sources(hexmag_runtime_controller_cert PRIVATE ${RAWRXD_HEXMAG_OBJS})
+        endif()
 
         # ============================================================
         # Rawr Native Toolchain MASM modules — x64 encoder + COFF/PE writers

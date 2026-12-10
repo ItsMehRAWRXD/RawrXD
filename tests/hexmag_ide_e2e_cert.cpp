@@ -80,19 +80,18 @@ bool testRetryExhaustion() {
 }
 
 bool testFinalizePolicyAuthority() {
-    // Test FinalizePolicy directly
-    FinalizePolicy policy;
-    Candidate c{};
-    c.content = "valid fix";
-    c.kind = CandidateKind::CodeChange;
-    auto dec = policy.evaluate(c);
+    Claim c{};
+    c.text = "valid fix";
+    c.state = ClaimState::Proven;
+    c.evidence.push_back({"acceptance", "controller regression", "hexmag_ide_e2e_cert", true});
+    auto dec = evaluateFinalize(c);
     if (!dec.allowed) return false;
-    if (dec.reason != "valid") return false;
+    if (dec.reason != "FINAL_ALLOWED") return false;
     
     // Empty candidate should be denied
-    Candidate empty{};
-    empty.content = "";
-    auto dec2 = policy.evaluate(empty);
+    Claim empty{};
+    empty.text = "";
+    auto dec2 = evaluateFinalize(empty);
     if (dec2.allowed) return false;
     return true;
 }
@@ -136,7 +135,7 @@ bool testResumeAfterStop() {
     
     // Resume should not resurrect authority
     ControllerResult r2 = ctrl.tryResume("fix again", "context");
-    if (r2.finalGranted) return false; // authority must stay false
+    if (ctrl.finalGranted()) return false; // authority must stay false
     return true;
 }
 
