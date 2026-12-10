@@ -82,13 +82,24 @@ jobs:
 
           # Call vcvars64.bat and capture environment changes
           $envOutput = cmd.exe /c "`"$vcvars`" && set" 2>$null
+          $requiredEnvVars = @(
+              'PATH', 'INCLUDE', 'LIB', 'LIBPATH',
+              'WindowsSdkDir', 'WindowsSDKVersion', 'WindowsSDKLibVersion',
+              'UniversalCRTSdkDir', 'UCRTVersion',
+              'VCToolsInstallDir', 'VCToolsVersion',
+              'VCINSTALLDIR', 'VSINSTALLDIR',
+              'VSCMD_ARG_TGT_ARCH', 'VSCMD_ARG_HOST_ARCH'
+          )
           foreach ($line in $envOutput) {
               if ($line -match '^([^=]+)=(.*)$') {
-                  [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2], [System.EnvironmentVariableTarget]::Process)
+                  $name = $Matches[1]
+                  $value = $Matches[2]
+                  if ($requiredEnvVars -contains $name) {
+                      echo "$name=$value" >> $env:GITHUB_ENV
+                      Write-Host "PERSISTED $name=$value"
+                  }
               }
           }
-          $newPath = [System.Environment]::GetEnvironmentVariable("PATH", [System.EnvironmentVariableTarget]::Process)
-          echo "PATH=$newPath" >> $env:GITHUB_ENV
           echo "CC=cl" >> $env:GITHUB_ENV
           echo "CXX=cl" >> $env:GITHUB_ENV
 
@@ -115,6 +126,16 @@ jobs:
 
           $env:CC = 'cl'
           $env:CXX = 'cl'
+
+          # Validate that MSVC environment propagated correctly across steps
+          $requiredEnv = @('LIB', 'INCLUDE', 'LIBPATH')
+          foreach ($name in $requiredEnv) {
+              $value = [System.Environment]::GetEnvironmentVariable($name)
+              if ([string]::IsNullOrWhiteSpace($value)) {
+                  throw "MSVC environment variable $name not set — vcvars64.bat environment did not persist across steps"
+              }
+              Write-Host "$name=$value"
+          }
 
           $linker = $env:CMAKE_LINKER
           $librarian = $env:CMAKE_AR
