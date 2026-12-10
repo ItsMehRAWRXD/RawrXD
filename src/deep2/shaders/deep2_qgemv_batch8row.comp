@@ -93,6 +93,54 @@ void q4kDot4(uint rowBase,uint globalCol,uint localCol,
     }
 }
 
+// Four-column Q5_K dot fragment.
+//
+// The Q5_K scales are the same six-bit layout at the same offset as the
+// Q4_K ones, so q4kScaleMin unpacks them unchanged. The block is d, dmin,
+// scales[12], qh[32], qs[128], which is 176 bytes.
+//
+// The four columns are four apart, so they are in one sub-block and its
+// scale and min are loaded once instead of once per element. The quant bytes
+// and the high-bit bytes are read as words.
+void q5kDot4(uint rowBase,uint globalCol,uint localCol,
+             inout float a0,inout float a1,inout float a2,inout float a3,
+             inout float a4,inout float a5,inout float a6,inout float a7) {
+    uint block=globalCol>>8u;
+    uint idx=globalCol&255u;
+    uint b=rowBase+block*176u;
+    float d=geth(b);
+    float dm=geth(b+2u);
+    uint grp=idx>>6u;              // which group of sixty-four
+    uint l=idx&63u;                // where in the group
+    uint l32=l&31u;                // which byte of qs and of qh
+    bool lowHalf=(l<32u);          // the low nibbles serve the first thirty-two
+    uint sb=grp*2u+(lowHalf?0u:1u);
+    uint sc,mn;
+    q4kScaleMin(b,sb,sc,mn);
+    uint qsWord=w[(b+48u+grp*32u+l32)>>2u];
+    uint qhWord=w[(b+16u+l32)>>2u];
+    float ds=d*float(sc);
+    float ms=dm*float(mn);
+    for(uint k=0u;k<4u;++k) {
+        uint col=globalCol+k;
+        if(col>=pc.cols) break;
+        uint packed=(qsWord>>(k*8u))&255u;
+        uint q=lowHalf?(packed&15u):(packed>>4u);
+        uint high=(qhWord>>(k*8u))&255u;
+        uint q5=q+((high&(1u<<sb))!=0u?16u:0u);
+        float ww=ds*float(q5)-ms;
+        uint local=localCol+k;
+        a0+=ww*xs[0][local];
+        if(pc.batch>1u) a1+=ww*xs[1][local];
+        if(pc.batch>2u) a2+=ww*xs[2][local];
+        if(pc.batch>3u) a3+=ww*xs[3][local];
+        if(pc.batch>4u) a4+=ww*xs[4][local];
+        if(pc.batch>5u) a5+=ww*xs[5][local];
+        if(pc.batch>6u) a6+=ww*xs[6][local];
+        if(pc.batch>7u) a7+=ww*xs[7][local];
+    }
+}
+
 int gets8(uint byteIndex) {
     int v=int(getb(byteIndex));
     return v>=128 ? v-256 : v;
@@ -175,14 +223,14 @@ void q6kDot4(uint rowBase,uint globalCol,uint localCol,
 }
 
 void main() {
-    if((pc.type!=12u&&pc.type!=14u)||pc.batch==0u||pc.batch>8u||pc.cols==0u) return;
+    if((pc.type!=12u&&pc.type!=13u&&pc.type!=14u)||pc.batch==0u||pc.batch>8u||pc.cols==0u) return;
 
     uint lid=gl_LocalInvocationID.x;
     uint cohort=lid>>5u;
     uint lane=lid&31u;
     uint row=gl_WorkGroupID.x*8u+cohort;
     uint blocks=(pc.cols+255u)>>8u;
-    uint rowBytes=blocks*(pc.type==14u?210u:144u);
+    uint rowBytes=blocks*(pc.type==14u?210u:(pc.type==13u?176u:144u));
 
     float a0=0.0,a1=0.0,a2=0.0,a3=0.0;
     float a4=0.0,a5=0.0,a6=0.0,a7=0.0;
@@ -222,8 +270,10 @@ void main() {
                 for(uint k=0u;k<2u;++k) {
                     uint lc=lane*8u+k*4u;
                     uint gc=colBase+lc;
-                    if(gc<pc.cols)
-                        q4kDot4(rb,gc,lc,a0,a1,a2,a3,a4,a5,a6,a7);
+                    if(gc<pc.cols) {
+                        if(pc.type==13u) q5kDot4(rb,gc,lc,a0,a1,a2,a3,a4,a5,a6,a7);
+                        else q4kDot4(rb,gc,lc,a0,a1,a2,a3,a4,a5,a6,a7);
+                    }
                 }
             }
         }

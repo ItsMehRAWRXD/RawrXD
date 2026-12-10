@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -80,11 +81,82 @@ struct GpuWeightView {
     uint32_t rows = 0;
     uint32_t cols = 0;
     uint64_t key = 0;
+    // For F32 only: physical row length in float elements. Zero means
+    // tightly packed (cols). Padded views must include zero-filled tails.
+    uint32_t rowStride = 0;
 
     bool valid() const noexcept {
-        return data && bytes && rows && cols;
+        return data && bytes && rows && cols && (!rowStride || rowStride >= cols);
     }
 };
+
+// Create an owned, zero-tailed F32 weight layout for a Vulkan GEMV. Logical
+// dimensions and the source tensor are unchanged; `storage` must outlive any
+// use of `paddedView.data`. This is explicit preparation, never an implicit
+// GGUF/model-loader rewrite.
+inline bool Deep2PadF32WeightView(
+    const GpuWeightView& source, uint32_t strideMultiple,
+    std::vector<float>& storage, GpuWeightView& paddedView)
+{
+    if (!source.valid() || source.type != 0 ||
+        (strideMultiple != 1 && strideMultiple != 2 &&
+         strideMultiple != 4 && strideMultiple != 8 &&
+         strideMultiple != 16))
+        return false;
+
+    const uint32_t sourceStride = source.rowStride ? source.rowStride : source.cols;
+    if (sourceStride < source.cols) return false;
+    if (source.rows > std::numeric_limits<size_t>::max() / sourceStride)
+        return false;
+    const size_t sourceElements = static_cast<size_t>(source.rows) * sourceStride;
+    if (sourceElements > std::numeric_limits<size_t>::max() / sizeof(float) ||
+        source.bytes < sourceElements * sizeof(float))
+        return false;
+
+    const uint64_t rounded =
+        (static_cast<uint64_t>(source.cols) + strideMultiple - 1u) /
+        strideMultiple * strideMultiple;
+    if (rounded > std::numeric_limits<uint32_t>::max()) return false;
+    const uint32_t outputStride = static_cast<uint32_t>(rounded);
+    if (source.rows > std::numeric_limits<size_t>::max() / outputStride)
+        return false;
+    const size_t outputElements = static_cast<size_t>(source.rows) * outputStride;
+    if (outputElements > storage.max_size() ||
+        outputElements > std::numeric_limits<size_t>::max() / sizeof(float))
+        return false;
+
+    const auto* sourceData = static_cast<const float*>(source.data);
+    const uintptr_t sourceBegin = reinterpret_cast<uintptr_t>(sourceData);
+    const uintptr_t storageBegin = reinterpret_cast<uintptr_t>(storage.data());
+    const size_t sourceBytes = sourceElements * sizeof(float);
+    const size_t storageBytes = storage.capacity() * sizeof(float);
+    if (sourceBegin > std::numeric_limits<uintptr_t>::max() - sourceBytes ||
+        storageBegin > std::numeric_limits<uintptr_t>::max() - storageBytes)
+        return false;
+    const uintptr_t sourceEnd = sourceBegin + sourceBytes;
+    const uintptr_t storageEnd = storageBegin + storageBytes;
+    if (!storage.empty() && sourceBegin < storageEnd && storageBegin < sourceEnd) {
+        // Preserve the source if output storage overlaps any part of its view.
+        std::vector<float> snapshot(sourceData, sourceData + sourceElements);
+        storage.assign(outputElements, 0.0f);
+        for (uint32_t row = 0; row < source.rows; ++row)
+            std::copy_n(snapshot.data() + static_cast<size_t>(row) * sourceStride,
+                        source.cols,
+                        storage.data() + static_cast<size_t>(row) * outputStride);
+    } else {
+        storage.assign(outputElements, 0.0f);
+        for (uint32_t row = 0; row < source.rows; ++row)
+            std::copy_n(sourceData + static_cast<size_t>(row) * sourceStride,
+                        source.cols,
+                        storage.data() + static_cast<size_t>(row) * outputStride);
+    }
+
+    paddedView = source;
+    paddedView.data = storage.data();
+    paddedView.bytes = outputElements * sizeof(float);
+    paddedView.rowStride = outputStride;
+    return true;
+}
 
 class VulkanCompute {
 public:
@@ -190,6 +262,25 @@ public:
 
     bool UploadNormWeight(DeviceBuf& dst, const float* src, size_t count);
 
+    // Stateful GDN execution. The state key is owned by the caller's graph
+    // block identity and remains resident in this VulkanCompute instance until
+    // ResetGdnState/ResetAllGdnStates or cleanup. Inputs are uploaded as
+    // activations/parameters; the recurrent matrix itself never falls back to
+    // host arithmetic.
+    bool DispatchGdn(
+        const float* qkv, size_t qkvCount,
+        const float* beta, size_t betaCount,
+        const float* alpha, size_t alphaCount,
+        const float* aLog, size_t aLogCount,
+        const float* dtBias, size_t dtBiasCount,
+        const float* norm, size_t normCount,
+        const float* gate, size_t gateCount,
+        uint32_t keyHeads, uint32_t valueHeads, uint32_t headDim,
+        float epsilon, float scale, bool gateSigmoid,
+        uint64_t stateKey, std::vector<float>& output);
+    void ResetGdnState(uint64_t stateKey);
+    void ResetAllGdnStates();
+
     bool BeginFusedLayer();
     bool EndFusedLayer();
     bool FusedRecording() const noexcept { return fused_; }
@@ -213,6 +304,10 @@ public:
     bool DispatchGemvDevice(const float* weights, uint64_t key,
                             DeviceBuf& input, DeviceBuf& output,
                             uint32_t rows, uint32_t cols);
+    bool DispatchGemvDeviceStrided(
+        const float* weights, uint64_t key,
+        DeviceBuf& input, DeviceBuf& output,
+        uint32_t rows, uint32_t logicalCols, uint32_t physicalRowStride);
     bool DispatchGemvQuant(int type, const void* weights, size_t weightBytes,
                            DeviceBuf& input, DeviceBuf& output,
                            uint32_t rows, uint32_t cols);
@@ -1053,7 +1148,7 @@ public:
         DeviceBuf& input, DeviceBuf& output);
     bool DispatchGemvF32Resident(
         DeviceBuf& residentWeight, DeviceBuf& input, DeviceBuf& output,
-        uint32_t rows, uint32_t cols);
+        uint32_t rows, uint32_t cols, uint32_t physicalRowStride = 0);
     // Row-range dispatch into a (partially) promoted whole-tensor target
     // buffer. Must run between BeginFusedLayer()/EndFusedLayer().
     bool DispatchQuantRowsResident(
@@ -1351,6 +1446,26 @@ private:
         uint32_t weightBytes = 0;
     };
 
+    struct GdnPush {
+        uint32_t tokens = 0;
+        uint32_t keyHeads = 0;
+        uint32_t valueHeads = 0;
+        uint32_t headDim = 0;
+        float epsilon = 0.0f;
+        float scale = 0.0f;
+        uint32_t gateSigmoid = 0;
+        uint32_t reserved = 0;
+    };
+    static_assert(sizeof(GdnPush) == 32, "GDN push constants must match GLSL");
+
+    struct GdnState {
+        DeviceBuf buffer{};
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+        uint32_t keyHeads = 0;
+        uint32_t valueHeads = 0;
+        uint32_t headDim = 0;
+    };
+
     bool createInstance();
     bool selectPhysical();
     bool createDevice();
@@ -1436,12 +1551,15 @@ private:
     VkDescriptorPool descriptorPool_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout opsSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout qSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout gdnSetLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout opsPipelineLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout qPipelineLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout qNvfp4PipelineLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout gdnPipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline opsPipeline_ = VK_NULL_HANDLE;
     VkPipeline qPipeline_ = VK_NULL_HANDLE;
     VkPipeline qNvfp4Pipeline_ = VK_NULL_HANDLE;
+    VkPipeline gdnPipeline_ = VK_NULL_HANDLE;
 
     bool calibratedAvailable_ = false;
     VkTimeDomainEXT hostTimeDomain_ = VK_TIME_DOMAIN_DEVICE_EXT;
@@ -1549,6 +1667,8 @@ private:
     void drainPendingDescriptorFrees(); // apiMu_ held
 
     std::vector<DeviceBuf> scratch_;
+
+    std::unordered_map<uint64_t, GdnState> gdnStates_;
 
     DeviceBuf mlaKCache_{};
     DeviceBuf mlaVCache_{};

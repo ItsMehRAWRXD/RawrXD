@@ -30,6 +30,8 @@ $graph = Read-Source 'src\deep2\modelgenie\universal_gguf.cpp'
 $roles = Read-Source 'src\deep2\modelgenie\universal_gguf.hpp'
 $executor = Read-Source 'src\deep2\runtime_graph_executor.cpp'
 $cmake = Read-Source 'CMakeLists.txt'
+$rawrRun = Read-Source 'tools\rawrxd_parity_final\rawr_run.cpp'
+$rawrRunCmake = Read-Source 'tools\rawrxd_parity_final\CMakeLists.txt'
 $agentLoop = Read-Source 'tools\deep2_agentic_loop.cpp'
 $auth = Read-Source 'src\agentic\MotdAuthorization.h'
 $gdnShader = Read-Source 'src\deep2\shaders\deep2_qwen4exp_gdn.comp'
@@ -68,9 +70,10 @@ $unconnectedOperators = @($operatorFiles | Where-Object {
     $p = Join-Path $RepoRoot "src\deep2\$_"
     (Test-Path -LiteralPath $p) -and -not (Has $executor ("Op" + [IO.Path]::GetFileNameWithoutExtension($_).Substring(3)))
 })
+$operatorEvidence = @($executor.path) + @($unconnectedOperators)
 $findings += Finding 'RE-EXEC-05' 'PLE/QSA/Hyperconnection/SparseMoE executor reachability' `
     ($(if ($unconnectedOperators.Count -eq 0) {'COMPONENT_WIRED'} else {'UNCONNECTED'})) `
-    @($executor.path) + $unconnectedOperators `
+    $operatorEvidence `
     'Add explicit executor methods, tensor-role binding, and production dispatch for each operator.'
 $findings += Finding 'RE-AGENT-06' 'Native agent loop source' `
     ($(if ((Has $agentLoop 'TOOL read') -and (Has $agentLoop 'TOOL bash') -and (Has $agentLoop 'TOOL finish')) {'SOURCE_READY'} else {'BLOCKED'})) `
@@ -81,6 +84,12 @@ $findings += Finding 'RE-AGENT-07' 'Native agent loop executable' `
     ($(if ($agentExe) {'BUILT'} else {'NOT_BUILT'})) `
     @($agentExeCandidates) `
     'Build deep2_agentic_loop before advertising rawr run model audits.'
+$rawrRunDeep2Linked = (Has $rawrRun 'runtime_graph_executor') -or
+    (Has $rawrRun 'deep2_agentic_loop') -or (Has $rawrRunCmake 'deep2_engine_lib')
+$findings += Finding 'RE-AGENT-12' 'Product rawr_run to Deep2 engine connection' `
+    ($(if ($rawrRunDeep2Linked) {'CONNECTED'} else {'STANDALONE_POLICY_RUNNER'})) `
+    @($rawrRun.path, $rawrRunCmake.path, 'rawr_run provides guarded tools but does not load or execute a Deep2 model') `
+    'Connect the product command to the verified executor through one shared session/receipt contract; keep tool authorization and model execution separate.'
 $findings += Finding 'RE-AUTH-08' 'MOTD authorization boundary' `
     ($(if ($auth.present) {'SOURCE_PRESENT'} else {'BLOCKED'})) `
     @($auth.path, 'session/turn authorization source') `

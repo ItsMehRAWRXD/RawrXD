@@ -214,8 +214,8 @@ public:
                 std::string outcome = "success", std::string detail = {},
                 std::string trace_id = {});
 
-    /// Verifies the hash chain. Returns the index of the first broken link,
-    /// or nullopt when intact.
+    /// Verifies the hash chain. Returns the one-based record number of the
+    /// first broken link, or nullopt when intact.
     ///
     /// `max_records` bounds the work: the audit log is append-only, so on a
     /// live check it is enough (and fast) to verify the most recent records.

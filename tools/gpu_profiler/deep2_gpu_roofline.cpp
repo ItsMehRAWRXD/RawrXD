@@ -58,6 +58,10 @@ int main(int argc, char** argv) {
         const size_t got = e.generate(ptoks.data(), ptoks.size(), out.data(), out.size(), &s, nullptr);
         const double t1 = nowMs();
         if (got == 0) { fprintf(stderr,"run %d generated 0\n", r); return 2; }
+        fprintf(stderr, "TOKSTREAM_RUN_%d_COUNT=%zu\nTOKSTREAM_RUN_%d=", r, got, r);
+        for (size_t i = 0; i < got; ++i)
+            fprintf(stderr, "%s%d", i ? " " : "", out[i]);
+        fprintf(stderr, "\n");
         tps.push_back((double)got / ((t1 - t0) * 0.001));
     }
     std::sort(tps.begin(), tps.end());

@@ -166,6 +166,63 @@ bool GGUFLoader::ParseMetadata() {
     
     file_.seekg(header_.metadata_offset);
     
+    // First pass: detect architecture from general.architecture
+    std::string detected_architecture;
+    for (uint64_t i = 0; i < header_.metadata_kv_count; ++i) {
+        std::string key;
+        if (!ReadString(key)) {
+            throw std::runtime_error("Failed to read metadata key at index " + std::to_string(i));
+        }
+        
+        uint32_t value_type;
+        if (!ReadValue(value_type)) {
+            throw std::runtime_error("Failed to read metadata value type for key: " + key);
+        }
+        
+        // Skip the value to continue scanning
+        std::string dummy;
+        if (value_type == 8) {  // string
+            ReadString(dummy);
+        } else if (value_type <= 7 || value_type >= 10) {  // primitive types
+            uint64_t dummy64;
+            file_.read(reinterpret_cast<char*>(&dummy64), 8);
+        } else if (value_type == 9) {  // array
+            uint32_t array_type;
+            uint64_t array_length;
+            ReadValue(array_type);
+            ReadValue(array_length);
+            // Skip array elements
+            if (array_type == 8) {
+                for (uint64_t j = 0; j < array_length; ++j) ReadString(dummy);
+            } else {
+                uint32_t elem_size[] = {1,1,2,2,4,4,4,8};
+                file_.seekg(array_length * elem_size[array_type & 7], std::ios::cur);
+            }
+        }
+        
+        if (key == "general.architecture") {
+            detected_architecture = dummy;
+        }
+    }
+    
+    // Reset file position for second pass
+    file_.seekg(header_.metadata_offset);
+    
+    // Determine architecture prefix
+    std::string arch_prefix;
+    if (!detected_architecture.empty()) {
+        arch_prefix = detected_architecture + ".";
+        std::cout << "[GGUFLoader] Detected architecture: " << detected_architecture 
+                  << " (prefix: " << arch_prefix << ")" << std::endl;
+    }
+    
+    // Known architecture prefixes (in order of preference)
+    const std::vector<std::string> known_prefixes = {
+        "llama", "phi3", "qwen2", "gemma2", "nemotron", "granite", 
+        "starcoder2", "glm", "mistral", "mixtral", "yi", "deepseek"
+    };
+    
+    // Second pass: parse metadata with architecture-aware matching
     for (uint64_t i = 0; i < header_.metadata_kv_count; ++i) {
         std::string key, value;
         
@@ -178,6 +235,75 @@ bool GGUFLoader::ParseMetadata() {
             throw std::runtime_error("Failed to read metadata value type for key: " + key);
         }
         
+        // Helper: checks if a key matches the architecture-specific field pattern
+        // e.g., if arch_prefix is "llama.", matchesArchField("block_count") returns true for "llama.block_count"
+        auto matchesArchField = [&](const std::string& field) -> bool {
+            if (arch_prefix.empty()) return false;
+            return key == arch_prefix + field;
+        };
+        
+        // Helper to also populate normalized llama.* keys for backward compatibility
+        // Only populates if llama.* key doesn't already exist (prevents collision)
+        // Detects and reports conflicts if both arch-specific and llama.* keys exist with different values
+        auto maybeNormalizeKey = [&](const std::string& field, const std::string& val) {
+            if (matchesArchField(field) && key != "llama." + field) {
+                std::string llama_key = "llama." + field;
+                auto it = metadata_.kv_pairs.find(llama_key);
+                if (it == metadata_.kv_pairs.end()) {
+                    // No existing llama.* key - safe to populate
+                    metadata_.kv_pairs[llama_key] = val;
+                } else if (it->second != val) {
+                    // Conflict detected - both arch-specific and llama.* exist with different values
+                    std::cerr << "[GGUFLoader] WARNING: Metadata conflict for " << llama_key
+                              << ": arch-specific value='" << val
+                              << "' vs existing llama.* value='" << it->second << "'" << std::endl;
+                    // Keep existing value but log the conflict
+                }
+                // If values match, no action needed
+            }
+        };
+        
+        // Helper to validate and extract numeric value with type checking
+        auto extractNumeric = [&](const std::string& field, uint32_t expected_type, uint64_t& out_val) -> bool {
+            if (!matchesArchField(field)) return false;
+            
+            // Check type compatibility
+            if (value_type == 8) {  // string
+                try {
+                    out_val = std::stoull(value);
+                    return true;
+                } catch (...) {
+                    throw std::runtime_error("Failed to parse numeric value for key: " + key);
+                }
+            } else if (value_type == 4) {  // uint32
+                if (expected_type != 4 && expected_type != 0) {
+                    throw std::runtime_error("Type mismatch for " + field + ": expected uint64/uint32, got uint32");
+                }
+                uint32_t v; ReadValue(v); out_val = v;
+                return true;
+            } else if (value_type == 10) {  // uint64
+                if (expected_type != 4 && expected_type != 0) {
+                    throw std::runtime_error("Type mismatch for " + field + ": expected uint32, got uint64");
+                }
+                uint64_t v; ReadValue(v); out_val = v;
+                return true;
+            } else if (value_type == 5) {  // int32
+                int32_t v; ReadValue(v); 
+                if (v < 0) throw std::runtime_error("Negative value for unsigned field: " + field);
+                out_val = static_cast<uint64_t>(v);
+                return true;
+            } else if (value_type == 11) {  // int64
+                int64_t v; ReadValue(v);
+                if (v < 0) throw std::runtime_error("Negative value for unsigned field: " + field);
+                out_val = static_cast<uint64_t>(v);
+                return true;
+            } else {
+                // Skip unknown types
+                throw std::runtime_error("Unsupported value type " + std::to_string(value_type) + " for field: " + field);
+            }
+            return false;
+        };
+        
         // GGUF Value Types (https://github.com/ggerganov/ggml/blob/master/docs/gguf.md)
         // 0=UInt8, 1=Int8, 2=UInt16, 3=Int16, 4=UInt32, 5=Int32, 6=Float32, 7=Bool, 8=String, 9=Array, 10=UInt64, 11=Int64, 12=Float64
         
@@ -187,34 +313,63 @@ bool GGUFLoader::ParseMetadata() {
             }
             metadata_.kv_pairs[key] = value;
             
-            // Parse important metadata - support both llama and other model naming conventions
-            if (key == "general.architecture") {
+            // Parse important metadata - architecture-aware matching using extractNumeric
+            uint64_t numeric_val = 0;
+            if (extractNumeric("block_count", 8, numeric_val)) {
+                if (numeric_val > std::numeric_limits<uint32_t>::max()) {
+                    throw std::runtime_error("block_count exceeds uint32 range: " + std::to_string(numeric_val));
+                }
+                metadata_.layer_count = static_cast<uint32_t>(numeric_val);
+                maybeNormalizeKey("block_count", std::to_string(numeric_val));
+            } else if (extractNumeric("context_length", 8, numeric_val)) {
+                if (numeric_val > std::numeric_limits<uint32_t>::max()) {
+                    throw std::runtime_error("context_length exceeds uint32 range: " + std::to_string(numeric_val));
+                }
+                metadata_.context_length = static_cast<uint32_t>(numeric_val);
+                maybeNormalizeKey("context_length", std::to_string(numeric_val));
+            } else if (extractNumeric("embedding_length", 8, numeric_val)) {
+                if (numeric_val > std::numeric_limits<uint32_t>::max()) {
+                    throw std::runtime_error("embedding_length exceeds uint32 range: " + std::to_string(numeric_val));
+                }
+                metadata_.embedding_dim = static_cast<uint32_t>(numeric_val);
+                maybeNormalizeKey("embedding_length", std::to_string(numeric_val));
+            } else if (extractNumeric("vocab_size", 8, numeric_val)) {
+                if (numeric_val > std::numeric_limits<uint32_t>::max()) {
+                    throw std::runtime_error("vocab_size exceeds uint32 range: " + std::to_string(numeric_val));
+                }
+                metadata_.vocab_size = static_cast<uint32_t>(numeric_val);
+                maybeNormalizeKey("vocab_size", std::to_string(numeric_val));
+            } else if (matchesArchField("feed_forward_length")) {
+                maybeNormalizeKey("feed_forward_length", value);
+            } else if (key == "general.architecture") {
                 if (value == "llama") metadata_.architecture_type = 1;
-            } else if (key == "llama.block_count") {
-                metadata_.layer_count = std::stoul(value);
-            } else if (key == "llama.context_length") {
-                metadata_.context_length = std::stoul(value);
-            } else if (key == "llama.embedding_length") {
-                metadata_.embedding_dim = std::stoul(value);
-            } else if (key == "llama.vocab_size") {
-                metadata_.vocab_size = std::stoul(value);
+                else if (value == "phi3") metadata_.architecture_type = 2;
+                else if (value == "qwen2") metadata_.architecture_type = 3;
+                else if (value == "gemma2") metadata_.architecture_type = 4;
+                else if (value == "nemotron") metadata_.architecture_type = 5;
+                else if (value == "granite") metadata_.architecture_type = 6;
+                else metadata_.architecture_type = 1;  // Default to llama
             }
         } else if (value_type == 4) {  // uint32
             uint32_t uint_val;
             if (!ReadValue(uint_val)) throw std::runtime_error("Failed to read uint32 for key: " + key);
             metadata_.kv_pairs[key] = std::to_string(uint_val);
             
-            // Parse important numeric metadata
-            if (key == "llama.block_count") {
+            // Parse important numeric metadata - architecture-aware
+            if (matchesArchField("block_count")) {
                 metadata_.layer_count = uint_val;
-            } else if (key == "llama.context_length") {
+                maybeNormalizeKey("block_count", std::to_string(uint_val));
+            } else if (matchesArchField("context_length")) {
                 metadata_.context_length = uint_val;
-            } else if (key == "llama.embedding_length") {
+                maybeNormalizeKey("context_length", std::to_string(uint_val));
+            } else if (matchesArchField("embedding_length")) {
                 metadata_.embedding_dim = uint_val;
-            } else if (key == "llama.vocab_size") {
+                maybeNormalizeKey("embedding_length", std::to_string(uint_val));
+            } else if (matchesArchField("vocab_size")) {
                 metadata_.vocab_size = uint_val;
-            } else if (key == "llama.feed_forward_length") {
-                // Feed forward length is also useful metadata
+                maybeNormalizeKey("vocab_size", std::to_string(uint_val));
+            } else if (matchesArchField("feed_forward_length")) {
+                maybeNormalizeKey("feed_forward_length", std::to_string(uint_val));
             }
         } else if (value_type == 5) {  // int32
             int32_t int_val;
@@ -229,7 +384,7 @@ bool GGUFLoader::ParseMetadata() {
             if (!ReadValue(uint64_val)) throw std::runtime_error("Failed to read uint64 for key: " + key);
             metadata_.kv_pairs[key] = std::to_string(uint64_val);
             
-            // Parse important numeric metadata.
+            // Parse important numeric metadata - architecture-aware
             //
             // These metadata fields are uint32_t, but the value comes straight
             // from a file-controlled uint64. A direct assignment SILENTLY
@@ -249,14 +404,20 @@ bool GGUFLoader::ParseMetadata() {
                     + " exceeds the uint32 range; refusing to truncate");
             }
 
-            if (key == "llama.block_count") {
+            if (matchesArchField("block_count")) {
                 metadata_.layer_count = static_cast<uint32_t>(uint64_val);
-            } else if (key == "llama.context_length") {
+                maybeNormalizeKey("block_count", std::to_string(uint64_val));
+            } else if (matchesArchField("context_length")) {
                 metadata_.context_length = static_cast<uint32_t>(uint64_val);
-            } else if (key == "llama.embedding_length") {
+                maybeNormalizeKey("context_length", std::to_string(uint64_val));
+            } else if (matchesArchField("embedding_length")) {
                 metadata_.embedding_dim = static_cast<uint32_t>(uint64_val);
-            } else if (key == "llama.vocab_size") {
+                maybeNormalizeKey("embedding_length", std::to_string(uint64_val));
+            } else if (matchesArchField("vocab_size")) {
                 metadata_.vocab_size = static_cast<uint32_t>(uint64_val);
+                maybeNormalizeKey("vocab_size", std::to_string(uint64_val));
+            } else if (matchesArchField("feed_forward_length")) {
+                maybeNormalizeKey("feed_forward_length", std::to_string(uint64_val));
             }
         } else if (value_type == 11) {  // int64
             int64_t int64_val;
@@ -330,6 +491,21 @@ bool GGUFLoader::ParseMetadata() {
             // Persist structured tokenizer fields for downstream loaders
             if (key == "tokenizer.ggml.tokens" && !string_elems.empty()) {
                 metadata_.tokens = string_elems;
+                // Derive vocab size from tokenizer if not explicitly set
+                if (metadata_.vocab_size == 0) {
+                    // Validate tokenizer array bounds
+                    if (array_type != 8) {
+                        std::cerr << "[GGUFLoader] WARNING: tokenizer.ggml.tokens is not a string array (type=" << array_type << "), skipping vocab derivation" << std::endl;
+                    } else if (array_length > std::numeric_limits<uint32_t>::max()) {
+                        std::cerr << "[GGUFLoader] WARNING: tokenizer.ggml.tokens length exceeds uint32 max, skipping vocab derivation" << std::endl;
+                    } else if (array_length == 0) {
+                        std::cerr << "[GGUFLoader] WARNING: tokenizer.ggml.tokens is empty, skipping vocab derivation" << std::endl;
+                    } else {
+                        metadata_.vocab_size = static_cast<uint32_t>(array_length);
+                        maybeNormalizeKey("vocab_size", std::to_string(metadata_.vocab_size));
+                        std::cout << "[GGUFLoader] Derived vocab_size from tokenizer.ggml.tokens: " << metadata_.vocab_size << std::endl;
+                    }
+                }
             }
             if (key == "tokenizer.ggml.scores" && !float_elems.empty()) {
                 metadata_.token_scores = float_elems;

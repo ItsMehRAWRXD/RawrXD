@@ -2,6 +2,7 @@
 // WorkspaceToolHost.cpp
 // =============================================================================
 #include "WorkspaceToolHost.h"
+#include "tools/ImageTool.h"
 #include <sstream>
 #include <algorithm>
 #include <cctype>
@@ -273,6 +274,10 @@ void WorkspaceToolHost::RegisterWorkspaceTools(rawrxd::tools::Registry& registry
     // filesystem tools with workspace scoping. We then ADD the structured
     // search/list tools with the corrected path semantics on top.
     rawrxd::tools::register_workspace_tools(registry, m_root);
+    // The image tool is registered here so every consumer of the workspace
+    // tool host (the CLI, the self-repair loop, the agent sessions) can look
+    // at an image the same way.
+    rawrxd::tools::register_image_tools(registry, m_root);
 }
 
 // ---------------------------------------------------------------------------

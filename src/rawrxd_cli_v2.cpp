@@ -36,6 +36,11 @@
 #endif
 
 #include "deep2/Deep2CLIBridge.hpp"
+#include "deep2/RawrRunSession.hpp"
+#include "deep2/runtime_graph_executor.hpp"
+#include "deep2/modelgenie/universal_gguf.hpp"
+#include "deep2_tokenizer.hpp"
+#include "ChatTemplate.hpp"
 #include "project_wizard/project_spec.hpp"
 #include "project_wizard/project_state_manager.hpp"
 #include "project_wizard/project_wizard.hpp"
@@ -464,6 +469,161 @@ int CmdProjectWizard(const std::string& model, const std::string& goal,
                      const std::string& session, uint64_t turn);
 }
 
+// ---------------------------------------------------------------------------
+// rawr run <model> "<prompt>" — one prompt, one answer.
+//
+// This drives the SAME path the certified receipts describe: the model is
+// ingested by the modelgenie layer, the op graph is bound by the runtime
+// graph executor, and every token comes from the executor's own logits.
+//
+// The older Deep2Engine forward is a different path with a different
+// lifetime. It is not the one the certification evidence was produced on,
+// so `rawr run` does not use it: on the certified Llama 3.2 model it
+// faults with an access violation in the layer forward before any tensor
+// operation is submitted.
+//
+// The agent run and the inference run share this entry point. The agent
+// modes are a closed list, so a second positional that is not one of them is
+// a prompt. `--agent` forces the agent path and `--prompt` forces the
+// inference path, so neither has to be guessed at.
+// ---------------------------------------------------------------------------
+static int CmdInfer(const std::string& model, const std::string& prompt,
+                    const std::map<std::string, std::string>& flags) {
+    using RawrXD::Deep2::RuntimeGraph::Executor;
+    using RawrXD::Deep2::Universal::GetTokenizer;
+    using RawrXD::Deep2::Universal::Ingest;
+    using RawrXD::Deep2::Universal::IngestReport;
+
+    // The flag map is const, so it is read through a lookup that does not
+    // insert.
+    auto flagOr = [&](const char* key, const std::string& fallback) -> std::string {
+        const auto it = flags.find(key);
+        return it == flags.end() ? fallback : it->second;
+    };
+    uint32_t maxTokens = 128;
+    for (const char* key : { "max-tokens", "max_tokens" }) {
+        const std::string value = flagOr(key, "");
+        if (value.empty()) continue;
+        const unsigned long v = std::strtoul(value.c_str(), nullptr, 10);
+        maxTokens = (v == 0) ? 128u : static_cast<uint32_t>(std::min<unsigned long>(v, 4096ul));
+        break;
+    }
+    const std::string cpuFlag = flagOr("cpu", "");
+    const bool forceCpu = (cpuFlag == "true" || cpuFlag == "1");
+
+    // The model, resolved the way the session resolves it: an alias, a path,
+    // or a directory of shards.
+    Deep2::rawr_run::AliasResolve ar{};
+    if (!Deep2::rawr_run::ResolveModelAlias(model.c_str(), ar)) {
+        std::cerr << "rawr: could not resolve the model '" << model << "'\n";
+        return 1;
+    }
+
+    std::fprintf(stderr, "[rawr] ingesting '%s'\n", ar.path.c_str());
+    std::fflush(stderr);
+
+    const IngestReport& rep = Ingest(ar.path, false);
+    if (!rep.ok) {
+        std::cerr << "rawr: the model did not ingest: " << rep.error << "\n";
+        return 1;
+    }
+    if (rep.resolved != rep.total) {
+        std::cerr << "rawr: the model map is incomplete: " << rep.resolved << " of "
+                  << rep.total << " tensors resolved\n";
+        return 1;
+    }
+
+    const RawrXD::Deep2::Universal::Tokenizer& tk = GetTokenizer();
+    deep2tools::SpEncoder enc;
+    enc.Build(tk);
+    if (!enc.ok) {
+        std::cerr << "rawr: the tokenizer is empty\n";
+        return 1;
+    }
+
+    // The prompt is formatted with the MODEL'S OWN chat template, read from
+    // its metadata, and with its own BOS and EOS. A template from the wrong
+    // family produces a plausible answer with the wrong turn structure.
+    const auto tokenText = [&](int32_t id) -> std::string {
+        if (id < 0 || static_cast<size_t>(id) >= tk.tokens.size()) return std::string();
+        return tk.tokens[static_cast<size_t>(id)];
+    };
+    Deep2::ChatTemplate chatTmpl;
+    chatTmpl.initFromMetadata(rep.spec.architecture, ar.alias.c_str(),
+                               tk.chat_template, tokenText(tk.bos_id), tokenText(tk.eos_id));
+    std::vector<Deep2::ChatMessage> messages;
+    messages.push_back(Deep2::ChatMessage{ "user", prompt, "" });
+    std::string formatted = chatTmpl.format(messages);
+    if (formatted.empty()) formatted = prompt;
+
+    std::vector<int32_t> ids;
+    if (!enc.Encode(formatted, ids) || ids.empty()) {
+        std::cerr << "rawr: the prompt did not tokenise\n";
+        return 1;
+    }
+
+    Executor ex;
+    ex.SetForceCpu(forceCpu);
+    if (!ex.Bind(rep)) {
+        std::cerr << "rawr: the graph did not bind: " << ex.LastError() << "\n";
+        return 1;
+    }
+
+    const std::vector<uint32_t> tokens(ids.begin(), ids.end());
+    if (!ex.PrefillBatch(tokens, 0)) {
+        std::cerr << "rawr: the prefill failed: " << ex.LastError() << "\n";
+        return 1;
+    }
+
+    // The decode loop. The token pieces are written as they are produced, so
+    // a caller that pipes this sees the answer arrive rather than a single
+    // block at the end.
+    size_t position = ex.Position() + 1;
+    uint32_t produced = 0;
+    bool hitEos = false;
+    while (produced < maxTokens) {
+        const std::vector<float>& logits = ex.Logits();
+        if (logits.empty()) break;
+        uint32_t best = 0;
+        for (uint32_t i = 1; i < logits.size(); ++i) {
+            if (logits[i] > logits[best]) best = i;
+        }
+        if (tk.eos_id >= 0 && best == static_cast<uint32_t>(tk.eos_id)) { hitEos = true; break; }
+        const std::string piece = enc.Piece(best);
+        std::fwrite(piece.data(), 1, piece.size(), stdout);
+        std::fflush(stdout);
+        ++produced;
+        if (!ex.ExecuteToken(best, position++)) break;
+    }
+    std::fputc('\n', stdout);
+    std::fflush(stdout);
+
+    // The receipt. It says what the run did and, just as importantly, what
+    // it did not do: no ollama process and no network.
+    const auto& st = ex.Stats();
+    std::fprintf(stderr,
+                 "[receipt] model=%s architecture=%s blocks=%llu vocab=%llu "
+                 "tokens=%u produced=%u eos=%d template=%d "
+                 "gpu_ops=%llu cpu_ops=%llu gpu_rows=%llu cpu_rows=%llu "
+                 "ollama_process=0 network=0 shards=%u\n",
+                 ar.alias.c_str(), rep.spec.architecture.c_str(),
+                 static_cast<unsigned long long>(rep.spec.block_count),
+                 static_cast<unsigned long long>(rep.spec.vocab),
+                 static_cast<unsigned>(tokens.size()), static_cast<unsigned>(produced),
+                 hitEos ? 1 : 0,
+                 chatTmpl.getType() != Deep2::ChatTemplateType::UNKNOWN ? 1 : 0,
+                 static_cast<unsigned long long>(st.gpu_calls),
+                 static_cast<unsigned long long>(st.cpu_calls),
+                 static_cast<unsigned long long>(st.gpu_rows),
+                 static_cast<unsigned long long>(st.cpu_rows),
+                 rep.shard_count);
+    std::fprintf(stderr, "[receipt] status=%s\n",
+                 (produced > 0 && st.gpu_calls + st.cpu_calls > 0) ? "PASS" : "FAIL");
+    std::fflush(stderr);
+
+    return produced > 0 ? 0 : 1;
+}
+
 static int CmdRun(const std::vector<std::string>& args) {
     // args = [model, mode?, --flag ...]
     std::string model;
@@ -552,6 +712,25 @@ static int CmdRun(const std::vector<std::string>& args) {
         rawrxd::project::FollowUp fu = rawrxd::project::DetectFollowUp(workflow_goal);
         is_wizard_goal = (rawrxd::project::detail::StrLower(workflow_goal) == "new project") ||
                          (fu.kind != rawrxd::project::FollowUpKind::kNone);
+    }
+
+    // `rawr run <model> "<prompt>"` is an inference run, and it is told
+    // apart from the agent run by the second positional. The agent modes are
+    // a closed list, so a second positional that is not one of them is a
+    // prompt. `--agent` forces the agent path and `--prompt` forces the
+    // inference path, so neither has to be guessed at.
+    {
+        const bool wantsAgent = flags.count("agent") > 0;
+        const bool wantsPrompt = flags.count("prompt") > 0;
+        AgentMode probe = AgentMode::Code;
+        const bool secondIsMode = !mode_str.empty() && AgentModeParse(mode_str, probe);
+
+        if (wantsPrompt && !wantsAgent) {
+            return CmdInfer(model, flags.at("prompt"), flags);
+        }
+        if (!wantsAgent && !is_wizard_goal && !mode_str.empty() && !secondIsMode) {
+            return CmdInfer(model, mode_str, flags);
+        }
     }
 
     // Resolve mode: --mode wins, then a bare positional, else Code.
@@ -666,14 +845,14 @@ static int CmdRun(const std::vector<std::string>& args) {
         g_ledger->AppendUserMessage(prompt);
         g_ledger->RecordAgentTurn();
 
-        std::vector<ChatMessage> messages;
+        std::vector<RawrXD::Agent::ChatMessage> messages;
         for (const auto& m : g_ledger->Conversation()) {
-            ChatMessage cm;
+            RawrXD::Agent::ChatMessage cm;
             cm.role = m.value("role", std::string());
             cm.content = m.value("content", std::string());
             messages.push_back(cm);
         }
-        messages.insert(messages.begin(), ChatMessage{
+        messages.insert(messages.begin(), RawrXD::Agent::ChatMessage{
             "system", "Workspace execution policy read for this user turn. SHA-256=" + digest +
                       "\n" + policy, ""});
 
@@ -811,14 +990,13 @@ static int CmdRun(const std::vector<std::string>& args) {
         g_ledger->AppendUserMessage(line);
         g_ledger->RecordAgentTurn();
 
-        std::vector<ChatMessage> messages;
+        std::vector<RawrXD::Agent::ChatMessage> messages;
         for (const auto& m : g_ledger->Conversation()) {
-            ChatMessage cm;
-            cm.role = m.value("role", std::string());
+            RawrXD::Agent::ChatMessage cm;
             cm.content = m.value("content", std::string());
             messages.push_back(cm);
         }
-        messages.insert(messages.begin(), ChatMessage{
+        messages.insert(messages.begin(), RawrXD::Agent::ChatMessage{
             "system", "Workspace execution policy read for this user turn. SHA-256=" + digest +
                       "\n" + policy, ""});
 

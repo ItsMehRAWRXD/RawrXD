@@ -153,6 +153,68 @@ ChatTemplateType ChatTemplate::detectFromTemplate(const std::string& templateStr
     return ChatTemplateType::UNKNOWN;
 }
 
+// The template family implied by a model's architecture and name.
+//
+// This is the fallback for a model that carries no template string. The
+// model's own template string is the authority and is read by
+// detectFromTemplate.
+//
+// The mapping is deliberately conservative. "llama" alone does not say
+// whether the model is a Llama 2 or a Llama 3, because the two use
+// different turn structures, so the name has to say. An architecture that
+// does not name a family returns UNKNOWN, because a template from the wrong
+// family produces a plausible answer with the wrong turn structure.
+ChatTemplateType ChatTemplate::detectFromModel(const std::string& architecture,
+                                              const std::string& alias) {
+    const std::string arch = ToLowerStr(architecture);
+    const std::string name = ToLowerStr(alias);
+
+    if (arch.find("phi-4") != std::string::npos ||
+        (arch.find("phi4") != std::string::npos)) {
+        return ChatTemplateType::PHI4;
+    }
+    if (arch.find("phi-3") != std::string::npos ||
+        (arch.find("phi3") != std::string::npos)) {
+        return ChatTemplateType::PHI3;
+    }
+    if (arch.find("gemma") != std::string::npos) {
+        return ChatTemplateType::GEMMA2;
+    }
+    if (arch.find("mistral") != std::string::npos ||
+        arch.find("mixtral") != std::string::npos) {
+        return ChatTemplateType::MISTRAL;
+    }
+    if (arch.find("qwen") != std::string::npos) {
+        // The Qwen family is ChatML.
+        return ChatTemplateType::CHATML;
+    }
+    if (arch.find("chatml") != std::string::npos) {
+        return ChatTemplateType::CHATML;
+    }
+    if (arch.find("nemo") != std::string::npos) {
+        return ChatTemplateType::NEMO;
+    }
+    if (arch.find("zephyr") != std::string::npos) {
+        return ChatTemplateType::ZEPHYR;
+    }
+    if (arch.find("llama") != std::string::npos) {
+        // "llama" on its own does not say which turn structure the model
+        // uses. The name has to say.
+        const bool saysThree = name.find("llama-3") != std::string::npos ||
+                               name.find("llama3") != std::string::npos ||
+                               name.find("-3.") != std::string::npos ||
+                               name.find("3b") != std::string::npos ||
+                               name.find("3.2") != std::string::npos;
+        const bool saysTwo = name.find("llama-2") != std::string::npos ||
+                             name.find("llama2") != std::string::npos ||
+                             name.find("2b") != std::string::npos;
+        if (saysThree) return ChatTemplateType::LLAMA3;
+        if (saysTwo) return ChatTemplateType::LLAMA2;
+        return ChatTemplateType::UNKNOWN;
+    }
+    return ChatTemplateType::UNKNOWN;
+}
+
 // ---------------------------------------------------------------------------
 // Per-family formatters
 // ---------------------------------------------------------------------------

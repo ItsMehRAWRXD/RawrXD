@@ -8913,14 +8913,14 @@ void Deep2Engine::computeMoEFFN(size_t layer, const float* input, float* output)
         {
             for (uint64_t jobHandle : it->second)
             {
-                const PrefetchJob* job = moeWeightProxy_->GetPrefetchJob(jobHandle);
-                if (!job)
+                PrefetchJob job;
+                if (!moeWeightProxy_->TryGetPrefetchJob(jobHandle, job))
                     continue;
 
                 bool ready = moeWeightProxy_->CheckPrefetchReady(jobHandle, vulkanCompute_.get());
                 if (telemetryEnabled_ && residencyTelemetry_)
                 {
-                    residencyTelemetry_->RecordAsyncPrefetchReadyAtCompute(job->layer, job->expertId, ready);
+                    residencyTelemetry_->RecordAsyncPrefetchReadyAtCompute(job.layer, job.expertId, ready);
                 }
             }
             // Clear checked prefetches for this layer

@@ -160,6 +160,37 @@ void Deep2Engine::emitLiveDecodeWitnesses(FILE* f) {
 // __try/__except compiles here (unlike in forwardTokenAllLayers, which uses
 // std::chrono::time_point and other RAII types).
 // ----------------------------------------------------------------------------
+namespace {
+
+// The filter that records the fault before the handler reports it.
+//
+// GetExceptionInformation() is only valid inside a filter expression, so
+// the address is captured here and the handler reports it afterwards.
+// Without it, an access violation names the layer and nothing else, and
+// the next step is a guess about which of the layer's accesses faulted.
+int RecordForwardFault(EXCEPTION_POINTERS *ep, size_t layer)
+{
+    if (ep && ep->ExceptionRecord)
+    {
+        const DWORD code = ep->ExceptionRecord->ExceptionCode;
+        const bool isAccess = (code == EXCEPTION_ACCESS_VIOLATION ||
+                               code == EXCEPTION_IN_PAGE_ERROR);
+        const void *ip = ep->ExceptionRecord->ExceptionAddress;
+        const ULONG_PTR ref = isAccess
+            ? ep->ExceptionRecord->ExceptionInformation[1] : (ULONG_PTR)0;
+        const bool isWrite = isAccess && (ep->ExceptionRecord->ExceptionInformation[0] != 0);
+        fprintf(stderr,
+                "[B3_FAULT] layer=%zu code=0x%08X fault_ip=%p access=%s ref=0x%llX\n",
+                layer, static_cast<unsigned>(code), ip,
+                isAccess ? (isWrite ? "WRITE" : "READ") : "n/a",
+                static_cast<unsigned long long>(ref));
+        fflush(stderr);
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+} // namespace
+
 bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, size_t seqLen)
 {
     __try
@@ -167,12 +198,17 @@ bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, si
         forwardLayer(layer, input, output, seqLen);
         return true;
     }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (RecordForwardFault(GetExceptionInformation(), layer))
     {
         fprintf(stderr,
                 "[B3_ABORT] forwardLayer access violation at layer=%zu, "
                 "stopping generation\n", layer);
         fflush(stderr);
+        // The reason the generation ends is recorded here, where the fault
+        // happened. The receipt at the end of the run reads it back, so a
+        // run that produced nothing says the layer that faulted rather than
+        // only that it produced nothing.
+        m_generationStop = GenerationStopReason::FORWARD_FAULT;
         return false;
     }
 }

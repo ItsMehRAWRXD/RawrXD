@@ -233,6 +233,55 @@ public:
         return it == tensors_.end() ? nullptr : &it->second;
     }
 
+    // Stream one tensor from its owning shard without faulting the entire
+    // mapped model into the working set. Metadata and descriptors remain
+    // memory-mapped for fast lookup; packaging/residency callers use this
+    // bounded read path for multi-hundred-gigabyte model sets.
+    bool readTensor(const GGUFTensor& tensor, std::vector<uint8_t>& out) const {
+        if (tensor.shardId >= maps_.size() || tensor.sizeBytes == 0) return false;
+        const auto& mapped = maps_[tensor.shardId];
+        if (!mapped || tensor.fileOffset > mapped->size ||
+            tensor.sizeBytes > mapped->size - static_cast<size_t>(tensor.fileOffset))
+            return false;
+        out.resize(tensor.sizeBytes);
+        return readTensorChunk(tensor, 0, out.data(), out.size());
+    }
+
+    bool readTensorChunk(const GGUFTensor& tensor, uint64_t offset,
+                         uint8_t* dst, size_t bytes) const {
+        if (tensor.shardId >= maps_.size() || !dst || offset > tensor.sizeBytes ||
+            bytes > tensor.sizeBytes - offset)
+            return false;
+        const auto& mapped = maps_[tensor.shardId];
+        if (!mapped || tensor.fileOffset > mapped->size ||
+            tensor.sizeBytes > mapped->size - static_cast<size_t>(tensor.fileOffset))
+            return false;
+#ifdef _WIN32
+        LARGE_INTEGER pos{};
+        pos.QuadPart = static_cast<LONGLONG>(tensor.fileOffset + offset);
+        if (!SetFilePointerEx(mapped->file, pos, nullptr, FILE_BEGIN)) return false;
+        size_t done = 0;
+        while (done < bytes) {
+            const DWORD want = static_cast<DWORD>(std::min<size_t>(bytes - done, 1u << 30));
+            DWORD got = 0;
+            if (!ReadFile(mapped->file, dst + done, want, &got, nullptr) || got != want)
+                return false;
+            done += got;
+        }
+        return true;
+#else
+        size_t done = 0;
+        while (done < bytes) {
+            const ssize_t got = ::pread(mapped->fd, dst + done,
+                                        bytes - done,
+                                        static_cast<off_t>(tensor.fileOffset + offset + done));
+            if (got <= 0) return false;
+            done += static_cast<size_t>(got);
+        }
+        return true;
+#endif
+    }
+
     std::vector<std::string> listTensors() const {
         std::vector<std::string> names;
         names.reserve(tensors_.size());
@@ -647,13 +696,31 @@ private:
             case 14: blockElems = 256; blockBytes = 210; return true; // Q6_K
             case 15: blockElems = 256; blockBytes = 292; return true; // Q8_K
             case 16: blockElems = 256; blockBytes = 66;  return true; // IQ2_XXS
+            case 17: blockElems = 256; blockBytes = 74;  return true; // IQ2_XS
+            case 18: blockElems = 256; blockBytes = 98;  return true; // IQ3_XXS
+            case 19: blockElems = 256; blockBytes = 50;  return true; // IQ1_S
+            case 20: blockElems = 32;  blockBytes = 18;  return true; // IQ4_NL
+            case 21: blockElems = 256; blockBytes = 110; return true; // IQ3_S
+            case 22: blockElems = 256; blockBytes = 82;  return true; // IQ2_S
+            case 23: blockElems = 256; blockBytes = 136; return true; // IQ4_XS
+            case 29: blockElems = 256; blockBytes = 56;  return true; // IQ1_M
             case 24: blockElems = 1;   blockBytes = 1;   return true; // I8
             case 25: blockElems = 1;   blockBytes = 2;   return true; // I16
             case 26: blockElems = 1;   blockBytes = 4;   return true; // I32
             case 27: blockElems = 1;   blockBytes = 8;   return true; // I64
             case 28: blockElems = 1;   blockBytes = 8;   return true; // F64
             case 30: blockElems = 1;   blockBytes = 2;   return true; // BF16
+            // MXFP4: 32 elements per 17-byte block. The geometry is the
+            // canonical one from QuantTypeTable.hpp, which the kernel
+            // registry already registers for this type; this switch had no
+            // entry for it, so an MXFP4 tensor was rejected as an unknown
+            // type before its shape was ever checked. The shape checks below
+            // (row block alignment, byte size against the shard) apply to
+            // it unchanged.
+            case 39: blockElems = 32;  blockBytes = 17;  return true; // MXFP4
             case 40: blockElems = 64;  blockBytes = 36;  return true; // NVFP4
+            case 41: blockElems = 128; blockBytes = 18;  return true; // Q1_0
+            case 42: blockElems = 32;  blockBytes = 17;  return true; // Q2_0
             default: blockElems = blockBytes = 0; return false;
         }
     }
@@ -694,9 +761,6 @@ private:
                 totalElems = next;
             }
             if (!mulOverflow(totalElems, blockBytes, out)) {
-                fprintf(stderr,
-                    "[GGUF_DIAG] tensorByteSize PASS: name=%s type=%u totalElems=%zu out=%zu\n",
-                    t.name.c_str(), static_cast<uint32_t>(t.type), totalElems, out);
                 return true;
             }
             fprintf(stderr,
@@ -705,22 +769,22 @@ private:
             return false;
         }
 
-        // Block-quantized types (blockElems > 1): GGUF quantizes along the LAST dimension.
-// shape.back() need NOT be divisible by blockElems — the final block is padded.
-// Use ceiling division so partial blocks are sized correctly.
-        const size_t lastDim = static_cast<size_t>(t.shape.back());
-        const size_t blocksPerLastDimRow = (lastDim + blockElems - 1) / blockElems;
-        size_t lastDimRowBytes = 0;
-        if (mulOverflow(blocksPerLastDimRow, blockBytes, lastDimRowBytes)) {
+        // Block-quantized GGUF tensors quantize along the FIRST dimension
+        // (shape[0]); every subsequent dimension is a row/batch. The old
+        // last-dimension interpretation over-sized transposed expert tensors.
+        const size_t firstDim = static_cast<size_t>(t.shape.front());
+        const size_t blocksPerRow = (firstDim + blockElems - 1) / blockElems;
+        size_t rowBytes = 0;
+        if (mulOverflow(blocksPerRow, blockBytes, rowBytes)) {
             fprintf(stderr,
-                "[GGUF_DIAG] tensorByteSize FAIL: name=%s type=%u blocksPerLastDimRow=%zu blockBytes=%zu overflow\n",
-                t.name.c_str(), static_cast<uint32_t>(t.type), blocksPerLastDimRow, blockBytes);
+                "[GGUF_DIAG] tensorByteSize FAIL: name=%s type=%u blocksPerRow=%zu blockBytes=%zu overflow\n",
+                t.name.c_str(), static_cast<uint32_t>(t.type), blocksPerRow, blockBytes);
             return false;
         }
 
-        // Total rows = product of all dimensions except the last
+        // Total rows = product of all dimensions except the first.
         size_t rows = 1;
-        for (size_t d = 0; d + 1 < t.shape.size(); ++d) {
+        for (size_t d = 1; d < t.shape.size(); ++d) {
             size_t next = 0;
             if (mulOverflow(rows, static_cast<size_t>(t.shape[d]), next)) {
                 fprintf(stderr,
@@ -731,15 +795,12 @@ private:
             rows = next;
         }
 
-        if (!mulOverflow(lastDimRowBytes, rows, out)) {
-            fprintf(stderr,
-                "[GGUF_DIAG] tensorByteSize PASS: name=%s type=%u shape.back()=%zu blocksPerRow=%zu rows=%zu out=%zu\n",
-                t.name.c_str(), static_cast<uint32_t>(t.type), lastDim, blocksPerLastDimRow, rows, out);
+        if (!mulOverflow(rowBytes, rows, out)) {
             return true;
         }
         fprintf(stderr,
-            "[GGUF_DIAG] tensorByteSize FAIL: name=%s final overflow lastDimRowBytes=%zu rows=%zu\n",
-            t.name.c_str(), lastDimRowBytes, rows);
+            "[GGUF_DIAG] tensorByteSize FAIL: name=%s final overflow rowBytes=%zu rows=%zu\n",
+            t.name.c_str(), rowBytes, rows);
         return false;
     }
 
@@ -1233,14 +1294,27 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
     auto& meta = result.metadata;
     meta.architecture = result.loader->getMetaString("general.architecture", "unknown");
     meta.name = result.loader->getMetaString("general.name", "");
+    const std::string arch = meta.architecture;
+    const bool allowLegacyLlama = arch.empty() || arch == "llama";
+    auto archKey = [&arch](const char* suffix) {
+        return arch.empty() ? (std::string("llama.") + suffix)
+                            : (arch + "." + suffix);
+    };
+    auto readInt = [&result, allowLegacyLlama](const std::string& primary,
+                             const std::string& fallback,
+                             int64_t def = 0) {
+        const int64_t value = result.loader->getMetaInt(primary, def);
+        if (value != 0 || !allowLegacyLlama) return value;
+        return result.loader->getMetaInt(fallback, def);
+    };
     meta.vocabSize = static_cast<uint32_t>(result.loader->getMetaInt(
-        "tokenizer.ggml.vocab_size",
-        result.loader->getMetaInt("llama.vocab_size", 0)));
-    meta.numLayers = static_cast<uint32_t>(result.loader->getMetaInt("llama.block_count", 0));
-    meta.numHeads = static_cast<uint32_t>(result.loader->getMetaInt("llama.attention.head_count", 0));
-    meta.numKeyValueHeads = static_cast<uint32_t>(result.loader->getMetaInt("llama.attention.head_count_kv", meta.numHeads));
-    meta.intermediateSize = static_cast<uint32_t>(result.loader->getMetaInt("llama.feed_forward_length", 0));
-    meta.keyLength = static_cast<uint32_t>(result.loader->getMetaInt("llama.attention.key_length", 0));
+        "tokenizer.ggml.vocab_size", result.loader->getMetaInt("llama.vocab_size", 0)));
+    meta.numLayers = static_cast<uint32_t>(readInt(archKey("block_count"), "llama.block_count"));
+    meta.numHeads = static_cast<uint32_t>(readInt(archKey("attention.head_count"), "llama.attention.head_count"));
+    meta.numKeyValueHeads = static_cast<uint32_t>(readInt(archKey("attention.head_count_kv"), "llama.attention.head_count_kv", meta.numHeads));
+    meta.intermediateSize = static_cast<uint32_t>(readInt(archKey("feed_forward_length"), "llama.feed_forward_length"));
+    meta.hiddenSize = static_cast<uint32_t>(readInt(archKey("embedding_length"), "llama.embedding_length"));
+    meta.keyLength = static_cast<uint32_t>(readInt(archKey("attention.key_length"), "llama.attention.key_length"));
     meta.chatTemplate = result.loader->getMetaString("tokenizer.chat_template", "");
 
     // Populate tensor descriptors

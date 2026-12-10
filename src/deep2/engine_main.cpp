@@ -43,9 +43,19 @@ int main(int argc, char** argv) {
 
         if (argc >= 3) {
             const std::string prompt = argv[2];
-            const size_t maxTokens = (argc >= 4)
-                ? static_cast<size_t>(std::strtoul(argv[3], nullptr, 10))
-                : 256u;
+            size_t maxTokens = 256u;
+            if (argc >= 4) {
+                if (*argv[3] == '-') {
+                    // reject negative maxTokens
+                } else {
+                    char* end = nullptr;
+                    errno = 0;
+                    unsigned long v = std::strtoul(argv[3], &end, 10);
+                    if (errno == 0 && end != argv[3] && *end == '\0' && v > 0) {
+                        maxTokens = static_cast<size_t>(v);
+                    }
+                }
+            }
             std::printf("[deep2-engine] prompt: %s\n", prompt.c_str());
             const std::string out = engine.generateText(prompt, maxTokens);
             std::printf("%s\n", out.c_str());

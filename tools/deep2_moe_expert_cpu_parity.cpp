@@ -67,11 +67,29 @@ struct Metrics {
     double cosine = 0.0;
     int64_t firstDivergence = -1;
     size_t count = 0;
-    // The norm of the reference vector. A comparison against an all-zero
-    // vector is vacuous: two empty results agree perfectly, and a
-    // certificate that reports that as a pass is worse than no certificate.
     double referenceNorm = 0.0;
     bool degenerate = false;
+};
+
+// Activation functions for candidate comparison
+inline float squared_relu(float x) { float v = x > 0 ? x : 0.0f; return v * v; }
+inline float relu(float x) { return x > 0 ? x : 0.0f; }
+inline float silu(float x) { float s = 1.0f / (1.0f + std::exp(-x)); return x * s; }
+inline float gelu(float x) { float s = 0.5f * x * (1.0f + std::erff(x * 0.7071067811865475f)); return x * s; }
+inline float linear(float x) { return x; }
+
+using ActivationFn = float(*)(float);
+
+struct ActivationCandidate {
+    const char* name;
+    ActivationFn fn;
+};
+
+struct ExpertResult {
+    std::vector<float> up;      // the up projection
+    std::vector<float> act;     // after the activation
+    std::vector<float> down;    // the down projection
+    bool quantised = false;     // whether the activation was quantised
 };
 
 Metrics Compare(const std::vector<float>& reference, const std::vector<float>& actual) {
@@ -203,6 +221,27 @@ std::vector<float> QuantiseRoundTrip(const std::vector<float>& x) {
 // expert and the down projection is [out, in] per expert. In GGUF's ne
 // layout dims[0] is the innermost, so the up projection's output is
 // dims[1] long and the down projection's output is dims[0] long.
+inline float squared_relu(float x) { float v = x > 0 ? x : 0.0f; return v * v; }
+inline float relu(float x) { return x > 0 ? x : 0.0f; }
+inline float silu(float x) { float s = 1.0f / (1.0f + std::exp(-x)); return x * s; }
+inline float gelu(float x) { float s = 0.5f * x * (1.0f + std::erff(x * 0.7071067811865475f)); return x * s; }
+inline float linear(float x) { return x; }
+
+using ActivationFn = float(*)(float);
+
+struct ActivationCandidate {
+    const char* name;
+    ActivationFn fn;
+};
+
+const ActivationCandidate kActivationCandidates[] = {
+    {"squared_relu", squared_relu},
+    {"relu", relu},
+    {"silu", silu},
+    {"gelu", gelu},
+    {"linear", linear},
+};
+
 struct ExpertResult {
     std::vector<float> up;      // the up projection
     std::vector<float> act;     // after the squared ReLU
@@ -218,7 +257,7 @@ void ApplyActivationQuantisation(bool enable, std::vector<float>& vector) {
 }
 
 bool ReferenceExpert(const Universal::TensorRec& upTensor, const Universal::TensorRec& downTensor,
-                     size_t expertIndex, const std::vector<float>& x, bool quantiseActivation,
+                     size_t expertIndex, const std::vector<float>& x, float (*activation)(float),
                      ExpertResult& out) {
     const size_t upIn = (size_t)upTensor.dims[0];
     const size_t upOut = (size_t)upTensor.dims[1];
@@ -245,11 +284,11 @@ bool ReferenceExpert(const Universal::TensorRec& upTensor, const Universal::Tens
         for (size_t i = 0; i < upIn; ++i) acc += static_cast<double>(row[i]) * static_cast<double>(upInput[i]);
         out.up[j] = static_cast<float>(acc);
     }
-    // The activation: LLM_FFN_RELU_SQR, squared ReLU.
+// The activation: use the provided activation function
     out.act.assign(upOut, 0.0f);
     for (size_t j = 0; j < upOut; ++j) {
         const float v = out.up[j];
-        out.act[j] = v * v;
+        out.act[j] = activation(v);
     }
     // down: out[k] = sum_j M[k*downIn + j] * act[j]
     std::vector<float> downInput = out.act;
@@ -265,21 +304,73 @@ bool ReferenceExpert(const Universal::TensorRec& upTensor, const Universal::Tens
     return true;
 }
 
-} // namespace
+out.quantised = quantiseActivation;
+    return true;
+}
+
+bool ReferenceExpertWithActivation(const Universal::TensorRec& upTensor, const Universal::TensorRec& downTensor,
+                     size_t expertIndex, const std::vector<float>& x, float (*activation)(float),
+                     ExpertResult& out) {
+    const size_t upIn = (size_t)upTensor.dims[0];
+    const size_t upOut = (size_t)upTensor.dims[1];
+    const size_t downIn = (size_t)downTensor.dims[0];
+    const size_t downOut = (size_t)downTensor.dims[1];
+    if (upOut != downIn) return false;
+    if (x.size() != upIn) return false;
+
+    const size_t upStride = upIn * upOut;
+    const size_t downStride = downIn * downOut;
+
+    std::vector<float> upMatrix;
+    if (!DequantizeWindow(upTensor, expertIndex * upStride, upOut, upIn, upMatrix)) return false;
+    std::vector<float> downMatrix;
+    if (!DequantizeWindow(downTensor, expertIndex * downStride, downOut, downIn, downMatrix)) return false;
+
+    // up: out[j] = sum_i M[j*upIn + i] * x[i]
+    out.up.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float* row = upMatrix.data() + j * upIn;
+        double acc = 0.0;
+        for (size_t i = 0; i < upIn; ++i) acc += static_cast<double>(row[i]) * static_cast<double>(x[i]);
+        out.up[j] = static_cast<float>(acc);
+    }
+    
+    // The activation: use the provided activation function
+    out.act.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float v = out.up[j];
+        out.act[j] = activation(v);
+    }
+    
+    // down: out[k] = sum_j M[k*downIn + j] * act[j]
+    std::vector<float> downInput = out.act;
+    ApplyActivationQuantisation(false, downInput);  // No quantisation for reference
+    out.down.assign(downOut, 0.0f);
+    for (size_t k = 0; k < downOut; ++k) {
+        const float* row = downMatrix.data() + k * downIn;
+        double acc = 0.0;
+        for (size_t j = 0; j < downIn; ++j) acc += static_cast<double>(row[j]) * static_cast<double>(downInput[j]);
+        out.down[k] = static_cast<float>(acc);
+    }
+    out.quantised = false;
+    return true;
+}
 
 int main(int argc, char** argv) {
     std::string model;
     std::string receiptPath;
     int32_t requestedBlock = -1;
-    for (int i = 1; i < argc; ++i) {
+for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--model" && i + 1 < argc) model = argv[++i];
         else if (argument == "--block" && i + 1 < argc) requestedBlock = atoi(argv[++i]);
         else if (argument == "--receipt" && i + 1 < argc) receiptPath = argv[++i];
+        else if (argument == "--trace-activation") traceActivation = true;
         else if (argument == "--help") {
-            printf("usage: deep2_moe_expert_cpu_parity --model <gguf> [--block N] [--receipt path.json]\n");
-            return 0;
-        }
+            printf("usage: deep2_moe_expert_cpu_parity --model <gguf> [--block N] [--receipt path.json] [--trace-activation]\n");
+return 0;
+    }
+}
     }
     if (model.empty()) {
         printf("usage: deep2_moe_expert_cpu_parity --model <gguf> [--block N] [--receipt path.json]\n");
@@ -321,8 +412,110 @@ int main(int argc, char** argv) {
                 if (comma != std::string::npos) {
                     upName = trim(list.substr(0, comma));
                     downName = trim(list.substr(comma + 1));
-                }
-            }
+return 0;
+}
+} // namespace
+
+// Reference expert with a specific activation function - used for testing
+// different activation functions against the executor's output.
+bool ReferenceExpertWithActivation(const Universal::TensorRec& upTensor, const Universal::TensorRec& downTensor,
+                     size_t expertIndex, const std::vector<float>& x, float (*activation)(float),
+                     ExpertResult& out) {
+    const size_t upIn = (size_t)upTensor.dims[0];
+    const size_t upOut = (size_t)upTensor.dims[1];
+    const size_t downIn = (size_t)downTensor.dims[0];
+    const size_t downOut = (size_t)downTensor.dims[1];
+    if (upOut != downIn) return false;
+    if (x.size() != upIn) return false;
+
+    const size_t upStride = upIn * upOut;
+    const size_t downStride = downIn * downOut;
+
+    std::vector<float> upMatrix;
+    if (!DequantizeWindow(upTensor, expertIndex * upStride, upOut, upIn, upMatrix)) return false;
+    std::vector<float> downMatrix;
+    if (!DequantizeWindow(downTensor, expertIndex * downStride, downOut, downIn, downMatrix)) return false;
+
+    // up: out[j] = sum_i M[j*upIn + i] * x[i]
+    out.up.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float* row = upMatrix.data() + j * upIn;
+        double acc = 0.0;
+        for (size_t i = 0; i < upIn; ++i) acc += static_cast<double>(row[i]) * static_cast<double>(x[i]);
+        out.up[j] = static_cast<float>(acc);
+    }
+    
+    // The activation: use the provided activation function
+    out.act.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float v = out.up[j];
+        out.act[j] = activation(v);
+    }
+    
+    // down: out[k] = sum_j M[k*downIn + j] * act[j]
+    std::vector<float> downInput = out.act;
+    ApplyActivationQuantisation(false, downInput);  // No quantisation for reference
+    out.down.assign(downOut, 0.0f);
+    for (size_t k = 0; k < downOut; ++k) {
+        const float* row = downMatrix.data() + k * downIn;
+        double acc = 0.0;
+        for (size_t j = 0; j < downIn; ++j) acc += static_cast<double>(row[j]) * static_cast<double>(downInput[j]);
+        out.down[k] = static_cast<float>(acc);
+    }
+    out.quantised = false;
+    return true;
+}
+} // namespace
+
+// Reference expert with a specific activation function - used for testing
+// different activation functions against the executor's output.
+bool ReferenceExpertWithActivation(const Universal::TensorRec& upTensor, const Universal::TensorRec& downTensor,
+                     size_t expertIndex, const std::vector<float>& x, float (*activation)(float),
+                     ExpertResult& out) {
+    const size_t upIn = (size_t)upTensor.dims[0];
+    const size_t upOut = (size_t)upTensor.dims[1];
+    const size_t downIn = (size_t)downTensor.dims[0];
+    const size_t downOut = (size_t)downTensor.dims[1];
+    if (upOut != downIn) return false;
+    if (x.size() != upIn) return false;
+
+    const size_t upStride = upIn * upOut;
+    const size_t downStride = downIn * downOut;
+
+    std::vector<float> upMatrix;
+    if (!DequantizeWindow(upTensor, expertIndex * upStride, upOut, upIn, upMatrix)) return false;
+    std::vector<float> downMatrix;
+    if (!DequantizeWindow(downTensor, expertIndex * downStride, downOut, downIn, downMatrix)) return false;
+
+    // up: out[j] = sum_i M[j*upIn + i] * x[i]
+    out.up.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float* row = upMatrix.data() + j * upIn;
+        double acc = 0.0;
+        for (size_t i = 0; i < upIn; ++i) acc += static_cast<double>(row[i]) * static_cast<double>(x[i]);
+        out.up[j] = static_cast<float>(acc);
+    }
+    
+    // The activation: use the provided activation function
+    out.act.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float v = out.up[j];
+        out.act[j] = activation(v);
+    }
+    
+    // down: out[k] = sum_j M[k*downIn + j] * act[j]
+    std::vector<float> downInput = out.act;
+    ApplyActivationQuantisation(false, downInput);  // No quantisation for reference
+    out.down.assign(downOut, 0.0f);
+    for (size_t k = 0; k < downOut; ++k) {
+        const float* row = downMatrix.data() + k * downIn;
+        double acc = 0.0;
+        for (size_t j = 0; j < downIn; ++j) acc += static_cast<double>(row[j]) * static_cast<double>(downInput[j]);
+        out.down[k] = static_cast<float>(acc);
+    }
+    out.quantised = false;
+    return true;
+}
             break;
         }
     }
@@ -419,17 +612,90 @@ int main(int argc, char** argv) {
                    "the expert slice could not be dequantised");
             return 1;
         }
+ExpertResult reference;
+        ReferenceExpert(*upTensor, *downTensor, ids[k], x, true, reference);
+        
+        // Test each activation function candidate
+        static const struct ActCandidate {
+            const char* name;
+            float (*fn)(float);
+        } candidates[] = {
+            {"squared_relu", squared_relu},
+            {"relu", relu},
+            {"silu", silu},
+            {"gelu", gelu},
+            {"linear", linear},
+        };
+        
+        // Reference with exact float (squared ReLU as declared)
         ExpertResult reference;
         ReferenceExpert(*upTensor, *downTensor, ids[k], x, true, reference);
+        
+        // Test each activation function candidate
+        printf("  expert %-3u kernel: %s\n", ids[k], FormatMetrics(m).c_str());
+        printf("  %-9s exact: %s\n", "", FormatMetrics(exact).c_str());
+        
+        printf("  ACTIVATION TESTS:\n");
+        for (const auto& candidate : candidates) {
+            // Compute reference with this activation
+            ExpertResult candidateRef;
+            if (!ReferenceExpertWithActivation(*upTensor, *downTensor, ids[k], x, candidate.fn, candidateRef)) {
+                printf("  %s: reference computation failed\n", candidate.name);
+                continue;
+}
+} // namespace
+            const Metrics m_cand = Compare(candidateRef.down, executorOut);
+            printf("  %-14s max_abs=%.3e rmse=%.3e cosine=%.9f\n", 
+                   candidate.name, m_cand.maxAbs, m_cand.rmse, m_cand.cosine);
+bool ReferenceExpertWithActivation(const Universal::TensorRec& upTensor, const Universal::TensorRec& downTensor,
+                     size_t expertIndex, const std::vector<float>& x, float (*activation)(float),
+                     ExpertResult& out) {
+    const size_t upIn = (size_t)upTensor.dims[0];
+    const size_t upOut = (size_t)upTensor.dims[1];
+    const size_t downIn = (size_t)downTensor.dims[0];
+    const size_t downOut = (size_t)downTensor.dims[1];
+    if (upOut != downIn) return false;
+    if (x.size() != upIn) return false;
 
-        std::vector<float> executorOut;
-        const std::vector<uint32_t> oneId = {ids[k]};
-        const std::vector<float> oneWeight = {1.0f};
-        if (!executor.RunMoeExperts(block, x, oneId, oneWeight, executorOut, error)) {
-            printf("  expert %u: the executor failed: %s\n", ids[k], error.c_str());
-            Report("the executor's expert path runs on the CPU", false, error);
-            return 1;
-        }
+    const size_t upStride = upIn * upOut;
+    const size_t downStride = downIn * downOut;
+
+    std::vector<float> upMatrix;
+    if (!DequantizeWindow(upTensor, expertIndex * upStride, upOut, upIn, upMatrix)) return false;
+    std::vector<float> downMatrix;
+    if (!DequantizeWindow(downTensor, expertIndex * downStride, downOut, downIn, downMatrix)) return false;
+
+    // up: out[j] = sum_i M[j*upIn + i] * x[i]
+    out.up.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float* row = upMatrix.data() + j * upIn;
+        double acc = 0.0;
+        for (size_t i = 0; i < upIn; ++i) acc += static_cast<double>(row[i]) * static_cast<double>(x[i]);
+        out.up[j] = static_cast<float>(acc);
+    }
+    
+    // The activation: use the provided activation function
+    out.act.assign(upOut, 0.0f);
+    for (size_t j = 0; j < upOut; ++j) {
+        const float v = out.up[j];
+        out.act[j] = activation(v);
+    }
+    
+    // down: out[k] = sum_j M[k*downIn + j] * act[j]
+    std::vector<float> downInput = out.act;
+    ApplyActivationQuantisation(false, downInput);  // No quantisation for reference
+    out.down.assign(downOut, 0.0f);
+    for (size_t k = 0; k < downOut; ++k) {
+        const float* row = downMatrix.data() + k * downIn;
+        double acc = 0.0;
+        for (size_t j = 0; j < downIn; ++j) acc += static_cast<double>(row[j]) * static_cast<double>(downInput[j]);
+        out.down[k] = static_cast<float>(acc);
+    }
+    out.quantised = false;
+    return true;
+}
+        
+        // Compare against exact (squared ReLU) and quantised references
         const Metrics m = Compare(reference.down, executorOut);
         const Metrics exact = Compare(exactReference.down, executorOut);
         if (m.degenerate) {

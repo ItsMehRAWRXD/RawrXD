@@ -62,6 +62,19 @@ public:
     // Static detection from template string
     static ChatTemplateType detectFromTemplate(const std::string& templateStr);
 
+    // The template family implied by a model's architecture and name.
+    //
+    // The model's OWN template string is the authority, and that is what
+    // detectFromTemplate reads and what initFromMetadata uses. This is the
+    // fallback for a model that carries no template string at all.
+    //
+    // It is deliberately conservative. An architecture that does not name a
+    // family returns UNKNOWN rather than a guess, because a template from
+    // the wrong family produces a plausible answer with the wrong turn
+    // structure, and that is worse than saying nothing.
+    static ChatTemplateType detectFromModel(const std::string& architecture,
+                                            const std::string& alias);
+
     // Get tokenizer_config.json chat template from GGUF metadata
     static ChatTemplateConfig fromGGUF(const class GGUFLoader& loader);
 

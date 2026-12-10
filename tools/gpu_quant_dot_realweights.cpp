@@ -13,7 +13,7 @@
 // computed by ggml's own dequantizers. Nothing here is synthetic.
 //
 // Per case:
-//   weights  : N real rows of a real Q4_K / Q6_K tensor, byte-for-byte from
+//   weights  : N real rows of a real Q4_K / Q5_K / Q6_K tensor, byte-for-byte from
 //              the GGUF payload.
 //   activation: row 0 of a real tensor (token_embd.weight when present)
 //              dequantized to float by ggml, then quantised to Q8_0 by
@@ -263,6 +263,43 @@ float DotQ6(const uint8_t* x, const Q8Block& y) {
     return sumf;
 }
 
+float DotQ5(const uint8_t* x, const Q8Block& y) {
+    uint16_t d, dmin;
+    std::memcpy(&d, x, 2);
+    std::memcpy(&dmin, x + 2, 2);
+    const uint8_t* scales = x + 4;
+    const uint8_t* qh = x + 16;
+    const uint8_t* qs = x + 48;
+    int32_t lanes[8] = {};
+    int32_t min_sum = 0;
+
+    // This follows ggml's block_q5_K layout: each 64-value pair consumes
+    // one 32-byte qs slice and two successive bits from every qh byte.
+    unsigned group = 0;
+    for (unsigned pair = 0; pair < 4; ++pair) {
+        for (unsigned half = 0; half < 2; ++half, ++group) {
+            int scale, minv;
+            K4ScaleMin(scales, group, scale, minv);
+            const unsigned high_bit = group;
+            for (unsigned i = 0; i < 32; ++i) {
+                const unsigned packed = qs[i];
+                const int low = half == 0 ? int(packed & 15u) : int(packed >> 4u);
+                const int high = (qh[i] & (uint8_t(1u) << high_bit)) != 0 ? 16 : 0;
+                const int weight = low + high;
+                lanes[i & 7u] += scale * weight * int(y.qs[group * 32u + i]);
+            }
+            min_sum += minv * int(y.bsums[2u * group] + y.bsums[2u * group + 1u]);
+        }
+        qs += 32;
+    }
+
+    const float d_ = HalfToFloat(d) * y.d;
+    const float dmin_ = HalfToFloat(dmin) * y.d;
+    float sumf = 0.0f;
+    for (int i = 0; i < 8; ++i) sumf += d_ * float(lanes[i]);
+    return sumf - dmin_ * float(min_sum);
+}
+
 // ---------------------------------------------------------------------------
 // Metrics
 // ---------------------------------------------------------------------------
@@ -321,21 +358,22 @@ int main(int argc, char** argv) {
     }
     std::printf("  mmap ok, %zu tensors, %zu bytes\n", g.tensors.size(), g.size);
 
-    // ---- choose the weight tensor (real Q4_K or Q6_K) ----
+    // ---- choose the weight tensor (real Q4_K, Q5_K, or Q6_K) ----
     const Gguf::Tensor* w = nullptr;
     if (!weightsName.empty()) {
         w = g.find(weightsName.c_str());
         if (!w) { std::printf("WEIGHT_NOT_FOUND: %s\n", weightsName.c_str()); return 1; }
     } else {
-        // Prefer the first Q4_K tensor, else the first Q6_K tensor.
+        // Prefer the first Q4_K tensor, else Q5_K, else Q6_K.
         for (const auto& t : g.tensors) if (t.gtype == 12) { w = &t; break; }
+        if (!w) for (const auto& t : g.tensors) if (t.gtype == 13) { w = &t; break; }
         if (!w) for (const auto& t : g.tensors) if (t.gtype == 14) { w = &t; break; }
-        if (!w) { std::printf("NO_Q4K_OR_Q6K_TENSOR\n"); return 1; }
+        if (!w) { std::printf("NO_Q4K_OR_Q5K_OR_Q6K_TENSOR\n"); return 1; }
     }
 
     const ggml_type_traits* wt = ggml_get_type_traits((ggml_type)w->gtype);
     if (!wt || !wt->to_float) { std::printf("WEIGHT_TYPE_UNSUPPORTED\n"); return 1; }
-    const int kind = (w->gtype == 12) ? 0 : (w->gtype == 14) ? 1 : -1;
+    const int kind = (w->gtype == 12) ? 0 : (w->gtype == 13) ? 8 : (w->gtype == 14) ? 1 : -1;
     if (kind < 0) { std::printf("KIND_UNSUPPORTED type=%u\n", w->gtype); return 1; }
 
     const size_t n_in = (size_t)w->dims[0];    // ne[0]
@@ -355,7 +393,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const char* kname = kind == 0 ? "Q4_K" : "Q6_K";
+    const char* kname = kind == 0 ? "Q4_K" : kind == 8 ? "Q5_K" : "Q6_K";
     std::printf("  weights : %s  %s  ne=[%zu,%llu] block_bytes=%zu row_stride=%zu rows=%d\n",
                 w->name.c_str(), kname, n_in, (unsigned long long)rows_total,
                 block_bytes, row_stride, rows);
@@ -528,10 +566,13 @@ int main(int argc, char** argv) {
             double acc = 0.0;
             for (size_t b = 0; b < n_blocks; ++b) {
                 const uint8_t* blk = rowData + b * block_bytes;
-                acc += (kind == 0) ? DotQ4(blk, q8blk[b]) : DotQ6(blk, q8blk[b]);
+                acc += kind == 0 ? DotQ4(blk, q8blk[b])
+                                 : kind == 8 ? DotQ5(blk, q8blk[b])
+                                             : DotQ6(blk, q8blk[b]);
             }
             refB[r] = (float)acc;
         }
+
     }
 
     // ---- report ----

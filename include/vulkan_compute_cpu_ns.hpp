@@ -319,6 +319,33 @@ public:
     // ---- Device info --------------------------------------------------------
     const VulkanDeviceInfo& GetDeviceInfo() const;
 
+    // ---- Weight prime: async upload -> device-resident adoption -------------
+    // The contract-level ticket wraps the implementation's MaterialTicket so a
+    // caller on this interface never sees a Vulkan handle, a command buffer or
+    // a fence. The adapter (src/deep2/vulkan_compute_engine_adapter.cpp)
+    // forwards these four calls to Deep2::VulkanCompute, which owns the real
+    // staging buffer and the real transfer fence.
+    //
+    // The contract is derived from its consumers: MoEWeightProxy and
+    // VulkanWeightStreamerVulkanBackend both prime a quantized weight window
+    // on the GPU and then adopt that exact device buffer into the GEMV cache.
+    struct MaterialUploadTicket {
+        Deep2::VulkanCompute::MaterialTicket backend{};
+    };
+
+    // Submits a real weight upload and records the transfer command/fence.
+    bool SubmitWeightPrimeAsync(const void* src, size_t bytes, int type,
+                                 uint64_t cacheKey, uint64_t epoch,
+                                 MaterialUploadTicket& ticket);
+    // Blocks until the submitted transfer has completed.
+    bool WaitMaterialUpload(MaterialUploadTicket& ticket);
+    // Adopts the uploaded buffer into the resident weight cache. On success
+    // the ticket is consumed and must not be waited on again.
+    bool CommitWeightPrime(MaterialUploadTicket& ticket, int type,
+                           uint64_t cacheKey);
+    // The residency generation a prime must match to be accepted.
+    uint64_t WorkEpoch() const noexcept;
+
 private:
     // Host-side preparation of a quantized weight into a resident F32 window.
     // Returns nullptr when the layout is unsupported or the pin budget rejects

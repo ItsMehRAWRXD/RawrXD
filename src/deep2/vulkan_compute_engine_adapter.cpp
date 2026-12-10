@@ -222,6 +222,29 @@ uint64_t VulkanCompute::GemvWeightHits() const {
     return backend_ != nullptr ? static_cast<uint64_t>(backend_->WeightHitCount()) : 0;
 }
 
+bool VulkanCompute::SubmitWeightPrimeAsync(const void* src, size_t bytes, int type,
+                                           uint64_t cacheKey, uint64_t epoch,
+                                           MaterialUploadTicket& ticket) {
+    if (backend_ == nullptr || src == nullptr || bytes == 0) return false;
+    if (!initialized_ && !backend_->initialize()) return false;
+    initialized_ = true;
+    return backend_->SubmitWeightPrimeAsync(src, bytes, type, cacheKey, epoch,
+                                            ticket.backend);
+}
+
+bool VulkanCompute::WaitMaterialUpload(MaterialUploadTicket& ticket) {
+    return backend_ != nullptr && backend_->WaitMaterialUpload(ticket.backend);
+}
+
+bool VulkanCompute::CommitWeightPrime(MaterialUploadTicket& ticket, int type,
+                                      uint64_t cacheKey) {
+    return backend_ != nullptr && backend_->CommitWeightPrime(ticket.backend, type, cacheKey);
+}
+
+uint64_t VulkanCompute::WorkEpoch() const noexcept {
+    return backend_ != nullptr ? backend_->WorkEpoch() : 0;
+}
+
 const VulkanDeviceInfo& VulkanCompute::GetDeviceInfo() const {
     // Valid-but-empty before InitializeSolo() so a pre-init caller still gets
     // a well-formed reference rather than a dangling one.

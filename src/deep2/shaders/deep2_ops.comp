@@ -42,9 +42,10 @@ void main() {
         uint row = gid;
         uint rows = pc.n;
         uint cols = pc.p0;
+        uint rowStride = pc.p1 != 0u ? pc.p1 : cols;
         if (row >= rows) return;
         float acc = 0.0;
-        uint off = row * cols;
+        uint off = row * rowStride;
         for (uint j = 0u; j < cols; ++j) acc += a[off + j] * b[j];
         c[row] = acc;
         return;

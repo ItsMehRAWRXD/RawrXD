@@ -35,8 +35,10 @@ struct Device {
 
 struct Shard {
     uint32_t begin = 0;
+    uint32_t logicalCols = 0;
     uint32_t cols = 0;
     uint64_t weightKey = 0;
+    Deep2::GpuWeightView weightView{};
     std::vector<float> weights;
     std::vector<float> input;
     std::vector<float> output;
@@ -59,6 +61,7 @@ struct CaseResult {
     double gpuMaxAbsError = 0.0;
     bool cpuParity = false;
     bool gpuParity = false;
+    bool zeroPadding = false;
 };
 
 uint64_t median(std::vector<uint64_t> values) {
@@ -88,13 +91,17 @@ bool ensureArena(Device& d, uint32_t width) {
     return d.gpu->EnsureForwardArena(width, width, 1, 1, 1, 1, 1, 1);
 }
 
-DispatchSample dispatch(Device& d, Shard& shard, uint32_t rows) {
+uint32_t roundUp(uint32_t value, uint32_t alignment) {
+    if (alignment <= 1) return value;
+    return ((value + alignment - 1u) / alignment) * alignment;
+}
+
+DispatchSample dispatch(Device& d, Shard& shard) {
     DispatchSample result{};
     auto& input = d.gpu->ArenaNormed();
     auto& output = d.gpu->ArenaResidual();
     const uint64_t begin = nowNs();
-    result.ok = d.gpu->DispatchGemvDevice(
-        shard.weights.data(), shard.weightKey, input, output, rows, shard.cols);
+    result.ok = d.gpu->DispatchWeight(shard.weightView, input, output);
     const uint64_t end = nowNs();
     result.wallNs = end - begin;
     if (!result.ok) return result;
@@ -176,7 +183,8 @@ bool findTargetDevices(Device& r9700, Device& rx7800) {
 }
 
 bool runCase(Device& devices0, Device& devices1, uint32_t rows,
-             uint32_t globalCols, uint32_t repetitions, CaseResult& result) {
+             uint32_t globalCols, uint32_t repetitions, uint32_t padLocal,
+             CaseResult& result) {
     result = {};
     result.globalCols = globalCols;
 
@@ -189,17 +197,45 @@ bool runCase(Device& devices0, Device& devices1, uint32_t rows,
         Shard& shard = shards[rank];
         shard.begin = rank == 0 ? 0u : (globalCols + 1u) / 2u;
         const uint32_t end = rank == 0 ? (globalCols + 1u) / 2u : globalCols;
-        shard.cols = end - shard.begin;
-        shard.weightKey = 0x554e4556454e0000ull ^
+        shard.logicalCols = end - shard.begin;
+        const uint64_t logicalKey = 0x554e4556454e0000ull ^
             (static_cast<uint64_t>(globalCols) << 16) ^
-            (static_cast<uint64_t>(rank) << 8) ^ rows;
+            (static_cast<uint64_t>(rank) << 8) ^ rows ^
+            (static_cast<uint64_t>(padLocal) << 48);
         shard.input.assign(fullInput.begin() + shard.begin, fullInput.begin() + end);
         shard.output.resize(rows);
-        shard.weights.resize(static_cast<size_t>(rows) * shard.cols);
+        std::vector<float> logicalWeights(
+            static_cast<size_t>(rows) * shard.logicalCols);
         for (uint32_t r = 0; r < rows; ++r) {
             const size_t src = static_cast<size_t>(r) * globalCols + shard.begin;
-            const size_t dst = static_cast<size_t>(r) * shard.cols;
-            std::copy_n(fullWeights.begin() + src, shard.cols, shard.weights.begin() + dst);
+            const size_t dst = static_cast<size_t>(r) * shard.logicalCols;
+            std::copy_n(fullWeights.begin() + src, shard.logicalCols, logicalWeights.begin() + dst);
+        }
+        Deep2::GpuWeightView logicalView{};
+        logicalView.data = logicalWeights.data();
+        logicalView.bytes = logicalWeights.size() * sizeof(float);
+        logicalView.type = 0;
+        logicalView.rows = rows;
+        logicalView.cols = shard.logicalCols;
+        logicalView.key = logicalKey;
+        if (!Deep2::Deep2PadF32WeightView(
+                logicalView, padLocal, shard.weights, shard.weightView)) {
+            std::fprintf(stderr, "F32_STRIDE_PREPARATION_FAILED rank=%u\n", rank);
+            return false;
+        }
+        shard.cols = shard.weightView.rowStride;
+        shard.weightKey = shard.weightView.key;
+    }
+    result.zeroPadding = true;
+    for (const Shard& shard : shards) {
+        for (uint32_t row = 0; row < rows; ++row) {
+            const size_t base = static_cast<size_t>(row) * shard.cols;
+            for (uint32_t col = shard.logicalCols; col < shard.cols; ++col) {
+                if (shard.weights[base + col] != 0.0f) {
+                    result.zeroPadding = false;
+                    return false;
+                }
+            }
         }
     }
 
@@ -215,8 +251,8 @@ bool runCase(Device& devices0, Device& devices1, uint32_t rows,
 
     // Warm the pipelines and weight caches before collecting timing samples.
     for (unsigned warm = 0; warm < 3; ++warm) {
-        auto a = std::async(std::launch::async, [&] { return dispatch(*devices[0], shards[0], rows); });
-        auto b = std::async(std::launch::async, [&] { return dispatch(*devices[1], shards[1], rows); });
+        auto a = std::async(std::launch::async, [&] { return dispatch(*devices[0], shards[0]); });
+        auto b = std::async(std::launch::async, [&] { return dispatch(*devices[1], shards[1]); });
         const DispatchSample sa = a.get();
         const DispatchSample sb = b.get();
         if (!sa.ok || !sb.ok) {
@@ -227,8 +263,8 @@ bool runCase(Device& devices0, Device& devices1, uint32_t rows,
 
     for (uint32_t iteration = 0; iteration < repetitions; ++iteration) {
         const uint64_t pairStart = nowNs();
-        auto a = std::async(std::launch::async, [&] { return dispatch(*devices[0], shards[0], rows); });
-        auto b = std::async(std::launch::async, [&] { return dispatch(*devices[1], shards[1], rows); });
+        auto a = std::async(std::launch::async, [&] { return dispatch(*devices[0], shards[0]); });
+        auto b = std::async(std::launch::async, [&] { return dispatch(*devices[1], shards[1]); });
         DispatchSample sa = a.get();
         DispatchSample sb = b.get();
         const uint64_t pairEnd = nowNs();
@@ -265,11 +301,18 @@ bool runCase(Device& devices0, Device& devices1, uint32_t rows,
         return false;
     }
     Shard full{};
+    full.logicalCols = globalCols;
     full.cols = globalCols;
     full.weightKey = 0x5245464552454e43ull ^
         (static_cast<uint64_t>(globalCols) << 16) ^ rows;
     full.weights = fullWeights;
-    if (!dispatch(devices0, full, rows).ok) {
+    full.weightView.data = full.weights.data();
+    full.weightView.bytes = full.weights.size() * sizeof(float);
+    full.weightView.type = 0;
+    full.weightView.rows = rows;
+    full.weightView.cols = globalCols;
+    full.weightView.key = full.weightKey;
+    if (!dispatch(devices0, full).ok) {
         std::fprintf(stderr, "SINGLE_GPU_REFERENCE_DISPATCH_FAILED cols=%u\n", globalCols);
         return false;
     }
@@ -285,14 +328,24 @@ bool runCase(Device& devices0, Device& devices1, uint32_t rows,
 }
 
 void emitCase(const CaseResult& result, const Device& r9700, const Device& rx7800,
-              uint32_t rows, uint32_t repetitions, uint32_t caseIndex) {
+              uint32_t rows, uint32_t repetitions, uint32_t padLocal,
+              uint32_t caseIndex) {
     std::printf("CASE_INDEX=%u\n", caseIndex);
     std::printf("CASE_GLOBAL_COLS=%u\n", result.globalCols);
     std::printf("CASE_ROWS=%u\n", rows);
     std::printf("CASE_REPETITIONS=%u\n", repetitions);
-    std::printf("SHARD0_BEGIN=0\nSHARD0_COLS=%u\n", (result.globalCols + 1u) / 2u);
-    std::printf("SHARD1_BEGIN=%u\nSHARD1_COLS=%u\n",
-                (result.globalCols + 1u) / 2u, result.globalCols / 2u);
+    const uint32_t logicalCols[2] = {
+        (result.globalCols + 1u) / 2u,
+        result.globalCols / 2u
+    };
+    const uint32_t stride[2] = {
+        roundUp(logicalCols[0], padLocal),
+        roundUp(logicalCols[1], padLocal)
+    };
+    std::printf("SHARD0_BEGIN=0\nSHARD0_COLS=%u\nSHARD0_WEIGHT_STRIDE=%u\n",
+                logicalCols[0], stride[0]);
+    std::printf("SHARD1_BEGIN=%u\nSHARD1_COLS=%u\nSHARD1_WEIGHT_STRIDE=%u\n",
+                logicalCols[0], logicalCols[1], stride[1]);
     const Device* devices[2] = {&r9700, &rx7800};
     for (unsigned rank = 0; rank < 2; ++rank) {
         std::vector<uint64_t> wall, submit, fence, gpu;
@@ -326,11 +379,11 @@ void emitCase(const CaseResult& result, const Device& r9700, const Device& rx780
         std::printf("DEVICE%u_GPU_EXEC_MAX_NS=%llu\n", rank,
                     static_cast<unsigned long long>(maximum(gpu)));
         std::printf("DEVICE%u_GPU_TIMESTAMPS_CALIBRATED=%u\n", rank, calibrated ? 1u : 0u);
-        const uint32_t shardCols = rank == 0 ? (result.globalCols + 1u) / 2u : result.globalCols / 2u;
+        const uint32_t shardCols = stride[rank];
         std::printf("DEVICE%u_WEIGHT_BYTES=%llu\n", rank,
                     static_cast<unsigned long long>(static_cast<uint64_t>(rows) * shardCols * sizeof(float)));
         std::printf("DEVICE%u_INPUT_BYTES=%llu\n", rank,
-                    static_cast<unsigned long long>(static_cast<uint64_t>(shardCols) * sizeof(float)));
+                    static_cast<unsigned long long>(static_cast<uint64_t>(logicalCols[rank]) * sizeof(float)));
         std::printf("DEVICE%u_OUTPUT_BYTES=%llu\n", rank,
                     static_cast<unsigned long long>(static_cast<uint64_t>(rows) * sizeof(float)));
     }
@@ -341,6 +394,7 @@ void emitCase(const CaseResult& result, const Device& r9700, const Device& rx780
     std::printf("DEVICE_ALLOCATOR_HIGH_WATER=NOT_INSTRUMENTED\n");
     std::printf("CPU_REFERENCE_MAX_ABS_ERROR=%.9g\n", result.cpuMaxAbsError);
     std::printf("SINGLE_GPU_REFERENCE_MAX_ABS_ERROR=%.9g\n", result.gpuMaxAbsError);
+    std::printf("ZERO_PADDED_WEIGHT_TAILS=%s\n", result.zeroPadding ? "PASS" : "FAIL");
     std::printf("CPU_PARITY=%s\n", result.cpuParity ? "PASS" : "FAIL");
     std::printf("SINGLE_GPU_PARITY=%s\n", result.gpuParity ? "PASS" : "FAIL");
     std::printf("CERTIFICATION=MICROBENCH_ONLY\n\n");
@@ -351,34 +405,59 @@ void emitCase(const CaseResult& result, const Device& r9700, const Device& rx780
 int main(int argc, char** argv) {
     uint32_t rows = 1024;
     uint32_t repetitions = 15;
+    uint32_t padLocal = 1;
+    bool widthSweep = false;
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--rows" && i + 1 < argc)
             rows = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
         else if (std::string(argv[i]) == "--reps" && i + 1 < argc)
             repetitions = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (std::string(argv[i]) == "--pad-local" && i + 1 < argc)
+            padLocal = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (std::string(argv[i]) == "--sweep")
+            widthSweep = true;
         else {
-            std::fprintf(stderr, "usage: %s [--rows 64..2048] [--reps 3..100]\n", argv[0]);
+            std::fprintf(stderr,
+                "usage: %s [--rows 64..2048] [--reps 3..100] [--sweep] [--pad-local 1|2|4|8|16]\n",
+                argv[0]);
             return 2;
         }
     }
-    if (rows < 64 || rows > 2048 || repetitions < 3 || repetitions > 100) {
-        std::fprintf(stderr, "rows/reps outside supported benchmark bounds\n");
+    if (rows < 64 || rows > 2048 || repetitions < 3 || repetitions > 100 ||
+        (padLocal != 1 && padLocal != 2 && padLocal != 4 && padLocal != 8 && padLocal != 16)) {
+        std::fprintf(stderr, "rows/reps/pad-local outside supported benchmark bounds\n");
         return 2;
     }
 
     Device r9700, rx7800;
     if (!findTargetDevices(r9700, rx7800)) return 3;
-    std::printf("BENCHMARK=DEEP2_UNEVEN_TP_GEMV_V2\n");
+    std::printf("BENCHMARK=DEEP2_UNEVEN_TP_GEMV_V4\n");
     std::printf("BACKEND=VULKAN\nDEVICE_COUNT=2\nROWS=%u\nREPETITIONS=%u\n", rows, repetitions);
+    std::printf("WIDTH_SWEEP=%u\n", widthSweep ? 1u : 0u);
+    std::printf("LOCAL_ZERO_PAD_MULTIPLE=%u\n", padLocal);
     std::printf("TIMING_NOTE=FENCE_WAIT_OVERLAPS_GPU_EXECUTION; DO_NOT_SUM_TIMINGS\n\n");
 
-    const uint32_t shapes[] = {4096u, 4097u, 4098u, 4104u, 4096u};
-    for (uint32_t caseIndex = 0; caseIndex < 5; ++caseIndex) {
+    std::vector<uint32_t> shapes;
+    if (widthSweep) {
+        // For each equal-rank local width, run an even split and a ragged
+        // split that gives rank 0 one additional column. This isolates the
+        // shader's row-stride sensitivity from shard imbalance.
+        for (uint32_t localWidth = 2032; localWidth <= 2080; ++localWidth) {
+            shapes.push_back(localWidth * 2u);
+            shapes.push_back(localWidth * 2u + 1u);
+        }
+    } else {
+        shapes = {4096u, 4097u, 4098u, 4104u, 4096u};
+    }
+
+    for (uint32_t caseIndex = 0; caseIndex < shapes.size(); ++caseIndex) {
         CaseResult result{};
         const uint32_t cols = shapes[caseIndex];
-        if (!runCase(r9700, rx7800, rows, cols, repetitions, result)) return 4;
-        emitCase(result, r9700, rx7800, rows, repetitions, caseIndex);
-        if (!result.cpuParity || !result.gpuParity) return 5;
+        if (!runCase(r9700, rx7800, rows, cols, repetitions, padLocal, result)) return 4;
+        std::printf("CASE_SPLIT=%s\n",
+                    (cols % 2u == 0u) ? "EVEN" : "RAGGED_RANK0_PLUS_ONE");
+        emitCase(result, r9700, rx7800, rows, repetitions, padLocal, caseIndex);
+        if (!result.zeroPadding || !result.cpuParity || !result.gpuParity) return 5;
     }
     std::printf("OVERALL=PASS_MICROBENCH\nGATE_10=OPEN\n");
     return 0;

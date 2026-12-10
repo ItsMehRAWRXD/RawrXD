@@ -616,7 +616,11 @@ int main(int argc, char* argv[])
         {
             if (t.name.find("attn_output") != std::string::npos || t.name.find("attn_o") != std::string::npos ||
                 t.name.find("attn_proj") != std::string::npos || t.name.find("attnO") != std::string::npos ||
-                t.name.find("attn_o") != std::string::npos)
+                t.name.find("attn_o") != std::string::npos ||
+                t.name.find("attn_qkv") != std::string::npos ||
+                t.name.find("attn_gate") != std::string::npos ||
+                t.name.find("post_attention_norm") != std::string::npos ||
+                t.name.find("attn_norm") != std::string::npos)
             {
                 std::printf("  %s [dims: ", t.name.c_str());
                 for (size_t i = 0; i < t.dims.size(); ++i)
