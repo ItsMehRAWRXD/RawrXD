@@ -111,9 +111,40 @@ jobs:
       - name: Configure product-tests preset
         shell: pwsh
         run: |
-          $env:CC = "cl"
-          $env:CXX = "cl"
-          cmake --preset product-msvc-tests -DVulkan_ROOT=$env:VULKAN_SDK -DCMAKE_LINKER=$env:CMAKE_LINKER -DCMAKE_AR=$env:CMAKE_AR
+          $ErrorActionPreference = 'Stop'
+
+          $env:CC = 'cl'
+          $env:CXX = 'cl'
+
+          $linker = $env:CMAKE_LINKER
+          $librarian = $env:CMAKE_AR
+          $vulkan = $env:VULKAN_SDK
+
+          foreach ($path in @($linker, $librarian, $vulkan)) {
+            if ([string]::IsNullOrWhiteSpace($path) -or
+                !(Test-Path -LiteralPath $path)) {
+              throw "Invalid toolchain path: $path"
+            }
+          }
+
+          $cmakeArgs = @(
+            '--fresh'
+            '--preset'
+            'product-msvc-tests'
+            "-DVulkan_ROOT:PATH=$vulkan"
+            "-DCMAKE_LINKER:FILEPATH=$linker"
+            "-DCMAKE_AR:FILEPATH=$librarian"
+          )
+
+          $cmakeArgs | ForEach-Object {
+            Write-Host "CMake argument: $_"
+          }
+
+          & cmake @cmakeArgs
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 
       - name: Build product
         shell: pwsh
