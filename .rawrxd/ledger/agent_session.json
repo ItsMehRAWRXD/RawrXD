@@ -2,7 +2,7 @@
   "acceptance": {
     "agent_turns": 1,
     "build_passed": false,
-    "crash_free_exit": false,
+    "crash_free_exit": true,
     "final_ledger_present": true,
     "source_edit_performed": false,
     "tests_passed": false,
@@ -16,33 +16,38 @@
   "commits": [],
   "conversation": [
     {
-      "content": "Reply",
+      "content": "-p",
       "role": "user",
-      "timestamp": 1792851168
+      "timestamp": 1793073084
+    },
+    {
+      "content": "Thank you for your feedback. I'll make sure to follow your instructions directly and concisely.",
+      "role": "assistant",
+      "timestamp": 1793073094
     }
   ],
-  "driver_exit_code": -1,
-  "failure_reasons": [
-    "inference failed: Ollama returned no chat content"
-  ],
+  "driver_exit_code": 0,
+  "failure_reasons": [],
   "files_modified": [],
   "final_answer": {
     "changes_made": [],
-    "evidence": [],
+    "evidence": [
+      "agent tool ledger persisted"
+    ],
     "remaining_work": "",
-    "summary": "",
-    "valid": false,
+    "summary": "Thank you for your feedback. I'll make sure to follow your instructions directly and concisely.",
+    "valid": true,
     "validation_error": ""
   },
-  "final_verdict": "",
-  "git_branch": "local-30b-backend",
-  "git_revision": "4cdbf7f963cc0f4f3f032aa7d3819ecdfef4957d",
-  "model_identity": "ollama/llama3.2:3b",
+  "final_verdict": "one-shot task completed",
+  "git_branch": "native-agent-single-authority",
+  "git_revision": "1565fc2c580806efd0b5e59b09956c97f22a28b9",
+  "model_identity": "unknown",
   "schema": "RAWRXD_AGENT_LEDGER/1.0",
-  "session_start": 1792851168,
+  "session_start": 1793073084,
   "task_id": "",
-  "termination_reason": "running",
+  "termination_reason": "model_completed",
   "tests_executed": [],
   "tool_calls": [],
-  "workspace_root": "F:\\rawrxd"
+  "workspace_root": "F:\\rawrxd-native-agent-001"
 }

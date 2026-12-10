@@ -5,3 +5,4 @@ PID=47056
 PARENT_CMD_PID=24188
 NOTE=23:55 secondary bat wrote false EXIT=0 in 2s; primary 23:39 run still active (mmap load). PROMOTE=0
 RELAUNCH_SPURIOUS_META=k2_oracle_meta.txt.relaunch3_spurious_exit0
+EXIT=1 END=Tue 10/27/2026  0:22:09.83

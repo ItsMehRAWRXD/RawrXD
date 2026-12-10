@@ -1,8 +1,8 @@
 TRACK=llama.cpp-ref_CPU_MUL_MAT_ID
-ExpertActivations=26112
-PagesTouched=56043036
-MmapPageAcquire_ms=639344.811
-GEMVMathCompute_ms=89665.856
-BookkeepingRouting_ms=6.232
-TotalTracked_ms=729016.900
+ExpertActivations=8208
+PagesTouched=8831808
+MmapPageAcquire_ms=8381.615
+GEMVMathCompute_ms=3304.930
+BookkeepingRouting_ms=0.193
+TotalTracked_ms=11686.738
 PROMOTE=0

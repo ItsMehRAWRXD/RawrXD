@@ -1,4 +1,4 @@
-# RawrXD ExecutionPolicy — user-owned execution contract
+# RawrXD ExecutionPolicy â€” user-owned execution contract
 # Precedence: Session > Model > Global > AutoDetect
 execution:
   mode: guided

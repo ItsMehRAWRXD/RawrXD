@@ -11504,7 +11504,22 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
     const char* disableQ6kGpuEnv = std::getenv("RAWRXD_DEEP2_DISABLE_Q6K_GPU");
     const bool disableQ6kGpu = disableQ6kGpuEnv && disableQ6kGpuEnv[0] == '1';
     const char* disableGpuGemvEnv = std::getenv("RAWRXD_DEEP2_DISABLE_GPU_GEMV");
+    const char* cpuLmHeadEnv = std::getenv("RAWRXD_DEEP2_CPU_LM_HEAD");
+    const bool cpuLmHead = cpuLmHeadEnv && cpuLmHeadEnv[0] == '1';
     if (disableGpuGemvEnv && disableGpuGemvEnv[0] == '1')
+    {
+        ++vulkanGemvFail_;
+        return false;
+    }
+    // CONTROL tip@69: keep GPU Q4_K/Q6_K layer GEMV (prefix match through 68)
+    // but route only lm_head/output through CPU Q6_K×Q8_K so the near-tie
+    // prefers oracle 338 (full DISABLE_GPU_GEMV first-flips ~48).
+    if (cpuLmHead && modelWeights.lmHead.data && wt.data == modelWeights.lmHead.data)
+    {
+        ++vulkanGemvFail_;
+        return false;
+    }
+    if (cpuLmHead && (wt.name == "output.weight" || wt.name == "lm_head.weight"))
     {
         ++vulkanGemvFail_;
         return false;

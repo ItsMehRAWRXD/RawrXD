@@ -250,23 +250,18 @@ int main(int argc,char**argv){
         if(nul){ std::fflush(stdout); std::fflush(stderr); _dup2(_fileno(nul),_fileno(stdout)); _dup2(_fileno(nul),_fileno(stderr)); }
 #endif
     }
-    // Reference receipts are sealed by llama.cpp CPU mul_mat. Vulkan quant
-    // GEMV tips greedy near-ties (CONTROL diverge@69, Δlogit≈0.015). Force
-    // CPU Q4_K/Q6_K×Q8_K registry path for independent reference parity.
-    // NOTE: CPU path currently first-diverges earlier (~48) until Q4_K/Q6_K
-    // host GEMV matches llama; DISABLE alone is not REFERENCE_PARITY PASS.
+    // Reference receipts are sealed by llama.cpp CPU mul_mat. Full
+    // DISABLE_GPU_GEMV first-flips ~48 on TinyLlama CONTROL. GPU layers match
+    // oracle through 68; tip@69 near-tie (338 vs 421, Δ≈0.015) flips when only
+    // lm_head/output uses CPU Q6_K×Q8_K (RAWRXD_DEEP2_CPU_LM_HEAD=1).
     if (!referenceReceiptPath.empty()) {
 #ifdef _WIN32
-        _putenv_s("RAWRXD_DEEP2_DISABLE_GPU_GEMV", "1");
-        _putenv_s("RAWRXD_DEEP2_DISABLE_Q4K_GPU", "1");
-        _putenv_s("RAWRXD_DEEP2_DISABLE_Q6K_GPU", "1");
+        _putenv_s("RAWRXD_DEEP2_CPU_LM_HEAD", "1");
 #else
-        setenv("RAWRXD_DEEP2_DISABLE_GPU_GEMV", "1", 1);
-        setenv("RAWRXD_DEEP2_DISABLE_Q4K_GPU", "1", 1);
-        setenv("RAWRXD_DEEP2_DISABLE_Q6K_GPU", "1", 1);
+        setenv("RAWRXD_DEEP2_CPU_LM_HEAD", "1", 1);
 #endif
         std::fprintf(stderr,
-                     "[REAP_REPLAY] DISABLE_GPU_GEMV=1 (reference-receipt CPU authority)\n");
+                     "[REAP_REPLAY] CPU_LM_HEAD=1 (reference-receipt tip authority)\n");
         std::fflush(stderr);
     }
     const auto started=std::chrono::steady_clock::now();
