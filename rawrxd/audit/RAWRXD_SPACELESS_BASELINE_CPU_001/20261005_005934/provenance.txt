@@ -1,0 +1,9 @@
+created_utc=2026-10-05T04:59:43.5098670Z
+repo_root=F:\~dev\rawrxd
+run_directory=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934
+receipt=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934\RAWRXD_SPACELESS_BASELINE_CPU_001.ini
+stdout=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934\stdout.txt
+stderr=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934\stderr.txt
+source_hashes=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934\deep2_source_hashes.tsv
+git_status=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934\git_status_porcelain.txt
+git_diff=F:\~dev\rawrxd\audit\RAWRXD_SPACELESS_BASELINE_CPU_001\20261005_005934\git_diff_HEAD.patch

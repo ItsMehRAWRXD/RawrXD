@@ -89,10 +89,66 @@ constexpr size_t kMatrixCount = sizeof(kMatrix) / sizeof(kMatrix[0]);
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: refactor_parser_probe <workspace-root>\n");
+        std::fprintf(stderr,
+            "usage: refactor_parser_probe <workspace-root>\n"
+            "       refactor_parser_probe --analyze <root>   report only, no fixture\n");
         return 64;
     }
-    const std::string root = argv[1];
+
+    // ---- ANALYZE MODE ----------------------------------------------------
+    // Reports on a workspace the caller owns, so a failure can be bisected by
+    // mutating a COPY of the real fixture. Generating a synthetic fixture here
+    // proved nothing earlier: the matrix came back 11/11 CLEAN while the cert
+    // still failed, because the synthetic fixture did not carry whatever the
+    // real one has. A probe that cannot reproduce the failure cannot bisect it.
+    bool analyzeMode = false;
+    std::string root;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--analyze" && i + 1 < argc) { analyzeMode = true; root = argv[i + 1]; }
+        else if (!analyzeMode && root.empty()) { root = a; }
+    }
+    if (root.empty()) { std::fprintf(stderr, "error: no workspace root\n"); return 64; }
+
+    if (analyzeMode) {
+        auto& rc = rawrxd::refactor::RefactorChain::instance();
+        std::string err;
+        if (!rc.open(root, &err)) {
+            std::fprintf(stderr, "FAIL=open err=%s\n", err.c_str());
+            return 1;
+        }
+        std::printf("=== ANALYZE %s ===\n", root.c_str());
+        std::printf("ROOTS=%zu\n", rc.knownRoots().size());
+        for (const std::string& r : rc.knownRoots())
+            std::printf("ROOT name=%s\n", r.c_str());
+        const std::vector<std::string> files = rc.indexedFiles();
+        std::printf("INDEXED_FILES=%zu\n", files.size());
+        for (const std::string& f : files) std::printf("  FILE %s\n", f.c_str());
+
+        // Every diagnostic on every indexed file. A file the fixture authors as
+        // clean must produce none; that is the boundary being probed.
+        size_t totalDiags = 0;
+        for (const std::string& f : files) {
+            const std::vector<rawrxd::refactor::Diagnostic> d = rc.diagnostics(f);
+            totalDiags += d.size();
+            for (const rawrxd::refactor::Diagnostic& dd : d) {
+                std::printf("DIAG file=%s line=%u col=%u code=%s\n",
+                            dd.file.c_str(), dd.line, dd.col, dd.code.c_str());
+            }
+        }
+        std::printf("TOTAL_DIAGNOSTICS=%zu\n", totalDiags);
+
+        const rawrxd::refactor::SearchResult ws =
+            rc.workspaceSymbols("summarize", 32);
+        std::printf("WS_QUERY=summarize considered=%u ranked=%zu\n",
+                    ws.considered, ws.ranked.size());
+        for (const auto& loc : ws.ranked)
+            std::printf("WS_MATCH file=%s line=%u symbol=%s\n",
+                        loc.file.c_str(), loc.line, loc.symbol.c_str());
+
+        rc.close();
+        return 0;
+    }
 
     // The workspace tree must EXIST before any file is written. Writing into a
     // missing directory fails, and a probe that silently returns 2 looks like

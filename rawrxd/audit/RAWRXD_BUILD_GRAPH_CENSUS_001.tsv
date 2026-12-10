@@ -203,7 +203,7 @@ src/repo/CallGraph.cpp	src/repo	1	IMPLEMENT
 src/repo/IncludeGraph.cpp	src/repo	1	IMPLEMENT
 src/repo/SearchIndex.cpp	src/repo	1	IMPLEMENT
 src/repo/EmbeddingIndex.cpp	src/repo	1	IMPLEMENT
-src/build/BuildIntelligence.cpp	src/build	1	IMPLEMENT
+src/build/BuildIntelligence.cpp	src/build	0	ABSENT_ACTIVE_REF
 src/diagnostics/DiagnosticsEngine.cpp	src/diagnostics	1	IMPLEMENT
 src/core/swarm_decision_bridge.cpp	src/core	1	IMPLEMENT
 src/core/production_release.cpp	src/core	1	IMPLEMENT
@@ -873,7 +873,7 @@ src/deep2/deep2_end_to_end_bench.cpp	src/deep2	1	IMPLEMENT
 src/core/sdma/sdma_scheduler.cpp	src/core	1	IMPLEMENT
 src/core/sdma/sdma_ring_allocator.cpp	src/core	1	IMPLEMENT
 src/sovereign/spine/ExecutionSpine.cpp	src/sovereign	1	GRAPH_RESTORED_EMPTY
-src/sovereign/build/BuildStateGraph.cpp	src/sovereign	1	GRAPH_RESTORED_EMPTY
+src/sovereign/build/BuildStateGraph.cpp	src/sovereign	0	ABSENT_ACTIVE_REF
 src/sovereign/ide/SovereignIDEIntegration.cpp	src/sovereign	1	GRAPH_RESTORED_EMPTY
 src/sovereign/terminal/TerminalOwnership.cpp	src/sovereign	1	GRAPH_RESTORED_EMPTY
 src/sovereign/bus/CapabilityBus.cpp	src/sovereign	1	GRAPH_RESTORED_EMPTY
@@ -929,6 +929,7 @@ src/sovereign/tests/SovereignTest_VAL038_E2E.cpp	src/sovereign	1	GRAPH_RESTORED_
 src/sovereign/tests/SovereignTest_Deep2_Batch.cpp	src/sovereign	1	GRAPH_RESTORED_EMPTY
 src/deep2/test_generate_one_token.cpp	src/deep2	1	IMPLEMENT
 src/deep2/test_generate_313_tokens.cpp	src/deep2	1	IMPLEMENT
+src/deep2/test_generate_313_tokens_cpu.cpp	src/deep2	1	IMPLEMENT
 src/deep2/test_q2k_single_tensor_oracle.cpp	src/deep2	1	IMPLEMENT
 tools/q2k_block_parity_probe.cpp	tools/q2k_block_parity_probe.cpp	1	IMPLEMENT
 tools/q2k_layout_discriminator.cpp	tools/q2k_layout_discriminator.cpp	1	IMPLEMENT
@@ -1131,6 +1132,7 @@ tools/deep2_dual_route_gate.cpp	tools/deep2_dual_route_gate.cpp	1	IMPLEMENT
 tools/gguf_head_type.cpp	tools/gguf_head_type.cpp	1	IMPLEMENT
 tools/q6k_lmhead_route_parity.cpp	tools/q6k_lmhead_route_parity.cpp	1	IMPLEMENT
 tools/q6k_lmhead_capture.cpp	tools/q6k_lmhead_capture.cpp	1	IMPLEMENT
+tools/q6k_lmhead_route_abc.cpp	tools/q6k_lmhead_route_abc.cpp	1	IMPLEMENT
 src/deep2/layer_harness.cpp	src/deep2	1	IMPLEMENT
 src/deep2/test_l10_ffn_inp_same_source.cpp	src/deep2	1	IMPLEMENT
 src/deep2/qwen35_attn_contract.cpp	src/deep2	1	IMPLEMENT
@@ -1252,13 +1254,10 @@ tests/b008_ci_integration.cpp	tests/b008_ci_integration.cpp	1	IMPLEMENT
 tests/b010/b010_weight_residency_profile.cpp	tests/b010	1	IMPLEMENT
 tests/b011_weight_residency_optimization.cpp	tests/b011_weight_residency_optimization.cpp	1	IMPLEMENT
 tests/b015/b015_residency_validation.cpp	tests/b015	1	IMPLEMENT
-tests/b015/b015_pool_microbench.cpp	tests/b015	1	IMPLEMENT
 tests/b015/b015_pool_direct_test.cpp	tests/b015	1	IMPLEMENT
 tests/b010_b011_fast_experiment.cpp	tests/b010_b011_fast_experiment.cpp	1	IMPLEMENT
 tests/b009/b009_batched_prefill_certification.cpp	tests/b009	1	IMPLEMENT
 tests/b009/b009a_fast_validation.cpp	tests/b009	1	IMPLEMENT
-tests/b009/b009_t128_certification.cpp	tests/b009	1	IMPLEMENT
-tests/b016/b016_gemm_efficiency_probe.cpp	tests/b016	1	IMPLEMENT
 tests/b009/b009_t128_instrumented.cpp	tests/b009	1	IMPLEMENT
 src/deep2/test_v_proj_parity.cpp	src/deep2	1	IMPLEMENT
 src/deep2/RealGGUFParity.cpp	src/deep2	1	IMPLEMENT

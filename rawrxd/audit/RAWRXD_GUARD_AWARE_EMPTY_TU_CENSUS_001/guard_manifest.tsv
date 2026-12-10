@@ -1,0 +1,5 @@
+GUARD_SITE	GUARD_MODE	HOLLOW_SOURCE_COUNT	HOLLOW_SOURCE_LIST
+address_resolver_native	REPORT	1	tools/address_resolver_native.cpp (graph-restoration stub)
+RawrXDScriptDAPAdapter	STRICT	1	F:/~dev/rawrxd/src/script/debug/minimal_dap_server.cpp (graph-restoration stub)
+pmc_profiler	REPORT	1	src/profiling/pmc_profiler.cpp (graph-restoration stub)
+flame_graph_profiler	REPORT	1	src/profiling/flame_graph.cpp (graph-restoration stub)

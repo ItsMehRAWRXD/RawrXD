@@ -1,0 +1,154 @@
+GATE=DEEP2_313_TOKEN_REGRESSION
+MODEL=G:\~dev\rawrxd\gemma3-1b-Q2_K.gguf
+CACHE_STATE=default
+[INIT] Deep2Engine::initialize hiddenDim=0 vocabSize=0 numLayers=0 numHeads=0 maxSeqLen=4096 numThreads=16
+[INIT] threadPool created numThreads=16
+[INIT] remote64 authority linked observe=0 control=0
+[QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
+[QuantKernelRegistry] Registered 14 GEMV kernels, 14 dequant kernels
+[INIT] KVCache+tokenizer+sampler created
+[INIT] Deep2Engine::initialize SUCCESS
+PASS=initialize
+VK_PHYS ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 type=2 discrete=1 compute=1 localGB=31.86
+VK_PHYS_DEDUP ordinal=1 name=Microsoft Direct3D12 (AMD Radeon AI PRO R9700) vendor=0x1002 device=0x7551 reason=FALLBACK_DEDUP
+VK_PHYS ordinal=1 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E type=2 discrete=1 compute=1 localGB=15.98
+VK_PHYS_DEDUP ordinal=3 name=Microsoft Direct3D12 (AMD Radeon RX 7800 XT) vendor=0x1002 device=0x747E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=2 name=AMD Radeon(TM) Graphics vendor=0x1002 device=0x164E type=1 discrete=0 compute=1 localGB=31.56
+VK_PHYS_DEDUP ordinal=5 name=Microsoft Direct3D12 (AMD Radeon(TM) Graphics) vendor=0x1002 device=0x164E reason=FALLBACK_DEDUP
+VK_PHYS ordinal=3 name=Microsoft Direct3D12 (Microsoft Basic Render Driver) vendor=0x1414 device=0x008C type=4 discrete=0 compute=1 localGB=47.08
+DEEP2_GPU_CANDIDATE rank=0 ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551 discrete=1 localGB=31.86
+DEEP2_GPU_CANDIDATE rank=1 ordinal=1 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E discrete=1 localGB=15.98
+[CLEANUP_STAGE] enter
+[CLEANUP_STAGE] ResetSpecKvMirror
+[CLEANUP_STAGE] ResetSpecKvMirror.done
+[CLEANUP_STAGE] ResetHotLane.done
+[CLEANUP_STAGE] ReclaimAllResidents.done
+[CLEANUP_STAGE] clearWeightCache.done
+[CLEANUP_STAGE] scratch.done
+[CLEANUP_STAGE] vkDestroyDevice.done
+[CLEANUP_STAGE] exit
+[SHADER_PATH] ops=F:\~dev\rawrxd\src\deep2\shaders\deep2_ops.spv q=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv.spv qb=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv q4r=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv q8r=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv am=F:\~dev\rawrxd\src\deep2\shaders\deep2_argmax.spv so=F:\~dev\rawrxd\src\deep2\shaders\deep2_spec_ops.spv sa=F:\~dev\rawrxd\src\deep2\shaders\deep2_spec_attn.spv ac=F:\~dev\rawrxd\src\deep2\shaders\deep2_spec_accept.spv
+[PIPELINE_CREATE] ops=1 q=1 qb=1 q4r=1 q8r=1
+[SCRATCH_RESERVE_OK] attention bytes=134217728
+BATCH9_VK_DEVICE ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 vram=34208743424 compute_pipeline=1 qgemv_pipeline=1 batch4row=1 batch8row=1 calibrated=1
+DEEP2_GPU_SELECT slot=0 ordinal=0 name=AMD Radeon AI PRO R9700 vendor=0x1002 device=0x7551
+[CLEANUP_STAGE] enter
+[CLEANUP_STAGE] ResetSpecKvMirror
+[CLEANUP_STAGE] ResetSpecKvMirror.done
+[CLEANUP_STAGE] ResetHotLane.done
+[CLEANUP_STAGE] ReclaimAllResidents.done
+[CLEANUP_STAGE] clearWeightCache.done
+[CLEANUP_STAGE] scratch.done
+[CLEANUP_STAGE] vkDestroyDevice.done
+[CLEANUP_STAGE] exit
+[SHADER_PATH] ops=F:\~dev\rawrxd\src\deep2\shaders\deep2_ops.spv q=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv.spv qb=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv q4r=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv q8r=F:\~dev\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv am=F:\~dev\rawrxd\src\deep2\shaders\deep2_argmax.spv so=F:\~dev\rawrxd\src\deep2\shaders\deep2_spec_ops.spv sa=F:\~dev\rawrxd\src\deep2\shaders\deep2_spec_attn.spv ac=F:\~dev\rawrxd\src\deep2\shaders\deep2_spec_accept.spv
+[PIPELINE_CREATE] ops=1 q=1 qb=1 q4r=1 q8r=1
+[SCRATCH_RESERVE_OK] attention bytes=134217728
+BATCH9_VK_DEVICE ordinal=1 name=AMD Radeon RX 7800 XT vendor=0x1002 vram=17163091968 compute_pipeline=1 qgemv_pipeline=1 batch4row=1 batch8row=1 calibrated=1
+DEEP2_GPU_SELECT slot=1 ordinal=1 name=AMD Radeon RX 7800 XT vendor=0x1002 device=0x747E
+BATCH9_VULKAN_INIT=DEVICE_BACKED devices=2 plan_active=0
+EXPERT_CACHE_INIT slot=0 budgetBytes=8552185856
+EXPERT_CACHE_INIT slot=1 budgetBytes=4290772992
+B5_PEER_HANDOFF_PROBE
+EXTERNAL_MEMORY_API_SUPPORTED=1
+EXTERNAL_SEMAPHORE_API_SUPPORTED=1
+DIRECT_CROSS_PHYSICAL_DEVICE_IMPORT=UNPROVEN
+PHYSICAL_DEVICE_GROUP_COUNT=7
+SAME_DEVICE_GROUP=0
+SUBSET_ALLOCATION=0
+PEER_MEMORY_FEATURES=(device-group-bind-time)
+PEER_HANDOFF_SUPPORTED=0
+B5_HOST_IMPORT_PROBE_001
+GPU0_EXTERNAL_MEMORY_HOST=1
+GPU1_EXTERNAL_MEMORY_HOST=1
+GPU0_MIN_HOST_ALIGNMENT=4096
+GPU1_MIN_HOST_ALIGNMENT=4096
+COMMON_ALIGNMENT=4096
+B5_HOST_IMPORT_PROBE_001=PASS
+B5_SHARED_HOST_IMPORT_001
+HOST_ALLOC_PTR=0000025FAA237000
+HOST_ALLOC_BYTES=4096
+COMMON_ALIGNMENT=4096
+HOST_ALLOC_ALIGNED=1
+GPU0_HOST_POINTER_QUERY_RESULT=0
+GPU0_MEMORY_TYPE_BITS=0xAAAA
+GPU0_IMPORT_MEMORY_RESULT=0
+GPU0_BIND_RESULT=0
+GPU1_HOST_POINTER_QUERY_RESULT=0
+GPU1_MEMORY_TYPE_BITS=0xAAAA
+GPU1_IMPORT_MEMORY_RESULT=0
+GPU1_BIND_RESULT=0
+SAME_HOST_POINTER_GPU0=1
+SAME_HOST_POINTER_GPU1=1
+SAME_HOST_PAYLOAD_IMPORTABLE_BOTH=1
+CPU_PAYLOAD_READS=1
+CPU_PAYLOAD_WRITES=1
+B5_SHARED_HOST_IMPORT_001=PASS
+VULKAN=ENABLED
+[GGUFLoader] GCD=256 rejected: would exceed file size (trialStart=15785472, maxOffset=683281408, fileSize=699066720)
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_k.weight shape=[1152,256] type=2 bytes=165888
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_k_norm.weight shape=[256] type=0 bytes=1024
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_norm.weight shape=[1152] type=0 bytes=4608
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_output.weight shape=[1024,1152] type=11 bytes=506880
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_q.weight shape=[1152,1024] type=2 bytes=663552
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_q_norm.weight shape=[256] type=0 bytes=1024
+[Deep2Engine] MLA_TENSOR name=blk.0.attn_v.weight shape=[1152,256] type=6 bytes=202752
+[Deep2Engine] MLA_METADATA arch=gemma3 layout=unknown numHeads=4 kvLoraRank=0 qLoraRank=0 qkNopeHeadDim=0 qkRopeHeadDim=0 vHeadDim=256 keyLength=256 valueLength=256 geometryValidated=0
+[Deep2Engine] ROPE_ARCH=gemma3 ROPE_THETA_GLOBAL=1000000.0 ROPE_THETA_LOCAL=10000.0 SLIDING_WINDOW=512 SLIDING_WINDOW_PATTERN=6
+[ROPE_LAYOUT_SELECTION] arch=gemma3 resolved=NORMAL_ADJACENT_PAIR expected_for_arch=NORMAL_ADJACENT_PAIR neox=0 theta=1e+06 override=(none)
+[CONTEXT_CONTRACT] MODEL_MAX_CONTEXT=32768 REQUESTED_RUNTIME_CONTEXT=4096 EFFECTIVE_RUNTIME_CONTEXT=4096 SOURCE=caller_cap_below_model_ceiling
+[CONTEXT_CONTRACT] OPERATIONAL_CAP_BELOW_MODEL_CEILING effective=4096 model=32768 ratio=0.1250
+[QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
+[QuantKernelRegistry] Registered 14 GEMV kernels, 14 dequant kernels
+[Deep2Engine] admission OK arch=gemma3 family=GENERIC_TRANSFORMER moe=0 mla=0 recurrent=0 slidingWindow=1 quant=Q8_0(type 8) tensors=340
+[ALLOC] allocateBuffers H=1152 V=262144 I=6912
+[ALLOC] qDim=1024 kvDim=256 numHeads=4 headDim=256 numKVHeads=1
+[ALLOC] all buffers allocated OK
+[Deep2Engine] GGUF mapped: arch=gemma3 shards=1 tensors=340 layers=26 hidden=1152 heads=4 kv_heads=1 vocab=262144
+ARCH=gemma3
+HIDDEN=1152
+LAYERS=26
+HEADS=4
+KV_HEADS=1
+HEAD_DIM=256
+GQA_GROUP=4
+FFN_DIM=6912
+ROPE_THETA=1e+06
+ROPE_SCALING=1
+ROPE_DIM=256
+ROPE_NEOX=0
+RMS_EPS=1e-06
+Q_BIAS=absent
+K_BIAS=absent
+V_BIAS=absent
+TIE_EMBED=1
+PASS=loadModel
+[TOKENIZE] text='Hello' -> 5 tokens
+PASS=tokenize count=5
+[FWD_ALL] seqLen=1 numLayers=26 isMoE=0 useMLA=0 vulkan=1/1
+[DualRowStrict] DUAL_ROW_HOST_LANE_REFUSED strict=1 residentFirst=0 forceLayerSplit=0 devices=2 isMoE=0 useMLA=0 reason=no_gpu_resident_lane_available
+[PREFILL] forwardTokenAllLayers FAILED at prefill token 0 stage=dual_row_host_lane_refused route=0
+FAIL=generate_zero_tokens
+[CLEANUP_STAGE] ~Deep2Engine enter
+[CLEANUP_STAGE] ~Deep2Engine unloadModel done
+[CLEANUP_STAGE] ~Deep2Engine expert transport released
+[CLEANUP_STAGE] enter
+[CLEANUP_STAGE] ResetSpecKvMirror
+[CLEANUP_STAGE] ResetSpecKvMirror.done
+[CLEANUP_STAGE] ResetHotLane.done
+[CLEANUP_STAGE] ReclaimAllResidents.done
+[CLEANUP_STAGE] clearWeightCache.done
+[CLEANUP_STAGE] scratch.done
+[CLEANUP_STAGE] vkDestroyDevice.done
+[CLEANUP_STAGE] exit
+[CLEANUP_STAGE] ~VulkanCompute body done
+[CLEANUP_STAGE] enter
+[CLEANUP_STAGE] ResetSpecKvMirror
+[CLEANUP_STAGE] ResetSpecKvMirror.done
+[CLEANUP_STAGE] ResetHotLane.done
+[CLEANUP_STAGE] ReclaimAllResidents.done
+[CLEANUP_STAGE] clearWeightCache.done
+[CLEANUP_STAGE] scratch.done
+[CLEANUP_STAGE] vkDestroyDevice.done
+[CLEANUP_STAGE] exit
+[CLEANUP_STAGE] ~VulkanCompute body done

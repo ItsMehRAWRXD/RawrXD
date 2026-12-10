@@ -383,29 +383,57 @@ int main(int argc, char** argv) {
     } else {
     std::FILE* vf = std::fopen(vecPath, "rb");
         if (!vf) { std::printf("VERDICT=FAIL cannot open %s\n", vecPath); return 1; }
-        std::vector<char> line(1 << 16);
-        bool sawHeader = false;
-        while (std::fgets(line.data(), (int)line.size(), vf)) {
-            std::string s(line.data());
-            if (!sawHeader) {
-                if (s.rfind("VEC=LAYER_-1_FINAL_NORM", 0) == 0) sawHeader = true;
-                continue;
+        // Parse the tail as a FLAT numeric stream.
+        //
+        // An earlier revision walked this line-by-line with an inner comma
+        // cursor and recovered 1446 of the 1536 values -- a second,
+        // independent parser of a text format, disagreeing with the capture
+        // tool that wrote it. Normalising the separators and strtod-ing in a
+        // loop removes the per-line state machine entirely.
+        {
+            std::fseek(vf, 0, SEEK_END);
+            const long long fsz = _ftelli64(vf);
+            std::fseek(vf, 0, SEEK_SET);
+            std::string all;
+            all.resize((size_t)(fsz > 0 ? fsz : 0));
+            const size_t got = fsz > 0 ? std::fread(&all[0], 1, all.size(), vf) : 0;
+            all.resize(got);
+            std::fclose(vf);
+
+            const std::string kTag = "VEC=LAYER_-1_FINAL_NORM";
+            const size_t at = all.find(kTag);
+            if (at == std::string::npos) {
+                std::printf("VERDICT=FAIL no FINAL_NORM record in %s\n", vecPath);
+                return 1;
             }
-            if (s.find_first_not_of(" \t\r\n") == std::string::npos) break;
-            size_t pos = 0;
-            while (pos < s.size()) {
-                size_t c = s.find(',', pos);
-                if (c == std::string::npos) c = s.size();
-                const std::string tok = s.substr(pos, c - pos);
-                if (!tok.empty() && tok.find_first_not_of("+-0123456789.eE") != std::string::npos) {
-                    if (tok.rfind("STEP=",0)!=0) break;
-                    pos = c + 1; continue;
+            const size_t lineEnd = all.find('\n', at);
+            long long declared = 0;
+            {
+                const size_t np = all.find(" N=", at);
+                if (np != std::string::npos && np < all.size()) {
+                    declared = std::atoll(all.c_str() + np + 3);
                 }
-                x.push_back(tok.empty() ? 0.0 : std::strtod(tok.c_str(), nullptr));
-                pos = c + 1;
-                if (c >= s.size()) break;
             }
-            if (x.size() >= cols) break;
+            if (declared <= 0) {
+                std::printf("VERDICT=FAIL FINAL_NORM record has no N=\n");
+                return 1;
+            }
+
+            std::string tail = (lineEnd == std::string::npos)
+                                   ? std::string()
+                                   : all.substr(lineEnd);
+            for (char& ch : tail) {
+                if (ch == ',' || ch == '\n' || ch == '\r') ch = ' ';
+            }
+            const char* p = tail.c_str();
+            const char* e = p + tail.size();
+            while (p < e && x.size() < (size_t)declared) {
+                char* q = nullptr;
+                const double v = std::strtod(p, &q);
+                if (q == p) { ++p; continue; }
+                x.push_back(v);
+                p = q;
+            }
         }
 std::fclose(vf);
     }

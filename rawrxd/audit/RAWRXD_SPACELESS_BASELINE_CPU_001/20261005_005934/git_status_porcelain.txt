@@ -1,0 +1,35 @@
+D  CMakeCache.txt
+D  _build_out.txt
+D  _rawr_dump_cpu_only_receipt.txt
+D  _rawr_dump_receipt.txt
+D  _s6_out.txt
+ M rawrxd/3rdparty/quickjs
+A  rawrxd/audit/RAWRXD_RAWR_DUMP_CPU_ONLY_AUTHORITY_001/RECEIPT.md
+ M rawrxd/cmake/guard_aware_empty_tu_census.cmake
+ M rawrxd/cmake/nqb_ctest.cmake
+ M rawrxd/src/deep2/Deep2Engine.cpp
+ M rawrxd/tools/q6k_lmhead_capture.cpp
+ M rawrxd/tools/q6k_lmhead_route_parity.cpp
+ M rawrxd/tools/run_certification.ps1
+?? _audit_ide_report.md
+?? cpu_inference_engine_autofix.cpp
+?? fbst_gguf.txt
+?? fbst_nqb.txt
+?? neonsiege_events.txt
+?? rawrxd/audit/RAWRXD_GUARD_AWARE_EMPTY_TU_CENSUS_001/PHASE2_CERTIFY_001.md
+?? rawrxd/audit/RAWRXD_GUARD_AWARE_EMPTY_TU_CENSUS_001/guard_manifest.tsv
+?? rawrxd/audit/RAWRXD_GUARD_AWARE_EMPTY_TU_CENSUS_001/phase2/PHASE2_RECEIPT.txt
+?? rawrxd/audit/RAWRXD_GUARD_AWARE_EMPTY_TU_CENSUS_001/textual_leak_declarations.tsv
+?? rawrxd/audit/RAWRXD_NQB_PRODUCTION_REOPEN_001/ADDENDUM_TEST_REACHABILITY_AND_CAPACITY.md
+?? rawrxd/audit/RAWRXD_SUPERSEDED_ARTIFACT_LEDGER_001/SUPERSEDED_ARTIFACTS.txt
+?? rawrxd/cmake/Decoda.cmake
+?? rawrxd/include/decoda/decoda.hpp
+?? rawrxd/include/decoda/decoda_c_api.h
+?? rawrxd/include/decoda/deep2_bridge.hpp
+?? rawrxd/src/decoda/SwarmV25_NonLinear_Quant.asm
+?? rawrxd/src/decoda/decoda.cpp
+?? rawrxd/src/decoda/decoda_c_api.cpp
+?? rawrxd/src/decoda/deep2_bridge.cpp
+?? rawrxd/tests/decoda/decoda_deep2_bridge_test.cpp
+?? rawrxd/tests/decoda/decoda_selftest.cpp
+?? rawrxd/tools/guard_aware_empty_tu_certify.ps1

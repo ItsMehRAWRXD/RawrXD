@@ -409,19 +409,43 @@ SubsystemResult SubsystemRegistry::handleInject(const SubsystemParams& params) {
     return SubsystemResult::ok("Inject: Process injection executed");
 }
 
+// RAWRXD_SECURITY_FALSE_GREEN_001
+//
+// These three handlers reported success for effects that do not exist.
+//
+//     handleUACBypass -> UACBypassMode() -> ok("UAC: Bypass sequence executed")
+//     handlePersist   -> PersistenceMode() -> ok("Persist: Registry persistence installed")
+//     handleSideload  -> SideloadMode()    -> ok("Sideload: ... demonstration complete")
+//
+// The Mode shims are `void` and contain only comments; UACBypassMode's own text
+// reads "ELEVATION REQUIRED -- this is a security feature placeholder". The
+// RawrXD-Crypto export that crypto_loader.h probes with GetProcAddress is
+// absent, and the crypto target does not build by default. So:
+//
+//     IMPLEMENTATION_STATE = ABSENT
+//     DISPATCH_STATE       = PRESENT
+//     RESULT_STATE         = FALSE_SUCCESS
+//
+// A control plane that answers "executed" for a privileged action that did not
+// happen is worse than one that is silent: an agent, a log reader, or a
+// certification all treat the answer as evidence. That is the same failure this
+// project has been removing everywhere else -- a gate reporting success because
+// nothing checked whether the thing being reported occurred.
+//
+// These now fail closed. Deliberately: the fix is to STOP LYING, not to make
+// the bypass real. Nothing here implements, enables, or advertises a privilege
+// escalation or a persistence mechanism. Reinstating ok() requires a real,
+// separately reviewed implementation -- not this shim.
 SubsystemResult SubsystemRegistry::handleUACBypass(const SubsystemParams& /*params*/) {
-    UACBypassMode();
-    return SubsystemResult::ok("UAC: Bypass sequence executed");
+    return SubsystemResult::error("UAC bypass: unsupported, not implemented");
 }
 
 SubsystemResult SubsystemRegistry::handlePersist(const SubsystemParams& /*params*/) {
-    PersistenceMode();
-    return SubsystemResult::ok("Persist: Registry persistence installed");
+    return SubsystemResult::error("Persistence: unsupported, not implemented");
 }
 
 SubsystemResult SubsystemRegistry::handleSideload(const SubsystemParams& /*params*/) {
-    SideloadMode();
-    return SubsystemResult::ok("Sideload: DLL search-order demonstration complete");
+    return SubsystemResult::error("Sideload demonstration: unsupported, not implemented");
 }
 
 SubsystemResult SubsystemRegistry::handleAVScan(const SubsystemParams& /*params*/) {

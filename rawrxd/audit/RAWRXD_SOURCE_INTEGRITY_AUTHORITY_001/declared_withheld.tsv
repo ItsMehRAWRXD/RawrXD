@@ -203,7 +203,6 @@ src/win32app/Win32IDE_LanguagePlugin.cpp
 src/win32app/Win32IDE_ResourceGenerator.cpp
 src/memory/UnifiedMemoryPool.cpp
 src/sovereign/spine/ExecutionSpine.cpp
-src/sovereign/build/BuildStateGraph.cpp
 src/sovereign/ide/SovereignIDEIntegration.cpp
 src/sovereign/terminal/TerminalOwnership.cpp
 src/sovereign/bus/CapabilityBus.cpp

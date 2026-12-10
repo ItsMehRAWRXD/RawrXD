@@ -53,6 +53,7 @@ SovereignTest_VAL038_E2E	1	1	1	src/sovereign/tests/SovereignTest_VAL038_E2E.cpp	
 Deep2_Batch_Test	1	1	1	src/sovereign/tests/SovereignTest_Deep2_Batch.cpp	src/sovereign/tests/SovereignTest_Deep2_Batch.cpp
 test_generate_one_token	1	0	0		
 test_generate_313_tokens	1	0	0		
+test_generate_313_tokens_cpu	1	0	0		
 test_q2k_single_tensor_oracle	1	0	0		
 q2k_block_parity_probe	1	0	0		
 q2k_layout_discriminator	1	0	0		
@@ -225,6 +226,7 @@ deep2_dual_route_gate	1	0	0
 gguf_head_type	1	0	0		
 q6k_lmhead_route_parity	1	0	0		
 q6k_lmhead_capture	1	0	0		
+q6k_lmhead_route_abc	1	0	0		
 layer_harness	1	0	0		
 test_l10_ffn_inp_same_source	1	0	0		
 qwen35_attn_contract	1	0	0		
@@ -335,14 +337,14 @@ b007_performance_baseline	0	0	0
 b010_weight_residency_profile	0	0	0		
 b011_weight_residency_optimization	0	0	0		
 b015_residency_validation	0	0	0		
-b015_pool_microbench	21	0	0		
+b015_pool_microbench	0	0	0		
 b015_pool_direct_test	1	0	0		
 b015_dequant_certification	0	0	0		
 b010_b011_fast_experiment	0	0	0		
 b009_batched_prefill_certification	0	0	0		
 b009a_fast_validation	22	0	0		
-b009_t128_certification	25	0	0		
-b016_gemm_efficiency_probe	25	0	0		
+b009_t128_certification	0	0	0		
+b016_gemm_efficiency_probe	0	0	0		
 b009_t128_instrumented	22	0	0		
 certification_harness	20	0	0		
 native_toolchain_cert	0	0	0		

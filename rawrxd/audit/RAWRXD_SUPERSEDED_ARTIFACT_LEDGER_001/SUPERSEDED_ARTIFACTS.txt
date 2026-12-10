@@ -1,0 +1,23 @@
+# RAWRXD_SUPERSEDED_ARTIFACT_LEDGER_001
+#
+# Append-only ledger of EXTERNAL artifacts (patches, drops, proposals) that were
+# offered against this tree and were measured to be already superseded by work
+# that is present. An artifact listed here is NOT deleted: it is retained so the
+# audit can show what was considered and why it was refused. Its status is
+# APPLY_ALLOWED=0, which means a later lane discovering the same file must not
+# "fix" the current implementation backwards to match it.
+#
+# Format:  <ARTIFACT>|<KEY>=<VALUE>|<KEY>=<VALUE>|...
+#
+# SUPERSEDED      = the worktree already contains the change, in a form that is
+#                   equal-or-stronger on the measured axis named in REASON.
+# SUPERSEDED_BY   = where the current authority lives, so a reader does not have
+#                   to diff the patch against the tree to find out.
+# APPLY_ALLOWED=0 = applying this artifact is a REGRESSION, not a fix. Applying
+#                   it would restore semantics that were deliberately revised.
+#
+# Nothing is ever removed from this file. Reinstating an artifact requires a
+# measurement showing the current authority is wrong, recorded as a new entry.
+
+ARTIFACT=RAWRXD_LMHEAD_Q6K_RELEASE_PARITY_001.patch|STATUS=SUPERSEDED|APPLY_ALLOWED=0|SUPERSEDED_BY=rawrxd/src/deep2/Deep2Engine.cpp:4639,4941,5225; rawrxd/src/deep2/Deep2Engine_GpuMoEMLA.cpp:82|MEASURED=git apply --check FAILS on BOTH hunks; context already present|MEASURED_2=patch proposes env DEEP2_LMHEAD_Q6K_UNCERTIFIED; worktree has DEEP2_LMHEAD_Q6K_AB_ROUTE at Deep2Engine.cpp:4664|ORIGIN=C:\Users\Garrett\Downloads\RAWRXD_LMHEAD_Q6K_RELEASE_PARITY_001.patch|SHA256=A93B34C87A0229688EA511CC39492EE202DE4DDFA8C10CD663334D79A338C12D
+ARTIFACT=RAWRXD_LMHEAD_Q6K_RELEASE_PARITY_001.patch|REASON=worktree holds improved A/B semantics plus a consolidated LM-head authority; the artifact proposes the pre-improvement revision|REASON_DETAIL=the patch name asserts a CONCLUSION ("the GPU route is uncertified") that has not been measured; the worktree name asserts only what is true ("route A/B control"), documented in-source at Deep2Engine.cpp:4655-4663|REJECT_WOULD_RESTORE=allowUncertifiedLmHeadQ6kRoute() and the duplicated const bool isLmHead at two scopes|REINSTATE_ONLY_IF=RAWRXD_Q6K_LMHEAD_ROUTE_PARITY_001 measures the GPU Q6_K route against the F64 oracle

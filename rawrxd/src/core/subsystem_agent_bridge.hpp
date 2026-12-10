@@ -144,9 +144,15 @@ inline int SubsystemAgentBridge::enumerateCapabilities(SubsystemCapability* out,
         { SubsystemId::Compile,               false, false, true  },
         { SubsystemId::Encrypt,               false, false, false },
         { SubsystemId::Inject,                true,  false, false },  // needs pid/pname
-        { SubsystemId::UACBypass,             false, false, false },  // triggers elevation
-        { SubsystemId::Persist,               false, false, false },  // writes registry
-        { SubsystemId::Sideload,              false, false, false },
+        // RAWRXD_SECURITY_FALSE_GREEN_001 -- these descriptions are capability
+        // ADVERTISEMENTS, so they are part of the defect, not commentary on it.
+        // "triggers elevation" and "writes registry" describe effects that no
+        // implementation performs: both handlers now fail closed, and the Mode
+        // shims they called are comment-only. An agent selecting a capability
+        // from this table must not be told it elevates or writes the registry.
+        { SubsystemId::UACBypass,             false, false, false },  // unsupported: not implemented
+        { SubsystemId::Persist,               false, false, false },  // unsupported: not implemented
+        { SubsystemId::Sideload,              false, false, false },  // unsupported: not implemented
         { SubsystemId::AVScan,                false, false, true  },  // self-scan default
         { SubsystemId::Entropy,               false, false, true  },  // self-scan default
         { SubsystemId::StubGen,               true,  false, false },  // needs input file

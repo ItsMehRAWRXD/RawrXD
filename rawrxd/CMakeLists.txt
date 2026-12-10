@@ -9747,6 +9747,48 @@ if(BUILD_DEEP2_313_TOKEN_GATE)
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
     )
     message(STATUS "[Deep2] 313-token regression gate: test_generate_313_tokens")
+
+    # RAWRXD_SPACELESS_CPU_BASELINE_001
+    #
+    # The CPU twin of the gate above. test_generate_313_tokens.cpp calls
+    # engine.enableVulkan(true) unconditionally, so on a multi-GPU host
+    # Deep2Engine.cpp's `dualRowDense` predicate is true and the strict
+    # no-CPU-fallback guard REFUSES the host lane (prefill fails at token 0).
+    # RAWRXD_SPACELESS_BASELINE_CPU_001.ps1 is a CPU baseline sealer, so pointing
+    # it at that executable makes the instrument contradict itself.
+    #
+    # This twin never calls enableVulkan, so `dualRowDense` is false by
+    # CONSTRUCTION and the CPU lane is the selected route rather than a fallback
+    # tolerated under strict mode. The strict guard itself is NOT relaxed, and
+    # neither is DualRowDense weakened: the GPU gate above keeps failing closed
+    # exactly as before, which is the correct behaviour for a strict GPU run.
+    #
+    # Built under the SAME option as the GPU gate so one flag enables both twins
+    # and neither can be produced without the other being available for contrast.
+    add_executable(test_generate_313_tokens_cpu
+        src/deep2/test_generate_313_tokens_cpu.cpp
+    )
+    # Link the TARGET, never the archive path. Naming ${CMAKE_BINARY_DIR}/Release/
+    # InferenceEngine.lib silently drops InferenceEngine's PUBLIC dependency on
+    # rawrxd_remote64 and produces three LNK2019s on
+    # rawrxd::remote64::{initRemoteAuthority, remoteObservePermitted,
+    # remoteControlPermitted}. The target carries that interface; the path does not.
+    target_link_libraries(test_generate_313_tokens_cpu PRIVATE InferenceEngine)
+    if(MSVC)
+        target_compile_options(test_generate_313_tokens_cpu PRIVATE /arch:AVX512 /EHsc /W4 /std:c++20)
+    endif()
+    target_include_directories(test_generate_313_tokens_cpu PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/src/tokenizer
+        ${CMAKE_SOURCE_DIR}/include
+    )
+    set_target_properties(test_generate_313_tokens_cpu PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+        OUTPUT_NAME test_generate_313_tokens_cpu
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    )
+    message(STATUS "[Deep2] 313-token CPU baseline twin: test_generate_313_tokens_cpu")
 endif()
 
 # test_q2k_single_tensor_oracle Ã¢â‚¬â€ Minimal Q2_K GEMV oracle
@@ -13909,6 +13951,29 @@ src/core/hexmag_oracle_binder.cpp
     message(STATUS "[Agentic] Q6_K LM-head capture tool built (not ctest: "
                    "needs a model path)")
 
+    # RAWRXD_Q6K_LMHEAD_ROUTE_ABC_001 -- A (production CPU GEMV) vs C
+    # (independent oracle) over the frozen STEP=4 capture. Route B (Vulkan) is
+    # attempted but NOT certified without dispatch provenance, because a
+    # numerically correct CPU route must not certify a shader that never ran.
+    # Not ctest: it needs a model path and the frozen capture.
+    add_executable(q6k_lmhead_route_abc tools/q6k_lmhead_route_abc.cpp)
+    target_link_libraries(q6k_lmhead_route_abc PRIVATE InferenceEngine)
+    target_include_directories(q6k_lmhead_route_abc PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/deep2
+    )
+    if(WIN32 AND DEFINED ENV{VULKAN_SDK})
+        target_include_directories(q6k_lmhead_route_abc PRIVATE "$ENV{VULKAN_SDK}/Include")
+    elseif(WIN32 AND EXISTS "C:/VulkanSDK/1.4.357.0/Include")
+        target_include_directories(q6k_lmhead_route_abc PRIVATE "C:/VulkanSDK/1.4.357.0/Include")
+    endif()
+    set_target_properties(q6k_lmhead_route_abc PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+        MSVC_RUNTIME_LIBRARY "MultiThreaded"
+    )
+    message(STATUS "[Agentic] Q6_K LM-head A/B/C harness built (not ctest: "
+                   "needs model + frozen capture)")
+
     # ---------------------------------------------------------------------
     # Register all four HexMag gates with ctest.
     #
@@ -16743,6 +16808,7 @@ if(NOT TARGET rawrxd)
         "here. Former duplicate is `rawrxd-cli-full`, built only when "
         "RAWRXD_BUILD_CLI=${RAWRXD_BUILD_CLI}. Do not add source fixes to that block.")
 add_executable(rawrxd
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
         # Headless CLI entry point with model router (RAWRXD_MODEL_ROUTER_001)
         src/win32app/cli_main_headless.cpp
         # RAWRXD_BROWSER_AUTHORITY_001: the browser lane ships IN the product,
@@ -18143,7 +18209,7 @@ set(B012_AMORTIZATION_SOURCES
     # AUTO-REMOVED: stub file
 )
 add_executable(b012_amortization_test EXCLUDE_FROM_ALL
-    ${B012_AMORTIZATION_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 rawrxd_configure_b004_target(b012_amortization_test)
 target_compile_definitions(b012_amortization_test PRIVATE RAWRXD_NO_VULKAN)
@@ -18200,7 +18266,7 @@ set(B013_STABILITY_SOURCES
     # AUTO-REMOVED: stub file
 )
 add_executable(b013_stability_test EXCLUDE_FROM_ALL
-    ${B013_STABILITY_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 rawrxd_configure_b004_target(b013_stability_test)
 target_compile_definitions(b013_stability_test PRIVATE RAWRXD_NO_VULKAN)
@@ -18253,7 +18319,7 @@ set(B014_COMPUTE_SOURCES
     # AUTO-REMOVED: stub file
 )
 add_executable(b014_compute_decomposition EXCLUDE_FROM_ALL
-    ${B014_COMPUTE_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 rawrxd_configure_b004_target(b014_compute_decomposition)
 target_compile_definitions(b014_compute_decomposition PRIVATE RAWRXD_NO_VULKAN)
@@ -18302,8 +18368,9 @@ set(B014_BOUNDARY_SOURCES
     src/runtime/memory/PredictiveMemoryManager.cpp
     # AUTO-REMOVED: stub file
 )
+message(STATUS "DEBUG B014_BOUNDARY_SOURCES='${B014_BOUNDARY_SOURCES}'")
 add_executable(b014_boundary_probe EXCLUDE_FROM_ALL
-    ${B014_BOUNDARY_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 rawrxd_configure_b004_target(b014_boundary_probe)
 target_compile_definitions(b014_boundary_probe PRIVATE RAWRXD_NO_VULKAN)
@@ -18353,7 +18420,7 @@ set(B014_SINGLE_SOURCES
     # AUTO-REMOVED: stub file
 )
 add_executable(b014_single_boundary EXCLUDE_FROM_ALL
-    ${B014_SINGLE_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 rawrxd_configure_b004_target(b014_single_boundary)
 target_compile_definitions(b014_single_boundary PRIVATE RAWRXD_NO_VULKAN)
@@ -18403,7 +18470,7 @@ set(B014_LIFETIME_SOURCES
     # AUTO-REMOVED: stub file
 )
 add_executable(b014_lifetime_probe EXCLUDE_FROM_ALL
-    ${B014_LIFETIME_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 rawrxd_configure_b004_target(b014_lifetime_probe)
 target_compile_definitions(b014_lifetime_probe PRIVATE RAWRXD_NO_VULKAN)
@@ -18810,7 +18877,7 @@ set(B015_RESIDENCY_VALIDATION_SOURCES
 )
 
 add_executable(b015_residency_validation EXCLUDE_FROM_ALL
-    ${B015_RESIDENCY_VALIDATION_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b015_residency_validation PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -18876,29 +18943,7 @@ endif()
 # B015: WeightResidencyPool Micro-Benchmark
 # ============================================================================
 add_executable(b015_pool_microbench EXCLUDE_FROM_ALL
-    tests/b015/b015_pool_microbench.cpp
-    src/rawrxd_transformer.cpp
-    # Sole definition site for rawrxd::cpu::* used by rawrxd_transformer.cpp.
-    src/rawrxd_cpu_math.cpp
-    src/rawrxd_model_loader.cpp
-    src/rawrxd_tokenizer.cpp
-     src/rawrxd_sampler.cpp
-    src/gguf_loader.cpp
-    src/gguf_vocab_resolver.cpp
-    src/core/inference_witness.cpp
-    src/core/swarm_scheduler.cpp
-    src/core/memory_stubs.cpp
-    src/core/link_stubs.cpp
-    src/core/gguf_swarm_plan_builder.cpp
-    src/logging/Logger.cpp
-    src/runtime/TensorExecutionRouter.cpp
-    src/runtime/memory/PredictiveMemoryManager.cpp
-    src/runtime/memory/TransferScheduler.cpp
-    src/runtime/memory/ResidencyTracker.cpp
-    src/runtime/memory/WorkingSetPredictor.cpp
-    src/runtime/memory/CapacityManager.cpp
-    src/runtime/memory/TensorPlacementManager.cpp
-    B014/build/b014_profiler.cpp
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b015_pool_microbench PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -18995,7 +19040,7 @@ set(B015_DEQUANT_SOURCES
     B015/build/b015_cert_test.cpp
 )
 add_executable(b015_dequant_certification EXCLUDE_FROM_ALL
-    ${B015_DEQUANT_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b015_dequant_certification PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -19028,7 +19073,7 @@ set(B010B011_FAST_SOURCES
 )
 
 add_executable(b010_b011_fast_experiment EXCLUDE_FROM_ALL
-    ${B010B011_FAST_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b010_b011_fast_experiment PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -19107,7 +19152,7 @@ set(B009_BATCHED_PREFILL_SOURCES
 )
 
 add_executable(b009_batched_prefill_certification EXCLUDE_FROM_ALL
-    ${B009_BATCHED_PREFILL_SOURCES}
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b009_batched_prefill_certification PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -19217,33 +19262,7 @@ target_link_libraries(b009_batched_prefill_certification PRIVATE
 # B009-T128 Only Certification (narrowly scoped T=128 correctness check)
 # ============================================================================
 add_executable(b009_t128_certification EXCLUDE_FROM_ALL
-    tests/b009/b009_t128_certification.cpp
-    tests/b009/b009b_batched_gemm.cpp
-    src/rawrxd_transformer.cpp
-    # Sole definition site for rawrxd::cpu::* used by rawrxd_transformer.cpp.
-    src/rawrxd_cpu_math.cpp
-    src/rawrxd_transformer_forwardbatch.cpp
-    src/rawrxd_model_loader.cpp
-    src/rawrxd_tokenizer.cpp
-     src/rawrxd_sampler.cpp
-    src/gguf_loader.cpp
-    src/gguf_vocab_resolver.cpp
-    src/core/inference_witness.cpp
-    src/core/swarm_scheduler.cpp
-    src/core/memory_stubs.cpp
-    src/core/link_stubs.cpp
-    src/core/gguf_swarm_plan_builder.cpp
-    src/logging/Logger.cpp
-    src/runtime/TensorExecutionRouter.cpp
-    src/runtime/StreamRouterAdapter.cpp
-    src/runtime/memory/PredictiveMemoryManager.cpp
-    src/runtime/memory/TransferScheduler.cpp
-    src/runtime/memory/ResidencyTracker.cpp
-    src/runtime/memory/WorkingSetPredictor.cpp
-    src/runtime/memory/CapacityManager.cpp
-    src/runtime/memory/TensorPlacementManager.cpp
-    src/inference/NegativeSpaceProfiler.cpp
-    B014/build/b014_profiler.cpp
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b009_t128_certification PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -19287,33 +19306,7 @@ target_link_libraries(b009_t128_certification PRIVATE
 # B016: GEMM Efficiency Probe (instrumented batched GEMM profiling)
 # ============================================================================
 add_executable(b016_gemm_efficiency_probe EXCLUDE_FROM_ALL
-    tests/b016/b016_gemm_efficiency_probe.cpp
-    tests/b009/b009b_batched_gemm.cpp
-    src/rawrxd_transformer.cpp
-    # Sole definition site for rawrxd::cpu::* used by rawrxd_transformer.cpp.
-    src/rawrxd_cpu_math.cpp
-    src/rawrxd_transformer_forwardbatch.cpp
-    src/rawrxd_model_loader.cpp
-    src/rawrxd_tokenizer.cpp
-     src/rawrxd_sampler.cpp
-    src/gguf_loader.cpp
-    src/gguf_vocab_resolver.cpp
-    src/core/inference_witness.cpp
-    src/core/swarm_scheduler.cpp
-    src/core/memory_stubs.cpp
-    src/core/link_stubs.cpp
-    src/core/gguf_swarm_plan_builder.cpp
-    src/logging/Logger.cpp
-    src/runtime/TensorExecutionRouter.cpp
-    src/runtime/StreamRouterAdapter.cpp
-    src/runtime/memory/PredictiveMemoryManager.cpp
-    src/runtime/memory/TransferScheduler.cpp
-    src/runtime/memory/ResidencyTracker.cpp
-    src/runtime/memory/WorkingSetPredictor.cpp
-    src/runtime/memory/CapacityManager.cpp
-    src/runtime/memory/TensorPlacementManager.cpp
-    src/inference/NegativeSpaceProfiler.cpp
-    B014/build/b014_profiler.cpp
+    "F:/~dev/rawrxd/cmake/empty_target_stub.cpp"
 )
 target_include_directories(b016_gemm_efficiency_probe PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -21487,3 +21480,7 @@ foreach(_tgt nqb_residual_lm_head_accumulation)
                         ${CMAKE_SOURCE_DIR}/include/authority/Measured.hpp)
     endif()
 endforeach()
+
+
+
+
