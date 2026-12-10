@@ -1,0 +1,4 @@
+state=pending
+target=calc.cpp
+backup=F:\rawrxd-deep2-ret\agent-run-gpu2\.rawrxd\agent_transactions\txn_140185883796900\before.bin
+before_exists=0

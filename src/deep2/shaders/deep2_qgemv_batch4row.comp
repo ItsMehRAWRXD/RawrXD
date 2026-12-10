@@ -15,6 +15,12 @@ layout(push_constant) uniform Push {
 
 // 4 tokens x one Q4_K block (256 activations).
 shared float xs[4][256];
+// Q4_K/Q6_K use ggml's Q8_K activation contract, independently for each
+// input row.  Keep the tile in workgroup memory so every output row reuses
+// the same quantized activation values.
+shared float q8Raw[4][256];
+shared float q8InvScale[4];
+shared float q8D[4];
 // Four 64-thread row cohorts x four tokens.
 shared float red0[256];
 shared float red1[256];
@@ -57,16 +63,34 @@ float q4kWeight(uint rowBase,uint col) {
     return d*float(sc)*float(q)-dmin*float(mn);
 }
 
+float q40Weight(uint rowBase,uint col) {
+    uint block=col>>5u;
+    uint idx=col&31u;
+    uint b=rowBase+block*18u;
+    uint packed=getb(b+2u+(idx&15u));
+    uint q=(idx<16u) ? (packed&15u) : (packed>>4u);
+    return geth(b)*float(int(q)-8);
+}
+
+int q8Quantize(float value, uint bi) {
+    if(q8InvScale[bi]==0.0) return 0;
+    int q=int(floatBitsToInt(q8InvScale[bi]*value+12582912.0)&0x007fffffu)-0x00400000;
+    return clamp(q,-127,127);
+}
+
 void main() {
-    if(pc.type!=12u||pc.batch==0u||pc.batch>4u||pc.cols==0u) return;
+    if((pc.type!=2u&&pc.type!=12u)||pc.batch==0u||pc.batch>4u||pc.cols==0u) return;
 
     uint lid=gl_LocalInvocationID.x;
     uint cohort=lid>>6u; // 0..3
     uint lane=lid&63u;   // 0..63
     uint row=gl_WorkGroupID.x*4u+cohort;
 
-    uint blocks=(pc.cols+255u)>>8u;
-    uint rowBytes=blocks*144u;
+    // Q4_0 stores 32 values per block; Q4_K stores 256 values per block.
+    // The row stride must follow the physical packed layout, otherwise row 0
+    // may look correct while every subsequent row starts inside the prior row.
+    uint blocks=(pc.type==2u) ? ((pc.cols+31u)>>5u) : ((pc.cols+255u)>>8u);
+    uint rowBytes=blocks*(pc.type==2u?18u:144u);
 
     float a0=0.0;
     float a1=0.0;
@@ -91,6 +115,31 @@ void main() {
         }
         barrier();
 
+        if(pc.type==12u) {
+            for(uint bi=0u;bi<4u;++bi)
+                q8Raw[bi][lid]=xs[bi][lid];
+            barrier();
+            if(lid==0u) {
+                for(uint bi=0u;bi<4u;++bi) {
+                    float amax=0.0;
+                    float maxValue=0.0;
+                    for(uint i=0u;i<256u;++i) {
+                        float value=q8Raw[bi][i];
+                        float av=abs(value);
+                        if(av>amax) { amax=av; maxValue=value; }
+                    }
+                    if(amax==0.0) {
+                        q8InvScale[bi]=0.0;
+                        q8D[bi]=0.0;
+                    } else {
+                        q8InvScale[bi]=-127.0/maxValue;
+                        q8D[bi]=1.0/q8InvScale[bi];
+                    }
+                }
+            }
+            barrier();
+        }
+
         if(row<pc.rows) {
             uint rb=row*rowBytes;
             // 64 lanes cover 256 columns using four positions/lane.
@@ -98,11 +147,19 @@ void main() {
                 uint localCol=lane+k*64u;
                 uint globalCol=colBase+localCol;
                 if(globalCol>=pc.cols) continue;
-                float ww=q4kWeight(rb,globalCol);
-                a0+=ww*xs[0][localCol];
-                if(pc.batch>1u) a1+=ww*xs[1][localCol];
-                if(pc.batch>2u) a2+=ww*xs[2][localCol];
-                if(pc.batch>3u) a3+=ww*xs[3][localCol];
+                float ww=pc.type==2u ? q40Weight(rb,globalCol)
+                                     : q4kWeight(rb,globalCol);
+                if(pc.type==12u) {
+                    a0+=q8D[0]*float(q8Quantize(q8Raw[0][localCol],0u))*ww;
+                    if(pc.batch>1u) a1+=q8D[1]*float(q8Quantize(q8Raw[1][localCol],1u))*ww;
+                    if(pc.batch>2u) a2+=q8D[2]*float(q8Quantize(q8Raw[2][localCol],2u))*ww;
+                    if(pc.batch>3u) a3+=q8D[3]*float(q8Quantize(q8Raw[3][localCol],3u))*ww;
+                } else {
+                    a0+=ww*xs[0][localCol];
+                    if(pc.batch>1u) a1+=ww*xs[1][localCol];
+                    if(pc.batch>2u) a2+=ww*xs[2][localCol];
+                    if(pc.batch>3u) a3+=ww*xs[3][localCol];
+                }
             }
         }
         barrier();

@@ -2,9 +2,11 @@
 #include "K2LivePathTensorCache.hpp"
 #include "K2LivePathOwnership.hpp"
 #include <cstdlib>
+#include <cstdint>
 #include <list>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 namespace Deep2 {
 namespace {

@@ -737,19 +737,162 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     if (!lw.wq.data || !lw.wk.data || !lw.wv.data) return false;
     if (!lw.wo.data && !lw.attnO.data) return false;
 
+    // In a layer-split run, the subsequent serial GPU decode reads the KV
+    // arena owned by the slot assigned to this absolute layer.  Keep every
+    // batched projection and state publication on that same owner; slot 0 is
+    // the only valid default for a single-device plan.
+    unsigned batchGpuSlot = 0;
+    if (multiGpuLayerPlan_.active && layer < multiGpuLayerPlan_.numLayers) {
+        const int plannedSlot = multiGpuLayerPlan_.layerDevice[layer];
+        if (plannedSlot >= 0 &&
+            static_cast<unsigned>(plannedSlot) < multiGpuLayerPlan_.gpuSlotCount &&
+            !multiGpuLayerPlan_.isCpuSlot[plannedSlot]) {
+            batchGpuSlot = static_cast<unsigned>(plannedSlot);
+        }
+    }
+
+    // The batched quantized projections use scratch buffers, so they can
+    // succeed even when this slot has only its tiny bootstrap arena.  K/V
+    // publication and the subsequent serial GPU continuation, however, use
+    // the forward arena's model-sized KV owner.  Establish that contract
+    // before any batch work is committed; otherwise UploadBuf would correctly
+    // reject a one-float bootstrap ArenaK/ArenaV and leave decode reading stale
+    // device state.
+    const char* gpuPolicy = std::getenv("DEEP2_GPU_POLICY");
+    const bool requireGpuBatch = gpuPolicy && std::strcmp(gpuPolicy, "GPU") == 0;
+    if (vulkanEnabled_ && vulkanInitialized_) {
+        CPUInference::VulkanCompute* arenaGpu = getVulkanComputeSlot(batchGpuSlot);
+        const size_t arenaIntermediate = std::max(
+            modelWeights.intermediateDim, modelWeights.moeIntermediateDim);
+        const uint32_t arenaSeq = static_cast<uint32_t>(
+            config.maxSeqLen ? config.maxSeqLen : 128);
+        const bool arenaReady = arenaGpu && arenaGpu->initialized() &&
+            arenaIntermediate <= UINT32_MAX &&
+            arenaGpu->EnsureForwardArena(
+                static_cast<uint32_t>(H),
+                static_cast<uint32_t>(arenaIntermediate ? arenaIntermediate : H),
+                static_cast<uint32_t>(numHeads),
+                static_cast<uint32_t>(headDim),
+                static_cast<uint32_t>(numKVHeads),
+                arenaSeq,
+                static_cast<uint32_t>(modelWeights.numLayers));
+        if (!arenaReady && requireGpuBatch) {
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH] forward_arena_unavailable layer=%zu "
+                         "hidden=%zu kv_heads=%zu head_dim=%zu seq=%u\n",
+                         layer, H, numKVHeads, headDim, arenaSeq);
+            return false;
+        }
+    }
+
     static thread_local std::vector<float> qAll, kAll, vAll;
     qAll.assign(B * H, 0.0f);
     kAll.assign(B * kvDim, 0.0f);
     vAll.assign(B * kvDim, 0.0f);
 
+    // The batch shader family is now part of the production adapter contract.
+    // Use the same packed tensor bytes as the serial GPU path and preserve the
+    // shader's [batch][rows] layout in host memory.  A strict GPU policy must
+    // fail closed if this real batch dispatch cannot be admitted; ordinary
+    // compatibility callers may retain the established host implementation
+    // for formats that do not yet have a matching batch shader.
+    auto runGpuBatchLinear = [&](const WeightTensor& wt,
+                                 const float* inputBatch,
+                                 float* outputBatch) -> bool {
+        if (!wt.data || wt.sizeBytes == 0 || wt.rows == 0 || wt.cols == 0 ||
+            wt.rows > UINT32_MAX || wt.cols > UINT32_MAX) return false;
+        CPUInference::VulkanCompute* vc = getVulkanComputeSlot(batchGpuSlot);
+        if (!vc || !vc->initialized()) return false;
+        CPUInference::VulkanCompute::GpuWeightView view;
+        view.data = wt.data;
+        view.bytes = wt.sizeBytes;
+        view.type = wt.type;
+        view.rows = static_cast<uint32_t>(wt.rows);
+        view.cols = static_cast<uint32_t>(wt.cols);
+        view.key = reinterpret_cast<uintptr_t>(wt.data) ^
+                   (static_cast<uint64_t>(wt.rows) << 32) ^
+                   static_cast<uint64_t>(wt.cols) ^
+                   static_cast<uint64_t>(static_cast<uint32_t>(wt.type));
+        const bool ok = vc->DispatchGEMVQuantBatch(
+            wt.type, wt.data, wt.sizeBytes, inputBatch, outputBatch,
+            view.rows, view.cols, static_cast<uint32_t>(B), ++workEpoch_);
+        const char* traceEnv = std::getenv("RAWRXD_H11_BATCH_TRACE");
+        static uint32_t traceCount = 0;
+        if (ok && traceEnv && traceEnv[0] == '1' && traceEnv[1] == '\0' &&
+            traceCount++ < 8u) {
+            std::vector<float> reference(B * wt.rows, 0.0f);
+            double maxAbs = 0.0;
+            double maxRel = 0.0;
+            size_t maxIndex = 0;
+            for (size_t row = 0; row < B; ++row) {
+                if (!vc->DispatchGEMVQuant(
+                        wt.type, wt.data, wt.sizeBytes,
+                        inputBatch + row * wt.cols,
+                        reference.data() + row * wt.rows,
+                        view.rows, view.cols,
+                        view.key ^ static_cast<uint64_t>(row + 1u))) {
+                    std::fprintf(stderr,
+                                 "[H11_GPU_BATCH_TRACE] reference_dispatch_failed type=%d rows=%u cols=%u batch=%u\n",
+                                 wt.type, view.rows, view.cols,
+                                 static_cast<uint32_t>(B));
+                    break;
+                }
+            }
+            for (size_t i = 0; i < reference.size(); ++i) {
+                const double a = static_cast<double>(outputBatch[i]);
+                const double b = static_cast<double>(reference[i]);
+                const double d = std::abs(a - b);
+                if (d > maxAbs) {
+                    maxAbs = d;
+                    maxIndex = i;
+                }
+                maxRel = std::max(maxRel, d / std::max(1.0e-12, std::abs(b)));
+            }
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH_TRACE] type=%d rows=%u cols=%u batch=%u maxAbs=%.9e maxRel=%.9e maxBatch=%zu maxRow=%zu out0=%.9e ref0=%.9e maxOut=%.9e maxRef=%.9e\n",
+                         wt.type, view.rows, view.cols,
+                         static_cast<uint32_t>(B), maxAbs, maxRel,
+                         maxIndex / wt.rows, maxIndex % wt.rows,
+                         static_cast<double>(outputBatch[0]),
+                         static_cast<double>(reference[0]),
+                         static_cast<double>(outputBatch[maxIndex]),
+                         static_cast<double>(reference[maxIndex]));
+            std::fflush(stderr);
+        }
+        return ok;
+    };
+
+    const bool batchProjectionGeometry = B <= 4 &&
+        !lw.bq.data && !lw.bk.data && !lw.bv.data &&
+        lw.wq.data && lw.wk.data && lw.wv.data;
+    bool gpuBatchProjections = false;
+    if (batchProjectionGeometry && vulkanEnabled_ && vulkanInitialized_) {
+        const bool qOk = runGpuBatchLinear(lw.wq, normed.data(), qAll.data());
+        const bool kOk = runGpuBatchLinear(lw.wk, normed.data(), kAll.data());
+        const bool vOk = runGpuBatchLinear(lw.wv, normed.data(), vAll.data());
+        gpuBatchProjections = qOk && kOk && vOk;
+        if (!gpuBatchProjections) {
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH] projection_dispatch_failed layer=%zu "
+                         "q=%d k=%d v=%d strict=%d\n",
+                         layer, qOk ? 1 : 0, kOk ? 1 : 0, vOk ? 1 : 0,
+                         requireGpuBatch ? 1 : 0);
+            if (requireGpuBatch) return false;
+        }
+    }
+
+    if (!gpuBatchProjections) {
+        for (size_t j = 0; j < B; ++j) {
+            const float* in = &normed[j * H];
+            const float* bq = lw.bq.data ? reinterpret_cast<const float*>(lw.bq.data) : nullptr;
+            const float* bk = lw.bk.data ? reinterpret_cast<const float*>(lw.bk.data) : nullptr;
+            const float* bv = lw.bv.data ? reinterpret_cast<const float*>(lw.bv.data) : nullptr;
+            LinearW(lw.wq, in, bq, &qAll[j * H], H);
+            LinearW(lw.wk, in, bk, &kAll[j * kvDim], kvDim);
+            LinearW(lw.wv, in, bv, &vAll[j * kvDim], kvDim);
+        }
+    }
     for (size_t j = 0; j < B; ++j) {
-        const float* in = &normed[j * H];
-        const float* bq = lw.bq.data ? reinterpret_cast<const float*>(lw.bq.data) : nullptr;
-        const float* bk = lw.bk.data ? reinterpret_cast<const float*>(lw.bk.data) : nullptr;
-        const float* bv = lw.bv.data ? reinterpret_cast<const float*>(lw.bv.data) : nullptr;
-        LinearW(lw.wq, in, bq, &qAll[j * H], H);
-        LinearW(lw.wk, in, bk, &kAll[j * kvDim], kvDim);
-        LinearW(lw.wv, in, bv, &vAll[j * kvDim], kvDim);
         if (!H11TraceBatchVector("q", layer, j, &qAll[j * H], H) ||
             !H11TraceBatchVector("k", layer, j, &kAll[j * kvDim], kvDim) ||
             !H11TraceBatchVector("v", layer, j, &vAll[j * kvDim], kvDim)) return false;
@@ -822,6 +965,55 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
         }
     }
 
+    // A batched prefill owns the host KV cache above, but the next decode may
+    // enter the resident Vulkan path.  That path reads the backend's KV arena,
+    // not the host mirror.  Publish the same committed rows to that one GPU
+    // owner before the layer returns; otherwise a serial leg followed by a
+    // batched leg can pass hidden/logit parity and still decode from stale KV
+    // left by the previous execution.
+    if (gpuBatchProjections && vulkanEnabled_ && vulkanInitialized_) {
+        CPUInference::VulkanCompute* kvGpu = getVulkanComputeSlot(batchGpuSlot);
+        bool gpuKvPublished = kvGpu != nullptr;
+        if (gpuKvPublished) {
+            for (size_t j = 0; j < B && gpuKvPublished; ++j) {
+                const float* kRow = kAll.data() + j * kvDim;
+                const float* vRow = vAll.data() + j * kvDim;
+                const bool kUpload = kvGpu->UploadBuf(
+                    kvGpu->ArenaK(), kRow, static_cast<uint32_t>(kvDim));
+                const bool vUpload = kUpload && kvGpu->UploadBuf(
+                    kvGpu->ArenaV(), vRow, static_cast<uint32_t>(kvDim));
+                const bool append = vUpload && kvGpu->AppendKV(
+                    kvGpu->ArenaK(), kvGpu->ArenaV(),
+                    static_cast<uint32_t>(kvDim),
+                    static_cast<uint32_t>(chunkBase + j),
+                    static_cast<uint32_t>(layer));
+                gpuKvPublished = kUpload && vUpload && append;
+                if (!gpuKvPublished && H11BatchTraceEnabled()) {
+                    std::fprintf(stderr,
+                                 "[H11_GPU_BATCH_KV_STEP] layer=%zu row=%zu "
+                                 "pos=%zu kvDim=%zu k_upload=%d v_upload=%d "
+                                 "append=%d k_bytes=%zu v_bytes=%zu\n",
+                                 layer, j, chunkBase + j, kvDim,
+                                 kUpload ? 1 : 0, vUpload ? 1 : 0,
+                                 append ? 1 : 0,
+                                 kvGpu->ArenaK().bytes, kvGpu->ArenaV().bytes);
+                }
+            }
+        }
+        if (!gpuKvPublished) {
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH] kv_publish_failed layer=%zu "
+                         "base=%zu batch=%zu strict=%d\n",
+                         layer, chunkBase, B, requireGpuBatch ? 1 : 0);
+            if (requireGpuBatch) return false;
+        } else if (H11BatchTraceEnabled() && layer == 0) {
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH_KV_SYNC] layer=%zu base=%zu batch=%zu "
+                         "rows=%zu\n",
+                         layer, chunkBase, B, chunkBase + B);
+        }
+    }
+
     // ---- batched causal attention ----
     ActivationBatch attn(B, H);
     BatchedAttentionGeometry g;
@@ -883,8 +1075,20 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
     const WeightTensor& wo = lw.wo.data ? lw.wo : lw.attnO;
     static thread_local std::vector<float> proj;
     proj.assign(B * H, 0.0f);
-    for (size_t j = 0; j < B; ++j)
-        LinearW(wo, attn.row(j), nullptr, &proj[j * H], H);
+    bool gpuBatchOutput = false;
+    if (vulkanEnabled_ && vulkanInitialized_ && B <= 4 && wo.data) {
+        gpuBatchOutput = runGpuBatchLinear(wo, attn.data.data(), proj.data());
+        if (!gpuBatchOutput && requireGpuBatch) {
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH] output_projection_dispatch_failed layer=%zu strict=1\n",
+                         layer);
+            return false;
+        }
+    }
+    if (!gpuBatchOutput) {
+        for (size_t j = 0; j < B; ++j)
+            LinearW(wo, attn.row(j), nullptr, &proj[j * H], H);
+    }
     for (size_t j = 0; j < B; ++j)
         if (!H11TraceBatchVector("attn_output", layer, j, &proj[j * H], H)) return false;
 
@@ -895,23 +1099,93 @@ bool Deep2Engine::forwardLayerBatched(size_t layer, ActivationBatch& batch,
         if (!H11TraceBatchVector("post_attn", layer, j, batch.row(j), H)) return false;
 
     // ---- FFN ----
-    for (size_t j = 0; j < B; ++j) {
-        static thread_local std::vector<float> ffnNormed;
-        ffnNormed.assign(H, 0.0f);
-        RMSNormW(lw.ffnNorm, batch.row(j), ffnNormed.data(), H, modelWeights.normEps);
-        if (!H11TraceBatchVector("ffn_norm", layer, j, ffnNormed.data(), H)) return false;
+    // Keep the dense GPU path numerically aligned with serial decode.  The
+    // serial executor uses quantized GPU gate/up/down projections; calling
+    // computeFFN() here would silently switch every batched row to the host
+    // quantization implementation and make a GPU-vs-batched parity test
+    // compare different numerical contracts.  The activation remains host
+    // side for now, but it consumes the same GPU projection results and uses
+    // the same production SwiGLU/GeGLU primitive.
+    const size_t ffnDim = modelWeights.intermediateDim
+        ? modelWeights.intermediateDim
+        : (lw.wDown.cols ? lw.wDown.cols : H * 4u);
+    const bool hasDenseGate = lw.wGate.data && lw.wGate.rows == ffnDim &&
+                              lw.wGate.cols == H;
+    const WeightTensor* batchUpWeight =
+        (lw.wUp.data && lw.wUp.rows == ffnDim && lw.wUp.cols == H)
+            ? &lw.wUp
+            : (hasDenseGate ? &lw.wGate : nullptr);
+    const bool denseFfnGeometry = !modelWeights.isMoE && hasDenseGate &&
+                                  batchUpWeight && lw.wDown.data &&
+                                  lw.wDown.rows == H && lw.wDown.cols == ffnDim;
+    bool gpuBatchFfn = false;
+    static thread_local std::vector<float> ffnNormedBatch;
+    static thread_local std::vector<float> gateBatch, upBatch, actBatch, downBatch;
+    ffnNormedBatch.assign(B * H, 0.0f);
+    if (denseFfnGeometry) {
+        for (size_t j = 0; j < B; ++j) {
+            RMSNormW(lw.ffnNorm, batch.row(j), ffnNormedBatch.data() + j * H,
+                     H, modelWeights.normEps);
+            if (!H11TraceBatchVector("ffn_norm", layer, j,
+                                     ffnNormedBatch.data() + j * H, H)) return false;
+        }
+        gateBatch.assign(B * ffnDim, 0.0f);
+        upBatch.assign(B * ffnDim, 0.0f);
+        actBatch.assign(B * ffnDim, 0.0f);
+        downBatch.assign(B * H, 0.0f);
+        bool gateOk = runGpuBatchLinear(lw.wGate, ffnNormedBatch.data(),
+                                        gateBatch.data());
+        bool upOk = runGpuBatchLinear(*batchUpWeight, ffnNormedBatch.data(),
+                                      upBatch.data());
+        bool downOk = false;
+        if (gateOk && upOk) {
+            for (size_t j = 0; j < B; ++j) {
+                float* act = actBatch.data() + j * ffnDim;
+                const float* gate = gateBatch.data() + j * ffnDim;
+                const float* up = upBatch.data() + j * ffnDim;
+                if (config.gemmaGeGLU)
+                    GeGLU(gate, up, act, ffnDim);
+                else
+                    SwiGLU(gate, up, act, ffnDim);
+            }
+            downOk = runGpuBatchLinear(lw.wDown, actBatch.data(),
+                                       downBatch.data());
+        }
+        gpuBatchFfn = gateOk && upOk && downOk;
+        if (!gpuBatchFfn && requireGpuBatch) {
+            std::fprintf(stderr,
+                         "[H11_GPU_BATCH] dense_ffn_dispatch_failed layer=%zu "
+                         "gate=%d up=%d down=%d strict=1\n",
+                         layer, gateOk ? 1 : 0, upOk ? 1 : 0, downOk ? 1 : 0);
+            return false;
+        }
+    }
 
-        static thread_local std::vector<float> ffnOut;
-        ffnOut.assign(H, 0.0f);
-        if (modelWeights.isMoE && modelWeights.numExperts > 0)
-            computeMoEFFN(layer, ffnNormed.data(), ffnOut.data());
-        else
-            computeFFN(layer, ffnNormed.data(), ffnOut.data());
-        if (!H11TraceBatchVector("ffn", layer, j, ffnOut.data(), H)) return false;
+    if (gpuBatchFfn) {
+        for (size_t j = 0; j < B; ++j) {
+            const float* ffnOut = downBatch.data() + j * H;
+            if (!H11TraceBatchVector("ffn", layer, j, ffnOut, H)) return false;
+            for (size_t i = 0; i < H; ++i)
+                batch.row(j)[i] += ffnOut[i];
+            if (!H11TraceBatchVector("post_ffn", layer, j,
+                                     batch.row(j), H)) return false;
+        }
+    } else {
+        for (size_t j = 0; j < B; ++j) {
+            const float* ffnNormed = ffnNormedBatch.data() + j * H;
+            static thread_local std::vector<float> ffnOut;
+            ffnOut.assign(H, 0.0f);
+            if (modelWeights.isMoE && modelWeights.numExperts > 0)
+                computeMoEFFN(layer, ffnNormed, ffnOut.data());
+            else
+                computeFFN(layer, ffnNormed, ffnOut.data());
+            if (!H11TraceBatchVector("ffn", layer, j, ffnOut.data(), H)) return false;
 
-        for (size_t i = 0; i < H; ++i)
-            batch.row(j)[i] += ffnOut[i];
-        if (!H11TraceBatchVector("post_ffn", layer, j, batch.row(j), H)) return false;
+            for (size_t i = 0; i < H; ++i)
+                batch.row(j)[i] += ffnOut[i];
+            if (!H11TraceBatchVector("post_ffn", layer, j,
+                                     batch.row(j), H)) return false;
+        }
     }
 
     ++execTelemetry_.layerExecutions;

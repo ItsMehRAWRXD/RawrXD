@@ -149,6 +149,8 @@ static void dequantizeQ6KBlock(const Q6_K_Block* block, float* out) {
 // K2TokenEmbedding
 // ============================================================================
 
+K2TokenEmbedding::K2TokenEmbedding() : K2TokenEmbedding(Config{}) {}
+
 K2TokenEmbedding::K2TokenEmbedding(const Config& config)
     : config_(config)
 {

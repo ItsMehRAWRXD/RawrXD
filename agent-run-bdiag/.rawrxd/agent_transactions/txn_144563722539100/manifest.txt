@@ -1,0 +1,4 @@
+state=pending
+target=calc.cpp
+backup=F:\rawrxd-deep2-ret\agent-run-bdiag\.rawrxd\agent_transactions\txn_144563722539100\before.bin
+before_exists=0

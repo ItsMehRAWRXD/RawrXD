@@ -191,6 +191,10 @@ void Deep2Engine::emitLiveDecodeWitnesses(FILE* f) {
 // ----------------------------------------------------------------------------
 bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, size_t seqLen)
 {
+#if !defined(_MSC_VER)
+    forwardLayer(layer, input, output, seqLen);
+    return true;
+#else
     EXCEPTION_POINTERS* exceptionInfo = nullptr;
     __try
     {
@@ -217,6 +221,7 @@ bool Deep2Engine::safeForwardLayer(size_t layer, float* input, float* output, si
         fflush(stderr);
         return false;
     }
+#endif
 }
 
 } // namespace Deep2

@@ -1,0 +1,4 @@
+{"type":"LEDGER_START","entry":0,"payload":{}}
+{"type":"TOOL_CALL","entry":1,"payload":{"step":1,"tool":"read_motd","target":"","observation_bytes":3327,"exit_code":0,"valid":true,"timestamp":1795699383382}}
+{"type":"RETRY","entry":2,"payload":{"attempt":0,"reason":"invalid_tool_format","can_continue":true,"timestamp":1795699393775}}
+{"type":"LEDGER_END","entry":3,"payload":{"total_entries":3}}

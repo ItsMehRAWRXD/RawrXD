@@ -337,7 +337,15 @@ public:
         const HostHardwareSnapshot& hw,
         const FitContextRequest& ctx,
         size_t requestedContext,
-        const Config& cfg = Config{});
+        const Config& cfg);
+
+    static ModelFitPlan Estimate(
+        const FitModelGeometry& model,
+        const HostHardwareSnapshot& hw,
+        const FitContextRequest& ctx,
+        size_t requestedContext) {
+        return Estimate(model, hw, ctx, requestedContext, Config{});
+    }
 };
 
 // ---------------------------------------------------------------------------

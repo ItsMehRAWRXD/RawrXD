@@ -1,0 +1,1 @@
+{"ts":"2026-11-26T14:00:46Z","session":"deep2-agent-9772-142442366757600","tool":"read_motd","target":"","risk":"ReadOnly","decision":"ALLOW","authorizer":"motd-only","detail":"","exit_code":0,"bytes":3327,"accepted":true}

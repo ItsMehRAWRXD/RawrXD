@@ -1,0 +1,4 @@
+{"ts_ns":1795702427198651000,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\OllamaModels\\Phi-3-mini-4k-instruct-q8_0.gguf"}
+{"ts_ns":1795702427198656000,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1795702427198839000,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=1107 ctx=0"}
+{"ts_ns":1795702460902768000,"seq":4,"request":1,"agent":0,"kind":"heartbeat","value":0,"message":"{\"request\":1,\"agent\":0,\"phase\":\"prefill\",\"generated\":0,\"prefill_tokens\":0,\"context\":128,\"rolling_tps\":0.000,\"decode_tps\":0.000,\"prefill_tps\":0.000,\"task_tps\":0.000,\"ttft_ms\":-1.000,\"prefill_ms\":33703.899,\"decode_ms\":0.000,\"task_ms\":33704.089,\"gpu_dispatches\":8448,\"cpu_fallbacks\":0,\"tool_calls\":0,\"failures\":0,\"stalled\":false,\"active\":true,\"slow\":false}"}

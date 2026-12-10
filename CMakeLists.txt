@@ -1624,6 +1624,33 @@ if(GLSLC_EXECUTABLE)
     add_custom_target(deep2_tiled4x_qgemv_shader
         DEPENDS "${_deep2_tiled4x_qgemv_output}")
 
+    # Multi-row quantized prefill uses dedicated batch shaders.  Keep every
+    # runtime-loaded artifact tied to its GLSL source; otherwise the executor
+    # reports the batch pipelines as unavailable and silently falls back to a
+    # different execution route even though the source implementation exists.
+    set(_deep2_batch_qgemv_outputs)
+    foreach(_deep2_batch_qgemv_name
+            deep2_qgemv_batch
+            deep2_qgemv_batch4row
+            deep2_qgemv_batch8row)
+        set(_deep2_batch_qgemv_source
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/${_deep2_batch_qgemv_name}.comp")
+        set(_deep2_batch_qgemv_output
+            "${CMAKE_SOURCE_DIR}/src/deep2/shaders/${_deep2_batch_qgemv_name}.spv")
+        add_custom_command(
+            OUTPUT "${_deep2_batch_qgemv_output}"
+            COMMAND ${GLSLC_EXECUTABLE} -O --target-env=vulkan1.2
+                "${_deep2_batch_qgemv_source}"
+                -o "${_deep2_batch_qgemv_output}"
+            DEPENDS "${_deep2_batch_qgemv_source}"
+            VERBATIM
+            COMMENT "Compiling Deep2 ${_deep2_batch_qgemv_name} shader")
+        list(APPEND _deep2_batch_qgemv_outputs
+            "${_deep2_batch_qgemv_output}")
+    endforeach()
+    add_custom_target(deep2_batch_qgemv_shaders
+        DEPENDS ${_deep2_batch_qgemv_outputs})
+
     # The fused MoE accumulator uses the checked-in spec-ops shader for its
     # scaled-add operation.  Keep this binary tied to the GLSL source just as
     # the resident GEMV shader is, otherwise a host-side fix can run against a
@@ -3699,6 +3726,9 @@ endforeach()
         add_dependencies(deep2_engine_lib deep2_resident_qgemv_shader)
         if(TARGET deep2_tiled4x_qgemv_shader)
             add_dependencies(deep2_engine_lib deep2_tiled4x_qgemv_shader)
+        endif()
+        if(TARGET deep2_batch_qgemv_shaders)
+            add_dependencies(deep2_engine_lib deep2_batch_qgemv_shaders)
         endif()
         add_dependencies(deep2_engine_lib deep2_spec_ops_shader)
         set_target_properties(deep2_engine_lib PROPERTIES
@@ -6438,6 +6468,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     target_include_directories(rawr-reap PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2)
     set_target_properties(rawr-reap PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
+
 
 # REAP calibration is a source-backed prerequisite for any physical export.
 # Keep it separate from the writer so calibration can be resumed and audited

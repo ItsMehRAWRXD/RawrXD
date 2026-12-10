@@ -83,7 +83,7 @@ void RefreshDeviceInfo(Deep2::VulkanCompute* impl, VulkanDeviceInfo& out) {
 // selection path reads it. MSVC uses _putenv_s; keep the portable form too.
 void SetDeviceHint(const std::string& value) {
     if (value.empty()) return;
-#if defined(_MSC_VER)
+#if defined(_WIN32)
     _putenv_s("RAWRXD_DEEP2_DEVICE", value.c_str());
 #else
     setenv("RAWRXD_DEEP2_DEVICE", value.c_str(), 1);
@@ -249,6 +249,45 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
         return false;
     }
     if (!backend_->DownloadVector(out, output, rows)) return false;
+
+    gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
+    gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
+    gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
+    return true;
+}
+
+bool VulkanCompute::DispatchGEMVQuantBatch(int ggmlType, const void* packed,
+                                           size_t bytes,
+                                           const float* inputBatch,
+                                           float* outputBatch,
+                                           uint32_t rows, uint32_t cols,
+                                           uint32_t batch, uint64_t epoch) {
+    if (backend_ == nullptr || packed == nullptr || inputBatch == nullptr ||
+        outputBatch == nullptr || rows == 0 || cols == 0 || batch == 0) {
+        return false;
+    }
+    if (!initialized_) {
+        if (!backend_->initialize()) return false;
+        initialized_ = true;
+        RefreshDeviceInfo(backend_.get(), device_info_);
+    }
+
+    Deep2::GpuWeightView view;
+    view.data = packed;
+    view.bytes = bytes;
+    view.type = ggmlType;
+    view.rows = rows;
+    view.cols = cols;
+    view.key = reinterpret_cast<uintptr_t>(packed) ^
+               (static_cast<uint64_t>(rows) << 32) ^
+               static_cast<uint64_t>(cols) ^
+               static_cast<uint64_t>(static_cast<uint32_t>(ggmlType));
+    if (!view.valid()) return false;
+
+    if (!backend_->RunWeightHostBatchQuant(view, inputBatch, outputBatch,
+                                           batch, epoch)) {
+        return false;
+    }
 
     gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
     gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());

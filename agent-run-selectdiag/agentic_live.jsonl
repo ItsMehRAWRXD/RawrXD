@@ -1,0 +1,3 @@
+{"ts_ns":1795704818889876000,"seq":1,"request":1,"agent":0,"kind":"model_load","value":0,"message":"F:\\OllamaModels\\n4-tiny-oracle.gguf"}
+{"ts_ns":1795704818889885000,"seq":2,"request":1,"agent":0,"kind":"tokenizer_check","value":0,"message":"PASS"}
+{"ts_ns":1795704818890563000,"seq":3,"request":1,"agent":0,"kind":"prefill_start","value":0,"message":"tokens=331 ctx=0"}

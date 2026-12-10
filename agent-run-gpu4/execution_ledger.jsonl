@@ -1,0 +1,6 @@
+{"type":"LEDGER_START","entry":0,"payload":{}}
+{"type":"TOOL_CALL","entry":1,"payload":{"step":1,"tool":"read_motd","target":"","observation_bytes":3327,"exit_code":0,"valid":true,"timestamp":1795701646016}}
+{"type":"RETRY","entry":2,"payload":{"attempt":0,"reason":"invalid_tool_format","can_continue":true,"timestamp":1795701656426}}
+{"type":"RETRY","entry":3,"payload":{"attempt":1,"reason":"invalid_tool_format","can_continue":false,"timestamp":1795701667156}}
+{"type":"RETRY","entry":4,"payload":{"attempt":2,"reason":"budget exhausted","can_continue":false,"timestamp":1795701667156}}
+{"type":"LEDGER_END","entry":5,"payload":{"total_entries":5}}

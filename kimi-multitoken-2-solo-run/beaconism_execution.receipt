@@ -1,0 +1,9 @@
+beaconism_schema=2
+execution_kind=reap_calibration
+identity_kind=metadata_structural
+checkpoint_generation=8b3df0f1033ff725
+tokens_observed=2
+layer_observations=120
+expert_observations=960
+structural_identity=beacon:v2:480f881184055714c630871cb19e305810c5524d79b47cafb0c3af0434f472e1
+payload_identity_hash_required=0

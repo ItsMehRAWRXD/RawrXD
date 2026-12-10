@@ -55,6 +55,25 @@ bool PinExpert(CPUInference::VulkanCompute* vc, unsigned stick, int gt,
     const uint64_t p3 = DualStickExpertPin(layer, expertId, 3);
     const uint32_t rI = (uint32_t)I, cH = (uint32_t)H, rH = (uint32_t)H,
                    cI = (uint32_t)I;
+
+    // A live bundle deliberately carries no host payload pointers.  Re-enter
+    // the pin cache by stable tensor identity on a bundle hit; routing a hit
+    // through EnsurePinnedPackedWeightType would reject the null payload and
+    // turn valid residency into a reload/failure path.
+    if (!acquireMiss) {
+        const bool ready =
+            vc->HasPinnedGemvWeight(p1, gb, (uint32_t)rI, (uint32_t)cH) &&
+            vc->HasPinnedGemvWeight(p2, ub, (uint32_t)rI, (uint32_t)cH) &&
+            vc->HasPinnedGemvWeight(p3, db, (uint32_t)rH, (uint32_t)cI);
+        if (!ready) return false;
+        return vc->TouchPinnedGemvWeight(p1, gb, (uint32_t)rI,
+                                         (uint32_t)cH) &&
+               vc->TouchPinnedGemvWeight(p2, ub, (uint32_t)rI,
+                                         (uint32_t)cH) &&
+               vc->TouchPinnedGemvWeight(p3, db, (uint32_t)rH,
+                                         (uint32_t)cI);
+    }
+
     VkBuffer w = nullptr;
     if (!vc->EnsurePinnedPackedWeightType(gt, g, gb, rI, cH, w, p1)) return false;
     if (!vc->EnsurePinnedPackedWeightType(ut, u, ub, rI, cH, w, p2)) return false;

@@ -1,0 +1,18 @@
+{
+  "schema": "RAWRXD_REAP_CALIBRATION_CHECKPOINT_001",
+  "model_path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00001-of-00013.gguf",
+  "model_sha256": "",
+  "config_hash": "2ffee5d6b780a5f6",
+  "num_layers": 61,
+  "num_experts": 384,
+  "top_k": 8,
+  "prompts": [
+    {
+      "prompt": "Respond with one token.",
+      "hash": "846c9f10574e7c47",
+      "completed_tokens": 60
+    }
+  ],
+  "total_tokens": 60,
+  "timestamp": 1795713338
+}
