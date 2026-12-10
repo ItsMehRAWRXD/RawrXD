@@ -2653,6 +2653,15 @@ endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
     add_library(rawrxd_gpu_compute STATIC
         src/deep2/vulkan_compute.cpp
+        # quant_dot_dispatch.cpp intentionally includes the device-level
+        # ::VulkanCompute contract from include/vulkan_compute.h.  The Deep2
+        # VulkanCompute above is a separate class in namespace Deep2, so the
+        # device-level implementation must be part of this library as well;
+        # otherwise consumers fail at link time with unresolved ::VulkanCompute symbols.
+        src/vulkan_compute.cpp
+        # Device-level GQA attention is split from the core wrapper and is
+        # required by QuantDot::AttnDecodeGqa consumers.
+        src/vulkan_compute_attn.cpp
         # G44 link fix: vulkan_compute.cpp calls QuantDot::WeightCacheRetention();
         # keep the policy definition in the same library so consumers do not need
         # executable-specific symbol injection.
