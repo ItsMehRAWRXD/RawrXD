@@ -186,6 +186,7 @@ int main(int argc, char** argv) {
     std::vector<uint32_t> ordinals;
     bool concurrent = false, list = false, batched = false;
     int64_t expect = -1;
+    int64_t maxBlocks = -1;  // -1 = unlimited; --max-blocks N limits execution to first N blocks
     uint64_t maxReport = 64;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -212,6 +213,7 @@ int main(int argc, char** argv) {
         }        else if (a == "--concurrent") concurrent = true;
         else if (a == "--list-devices") list = true;
         else if (a == "--expect-blocks") { const char* v = next(); if (v) expect = std::strtoll(v, nullptr, 10); }
+        else if (a == "--max-blocks") { const char* v = next(); if (v) maxBlocks = std::strtoll(v, nullptr, 10); }
         else if (a == "--max-report") { const char* v = next(); if (v) maxReport = std::strtoull(v, nullptr, 10); }
         else if (a == "--batched") batched = true;
         else { std::fprintf(stderr, "unknown arg %s\n", a.c_str()); return 2; }
@@ -224,7 +226,7 @@ int main(int argc, char** argv) {
         if (pkg.empty()) return 0;
     }
     if (pkg.empty() || ordinals.empty()) {
-        std::fprintf(stderr, "usage: --package P (--ordinal N | --luid HEX)... [--concurrent] [--expect-blocks N]\n");
+        std::fprintf(stderr, "usage: --package P (--ordinal N | --luid HEX)... [--concurrent] [--expect-blocks N] [--max-blocks N]\n");
         return 2;
     }
     PackageReader reader;
@@ -249,9 +251,14 @@ int main(int argc, char** argv) {
         }, err);
     if (!ok) { std::fprintf(stderr, "entropy view failed: %s\n", err.c_str()); return 3; }
     std::printf("CPU_REFERENCE decoded=%zu failed=%" PRIu64 "\n", blocks.size(), cpuFail);
-    bool pass = cpuFail == 0 && (expect < 0 || (uint64_t)expect == n || batched);
-    if (expect >= 0 && (uint64_t)expect != n && !batched)
-        std::printf("COUNT_MISMATCH expected=%" PRId64 " actual=%" PRIu64 "\n", expect, n);
+    if (maxBlocks >= 0 && blocks.size() > static_cast<size_t>(maxBlocks)) {
+        blocks.resize(static_cast<size_t>(maxBlocks));
+        std::printf("MAX_BLOCKS truncated decoded=%zu to %" PRId64 "\n", blocks.size(), maxBlocks);
+    }
+
+    bool pass = cpuFail == 0 && (expect < 0 || (uint64_t)expect == blocks.size());
+    if (expect >= 0 && (uint64_t)expect != blocks.size())
+        std::printf("COUNT_MISMATCH expected=%" PRId64 " actual=%zu\n", expect, blocks.size());
 
     std::vector<DevResult> results(ordinals.size());
     if (concurrent) {
