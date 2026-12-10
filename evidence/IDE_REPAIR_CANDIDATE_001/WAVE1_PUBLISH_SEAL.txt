@@ -29,9 +29,9 @@ MATURITY_CLASS=PLANNING_ESTIMATE_NOT_CERTIFICATION
 
 GIT_BRANCH=repair/ide-wave1-agent-tool-20261110
 WAVE1_PUBLISH_SHA=439980950099afa7a7b74d738196e3992a9ae4a9
-WAVE1_TIP_SHA=93f5a351205971b2be569b310158c39cb5f7a602
+WAVE1_TIP_SHA=80e00ccb48ef431fdfdf5761c5435e153a341f3e
 NOTE=WAVE1_PUBLISH_SHA is content commit (sources+BMP+agent receipts); tip includes seal-bind followups
 GIT_REMOTE=origin/repair/ide-wave1-agent-tool-20261110
 GIT_PUSH=PASS
 GIT_URL=https://github.com/ItsMehRAWRXD/RawrXD/commit/439980950099afa7a7b74d738196e3992a9ae4a9
-TIP_URL=https://github.com/ItsMehRAWRXD/RawrXD/commit/93f5a351205971b2be569b310158c39cb5f7a602
+TIP_URL=https://github.com/ItsMehRAWRXD/RawrXD/commit/80e00ccb48ef431fdfdf5761c5435e153a341f3e

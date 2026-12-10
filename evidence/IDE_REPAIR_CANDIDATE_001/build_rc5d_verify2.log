@@ -1,0 +1,4 @@
+[0/2] Re-checking globbed directories...
+[1/3] Building CXX object src\computer_use\CMakeFiles\rawrxd_computer_use_ide_verify.dir\tests\ComputerUseIdeVerify.cpp.obj
+F:\rawrxd\src\computer_use\../agentic/tool_core.hpp(97): warning C4996: 'std::filesystem::u8path': warning STL4021: The std::filesystem::u8path() overloads are deprecated in C++20. The constructors of std::filesystem::path provide equivalent functionality via construction from u8string, u8string_view, or iterators with value_type char8_t. You can define _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING or _SILENCE_ALL_CXX20_DEPRECATION_WARNINGS to suppress this warning.
+[2/3] Linking CXX executable src\computer_use\rawrxd_computer_use_ide_verify.exe
