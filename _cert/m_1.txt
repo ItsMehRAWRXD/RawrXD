@@ -1,0 +1,6 @@
+COMPLETED=FAIL
+REASON=MODEL_UNAVAILABLE_OR_NO_TOOL_CALL model=qwen3next-reap128-1m:latest
+TURNS=3
+TOOL_CALLS=0
+DENIED=0
+SUMMARY=no-progress: no new tool result in 3 turns

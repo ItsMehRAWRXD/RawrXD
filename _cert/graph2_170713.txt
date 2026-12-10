@@ -1,0 +1,14 @@
+COMPLETED=FAIL
+TURNS=3
+TOOL_CALLS=3
+DENIED=0
+TOOL=run_build OK=0 DENIED=0 EXIT=1 ARGS={"config":"Release","dir":"."} OUT=-- Building for: Visual Studio 17 2022
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.26300.
+-- The C compiler identification is MSVC 19.44.35228.0
+-- Detecting C compiler ABI in
+TOOL=run_shell OK=0 DENIED=0 EXIT=1 ARGS={"command":"build\\Release\\e2e.exe"} OUT='build\Release\e2e.exe' is not recognized as an internal or external command,
+operable program or batch file.
+
+TOOL=run_shell OK=0 DENIED=0 EXIT=1 ARGS={"command":"where build\\Release\\e2e.exe"} OUT=INFO: Could not find files for the given pattern(s).
+
+SUMMARY=Failed to find e2e.exe
