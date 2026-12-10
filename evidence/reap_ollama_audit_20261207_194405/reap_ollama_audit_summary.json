@@ -1,0 +1,138 @@
+﻿[
+    {
+        "model":  "reap-reduced:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "kimi-k2-reap-q3k-template-test:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "kimi-k2-reap-q3k-experimental:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "kimi-k2-reap-merged-8:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "kimi-k2-reap-merged-v5:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "qwen3next-reap128-fixed:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-laguna-poolside:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-laguna-corrected:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "qwen3next-reap128:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "qwen3next-reap16:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "ctx64k-reap16-nemotron-3_5_latest:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "ctx64k-reap16-glm-4_7-flash_latest:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-laguna-s-2_1:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-ornith-1_5:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-nemotron-3_5:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-glm-4_7-flash:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    },
+    {
+        "model":  "reap16-qwen3_6-35b:latest",
+        "status":  "FAIL_HANG",
+        "reason":  "Timed out after 10s with no response",
+        "has_template":  true,
+        "sample_response":  "",
+        "deleted":  false
+    }
+]

@@ -1,0 +1,12 @@
+== RGIE-11: Constraints + planner/search bridges
+  call rgie_check_constraints
+  call rgie_check_constraints
+  call rgie_check_constraints
+  [ok] constraints   (C3(rgie_check_constraints,0x7,0x3,0x8)==1 && C3(rgie_check_constraints,0x7,0x3,0x4)==0 && C3(rgie_check_constraints,0x1,0x3,0)==0)
+  call RgieCore_Size
+  call RgieCore_Init
+  [ok] RgieCore_Init rc==0 (size=275236)   (C1(RgieCore_Init, s) == 0)
+  call RgieCore_Learn
+  call RgieCore_Intern
+  call RgieCore_Intern
+  call rgie_plan_path

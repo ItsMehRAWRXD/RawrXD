@@ -1,0 +1,9 @@
+== RGIE-12: Probability/candidates/rank
+  call rgie_prob_basis_points
+  call rgie_prob_basis_points
+  call rgie_prob_basis_points
+  [ok] basis points   (C2(rgie_prob_basis_points,1,4)==2500&&C2(rgie_prob_basis_points,5,0)==0&&C2(rgie_prob_basis_points,3,3)==10000)
+  call rgie_select_top_candidate
+  [ok] top index 2   (top==2)
+  call rgie_rank_candidates_desc
+  [ok] rank desc sorted=1 id/score pairing kept=1   (okk&&pair)

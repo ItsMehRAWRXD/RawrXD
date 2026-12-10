@@ -1,0 +1,7 @@
+== SELF-04: Contradiction -> self-correction -> confidence
+  call rgie_detect_contradiction
+  call rgie_self_correct_mask
+  call rgie_detect_contradiction
+  call rgie_calibrate_confidence
+  call rgie_calibrate_confidence
+  [ok] contradiction 0x5 -> corrected 0x2A -> residual 0x0, confidence 0 -> 9000   (c==0x5&&c2==0&&before==0&&after==9000)

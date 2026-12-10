@@ -1,0 +1,9 @@
+== RGIE-08: Retrieval/Hebbian/AVX2 dot
+  call rgie_retrieve_term_freq
+  [ok] tf=3   (tf==3)
+  call rgie_hebbian_associate
+  call rgie_hebbian_associate
+  call rgie_hebbian_associate
+  [ok] hebbian 266 32767 -32768   (w1==266&&w2==32767&&w3==-32768)
+  call rgie_vec_dot_f32_avx2
+  [ok] avx2 dot = 408.000000 (ref 408.000000)   (got==(float)ref)

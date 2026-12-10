@@ -1,0 +1,89 @@
+﻿Microsoft (R) COFF/PE Dumper Version 14.44.35228.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file F:\rawrxd\_phase2_isolated_20261207_230517\obj\genesis_core.obj
+
+File Type: COFF OBJECT
+
+COFF SYMBOL TABLE
+000 0103899C ABS    notype       Static       | @comp.id
+001 00000010 ABS    notype       Static       | @feat.00
+002 00000000 SECT1  notype       Static       | .text$mn
+    Section length  487, #relocs    0, #linenums    0, checksum        0
+004 00000000 SECT2  notype       Static       | .data
+    Section length    0, #relocs    0, #linenums    0, checksum        0
+006 00000000 SECT3  notype       Static       | .rdata
+    Section length    0, #relocs    0, #linenums    0, checksum        0
+008 00000000 SECT4  notype       Static       | .pdata
+    Section length   84, #relocs   21, #linenums    0, checksum        0
+00A 00000000 SECT5  notype       Static       | .xdata
+    Section length   60, #relocs    0, #linenums    0, checksum        0
+00C 00000000 SECT6  notype       Static       | .debug$S
+    Section length 1394, #relocs   68, #linenums    0, checksum        0
+00E 00000000 SECT7  notype       Static       | .debug$T
+    Section length  114, #relocs    0, #linenums    0, checksum        0
+010 00000000 SECT1  notype ()    External     | GenesisSize
+011 00000000 SECT5  notype       Static       | $xdatasym
+012 00000008 SECT1  notype ()    External     | GenesisInit
+013 0000005C SECT1  notype ()    External     | ComputeHash
+014 000000A8 SECT1  notype ()    External     | GenesisDictLookup
+015 00000111 SECT1  notype ()    External     | GenesisDictIntern
+016 000001B8 SECT1  notype ()    External     | GenesisEdgeAdd
+017 0000025E SECT1  notype ()    External     | GenesisObserve
+018 0000036C SECT1  notype ()    External     | GenesisAcquireRawBuffer
+019 00000371 SECT1  notype ()    External     | GenesisAim
+01A 000003E3 SECT1  notype ()    External     | GenesisStep
+01B 00000427 SECT1  notype ()    External     | GenesisTraverseNeighbors
+01C 00000000 SECT1  notype       Static       | $$000000
+01D 00000410 SECT1  notype       Label        | @@st_miss
+01E 00000414 SECT1  notype       Label        | @@st_done
+01F 0000041A SECT1  notype       Label        | @@st_err
+020 0000013A SECT1  notype       Label        | @@l_ok
+021 00000159 SECT1  notype       Label        | @@ins_probe
+022 0000017C SECT1  notype       Label        | @@insert_here
+023 000001A3 SECT1  notype       Label        | @@already_exists
+024 000001AB SECT1  notype       Label        | @@err
+025 00000058 SECT1  notype       Label        | @@init_fail
+026 000001E4 SECT1  notype       Label        | @@walk_chain
+027 00000205 SECT1  notype       Label        | @@reinforce_edge
+028 0000020F SECT1  notype       Label        | @@alloc_edge
+029 00000254 SECT1  notype       Label        | @@edge_err
+02A 00000074 SECT1  notype       Label        | @@h_l
+02B 0000008E SECT1  notype       Label        | @@mix
+02C 0000009A SECT1  notype       Label        | @@h_done
+02D 000000A6 SECT1  notype       Label        | @@ret_h
+02E 00000396 SECT1  notype       Label        | @@aim_walk
+02F 000003C2 SECT1  notype       Label        | @@chk_score
+030 000003CD SECT1  notype       Label        | @@next_e
+031 000003D3 SECT1  notype       Label        | @@aim_done
+032 000003D9 SECT1  notype       Label        | @@aim_err
+033 0000029A SECT1  notype       Label        | @@scan_tok
+034 000002C4 SECT1  notype       Label        | @@skip_ch
+035 000002C9 SECT1  notype       Label        | @@tok_begin
+036 000002CC SECT1  notype       Label        | @@tok_end
+037 000002F5 SECT1  notype       Label        | @@commit_tok
+038 0000032B SECT1  notype       Label        | @@advance_hist
+039 00000345 SECT1  notype       Label        | @@skip_prev2
+03A 00000355 SECT1  notype       Label        | @@obs_done
+03B 0000035A SECT1  notype       Label        | @@obs_fail
+03C 0000035C SECT1  notype       Label        | @@exit
+03D 000000C6 SECT1  notype       Label        | @@len_ok
+03E 000000DF SECT1  notype       Label        | @@probe_loop
+03F 00000102 SECT1  notype       Label        | @@found_slot
+040 00000107 SECT1  notype       Label        | @@not_found
+041 0000044A SECT1  notype       Label        | @@tr_loop
+042 0000047C SECT1  notype       Label        | @@tr_done
+043 00000482 SECT1  notype       Label        | @@tr_err
+
+String Table Size = 0x20D bytes
+
+  Summary
+
+           0 .data
+        1394 .debug$S
+         114 .debug$T
+          84 .pdata
+           0 .rdata
+         487 .text$mn
+          60 .xdata

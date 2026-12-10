@@ -1,0 +1,25 @@
+[rgie.exe] unified entry: RGIE core + Genesis core + Curriculum + RAMF/exec-graph
+-- P3-10 RGIE core
+[PASS] RgieCore_Size > 0  actual=0x0000000000043324
+[PASS] VirtualAlloc RGIE state  actual=0x000001B4B1890000
+[PASS] RgieCore_Init == 0 (RGIE_OK)  actual=0x0000000000000000
+[FAIL] RgieCore_Learn('a b c a b c a b c') == 9 tokens  actual=0x0000000000000008
+[PASS] RgieCore_Generate(seed=a max=4) length >= 1  actual=0x0000000000000001
+[FAIL] RgieCore_Generate first token == id('b')  actual=0x0000000000000000
+[PASS] RgieCore_Arithmetic MUL 2^64-1 * 2 reports overflow (1)  actual=0x0000000000000001
+[PASS] RgieCore_Arithmetic MUL high qword == 1  actual=0x0000000000000001
+-- P3-12 RAMF prototype + Genesis execution graph
+[PASS] ramf_get_api == 0 (TRIVIAL: header fields are all zero)  actual=0x0000000000000000
+[PASS] GenesisCompileAndRun(21*2) emits 2 bytes  actual=0x0000000000000002
+[PASS] GenesisCompileAndRun output text == '42'  actual=0x0000000000003234
+[PASS] GenesisCompileAndRun(div by zero) suppressed (0 bytes)  actual=0x0000000000000000
+-- P3-11a Genesis Curriculum
+[PASS] CurriculumSize == 272448 (documented)  actual=0x0000000000042840
+[PASS] CurriculumInit == 1 (ok)  actual=0x0000000000000001
+[ABI-VIOLATION] mask=0x0000000000000020 in CurriculumInternWord
+[ABI-VIOLATION] mask=0x0000000000000020 in CurriculumInternWord
+[PASS] CurriculumInternWord('river') dedup  actual=0x00000000000000D1
+[ABI-VIOLATION] mask=0x0000000000000008 in CurriculumConceptId
+[FAIL] CurriculumConceptId('river') == interned id  actual=0xFFFFFFFFFFFFFFFF
+[ABI-VIOLATION] mask=0x0000000000000008 in CurriculumConceptId
+[PASS] CurriculumConceptId('desert') == -1 (unknown)  actual=0xFFFFFFFFFFFFFFFF

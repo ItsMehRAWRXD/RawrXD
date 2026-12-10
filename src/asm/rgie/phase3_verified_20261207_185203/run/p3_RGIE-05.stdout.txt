@@ -1,0 +1,15 @@
+== RGIE-05: Semantics/intent/entities
+  call rgie_semantic_score
+  call rgie_semantic_score
+  call rgie_semantic_score
+  [ok] semantic score deterministic & order-sensitive 971834289 971834289 221942425   (s1==s2&&s1!=s3)
+  call rgie_classify_intent
+  call rgie_classify_intent
+  call rgie_classify_intent
+  call rgie_classify_intent
+  call rgie_classify_intent
+  [FAIL] leading verbs fix=2 verify=3 generate=4 query=4   (i1==2&&i2==3&&i3==4&&i4==1)
+  [FAIL] embedded verb 'can you verify this' -> 1 (header says leading/embedded)   (i5==3)
+  call rgie_extract_entities
+  ABI VIOLATION in rgie_extract_entities: mask=0x4
+  [FAIL] entities 64   (n==3&&h[0]!=h[1]&&h[1]!=h[2])

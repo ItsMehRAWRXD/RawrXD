@@ -153,6 +153,10 @@ public:
     VulkanCompute& operator=(const VulkanCompute&) = delete;
 
     static std::vector<VulkanPhysicalInfo> EnumeratePhysicalDevices();
+    // Explicit physical-device selection: resolves a Windows adapter LUID to
+    // the deduplicated ordinal used by VulkanCompute(physicalOrdinal) and
+    // initialize(). Returns false when no enumerated device reports that LUID.
+    static bool ResolvePhysicalOrdinalByLuid(uint64_t luid, uint32_t& ordinalOut);
     // ========== Forward arena (Batch9 resident decode) ==========
     // kvLayers=0 sizes K/V caches for ALL model layers (legacy behavior).
     // kvLayers=N sizes them for only the N layers this slot executes in a
@@ -185,6 +189,54 @@ public:
     bool initialize();
     bool Initialize() { return initialize(); }
     void cleanup();
+    // Step 2: Entropy dispatch/fallback telemetry
+    uint64_t gpuEntropyDispatchCount() const noexcept {
+        return gpuEntropyDispatches_.load(std::memory_order_acquire);
+    }
+    uint64_t cpuEntropyFallbackCount() const noexcept {
+        return cpuEntropyFallbacks_.load(std::memory_order_acquire);
+    }
+    // Step 2: Separate telemetry counters for production diagnosis
+    uint64_t gpuEntropySubmittedCount() const noexcept {
+        return gpuEntropySubmitted_.load(std::memory_order_acquire);
+    }
+    uint64_t gpuEntropyCompletedCount() const noexcept {
+        return gpuEntropyCompleted_.load(std::memory_order_acquire);
+    }
+    uint64_t gpuEntropyFailedCount() const noexcept {
+        return gpuEntropyFailed_.load(std::memory_order_acquire);
+    }
+    uint64_t gpuEntropyRejectedCount() const noexcept {
+        return gpuEntropyRejected_.load(std::memory_order_acquire);
+    }
+    uint64_t gpuEntropyTimedOutCount() const noexcept {
+        return gpuEntropyTimedOut_.load(std::memory_order_acquire);
+    }
+    uint64_t gpuEntropyDeviceLossCount() const noexcept {
+        return gpuEntropyDeviceLoss_.load(std::memory_order_acquire);
+    }
+    uint64_t entropyContextAcquiredCount() const noexcept {
+        return entropyContextAcquired_.load(std::memory_order_acquire);
+    }
+    uint64_t entropyContextReleasedCount() const noexcept {
+        return entropyContextReleased_.load(std::memory_order_acquire);
+    }
+    uint64_t entropyContextWaitTimeoutCount() const noexcept {
+        return entropyContextWaitTimeouts_.load(std::memory_order_acquire);
+    }
+    void resetEntropyTelemetry() noexcept {
+        gpuEntropyDispatches_.store(0, std::memory_order_release);
+        cpuEntropyFallbacks_.store(0, std::memory_order_release);
+        gpuEntropySubmitted_.store(0, std::memory_order_release);
+        gpuEntropyCompleted_.store(0, std::memory_order_release);
+        gpuEntropyFailed_.store(0, std::memory_order_release);
+        gpuEntropyRejected_.store(0, std::memory_order_release);
+        gpuEntropyTimedOut_.store(0, std::memory_order_release);
+        gpuEntropyDeviceLoss_.store(0, std::memory_order_release);
+        entropyContextAcquired_.store(0, std::memory_order_release);
+        entropyContextReleased_.store(0, std::memory_order_release);
+        entropyContextWaitTimeouts_.store(0, std::memory_order_release);
+    }
     // Recovery may only recreate after the old device has actually been retired.
     bool CleanupComplete() const noexcept { return device_ == VK_NULL_HANDLE && instance_ == VK_NULL_HANDLE; }
 
@@ -2236,6 +2288,11 @@ public:
     int  AcquireDeviceLease(DeviceBuf&& buf);   // moves buf into a lease; id or -1
     bool RetainDeviceLease(int id);             // refcount++ (shared consumer)
     void ReleaseDeviceLease(int id);            // refcount--; destroy at 0
+    // Test-facing readback of a live device lease. Validates the id against
+    // deviceLeases_ (live buffer, refcount>0, bytes<=buffer size), pins the
+    // lease for the duration of the copy, then reads through DownloadVector
+    // (byte tail via the same downloadFromBuffer primitive).
+    bool readDeviceLease(int leaseId, void* dst, size_t bytes);
     // C491/C492: lookup and retain are atomic relative to named replacement.
     bool RetainNamedDeviceLease(const std::string& name, int& lease, DeviceBuf& buffer);
     // C494: uncertain standalone submissions retain ownership until device idle.
@@ -2516,6 +2573,21 @@ public:
                              VkDeviceSize dstOffset);
 
     uint64_t queueSubmitCount_ = 0;
+
+    // Entropy dispatch telemetry (Step 2: zero-fallback verification)
+    std::atomic<uint64_t> gpuEntropyDispatches_{0};
+    std::atomic<uint64_t> cpuEntropyFallbacks_{0};
+
+    // Separate telemetry counters for production diagnosis (Step 2)
+    std::atomic<uint64_t> gpuEntropySubmitted_{0};
+    std::atomic<uint64_t> gpuEntropyCompleted_{0};
+    std::atomic<uint64_t> gpuEntropyFailed_{0};
+    std::atomic<uint64_t> gpuEntropyRejected_{0};
+    std::atomic<uint64_t> gpuEntropyTimedOut_{0};
+    std::atomic<uint64_t> gpuEntropyDeviceLoss_{0};
+    std::atomic<uint64_t> entropyContextAcquired_{0};
+    std::atomic<uint64_t> entropyContextReleased_{0};
+    std::atomic<uint64_t> entropyContextWaitTimeouts_{0};
 
     VkCommandBuffer reusableFusedCmd_ = VK_NULL_HANDLE;
     VkQueryPool reusableFusedQuery_ = VK_NULL_HANDLE;

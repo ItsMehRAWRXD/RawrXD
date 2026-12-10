@@ -1,0 +1,12 @@
+== RGIE-06: Relations key + context ring
+  call rgie_encode_relation_triple
+  call rgie_encode_relation_triple
+  call rgie_encode_relation_triple
+  call rgie_encode_relation_triple
+  [ok] triple key deterministic and directional   (a==b&&a!=c&&a!=d)
+  call rgie_context_push_token
+  call rgie_context_push_token
+  call rgie_context_push_token
+  call rgie_context_peek_token
+  call rgie_context_peek_token
+  [ok] context peek0=30 peek2=10   (p0==30&&p2==10)

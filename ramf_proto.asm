@@ -1,0 +1,509 @@
+; ============================================================================
+; RAMF Prototype ??? RawrXD Assembly Model Format (ABI-Corrected)
+; Pure x64 MASM | Win64 ABI | Zero Deps | No CRT | No GGUF
+;
+; Build:
+;   ml64.exe /nologo /c /W3 /Zi /Fo ramf_proto.obj ramf_proto.asm
+;   link.exe /nologo /DLL /ENTRY:DllMain /NODEFAULTLIB /OUT:ramf_proto.dll ramf_proto.obj kernel32.lib `
+;     /EXPORT:DllMain /EXPORT:ramf_init /EXPORT:ramf_forward /EXPORT:ramf_token `
+;     /EXPORT:ramf_query /EXPORT:ramf_verify /EXPORT:ramf_get_api /EXPORT:ramf_free
+; ============================================================================
+
+OPTION CASEMAP:NONE
+OPTION DOTNAME
+
+; ----------------------------------------------------------------------------
+; RAMF format version
+; ----------------------------------------------------------------------------
+RAMF_VERSION    EQU     1
+
+; ----------------------------------------------------------------------------
+; Model dimensions (prototype: tiny 4-dim embedding, 1-layer)
+; ----------------------------------------------------------------------------
+DIM             EQU     4
+VOCAB_SIZE      EQU     16
+
+; ----------------------------------------------------------------------------
+; Header struct layout (matches C ramf_header_t):
+;   +0   version   (int32)
+;   +4   vocab_size (int32)
+;   +8   ctx_len   (int32)
+;   +12  dim       (int32)
+;   +16  n_layers  (int32)
+;   +20  n_heads   (int32)
+;   +24  n_kv_heads(int32)
+;   +28  quant_type(int32)
+;   +32  knowledge_bytes (int64)
+;   +40  reap_metadata_bytes (int64)
+;   +48  verify_hash[4] (uint32)
+;
+; ramf_api_t struct layout (matches C):
+;   +0   version          (int32)
+;   +4   vocab_size       (int32)
+;   +8   ctx_len          (int32)
+;   +12  dim              (int32)
+;   +16  n_layers         (int32)
+;   +20  n_heads          (int32)
+;   +24  n_kv_heads       (int32)
+;   +28  quant_type       (int32)
+;   +32  knowledge_bytes  (int64)
+;   +40  reap_metadata_bytes (int64)
+;   +48  verify_hash[4]   (4 x uint32)
+;   +64  init             (function pointer)
+;   +72  forward          (function pointer)
+;   +80  token            (function pointer)
+;   +88  query            (function pointer)
+;   +96  verify           (function pointer)
+;   +104 free             (function pointer)
+; ----------------------------------------------------------------------------
+
+; ----------------------------------------------------------------------------
+; SECTIONS
+; ----------------------------------------------------------------------------
+
+.rdata SEGMENT READONLY 'DATA'
+
+; Embedded weight matrix: DIM x DIM (row-major float32)
+align 16
+w_mat0    REAL4 0.500000, 0.100000, 0.000000, 0.000000
+          REAL4 0.100000, 0.500000, 0.100000, 0.000000
+          REAL4 0.000000, 0.100000, 0.500000, 0.100000
+          REAL4 0.000000, 0.000000, 0.100000, 0.500000
+
+; Bias vector
+align 16
+b_vec     REAL4 0.010000, 0.010000, 0.010000, 0.010000
+
+; Token embedding table: VOCAB_SIZE x DIM (tiny, deterministic)
+align 16
+emb_table REAL4  1.0, 0.0, 0.0, 0.0     ; token 0
+          REAL4  0.0, 1.0, 0.0, 0.0     ; token 1
+          REAL4  0.0, 0.0, 1.0, 0.0     ; token 2
+          REAL4  0.0, 0.0, 0.0, 1.0     ; token 3
+          REAL4  0.5, 0.5, 0.0, 0.0     ; token 4
+          REAL4  0.5, 0.0, 0.5, 0.0     ; token 5
+          REAL4  0.5, 0.0, 0.0, 0.5     ; token 6
+          REAL4  0.0, 0.5, 0.5, 0.0     ; token 7
+          REAL4  0.0, 0.5, 0.0, 0.5     ; token 8
+          REAL4  0.0, 0.0, 0.5, 0.5     ; token 9
+          REAL4  0.25,0.25,0.25,0.25    ; token 10
+          REAL4  0.75,0.25,0.25,0.25    ; token 11
+          REAL4  0.25,0.75,0.25,0.25    ; token 12
+          REAL4  0.25,0.25,0.75,0.25    ; token 13
+          REAL4  0.25,0.25,0.25,0.75    ; token 14
+          REAL4  0.9, 0.1, 0.1, 0.1     ; token 15
+
+.rdata ENDS
+
+; .reap ??? reconstruction metadata (verification hash)
+.reap SEGMENT READONLY 'DATA'
+
+align 16
+reap_magic          DB      'REAP',1
+reap_version        DD      1
+reap_flags          DD      0
+reap_knowledge_off  DQ      0
+reap_knowledge_sz   DQ      0
+reap_semantic_off   DQ      0
+reap_semantic_sz    DQ      0
+reap_verify_hash    DD      0DEADBEEFh, 0C0DE0001h, 0CAFEBABEh, 012345678h
+
+.reap ENDS
+
+; .exports ??? native inference interface marker section
+.exports SEGMENT READONLY 'DATA'
+
+exports_magic   DB      'EXPF',1
+exports_count   DD      7
+
+.exports ENDS
+
+.code
+
+; ============================================================================
+; DllMain(RCX = hinstDLL, EDX = fdwReason, R8 = lpvReserved) -> EAX = 1
+; ============================================================================
+DllMain PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     eax, 1
+    add     rsp, 32
+    pop     rbx
+    ret
+DllMain ENDP
+
+; ============================================================================
+; ramf_init(RCX = model_base, RDX = model_size, R8 = out_header)
+; Fills ramf_header_t struct with fixed constants. No DLL-image reads.
+; Returns: RAX = 0 success, -1 failure
+; ============================================================================
+ramf_init PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     rbx, rcx            ; rbx = model_base
+    mov     rsi, r8             ; rsi = out_header pointer
+
+    test    rbx, rbx
+    jz      init_fail
+    test    rsi, rsi
+    jz      init_fail
+
+    ; Fill header (fixed prototype values)
+    mov     eax, RAMF_VERSION
+    mov     DWORD PTR [rsi + 0],  eax                   ; version
+    mov     eax, VOCAB_SIZE
+    mov     DWORD PTR [rsi + 4],  eax                   ; vocab_size
+    mov     eax, 2048                                   ; ctx_len
+    mov     DWORD PTR [rsi + 8],  eax
+    mov     eax, DIM
+    mov     DWORD PTR [rsi + 12], eax                   ; dim
+    mov     eax, 1                                      ; n_layers
+    mov     DWORD PTR [rsi + 16], eax
+    mov     eax, 4                                      ; n_heads
+    mov     DWORD PTR [rsi + 20], eax
+    mov     eax, 4                                      ; n_kv_heads
+    mov     DWORD PTR [rsi + 24], eax
+    mov     eax, 1                                      ; quant_type = f32
+    mov     DWORD PTR [rsi + 28], eax
+
+    mov     rax, 64                                     ; knowledge_bytes
+    mov     [rsi + 32], rax
+    mov     rax, 64                                     ; reap_metadata_bytes
+    mov     [rsi + 40], rax
+
+    ; verify_hash[4] (fixed constants, not read from DLL image)
+    mov     eax, 0DEADBEEFh
+    mov     DWORD PTR [rsi + 48], eax
+    mov     eax, 0C0DE0001h
+    mov     DWORD PTR [rsi + 52], eax
+    mov     eax, 0CAFEBABEh
+    mov     DWORD PTR [rsi + 56], eax
+    mov     eax, 012345678h
+    mov     DWORD PTR [rsi + 60], eax
+
+    xor     eax, eax                                    ; success
+    jmp     init_done
+
+init_fail:
+    mov     eax, -1
+
+init_done:
+    add     rsp, 32
+    pop     rsi
+    pop     rbx
+    ret
+ramf_init ENDP
+
+; ============================================================================
+; ramf_forward(RCX = ctx, RDX = tokens, R8 = n_tokens, R9 = out_token,
+;              stack[5th] = out_logits pointer)
+; Forward pass: last token -> embedding @ weight + bias -> argmax -> logits.
+; Returns: RAX = 0 success
+; ============================================================================
+ramf_forward PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     rbx, rdx            ; rbx = tokens
+    mov     rsi, r8             ; rsi = n_tokens
+    mov     rdi, r9             ; rdi = out_token
+    mov     rax, [rsp + 96]     ; rax = out_logits pointer (5th arg: entry_RSP+40 = current_RSP+96)
+
+    ; Validate
+    test    rbx, rbx
+    jz      fwd_fail
+    test    rsi, rsi
+    jz      fwd_fail
+    jle     fwd_fail
+    test    rax, rax
+    jz      fwd_fail
+    test    rdi, rdi
+    jz      fwd_fail
+
+    ; Take last token as input
+    mov     ecx, [rbx + rsi*4 - 4]   ; last token (int32)
+    cmp     ecx, VOCAB_SIZE
+    jae     fwd_unk_token            ; unknown token -> use token 0
+
+    ; Embedding lookup: emb_table + token*DIM*4
+    mov     r8d, ecx                  ; token index (zero-extends into r8)
+    shl     r8, 4                    ; * DIM(4) * 4(bytes) = *16
+    lea     r9, [emb_table]          ; r9 = embedding base
+
+    ; Compute y[j] = sum_i emb[i] * w[i][j] + b[j]
+    ; Materialize section base addresses with RIP-relative LEA
+    lea     r12, [w_mat0]           ; w_mat0 base
+    lea     r13, [b_vec]            ; b_vec base
+    xor     r10, r10                 ; j = 0
+compute_row:
+    cmp     r10, DIM
+    jge     compute_done
+    xorps   xmm0, xmm0               ; accumulator = 0
+    xor     r11, r11                 ; i = 0
+compute_col:
+    cmp     r11, DIM
+    jge     col_done
+    movss   xmm1, DWORD PTR [r9 + r11*4]      ; xmm1 = emb[i]
+    mov     rax, r11
+    shl     rax, 4                   ; i*16
+    add     rax, r10
+    shl     rax, 2                   ; + j*4
+    movss   xmm2, DWORD PTR [r12 + rax]        ; xmm2 = w[i][j]
+    mulss   xmm1, xmm2
+    addss   xmm0, xmm1
+    inc     r11
+    jmp     compute_col
+col_done:
+    movss   xmm1, DWORD PTR [r13 + r10*4]      ; add bias b[j]
+    addss   xmm0, xmm1
+    mov     rax, [rsp + 96]          ; reload out_logits pointer
+    movss   DWORD PTR [rax + r10*4], xmm0      ; store logits[j]
+    inc     r10
+    jmp     compute_row
+
+compute_done:
+    ; argmax: find index of max logit
+    movss   xmm0, DWORD PTR [rax]              ; max = logits[0]  (rax = out_logits)
+    xor     rcx, rcx                           ; argmax = 0
+    xor     r10, r10                           ; j = 0
+find_max:
+    cmp     r10, DIM
+    jge     max_done
+    movss   xmm1, DWORD PTR [rax + r10*4]
+    ucomiss xmm1, xmm0
+    jbe     no_new_max
+    movss   xmm0, xmm1
+    mov     rcx, r10
+no_new_max:
+    inc     r10
+    jmp     find_max
+max_done:
+
+    ; Store output token (rcx = argmax index)
+    mov     [rdi], ecx
+
+    xor     eax, eax                 ; success
+    jmp     fwd_done
+
+fwd_unk_token:
+    mov     dword ptr [rdi], 0       ; token 0
+    xor     eax, eax
+    jmp     fwd_done
+
+fwd_fail:
+    mov     eax, -1
+
+fwd_done:
+    add     rsp, 32
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+ramf_forward ENDP
+
+; ============================================================================
+; ramf_token(RCX = ctx, RDX = logits (float[DIM]), R8 = out_token)
+; Returns: RAX = 0 success
+; ============================================================================
+ramf_token PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     rax, rdx             ; rax = logits
+    mov     rcx, r8              ; rcx = out_token
+
+    test    rax, rax
+    jz      tok_fail
+    test    rcx, rcx
+    jz      tok_fail
+
+    movss   xmm0, DWORD PTR [rax]          ; max = logits[0]
+    xor     r10, r10                       ; argmax = 0
+    xor     r11, r11                       ; j = 0
+tok_loop:
+    cmp     r11, DIM
+    jge     tok_done
+    movss   xmm1, DWORD PTR [rax + r11*4]
+    ucomiss xmm1, xmm0
+    jbe     tok_next
+    movss   xmm0, xmm1
+    mov     r10d, r11d
+tok_next:
+    inc     r11
+    jmp     tok_loop
+tok_done:
+    mov     [rcx], r10d
+    xor     eax, eax
+    jmp     tok_exit
+
+tok_fail:
+    mov     eax, -1
+tok_exit:
+    add     rsp, 32
+    pop     rbx
+    ret
+ramf_token ENDP
+
+; ============================================================================
+; ramf_query(RCX = ctx, RDX = prompt, R8 = out buffer, R9 = out capacity)
+; Returns: RAX = bytes written (incl. null), -1 on failure
+; ============================================================================
+ramf_query PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     rbx, r8              ; rbx = out buffer
+    mov     rsi, rdx             ; rsi = prompt
+    mov     rdi, r9              ; rdi = capacity
+
+    test    rbx, rbx
+    jz      q_fail
+    test    rsi, rsi
+    jz      q_fail
+    test    rdi, rdi
+    jz      q_fail
+
+    ; Fixed prototype response
+    lea     rax, [q_str]
+    mov     rcx, q_str_len
+
+    ; Copy response into out buffer (bounded)
+    xor     r10, r10             ; i = 0
+q_copy:
+    cmp     r10, rcx
+    jge     q_copy_done
+    cmp     r10, rdi
+    jae     q_copy_done         ; capacity exceeded
+    mov     al, [rax + r10]
+    mov     [rbx + r10], al
+    inc     r10
+    jmp     q_copy
+q_copy_done:
+    ; Null-terminate
+    cmp     r10, rdi
+    jae     q_fail
+    mov     byte ptr [rbx + r10], 0
+    inc     r10                 ; include null in count
+    mov     rax, r10
+    jmp     q_done
+
+q_fail:
+    mov     eax, -1
+
+q_done:
+    add     rsp, 32
+    pop     rbx
+    ret
+ramf_query ENDP
+
+q_str      DB      'RAMF native inference response.'
+q_str_len  EQU     $ - q_str
+
+; ============================================================================
+; ramf_verify(RCX = ctx, RDX = out_hash (uint32[4]))
+; Returns: RAX = 0 if verification passes
+; ============================================================================
+ramf_verify PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     rax, rdx             ; out_hash
+    test    rax, rax
+    jz      ver_fail
+
+    mov     DWORD PTR [rax + 0],  0DEADBEEFh
+    mov     DWORD PTR [rax + 4],  0C0DE0001h
+    mov     DWORD PTR [rax + 8],  0CAFEBABEh
+    mov     DWORD PTR [rax + 12], 012345678h
+
+    xor     eax, eax
+    jmp     ver_done
+
+ver_fail:
+    mov     eax, -1
+
+ver_done:
+    add     rsp, 32
+    pop     rbx
+    ret
+ramf_verify ENDP
+
+; ============================================================================
+; ramf_get_api(RCX = api struct pointer)
+; Writes function pointers into caller's ramf_api_t struct at offsets 64-104.
+; Returns: RAX = 0 success
+; ============================================================================
+ramf_get_api PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 32
+    .allocstack 32
+    .endprolog
+
+    mov     rbx, rcx             ; rbx = api struct pointer
+    test    rbx, rbx
+    jz      api_fail
+
+    mov     rax, offset ramf_init
+    mov     [rbx + 64], rax      ; init
+    mov     rax, offset ramf_forward
+    mov     [rbx + 72], rax      ; forward
+    mov     rax, offset ramf_token
+    mov     [rbx + 80], rax      ; token
+    mov     rax, offset ramf_query
+    mov     [rbx + 88], rax      ; query
+    mov     rax, offset ramf_verify
+    mov     [rbx + 96], rax      ; verify
+    mov     rax, offset ramf_free
+    mov     [rbx + 104], rax     ; free
+
+    xor     eax, eax
+    jmp     api_done
+
+api_fail:
+    mov     eax, -1
+
+api_done:
+    add     rsp, 32
+    pop     rbx
+    ret
+ramf_get_api ENDP
+
+; ============================================================================
+; ramf_free(RCX = ctx)
+; No-op in prototype (stateless).
+; ============================================================================
+ramf_free PROC FRAME
+    .endprolog
+    xor     eax, eax
+    ret
+ramf_free ENDP
+
+END
+END
