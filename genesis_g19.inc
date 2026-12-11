@@ -338,6 +338,38 @@ GENESIS_CHECK_INPUT ENDS
 .ERRNZ (SIZEOF GENESIS_CHECK_DESC) - 24
 .ERRNZ (SIZEOF GENESIS_CHECK_INPUT) - 48
 
+PROP_MAX_BYTES                  EQU 4096
+PROP_MAX_KEY                    EQU 32
+PROP_MAX_VAL                    EQU 512
+PROP_OK                         EQU 0
+PROP_ERR_BOUNDS                 EQU 1
+PROP_ERR_SYNTAX                 EQU 2
+PROP_ERR_UNKNOWN_KEY            EQU 4
+PROP_ERR_DUP_KEY                EQU 5
+PROP_ERR_BAD_VALUE              EQU 6
+PROP_ERR_OVERFLOW               EQU 7
+PROP_ERR_MISSING_REQ             EQU 9
+PROP_ERR_NO_END                  EQU 10
+PROP_ERR_TRAILING                EQU 11
+PROP_VALTYPE_UINT64              EQU 1
+
+GENESIS_PROPOSAL STRUCT 8
+    proposer_type       DD ?
+    value_type          DD ?
+    check_id            DD ?
+    confidence_q16      DD ?
+    subject_id          DD ?
+    predicate_id        DD ?
+    object_id           DD ?
+    reserved            DD ?
+    expected_value      DQ ?
+    object_u64          DQ ?
+    record_count        DQ ?
+    source_id           DQ ?
+GENESIS_PROPOSAL ENDS
+
+.ERRNZ (SIZEOF GENESIS_PROPOSAL) - 64
+
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures
 ; ------------------------------------------------------------------------------
