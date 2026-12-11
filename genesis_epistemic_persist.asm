@@ -1,5 +1,10 @@
 INCLUDE genesis_g19.inc
 INCLUDE genesis_epistemic_format.inc
+EXTERN CreateFileW:PROC
+EXTERN WriteFile:PROC
+EXTERN FlushFileBuffers:PROC
+EXTERN CloseHandle:PROC
+EXTERN GetLastError:PROC
 EPI_OK EQU 0
 EPI_ERR_ARGS EQU 1
 EPI_ERR_CAPACITY EQU 2
@@ -47,19 +52,19 @@ GenesisEpistemicBuild PROC FRAME
     lea rdi,[rdi+GEPI_PAYLOAD_OFFSET]
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
-    imul ecx,16
+    imul ecx,8
     rep movsq
     ; Build four descriptors after payload copy so their offsets are fixed.
     mov rdi,rdx
@@ -68,7 +73,7 @@ GenesisEpistemicBuild PROC FRAME
     mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
     imul eax,64
     mov DWORD PTR [rdi+80h].GEPI_SEC_DESC.byte_length,eax
-    mov DWORD PTR [rdi+80h].GEPI_SEC_DESC.record_count,eax
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
     mov DWORD PTR [rdi+80h].GEPI_SEC_DESC.record_count,eax
     mov DWORD PTR [rdi+80h].GEPI_SEC_DESC.record_stride,64
     mov DWORD PTR [rdi+0B0h].GEPI_SEC_DESC.section_id,2
@@ -147,4 +152,86 @@ validate_bad:
     mov eax,EPI_ERR_FORMAT
     ret
 GenesisEpistemicValidate ENDP
+
+; RCX=store, RDX=pathW, R8=scratch, R9D=scratch capacity.
+; Bounded durable save; caller owns scratch storage and path lifetime.
+PUBLIC GenesisEpistemicSaveFile
+GenesisEpistemicSaveFile PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    push rsi
+    .PUSHREG rsi
+    push rdi
+    .PUSHREG rdi
+    push r12
+    .PUSHREG r12
+    sub rsp,48h
+    .ALLOCSTACK 48h
+    .ENDPROLOG
+    test rcx,rcx
+    jz save_bad
+    test rdx,rdx
+    jz save_bad
+    test r8,r8
+    jz save_bad
+    mov rbx,rcx
+    mov r12,rdx
+    mov rdi,r8
+    mov r11d,r9d
+    lea r9,[rsp+40h]
+    mov DWORD PTR [rsp+40h],0
+    mov rcx,rbx
+    mov rdx,rdi
+    mov r8d,r11d
+    call GenesisEpistemicBuild
+    test eax,eax
+    jnz save_done
+    mov rcx,r12
+    mov edx,40000000h
+    mov r8d,1
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],2
+    mov QWORD PTR [rsp+28h],80h
+    mov QWORD PTR [rsp+30h],0
+    call CreateFileW
+    cmp rax,-1
+    jne save_open_ok
+    call GetLastError
+    add eax,1000h
+    jmp save_done
+save_open_ok:
+    mov QWORD PTR [rsp+38h],rax
+    mov rcx,rax
+    mov rdx,rdi
+    mov r8d,DWORD PTR [rsp+40h]
+    lea r9,[rsp+44h]
+    mov DWORD PTR [rsp+44h],0
+    mov QWORD PTR [rsp+20h],0
+    call WriteFile
+    test eax,eax
+    jz save_close_fail
+    mov eax,DWORD PTR [rsp+44h]
+    cmp eax,DWORD PTR [rsp+40h]
+    jne save_close_fail
+    mov rcx,QWORD PTR [rsp+38h]
+    call FlushFileBuffers
+    test eax,eax
+    jz save_close_fail
+    mov rcx,QWORD PTR [rsp+38h]
+    call CloseHandle
+    xor eax,eax
+    jmp save_done
+save_close_fail:
+    mov rcx,QWORD PTR [rsp+38h]
+    call CloseHandle
+save_bad:
+    mov eax,EPI_ERR_ARGS
+save_done:
+    add rsp,48h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+GenesisEpistemicSaveFile ENDP
 END

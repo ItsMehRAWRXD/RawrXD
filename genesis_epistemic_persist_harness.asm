@@ -5,6 +5,9 @@ EXTERN GenesisReasoningStoreInit:PROC
 EXTERN GenesisReasoningStoreAppend:PROC
 EXTERN GenesisEpistemicBuild:PROC
 EXTERN GenesisEpistemicValidate:PROC
+EXTERN GenesisEpistemicSaveFile:PROC
+EXTERN CreateFileW:PROC
+EXTERN CloseHandle:PROC
 .DATA
 ALIGN 8
 s GENESIS_REASONING_STORE <>
@@ -18,12 +21,26 @@ eb GENESIS_EVIDENCE_REC 1 DUP(<>)
 tb GENESIS_STRATEGY_REC 1 DUP(<>)
 blob DB 512 DUP(0)
 written DD 0
+pathW WORD 0046h,003Ah,005Ch,0072h,0061h,0077h,0072h,0078h,0064h,005Ch,0067h,0065h,0070h,0069h,005Fh,0070h,0072h,006Fh,0062h,0065h,002Eh,0074h,006Dh,0070h,0
 .CODE
 PUBLIC epistemicPersistHarnessCRTStartup
 epistemicPersistHarnessCRTStartup PROC FRAME
-    sub rsp,58h
-    .ALLOCSTACK 58h
+    sub rsp,38h
+    .ALLOCSTACK 38h
     .ENDPROLOG
+    ; Control call before any Genesis routine.
+    lea rcx,pathW
+    mov edx,40000000h
+    xor r8d,r8d
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],2
+    mov QWORD PTR [rsp+28h],80h
+    mov QWORD PTR [rsp+30h],0
+    call CreateFileW
+    cmp rax,-1
+    je direct_open_fail
+    mov rcx,rax
+    call CloseHandle
     lea rcx,s
     lea rdx,hb
     lea r8,cb
@@ -58,6 +75,18 @@ epistemicPersistHarnessCRTStartup PROC FRAME
     jnz fail
     cmp DWORD PTR [written],448
     jne fail
+    lea rcx,pathW
+    mov edx,40000000h
+    xor r8d,r8d
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],2
+    mov QWORD PTR [rsp+28h],80h
+    mov QWORD PTR [rsp+30h],0
+    call CreateFileW
+    cmp rax,-1
+    je after_build_fail
+    mov rcx,rax
+    call CloseHandle
     lea rcx,blob
     mov edx,448
     call GenesisEpistemicValidate
@@ -69,10 +98,26 @@ epistemicPersistHarnessCRTStartup PROC FRAME
     call GenesisEpistemicValidate
     test eax,eax
     jz fail
+    lea rcx,s
+    lea rdx,pathW
+    lea r8,blob
+    mov r9d,512
+    call GenesisEpistemicSaveFile
+    test eax,eax
+    jz save_ok
+    mov ecx,eax
+    call ExitProcess
+save_ok:
     xor ecx,ecx
     call ExitProcess
 fail:
     mov ecx,1
+    call ExitProcess
+direct_open_fail:
+    mov ecx,10
+    call ExitProcess
+after_build_fail:
+    mov ecx,11
     call ExitProcess
 epistemicPersistHarnessCRTStartup ENDP
 END
