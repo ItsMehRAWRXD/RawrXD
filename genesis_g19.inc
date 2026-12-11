@@ -371,6 +371,24 @@ GENESIS_PROPOSAL ENDS
 
 .ERRNZ (SIZEOF GENESIS_PROPOSAL) - 64
 
+GENESIS_STRATEGY_REC STRUCT 8
+    strategy_id         DD ?
+    state                DD ?
+    success_count       DD ?
+    failure_count       DD ?
+    confidence_q16      DD ?
+    last_result         DD ?
+    provenance_id       DD ?
+    reserved            DD ?
+    generation          DQ ?
+    cost_q16            DD ?
+    flags               DD ?
+    reserved2           DQ ?
+    reserved3           DD ?
+GENESIS_STRATEGY_REC ENDS
+
+.ERRNZ (SIZEOF GENESIS_STRATEGY_REC) - 64
+
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures
 ; ------------------------------------------------------------------------------
