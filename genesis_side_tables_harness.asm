@@ -4,6 +4,7 @@ EXTERN ExitProcess:PROC
 EXTERN GenesisReasoningStoreInit:PROC
 EXTERN GenesisReasoningStoreAppend:PROC
 EXTERN GenesisReasoningStoreGet:PROC
+EXTERN GenesisReasoningStoreReset:PROC
 
 .DATA
 ALIGN 8
@@ -89,6 +90,22 @@ reasoningStoreHarnessCRTStartup PROC FRAME
     mov r9d,1
     call GenesisReasoningStoreGet
     cmp eax,STORE_ERR_RANGE
+    jne fail
+    lea rcx,g_store
+    call GenesisReasoningStoreReset
+    test eax,eax
+    jnz fail
+    cmp DWORD PTR [g_store].GENESIS_REASONING_STORE.count_hypotheses,0
+    jne fail
+    cmp DWORD PTR [g_store].GENESIS_REASONING_STORE.cap_hypotheses,1
+    jne fail
+    lea rcx,g_store
+    lea rdx,g_hyp
+    xor r8d,r8d
+    call GenesisReasoningStoreAppend
+    test eax,eax
+    jnz fail
+    cmp DWORD PTR [g_store].GENESIS_REASONING_STORE.count_hypotheses,1
     jne fail
     xor ecx,ecx
     call ExitProcess

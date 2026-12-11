@@ -230,4 +230,23 @@ get_done:
     pop rbx
     ret
 GenesisReasoningStoreGet ENDP
+
+; RCX=store. Reset logical contents while retaining caller-owned buffers and
+; capacities. Existing records are intentionally not scrubbed; counts are the
+; sole ownership boundary and a subsequent append overwrites each live slot.
+PUBLIC GenesisReasoningStoreReset
+GenesisReasoningStoreReset PROC FRAME
+    .ENDPROLOG
+    test rcx,rcx
+    jz reset_bad
+    mov DWORD PTR [rcx].GENESIS_REASONING_STORE.count_hypotheses,0
+    mov DWORD PTR [rcx].GENESIS_REASONING_STORE.count_checks,0
+    mov DWORD PTR [rcx].GENESIS_REASONING_STORE.count_evidence,0
+    mov DWORD PTR [rcx].GENESIS_REASONING_STORE.count_strategies,0
+    xor eax,eax
+    ret
+reset_bad:
+    mov eax,STORE_ERR_ARGS
+    ret
+GenesisReasoningStoreReset ENDP
 END
