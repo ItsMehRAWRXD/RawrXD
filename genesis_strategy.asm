@@ -50,12 +50,12 @@ update_success:
 update_confidence:
     mov eax,DWORD PTR [rcx].GENESIS_STRATEGY_REC.success_count
     mov r8d,DWORD PTR [rcx].GENESIS_STRATEGY_REC.failure_count
-    add eax,r8d
+    add r8d,eax
     jz update_done
-    mov r9d,10000h
-    imul r9,rax
+    mov r11d,r8d
+    imul rax,10000h
     xor edx,edx
-    div rax
+    div r11
     mov DWORD PTR [rcx].GENESIS_STRATEGY_REC.confidence_q16,eax
 update_done:
     xor eax,eax
